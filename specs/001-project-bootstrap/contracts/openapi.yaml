@@ -1,0 +1,530 @@
+openapi: 3.1.0
+info:
+  title: Data Platform Foundation API
+  version: 0.1.0
+  license:
+    name: Internal academic project
+    identifier: LicenseRef-Internal-Academic-Project
+  description: |
+    Contract version 1.0 for F000 health and diagnostic smoke operations.
+    This API contains no Layer 1 source, discovery, metadata or catalog endpoints.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development only
+tags:
+  - name: Health
+    description: Local readiness observations with sanitized dependency status.
+  - name: Smoke
+    description: Authorized diagnostic background execution.
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Observe API, operational database, migration and broker readiness
+      security: []
+      description: |
+        Anonymous on the localhost-only development listener. Worker execution and
+        CRM provisioning are explicitly outside this health observation.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: All checks in scope are healthy.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: A scoped dependency is degraded or unhealthy.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "400":
+          $ref: "#/components/responses/StandardErrorResponse"
+  /api/v1/smoke-runs:
+    post:
+      tags: [Smoke]
+      operationId: submitSmokeRun
+      summary: Submit or recover an idempotent diagnostic smoke run
+      security:
+        - LocalBearer: []
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmokeRunRequest"
+      responses:
+        "200":
+          description: The same scoped idempotency key and payload resolved to an existing run.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmokeRun"
+        "202":
+          description: A new logical run was durably accepted and publish was acknowledged.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmokeRun"
+        "400":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "401":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "403":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "409":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "422":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "503":
+          description: |
+            Dispatch could not be confirmed in the bounded publish budget. The error
+            details include the durable run ID and status URL when a row was created.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandardError"
+  /api/v1/smoke-runs/{task_id}:
+    get:
+      tags: [Smoke]
+      operationId: getSmokeRun
+      summary: Read a diagnostic smoke run in the authorized context
+      description: |
+        A run outside the authenticated actor/environment/tenant scope is returned
+        as not found. Reading an expired non-terminal run materializes TIMED_OUT.
+      security:
+        - LocalBearer: []
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: Current durable state.
+          headers:
+            X-Correlation-ID:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmokeRun"
+        "400":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "401":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "403":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "404":
+          $ref: "#/components/responses/StandardErrorResponse"
+        "503":
+          $ref: "#/components/responses/StandardErrorResponse"
+components:
+  securitySchemes:
+    LocalBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-local-token
+      description: Runtime-generated development token loaded from a secret file.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Valid UUID is propagated; absent value is generated by the API.
+      schema:
+        type: string
+        format: uuid
+    EnvironmentId:
+      name: X-Environment-ID
+      in: header
+      required: true
+      schema:
+        $ref: "#/components/schemas/EnvironmentId"
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      schema:
+        $ref: "#/components/schemas/TenantId"
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Opaque non-secret key scoped to environment, tenant and actor.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: "^[A-Za-z0-9._:-]+$"
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  headers:
+    CorrelationId:
+      description: Correlation ID used by response, logs, audit and worker.
+      schema:
+        type: string
+        format: uuid
+    Location:
+      description: Relative status URL for the logical run.
+      schema:
+        type: string
+        pattern: "^/api/v1/smoke-runs/[0-9a-f-]{36}$"
+  responses:
+    StandardErrorResponse:
+      description: Safe, versioned foundation error.
+      headers:
+        X-Correlation-ID:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/StandardError"
+  schemas:
+    ContractVersion:
+      type: string
+      const: "1.0"
+    EnvironmentId:
+      type: string
+      minLength: 3
+      maxLength: 64
+      pattern: "^[a-z0-9][a-z0-9-]*$"
+      examples: [data-platform-dev]
+    TenantId:
+      type: string
+      minLength: 3
+      maxLength: 64
+      pattern: "^[a-z0-9][a-z0-9-]*$"
+      examples: [local-demo]
+    ApplicationBuild:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - version
+        - source_revision
+        - supported_migration_heads
+      properties:
+        name:
+          type: string
+          const: data-platform
+        version:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          examples: [0.1.0]
+        source_revision:
+          type: string
+          pattern: "^[a-f0-9]{40}$"
+        supported_migration_heads:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[a-z0-9_]+$"
+    DependencyCheck:
+      type: object
+      additionalProperties: false
+      required: [status, duration_ms]
+      properties:
+        status:
+          type: string
+          enum: [up, down, compatible, incompatible, unknown]
+        duration_ms:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        error_code:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          pattern: "^[A-Z0-9_]+$"
+    HealthChecks:
+      type: object
+      additionalProperties: false
+      required: [operational_database, migration, broker]
+      properties:
+        operational_database:
+          $ref: "#/components/schemas/DependencyCheck"
+        migration:
+          $ref: "#/components/schemas/DependencyCheck"
+        broker:
+          $ref: "#/components/schemas/DependencyCheck"
+    HealthScope:
+      type: object
+      additionalProperties: false
+      required: [worker_execution_checked, crm_provisioning_checked]
+      properties:
+        worker_execution_checked:
+          type: boolean
+          const: false
+        crm_provisioning_checked:
+          type: boolean
+          const: false
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - status
+        - application
+        - observed_at
+        - correlation_id
+        - checks
+        - scope
+      properties:
+        schema_version:
+          $ref: "#/components/schemas/ContractVersion"
+        producer:
+          type: string
+          const: data-platform-api
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        application:
+          $ref: "#/components/schemas/ApplicationBuild"
+        observed_at:
+          type: string
+          format: date-time
+        correlation_id:
+          type: string
+          format: uuid
+        checks:
+          $ref: "#/components/schemas/HealthChecks"
+        scope:
+          $ref: "#/components/schemas/HealthScope"
+    SmokePayload:
+      type: object
+      additionalProperties: false
+      required: [probe, nonce]
+      properties:
+        probe:
+          type: string
+          const: ping
+        nonce:
+          type: string
+          format: uuid
+    SmokeRunRequest:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, payload]
+      properties:
+        schema_version:
+          $ref: "#/components/schemas/ContractVersion"
+        producer:
+          type: string
+          enum: [developer-cli, contract-test]
+        payload:
+          $ref: "#/components/schemas/SmokePayload"
+    SmokeResult:
+      type: object
+      additionalProperties: false
+      required: [probe, input_sha256]
+      properties:
+        probe:
+          type: string
+          const: pong
+        input_sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+    SmokeFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          pattern: "^[A-Z0-9_]+$"
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        retryable:
+          type: boolean
+    SmokeRun:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - task_id
+        - state
+        - dispatch_state
+        - idempotency_key
+        - input_sha256
+        - correlation_id
+        - environment_id
+        - tenant_id
+        - execution_attempt_count
+        - dispatch_attempt_count
+        - deadline_at
+        - created_at
+        - updated_at
+        - build
+        - result
+        - error
+      properties:
+        schema_version:
+          $ref: "#/components/schemas/ContractVersion"
+        producer:
+          type: string
+          const: data-platform-api
+        task_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [queued, running, succeeded, failed, timed_out]
+        dispatch_state:
+          type: string
+          enum: [pending, published, unconfirmed]
+        idempotency_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^[A-Za-z0-9._:-]+$"
+        input_sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        correlation_id:
+          type: string
+          format: uuid
+        environment_id:
+          $ref: "#/components/schemas/EnvironmentId"
+        tenant_id:
+          $ref: "#/components/schemas/TenantId"
+        execution_attempt_count:
+          type: integer
+          minimum: 0
+          maximum: 5
+        dispatch_attempt_count:
+          type: integer
+          minimum: 0
+        deadline_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        build:
+          $ref: "#/components/schemas/ApplicationBuild"
+        result:
+          oneOf:
+            - $ref: "#/components/schemas/SmokeResult"
+            - type: "null"
+        error:
+          oneOf:
+            - $ref: "#/components/schemas/SmokeFailure"
+            - type: "null"
+    ErrorDetails:
+      type:
+        - object
+        - "null"
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+          maxLength: 64
+        dependency:
+          type: string
+          enum: [operational_database, migration, broker, worker]
+        task_id:
+          type: string
+          format: uuid
+        status_url:
+          type: string
+          pattern: "^/api/v1/smoke-runs/[0-9a-f-]{36}$"
+        current_revision:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        expected_revision:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+    StandardError:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - code
+        - message
+        - retryable
+        - timestamp
+        - correlation_id
+        - details
+      properties:
+        schema_version:
+          $ref: "#/components/schemas/ContractVersion"
+        producer:
+          type: string
+          enum: [data-platform-api, data-platform-worker]
+        code:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: "^[A-Z0-9_]+$"
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        retryable:
+          type: boolean
+        timestamp:
+          type: string
+          format: date-time
+        correlation_id:
+          type: string
+          format: uuid
+        details:
+          $ref: "#/components/schemas/ErrorDetails"

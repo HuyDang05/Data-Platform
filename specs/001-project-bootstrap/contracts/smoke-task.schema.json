@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:foundation:smoke-task:1.0",
+  "title": "SmokeTaskMessageV1",
+  "description": "Reference-only message published by the F000 API and consumed by the F000 worker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "producer",
+    "task_id",
+    "idempotency_key",
+    "payload_checksum",
+    "correlation_id",
+    "environment_id",
+    "tenant_id",
+    "deadline_at",
+    "published_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "producer": {
+      "const": "data-platform-api"
+    },
+    "task_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "payload_checksum": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "environment_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "deadline_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "1.0",
+      "producer": "data-platform-api",
+      "task_id": "2eb4899a-748b-4e06-bf59-f8c58fbf4c35",
+      "idempotency_key": "quickstart-00000001",
+      "payload_checksum": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "correlation_id": "75f71a96-8aa2-4f4c-a64c-10bc1bcfe302",
+      "environment_id": "data-platform-dev",
+      "tenant_id": "local-demo",
+      "deadline_at": "2026-09-09T10:01:00Z",
+      "published_at": "2026-09-09T10:00:00Z"
+    }
+  ]
+}
