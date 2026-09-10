@@ -31,12 +31,12 @@ work that blocks multiple stories; business behavior remains in its owning story
 **Purpose**: Establish the pinned Python project and repository layout without implementing
 feature behavior.
 
-- [ ] T001 Define CPython 3.12.11, exact runtime/dev dependency groups, package metadata, pytest coverage ≥85%, Ruff and mypy strict settings in `pyproject.toml`
-- [ ] T002 Generate and review the cross-platform exact dependency resolution in `uv.lock` and pin CPython in `.python-version`
-- [ ] T003 [P] Create the planned modular-monolith package skeleton and ownership markers in `src/data_platform/__init__.py`, `src/data_platform/shared/__init__.py`, `src/data_platform/foundation/__init__.py`, and `src/data_platform/bootstrap.py` without creating Layer 1–5 placeholder packages
-- [ ] T004 [P] Create test packages, shared fixtures and marker registration in `tests/conftest.py`, `tests/unit/__init__.py`, `tests/contract/__init__.py`, `tests/integration/__init__.py`, `tests/security/__init__.py`, and `tests/architecture/__init__.py`
-- [ ] T005 [P] Protect local config, generated secrets, evidence, coverage, Python and Compose artifacts in `.gitignore` and Docker build context exclusions in `.dockerignore`
-- [ ] T006 [P] Create the application image build with pinned `python:3.12.11-slim-bookworm`, non-root runtime user, one source tree and selectable API/worker entry command in `Dockerfile`
+- [X] T001 Define CPython 3.12.11, exact runtime/dev dependency groups, package metadata, pytest coverage ≥85%, Ruff and mypy strict settings in `pyproject.toml`
+- [X] T002 Generate and review the cross-platform exact dependency resolution in `uv.lock` and pin CPython in `.python-version`
+- [X] T003 [P] Create the planned modular-monolith package skeleton and ownership markers in `src/data_platform/__init__.py`, `src/data_platform/shared/__init__.py`, `src/data_platform/foundation/__init__.py`, and `src/data_platform/bootstrap.py` without creating Layer 1–5 placeholder packages
+- [X] T004 [P] Create test packages, shared fixtures and marker registration in `tests/conftest.py`, `tests/unit/__init__.py`, `tests/contract/__init__.py`, `tests/integration/__init__.py`, `tests/security/__init__.py`, and `tests/architecture/__init__.py`
+- [X] T005 [P] Protect local config, generated secrets, evidence, coverage, Python and Compose artifacts in `.gitignore` and Docker build context exclusions in `.dockerignore`
+- [X] T006 [P] Create the application image build with pinned `python:3.12.11-slim-bookworm`, non-root runtime user, one source tree and selectable API/worker entry command in `Dockerfile`
 
 **Checkpoint**: A frozen dependency environment can be created and both source/test trees are
 ready; no application behavior or future layer domain exists.

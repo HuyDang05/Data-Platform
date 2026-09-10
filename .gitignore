@@ -1,0 +1,48 @@
+# Python bytecode and build output
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+
+# Python environments and dependency caches
+.venv/
+venv/
+.uv-cache/
+.uv-python/
+.uv-tools/
+.docker-config/
+.cache/
+
+# Test, type-check, lint, and coverage output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+test-results/
+
+# Runtime configuration and generated secrets
+.env
+.env.*
+!.env.example
+.secrets/
+
+# Generated evidence and local runtime state
+artifacts/
+.compose/
+compose.override.yml
+compose.override.yaml
+*.pid
+*.log
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*.tmp
+.DS_Store
+Thumbs.db

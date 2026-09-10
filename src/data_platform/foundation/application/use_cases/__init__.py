@@ -1,0 +1,1 @@
+"""Foundation application use cases."""
