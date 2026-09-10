@@ -1,0 +1,244 @@
+"""Concurrency-safe Alembic runner and foundation revision reader."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, Engine, text
+
+from data_platform.foundation.application.use_cases.check_migration import (
+    MigrationCompatibilityError,
+)
+from data_platform.shared.kernel.errors import PlatformError
+
+VERSION_TABLE = "alembic_version_foundation"
+VERSION_TABLE_SCHEMA = "public"
+MIGRATION_ADVISORY_LOCK_KEY = 5066357627086165065
+DEFAULT_LOCK_TIMEOUT_SECONDS = 10.0
+DEFAULT_OVERALL_TIMEOUT_SECONDS = 60.0
+
+
+class MigrationLockTimeout(PlatformError):
+    """Raised when another migration session owns the lock beyond the budget."""
+
+
+class MigrationExecutionFailed(PlatformError):
+    """Raised when Alembic cannot safely apply the requested upgrade."""
+
+
+@dataclass(frozen=True, slots=True)
+class MigrationRunResult:
+    """Sanitized outcome of one locked upgrade."""
+
+    status: str
+    applied: bool
+    previous_heads: frozenset[str]
+    current_heads: frozenset[str]
+    expected_heads: frozenset[str]
+    lock_wait_ms: int
+    elapsed_ms: int
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "status": self.status,
+            "applied": self.applied,
+            "previous_heads": sorted(self.previous_heads),
+            "current_heads": sorted(self.current_heads),
+            "expected_heads": sorted(self.expected_heads),
+            "lock_wait_ms": self.lock_wait_ms,
+            "elapsed_ms": self.elapsed_ms,
+        }
+
+
+def _read_heads(connection: Connection) -> frozenset[str]:
+    table_name = f"{VERSION_TABLE_SCHEMA}.{VERSION_TABLE}"
+    exists = connection.execute(
+        text("SELECT to_regclass(:table_name)"), {"table_name": table_name}
+    ).scalar()
+    if exists is None:
+        return frozenset()
+    rows = connection.execute(text(f"SELECT version_num FROM {table_name}"))  # noqa: S608
+    return frozenset(str(value) for value in rows.scalars())
+
+
+class SqlMigrationHeadReader:
+    """Read foundation heads through the operational database engine only."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def read_current_heads(self) -> frozenset[str]:
+        with self._engine.connect() as connection:
+            return _read_heads(connection)
+
+
+class MigrationRunner:
+    """Hold one session advisory lock across a bounded Alembic upgrade."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        alembic_config_path: Path = Path("alembic.ini"),
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        if not 0 < lock_timeout_seconds <= 10:
+            raise ValueError("migration lock timeout must be within 10 seconds")
+        if not lock_timeout_seconds < overall_timeout_seconds <= 60:
+            raise ValueError("migration overall timeout must exceed lock timeout and be at most 60")
+        self._engine = engine
+        self._config_path = alembic_config_path
+        self._lock_timeout_seconds = lock_timeout_seconds
+        self._overall_timeout_seconds = overall_timeout_seconds
+
+    def upgrade(self) -> MigrationRunResult:
+        started = time.monotonic()
+        with self._engine.connect() as connection:
+            locked = False
+            try:
+                lock_wait_started = time.monotonic()
+                locked = self._acquire_lock(connection, lock_wait_started)
+                lock_wait_ms = round((time.monotonic() - lock_wait_started) * 1000)
+                before = _read_heads(connection)
+                # End the implicit read transaction so Alembic owns and commits its upgrade.
+                connection.commit()
+                config = self._alembic_config(connection)
+                self._validate_known_heads(config, before)
+                remaining_ms = max(
+                    1,
+                    round(
+                        (
+                            self._overall_timeout_seconds
+                            - (time.monotonic() - started)
+                        )
+                        * 1000
+                    ),
+                )
+                connection.execute(
+                    text(
+                        "SELECT "
+                        "set_config('statement_timeout', :timeout, false), "
+                        "set_config('transaction_timeout', :timeout, false)"
+                    ),
+                    {"timeout": f"{remaining_ms}ms"},
+                )
+                connection.commit()
+                try:
+                    command.upgrade(config, "head")
+                except MigrationCompatibilityError:
+                    raise
+                except Exception as error:
+                    raise MigrationExecutionFailed(
+                        code="MIGRATION_UPGRADE_FAILED",
+                        message="Foundation migration upgrade failed",
+                        retryable=False,
+                        details={
+                            "current_revision": ",".join(sorted(before)) or None,
+                            "expected_revision": self._expected_head(config),
+                        },
+                    ) from error
+                # A provided connection may leave transaction ownership to its caller.
+                connection.commit()
+                after = _read_heads(connection)
+                expected = frozenset({self._expected_head(config)})
+                if after != expected:
+                    raise MigrationExecutionFailed(
+                        code="MIGRATION_INCOMPATIBLE",
+                        message="Foundation migration did not reach the supported revision",
+                        retryable=False,
+                        details={
+                            "current_revision": ",".join(sorted(after)) or None,
+                            "expected_revision": ",".join(sorted(expected)),
+                        },
+                    )
+                elapsed_ms = round((time.monotonic() - started) * 1000)
+                if elapsed_ms > round(self._overall_timeout_seconds * 1000):
+                    raise MigrationExecutionFailed(
+                        code="MIGRATION_TIMEOUT",
+                        message="Foundation migration exceeded its overall budget",
+                        retryable=True,
+                    )
+                return MigrationRunResult(
+                    status="succeeded",
+                    applied=before != after,
+                    previous_heads=before,
+                    current_heads=after,
+                    expected_heads=expected,
+                    lock_wait_ms=lock_wait_ms,
+                    elapsed_ms=elapsed_ms,
+                )
+            finally:
+                if locked:
+                    self._release_lock(connection)
+
+    def _acquire_lock(self, connection: Connection, started: float) -> bool:
+        while time.monotonic() - started < self._lock_timeout_seconds:
+            acquired = connection.execute(
+                text("SELECT pg_try_advisory_lock(:lock_key)"),
+                {"lock_key": MIGRATION_ADVISORY_LOCK_KEY},
+            ).scalar_one()
+            connection.commit()
+            if acquired is True:
+                return True
+            time.sleep(0.1)
+        raise MigrationLockTimeout(
+            code="MIGRATION_LOCK_TIMEOUT",
+            message="Foundation migration lock was not acquired within 10 seconds",
+            retryable=True,
+        )
+
+    @staticmethod
+    def _release_lock(connection: Connection) -> None:
+        try:
+            connection.rollback()
+            connection.execute(
+                text("SELECT pg_advisory_unlock(:lock_key)"),
+                {"lock_key": MIGRATION_ADVISORY_LOCK_KEY},
+            )
+            connection.commit()
+        except Exception:
+            connection.rollback()
+
+    def _alembic_config(self, connection: Connection) -> Config:
+        config = Config(str(self._config_path))
+        config.attributes["connection"] = connection
+        return config
+
+    @staticmethod
+    def _expected_head(config: Config) -> str:
+        heads = ScriptDirectory.from_config(config).get_heads()
+        if len(heads) != 1:
+            raise MigrationExecutionFailed(
+                code="MIGRATION_SCRIPT_HEADS_INVALID",
+                message="Foundation migration scripts must expose exactly one head",
+                retryable=False,
+            )
+        return heads[0]
+
+    @classmethod
+    def _validate_known_heads(cls, config: Config, current_heads: frozenset[str]) -> None:
+        script = ScriptDirectory.from_config(config)
+        unknown: list[str] = []
+        for head in current_heads:
+            try:
+                revision = script.get_revision(head)
+            except Exception:
+                revision = None
+            if revision is None:
+                unknown.append(head)
+        if unknown:
+            raise MigrationCompatibilityError(
+                code="MIGRATION_INCOMPATIBLE",
+                message="Foundation migration revision is not recognized by this build",
+                retryable=False,
+                details={
+                    "current_revision": ",".join(sorted(current_heads)),
+                    "expected_revision": cls._expected_head(config),
+                },
+            )

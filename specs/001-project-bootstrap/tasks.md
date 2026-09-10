@@ -154,17 +154,17 @@ untouched.
 
 ### Tests for User Story 3
 
-- [ ] T041 [P] [US3] Add blank, repeated and exact current/expected head integration tests for `f000_0001` in `tests/integration/test_migration_lifecycle.py`
-- [ ] T042 [P] [US3] Add concurrent migration lock/wait/controlled-failure tests with one effective schema application in `tests/integration/test_migration_concurrency.py`
-- [ ] T043 [P] [US3] Add incompatible head, multiple head, interrupted migration and preserved old-volume tests in `tests/integration/test_migration_recovery.py`
+- [X] T041 [P] [US3] Add blank, repeated and exact current/expected head integration tests for `f000_0001` in `tests/integration/test_migration_lifecycle.py`
+- [X] T042 [P] [US3] Add concurrent migration lock/wait/controlled-failure tests with one effective schema application in `tests/integration/test_migration_concurrency.py`
+- [X] T043 [P] [US3] Add incompatible head, multiple head, interrupted migration and preserved old-volume tests in `tests/integration/test_migration_recovery.py`
 
 ### Implementation for User Story 3
 
-- [ ] T044 [US3] Implement a session advisory-lock migration runner with 10-second acquisition and 60-second overall budgets plus guaranteed unlock in `src/data_platform/foundation/infrastructure/db/migrations.py`
-- [ ] T045 [US3] Implement exact current/supported-head compatibility reporting that blocks schema-dependent operations in `src/data_platform/foundation/application/use_cases/check_migration.py`
-- [ ] T046 [US3] Route `migrate` and `migration-status` through the safe runner and render only redacted current/expected revisions in `scripts/dev.py`
-- [ ] T047 [US3] Integrate migration compatibility into API/worker startup and health without auto-stamp/drop/downgrade in `src/data_platform/bootstrap.py` and `src/data_platform/foundation/infrastructure/health/probes.py`
-- [ ] T048 [US3] Run migration lifecycle/concurrency/recovery tests and store revision/lock evidence in `artifacts/f000/us3-migrations.json`
+- [X] T044 [US3] Implement a session advisory-lock migration runner with 10-second acquisition and 60-second overall budgets plus guaranteed unlock in `src/data_platform/foundation/infrastructure/db/migrations.py`
+- [X] T045 [US3] Implement exact current/supported-head compatibility reporting that blocks schema-dependent operations in `src/data_platform/foundation/application/use_cases/check_migration.py`
+- [X] T046 [US3] Route `migrate` and `migration-status` through the safe runner and render only redacted current/expected revisions in `scripts/dev.py`
+- [X] T047 [US3] Integrate migration compatibility into API/worker startup and health without auto-stamp/drop/downgrade in `src/data_platform/bootstrap.py` and `src/data_platform/foundation/infrastructure/health/probes.py`
+- [X] T048 [US3] Run migration lifecycle/concurrency/recovery tests and store revision/lock evidence in `artifacts/f000/us3-migrations.json`
 
 **Checkpoint**: Migration is repeatable and concurrency-safe; mismatch blocks readiness while
 preserving data.

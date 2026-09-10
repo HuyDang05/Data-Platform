@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -15,8 +16,13 @@ from fastapi import FastAPI
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
+from data_platform.foundation.application.use_cases.check_migration import CheckMigration
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.db.migrations import (
+    MigrationRunner,
+    SqlMigrationHeadReader,
+)
 from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
     create_database_runtime,
@@ -32,6 +38,7 @@ from data_platform.foundation.infrastructure.queue.celery_app import (
 )
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
+from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
@@ -48,6 +55,7 @@ class RuntimeContainer:
     celery: Celery
     publisher: CeleryPublisher
     health: GetHealth
+    migration: CheckMigration
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -85,9 +93,10 @@ def build_runtime(
     runtime_build = build or _build_identity_from_environment()
     database = create_database_runtime(runtime_settings)
     celery = create_celery_app(runtime_settings)
+    migration = CheckMigration(SqlMigrationHeadReader(database.engine), runtime_build)
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
-        migration_probe=MigrationCompatibilityProbe(database.engine, runtime_build),
+        migration_probe=MigrationCompatibilityProbe(migration),
         broker_probe=RedisPingProbe(
             runtime_settings.broker_url,
             timeout_seconds=runtime_settings.health_check_timeout_seconds,
@@ -105,6 +114,7 @@ def build_runtime(
         celery=celery,
         publisher=CeleryPublisher(celery),
         health=health,
+        migration=migration,
     )
 
 
@@ -127,7 +137,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a data-platform process role")
-    parser.add_argument("role", choices=("api", "worker"))
+    parser.add_argument("role", choices=("api", "worker", "migrate", "migration-status"))
     return parser
 
 
@@ -135,6 +145,51 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Start exactly one API or worker role from the same application image."""
     arguments = _argument_parser().parse_args(argv)
     runtime = build_runtime()
+    if arguments.role == "migrate":
+        try:
+            try:
+                result = MigrationRunner(runtime.database.engine).upgrade()
+            except PlatformError as error:
+                print(
+                    json.dumps(
+                        {
+                            "status": "failed",
+                            "code": error.code,
+                            "message": error.message,
+                            "retryable": error.retryable,
+                            "details": dict(error.details) or None,
+                        },
+                        sort_keys=True,
+                    )
+                )
+                return 2
+            print(json.dumps(result.as_dict(), sort_keys=True))
+            return 0
+        finally:
+            runtime.database.close()
+    if arguments.role == "migration-status":
+        try:
+            print(json.dumps(runtime.migration.execute().as_dict(), sort_keys=True))
+            return 0
+        finally:
+            runtime.database.close()
+    try:
+        runtime.migration.require_compatible()
+    except PlatformError as error:
+        print(
+            json.dumps(
+                {
+                    "status": "failed",
+                    "code": error.code,
+                    "message": error.message,
+                    "retryable": error.retryable,
+                    "details": dict(error.details) or None,
+                },
+                sort_keys=True,
+            )
+        )
+        runtime.database.close()
+        return 2
     if arguments.role == "api":
         uvicorn.run(
             create_api_process(runtime),

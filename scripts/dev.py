@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from data_platform import __version__
-from data_platform.shared.kernel.errors import PlatformError
+from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
 from data_platform.shared.observability.redaction import redact
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +36,28 @@ _ALLOWED_EXECUTABLES = frozenset({"docker", "git", "uv"})
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
 
 
+def _last_json_object(output: str) -> dict[str, object]:
+    for line in reversed(output.splitlines()):
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return cast(dict[str, object], value)
+    raise ValueError("migration command did not return a machine-readable result")
+
+
+def _migration_error_details(value: object) -> dict[str, ErrorDetail] | None:
+    if not isinstance(value, dict):
+        return None
+    details: dict[str, ErrorDetail] = {}
+    for key in ("current_revision", "expected_revision"):
+        item = value.get(key)
+        if item is None or (isinstance(item, str) and len(item) <= 64):
+            details[key] = item
+    return details or None
+
+
 class PreconditionFailed(PlatformError):
     """Raised before bootstrap mutation when a required doctor check fails."""
 
@@ -47,6 +69,19 @@ class PreconditionFailed(PlatformError):
             details={"failed_checks": ",".join(failures)},
         )
         self.report = report
+
+
+class MigrationCommandFailed(PlatformError):
+    """Sanitized migration failure returned by the application container."""
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "status": "failed",
+            "code": self.code,
+            "message": self.message,
+            "retryable": self.retryable,
+            "details": dict(self.details) or None,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +275,16 @@ class BootstrapResult:
     secret_fingerprints: Mapping[str, str]
     migration_head: str
     build: BuildMetadata
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedEnvironment:
+    """Dependencies and immutable identity prepared before migration/application start."""
+
+    doctor: DoctorReport
+    secret_fingerprints: Mapping[str, str]
+    build: BuildMetadata
+    orchestrator: ComposeOrchestrator
 
 
 @dataclass(frozen=True, slots=True)
@@ -612,21 +657,26 @@ class ComposeOrchestrator:
             capture_output=False,
         )
 
-    def migrate(self) -> None:
-        self._run(
-            "run",
-            "--rm",
-            "--no-deps",
-            "--entrypoint",
-            "python",
-            "api",
-            "-m",
-            "alembic",
-            "upgrade",
-            "head",
-            timeout_seconds=180,
-            capture_output=False,
-        )
+    def _migration_role(self, role: str) -> dict[str, object]:
+        try:
+            completed = self._run("run", "--rm", "--no-deps", "api", role, timeout_seconds=90)
+        except subprocess.CalledProcessError as error:
+            payload = _last_json_object(error.stdout or "")
+            raise MigrationCommandFailed(
+                code=str(payload.get("code", "MIGRATION_COMMAND_FAILED")),
+                message=str(payload.get("message", "Foundation migration command failed")),
+                retryable=bool(payload.get("retryable", False)),
+                details=_migration_error_details(payload.get("details")),
+            ) from None
+        return _last_json_object(completed.stdout)
+
+    def migrate(self) -> dict[str, object]:
+        """Upgrade through the application-owned advisory-lock runner."""
+        return self._migration_role("migrate")
+
+    def migration_status(self) -> dict[str, object]:
+        """Read exact current/expected heads without mutating either database."""
+        return self._migration_role("migration-status")
 
     def start_applications(self) -> None:
         self._run(
@@ -689,6 +739,27 @@ class ComposeOrchestrator:
             *arguments,
             timeout_seconds=timeout_seconds,
         )
+
+    def run_detached(self, arguments: Sequence[str]) -> str:
+        """Start an isolated test command in the app image and return its exact container ID."""
+        if self.config.profile not in {"test", "ci"}:
+            raise ValueError("detached diagnostic commands are restricted to test/ci profiles")
+        if not arguments:
+            raise ValueError("detached command must not be empty")
+        result = self._run(
+            "run",
+            "--detach",
+            "--no-deps",
+            "--entrypoint",
+            arguments[0],
+            "api",
+            *arguments[1:],
+            timeout_seconds=30,
+        )
+        container_id = result.stdout.strip()
+        if not re.fullmatch(r"[a-f0-9]{12,64}", container_id):
+            raise RuntimeError("Compose did not return an exact detached container ID")
+        return container_id
 
     def destroy_test_resources(self) -> None:
         if self.config.profile not in {"test", "ci"}:
@@ -784,6 +855,24 @@ def migration_head(config: ProfileConfig) -> str:
     return heads[0]
 
 
+def prepare_environment(
+    config: ProfileConfig,
+    *,
+    report: DoctorReport | None = None,
+    command_runner: CommandRunner = run_command,
+) -> PreparedEnvironment:
+    """Prepare exact dependencies and image without applying a schema migration."""
+    doctor = report or collect_doctor_report(config)
+    doctor.require_success()
+    fingerprints = ensure_runtime_secrets(config)
+    build = _load_or_create_build_metadata(config)
+    orchestrator = ComposeOrchestrator(config, command_runner=command_runner)
+    orchestrator.validate()
+    orchestrator.build_application()
+    orchestrator.start_dependencies()
+    return PreparedEnvironment(doctor, fingerprints, build, orchestrator)
+
+
 def bootstrap_environment(
     config: ProfileConfig,
     *,
@@ -791,15 +880,10 @@ def bootstrap_environment(
     command_runner: CommandRunner = run_command,
 ) -> BootstrapResult:
     """Create or reconcile one environment after all preconditions pass."""
-    doctor = report or collect_doctor_report(config)
-    doctor.require_success()
     started_at = time.monotonic()
-    fingerprints = ensure_runtime_secrets(config)
-    build = _load_or_create_build_metadata(config)
-    orchestrator = ComposeOrchestrator(config, command_runner=command_runner)
-    orchestrator.validate()
-    orchestrator.build_application()
-    orchestrator.up()
+    prepared = prepare_environment(config, report=report, command_runner=command_runner)
+    prepared.orchestrator.migrate()
+    prepared.orchestrator.start_applications()
     inventory = compose_inventory(config)
     head = migration_head(config)
     if inventory.service_names != CORE_SERVICES or inventory.running_services != CORE_SERVICES:
@@ -807,11 +891,11 @@ def bootstrap_environment(
     return BootstrapResult(
         status="ready",
         elapsed_seconds=round(time.monotonic() - started_at, 3),
-        startup_mode=doctor.startup_mode,
+        startup_mode=prepared.doctor.startup_mode,
         resource_count=len(inventory.resource_ids),
-        secret_fingerprints=fingerprints,
+        secret_fingerprints=prepared.secret_fingerprints,
         migration_head=head,
-        build=build,
+        build=prepared.build,
     )
 
 
@@ -1016,6 +1100,58 @@ def write_health_evidence(
     return target
 
 
+def write_migration_evidence(
+    config: ProfileConfig,
+    section: str,
+    evidence: Mapping[str, object],
+    *,
+    reset: bool = False,
+    destination: Path | None = None,
+) -> Path:
+    """Merge one sanitized migration acceptance section into US3 evidence."""
+    allowed_sections = {"lifecycle", "concurrency", "recovery"}
+    if section not in allowed_sections:
+        raise ValueError(f"unknown migration evidence section: {section}")
+    target = destination or config.project_root / "artifacts" / "f000" / "us3-migrations.json"
+    _assert_within(target, config.project_root)
+    payload: dict[str, object]
+    if target.exists() and not reset:
+        loaded = json.loads(target.read_text(encoding="utf-8"))
+        payload = cast(dict[str, object], loaded) if isinstance(loaded, dict) else {}
+    else:
+        payload = {}
+    sections_value = payload.get("sections")
+    sections = cast(dict[str, object], sections_value) if isinstance(sections_value, dict) else {}
+    sections[section] = {
+        "compose_project": config.compose_project,
+        "evidence": dict(evidence),
+    }
+    payload.update(
+        {
+            "schema_version": 1,
+            "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "sections": sections,
+            "acceptance": {
+                "required_sections": sorted(allowed_sections),
+                "recorded_sections": sorted(sections),
+                "complete": allowed_sections.issubset(sections),
+                "lock_timeout_seconds": 10,
+                "overall_upgrade_timeout_seconds": 60,
+                "automatic_stamp_drop_downgrade": False,
+                "secret_values_recorded": False,
+            },
+        }
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(redact(payload), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(target)
+    return target
+
+
 def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
     return ProfileConfig.for_profile(
         cast(str, arguments.profile),
@@ -1027,7 +1163,19 @@ def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", choices=("doctor", "bootstrap", "up", "down", "start", "stop", "restart", "logs")
+        "command",
+        choices=(
+            "doctor",
+            "bootstrap",
+            "up",
+            "down",
+            "start",
+            "stop",
+            "restart",
+            "logs",
+            "migrate",
+            "migration-status",
+        ),
     )
     parser.add_argument("--profile", choices=("development", "test", "ci"), default="development")
     parser.add_argument("--run-id")
@@ -1062,6 +1210,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     services = cast(list[str], arguments.services)
     if command == "up":
         orchestrator.up()
+    elif command == "migrate":
+        orchestrator.start_dependencies()
+        print(json.dumps(redact(orchestrator.migrate()), indent=2))
+    elif command == "migration-status":
+        print(json.dumps(redact(orchestrator.migration_status()), indent=2))
     elif command == "down":
         orchestrator.down()
     elif command == "start":

@@ -56,6 +56,10 @@ def _run_migrations(connection: Connection) -> None:
 
 def run_migrations_online() -> None:
     """Apply migrations with a short-lived, non-pooled engine."""
+    provided_connection = config.attributes.get("connection")
+    if isinstance(provided_connection, Connection):
+        _run_migrations(provided_connection)
+        return
     section = config.get_section(config.config_ini_section) or {}
     section["sqlalchemy.url"] = _database_url()
     connectable = engine_from_config(

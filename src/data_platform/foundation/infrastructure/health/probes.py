@@ -8,7 +8,7 @@ from redis import Redis
 from sqlalchemy import Engine, text
 
 from data_platform.foundation.application.ports.health import HealthProbeResult
-from data_platform.shared.kernel.build import ApplicationBuild
+from data_platform.foundation.application.use_cases.check_migration import CheckMigration
 
 
 def _duration_ms(started: float) -> int:
@@ -36,21 +36,15 @@ class OperationalDatabaseProbe:
 class MigrationCompatibilityProbe:
     """Compare all current foundation revisions with the immutable build identity."""
 
-    def __init__(self, engine: Engine, build: ApplicationBuild) -> None:
-        self._engine = engine
-        self._build = build
+    def __init__(self, check_migration: CheckMigration) -> None:
+        self._check_migration = check_migration
 
     def check(self) -> HealthProbeResult:
         started = time.monotonic()
-        try:
-            with self._engine.connect() as connection:
-                current_heads = connection.execute(
-                    text("SELECT version_num FROM public.alembic_version_foundation")
-                ).scalars()
-                heads = frozenset(str(head) for head in current_heads)
-        except Exception:
+        result = self._check_migration.execute()
+        if result.status == "unknown":
             return HealthProbeResult("unknown", _duration_ms(started), "MIGRATION_UNKNOWN")
-        if not self._build.supports_migration_heads(heads):
+        if result.status == "incompatible":
             return HealthProbeResult(
                 "incompatible", _duration_ms(started), "MIGRATION_INCOMPATIBLE"
             )
