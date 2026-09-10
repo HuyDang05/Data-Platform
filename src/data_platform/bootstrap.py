@@ -15,10 +15,16 @@ from fastapi import FastAPI
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
+from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
     create_database_runtime,
+)
+from data_platform.foundation.infrastructure.health.probes import (
+    MigrationCompatibilityProbe,
+    OperationalDatabaseProbe,
+    RedisPingProbe,
 )
 from data_platform.foundation.infrastructure.queue.celery_app import (
     CeleryPublisher,
@@ -41,6 +47,7 @@ class RuntimeContainer:
     database: DatabaseRuntime
     celery: Celery
     publisher: CeleryPublisher
+    health: GetHealth
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -78,6 +85,18 @@ def build_runtime(
     runtime_build = build or _build_identity_from_environment()
     database = create_database_runtime(runtime_settings)
     celery = create_celery_app(runtime_settings)
+    health = GetHealth(
+        operational_database_probe=OperationalDatabaseProbe(database.engine),
+        migration_probe=MigrationCompatibilityProbe(database.engine, runtime_build),
+        broker_probe=RedisPingProbe(
+            runtime_settings.broker_url,
+            timeout_seconds=runtime_settings.health_check_timeout_seconds,
+        ),
+        build=runtime_build,
+        clock=runtime_clock,
+        check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
+        overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
+    )
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,
@@ -85,6 +104,7 @@ def build_runtime(
         database=database,
         celery=celery,
         publisher=CeleryPublisher(celery),
+        health=health,
     )
 
 
@@ -100,7 +120,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         finally:
             runtime.database.close()
 
-    app = create_app(lifespan=lifespan)
+    app = create_app(lifespan=lifespan, health_use_case=runtime.health, clock=runtime.clock)
     app.state.container = runtime
     return app
 

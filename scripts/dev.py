@@ -670,6 +670,26 @@ class ComposeOrchestrator:
             capture_output=False,
         )
 
+    def exec(
+        self,
+        service: str,
+        arguments: Sequence[str],
+        *,
+        timeout_seconds: int = 30,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run an argument vector in one exact core service without a shell."""
+        if service not in CORE_SERVICES:
+            raise ValueError(f"unknown core service: {service}")
+        if not arguments:
+            raise ValueError("container command must not be empty")
+        return self._run(
+            "exec",
+            "--no-TTY",
+            service,
+            *arguments,
+            timeout_seconds=timeout_seconds,
+        )
+
     def destroy_test_resources(self) -> None:
         if self.config.profile not in {"test", "ci"}:
             raise ValueError("volume and secret destruction is restricted to test/ci profiles")
@@ -922,6 +942,77 @@ def write_bootstrap_evidence(
     sanitized = redact(payload)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(sanitized, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return target
+
+
+def write_health_evidence(
+    config: ProfileConfig,
+    observations: Mapping[str, tuple[int, dict[str, object], float]],
+    *,
+    destination: Path | None = None,
+) -> Path:
+    """Write sanitized health response, recovery, build, and duration evidence."""
+    required = {
+        "healthy",
+        "broker_down",
+        "broker_recovered",
+        "database_down",
+        "database_recovered",
+        "revision_mismatch",
+        "revision_recovered",
+        "broker_timeout",
+        "timeout_recovered",
+    }
+    if not required.issubset(observations):
+        missing = sorted(required.difference(observations))
+        raise ValueError(f"health evidence is missing scenarios: {missing}")
+    target = destination or config.project_root / "artifacts" / "f000" / "us2-health.json"
+    _assert_within(target, config.project_root)
+    scenarios = {
+        name: {
+            "http_status": status_code,
+            "elapsed_seconds": round(elapsed_seconds, 3),
+            "response": response,
+        }
+        for name, (status_code, response, elapsed_seconds) in observations.items()
+    }
+    healthy_application = observations["healthy"][1].get("application")
+    payload = {
+        "schema_version": 1,
+        "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "profile": config.profile,
+        "compose_project": config.compose_project,
+        "application": healthy_application,
+        "scenarios": scenarios,
+        "acceptance": {
+            "all_responses_within_overall_budget": all(
+                elapsed < 5.0 for _, _, elapsed in observations.values()
+            ),
+            "broker_failure_is_degraded": observations["broker_down"][1].get("status")
+            == "degraded",
+            "database_failure_is_unhealthy": observations["database_down"][1].get("status")
+            == "unhealthy",
+            "revision_mismatch_is_unhealthy": observations["revision_mismatch"][1].get("status")
+            == "unhealthy",
+            "recovery_is_healthy": all(
+                observations[name][1].get("status") == "healthy"
+                for name in (
+                    "broker_recovered",
+                    "database_recovered",
+                    "revision_recovered",
+                    "timeout_recovered",
+                )
+            ),
+            "worker_execution_checked": False,
+            "crm_provisioning_checked": False,
+            "secret_values_recorded": False,
+        },
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(redact(payload), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     return target
 
 

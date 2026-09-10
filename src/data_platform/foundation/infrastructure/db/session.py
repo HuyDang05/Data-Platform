@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -48,6 +49,7 @@ def create_database_runtime(settings: EnvironmentConfiguration) -> DatabaseRunti
     """Create a sync operational DB runtime without leaking connection parameters."""
     engine = create_engine(
         settings.operational_database_url(),
+        connect_args={"connect_timeout": max(1, math.ceil(settings.health_check_timeout_seconds))},
         pool_pre_ping=True,
         hide_parameters=True,
     )

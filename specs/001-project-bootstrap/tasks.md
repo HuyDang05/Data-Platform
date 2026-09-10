@@ -123,18 +123,18 @@ AC-016; SC-002; NFR-005, NFR-006.
 
 ### Tests for User Story 2
 
-- [ ] T032 [P] [US2] Add contract tests for `GET /health`, correlation header/body, build identity and common error schemas against `specs/001-project-bootstrap/contracts/openapi.yaml` in `tests/contract/test_health_contract.py`
-- [ ] T033 [P] [US2] Add unit tests for healthy/degraded/unhealthy aggregation and explicit worker/CRM scope exclusions in `tests/unit/foundation/test_health_policy.py`
-- [ ] T034 [P] [US2] Add real DB/broker outage, timeout, revision mismatch and dependency recovery tests in `tests/integration/test_health_failures.py`
+- [X] T032 [P] [US2] Add contract tests for `GET /health`, correlation header/body, build identity and common error schemas against `specs/001-project-bootstrap/contracts/openapi.yaml` in `tests/contract/test_health_contract.py`
+- [X] T033 [P] [US2] Add unit tests for healthy/degraded/unhealthy aggregation and explicit worker/CRM scope exclusions in `tests/unit/foundation/test_health_policy.py`
+- [X] T034 [P] [US2] Add real DB/broker outage, timeout, revision mismatch and dependency recovery tests in `tests/integration/test_health_failures.py`
 
 ### Implementation for User Story 2
 
-- [ ] T035 [P] [US2] Implement HealthObservation, fixed dependency-check and scope response models matching OpenAPI in `src/data_platform/foundation/contracts/health.py`
-- [ ] T036 [US2] Implement the health use case with parallel 2-second probes, 5-second overall budget and deterministic aggregation in `src/data_platform/foundation/application/use_cases/get_health.py`
-- [ ] T037 [P] [US2] Implement sanitized PostgreSQL query/revision and Redis PING probe adapters in `src/data_platform/foundation/infrastructure/health/probes.py`
-- [ ] T038 [US2] Implement correlation middleware plus framework-validation/typed-error mapping to the standard envelope in `src/data_platform/foundation/api/middleware.py` and `src/data_platform/foundation/api/errors.py`
-- [ ] T039 [US2] Expose localhost `GET /health`, generated `/docs` and `/openapi.json` with 200/503 semantics in `src/data_platform/foundation/api/routes/health.py`
-- [ ] T040 [US2] Run health contract/fault tests and record sanitized response/build/recovery evidence in `artifacts/f000/us2-health.json`
+- [X] T035 [P] [US2] Implement HealthObservation, fixed dependency-check and scope response models matching OpenAPI in `src/data_platform/foundation/contracts/health.py`
+- [X] T036 [US2] Implement the health use case with parallel 2-second probes, 5-second overall budget and deterministic aggregation in `src/data_platform/foundation/application/use_cases/get_health.py`
+- [X] T037 [P] [US2] Implement sanitized PostgreSQL query/revision and Redis PING probe adapters in `src/data_platform/foundation/infrastructure/health/probes.py`
+- [X] T038 [US2] Implement correlation middleware plus framework-validation/typed-error mapping to the standard envelope in `src/data_platform/foundation/api/middleware.py` and `src/data_platform/foundation/api/errors.py`
+- [X] T039 [US2] Expose localhost `GET /health`, generated `/docs` and `/openapi.json` with 200/503 semantics in `src/data_platform/foundation/api/routes/health.py`
+- [X] T040 [US2] Run health contract/fault tests and record sanitized response/build/recovery evidence in `artifacts/f000/us2-health.json`
 
 **Checkpoint**: US2 works with API + operational DB + Redis only and never implies worker
 execution health.

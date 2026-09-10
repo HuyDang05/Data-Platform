@@ -76,12 +76,12 @@ def test_celery_shell_is_json_only_bounded_and_resultless(tmp_path: Path) -> Non
 
 
 @pytest.mark.unit
-def test_fastapi_shell_has_docs_but_no_story_routes() -> None:
+def test_fastapi_shell_has_docs_and_health_but_no_smoke_routes() -> None:
     app = create_app()
     paths = {path for route in app.routes if isinstance(path := getattr(route, "path", None), str)}
 
     assert {"/docs", "/docs/oauth2-redirect", "/openapi.json"}.issubset(paths)
-    assert "/health" not in paths
+    assert "/health" in app.openapi()["paths"]
     assert not any(path.startswith("/api/") for path in paths)
 
 
