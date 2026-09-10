@@ -52,25 +52,25 @@ points used by every story.
 
 ### Foundational tests
 
-- [ ] T007 [P] Add behavior tests for UUID/correlation IDs, UTC clock, typed base errors and immutable build identity in `tests/unit/shared/test_kernel.py`
-- [ ] T008 [P] Add strict settings tests for required fields, secret-file loading, finite budget relationships and canonical database identity in `tests/unit/foundation/test_settings.py`
-- [ ] T009 [P] Add structured-log and redaction tests covering password-bearing URLs, bearer tokens, headers and raw exceptions in `tests/security/test_logging_redaction.py`
-- [ ] T010 [P] Add model invariant tests for smoke/audit fields, scoped unique key and terminal-state constraints in `tests/unit/foundation/test_persistence_models.py`
+- [X] T007 [P] Add behavior tests for UUID/correlation IDs, UTC clock, typed base errors and immutable build identity in `tests/unit/shared/test_kernel.py`
+- [X] T008 [P] Add strict settings tests for required fields, secret-file loading, finite budget relationships and canonical database identity in `tests/unit/foundation/test_settings.py`
+- [X] T009 [P] Add structured-log and redaction tests covering password-bearing URLs, bearer tokens, headers and raw exceptions in `tests/security/test_logging_redaction.py`
+- [X] T010 [P] Add model invariant tests for smoke/audit fields, scoped unique key and terminal-state constraints in `tests/unit/foundation/test_persistence_models.py`
 
 ### Foundational implementation
 
-- [ ] T011 Implement UUID/correlation value objects, injectable UTC clock, typed base errors and application build identity in `src/data_platform/shared/kernel/identifiers.py`, `src/data_platform/shared/kernel/clock.py`, `src/data_platform/shared/kernel/errors.py`, and `src/data_platform/shared/kernel/build.py`
-- [ ] T012 [P] Implement versioned common error, correlation/context and build Pydantic contracts in `src/data_platform/shared/contracts/errors.py`, `src/data_platform/shared/contracts/context.py`, and `src/data_platform/shared/contracts/build.py`
-- [ ] T013 [P] Implement JSON logging, allowlisted context binding, operation duration and centralized redaction in `src/data_platform/shared/observability/logging.py` and `src/data_platform/shared/observability/redaction.py`
-- [ ] T014 Implement strict `EnvironmentConfiguration`, secret-file sources, finite budget validation and `DatabaseIdentity` canonicalization in `src/data_platform/foundation/infrastructure/configuration/settings.py`
-- [ ] T015 [P] Define application-owned ports for health probes, smoke persistence/publishing and audit append in `src/data_platform/foundation/application/ports/health.py`, `src/data_platform/foundation/application/ports/smoke.py`, and `src/data_platform/foundation/application/ports/audit.py`
-- [ ] T016 Implement synchronous SQLAlchemy engine/session lifecycle and declarative metadata scoped to `platform_core` in `src/data_platform/foundation/infrastructure/db/session.py`
-- [ ] T017 Implement `SmokeRun` and append-only `AuditEvent` persistence mappings with checks/indexes from the data model in `src/data_platform/foundation/infrastructure/db/models.py`
-- [ ] T018 Configure Alembic with custom `public.alembic_version_foundation` and create baseline `f000_0001` for `platform_core.smoke_runs` and `platform_core.audit_events` in `migrations/env.py` and `migrations/versions/f000_0001_foundation.py`
-- [ ] T019 [P] Configure the Celery application shell, JSON-only serialization, Redis broker timeouts, late acknowledgement, stable queue name and ignored result backend in `src/data_platform/foundation/infrastructure/queue/celery_app.py`
-- [ ] T020 [P] Create the FastAPI application/router shell with explicit docs URLs and lifespan hooks in `src/data_platform/foundation/api/app.py`
-- [ ] T021 Wire settings, clock, logging, DB session, queue publisher, application ports, FastAPI and Celery from the sole composition root in `src/data_platform/bootstrap.py`
-- [ ] T022 Create a safe argument-array command dispatcher with bounded subprocess handling and exact Compose project scoping in `scripts/dev.py`
+- [X] T011 Implement UUID/correlation value objects, injectable UTC clock, typed base errors and application build identity in `src/data_platform/shared/kernel/identifiers.py`, `src/data_platform/shared/kernel/clock.py`, `src/data_platform/shared/kernel/errors.py`, and `src/data_platform/shared/kernel/build.py`
+- [X] T012 [P] Implement versioned common error, correlation/context and build Pydantic contracts in `src/data_platform/shared/contracts/errors.py`, `src/data_platform/shared/contracts/context.py`, and `src/data_platform/shared/contracts/build.py`
+- [X] T013 [P] Implement JSON logging, allowlisted context binding, operation duration and centralized redaction in `src/data_platform/shared/observability/logging.py` and `src/data_platform/shared/observability/redaction.py`
+- [X] T014 Implement strict `EnvironmentConfiguration`, secret-file sources, finite budget validation and `DatabaseIdentity` canonicalization in `src/data_platform/foundation/infrastructure/configuration/settings.py`
+- [X] T015 [P] Define application-owned ports for health probes, smoke persistence/publishing and audit append in `src/data_platform/foundation/application/ports/health.py`, `src/data_platform/foundation/application/ports/smoke.py`, and `src/data_platform/foundation/application/ports/audit.py`
+- [X] T016 Implement synchronous SQLAlchemy engine/session lifecycle and declarative metadata scoped to `platform_core` in `src/data_platform/foundation/infrastructure/db/session.py`
+- [X] T017 Implement `SmokeRun` and append-only `AuditEvent` persistence mappings with checks/indexes from the data model in `src/data_platform/foundation/infrastructure/db/models.py`
+- [X] T018 Configure Alembic with custom `public.alembic_version_foundation` and create baseline `f000_0001` for `platform_core.smoke_runs` and `platform_core.audit_events` in `migrations/env.py` and `migrations/versions/f000_0001_foundation.py`
+- [X] T019 [P] Configure the Celery application shell, JSON-only serialization, Redis broker timeouts, late acknowledgement, stable queue name and ignored result backend in `src/data_platform/foundation/infrastructure/queue/celery_app.py`
+- [X] T020 [P] Create the FastAPI application/router shell with explicit docs URLs and lifespan hooks in `src/data_platform/foundation/api/app.py`
+- [X] T021 Wire settings, clock, logging, DB session, queue publisher, application ports, FastAPI and Celery from the sole composition root in `src/data_platform/bootstrap.py`
+- [X] T022 Create a safe argument-array command dispatcher with bounded subprocess handling and exact Compose project scoping in `scripts/dev.py`
 
 **Checkpoint**: Foundation unit/security tests pass; API and worker process shells import
 successfully; blank operational DB has a versioned foundation schema; no story endpoint works.

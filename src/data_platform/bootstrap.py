@@ -1,5 +1,123 @@
-"""Composition root for API and worker process roles.
+"""Composition root for API and worker process roles."""
 
-Concrete adapter wiring belongs only in this module. Phase 1 intentionally defines no
-runtime behavior; the foundation phase adds the process composition.
-"""
+from __future__ import annotations
+
+import argparse
+import os
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+
+import uvicorn
+from celery import Celery
+from fastapi import FastAPI
+
+from data_platform import __version__
+from data_platform.foundation.api.app import create_app
+from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.db.session import (
+    DatabaseRuntime,
+    create_database_runtime,
+)
+from data_platform.foundation.infrastructure.queue.celery_app import (
+    CeleryPublisher,
+    create_celery_app,
+)
+from data_platform.shared.kernel.build import ApplicationBuild
+from data_platform.shared.kernel.clock import Clock, SystemClock
+from data_platform.shared.observability.logging import configure_logging
+
+SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeContainer:
+    """Concrete process dependencies created only by the composition root."""
+
+    settings: EnvironmentConfiguration
+    clock: Clock
+    build: ApplicationBuild
+    database: DatabaseRuntime
+    celery: Celery
+    publisher: CeleryPublisher
+
+
+def _build_identity_from_environment() -> ApplicationBuild:
+    source_revision = os.environ.get("DATA_PLATFORM_SOURCE_REVISION")
+    built_at = os.environ.get("DATA_PLATFORM_BUILT_AT")
+    if source_revision is None or built_at is None:
+        raise ValueError("DATA_PLATFORM_SOURCE_REVISION and DATA_PLATFORM_BUILT_AT are required")
+    return ApplicationBuild(
+        application_name="data-platform",
+        application_version=__version__,
+        source_revision=source_revision,
+        built_at=datetime.fromisoformat(built_at.replace("Z", "+00:00")),
+        supported_migration_heads=SUPPORTED_MIGRATION_HEADS,
+    )
+
+
+def build_runtime(
+    *,
+    settings: EnvironmentConfiguration | None = None,
+    clock: Clock | None = None,
+    build: ApplicationBuild | None = None,
+) -> RuntimeContainer:
+    """Validate configuration and construct all concrete adapters exactly once."""
+    configure_logging()
+    runtime_settings = settings or EnvironmentConfiguration()
+    runtime_clock = clock or SystemClock()
+    runtime_build = build or _build_identity_from_environment()
+    database = create_database_runtime(runtime_settings)
+    celery = create_celery_app(runtime_settings)
+    return RuntimeContainer(
+        settings=runtime_settings,
+        clock=runtime_clock,
+        build=runtime_build,
+        database=database,
+        celery=celery,
+        publisher=CeleryPublisher(celery),
+    )
+
+
+def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
+    """Compose an API process shell with deterministic cleanup."""
+    runtime = container or build_runtime()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.container = runtime
+        try:
+            yield
+        finally:
+            runtime.database.close()
+
+    app = create_app(lifespan=lifespan)
+    app.state.container = runtime
+    return app
+
+
+def _argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Run a data-platform process role")
+    parser.add_argument("role", choices=("api", "worker"))
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Start exactly one API or worker role from the same application image."""
+    arguments = _argument_parser().parse_args(argv)
+    runtime = build_runtime()
+    if arguments.role == "api":
+        uvicorn.run(
+            create_api_process(runtime),
+            host=runtime.settings.bind_host,
+            port=runtime.settings.api_port,
+            log_config=None,
+        )
+        return 0
+    runtime.celery.worker_main(["worker", "--loglevel=INFO"])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

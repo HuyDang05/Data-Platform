@@ -66,6 +66,10 @@ source = ["src/data_platform"]
 fail_under = 85
 show_missing = true
 skip_covered = true
+exclude_also = [
+    "class .*\\bProtocol\\):",
+    "if TYPE_CHECKING:",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -99,3 +103,7 @@ warn_unreachable = true
 init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = true
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
