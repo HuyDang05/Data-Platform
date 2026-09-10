@@ -91,18 +91,18 @@ SC-001; NFR-001.
 
 ### Tests for User Story 1
 
-- [ ] T023 [P] [US1] Add doctor/bootstrap tests for missing prerequisite, invalid pinned version, occupied port and no-mutation failure in `tests/integration/test_bootstrap_preconditions.py`
-- [ ] T024 [P] [US1] Add clean bootstrap, second bootstrap, stop/start and restart acceptance tests with exact resource inventory assertions in `tests/integration/test_bootstrap_lifecycle.py`
-- [ ] T025 [P] [US1] Add image/process tests for non-root runtime, identical API/worker build identity and no heavy-platform dependency in `tests/integration/test_application_image.py`
+- [X] T023 [P] [US1] Add doctor/bootstrap tests for missing prerequisite, invalid pinned version, occupied port and no-mutation failure in `tests/integration/test_bootstrap_preconditions.py`
+- [X] T024 [P] [US1] Add clean bootstrap, second bootstrap, stop/start and restart acceptance tests with exact resource inventory assertions in `tests/integration/test_bootstrap_lifecycle.py`
+- [X] T025 [P] [US1] Add image/process tests for non-root runtime, identical API/worker build identity and no heavy-platform dependency in `tests/integration/test_application_image.py`
 
 ### Implementation for User Story 1
 
-- [ ] T026 [US1] Define API, worker, operational PostgreSQL, CRM PostgreSQL and Redis services with separate volumes, core/edge networks, healthchecks and localhost-only API binding in `infra/compose.yml`
-- [ ] T027 [US1] Implement idempotent runtime-secret generation, safe file permissions and stable per-project reuse for bootstrap in `scripts/dev.py`
-- [ ] T028 [US1] Implement `doctor` checks for tool versions, resource identity, ports and cached/cold-start reporting without killing processes in `scripts/dev.py`
-- [ ] T029 [US1] Implement bounded `bootstrap/up/down/start/stop/restart/logs` orchestration, migration-before-readiness and exact-project cleanup behavior in `scripts/dev.py`
-- [ ] T030 [US1] Inject application version, source revision, build time and supported migration head consistently into API/worker image labels and runtime settings in `Dockerfile` and `src/data_platform/bootstrap.py`
-- [ ] T031 [US1] Execute the clean/repeat/restart suite and store sanitized machine-readable evidence with resource counts and elapsed budgets in `artifacts/f000/us1-bootstrap.json`
+- [X] T026 [US1] Define API, worker, operational PostgreSQL, CRM PostgreSQL and Redis services with separate volumes, core/edge networks, healthchecks and localhost-only API binding in `infra/compose.yml`
+- [X] T027 [US1] Implement idempotent runtime-secret generation, safe file permissions and stable per-project reuse for bootstrap in `scripts/dev.py`
+- [X] T028 [US1] Implement `doctor` checks for tool versions, resource identity, ports and cached/cold-start reporting without killing processes in `scripts/dev.py`
+- [X] T029 [US1] Implement bounded `bootstrap/up/down/start/stop/restart/logs` orchestration, migration-before-readiness and exact-project cleanup behavior in `scripts/dev.py`
+- [X] T030 [US1] Inject application version, source revision, build time and supported migration head consistently into API/worker image labels and runtime settings in `Dockerfile` and `src/data_platform/bootstrap.py`
+- [X] T031 [US1] Execute the clean/repeat/restart suite and store sanitized machine-readable evidence with resource counts and elapsed budgets in `artifacts/f000/us1-bootstrap.json`
 
 **Checkpoint**: US1 is demoable as the MVP infrastructure slice. Health detail and smoke
 business behavior are added by later stories.

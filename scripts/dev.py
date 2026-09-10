@@ -1,94 +1,988 @@
-"""Safe local command primitives used by the F000 developer workflow."""
+"""Deterministic local lifecycle commands for the F000 development environment."""
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import os
+import platform
 import re
+import secrets
+import socket
+import stat
 import subprocess
-from collections.abc import Mapping, Sequence
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, cast
 
+from data_platform import __version__
 from data_platform.shared.kernel.errors import PlatformError
+from data_platform.shared.observability.redaction import redact
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
+EXPECTED_PYTHON = "3.12.11"
+EXPECTED_UV = "0.12.7"
+SUPPORTED_MIGRATION_HEAD = "f000_0001"
+CORE_SERVICES = frozenset({"api", "worker", "operational-db", "crm-db", "redis"})
+_PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _ALLOWED_EXECUTABLES = frozenset({"docker", "git", "uv"})
-_COMPOSE_PROJECT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+
+CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
 
 
-class CommandFailed(PlatformError):
-    """A child process returned a controlled non-zero exit status."""
+class PreconditionFailed(PlatformError):
+    """Raised before bootstrap mutation when a required doctor check fails."""
+
+    def __init__(self, report: DoctorReport) -> None:
+        failures = [check.name for check in report.checks if not check.passed]
+        super().__init__(
+            code="BOOTSTRAP_PRECONDITION_FAILED",
+            message=f"Bootstrap preconditions failed: {', '.join(failures)}",
+            details={"failed_checks": ",".join(failures)},
+        )
+        self.report = report
 
 
-class CommandTimedOut(PlatformError):
-    """A child process exceeded its explicit budget."""
+@dataclass(frozen=True, slots=True)
+class ToolchainVersions:
+    """Detected host toolchain values used by the pure precondition evaluator."""
+
+    python: str | None
+    uv: str | None
+    docker: str | None
+    compose: str | None
+    docker_ready: bool
+
+    def as_dict(self) -> dict[str, str | bool | None]:
+        return asdict(self)
 
 
-def validate_compose_project(project: str) -> str:
-    """Reject ambiguous or wildcard-like Docker Compose project names."""
-    normalized = project.strip().lower()
-    if not _COMPOSE_PROJECT_PATTERN.fullmatch(normalized):
-        raise ValueError("compose project must be an exact 3-63 character lowercase identifier")
-    return normalized
+@dataclass(frozen=True, slots=True)
+class DoctorCheck:
+    """One actionable bootstrap precondition result."""
+
+    name: str
+    passed: bool
+    code: str
+    message: str
+    remediation: str
+    required: bool = True
 
 
-def compose_command(project: str, *arguments: str) -> list[str]:
-    """Build an argument array scoped to exactly one Compose project."""
+@dataclass(frozen=True, slots=True)
+class DoctorReport:
+    """Immutable doctor result; collecting it never changes project resources."""
+
+    checks: tuple[DoctorCheck, ...]
+    startup_mode: str = "cold"
+
+    @property
+    def ok(self) -> bool:
+        return all(check.passed or not check.required for check in self.checks)
+
+    def check(self, name: str) -> DoctorCheck:
+        for item in self.checks:
+            if item.name == name:
+                return item
+        raise KeyError(name)
+
+    @classmethod
+    def failed(cls, name: str, code: str, message: str, remediation: str) -> DoctorReport:
+        return cls((DoctorCheck(name, False, code, message, remediation),))
+
+    def require_success(self) -> None:
+        if not self.ok:
+            raise PreconditionFailed(self)
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "ok": self.ok,
+            "startup_mode": self.startup_mode,
+            "checks": [asdict(check) for check in self.checks],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class BuildMetadata:
+    """Stable identity shared by the API and worker image."""
+
+    application_version: str
+    source_revision: str
+    built_at: str
+    supported_migration_head: str
+
+    @classmethod
+    def from_mapping(cls, value: Mapping[str, object]) -> BuildMetadata:
+        return cls(
+            application_version=str(value["application_version"]),
+            source_revision=str(value["source_revision"]),
+            built_at=str(value["built_at"]),
+            supported_migration_head=str(value["supported_migration_head"]),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileConfig:
+    """Exact resource identity for one development, test, or CI environment."""
+
+    profile: str
+    run_id: str
+    compose_project: str
+    environment_id: str
+    tenant_id: str
+    operational_database: str
+    crm_database: str
+    api_port: int
+    project_root: Path
+
+    @classmethod
+    def for_profile(
+        cls,
+        profile: str,
+        *,
+        run_id: str | None = None,
+        api_port: int | None = None,
+        project_root: Path = PROJECT_ROOT,
+    ) -> ProfileConfig:
+        if profile not in {"development", "test", "ci"}:
+            raise ValueError("profile must be development, test, or ci")
+        if profile == "development":
+            suffix = "dev"
+            resolved_run_id = run_id or "development"
+        else:
+            if not run_id:
+                raise ValueError(f"run_id is required for the {profile} profile")
+            suffix = re.sub(r"[^a-zA-Z0-9]", "", run_id).lower()[:12]
+            if len(suffix) < 8:
+                raise ValueError("run_id must provide at least eight alphanumeric characters")
+            resolved_run_id = run_id
+        project = f"data-platform-{profile}-{suffix}"
+        environment = f"f000-{profile}-{suffix}"
+        database_suffix = re.sub(r"[^a-z0-9]", "_", suffix)
+        return cls(
+            profile=profile,
+            run_id=resolved_run_id,
+            compose_project=project,
+            environment_id=environment,
+            tenant_id=f"tenant-{suffix}",
+            operational_database=f"platform_{database_suffix}",
+            crm_database=f"crm_{database_suffix}",
+            api_port=api_port if api_port is not None else 8000,
+            project_root=project_root.resolve(),
+        )
+
+    @property
+    def secret_root(self) -> Path:
+        return self.project_root / ".secrets" / self.compose_project
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.project_root / ".compose" / f"{self.compose_project}.json"
+
+    @property
+    def compose_file(self) -> Path:
+        return self.project_root / "infra" / "compose.yml"
+
+    @property
+    def image_name(self) -> str:
+        return f"kltn-data-platform:{self.compose_project}"
+
+    @property
+    def orchestrator(self) -> ComposeOrchestrator:
+        return ComposeOrchestrator(self)
+
+    def compose_environment(self, build: BuildMetadata) -> dict[str, str]:
+        return {
+            "DATA_PLATFORM_PROFILE": self.profile,
+            "DATA_PLATFORM_ENVIRONMENT_ID": self.environment_id,
+            "DATA_PLATFORM_TENANT_ID": self.tenant_id,
+            "DATA_PLATFORM_COMPOSE_PROJECT": self.compose_project,
+            "DATA_PLATFORM_OPERATIONAL_DATABASE": self.operational_database,
+            "DATA_PLATFORM_CRM_DATABASE": self.crm_database,
+            "DATA_PLATFORM_HOST_API_PORT": str(self.api_port),
+            "DATA_PLATFORM_HOST_SECRET_ROOT": str(self.secret_root),
+            "DATA_PLATFORM_IMAGE_NAME": self.image_name,
+            "DATA_PLATFORM_APP_VERSION": build.application_version,
+            "DATA_PLATFORM_SOURCE_REVISION": build.source_revision,
+            "DATA_PLATFORM_BUILT_AT": build.built_at,
+            "DATA_PLATFORM_SUPPORTED_MIGRATION_HEAD": build.supported_migration_head,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ComposeInventory:
+    """Sanitized identity and state of the exact Compose project."""
+
+    service_names: frozenset[str]
+    running_services: frozenset[str]
+    container_ids: Mapping[str, str]
+    volume_names: frozenset[str]
+
+    @property
+    def resource_ids(self) -> frozenset[str]:
+        return frozenset((*self.container_ids.values(), *self.volume_names))
+
+
+@dataclass(frozen=True, slots=True)
+class BootstrapResult:
+    """Acceptance-level result of an idempotent bootstrap run."""
+
+    status: str
+    elapsed_seconds: float
+    startup_mode: str
+    resource_count: int
+    secret_fingerprints: Mapping[str, str]
+    migration_head: str
+    build: BuildMetadata
+
+
+@dataclass(frozen=True, slots=True)
+class ImageInspection:
+    """Runtime identity asserted for the shared application image."""
+
+    runtime_user: str
+    runtime_uid: int
+    api_image_id: str
+    worker_image_id: str
+    api_build_identity: Mapping[str, str]
+    worker_build_identity: Mapping[str, str]
+    application_version: str
+    migration_head: str
+    services: frozenset[str]
+
+
+def run_command(
+    args: Sequence[str],
+    *,
+    cwd: Path = PROJECT_ROOT,
+    env: Mapping[str, str] | None = None,
+    timeout_seconds: int = 120,
+    capture_output: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run one allowlisted argument vector without a command shell."""
+    if not args or args[0] not in _ALLOWED_EXECUTABLES:
+        executable = args[0] if args else "<empty>"
+        raise ValueError(f"executable is not allowlisted: {executable}")
+    resolved_cwd = cwd.resolve()
+    if not resolved_cwd.is_relative_to(PROJECT_ROOT.resolve()):
+        raise ValueError("command working directory must stay inside the project root")
+    merged_environment = os.environ.copy()
+    if env:
+        merged_environment.update(env)
+    return subprocess.run(  # noqa: S603 - executable and cwd are validated above
+        list(args),
+        cwd=resolved_cwd,
+        env=merged_environment,
+        check=True,
+        shell=False,
+        text=True,
+        capture_output=capture_output,
+        timeout=timeout_seconds,
+    )
+
+
+def compose_command(project_name: str, *args: str, compose_file: Path = COMPOSE_FILE) -> list[str]:
+    """Build a Compose command scoped to one validated exact project name."""
+    if not _PROJECT_NAME.fullmatch(project_name):
+        raise ValueError("Compose project name must be an exact safe identifier")
     return [
         "docker",
         "compose",
         "--project-name",
-        validate_compose_project(project),
+        project_name,
         "--file",
-        str(COMPOSE_FILE),
-        *arguments,
+        str(compose_file),
+        *args,
     ]
 
 
-def run_command(
-    arguments: Sequence[str],
-    *,
-    timeout_seconds: float,
-    cwd: Path = PROJECT_ROOT,
-    environment: Mapping[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run an allowlisted argument array without a shell and within the repository."""
-    if not arguments:
-        raise ValueError("command arguments must not be empty")
-    executable = Path(arguments[0]).stem.lower()
-    if executable not in _ALLOWED_EXECUTABLES:
-        raise ValueError(f"executable is not allowlisted: {executable}")
-    if timeout_seconds <= 0:
-        raise ValueError("command timeout must be greater than zero")
-    resolved_cwd = cwd.resolve()
-    if not resolved_cwd.is_relative_to(PROJECT_ROOT):
-        raise ValueError("command working directory must remain inside the project")
-    child_environment = os.environ.copy()
-    if environment:
-        child_environment.update(environment)
+def _version(command: Sequence[str], pattern: str) -> str | None:
     try:
-        result = subprocess.run(  # noqa: S603 - executable allowlist and shell=False are enforced
-            list(arguments),
-            cwd=resolved_cwd,
-            env=child_environment,
-            check=False,
-            capture_output=True,
-            text=True,
-            shell=False,
-            timeout=timeout_seconds,
+        completed = run_command(command, timeout_seconds=15)
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return None
+    match = re.search(pattern, f"{completed.stdout}\n{completed.stderr}")
+    return match.group(1) if match else None
+
+
+def collect_toolchain_versions() -> ToolchainVersions:
+    """Inspect pinned tools and Docker availability without creating resources."""
+    python_version = platform.python_version()
+    uv_version = _version(("uv", "--version"), r"uv\s+([0-9.]+)")
+    docker_version = _version(("docker", "--version"), r"version\s+([0-9]+(?:\.[0-9]+)+)")
+    compose_version = _version(
+        ("docker", "compose", "version", "--short"), r"v?([0-9]+(?:\.[0-9]+)+)"
+    )
+    docker_ready = False
+    if docker_version is not None:
+        try:
+            run_command(("docker", "info", "--format", "{{.ServerVersion}}"), timeout_seconds=15)
+            docker_ready = True
+        except (FileNotFoundError, subprocess.SubprocessError):
+            docker_ready = False
+    return ToolchainVersions(
+        python=python_version,
+        uv=uv_version,
+        docker=docker_version,
+        compose=compose_version,
+        docker_ready=docker_ready,
+    )
+
+
+def _check_exact_version(name: str, actual: str | None, expected: str) -> DoctorCheck:
+    if actual is None:
+        return DoctorCheck(
+            name,
+            False,
+            "TOOL_MISSING",
+            f"{name} is not available",
+            f"Install {name} {expected} and ensure it is on PATH.",
         )
-    except subprocess.TimeoutExpired as exc:
-        raise CommandTimedOut(
-            code="COMMAND_TIMEOUT",
-            message="Command exceeded its configured time budget",
-            retryable=True,
-            details={"executable": executable},
-        ) from exc
-    if result.returncode != 0:
-        raise CommandFailed(
-            code="COMMAND_FAILED",
-            message="Command failed with a non-zero exit status",
-            retryable=False,
-            details={"executable": executable, "exit_code": result.returncode},
+    if actual != expected:
+        return DoctorCheck(
+            name,
+            False,
+            "VERSION_MISMATCH",
+            f"{name} {actual} does not match the project pin",
+            f"Use {name} {expected} for this project.",
         )
-    return result
+    return DoctorCheck(name, True, "OK", f"{name} {actual}", "No action required.")
+
+
+def _check_present(name: str, actual: str | None) -> DoctorCheck:
+    if actual is None:
+        return DoctorCheck(
+            name,
+            False,
+            "TOOL_MISSING",
+            f"{name} is not available",
+            f"Install {name} and ensure it is on PATH.",
+        )
+    return DoctorCheck(name, True, "OK", f"{name} {actual}", "No action required.")
+
+
+def evaluate_preconditions(
+    config: ProfileConfig,
+    versions: ToolchainVersions,
+    *,
+    port_available: bool,
+    project_api_running: bool,
+    app_image_cached: bool,
+) -> DoctorReport:
+    """Evaluate supplied host facts; this function has no filesystem or process side effects."""
+    checks = [
+        _check_exact_version("python", versions.python, EXPECTED_PYTHON),
+        _check_exact_version("uv", versions.uv, EXPECTED_UV),
+        _check_present("docker", versions.docker),
+        _check_present("compose", versions.compose),
+    ]
+    checks.append(
+        DoctorCheck(
+            "docker_engine",
+            versions.docker_ready,
+            "OK" if versions.docker_ready else "ENGINE_UNAVAILABLE",
+            "Docker engine is ready" if versions.docker_ready else "Docker engine is unavailable",
+            "No action required." if versions.docker_ready else "Start Docker Desktop and retry.",
+        )
+    )
+    port_ok = port_available or project_api_running
+    checks.append(
+        DoctorCheck(
+            "api_port",
+            port_ok,
+            "OK" if port_ok else "PORT_OCCUPIED",
+            (
+                f"API port {config.api_port} is available to this project"
+                if port_ok
+                else f"API port {config.api_port} is occupied by another process"
+            ),
+            (
+                "No action required."
+                if port_ok
+                else "Choose another --api-port or stop the owning process explicitly."
+            ),
+        )
+    )
+    distinct_databases = config.operational_database != config.crm_database
+    checks.append(
+        DoctorCheck(
+            "resource_identity",
+            distinct_databases,
+            "OK" if distinct_databases else "IDENTITY_COLLISION",
+            "Operational and CRM databases have distinct identities",
+            (
+                "No action required."
+                if distinct_databases
+                else "Use distinct operational and CRM database names."
+            ),
+        )
+    )
+    compose_exists = config.compose_file.is_file()
+    checks.append(
+        DoctorCheck(
+            "compose_file",
+            compose_exists,
+            "OK" if compose_exists else "COMPOSE_FILE_MISSING",
+            (
+                f"Compose definition {'found' if compose_exists else 'missing'} "
+                f"at {config.compose_file}"
+            ),
+            "Restore infra/compose.yml from the repository."
+            if not compose_exists
+            else "No action required.",
+        )
+    )
+    return DoctorReport(tuple(checks), startup_mode="cached" if app_image_cached else "cold")
+
+
+def _port_is_available(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
+        try:
+            candidate.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def _docker_object_exists(args: Sequence[str]) -> bool:
+    try:
+        result = run_command(args, timeout_seconds=15)
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return False
+    return bool(result.stdout.strip())
+
+
+def collect_doctor_report(config: ProfileConfig) -> DoctorReport:
+    """Collect and evaluate all read-only host facts for bootstrap."""
+    versions = collect_toolchain_versions()
+    api_running = _docker_object_exists(
+        (
+            "docker",
+            "ps",
+            "--filter",
+            f"label=com.docker.compose.project={config.compose_project}",
+            "--filter",
+            "label=com.docker.compose.service=api",
+            "--format",
+            "{{.ID}}",
+        )
+    )
+    image_cached = _docker_object_exists(
+        ("docker", "image", "ls", "--quiet", "--filter", f"reference={config.image_name}")
+    )
+    return evaluate_preconditions(
+        config,
+        versions,
+        port_available=_port_is_available(config.api_port),
+        project_api_running=api_running,
+        app_image_cached=image_cached,
+    )
+
+
+def _assert_within(path: Path, parent: Path) -> None:
+    if not path.resolve().is_relative_to(parent.resolve()):
+        raise ValueError(f"unsafe project path: {path}")
+
+
+def ensure_runtime_secrets(config: ProfileConfig) -> dict[str, str]:
+    """Create missing per-project secrets once and return only stable fingerprints."""
+    _assert_within(config.secret_root, config.project_root)
+    config.secret_root.mkdir(parents=True, exist_ok=True)
+    values = {
+        "operational-password": 32,
+        "crm-password": 32,
+        "dev-token": 48,
+    }
+    fingerprints: dict[str, str] = {}
+    for name, byte_count in values.items():
+        destination = config.secret_root / name
+        _assert_within(destination, config.secret_root)
+        if not destination.exists():
+            try:
+                with destination.open("x", encoding="utf-8", newline="\n") as stream:
+                    stream.write(secrets.token_urlsafe(byte_count))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except FileExistsError:
+                pass
+        destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        fingerprints[name] = hashlib.sha256(destination.read_bytes()).hexdigest()
+    return fingerprints
+
+
+def _source_revision(project_root: Path) -> str:
+    try:
+        result = run_command(("git", "rev-parse", "HEAD"), cwd=project_root, timeout_seconds=15)
+    except subprocess.SubprocessError:
+        return "unknown"
+    return result.stdout.strip() or "unknown"
+
+
+def _load_or_create_build_metadata(config: ProfileConfig) -> BuildMetadata:
+    _assert_within(config.manifest_path, config.project_root)
+    if config.manifest_path.exists():
+        raw = json.loads(config.manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not isinstance(raw.get("build"), dict):
+            raise ValueError(f"invalid bootstrap manifest: {config.manifest_path}")
+        return BuildMetadata.from_mapping(cast(dict[str, object], raw["build"]))
+    build = BuildMetadata(
+        application_version=__version__,
+        source_revision=_source_revision(config.project_root),
+        built_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        supported_migration_head=SUPPORTED_MIGRATION_HEAD,
+    )
+    config.manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "schema_version": 1,
+        "profile": config.profile,
+        "run_id": config.run_id,
+        "compose_project": config.compose_project,
+        "environment_id": config.environment_id,
+        "tenant_id": config.tenant_id,
+        "api_port": config.api_port,
+        "build": asdict(build),
+    }
+    temporary = config.manifest_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(config.manifest_path)
+    return build
+
+
+def _read_build_metadata(config: ProfileConfig) -> BuildMetadata:
+    if not config.manifest_path.exists():
+        raise FileNotFoundError(f"bootstrap manifest does not exist: {config.manifest_path}")
+    raw = json.loads(config.manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or not isinstance(raw.get("build"), dict):
+        raise ValueError(f"invalid bootstrap manifest: {config.manifest_path}")
+    return BuildMetadata.from_mapping(cast(dict[str, object], raw["build"]))
+
+
+class ComposeOrchestrator:
+    """Bounded operations against exactly one Compose project."""
+
+    def __init__(
+        self, config: ProfileConfig, *, command_runner: CommandRunner = run_command
+    ) -> None:
+        self.config = config
+        self._command_runner = command_runner
+
+    def _run(
+        self,
+        *arguments: str,
+        timeout_seconds: int = 120,
+        capture_output: bool = True,
+    ) -> subprocess.CompletedProcess[str]:
+        build = _read_build_metadata(self.config)
+        result = self._command_runner(
+            compose_command(
+                self.config.compose_project,
+                *arguments,
+                compose_file=self.config.compose_file,
+            ),
+            cwd=self.config.project_root,
+            env=self.config.compose_environment(build),
+            timeout_seconds=timeout_seconds,
+            capture_output=capture_output,
+        )
+        if not isinstance(result, subprocess.CompletedProcess):
+            raise TypeError("command runner did not return CompletedProcess")
+        return result
+
+    def validate(self) -> None:
+        self._run("config", "--quiet", timeout_seconds=30)
+
+    def build_application(self) -> None:
+        self._run("build", "api", timeout_seconds=600, capture_output=False)
+
+    def start_dependencies(self) -> None:
+        self._run(
+            "up",
+            "--detach",
+            "--wait",
+            "operational-db",
+            "crm-db",
+            "redis",
+            timeout_seconds=180,
+            capture_output=False,
+        )
+
+    def migrate(self) -> None:
+        self._run(
+            "run",
+            "--rm",
+            "--no-deps",
+            "--entrypoint",
+            "python",
+            "api",
+            "-m",
+            "alembic",
+            "upgrade",
+            "head",
+            timeout_seconds=180,
+            capture_output=False,
+        )
+
+    def start_applications(self) -> None:
+        self._run(
+            "up",
+            "--detach",
+            "--wait",
+            "api",
+            "worker",
+            timeout_seconds=180,
+            capture_output=False,
+        )
+
+    def up(self) -> None:
+        self.start_dependencies()
+        self.migrate()
+        self.start_applications()
+
+    def stop(self, services: Sequence[str] = ()) -> None:
+        selected = tuple(services) or tuple(sorted(CORE_SERVICES))
+        self._run("stop", *selected, timeout_seconds=120, capture_output=False)
+
+    def start(self, services: Sequence[str] = ()) -> None:
+        selected = tuple(services) or tuple(sorted(CORE_SERVICES))
+        self._run("start", *selected, timeout_seconds=120, capture_output=False)
+
+    def restart(self, services: Sequence[str] = ()) -> None:
+        selected = tuple(services) or tuple(sorted(CORE_SERVICES))
+        self._run("restart", *selected, timeout_seconds=180, capture_output=False)
+
+    def down(self) -> None:
+        self._run("down", "--remove-orphans", timeout_seconds=180, capture_output=False)
+
+    def logs(self, services: Sequence[str] = ()) -> None:
+        self._run(
+            "logs",
+            "--no-color",
+            "--tail",
+            "200",
+            *services,
+            timeout_seconds=60,
+            capture_output=False,
+        )
+
+    def destroy_test_resources(self) -> None:
+        if self.config.profile not in {"test", "ci"}:
+            raise ValueError("volume and secret destruction is restricted to test/ci profiles")
+        if self.config.manifest_path.exists():
+            self._run(
+                "down",
+                "--volumes",
+                "--remove-orphans",
+                timeout_seconds=180,
+                capture_output=False,
+            )
+        _assert_within(self.config.secret_root, self.config.project_root)
+        if self.config.secret_root.exists():
+            for secret_file in self.config.secret_root.iterdir():
+                _assert_within(secret_file, self.config.secret_root)
+                if secret_file.is_file():
+                    secret_file.unlink()
+            self.config.secret_root.rmdir()
+        if self.config.manifest_path.exists():
+            _assert_within(self.config.manifest_path, self.config.project_root)
+            self.config.manifest_path.unlink()
+
+
+def _parse_compose_json(output: str) -> list[dict[str, Any]]:
+    stripped = output.strip()
+    if not stripped:
+        return []
+    try:
+        value = json.loads(stripped)
+    except json.JSONDecodeError:
+        value = [json.loads(line) for line in stripped.splitlines() if line.strip()]
+    if isinstance(value, dict):
+        return [cast(dict[str, Any], value)]
+    if isinstance(value, list):
+        return [cast(dict[str, Any], item) for item in value if isinstance(item, dict)]
+    raise ValueError("unexpected docker compose JSON output")
+
+
+def compose_inventory(config: ProfileConfig) -> ComposeInventory:
+    """Read container and volume identities for the exact project only."""
+    orchestrator = config.orchestrator
+    services_result = orchestrator._run("config", "--services", timeout_seconds=30)
+    service_names = frozenset(
+        line.strip() for line in services_result.stdout.splitlines() if line.strip()
+    )
+    ps_result = orchestrator._run("ps", "--all", "--format", "json", timeout_seconds=30)
+    containers = _parse_compose_json(ps_result.stdout)
+    container_ids: dict[str, str] = {}
+    running: set[str] = set()
+    for container in containers:
+        service = str(container.get("Service", ""))
+        container_id = str(container.get("ID", ""))
+        if service and container_id:
+            container_ids[service] = container_id
+        state = str(container.get("State", "")).lower()
+        if service and state == "running":
+            running.add(service)
+    volumes_result = run_command(
+        (
+            "docker",
+            "volume",
+            "ls",
+            "--quiet",
+            "--filter",
+            f"label=com.docker.compose.project={config.compose_project}",
+        ),
+        cwd=config.project_root,
+        timeout_seconds=30,
+    )
+    volumes = frozenset(line.strip() for line in volumes_result.stdout.splitlines() if line.strip())
+    return ComposeInventory(service_names, frozenset(running), container_ids, volumes)
+
+
+def migration_head(config: ProfileConfig) -> str:
+    """Read Alembic's current revision from the operational database."""
+    result = config.orchestrator._run(
+        "exec",
+        "--no-TTY",
+        "operational-db",
+        "psql",
+        "-U",
+        "platform_app",
+        "-d",
+        config.operational_database,
+        "-Atc",
+        "SELECT version_num FROM alembic_version_foundation",
+        timeout_seconds=30,
+    )
+    heads = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if heads != [SUPPORTED_MIGRATION_HEAD]:
+        raise RuntimeError(f"unexpected operational migration head: {heads}")
+    return heads[0]
+
+
+def bootstrap_environment(
+    config: ProfileConfig,
+    *,
+    report: DoctorReport | None = None,
+    command_runner: CommandRunner = run_command,
+) -> BootstrapResult:
+    """Create or reconcile one environment after all preconditions pass."""
+    doctor = report or collect_doctor_report(config)
+    doctor.require_success()
+    started_at = time.monotonic()
+    fingerprints = ensure_runtime_secrets(config)
+    build = _load_or_create_build_metadata(config)
+    orchestrator = ComposeOrchestrator(config, command_runner=command_runner)
+    orchestrator.validate()
+    orchestrator.build_application()
+    orchestrator.up()
+    inventory = compose_inventory(config)
+    head = migration_head(config)
+    if inventory.service_names != CORE_SERVICES or inventory.running_services != CORE_SERVICES:
+        raise RuntimeError("bootstrap did not produce the exact healthy core service inventory")
+    return BootstrapResult(
+        status="ready",
+        elapsed_seconds=round(time.monotonic() - started_at, 3),
+        startup_mode=doctor.startup_mode,
+        resource_count=len(inventory.resource_ids),
+        secret_fingerprints=fingerprints,
+        migration_head=head,
+        build=build,
+    )
+
+
+def _container_environment(config: ProfileConfig, service: str) -> dict[str, str]:
+    container_id = config.orchestrator._run(
+        "ps", "--quiet", service, timeout_seconds=30
+    ).stdout.strip()
+    if not container_id:
+        raise RuntimeError(f"service has no container: {service}")
+    result = run_command(
+        ("docker", "inspect", "--format", "{{json .Config.Env}}", container_id),
+        cwd=config.project_root,
+        timeout_seconds=30,
+    )
+    values = json.loads(result.stdout)
+    if not isinstance(values, list):
+        raise ValueError("unexpected container environment output")
+    environment: dict[str, str] = {}
+    for item in values:
+        if isinstance(item, str) and "=" in item:
+            key, value = item.split("=", 1)
+            environment[key] = value
+    return environment
+
+
+def inspect_application_image(config: ProfileConfig) -> ImageInspection:
+    """Verify non-root execution and shared immutable build identity."""
+    orchestrator = config.orchestrator
+    api_container = orchestrator._run("ps", "--quiet", "api", timeout_seconds=30).stdout.strip()
+    worker_container = orchestrator._run(
+        "ps", "--quiet", "worker", timeout_seconds=30
+    ).stdout.strip()
+    if not api_container or not worker_container:
+        raise RuntimeError("API and worker containers must be running")
+    image_ids: dict[str, str] = {}
+    for service, container_id in (("api", api_container), ("worker", worker_container)):
+        image_ids[service] = run_command(
+            ("docker", "inspect", "--format", "{{.Image}}", container_id),
+            cwd=config.project_root,
+            timeout_seconds=30,
+        ).stdout.strip()
+    configured_user = run_command(
+        ("docker", "image", "inspect", "--format", "{{.Config.User}}", config.image_name),
+        cwd=config.project_root,
+        timeout_seconds=30,
+    ).stdout.strip()
+    runtime_user = configured_user.split(":", 1)[0]
+    uid_output = orchestrator._run(
+        "exec", "--no-TTY", "api", "id", "--user", timeout_seconds=30
+    ).stdout.strip()
+    api_environment = _container_environment(config, "api")
+    worker_environment = _container_environment(config, "worker")
+    identity_keys = (
+        "DATA_PLATFORM_APP_VERSION",
+        "DATA_PLATFORM_SOURCE_REVISION",
+        "DATA_PLATFORM_BUILT_AT",
+        "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS",
+    )
+    api_identity = {key: api_environment[key] for key in identity_keys}
+    worker_identity = {key: worker_environment[key] for key in identity_keys}
+    services = frozenset(
+        line.strip()
+        for line in orchestrator._run(
+            "config", "--services", timeout_seconds=30
+        ).stdout.splitlines()
+        if line.strip()
+    )
+    return ImageInspection(
+        runtime_user=runtime_user,
+        runtime_uid=int(uid_output),
+        api_image_id=image_ids["api"],
+        worker_image_id=image_ids["worker"],
+        api_build_identity=api_identity,
+        worker_build_identity=worker_identity,
+        application_version=api_identity["DATA_PLATFORM_APP_VERSION"],
+        migration_head=api_identity["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"],
+        services=services,
+    )
+
+
+def write_bootstrap_evidence(
+    config: ProfileConfig,
+    runs: Sequence[BootstrapResult],
+    *,
+    restart_verified: bool,
+    destination: Path | None = None,
+) -> Path:
+    """Write sanitized machine-readable US1 evidence without secret values."""
+    if not runs:
+        raise ValueError("at least one bootstrap result is required")
+    target = destination or config.project_root / "artifacts" / "f000" / "us1-bootstrap.json"
+    _assert_within(target, config.project_root)
+    inventory = compose_inventory(config)
+    payload = {
+        "schema_version": 1,
+        "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "profile": config.profile,
+        "compose_project": config.compose_project,
+        "source_revision": runs[-1].build.source_revision,
+        "application_version": runs[-1].build.application_version,
+        "migration_head": runs[-1].migration_head,
+        "bootstrap_runs": [
+            {
+                "ordinal": index,
+                "status": run.status,
+                "startup_mode": run.startup_mode,
+                "elapsed_seconds": run.elapsed_seconds,
+                "resource_count": run.resource_count,
+            }
+            for index, run in enumerate(runs, start=1)
+        ],
+        "service_count": len(inventory.service_names),
+        "running_service_count": len(inventory.running_services),
+        "volume_count": len(inventory.volume_names),
+        "services": sorted(inventory.service_names),
+        "restart_verified": restart_verified,
+        "secret_count": len(runs[-1].secret_fingerprints),
+        "secret_values_recorded": False,
+        "acceptance": {
+            "exact_services": inventory.service_names == CORE_SERVICES,
+            "all_services_running": inventory.running_services == CORE_SERVICES,
+            "repeat_preserved_secrets": all(
+                run.secret_fingerprints == runs[0].secret_fingerprints for run in runs[1:]
+            ),
+            "cached_budget_seconds": 120,
+        },
+    }
+    sanitized = redact(payload)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(sanitized, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return target
+
+
+def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
+    return ProfileConfig.for_profile(
+        cast(str, arguments.profile),
+        run_id=cast(str | None, arguments.run_id),
+        api_port=cast(int | None, arguments.api_port),
+    )
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "command", choices=("doctor", "bootstrap", "up", "down", "start", "stop", "restart", "logs")
+    )
+    parser.add_argument("--profile", choices=("development", "test", "ci"), default="development")
+    parser.add_argument("--run-id")
+    parser.add_argument("--api-port", type=int)
+    parser.add_argument("services", nargs="*")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Dispatch a local development lifecycle command."""
+    arguments = _parser().parse_args(argv)
+    config = _profile_from_arguments(arguments)
+    command = cast(str, arguments.command)
+    if command == "doctor":
+        report = collect_doctor_report(config)
+        print(json.dumps(report.as_dict(), indent=2))
+        return 0 if report.ok else 2
+    if command == "bootstrap":
+        result = bootstrap_environment(config)
+        print(json.dumps(redact(asdict(result)), indent=2, default=str))
+        return 0
+    if not config.manifest_path.exists():
+        raise PreconditionFailed(
+            DoctorReport.failed(
+                "manifest",
+                "ENVIRONMENT_NOT_BOOTSTRAPPED",
+                "The environment manifest does not exist",
+                "Run bootstrap first.",
+            )
+        )
+    orchestrator = config.orchestrator
+    services = cast(list[str], arguments.services)
+    if command == "up":
+        orchestrator.up()
+    elif command == "down":
+        orchestrator.down()
+    elif command == "start":
+        orchestrator.start(services)
+    elif command == "stop":
+        orchestrator.stop(services)
+    elif command == "restart":
+        orchestrator.restart(services)
+    elif command == "logs":
+        orchestrator.logs(services)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

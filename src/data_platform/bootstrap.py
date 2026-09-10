@@ -28,7 +28,7 @@ from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.observability.logging import configure_logging
 
-SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,12 +48,20 @@ def _build_identity_from_environment() -> ApplicationBuild:
     built_at = os.environ.get("DATA_PLATFORM_BUILT_AT")
     if source_revision is None or built_at is None:
         raise ValueError("DATA_PLATFORM_SOURCE_REVISION and DATA_PLATFORM_BUILT_AT are required")
+    application_version = os.environ.get("DATA_PLATFORM_APP_VERSION", __version__)
+    migration_heads = frozenset(
+        head.strip()
+        for head in os.environ.get(
+            "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS", ",".join(DEFAULT_SUPPORTED_MIGRATION_HEADS)
+        ).split(",")
+        if head.strip()
+    )
     return ApplicationBuild(
         application_name="data-platform",
-        application_version=__version__,
+        application_version=application_version,
         source_revision=source_revision,
         built_at=datetime.fromisoformat(built_at.replace("Z", "+00:00")),
-        supported_migration_heads=SUPPORTED_MIGRATION_HEADS,
+        supported_migration_heads=migration_heads,
     )
 
 
