@@ -10,10 +10,16 @@ from pathlib import Path
 
 import pytest
 from scripts.check_architecture import check_paths
-from scripts.dev import scan_secret_paths, validate_environment_file
+from scripts.dev import _normalize_repository_path, scan_secret_paths, validate_environment_file
 from scripts.verify_contracts import ContractViolation, verify_openapi, verify_queue_schema
 
 FIXTURES = Path("tests/gate_fixtures")
+
+
+def test_secret_baseline_paths_are_portable_across_host_operating_systems() -> None:
+    assert _normalize_repository_path(r"specs\001-project-bootstrap\spec.md") == (
+        "specs/001-project-bootstrap/spec.md"
+    )
 
 
 def _probe(*arguments: str) -> subprocess.CompletedProcess[str]:

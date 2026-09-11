@@ -608,6 +608,7 @@ def ensure_runtime_secrets(config: ProfileConfig) -> dict[str, str]:
     """Create missing per-project secrets once and return only stable fingerprints."""
     _assert_within(config.secret_root, config.project_root)
     config.secret_root.mkdir(parents=True, exist_ok=True)
+    config.secret_root.chmod(stat.S_IRWXU)
     values = {
         "operational-password": 32,
         "crm-password": 32,
@@ -625,7 +626,7 @@ def ensure_runtime_secrets(config: ProfileConfig) -> dict[str, str]:
                     os.fsync(stream.fileno())
             except FileExistsError:
                 pass
-        destination.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        destination.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
         fingerprints[name] = hashlib.sha256(destination.read_bytes()).hexdigest()
     return fingerprints
 
@@ -1310,7 +1311,7 @@ def _secret_findings(paths: Sequence[Path]) -> tuple[tuple[str, str, int, str], 
                 collection.scan_file(path.as_posix())
     detected: list[tuple[str, str, int, str]] = []
     for filename, path_findings in collection.data.items():
-        normalized = Path(filename).as_posix()
+        normalized = _normalize_repository_path(filename)
         for finding in path_findings:
             detected.append((normalized, finding.type, finding.line_number, finding.secret_hash))
     return tuple(sorted(detected))
@@ -1322,6 +1323,11 @@ def _secret_report(findings: Sequence[tuple[str, str, int, str]]) -> SecretScanR
         paths=tuple(sorted({finding[0] for finding in findings})),
         finding_types=tuple(sorted({finding[1] for finding in findings})),
     )
+
+
+def _normalize_repository_path(path: str | Path) -> str:
+    """Normalize repository paths from baselines created on any host OS."""
+    return str(path).replace("\\", "/")
 
 
 def scan_secret_paths(paths: Sequence[Path]) -> SecretScanReport:
@@ -1339,7 +1345,7 @@ def _tracked_secret_scan() -> SecretScanReport:
     baseline = json.loads((PROJECT_ROOT / ".secrets.baseline").read_text(encoding="utf-8"))
     baseline_findings = {
         (
-            Path(path).as_posix(),
+            _normalize_repository_path(path),
             str(item["type"]),
             int(item["line_number"]),
             str(item["hashed_secret"]),

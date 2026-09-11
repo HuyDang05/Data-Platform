@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -13,6 +15,7 @@ from scripts.dev import (
     ProfileConfig,
     ToolchainVersions,
     bootstrap_environment,
+    ensure_runtime_secrets,
     evaluate_preconditions,
 )
 
@@ -108,3 +111,16 @@ def test_failed_doctor_prevents_all_bootstrap_mutation(tmp_path: Path) -> None:
     assert calls == []
     assert not config.secret_root.exists()
     assert not config.manifest_path.exists()
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission assertion")
+def test_runtime_secret_files_are_container_readable_inside_private_directory(
+    tmp_path: Path,
+) -> None:
+    config = _config(tmp_path)
+
+    ensure_runtime_secrets(config)
+
+    assert stat.S_IMODE(config.secret_root.stat().st_mode) == 0o700
+    assert {stat.S_IMODE(path.stat().st_mode) for path in config.secret_root.iterdir()} == {0o644}
