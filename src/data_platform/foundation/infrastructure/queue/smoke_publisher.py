@@ -61,7 +61,7 @@ class BoundedSmokePublisher:
                 retry=False,
             )
             try:
-                reserve = min(0.5, self._timeout_seconds * 0.1)
+                reserve = min(1.0, self._timeout_seconds * 0.2)
                 future.result(timeout=max(0.001, self._timeout_seconds - elapsed - reserve))
             except Exception:
                 transport_timed_out = not future.done()
