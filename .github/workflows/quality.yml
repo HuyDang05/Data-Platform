@@ -1,0 +1,68 @@
+name: F000 quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f000-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Unified quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install pinned uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.7"
+          enable-cache: true
+      - name: Install pinned Python
+        run: uv python install 3.12.11
+      - name: Sync frozen environment
+        run: uv sync --frozen
+      - name: Run the local quality entrypoint
+        run: uv run --frozen python scripts/dev.py quality
+      - name: Upload quality evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: f000-quality-${{ github.sha }}
+          path: |
+            coverage.xml
+            artifacts/f000/junit-quality.xml
+          if-no-files-found: error
+
+  integration:
+    name: Isolated integration verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install pinned uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.7"
+          enable-cache: true
+      - name: Install pinned Python
+        run: uv python install 3.12.11
+      - name: Sync frozen environment
+        run: uv sync --frozen
+      - name: Run the local isolated verification entrypoint
+        run: uv run --frozen python scripts/dev.py verify --profile integration
+      - name: Upload integration evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: f000-integration-${{ github.sha }}
+          path: artifacts/f000/junit-verify-integration.xml
+          if-no-files-found: error

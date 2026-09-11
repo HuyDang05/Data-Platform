@@ -1,0 +1,11 @@
+openapi: 3.1.0
+info:
+  title: Intentionally malformed gate fixture
+  version: 0.0.0
+paths:
+  /unexpected:
+    get:
+      operationId: unexpectedOperation
+      responses:
+        "200":
+          description: This path must be rejected by semantic comparison.

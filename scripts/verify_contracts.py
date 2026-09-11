@@ -1,0 +1,381 @@
+"""Verify reviewed HTTP and queue contracts against executable producers."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, cast
+
+import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError, ValidationError
+
+from data_platform.foundation.api.app import create_app
+from data_platform.foundation.contracts.smoke import SmokeTaskMessageV1
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-project-bootstrap" / "contracts"
+REVIEWED_OPENAPI = CONTRACT_ROOT / "openapi.yaml"
+REVIEWED_QUEUE_SCHEMA = CONTRACT_ROOT / "smoke-task.schema.json"
+
+_HTTP_SCHEMA_ALIASES = {
+    "HealthResponse": "HealthObservation",
+    "SmokeRun": "SmokeRunResponse",
+    "StandardError": "ErrorEnvelope",
+}
+_PUBLIC_SCHEMAS = (
+    "ApplicationBuild",
+    "DependencyCheck",
+    "HealthChecks",
+    "HealthScope",
+    "HealthResponse",
+    "SmokePayload",
+    "SmokeRunRequest",
+    "SmokeResult",
+    "SmokeFailure",
+    "SmokeRun",
+)
+_SCHEMA_KEYS = frozenset(
+    {
+        "additionalProperties",
+        "const",
+        "enum",
+        "format",
+        "items",
+        "maxLength",
+        "maximum",
+        "minItems",
+        "minLength",
+        "minimum",
+        "pattern",
+        "properties",
+        "required",
+        "type",
+        "uniqueItems",
+    }
+)
+
+
+class ContractViolation(ValueError):
+    """A reviewed contract is invalid or differs from executable behavior."""
+
+
+@dataclass(frozen=True, slots=True)
+class ContractReport:
+    openapi_operations: int
+    compared_schemas: int
+    queue_examples: int
+
+
+def _mapping(value: object, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ContractViolation(f"{label} must be an object")
+    return cast(dict[str, Any], value)
+
+
+def load_openapi(path: Path) -> dict[str, Any]:
+    try:
+        return _mapping(yaml.safe_load(path.read_text(encoding="utf-8")), str(path))
+    except (OSError, yaml.YAMLError) as error:
+        raise ContractViolation(f"invalid OpenAPI document: {path}") from error
+
+
+def load_json_schema(path: Path) -> dict[str, Any]:
+    try:
+        return _mapping(json.loads(path.read_text(encoding="utf-8")), str(path))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ContractViolation(f"invalid JSON Schema document: {path}") from error
+
+
+def _resolve(document: Mapping[str, Any], value: Mapping[str, Any]) -> dict[str, Any]:
+    reference = value.get("$ref")
+    if not isinstance(reference, str):
+        return dict(value)
+    if not reference.startswith("#/"):
+        raise ContractViolation(f"external reference is forbidden: {reference}")
+    resolved: object = document
+    for part in reference[2:].split("/"):
+        resolved = _mapping(resolved, reference).get(part)
+    return _mapping(resolved, reference)
+
+
+def _schema_projection(document: Mapping[str, Any], schema: Mapping[str, Any]) -> object:
+    resolved = _resolve(document, schema)
+    schema_types = resolved.get("type")
+    if isinstance(schema_types, list):
+        common = {key: value for key, value in resolved.items() if key != "type"}
+        return {
+            "union": sorted(
+                (
+                    _schema_projection(
+                        document,
+                        {**(common if item != "null" else {}), "type": item},
+                    )
+                    for item in schema_types
+                ),
+                key=lambda item: json.dumps(item, sort_keys=True),
+            )
+        }
+    projection: dict[str, object] = {}
+    for key in sorted(_SCHEMA_KEYS):
+        if key not in resolved:
+            continue
+        value = resolved[key]
+        if key == "required" and isinstance(value, list):
+            default_constants = {
+                str(name)
+                for name, child in resolved.get("properties", {}).items()
+                if isinstance(child, dict) and "const" in child and "default" in child
+            }
+            projection[key] = sorted({str(item) for item in value} | default_constants)
+        elif key == "enum" and isinstance(value, list):
+            projection[key] = sorted(value, key=str)
+        elif key == "properties" and isinstance(value, dict):
+            projection[key] = {
+                name: _schema_projection(document, _mapping(child, name))
+                for name, child in sorted(value.items())
+            }
+        elif key == "items" and isinstance(value, dict):
+            projection[key] = _schema_projection(document, value)
+        elif key == "type" and isinstance(value, list):
+            projection[key] = sorted(value)
+        else:
+            projection[key] = value
+    union = resolved.get("oneOf", resolved.get("anyOf"))
+    if isinstance(union, list):
+        projection["union"] = sorted(
+            (_schema_projection(document, _mapping(item, "union item")) for item in union),
+            key=lambda item: json.dumps(item, sort_keys=True),
+        )
+    return projection
+
+
+def _require_expected(expected: object, actual: object, location: str) -> None:
+    """Require every reviewed constraint while permitting stricter generated constraints."""
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            raise ContractViolation(f"semantic mismatch at {location}")
+        for key, value in expected.items():
+            if key not in actual:
+                raise ContractViolation(f"missing generated constraint at {location}.{key}")
+            _require_expected(value, actual[key], f"{location}.{key}")
+        return
+    if isinstance(expected, list):
+        if not isinstance(actual, list) or len(expected) != len(actual):
+            raise ContractViolation(f"semantic mismatch at {location}")
+        for index, (expected_item, actual_item) in enumerate(zip(expected, actual, strict=True)):
+            _require_expected(expected_item, actual_item, f"{location}[{index}]")
+        return
+    if expected != actual:
+        raise ContractViolation(f"semantic mismatch at {location}: expected {expected!r}")
+
+
+def _parameter_signature(
+    document: Mapping[str, Any], value: Mapping[str, Any]
+) -> dict[str, object]:
+    parameter = _resolve(document, value)
+    schema = _mapping(parameter.get("schema"), "parameter schema")
+    projected = _schema_projection(document, schema)
+    if not bool(parameter.get("required", False)) and isinstance(projected, dict):
+        union = projected.get("union")
+        if isinstance(union, list):
+            non_null = [item for item in union if item != {"type": "null"}]
+            if len(non_null) == 1:
+                projected = non_null[0]
+    return {
+        "name": parameter.get("name"),
+        "in": parameter.get("in"),
+        "required": bool(parameter.get("required", False)),
+        "schema": projected,
+    }
+
+
+def _ref_name(document: Mapping[str, Any], value: Mapping[str, Any]) -> str | None:
+    reference = value.get("$ref")
+    if isinstance(reference, str):
+        if reference.startswith("#/components/responses/"):
+            return _ref_name(document, _resolve(document, value))
+        return reference.rsplit("/", 1)[-1]
+    resolved = _resolve(document, value)
+    nested = resolved.get("content")
+    if isinstance(nested, dict):
+        media = nested.get("application/json")
+        if isinstance(media, dict) and isinstance(media.get("schema"), dict):
+            return _ref_name(document, cast(dict[str, Any], media["schema"]))
+    return None
+
+
+def _response_headers(document: Mapping[str, Any], value: Mapping[str, Any]) -> dict[str, object]:
+    response = _resolve(document, value)
+    headers = response.get("headers", {})
+    if not isinstance(headers, dict):
+        raise ContractViolation("response headers must be an object")
+    return {
+        name: _schema_projection(
+            document,
+            _mapping(_resolve(document, _mapping(header, name)).get("schema"), f"header {name}"),
+        )
+        for name, header in sorted(headers.items())
+    }
+
+
+def verify_openapi(
+    reviewed_path: Path = REVIEWED_OPENAPI,
+    *,
+    generated: Mapping[str, Any] | None = None,
+) -> tuple[int, int]:
+    reviewed = load_openapi(reviewed_path)
+    actual = dict(generated or create_app().openapi())
+    if reviewed.get("openapi") != actual.get("openapi"):
+        raise ContractViolation("OpenAPI version differs from reviewed contract")
+    reviewed_paths = _mapping(reviewed.get("paths"), "reviewed paths")
+    actual_paths = _mapping(actual.get("paths"), "generated paths")
+    if set(reviewed_paths) != set(actual_paths):
+        raise ContractViolation("generated HTTP paths differ from reviewed contract")
+
+    operation_count = 0
+    for path, reviewed_path_item in reviewed_paths.items():
+        actual_path_item = _mapping(actual_paths[path], f"generated path {path}")
+        expected_methods = {key for key in reviewed_path_item if key in {"get", "post"}}
+        actual_methods = {key for key in actual_path_item if key in {"get", "post"}}
+        if expected_methods != actual_methods:
+            raise ContractViolation(f"HTTP methods differ at {path}")
+        for method in expected_methods:
+            operation_count += 1
+            expected = _mapping(reviewed_path_item[method], f"reviewed {method} {path}")
+            observed = _mapping(actual_path_item[method], f"generated {method} {path}")
+            if expected.get("operationId") != observed.get("operationId"):
+                raise ContractViolation(f"operationId differs at {method.upper()} {path}")
+            if expected.get("security", []) != observed.get("security", []):
+                raise ContractViolation(f"security differs at {method.upper()} {path}")
+            expected_responses = _mapping(expected.get("responses"), "reviewed responses")
+            observed_responses = _mapping(observed.get("responses"), "generated responses")
+            if set(expected_responses) != set(observed_responses):
+                raise ContractViolation(f"response statuses differ at {method.upper()} {path}")
+            expected_parameters = sorted(
+                (
+                    _parameter_signature(reviewed, _mapping(item, "parameter"))
+                    for item in expected.get("parameters", [])
+                ),
+                key=lambda item: (str(item["in"]), str(item["name"])),
+            )
+            observed_parameters = sorted(
+                (
+                    _parameter_signature(actual, _mapping(item, "parameter"))
+                    for item in observed.get("parameters", [])
+                ),
+                key=lambda item: (str(item["in"]), str(item["name"])),
+            )
+            _require_expected(
+                expected_parameters, observed_parameters, f"{method}.{path}.parameters"
+            )
+            expected_body = expected.get("requestBody")
+            observed_body = observed.get("requestBody")
+            if (expected_body is None) != (observed_body is None):
+                raise ContractViolation(f"request body differs at {method.upper()} {path}")
+            if isinstance(expected_body, dict) and isinstance(observed_body, dict):
+                expected_body_name = _ref_name(reviewed, expected_body)
+                observed_body_name = _ref_name(actual, observed_body)
+                expected_alias = _HTTP_SCHEMA_ALIASES.get(
+                    str(expected_body_name), str(expected_body_name)
+                )
+                if expected_alias != str(observed_body_name):
+                    raise ContractViolation(f"request schema differs at {method.upper()} {path}")
+            for status, expected_response in expected_responses.items():
+                expected_response_mapping = _mapping(expected_response, str(status))
+                observed_response_mapping = _mapping(observed_responses[status], str(status))
+                expected_name = _ref_name(reviewed, expected_response_mapping)
+                observed_name = _ref_name(actual, observed_response_mapping)
+                if expected_name is not None:
+                    alias = _HTTP_SCHEMA_ALIASES.get(expected_name, expected_name)
+                    if alias != observed_name:
+                        raise ContractViolation(
+                            f"response schema differs at {method.upper()} {path} {status}"
+                        )
+                _require_expected(
+                    _response_headers(reviewed, expected_response_mapping),
+                    _response_headers(actual, observed_response_mapping),
+                    f"{method}.{path}.responses.{status}.headers",
+                )
+
+    reviewed_schemas = _mapping(
+        _mapping(reviewed.get("components"), "reviewed components").get("schemas"),
+        "reviewed schemas",
+    )
+    actual_schemas = _mapping(
+        _mapping(actual.get("components"), "generated components").get("schemas"),
+        "generated schemas",
+    )
+    for name in _PUBLIC_SCHEMAS:
+        actual_name = _HTTP_SCHEMA_ALIASES.get(name, name)
+        if name not in reviewed_schemas or actual_name not in actual_schemas:
+            raise ContractViolation(f"public schema is missing: {name}")
+        expected_projection = _schema_projection(
+            reviewed, _mapping(reviewed_schemas[name], f"reviewed schema {name}")
+        )
+        actual_projection = _schema_projection(
+            actual, _mapping(actual_schemas[actual_name], f"generated schema {actual_name}")
+        )
+        _require_expected(expected_projection, actual_projection, f"components.schemas.{name}")
+    return operation_count, len(_PUBLIC_SCHEMAS)
+
+
+def verify_queue_schema(path: Path = REVIEWED_QUEUE_SCHEMA) -> int:
+    schema = load_json_schema(path)
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as error:
+        raise ContractViolation(f"invalid JSON Schema: {path}") from error
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    examples = schema.get("examples")
+    if not isinstance(examples, list) or not examples:
+        raise ContractViolation("queue schema must contain at least one valid example")
+    for index, example in enumerate(examples):
+        try:
+            validator.validate(example)
+            SmokeTaskMessageV1.model_validate(example)
+        except (ValidationError, ValueError) as error:
+            raise ContractViolation(
+                f"queue example {index} violates producer/consumer schema"
+            ) from error
+    runtime_schema = SmokeTaskMessageV1.model_json_schema()
+    _require_expected(
+        _schema_projection(schema, schema),
+        _schema_projection(runtime_schema, runtime_schema),
+        "queue",
+    )
+    return len(examples)
+
+
+def verify_contracts(
+    openapi_path: Path = REVIEWED_OPENAPI,
+    queue_schema_path: Path = REVIEWED_QUEUE_SCHEMA,
+) -> ContractReport:
+    operations, schemas = verify_openapi(openapi_path)
+    examples = verify_queue_schema(queue_schema_path)
+    return ContractReport(operations, schemas, examples)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--openapi", type=Path, default=REVIEWED_OPENAPI)
+    parser.add_argument("--queue-schema", type=Path, default=REVIEWED_QUEUE_SCHEMA)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = _parser().parse_args(argv)
+    try:
+        report = verify_contracts(arguments.openapi, arguments.queue_schema)
+    except ContractViolation as error:
+        print(json.dumps({"ok": False, "error": str(error)}))
+        return 1
+    print(json.dumps({"ok": True, **asdict(report)}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

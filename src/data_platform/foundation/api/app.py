@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from starlette.exceptions import HTTPException
 from starlette.types import Lifespan
 
@@ -35,8 +38,24 @@ def create_app(
     """Create the foundation API with shared middleware and error contracts."""
     runtime_clock = clock or SystemClock()
     app = FastAPI(
-        title="KLTN Data Platform",
+        title="Data Platform Foundation API",
         version="0.1.0",
+        description=(
+            "Contract version 1.0 for F000 health and diagnostic smoke operations. "
+            "This API contains no Layer 1 source, discovery, metadata or catalog endpoints."
+        ),
+        license_info={
+            "name": "Internal academic project",
+            "identifier": "LicenseRef-Internal-Academic-Project",
+        },
+        servers=[{"url": "http://127.0.0.1:8000", "description": "Local development only"}],
+        openapi_tags=[
+            {
+                "name": "Health",
+                "description": "Local readiness observations with sanitized dependency status.",
+            },
+            {"name": "Smoke", "description": "Authorized diagnostic background execution."},
+        ],
         docs_url="/docs",
         openapi_url="/openapi.json",
         redoc_url=None,
@@ -54,4 +73,26 @@ def create_app(
     app.add_exception_handler(Exception, unexpected_error_handler)
     app.include_router(health_router)
     app.include_router(smoke_router)
+
+    def public_openapi() -> dict[str, Any]:
+        """Generate the runtime contract and remove FastAPI's unused 422 for path parsing."""
+        if app.openapi_schema is None:
+            schema = get_openapi(
+                title=app.title,
+                version=app.version,
+                openapi_version=app.openapi_version,
+                description=app.description,
+                routes=app.routes,
+                tags=app.openapi_tags,
+                servers=app.servers,
+                license_info=app.license_info,
+            )
+            get_operation = schema["paths"]["/api/v1/smoke-runs/{task_id}"]["get"]
+            cast(dict[str, object], get_operation["responses"]).pop("422", None)
+            health_operation = schema["paths"]["/health"]["get"]
+            cast(dict[str, object], health_operation["responses"]).pop("422", None)
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = public_openapi  # type: ignore[method-assign]
     return app

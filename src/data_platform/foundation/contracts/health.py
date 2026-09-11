@@ -20,9 +20,15 @@ class ApplicationBuild(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: Literal["data-platform"]
-    version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     source_revision: str = Field(pattern=r"^[a-f0-9]{40}$")
-    supported_migration_heads: tuple[str, ...] = Field(min_length=1)
+    supported_migration_heads: tuple[str, ...] = Field(
+        min_length=1,
+        json_schema_extra={
+            "uniqueItems": True,
+            "items": {"type": "string", "pattern": r"^[a-z0-9_]+$"},
+        },
+    )
 
     @field_validator("supported_migration_heads")
     @classmethod

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -14,11 +15,16 @@ import stat
 import subprocess
 import sys
 import time
+import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
+from uuid import uuid4
+
+from detect_secrets.core.secrets_collection import SecretsCollection
+from detect_secrets.settings import default_settings
 
 from data_platform import __version__
 from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
@@ -32,6 +38,22 @@ SUPPORTED_MIGRATION_HEAD = "f000_0001"
 CORE_SERVICES = frozenset({"api", "worker", "operational-db", "crm-db", "redis"})
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _ALLOWED_EXECUTABLES = frozenset({"docker", "git", "uv"})
+_ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_SECRET_NAME = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)$")
+
+_VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
+    "clean-bootstrap": ("tests/integration/test_bootstrap_lifecycle.py",),
+    "contract-errors": ("tests/contract",),
+    "migration": (
+        "tests/integration/test_migration_lifecycle.py",
+        "tests/integration/test_migration_concurrency.py",
+        "tests/integration/test_migration_recovery.py",
+    ),
+    "idempotency": ("tests/integration/test_smoke_idempotency.py",),
+    "publish-unconfirmed": ("tests/integration/test_smoke_delivery.py",),
+    "worker-crash": ("tests/integration/test_smoke_recovery.py",),
+    "gate-failures": ("tests/integration/test_quality_gate.py",),
+}
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
 
@@ -300,6 +322,53 @@ class ImageInspection:
     application_version: str
     migration_head: str
     services: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class SecretScanReport:
+    """Value-free detect-secrets result safe for logs and evidence."""
+
+    finding_count: int
+    paths: tuple[str, ...]
+    finding_types: tuple[str, ...]
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class GateResult:
+    """One completed mandatory quality gate."""
+
+    name: str
+    duration_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class QualityReport:
+    """Ordered clean-gate result shared by local execution and CI."""
+
+    source_revision: str
+    gates: tuple[GateResult, ...]
+    junit_path: str
+    coverage_path: str
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class VerifyReport:
+    """One isolated integration or negative-scenario run."""
+
+    run_id: str
+    scenario: str
+    source_revision: str
+    duration_seconds: float
+    junit_path: str
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
 
 
 def run_command(
@@ -1206,6 +1275,256 @@ def write_smoke_evidence(
     return target
 
 
+def validate_environment_file(path: Path) -> dict[str, str]:
+    """Parse a strict non-interpolating env template and reject unsafe inline secrets."""
+    values: dict[str, str] = {}
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise ValueError(f"invalid environment assignment at {path}:{line_number}")
+        key, value = (part.strip() for part in line.split("=", 1))
+        if not _ENVIRONMENT_KEY.fullmatch(key) or key in values:
+            raise ValueError(f"invalid or duplicate environment key at {path}:{line_number}")
+        if _SECRET_NAME.search(key) and not key.endswith("_FILE") and value:
+            raise ValueError(f"inline secret is forbidden at {path}:{line_number}")
+        if key.endswith(("_SECONDS", "_HOURS")):
+            try:
+                budget = float(value)
+            except ValueError as error:
+                raise ValueError(
+                    f"budget must be a finite positive number at {path}:{line_number}"
+                ) from error
+            if not math.isfinite(budget) or budget <= 0:
+                raise ValueError(f"budget must be a finite positive number at {path}:{line_number}")
+        values[key] = value
+    return values
+
+
+def _secret_findings(paths: Sequence[Path]) -> tuple[tuple[str, str, int, str], ...]:
+    with default_settings():
+        collection = SecretsCollection()
+        for path in paths:
+            if path.is_file():
+                collection.scan_file(path.as_posix())
+    detected: list[tuple[str, str, int, str]] = []
+    for filename, path_findings in collection.data.items():
+        normalized = Path(filename).as_posix()
+        for finding in path_findings:
+            detected.append((normalized, finding.type, finding.line_number, finding.secret_hash))
+    return tuple(sorted(detected))
+
+
+def _secret_report(findings: Sequence[tuple[str, str, int, str]]) -> SecretScanReport:
+    return SecretScanReport(
+        finding_count=len(findings),
+        paths=tuple(sorted({finding[0] for finding in findings})),
+        finding_types=tuple(sorted({finding[1] for finding in findings})),
+    )
+
+
+def scan_secret_paths(paths: Sequence[Path]) -> SecretScanReport:
+    """Scan explicit files and retain only path/line-independent finding metadata."""
+    return _secret_report(_secret_findings(paths))
+
+
+def _tracked_secret_scan() -> SecretScanReport:
+    tracked = run_command(("git", "ls-files", "-z"), timeout_seconds=30)
+    paths = tuple(
+        Path(item)
+        for item in tracked.stdout.split("\0")
+        if item and not item.startswith("tests/gate_fixtures/") and item != ".secrets.baseline"
+    )
+    baseline = json.loads((PROJECT_ROOT / ".secrets.baseline").read_text(encoding="utf-8"))
+    baseline_findings = {
+        (
+            Path(path).as_posix(),
+            str(item["type"]),
+            int(item["line_number"]),
+            str(item["hashed_secret"]),
+        )
+        for path, items in baseline.get("results", {}).items()
+        for item in items
+    }
+    new_findings = tuple(
+        finding for finding in _secret_findings(paths) if finding not in baseline_findings
+    )
+    return _secret_report(new_findings)
+
+
+def _validate_project_configuration() -> None:
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    if project.get("project", {}).get("requires-python") != f"=={EXPECTED_PYTHON}":
+        raise ValueError("pyproject Python requirement differs from the pinned runtime")
+    if project.get("tool", {}).get("uv", {}).get("required-version") != f"=={EXPECTED_UV}":
+        raise ValueError("pyproject uv requirement differs from the pinned toolchain")
+    profile = ProfileConfig.for_profile(
+        "ci",
+        run_id="qualitygate0001",
+        api_port=65534,
+        project_root=PROJECT_ROOT,
+    )
+    build = BuildMetadata(
+        application_version=__version__,
+        source_revision="0" * 40,
+        built_at="1970-01-01T00:00:00Z",
+        supported_migration_head=SUPPORTED_MIGRATION_HEAD,
+    )
+    run_command(
+        compose_command(profile.compose_project, "config", "--quiet"),
+        env=profile.compose_environment(build),
+        timeout_seconds=30,
+    )
+
+
+def _run_quality_command(name: str, arguments: Sequence[str]) -> GateResult:
+    started_at = time.monotonic()
+    print(json.dumps({"gate": name, "status": "running"}), flush=True)
+    run_command(arguments, timeout_seconds=600, capture_output=False)
+    result = GateResult(name, round(time.monotonic() - started_at, 3))
+    print(
+        json.dumps({"gate": name, "status": "passed", "duration_seconds": result.duration_seconds})
+    )
+    return result
+
+
+def run_quality() -> QualityReport:
+    """Run every mandatory local/CI quality gate in fail-fast order."""
+    artifact_root = PROJECT_ROOT / "artifacts" / "f000"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    junit = artifact_root / "junit-quality.xml"
+    coverage = PROJECT_ROOT / "coverage.xml"
+    commands: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("frozen-lock", ("uv", "lock", "--check")),
+        (
+            "format",
+            ("uv", "run", "--frozen", "ruff", "format", "--check", "src", "tests", "scripts"),
+        ),
+        ("lint", ("uv", "run", "--frozen", "ruff", "check", "src", "tests", "scripts")),
+        ("type", ("uv", "run", "--frozen", "mypy")),
+        (
+            "contracts",
+            ("uv", "run", "--frozen", "python", "scripts/verify_contracts.py"),
+        ),
+        (
+            "architecture",
+            ("uv", "run", "--frozen", "python", "scripts/check_architecture.py"),
+        ),
+    )
+    results = [_run_quality_command(name, arguments) for name, arguments in commands]
+
+    started_at = time.monotonic()
+    secret_report = _tracked_secret_scan()
+    if secret_report.finding_count:
+        raise RuntimeError(
+            "secret gate failed: "
+            f"{secret_report.finding_count} finding(s) in "
+            f"{len(secret_report.paths)} tracked file(s)"
+        )
+    results.append(GateResult("secrets", round(time.monotonic() - started_at, 3)))
+    print(json.dumps({"gate": "secrets", "status": "passed", "finding_count": 0}))
+
+    started_at = time.monotonic()
+    _validate_project_configuration()
+    results.append(GateResult("configuration", round(time.monotonic() - started_at, 3)))
+    print(json.dumps({"gate": "configuration", "status": "passed"}))
+
+    results.append(
+        _run_quality_command(
+            "tests-coverage",
+            (
+                "uv",
+                "run",
+                "--frozen",
+                "python",
+                "-m",
+                "pytest",
+                "-p",
+                "no:cacheprovider",
+                "--basetemp",
+                str(artifact_root / "pytest-tmp-quality"),
+                "-m",
+                "not integration and not e2e",
+                "--junitxml",
+                str(junit),
+            ),
+        )
+    )
+    return QualityReport(
+        source_revision=_source_revision(PROJECT_ROOT),
+        gates=tuple(results),
+        junit_path=junit.relative_to(PROJECT_ROOT).as_posix(),
+        coverage_path=coverage.relative_to(PROJECT_ROOT).as_posix(),
+    )
+
+
+def _free_local_port() -> int:
+    with socket.socket() as candidate:
+        candidate.bind(("127.0.0.1", 0))
+        return int(candidate.getsockname()[1])
+
+
+def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport:
+    """Run an isolated real-infrastructure suite and clean its exact run identity."""
+    run_id = str(uuid4())
+    resolved_scenario = scenario or "integration"
+    if scenario is not None and scenario not in _VERIFY_SCENARIOS:
+        raise ValueError(f"unsupported verification scenario: {scenario}")
+    selected = _VERIFY_SCENARIOS.get(resolved_scenario, ("tests/integration",))
+    profile = ProfileConfig.for_profile(
+        "ci" if ci else "test",
+        run_id=run_id,
+        api_port=_free_local_port(),
+        project_root=PROJECT_ROOT,
+    )
+    artifact_root = PROJECT_ROOT / "artifacts" / "f000"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    junit = artifact_root / f"junit-verify-{resolved_scenario}.xml"
+    environment = {
+        "RUN_F000_DOCKER_TESTS": "1",
+        "DATA_PLATFORM_VERIFY_RUN_ID": run_id,
+        "DATA_PLATFORM_VERIFY_COMPOSE_PROJECT": profile.compose_project,
+    }
+    marker_arguments: tuple[str, ...] = ()
+    if resolved_scenario != "contract-errors":
+        marker_arguments = ("-m", "integration")
+    started_at = time.monotonic()
+    try:
+        run_command(
+            (
+                "uv",
+                "run",
+                "--frozen",
+                "python",
+                "-m",
+                "pytest",
+                "-p",
+                "no:cacheprovider",
+                "--no-cov",
+                "--basetemp",
+                str(artifact_root / f"pytest-tmp-verify-{run_id}"),
+                *marker_arguments,
+                *selected,
+                "--junitxml",
+                str(junit),
+            ),
+            env=environment,
+            timeout_seconds=1800,
+            capture_output=False,
+        )
+    finally:
+        if profile.manifest_path.exists():
+            profile.orchestrator.destroy_test_resources()
+    return VerifyReport(
+        run_id=run_id,
+        scenario=resolved_scenario,
+        source_revision=_source_revision(PROJECT_ROOT),
+        duration_seconds=round(time.monotonic() - started_at, 3),
+        junit_path=junit.relative_to(PROJECT_ROOT).as_posix(),
+    )
+
+
 def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
     return ProfileConfig.for_profile(
         cast(str, arguments.profile),
@@ -1229,11 +1548,18 @@ def _parser() -> argparse.ArgumentParser:
             "logs",
             "migrate",
             "migration-status",
+            "quality",
+            "verify",
         ),
     )
-    parser.add_argument("--profile", choices=("development", "test", "ci"), default="development")
+    parser.add_argument(
+        "--profile",
+        choices=("development", "test", "ci", "integration"),
+        default="development",
+    )
     parser.add_argument("--run-id")
     parser.add_argument("--api-port", type=int)
+    parser.add_argument("--scenario", choices=tuple(sorted(_VERIFY_SCENARIOS)))
     parser.add_argument("services", nargs="*")
     return parser
 
@@ -1241,12 +1567,49 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Dispatch a local development lifecycle command."""
     arguments = _parser().parse_args(argv)
-    config = _profile_from_arguments(arguments)
     command = cast(str, arguments.command)
+    if command == "quality":
+        try:
+            quality_report = run_quality()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "command": "quality",
+                        "error_type": type(error).__name__,
+                    }
+                )
+            )
+            return 1
+        print(json.dumps({"ok": True, **quality_report.as_dict()}, indent=2))
+        return 0
+    if command == "verify":
+        try:
+            verify_report = run_verify(
+                scenario=cast(str | None, arguments.scenario),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "command": "verify",
+                        "error_type": type(error).__name__,
+                    }
+                )
+            )
+            return 1
+        print(json.dumps({"ok": True, **verify_report.as_dict()}, indent=2))
+        return 0
+    if arguments.profile == "integration":
+        raise ValueError("integration profile is valid only for verify")
+    config = _profile_from_arguments(arguments)
     if command == "doctor":
-        report = collect_doctor_report(config)
-        print(json.dumps(report.as_dict(), indent=2))
-        return 0 if report.ok else 2
+        doctor_report = collect_doctor_report(config)
+        print(json.dumps(doctor_report.as_dict(), indent=2))
+        return 0 if doctor_report.ok else 2
     if command == "bootstrap":
         result = bootstrap_environment(config)
         print(json.dumps(redact(asdict(result)), indent=2, default=str))

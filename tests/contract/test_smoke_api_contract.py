@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
-import yaml  # type: ignore[import-untyped]
+import yaml
 from fastapi.testclient import TestClient
 
 from data_platform.foundation.api.app import create_app
