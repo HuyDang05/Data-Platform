@@ -152,7 +152,7 @@ def test_lock_polling_is_bounded_and_release_tolerates_failed_transaction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine, connection = _engine_and_connection()
-    runner = MigrationRunner(engine, lock_timeout_seconds=0.01)
+    runner = MigrationRunner(engine, lock_timeout_seconds=0.1)
     response = MagicMock()
     response.scalar_one.side_effect = [False, True]
     connection.execute.return_value = response
@@ -169,7 +169,7 @@ def test_lock_polling_is_bounded_and_release_tolerates_failed_transaction(
     response.scalar_one.side_effect = None
     monkeypatch.setattr(
         "data_platform.foundation.infrastructure.db.migrations.time.monotonic",
-        MagicMock(side_effect=[0.0, 0.0, 0.02]),
+        MagicMock(side_effect=[0.0, 0.0, 0.2]),
     )
     with pytest.raises(MigrationLockTimeout) as caught:
         runner._acquire_lock(connection, 0.0)

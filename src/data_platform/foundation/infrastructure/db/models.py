@@ -114,7 +114,7 @@ class SmokeRun(Base):
     execution_attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     execution_token: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    result_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    result_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(String(256))
     retryable: Mapped[bool | None] = mapped_column(Boolean)

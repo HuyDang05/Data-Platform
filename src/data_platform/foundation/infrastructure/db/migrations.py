@@ -112,13 +112,7 @@ class MigrationRunner:
                 self._validate_known_heads(config, before)
                 remaining_ms = max(
                     1,
-                    round(
-                        (
-                            self._overall_timeout_seconds
-                            - (time.monotonic() - started)
-                        )
-                        * 1000
-                    ),
+                    round((self._overall_timeout_seconds - (time.monotonic() - started)) * 1000),
                 )
                 connection.execute(
                     text(

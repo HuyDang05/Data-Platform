@@ -15,14 +15,15 @@ FOUNDATION_QUEUE = "foundation.smoke.v1"
 def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
     """Create the single worker application with safe serialization and finite transport waits."""
     app = Celery("data-platform-foundation", broker=settings.broker_url, backend=None)
+    transport_timeout = min(0.5, settings.publish_timeout_seconds / 3)
     app.conf.update(
         accept_content=["json"],
         broker_connection_retry_on_startup=True,
-        broker_connection_timeout=settings.publish_timeout_seconds,
+        broker_connection_timeout=transport_timeout,
         broker_transport_options={
             "visibility_timeout": int(settings.broker_visibility_timeout_seconds),
-            "socket_connect_timeout": settings.publish_timeout_seconds,
-            "socket_timeout": settings.publish_timeout_seconds,
+            "socket_connect_timeout": transport_timeout,
+            "socket_timeout": transport_timeout,
         },
         result_accept_content=["json"],
         result_backend=None,

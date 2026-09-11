@@ -185,25 +185,25 @@ AC-025; SC-004; NFR-005, NFR-006.
 
 ### Tests for User Story 4
 
-- [ ] T049 [P] [US4] Add state-transition, terminal immutability, attempt budget and deadline materialization tests in `tests/unit/foundation/test_smoke_state.py`
-- [ ] T050 [P] [US4] Add canonical payload fingerprint, scoped idempotency and same-key/different-payload tests in `tests/unit/foundation/test_smoke_idempotency.py`
-- [ ] T051 [P] [US4] Validate good/bad queue messages and producer/consumer compatibility against `specs/001-project-bootstrap/contracts/smoke-task.schema.json` in `tests/contract/test_smoke_message_contract.py`
-- [ ] T052 [P] [US4] Validate POST/GET status/result/error responses, unknown fields and unsupported version against OpenAPI in `tests/contract/test_smoke_api_contract.py`
-- [ ] T053 [P] [US4] Add happy path, worker-down/restore and publish-unconfirmed/recovery tests with real Redis/PostgreSQL in `tests/integration/test_smoke_delivery.py`
-- [ ] T054 [P] [US4] Add concurrent duplicate, conflicting payload, broker duplicate and one-effective-result tests in `tests/integration/test_smoke_idempotency.py`
-- [ ] T055 [P] [US4] Add worker kill/redelivery, transient retry exhaustion, deadline and late-completion tests in `tests/integration/test_smoke_recovery.py`
+- [X] T049 [P] [US4] Add state-transition, terminal immutability, attempt budget and deadline materialization tests in `tests/unit/foundation/test_smoke_state.py`
+- [X] T050 [P] [US4] Add canonical payload fingerprint, scoped idempotency and same-key/different-payload tests in `tests/unit/foundation/test_smoke_idempotency.py`
+- [X] T051 [P] [US4] Validate good/bad queue messages and producer/consumer compatibility against `specs/001-project-bootstrap/contracts/smoke-task.schema.json` in `tests/contract/test_smoke_message_contract.py`
+- [X] T052 [P] [US4] Validate POST/GET status/result/error responses, unknown fields and unsupported version against OpenAPI in `tests/contract/test_smoke_api_contract.py`
+- [X] T053 [P] [US4] Add happy path, worker-down/restore and publish-unconfirmed/recovery tests with real Redis/PostgreSQL in `tests/integration/test_smoke_delivery.py`
+- [X] T054 [P] [US4] Add concurrent duplicate, conflicting payload, broker duplicate and one-effective-result tests in `tests/integration/test_smoke_idempotency.py`
+- [X] T055 [P] [US4] Add worker kill/redelivery, transient retry exhaustion, deadline and late-completion tests in `tests/integration/test_smoke_recovery.py`
 
 ### Implementation for User Story 4
 
-- [ ] T056 [P] [US4] Implement versioned smoke request/status/result/failure and reference-only queue contracts in `src/data_platform/foundation/contracts/smoke.py`
-- [ ] T057 [US4] Implement transactional insert-or-fetch, scoped reads, atomic claim, attempt increment and terminal CAS repository operations in `src/data_platform/foundation/infrastructure/db/smoke_repository.py`
-- [ ] T058 [US4] Implement canonical JSON SHA-256, submit/recover conflict policy, status lookup and timeout materialization use cases in `src/data_platform/foundation/application/use_cases/smoke.py`
-- [ ] T059 [US4] Implement Celery publisher with logical run UUID as transport task ID, five-second/three-try publish budget and pending/published/unconfirmed updates in `src/data_platform/foundation/infrastructure/queue/smoke_publisher.py`
-- [ ] T060 [US4] Implement schema/context/checksum validation, atomic claim, deterministic pong/hash, bounded retry and terminal CAS in `src/data_platform/foundation/workers/smoke_task.py`
-- [ ] T061 [US4] Implement authorized POST/GET smoke routes with 200/202/400/404/409/422/503 behavior and Location/correlation headers in `src/data_platform/foundation/api/routes/smoke.py`
-- [ ] T062 [US4] Add bounded startup/GET reconciliation for expired queued/running rows without bulk replay or scheduler in `src/data_platform/foundation/application/use_cases/reconcile_smoke.py`
-- [ ] T063 [US4] Add correlation/task/state/attempt/duration/error structured events across submit, publish, execute and result in `src/data_platform/foundation/application/use_cases/smoke.py` and `src/data_platform/foundation/workers/smoke_task.py`
-- [ ] T064 [US4] Run all smoke contract/integration/recovery suites and store transition/attempt/deadline evidence in `artifacts/f000/us4-smoke.json`
+- [X] T056 [P] [US4] Implement versioned smoke request/status/result/failure and reference-only queue contracts in `src/data_platform/foundation/contracts/smoke.py`
+- [X] T057 [US4] Implement transactional insert-or-fetch, scoped reads, atomic claim, attempt increment and terminal CAS repository operations in `src/data_platform/foundation/infrastructure/db/smoke_repository.py`
+- [X] T058 [US4] Implement canonical JSON SHA-256, submit/recover conflict policy, status lookup and timeout materialization use cases in `src/data_platform/foundation/application/use_cases/smoke.py`
+- [X] T059 [US4] Implement Celery publisher with logical run UUID as transport task ID, five-second/three-try publish budget and pending/published/unconfirmed updates in `src/data_platform/foundation/infrastructure/queue/smoke_publisher.py`
+- [X] T060 [US4] Implement schema/context/checksum validation, atomic claim, deterministic pong/hash, bounded retry and terminal CAS in `src/data_platform/foundation/workers/smoke_task.py`
+- [X] T061 [US4] Implement authorized POST/GET smoke routes with 200/202/400/404/409/422/503 behavior and Location/correlation headers in `src/data_platform/foundation/api/routes/smoke.py`
+- [X] T062 [US4] Add bounded startup/GET reconciliation for expired queued/running rows without bulk replay or scheduler in `src/data_platform/foundation/application/use_cases/reconcile_smoke.py`
+- [X] T063 [US4] Add correlation/task/state/attempt/duration/error structured events across submit, publish, execute and result in `src/data_platform/foundation/application/use_cases/smoke.py` and `src/data_platform/foundation/workers/smoke_task.py`
+- [X] T064 [US4] Run all smoke contract/integration/recovery suites and store transition/attempt/deadline evidence in `artifacts/f000/us4-smoke.json`
 
 **Checkpoint**: The complete API→DB→Redis→worker→DB→API diagnostic path is testable. It
 guarantees one effective result, not exactly-once transport.

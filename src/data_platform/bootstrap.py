@@ -16,8 +16,11 @@ from fastapi import FastAPI
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
+from data_platform.foundation.application.ports.smoke import SmokePublisher
 from data_platform.foundation.application.use_cases.check_migration import CheckMigration
 from data_platform.foundation.application.use_cases.get_health import GetHealth
+from data_platform.foundation.application.use_cases.reconcile_smoke import ReconcileExpiredSmokeRuns
+from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.db.migrations import (
     MigrationRunner,
@@ -27,15 +30,17 @@ from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
     create_database_runtime,
 )
+from data_platform.foundation.infrastructure.db.smoke_repository import SqlSmokeRepository
 from data_platform.foundation.infrastructure.health.probes import (
     MigrationCompatibilityProbe,
     OperationalDatabaseProbe,
     RedisPingProbe,
 )
 from data_platform.foundation.infrastructure.queue.celery_app import (
-    CeleryPublisher,
     create_celery_app,
 )
+from data_platform.foundation.infrastructure.queue.smoke_publisher import BoundedSmokePublisher
+from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
@@ -53,9 +58,12 @@ class RuntimeContainer:
     build: ApplicationBuild
     database: DatabaseRuntime
     celery: Celery
-    publisher: CeleryPublisher
+    publisher: SmokePublisher
     health: GetHealth
     migration: CheckMigration
+    submit_smoke: SubmitSmoke
+    get_smoke: GetSmoke
+    reconcile_smoke: ReconcileExpiredSmokeRuns
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -93,6 +101,45 @@ def build_runtime(
     runtime_build = build or _build_identity_from_environment()
     database = create_database_runtime(runtime_settings)
     celery = create_celery_app(runtime_settings)
+    repository = SqlSmokeRepository(database)
+    publisher = BoundedSmokePublisher(
+        celery,
+        runtime_clock,
+        timeout_seconds=runtime_settings.publish_timeout_seconds,
+    )
+    submit_smoke = SubmitSmoke(
+        repository,
+        publisher,
+        runtime_clock,
+        runtime_build,
+        deadline_seconds=runtime_settings.smoke_deadline_seconds,
+        retention_hours=runtime_settings.result_retention_hours,
+    )
+    get_smoke = GetSmoke(
+        repository,
+        runtime_clock,
+        runtime_build,
+        retention_hours=runtime_settings.result_retention_hours,
+    )
+    reconcile_smoke = ReconcileExpiredSmokeRuns(
+        repository,
+        runtime_clock,
+        retention_hours=runtime_settings.result_retention_hours,
+    )
+    handler = SmokeTaskHandler(
+        repository,
+        runtime_clock,
+        max_attempts=runtime_settings.max_execution_attempts,
+        retention_hours=runtime_settings.result_retention_hours,
+        redelivery_after_seconds=runtime_settings.broker_visibility_timeout_seconds,
+    )
+    register_smoke_task(
+        celery,
+        handler,
+        max_attempts=runtime_settings.max_execution_attempts,
+        soft_time_limit=runtime_settings.worker_soft_limit_seconds,
+        hard_time_limit=runtime_settings.worker_hard_limit_seconds,
+    )
     migration = CheckMigration(SqlMigrationHeadReader(database.engine), runtime_build)
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
@@ -112,9 +159,12 @@ def build_runtime(
         build=runtime_build,
         database=database,
         celery=celery,
-        publisher=CeleryPublisher(celery),
+        publisher=publisher,
         health=health,
         migration=migration,
+        submit_smoke=submit_smoke,
+        get_smoke=get_smoke,
+        reconcile_smoke=reconcile_smoke,
     )
 
 
@@ -126,11 +176,19 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.container = runtime
         try:
+            runtime.reconcile_smoke.execute()
             yield
         finally:
             runtime.database.close()
 
-    app = create_app(lifespan=lifespan, health_use_case=runtime.health, clock=runtime.clock)
+    app = create_app(
+        lifespan=lifespan,
+        health_use_case=runtime.health,
+        submit_smoke=runtime.submit_smoke,
+        get_smoke=runtime.get_smoke,
+        settings=runtime.settings,
+        clock=runtime.clock,
+    )
     app.state.container = runtime
     return app
 

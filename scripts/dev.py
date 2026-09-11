@@ -1152,6 +1152,60 @@ def write_migration_evidence(
     return target
 
 
+def write_smoke_evidence(
+    config: ProfileConfig,
+    section: str,
+    evidence: Mapping[str, object],
+    *,
+    reset: bool = False,
+    destination: Path | None = None,
+) -> Path:
+    """Merge one sanitized real-infrastructure smoke section into US4 evidence."""
+    allowed_sections = {"delivery", "idempotency", "recovery"}
+    if section not in allowed_sections:
+        raise ValueError(f"unknown smoke evidence section: {section}")
+    target = destination or config.project_root / "artifacts" / "f000" / "us4-smoke.json"
+    _assert_within(target, config.project_root)
+    payload: dict[str, object]
+    if target.exists() and not reset:
+        loaded = json.loads(target.read_text(encoding="utf-8"))
+        payload = cast(dict[str, object], loaded) if isinstance(loaded, dict) else {}
+    else:
+        payload = {}
+    sections_value = payload.get("sections")
+    sections = cast(dict[str, object], sections_value) if isinstance(sections_value, dict) else {}
+    sections[section] = {
+        "compose_project": config.compose_project,
+        "evidence": dict(evidence),
+    }
+    payload.update(
+        {
+            "schema_version": 1,
+            "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "sections": sections,
+            "acceptance": {
+                "required_sections": sorted(allowed_sections),
+                "recorded_sections": sorted(sections),
+                "complete": allowed_sections.issubset(sections),
+                "maximum_dispatch_attempts": 3,
+                "maximum_execution_attempts": 3,
+                "deadline_seconds": 60,
+                "exactly_once_transport_claimed": False,
+                "one_effective_result_required": True,
+                "secret_values_recorded": False,
+            },
+        }
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(redact(payload), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(target)
+    return target
+
+
 def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
     return ProfileConfig.for_profile(
         cast(str, arguments.profile),

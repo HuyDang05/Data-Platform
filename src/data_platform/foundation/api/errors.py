@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import cast
 from uuid import UUID, uuid4
@@ -14,6 +15,8 @@ from starlette.responses import JSONResponse
 from data_platform.shared.contracts.errors import ErrorEnvelope
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
+
+logger = logging.getLogger(__name__)
 
 _DETAIL_FIELDS = frozenset(
     {"field", "dependency", "task_id", "status_url", "current_revision", "expected_revision"}
@@ -116,12 +119,14 @@ async def platform_error_handler(request: Request, error: PlatformError) -> JSON
 async def validation_error_handler(request: Request, error: RequestValidationError) -> JSONResponse:
     """Map framework validation details to one allowlisted field name."""
     errors = error.errors()
-    field = ".".join(str(part) for part in errors[0].get("loc", ()))[:64] if errors else "request"
+    location = tuple(errors[0].get("loc", ())) if errors else ()
+    field = ".".join(str(part) for part in location)[:64] if location else "request"
+    malformed = "schema_version" in location or (location and location[0] == "path")
     return standard_error_response(
-        code="VALIDATION_ERROR",
-        message="Request validation failed",
+        code="INVALID_REQUEST" if malformed else "VALIDATION_ERROR",
+        message="Request is malformed" if malformed else "Request validation failed",
         retryable=False,
-        status_code=422,
+        status_code=400 if malformed else 422,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details={"field": field},
@@ -144,7 +149,15 @@ async def http_error_handler(request: Request, error: HTTPException) -> JSONResp
 
 async def unexpected_error_handler(request: Request, error: Exception) -> JSONResponse:
     """Return a fixed internal failure without serializing the exception."""
-    del error
+    logger.exception(
+        "unexpected API failure",
+        exc_info=error,
+        extra={
+            "operation": "api.error",
+            "error_code": "INTERNAL_ERROR",
+            "correlation_id": str(_correlation_id(request)),
+        },
+    )
     return standard_error_response(
         code="INTERNAL_ERROR",
         message="Internal server error",
