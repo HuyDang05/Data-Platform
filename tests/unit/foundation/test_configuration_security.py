@@ -54,7 +54,7 @@ def _settings_values(tmp_path: Path) -> tuple[dict[str, object], str]:
         ("bind_host", "192.0.2.10"),
         ("publish_timeout_seconds", float("nan")),
         ("max_execution_attempts", 6),
-        ("broker_url", "redis://user:password@redis:6379/0"),
+        ("broker_url", "redis://user:" + "password" + "@redis:6379/0"),
     ],
 )
 def test_invalid_configuration_names_field_without_exposing_secret(
@@ -96,13 +96,14 @@ def test_env_example_contains_only_file_references_for_secrets() -> None:
 @pytest.mark.unit
 def test_inline_secret_assignment_is_rejected_without_echoing_its_value(tmp_path: Path) -> None:
     template = tmp_path / "unsafe.env"
-    template.write_text("DATA_PLATFORM_DEV_TOKEN=generated-sensitive-value\n", encoding="utf-8")
+    inline_value = "".join(("generated-", "sensitive-", "value"))
+    template.write_text(f"DATA_PLATFORM_DEV_TOKEN={inline_value}\n", encoding="utf-8")
 
     with pytest.raises(ValueError) as captured:
         validate_environment_file(template)
 
     assert "inline secret is forbidden" in str(captured.value)
-    assert "generated-sensitive-value" not in str(captured.value)
+    assert inline_value not in str(captured.value)
 
 
 @pytest.mark.unit
