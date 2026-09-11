@@ -12,6 +12,7 @@ from datetime import datetime
 
 import uvicorn
 from celery import Celery
+from celery.signals import worker_process_init
 from fastapi import FastAPI
 
 from data_platform import __version__
@@ -256,8 +257,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             log_config=None,
         )
         return 0
-    runtime.celery.worker_main(["worker", "--loglevel=INFO"])
-    return 0
+
+    def reset_database_pool_after_fork(**_: object) -> None:
+        runtime.database.reset_after_fork()
+
+    worker_process_init.connect(reset_database_pool_after_fork, weak=False)
+    try:
+        runtime.celery.worker_main(["worker", "--loglevel=INFO"])
+        return 0
+    finally:
+        worker_process_init.disconnect(reset_database_pool_after_fork)
+        runtime.database.close()
 
 
 if __name__ == "__main__":

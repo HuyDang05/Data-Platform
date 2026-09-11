@@ -1,6 +1,7 @@
+FROM ghcr.io/astral-sh/uv:0.12.7@sha256:95f2aa1fe59274951cfe9b0cbc7972e879ff1004bc8945d130a32eb0dbd85945 AS uv
+
 FROM python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 AS builder
 
-ARG UV_VERSION=0.12.7
 ARG APP_VERSION=0.1.0
 ARG SOURCE_REVISION=0000000000000000000000000000000000000000
 ARG BUILT_AT=1970-01-01T00:00:00Z
@@ -12,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /build
 
-RUN python -m pip install --no-cache-dir --disable-pip-version-check "uv==${UV_VERSION}"
+COPY --from=uv /uv /uvx /bin/
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project

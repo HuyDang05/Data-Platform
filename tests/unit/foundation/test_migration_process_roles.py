@@ -73,6 +73,26 @@ def test_compatible_api_and_worker_reach_their_process_shells(
 
 
 @pytest.mark.unit
+def test_worker_resets_inherited_database_pool_after_fork(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = _runtime(monkeypatch)
+    connected = MagicMock()
+    disconnected = MagicMock()
+    monkeypatch.setattr("data_platform.bootstrap.worker_process_init.connect", connected)
+    monkeypatch.setattr("data_platform.bootstrap.worker_process_init.disconnect", disconnected)
+
+    assert bootstrap.main(["worker"]) == 0
+
+    handler = connected.call_args.args[0]
+    assert connected.call_args.kwargs == {"weak": False}
+    handler(sender=object())
+    runtime.database.reset_after_fork.assert_called_once_with()
+    disconnected.assert_called_once_with(handler)
+    runtime.database.close.assert_called_once_with()
+
+
+@pytest.mark.unit
 def test_migrate_and_status_roles_emit_machine_readable_safe_results(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

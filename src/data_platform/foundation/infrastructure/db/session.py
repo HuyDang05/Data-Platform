@@ -44,6 +44,10 @@ class DatabaseRuntime:
     def close(self) -> None:
         self.engine.dispose()
 
+    def reset_after_fork(self) -> None:
+        """Replace inherited pool state before a forked worker opens a session."""
+        self.engine.dispose(close=False)
+
 
 def create_database_runtime(settings: EnvironmentConfiguration) -> DatabaseRuntime:
     """Create a sync operational DB runtime without leaking connection parameters."""

@@ -224,19 +224,19 @@ SC-006; NFR-004.
 
 ### Tests for User Story 5
 
-- [ ] T065 [P] [US5] Create isolated positive/negative format, lint, type and test fixtures plus expected exit assertions in `tests/gate_fixtures/python/bad_format.py`, `tests/gate_fixtures/python/bad_lint.py`, `tests/gate_fixtures/python/bad_type.py`, `tests/gate_fixtures/python/failing_test.py`, and `tests/integration/test_quality_gate.py`
-- [ ] T066 [P] [US5] Create malformed contract/config fixtures and expected gate failures in `tests/gate_fixtures/contracts/bad-openapi.yaml`, `tests/gate_fixtures/contracts/bad-smoke-task.schema.json`, and `tests/gate_fixtures/config/bad.env`
-- [ ] T067 [P] [US5] Create synthetic secret and architecture violations that assert detection without printing canary values in `tests/gate_fixtures/security/canary.env` and `tests/gate_fixtures/architecture/bad_import.py`
+- [X] T065 [P] [US5] Create isolated positive/negative format, lint, type and test fixtures plus expected exit assertions in `tests/gate_fixtures/python/bad_format.py`, `tests/gate_fixtures/python/bad_lint.py`, `tests/gate_fixtures/python/bad_type.py`, `tests/gate_fixtures/python/failing_test.py`, and `tests/integration/test_quality_gate.py`
+- [X] T066 [P] [US5] Create malformed contract/config fixtures and expected gate failures in `tests/gate_fixtures/contracts/bad-openapi.yaml`, `tests/gate_fixtures/contracts/bad-smoke-task.schema.json`, and `tests/gate_fixtures/config/bad.env`
+- [X] T067 [P] [US5] Create synthetic secret and architecture violations that assert detection without printing canary values in `tests/gate_fixtures/security/canary.env` and `tests/gate_fixtures/architecture/bad_import.py`
 
 ### Implementation for User Story 5
 
-- [ ] T068 [P] [US5] Implement reviewed-vs-generated OpenAPI semantic comparison and JSON Schema fixture validation in `scripts/verify_contracts.py`
-- [ ] T069 [P] [US5] Implement baseline architecture checks for framework imports in shared kernel/application and composition-root-only wiring in `scripts/check_architecture.py`
-- [ ] T070 [US5] Implement fail-fast `quality` orchestration for frozen lock, Ruff, mypy, tests/coverage, Compose config, secret and architecture/contract checks in `scripts/dev.py`
-- [ ] T071 [US5] Implement isolated `verify` stack lifecycle with random run ID, exact cleanup and scenario selection in `scripts/dev.py`
-- [ ] T072 [US5] Configure detect-secrets plugins/baseline for tracked code and synthetic canary verification in `.secrets.baseline`
-- [ ] T073 [US5] Create GitHub Actions quality/integration jobs that call the same `quality`/`verify` commands, use frozen dependencies, unique resources and commit-SHA-pinned actions in `.github/workflows/quality.yml`
-- [ ] T074 [US5] Run clean and negative gate suites locally and on an actual CI commit, then store JUnit/coverage/commit evidence in `artifacts/f000/us5-quality.json`
+- [X] T068 [P] [US5] Implement reviewed-vs-generated OpenAPI semantic comparison and JSON Schema fixture validation in `scripts/verify_contracts.py`
+- [X] T069 [P] [US5] Implement baseline architecture checks for framework imports in shared kernel/application and composition-root-only wiring in `scripts/check_architecture.py`
+- [X] T070 [US5] Implement fail-fast `quality` orchestration for frozen lock, Ruff, mypy, tests/coverage, Compose config, secret and architecture/contract checks in `scripts/dev.py`
+- [X] T071 [US5] Implement isolated `verify` stack lifecycle with random run ID, exact cleanup and scenario selection in `scripts/dev.py`
+- [X] T072 [US5] Configure detect-secrets plugins/baseline for tracked code and synthetic canary verification in `.secrets.baseline`
+- [X] T073 [US5] Create GitHub Actions quality/integration jobs that call the same `quality`/`verify` commands, use frozen dependencies, unique resources and commit-SHA-pinned actions in `.github/workflows/quality.yml`
+- [X] T074 [US5] Run clean and negative gate suites locally and on an actual CI commit, then store JUnit/coverage/commit evidence in `artifacts/f000/us5-quality.json`
 
 **Checkpoint**: Local and CI gates are behaviorally equivalent; each mandatory gate failure
 causes the aggregate command to fail.
