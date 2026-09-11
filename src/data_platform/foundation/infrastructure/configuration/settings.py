@@ -71,7 +71,7 @@ class EnvironmentConfiguration(BaseSettings):
     crm_user: str = Field(min_length=1, max_length=63)
     secret_root: Path
     operational_password_file: Path
-    crm_password_file: Path
+    crm_password_file: Path | None = None
     dev_token_file: Path
     broker_url: str
 
@@ -149,10 +149,14 @@ class EnvironmentConfiguration(BaseSettings):
 
     def _validate_secret_paths(self) -> None:
         root = self.secret_root.resolve()
-        paths = (
-            self.operational_password_file,
-            self.crm_password_file,
-            self.dev_token_file,
+        paths = tuple(
+            path
+            for path in (
+                self.operational_password_file,
+                self.crm_password_file,
+                self.dev_token_file,
+            )
+            if path is not None
         )
         resolved = [path.resolve() for path in paths]
         if len(set(resolved)) != len(resolved):
@@ -176,6 +180,8 @@ class EnvironmentConfiguration(BaseSettings):
         return self._read_secret(self.operational_password_file)
 
     def crm_password(self) -> SecretStr:
+        if self.crm_password_file is None:
+            raise ValueError("CRM credential is not granted to this process")
         return self._read_secret(self.crm_password_file)
 
     def development_token(self) -> SecretStr:

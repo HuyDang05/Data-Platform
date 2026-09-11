@@ -18,11 +18,13 @@ from fastapi import FastAPI
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.application.ports.smoke import SmokePublisher
+from data_platform.foundation.application.use_cases.audit import RecordAudit
 from data_platform.foundation.application.use_cases.check_migration import CheckMigration
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.reconcile_smoke import ReconcileExpiredSmokeRuns
 from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
     MigrationRunner,
     SqlMigrationHeadReader,
@@ -65,6 +67,7 @@ class RuntimeContainer:
     submit_smoke: SubmitSmoke
     get_smoke: GetSmoke
     reconcile_smoke: ReconcileExpiredSmokeRuns
+    record_audit: RecordAudit
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -103,6 +106,7 @@ def build_runtime(
     database = create_database_runtime(runtime_settings)
     celery = create_celery_app(runtime_settings)
     repository = SqlSmokeRepository(database)
+    record_audit = RecordAudit(SqlAuditRepository(database), runtime_clock, runtime_build)
     publisher = BoundedSmokePublisher(
         celery,
         runtime_clock,
@@ -133,6 +137,7 @@ def build_runtime(
         max_attempts=runtime_settings.max_execution_attempts,
         retention_hours=runtime_settings.result_retention_hours,
         redelivery_after_seconds=runtime_settings.broker_visibility_timeout_seconds,
+        audit=record_audit,
     )
     register_smoke_task(
         celery,
@@ -166,6 +171,7 @@ def build_runtime(
         submit_smoke=submit_smoke,
         get_smoke=get_smoke,
         reconcile_smoke=reconcile_smoke,
+        record_audit=record_audit,
     )
 
 
@@ -187,6 +193,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         health_use_case=runtime.health,
         submit_smoke=runtime.submit_smoke,
         get_smoke=runtime.get_smoke,
+        record_audit=runtime.record_audit,
         settings=runtime.settings,
         clock=runtime.clock,
     )

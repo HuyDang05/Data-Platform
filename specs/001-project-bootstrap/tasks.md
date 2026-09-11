@@ -257,21 +257,21 @@ AC-020, AC-026; SC-007, SC-008, SC-009; NFR-002.
 
 ### Tests for User Story 6
 
-- [ ] T075 [P] [US6] Add missing/wrong-type/non-finite budget, unsafe bind and secret-inline fail-fast tests in `tests/unit/foundation/test_configuration_security.py`
-- [ ] T076 [P] [US6] Add missing/bad token, wrong environment/tenant, cross-context 404 and constant-time verifier behavior tests in `tests/security/test_local_access.py`
-- [ ] T077 [P] [US6] Add allow/deny/failure audit assertions and append-only repository behavior tests in `tests/integration/test_audit_trail.py`
-- [ ] T078 [P] [US6] Add generated canary scan across repository, database, logs, queue capture, HTTP errors and smoke result in `tests/security/test_secret_canary.py`
-- [ ] T079 [P] [US6] Add two concurrent isolated test runs plus development-state preservation and unsafe-target rejection tests in `tests/integration/test_environment_isolation.py`
+- [X] T075 [P] [US6] Add missing/wrong-type/non-finite budget, unsafe bind and secret-inline fail-fast tests in `tests/unit/foundation/test_configuration_security.py`
+- [X] T076 [P] [US6] Add missing/bad token, wrong environment/tenant, cross-context 404 and constant-time verifier behavior tests in `tests/security/test_local_access.py`
+- [X] T077 [P] [US6] Add allow/deny/failure audit assertions and append-only repository behavior tests in `tests/integration/test_audit_trail.py`
+- [X] T078 [P] [US6] Add generated canary scan across repository, database, logs, queue capture, HTTP errors and smoke result in `tests/security/test_secret_canary.py`
+- [X] T079 [P] [US6] Add two concurrent isolated test runs plus development-state preservation and unsafe-target rejection tests in `tests/integration/test_environment_isolation.py`
 
 ### Implementation for User Story 6
 
-- [ ] T080 [P] [US6] Implement runtime-generated opaque bearer verification, server-side actor mapping and required environment/tenant dependencies in `src/data_platform/foundation/api/security.py`
-- [ ] T081 [US6] Enforce actor/environment/tenant predicates before every smoke read/mutation and return non-disclosing 403/404 behavior in `src/data_platform/foundation/api/routes/smoke.py` and `src/data_platform/foundation/infrastructure/db/smoke_repository.py`
-- [ ] T082 [P] [US6] Implement append-only audit repository/use case and emit actor/action/target/context/result without payload or secret in `src/data_platform/foundation/infrastructure/db/audit_repository.py` and `src/data_platform/foundation/application/use_cases/audit.py`
-- [ ] T083 [US6] Apply audit and hardened redaction to accepted/denied smoke operations, worker failures and public error mapping in `src/data_platform/foundation/api/routes/smoke.py`, `src/data_platform/foundation/workers/smoke_task.py`, and `src/data_platform/foundation/api/errors.py`
-- [ ] T084 [US6] Publish a secret-free strict configuration template with file paths, local scope and finite defaults in `.env.example`
-- [ ] T085 [US6] Harden bootstrap/test secret directories, per-service grants, no-env token/password handling and exact isolation manifest in `infra/compose.yml` and `scripts/dev.py`
-- [ ] T086 [US6] Run config/access/audit/isolation/canary suites and store only sanitized counts/error codes in `artifacts/f000/us6-security.json`
+- [X] T080 [P] [US6] Implement runtime-generated opaque bearer verification, server-side actor mapping and required environment/tenant dependencies in `src/data_platform/foundation/api/security.py`
+- [X] T081 [US6] Enforce actor/environment/tenant predicates before every smoke read/mutation and return non-disclosing 403/404 behavior in `src/data_platform/foundation/api/routes/smoke.py` and `src/data_platform/foundation/infrastructure/db/smoke_repository.py`
+- [X] T082 [P] [US6] Implement append-only audit repository/use case and emit actor/action/target/context/result without payload or secret in `src/data_platform/foundation/infrastructure/db/audit_repository.py` and `src/data_platform/foundation/application/use_cases/audit.py`
+- [X] T083 [US6] Apply audit and hardened redaction to accepted/denied smoke operations, worker failures and public error mapping in `src/data_platform/foundation/api/routes/smoke.py`, `src/data_platform/foundation/workers/smoke_task.py`, and `src/data_platform/foundation/api/errors.py`
+- [X] T084 [US6] Publish a secret-free strict configuration template with file paths, local scope and finite defaults in `.env.example`
+- [X] T085 [US6] Harden bootstrap/test secret directories, per-service grants, no-env token/password handling and exact isolation manifest in `infra/compose.yml` and `scripts/dev.py`
+- [X] T086 [US6] Run config/access/audit/isolation/canary suites and store only sanitized counts/error codes in `artifacts/f000/us6-security.json`
 
 **Checkpoint**: F000 has no production IAM, yet local operations are authenticated,
 context-authorized, isolated, audited and secret-safe.

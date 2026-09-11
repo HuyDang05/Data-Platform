@@ -645,6 +645,7 @@ def _load_or_create_build_metadata(config: ProfileConfig) -> BuildMetadata:
         raw = json.loads(config.manifest_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict) or not isinstance(raw.get("build"), dict):
             raise ValueError(f"invalid bootstrap manifest: {config.manifest_path}")
+        _validate_manifest_scope(config, raw)
         return BuildMetadata.from_mapping(cast(dict[str, object], raw["build"]))
     build = BuildMetadata(
         application_version=__version__,
@@ -661,6 +662,17 @@ def _load_or_create_build_metadata(config: ProfileConfig) -> BuildMetadata:
         "environment_id": config.environment_id,
         "tenant_id": config.tenant_id,
         "api_port": config.api_port,
+        "resources": {
+            "compose_project": config.compose_project,
+            "image": config.image_name,
+            "operational_database": config.operational_database,
+            "crm_database": config.crm_database,
+            "secret_root": str(config.secret_root),
+            "volumes": [
+                f"{config.compose_project}_operational-data",
+                f"{config.compose_project}_crm-data",
+            ],
+        },
         "build": asdict(build),
     }
     temporary = config.manifest_path.with_suffix(".tmp")
@@ -675,7 +687,38 @@ def _read_build_metadata(config: ProfileConfig) -> BuildMetadata:
     raw = json.loads(config.manifest_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("build"), dict):
         raise ValueError(f"invalid bootstrap manifest: {config.manifest_path}")
+    _validate_manifest_scope(config, raw)
     return BuildMetadata.from_mapping(cast(dict[str, object], raw["build"]))
+
+
+def _validate_manifest_scope(config: ProfileConfig, raw: Mapping[str, object]) -> None:
+    """Reject a stale or redirected manifest before any Compose mutation."""
+    expected: dict[str, object] = {
+        "profile": config.profile,
+        "run_id": config.run_id,
+        "compose_project": config.compose_project,
+        "environment_id": config.environment_id,
+        "tenant_id": config.tenant_id,
+        "api_port": config.api_port,
+    }
+    if any(raw.get(key) != value for key, value in expected.items()):
+        raise ValueError("bootstrap manifest scope does not match the requested environment")
+    resources = raw.get("resources")
+    if not isinstance(resources, dict):
+        raise ValueError("bootstrap manifest has no exact resource inventory")
+    expected_resources: dict[str, object] = {
+        "compose_project": config.compose_project,
+        "image": config.image_name,
+        "operational_database": config.operational_database,
+        "crm_database": config.crm_database,
+        "secret_root": str(config.secret_root),
+        "volumes": [
+            f"{config.compose_project}_operational-data",
+            f"{config.compose_project}_crm-data",
+        ],
+    }
+    if resources != expected_resources:
+        raise ValueError("bootstrap manifest resources do not match the requested environment")
 
 
 class ComposeOrchestrator:

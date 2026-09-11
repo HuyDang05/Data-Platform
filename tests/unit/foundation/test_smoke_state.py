@@ -156,6 +156,7 @@ def test_worker_retries_transient_failure_then_materializes_exhaustion() -> None
         row_version=4,
     )
     repository = MagicMock()
+    audit = MagicMock()
     processor = MagicMock(side_effect=TransientSmokeFailure())
     handler = SmokeTaskHandler(
         repository,
@@ -163,11 +164,13 @@ def test_worker_retries_transient_failure_then_materializes_exhaustion() -> None
         max_attempts=3,
         retention_hours=24,
         processor=processor,
+        audit=audit,
     )
     repository.claim.return_value = ClaimSmokeRunResult("claimed", retry_record)
     with pytest.raises(WorkerRetryRequested) as retry:
         handler.execute(_message(), execution_token=retry_record.id)
     assert retry.value.countdown == 1
+    assert audit.execute.call_args.args[0].error_code == "WORKER_RETRY_REQUESTED"
 
     repository.claim.return_value = ClaimSmokeRunResult("claimed", exhausted_record)
     repository.complete_failure.return_value = True
@@ -175,6 +178,7 @@ def test_worker_retries_transient_failure_then_materializes_exhaustion() -> None
     assert outcome.status == "failed"
     assert outcome.attempt == 3
     assert repository.complete_failure.call_args.kwargs["code"] == "WORKER_RETRY_EXHAUSTED"
+    assert audit.execute.call_args.args[0].error_code == "WORKER_RETRY_EXHAUSTED"
 
 
 @pytest.mark.unit

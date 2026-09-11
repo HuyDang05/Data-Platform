@@ -13,6 +13,7 @@ from celery import Celery, Task
 from pydantic import ValidationError
 
 from data_platform.foundation.application.ports.smoke import SmokeRepository, SmokeRunRecord
+from data_platform.foundation.application.use_cases.audit import AuditCommand, RecordAudit
 from data_platform.foundation.application.use_cases.smoke import deterministic_result
 from data_platform.foundation.contracts.smoke import SmokeTaskMessageV1
 from data_platform.foundation.infrastructure.queue.smoke_publisher import SMOKE_TASK_NAME
@@ -53,6 +54,7 @@ class SmokeTaskHandler:
         retention_hours: float,
         redelivery_after_seconds: float = 30,
         processor: Callable[[SmokeRunRecord], Mapping[str, object]] = deterministic_result,
+        audit: RecordAudit | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock
@@ -60,6 +62,7 @@ class SmokeTaskHandler:
         self._retention = timedelta(hours=retention_hours)
         self._redelivery_after_seconds = redelivery_after_seconds
         self._processor = processor
+        self._audit = audit
 
     def execute(self, raw_message: Mapping[str, object], *, execution_token: UUID) -> WorkerOutcome:
         started = time.perf_counter()
@@ -87,6 +90,15 @@ class SmokeTaskHandler:
             return WorkerOutcome("missing", message.task_id, 0)
         if claim.outcome != "claimed":
             self._log(claim.outcome, message.task_id, claim.record.execution_attempt_count, started)
+            self._record_audit(
+                claim.record,
+                result="denied" if claim.outcome == "conflict" else "failed",
+                error_code={
+                    "conflict": "EXECUTION_CONTEXT_MISMATCH",
+                    "expired": "WORKER_DEADLINE_EXCEEDED",
+                    "exhausted": "WORKER_RETRY_EXHAUSTED",
+                }.get(claim.outcome),
+            )
             return WorkerOutcome(
                 claim.outcome, message.task_id, claim.record.execution_attempt_count
             )
@@ -95,6 +107,9 @@ class SmokeTaskHandler:
             result = dict(self._processor(claim.record))
         except TransientSmokeFailure as error:
             if attempt < self._max_attempts and self._clock.now() < claim.record.deadline_at:
+                self._record_audit(
+                    claim.record, result="failed", error_code="WORKER_RETRY_REQUESTED"
+                )
                 raise WorkerRetryRequested(2 ** (attempt - 1)) from error
             completed = self._complete_failure(
                 claim.record,
@@ -103,6 +118,7 @@ class SmokeTaskHandler:
                 "Smoke task execution retry budget was exhausted",
             )
             self._log("failed", message.task_id, attempt, started, "WORKER_RETRY_EXHAUSTED")
+            self._record_audit(claim.record, result="failed", error_code="WORKER_RETRY_EXHAUSTED")
             return WorkerOutcome("failed", message.task_id, attempt, completed)
         except Exception:
             completed = self._complete_failure(
@@ -112,6 +128,7 @@ class SmokeTaskHandler:
                 "Smoke task execution failed",
             )
             self._log("failed", message.task_id, attempt, started, "WORKER_EXECUTION_FAILED")
+            self._record_audit(claim.record, result="failed", error_code="WORKER_EXECUTION_FAILED")
             return WorkerOutcome("failed", message.task_id, attempt, completed)
         completed_at = self._clock.now()
         if completed_at >= claim.record.deadline_at:
@@ -124,6 +141,7 @@ class SmokeTaskHandler:
                 retained_until=completed_at + self._retention,
             )
             self._log("timed_out", message.task_id, attempt, started, "WORKER_DEADLINE_EXCEEDED")
+            self._record_audit(claim.record, result="failed", error_code="WORKER_DEADLINE_EXCEEDED")
             return WorkerOutcome("timed_out", message.task_id, attempt)
         effective = self._repository.complete_success(
             run_id=claim.record.id,
@@ -134,6 +152,11 @@ class SmokeTaskHandler:
             retained_until=completed_at + self._retention,
         )
         self._log("succeeded" if effective else "duplicate", message.task_id, attempt, started)
+        self._record_audit(
+            claim.record,
+            result="allowed" if effective else "failed",
+            error_code=None if effective else "DUPLICATE_COMPLETION",
+        )
         return WorkerOutcome(
             "succeeded" if effective else "duplicate", message.task_id, attempt, effective
         )
@@ -151,6 +174,29 @@ class SmokeTaskHandler:
             retryable=False,
             now=now,
             retained_until=now + self._retention,
+        )
+
+    def _record_audit(
+        self,
+        record: SmokeRunRecord,
+        *,
+        result: str,
+        error_code: str | None,
+    ) -> None:
+        if self._audit is None:
+            return
+        self._audit.execute(
+            AuditCommand(
+                actor_id=record.actor_id,
+                action="smoke.execute",
+                target_type="smoke_run",
+                target_id=record.id,
+                environment_id=record.environment_id,
+                tenant_id=record.tenant_id,
+                correlation_id=record.correlation_id,
+                result=result,  # type: ignore[arg-type]
+                error_code=error_code,
+            )
         )
 
     @staticmethod

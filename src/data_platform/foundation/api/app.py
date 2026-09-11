@@ -19,6 +19,7 @@ from data_platform.foundation.api.errors import (
 from data_platform.foundation.api.middleware import CorrelationIdMiddleware
 from data_platform.foundation.api.routes.health import router as health_router
 from data_platform.foundation.api.routes.smoke import router as smoke_router
+from data_platform.foundation.application.use_cases.audit import RecordAudit
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
@@ -32,6 +33,7 @@ def create_app(
     health_use_case: GetHealth | None = None,
     submit_smoke: SubmitSmoke | None = None,
     get_smoke: GetSmoke | None = None,
+    record_audit: RecordAudit | None = None,
     settings: EnvironmentConfiguration | None = None,
     clock: Clock | None = None,
 ) -> FastAPI:
@@ -65,6 +67,7 @@ def create_app(
     app.state.health_use_case = health_use_case
     app.state.submit_smoke = submit_smoke
     app.state.get_smoke = get_smoke
+    app.state.record_audit = record_audit
     app.state.settings = settings
     app.add_middleware(CorrelationIdMiddleware, clock=runtime_clock)
     app.add_exception_handler(PlatformError, platform_error_handler)  # type: ignore[arg-type]
@@ -89,6 +92,24 @@ def create_app(
             )
             get_operation = schema["paths"]["/api/v1/smoke-runs/{task_id}"]["get"]
             cast(dict[str, object], get_operation["responses"]).pop("422", None)
+            for path in ("/api/v1/smoke-runs", "/api/v1/smoke-runs/{task_id}"):
+                all_paths = cast(dict[str, Any], schema["paths"])
+                path_item = cast(dict[str, Any], all_paths[path])
+                for operation in path_item.values():
+                    parameters = cast(list[dict[str, object]], operation.get("parameters", []))
+                    for parameter in parameters:
+                        if parameter.get("name") in {"X-Environment-ID", "X-Tenant-ID"}:
+                            parameter["required"] = True
+                            parameter_schema = cast(dict[str, Any], parameter["schema"])
+                            variants = cast(list[dict[str, Any]], parameter_schema.pop("anyOf", []))
+                            concrete = next(
+                                (variant for variant in variants if variant.get("type") != "null"),
+                                {},
+                            )
+                            title = parameter_schema.get("title")
+                            parameter_schema.update(concrete)
+                            if title is not None:
+                                parameter_schema["title"] = title
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
             app.openapi_schema = schema

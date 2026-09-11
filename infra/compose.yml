@@ -25,7 +25,6 @@ x-app: &app
     DATA_PLATFORM_CRM_USER: crm_app
     DATA_PLATFORM_SECRET_ROOT: /run/secrets
     DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE: /run/secrets/operational-password
-    DATA_PLATFORM_CRM_PASSWORD_FILE: /run/secrets/crm-password
     DATA_PLATFORM_DEV_TOKEN_FILE: /run/secrets/dev-token
     DATA_PLATFORM_BROKER_URL: redis://redis:6379/0
     DATA_PLATFORM_APP_VERSION: "${DATA_PLATFORM_APP_VERSION}"
@@ -34,7 +33,6 @@ x-app: &app
     DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEAD}"
   secrets:
     - operational-password
-    - crm-password
     - dev-token
   depends_on:
     operational-db:
