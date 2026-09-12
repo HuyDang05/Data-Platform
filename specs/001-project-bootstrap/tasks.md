@@ -373,8 +373,8 @@ independent evidence rather than author assertion.
 - [X] T110 [P] Build an FR-001–FR-023 and AC-001–AC-026 test/evidence traceability matrix in `artifacts/f000/traceability.md`
 - [X] T111 [P] Audit every Python dependency, base/service image and GitHub Action for exact lock/digest/SHA consistency and record results in `artifacts/f000/supply-chain.json`
 - [X] T112 [P] Run the final secret/PII canary scan across tracked files, operational DB, logs, queue capture, API and artifacts; store zero-leak counts in `artifacts/f000/final-security.json`
-- [ ] T113 Run `quality` and full isolated `verify` from a clean CI-equivalent environment and store JUnit, coverage, Compose inventory and exit results in `artifacts/f000/final-gates.json`
-- [ ] T114 Measure cached bootstrap, health, migration lock/total, publish, worker and shutdown budgets on the reference profile and store results in `artifacts/f000/performance.json`
+- [X] T113 Run `quality` and full isolated `verify` from a clean CI-equivalent environment and store JUnit, coverage, Compose inventory and exit results in `artifacts/f000/final-gates.json`
+- [X] T114 Measure cached bootstrap, health, migration lock/total, publish, worker and shutdown budgets on the reference profile and store results in `artifacts/f000/performance.json`
 - [X] T115 Review implementation against all 15 constitution principles and F000 out-of-scope list, recording no exception or an approved ADR reference in `artifacts/f000/constitution-check.md`
 - [X] T116 Confirm no Source Registry, DataAsset, connector, Airbyte/OpenMetadata, LLM/MCP, production IAM, Layer 2–5 logic or placeholder layer package entered the change in `artifacts/f000/scope-audit.md`
 - [ ] T117 Run the final end-to-end path from `specs/001-project-bootstrap/quickstart.md` and record the release-candidate commit plus all artifact checksums in `artifacts/f000/release-evidence.json`
