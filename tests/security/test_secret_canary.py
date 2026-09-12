@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from uuid import uuid4
 
@@ -30,7 +31,7 @@ from integration.smoke_support import (
 @pytest.mark.skipif(not docker_enabled(), reason="set RUN_F000_DOCKER_TESTS=1")
 def test_generated_secret_canary_never_crosses_a_public_or_persistent_surface() -> None:
     config = smoke_config()
-    canary = f"runtime-canary-{uuid4().hex}"
+    canary = os.environ.get("DATA_PLATFORM_FINAL_CANARY") or f"runtime-canary-{uuid4().hex}"
     try:
         ensure_runtime_secrets(config)
         (config.secret_root / "dev-token").write_text(canary, encoding="utf-8")

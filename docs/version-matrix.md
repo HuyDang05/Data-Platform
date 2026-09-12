@@ -1,9 +1,9 @@
 # F000 version and platform matrix
 
-This matrix is derived from the frozen lock, container manifests, and CI workflow at revision
-`2f9e30824e8e1a66f0aa3abf874ffaf316654d96`. Application and package changes require a new
-frozen lock and quality evidence; mutable container tags and floating GitHub Actions are not
-accepted.
+This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
+checkout. Final evidence records the exact release revision and manifest checksums. Application
+and package changes require a new frozen lock and quality evidence; mutable container tags and
+floating GitHub Actions are not accepted.
 
 ## Toolchain and packages
 
