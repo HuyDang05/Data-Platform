@@ -77,7 +77,7 @@ def test_database_identities_must_be_distinct(tmp_path: Path) -> None:
         "database": "platform",
     }
 
-    with pytest.raises(ValidationError, match="must be different"):
+    with pytest.raises(ValidationError, match="canonical target"):
         EnvironmentConfiguration.model_validate(values)
 
 

@@ -291,14 +291,14 @@ without platform schema or registration/seed.
 
 ### Tests for User Story 7
 
-- [ ] T087 [P] [US7] Add canonical same-target alias, label-only difference and distinct-target validation tests in `tests/unit/foundation/test_database_identity.py`
-- [ ] T088 [P] [US7] Add real two-service identity/credential/volume separation and CRM-no-migration assertions in `tests/integration/test_database_separation.py`
-- [ ] T089 [P] [US7] Add pre-mutation rejection proof for operational/CRM identity collision in `tests/integration/test_database_collision_guard.py`
+- [X] T087 [P] [US7] Add canonical same-target alias, label-only difference and distinct-target validation tests in `tests/unit/foundation/test_database_identity.py`
+- [X] T088 [P] [US7] Add real two-service identity/credential/volume separation and CRM-no-migration assertions in `tests/integration/test_database_separation.py`
+- [X] T089 [P] [US7] Add pre-mutation rejection proof for operational/CRM identity collision in `tests/integration/test_database_collision_guard.py`
 
 ### Implementation for User Story 7
 
-- [ ] T090 [US7] Enforce normalized host/port/database inequality before DB engine creation or migration in `src/data_platform/foundation/infrastructure/configuration/settings.py`
-- [ ] T091 [US7] Expose redacted resource purpose/identity diagnostics and CRM provisioning status without source connection testing in `scripts/dev.py`
+- [X] T090 [US7] Enforce normalized host/port/database inequality before DB engine creation or migration in `src/data_platform/foundation/infrastructure/configuration/settings.py`
+- [X] T091 [US7] Expose redacted resource purpose/identity diagnostics and CRM provisioning status without source connection testing in `scripts/dev.py`
 - [ ] T092 [US7] Run separation/collision/migration tests and store redacted resource IDs plus schema inventories in `artifacts/f000/us7-databases.json`
 
 **Checkpoint**: F001 can treat CRM as an external demo source without confusing operational

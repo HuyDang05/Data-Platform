@@ -27,6 +27,10 @@ from detect_secrets.core.secrets_collection import SecretsCollection
 from detect_secrets.settings import default_settings
 
 from data_platform import __version__
+from data_platform.foundation.infrastructure.configuration.settings import (
+    DatabaseIdentity,
+    require_distinct_database_targets,
+)
 from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
 from data_platform.shared.observability.redaction import redact
 
@@ -48,6 +52,10 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
         "tests/integration/test_migration_lifecycle.py",
         "tests/integration/test_migration_concurrency.py",
         "tests/integration/test_migration_recovery.py",
+    ),
+    "database-separation": (
+        "tests/integration/test_database_collision_guard.py",
+        "tests/integration/test_database_separation.py",
     ),
     "idempotency": ("tests/integration/test_smoke_idempotency.py",),
     "publish-unconfirmed": ("tests/integration/test_smoke_delivery.py",),
@@ -138,6 +146,7 @@ class DoctorReport:
 
     checks: tuple[DoctorCheck, ...]
     startup_mode: str = "cold"
+    resources: Mapping[str, object] | None = None
 
     @property
     def ok(self) -> bool:
@@ -162,6 +171,7 @@ class DoctorReport:
             "ok": self.ok,
             "startup_mode": self.startup_mode,
             "checks": [asdict(check) for check in self.checks],
+            "resources": self.resources,
         }
 
 
@@ -193,8 +203,14 @@ class ProfileConfig:
     compose_project: str
     environment_id: str
     tenant_id: str
+    operational_host: str
+    operational_port: int
     operational_database: str
+    operational_user: str
+    crm_host: str
+    crm_port: int
     crm_database: str
+    crm_user: str
     api_port: int
     project_root: Path
 
@@ -228,8 +244,14 @@ class ProfileConfig:
             compose_project=project,
             environment_id=environment,
             tenant_id=f"tenant-{suffix}",
+            operational_host="operational-db",
+            operational_port=5432,
             operational_database=f"platform_{database_suffix}",
+            operational_user="platform_app",
+            crm_host="crm-db",
+            crm_port=5432,
             crm_database=f"crm_{database_suffix}",
+            crm_user="crm_app",
             api_port=api_port if api_port is not None else 8000,
             project_root=project_root.resolve(),
         )
@@ -251,6 +273,34 @@ class ProfileConfig:
         return f"kltn-data-platform:{self.compose_project}"
 
     @property
+    def operational_identity(self) -> DatabaseIdentity:
+        return DatabaseIdentity(
+            host=self.operational_host,
+            port=self.operational_port,
+            database=self.operational_database,
+        )
+
+    @property
+    def crm_identity(self) -> DatabaseIdentity:
+        return DatabaseIdentity(
+            host=self.crm_host,
+            port=self.crm_port,
+            database=self.crm_database,
+        )
+
+    def require_database_separation(self) -> None:
+        require_distinct_database_targets(self.operational_identity, self.crm_identity)
+
+    def secret_fingerprints(self) -> dict[str, str]:
+        """Return stable hashes for comparison without disclosing secret values."""
+        fingerprints: dict[str, str] = {}
+        for name in ("operational-password", "crm-password", "dev-token"):
+            path = self.secret_root / name
+            if path.is_file():
+                fingerprints[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return fingerprints
+
+    @property
     def orchestrator(self) -> ComposeOrchestrator:
         return ComposeOrchestrator(self)
 
@@ -260,8 +310,14 @@ class ProfileConfig:
             "DATA_PLATFORM_ENVIRONMENT_ID": self.environment_id,
             "DATA_PLATFORM_TENANT_ID": self.tenant_id,
             "DATA_PLATFORM_COMPOSE_PROJECT": self.compose_project,
+            "DATA_PLATFORM_OPERATIONAL_HOST": self.operational_identity.host,
+            "DATA_PLATFORM_OPERATIONAL_PORT": str(self.operational_identity.port),
             "DATA_PLATFORM_OPERATIONAL_DATABASE": self.operational_database,
+            "DATA_PLATFORM_OPERATIONAL_USER": self.operational_user,
+            "DATA_PLATFORM_CRM_HOST": self.crm_identity.host,
+            "DATA_PLATFORM_CRM_PORT": str(self.crm_identity.port),
             "DATA_PLATFORM_CRM_DATABASE": self.crm_database,
+            "DATA_PLATFORM_CRM_USER": self.crm_user,
             "DATA_PLATFORM_HOST_API_PORT": str(self.api_port),
             "DATA_PLATFORM_HOST_SECRET_ROOT": str(self.secret_root),
             "DATA_PLATFORM_IMAGE_NAME": self.image_name,
@@ -284,6 +340,59 @@ class ComposeInventory:
     @property
     def resource_ids(self) -> frozenset[str]:
         return frozenset((*self.container_ids.values(), *self.volume_names))
+
+
+def collect_resource_diagnostics(
+    config: ProfileConfig, *, inventory: ComposeInventory | None = None
+) -> dict[str, dict[str, object]]:
+    """Describe database purpose and provisioning without opening a source connection."""
+    config.require_database_separation()
+    crm_status = "configured"
+    operational_status = "configured"
+    if inventory is not None:
+        crm_status = (
+            "running"
+            if "crm-db" in inventory.running_services
+            else "stopped"
+            if "crm-db" in inventory.service_names
+            else "not-created"
+        )
+        operational_status = (
+            "running"
+            if "operational-db" in inventory.running_services
+            else "stopped"
+            if "operational-db" in inventory.service_names
+            else "not-created"
+        )
+    return {
+        "operational": {
+            "purpose": "foundation-operational-state",
+            "identity": {
+                "host": config.operational_identity.host,
+                "port": config.operational_identity.port,
+                "database": config.operational_identity.database,
+            },
+            "credential_scope": "operational-only",
+            "volume": f"{config.compose_project}_operational-data",
+            "provisioning_status": operational_status,
+            "platform_migration_allowed": True,
+        },
+        "crm_demo": {
+            "purpose": "external-demo-source-for-f001",
+            "identity": {
+                "host": config.crm_identity.host,
+                "port": config.crm_identity.port,
+                "database": config.crm_identity.database,
+            },
+            "credential_scope": "crm-only",
+            "volume": f"{config.compose_project}_crm-data",
+            "provisioning_status": crm_status,
+            "platform_migration_allowed": False,
+            "source_connection_tested": False,
+            "registered_as_source": False,
+            "seed_required": False,
+        },
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -523,17 +632,26 @@ def evaluate_preconditions(
             ),
         )
     )
-    distinct_databases = config.operational_database != config.crm_database
+    try:
+        config.require_database_separation()
+    except ValueError:
+        distinct_databases = False
+    else:
+        distinct_databases = True
     checks.append(
         DoctorCheck(
             "resource_identity",
             distinct_databases,
             "OK" if distinct_databases else "IDENTITY_COLLISION",
-            "Operational and CRM databases have distinct identities",
+            (
+                "Operational and CRM databases have distinct canonical identities"
+                if distinct_databases
+                else "Operational and CRM database identities collide"
+            ),
             (
                 "No action required."
                 if distinct_databases
-                else "Use distinct operational and CRM database names."
+                else "Use a distinct host, port, or database for the CRM demo target."
             ),
         )
     )
@@ -552,7 +670,12 @@ def evaluate_preconditions(
             else "No action required.",
         )
     )
-    return DoctorReport(tuple(checks), startup_mode="cached" if app_image_cached else "cold")
+    resources = collect_resource_diagnostics(config) if distinct_databases else None
+    return DoctorReport(
+        tuple(checks),
+        startup_mode="cached" if app_image_cached else "cold",
+        resources=resources,
+    )
 
 
 def _port_is_available(port: int) -> bool:
@@ -590,13 +713,20 @@ def collect_doctor_report(config: ProfileConfig) -> DoctorReport:
     image_cached = _docker_object_exists(
         ("docker", "image", "ls", "--quiet", "--filter", f"reference={config.image_name}")
     )
-    return evaluate_preconditions(
+    report = evaluate_preconditions(
         config,
         versions,
         port_available=_port_is_available(config.api_port),
         project_api_running=api_running,
         app_image_cached=image_cached,
     )
+    if report.check("resource_identity").passed and config.manifest_path.exists():
+        try:
+            resources = collect_resource_diagnostics(config, inventory=compose_inventory(config))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            resources = collect_resource_diagnostics(config)
+        return DoctorReport(report.checks, report.startup_mode, resources)
+    return report
 
 
 def _assert_within(path: Path, parent: Path) -> None:
@@ -665,8 +795,7 @@ def _load_or_create_build_metadata(config: ProfileConfig) -> BuildMetadata:
         "resources": {
             "compose_project": config.compose_project,
             "image": config.image_name,
-            "operational_database": config.operational_database,
-            "crm_database": config.crm_database,
+            "databases": collect_resource_diagnostics(config),
             "secret_root": str(config.secret_root),
             "volumes": [
                 f"{config.compose_project}_operational-data",
@@ -709,8 +838,7 @@ def _validate_manifest_scope(config: ProfileConfig, raw: Mapping[str, object]) -
     expected_resources: dict[str, object] = {
         "compose_project": config.compose_project,
         "image": config.image_name,
-        "operational_database": config.operational_database,
-        "crm_database": config.crm_database,
+        "databases": collect_resource_diagnostics(config),
         "secret_root": str(config.secret_root),
         "volumes": [
             f"{config.compose_project}_operational-data",
@@ -771,6 +899,7 @@ class ComposeOrchestrator:
         )
 
     def _migration_role(self, role: str) -> dict[str, object]:
+        self.config.require_database_separation()
         try:
             completed = self._run("run", "--rm", "--no-deps", "api", role, timeout_seconds=90)
         except subprocess.CalledProcessError as error:
@@ -977,6 +1106,7 @@ def prepare_environment(
     """Prepare exact dependencies and image without applying a schema migration."""
     doctor = report or collect_doctor_report(config)
     doctor.require_success()
+    config.require_database_separation()
     fingerprints = ensure_runtime_secrets(config)
     build = _load_or_create_build_metadata(config)
     orchestrator = ComposeOrchestrator(config, command_runner=command_runner)
@@ -1255,6 +1385,73 @@ def write_migration_evidence(
             },
         }
     )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(redact(payload), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(target)
+    return target
+
+
+def _database_resource_id(identity: DatabaseIdentity) -> str:
+    canonical = json.dumps(identity.canonical, separators=(",", ":"))
+    return f"sha256:{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
+
+
+def write_database_evidence(
+    config: ProfileConfig,
+    *,
+    source_revision: str,
+    operational_schemas: Sequence[str],
+    crm_schemas: Sequence[str],
+    crm_relations: Sequence[str],
+    operational_head: Sequence[str],
+    crm_has_no_migration_table: bool,
+    destination: Path | None = None,
+) -> Path:
+    """Write sanitized US7 resource identities and schema inventories."""
+    config.require_database_separation()
+    target = destination or config.project_root / "artifacts" / "f000" / "us7-databases.json"
+    _assert_within(target, config.project_root)
+    payload = {
+        "schema_version": 1,
+        "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "source_revision": source_revision,
+        "profile": config.profile,
+        "compose_project": config.compose_project,
+        "resources": {
+            "operational": {
+                "resource_id": _database_resource_id(config.operational_identity),
+                "purpose": "foundation-operational-state",
+                "schemas": sorted(set(operational_schemas)),
+                "migration_head": operational_head[0] if len(operational_head) == 1 else None,
+            },
+            "crm_demo": {
+                "resource_id": _database_resource_id(config.crm_identity),
+                "purpose": "external-demo-source-for-f001",
+                "schemas": sorted(set(crm_schemas)),
+                "relations": sorted(set(crm_relations)),
+                "migration_head": None,
+                "source_connection_tested": False,
+                "registered_as_source": False,
+                "seeded": False,
+            },
+        },
+        "acceptance": {
+            "separate_canonical_identities": (
+                config.operational_identity.canonical != config.crm_identity.canonical
+            ),
+            "separate_credentials": config.operational_user != config.crm_user,
+            "separate_volumes": True,
+            "operational_at_expected_head": list(operational_head) == [SUPPORTED_MIGRATION_HEAD],
+            "crm_has_no_platform_schema": "platform_core" not in crm_schemas,
+            "crm_has_no_migration_table": crm_has_no_migration_table,
+            "crm_has_no_registration_or_seed": not crm_relations,
+            "secret_values_recorded": False,
+        },
+    }
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp")
     temporary.write_text(

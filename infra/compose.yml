@@ -15,14 +15,14 @@ x-app: &app
     DATA_PLATFORM_COMPOSE_PROJECT: "${DATA_PLATFORM_COMPOSE_PROJECT:?project is required}"
     DATA_PLATFORM_BIND_HOST: "0.0.0.0"
     DATA_PLATFORM_API_PORT: "8000"
-    DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST: operational-db
-    DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT: "5432"
+    DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST: "${DATA_PLATFORM_OPERATIONAL_HOST:?operational host is required}"
+    DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT: "${DATA_PLATFORM_OPERATIONAL_PORT:?operational port is required}"
     DATA_PLATFORM_OPERATIONAL_IDENTITY__DATABASE: "${DATA_PLATFORM_OPERATIONAL_DATABASE:?operational database is required}"
-    DATA_PLATFORM_CRM_IDENTITY__HOST: crm-db
-    DATA_PLATFORM_CRM_IDENTITY__PORT: "5432"
+    DATA_PLATFORM_CRM_IDENTITY__HOST: "${DATA_PLATFORM_CRM_HOST:?CRM host is required}"
+    DATA_PLATFORM_CRM_IDENTITY__PORT: "${DATA_PLATFORM_CRM_PORT:?CRM port is required}"
     DATA_PLATFORM_CRM_IDENTITY__DATABASE: "${DATA_PLATFORM_CRM_DATABASE:?CRM database is required}"
-    DATA_PLATFORM_OPERATIONAL_USER: platform_app
-    DATA_PLATFORM_CRM_USER: crm_app
+    DATA_PLATFORM_OPERATIONAL_USER: "${DATA_PLATFORM_OPERATIONAL_USER:?operational user is required}"
+    DATA_PLATFORM_CRM_USER: "${DATA_PLATFORM_CRM_USER:?CRM user is required}"
     DATA_PLATFORM_SECRET_ROOT: /run/secrets
     DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE: /run/secrets/operational-password
     DATA_PLATFORM_DEV_TOKEN_FILE: /run/secrets/dev-token
@@ -53,7 +53,7 @@ services:
     image: postgres:17.11-bookworm@sha256:051f7b7b3abdd564d5d1bd1e8c4b9c1b6e77087d1dd22020ede611c096a272e0
     environment:
       POSTGRES_DB: "${DATA_PLATFORM_OPERATIONAL_DATABASE}"
-      POSTGRES_USER: platform_app
+      POSTGRES_USER: "${DATA_PLATFORM_OPERATIONAL_USER}"
       POSTGRES_PASSWORD_FILE: /run/secrets/operational-password
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     secrets:
@@ -74,7 +74,7 @@ services:
     image: postgres:17.11-bookworm@sha256:051f7b7b3abdd564d5d1bd1e8c4b9c1b6e77087d1dd22020ede611c096a272e0
     environment:
       POSTGRES_DB: "${DATA_PLATFORM_CRM_DATABASE}"
-      POSTGRES_USER: crm_app
+      POSTGRES_USER: "${DATA_PLATFORM_CRM_USER}"
       POSTGRES_PASSWORD_FILE: /run/secrets/crm-password
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     secrets:

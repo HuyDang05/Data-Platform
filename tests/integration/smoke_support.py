@@ -92,14 +92,31 @@ def wait_for_state(
 
 
 def database_lines(config: ProfileConfig, sql: str) -> list[str]:
-    result = config.orchestrator.exec(
+    return service_database_lines(
+        config,
         "operational-db",
+        config.operational_database,
+        "platform_app",
+        sql,
+    )
+
+
+def service_database_lines(
+    config: ProfileConfig,
+    service: str,
+    database: str,
+    user: str,
+    sql: str,
+) -> list[str]:
+    """Run a bounded query against one named database service."""
+    result = config.orchestrator.exec(
+        service,
         (
             "psql",
             "-U",
-            "platform_app",
+            user,
             "-d",
-            config.operational_database,
+            database,
             "-Atc",
             sql,
         ),

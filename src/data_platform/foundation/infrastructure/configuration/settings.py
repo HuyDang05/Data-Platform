@@ -46,6 +46,12 @@ class DatabaseIdentity(BaseModel):
         return (self.host, self.port, self.database)
 
 
+def require_distinct_database_targets(operational: DatabaseIdentity, crm: DatabaseIdentity) -> None:
+    """Reject two labels that normalize to the same credential-free database target."""
+    if operational.canonical == crm.canonical:
+        raise ValueError("operational and CRM must not share one canonical target")
+
+
 class EnvironmentConfiguration(BaseSettings):
     """Validated F000 runtime settings with secret values read only from files."""
 
@@ -131,8 +137,7 @@ class EnvironmentConfiguration(BaseSettings):
 
     @model_validator(mode="after")
     def validate_invariants(self) -> Self:
-        if self.operational_identity.canonical == self.crm_identity.canonical:
-            raise ValueError("operational and CRM database identities must be different")
+        self.require_database_separation()
         if self.health_check_timeout_seconds > self.health_overall_timeout_seconds:
             raise ValueError("health check timeout must not exceed overall timeout")
         if not (
@@ -146,6 +151,10 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("result retention must be at least 24 hours")
         self._validate_secret_paths()
         return self
+
+    def require_database_separation(self) -> None:
+        """Recheck the invariant at every side-effect boundary."""
+        require_distinct_database_targets(self.operational_identity, self.crm_identity)
 
     def _validate_secret_paths(self) -> None:
         root = self.secret_root.resolve()
@@ -188,6 +197,7 @@ class EnvironmentConfiguration(BaseSettings):
         return self._read_secret(self.dev_token_file)
 
     def operational_database_url(self) -> URL:
+        self.require_database_separation()
         return URL.create(
             drivername="postgresql+psycopg",
             username=self.operational_user,
