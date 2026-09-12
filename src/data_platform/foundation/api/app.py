@@ -19,10 +19,10 @@ from data_platform.foundation.api.errors import (
 from data_platform.foundation.api.middleware import CorrelationIdMiddleware
 from data_platform.foundation.api.routes.health import router as health_router
 from data_platform.foundation.api.routes.smoke import router as smoke_router
+from data_platform.foundation.api.security import LocalAccessConfiguration
 from data_platform.foundation.application.use_cases.audit import RecordAudit
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
-from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 
@@ -34,7 +34,7 @@ def create_app(
     submit_smoke: SubmitSmoke | None = None,
     get_smoke: GetSmoke | None = None,
     record_audit: RecordAudit | None = None,
-    settings: EnvironmentConfiguration | None = None,
+    settings: LocalAccessConfiguration | None = None,
     clock: Clock | None = None,
 ) -> FastAPI:
     """Create the foundation API with shared middleware and error contracts."""

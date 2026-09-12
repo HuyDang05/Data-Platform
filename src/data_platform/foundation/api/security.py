@@ -5,14 +5,13 @@ from __future__ import annotations
 import hmac
 import re
 from dataclasses import dataclass
-from typing import Annotated, cast
+from typing import Annotated, Protocol, cast
 from uuid import UUID
 
 from fastapi import Header, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from data_platform.foundation.application.use_cases.smoke import SmokeAccessContext
-from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.shared.kernel.errors import PlatformError
 
 LOCAL_ACTOR_ID = "local-developer"
@@ -27,11 +26,29 @@ bearer_scheme = HTTPBearer(
 )
 
 
+class SecretValue(Protocol):
+    """Minimum secret capability accepted by the inbound access adapter."""
+
+    def get_secret_value(self) -> str: ...
+
+
+class LocalAccessConfiguration(Protocol):
+    """Configuration port consumed by local authentication and scope checks."""
+
+    @property
+    def environment_id(self) -> str: ...
+
+    @property
+    def tenant_id(self) -> str: ...
+
+    def development_token(self) -> SecretValue: ...
+
+
 @dataclass(frozen=True, slots=True)
 class LocalAccessPolicy:
     """Map one opaque runtime credential to a server-owned local identity."""
 
-    settings: EnvironmentConfiguration
+    settings: LocalAccessConfiguration
 
     def authenticate(self, credentials: HTTPAuthorizationCredentials | None) -> str:
         """Verify one opaque value and return only its server-owned actor mapping."""
@@ -112,7 +129,7 @@ def require_local_access(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Security(bearer_scheme)] = None,
 ) -> SmokeAccessContext:
     """Require identity plus exact environment and tenant scope before route logic."""
-    settings = cast(EnvironmentConfiguration, request.app.state.settings)
+    settings = cast(LocalAccessConfiguration, request.app.state.settings)
     action = "smoke.read" if request.method == "GET" else "smoke.submit"
     request.state.audit_action = action
     request.state.audit_target_type = "smoke_run"

@@ -16,7 +16,6 @@ from data_platform.foundation.application.ports.smoke import SmokeRepository, Sm
 from data_platform.foundation.application.use_cases.audit import AuditCommand, RecordAudit
 from data_platform.foundation.application.use_cases.smoke import deterministic_result
 from data_platform.foundation.contracts.smoke import SmokeTaskMessageV1
-from data_platform.foundation.infrastructure.queue.smoke_publisher import SMOKE_TASK_NAME
 from data_platform.shared.kernel.clock import Clock
 
 logger = logging.getLogger(__name__)
@@ -224,6 +223,7 @@ def register_smoke_task(
     app: Celery,
     handler: SmokeTaskHandler,
     *,
+    task_name: str,
     max_attempts: int,
     soft_time_limit: float,
     hard_time_limit: float,
@@ -232,7 +232,7 @@ def register_smoke_task(
 
     @app.task(  # type: ignore[untyped-decorator]
         bind=True,
-        name=SMOKE_TASK_NAME,
+        name=task_name,
         acks_late=True,
         reject_on_worker_lost=True,
         ignore_result=True,

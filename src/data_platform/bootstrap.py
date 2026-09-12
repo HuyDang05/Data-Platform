@@ -42,7 +42,10 @@ from data_platform.foundation.infrastructure.health.probes import (
 from data_platform.foundation.infrastructure.queue.celery_app import (
     create_celery_app,
 )
-from data_platform.foundation.infrastructure.queue.smoke_publisher import BoundedSmokePublisher
+from data_platform.foundation.infrastructure.queue.smoke_publisher import (
+    SMOKE_TASK_NAME,
+    BoundedSmokePublisher,
+)
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
@@ -142,6 +145,7 @@ def build_runtime(
     register_smoke_task(
         celery,
         handler,
+        task_name=SMOKE_TASK_NAME,
         max_attempts=runtime_settings.max_execution_attempts,
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,

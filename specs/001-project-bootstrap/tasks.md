@@ -319,16 +319,16 @@ review an F001 extension fixture without adding placeholder production layers.
 
 ### Tests for User Story 8
 
-- [ ] T093 [P] [US8] Add allowed foundation dependency and forbidden reverse/framework import fixtures in `tests/architecture/fixtures/foundation/allowed_dependency.py`, `tests/architecture/fixtures/foundation/forbidden_reverse.py`, and `tests/architecture/fixtures/foundation/forbidden_framework.py`
-- [ ] T094 [P] [US8] Add synthetic Layer 1/2 public-contract and forbidden internal cross-layer import fixtures in `tests/architecture/fixtures/layers/allowed_public_contract.py` and `tests/architecture/fixtures/layers/forbidden_internal_import.py`
-- [ ] T095 [P] [US8] Add checker tests asserting exact violating import path/rule and clean fixture acceptance in `tests/architecture/test_boundaries.py`
+- [X] T093 [P] [US8] Add allowed foundation dependency and forbidden reverse/framework import fixtures in `tests/architecture/fixtures/foundation/allowed_dependency.py`, `tests/architecture/fixtures/foundation/forbidden_reverse.py`, and `tests/architecture/fixtures/foundation/forbidden_framework.py`
+- [X] T094 [P] [US8] Add synthetic Layer 1/2 public-contract and forbidden internal cross-layer import fixtures in `tests/architecture/fixtures/layers/allowed_public_contract.py` and `tests/architecture/fixtures/layers/forbidden_internal_import.py`
+- [X] T095 [P] [US8] Add checker tests asserting exact violating import path/rule and clean fixture acceptance in `tests/architecture/test_boundaries.py`
 
 ### Implementation for User Story 8
 
-- [ ] T096 [US8] Extend AST architecture rules for API/workers→application, infrastructure-port implementation, internal cross-layer bans and public-contract allowances in `scripts/check_architecture.py`
-- [ ] T097 [US8] Define foundation public exports/owner without exposing ORM/repository/Celery internals in `src/data_platform/foundation/contracts/__init__.py` and `src/data_platform/shared/contracts/__init__.py`
-- [ ] T098 [US8] Document current dependency graph, shared admission rule, layer ownership and F001 extension path in `docs/architecture/boundaries.md`
-- [ ] T099 [US8] Integrate the extended fixtures into the mandatory architecture gate and record zero-root-move F001 review evidence in `artifacts/f000/us8-architecture.json`
+- [X] T096 [US8] Extend AST architecture rules for API/workers→application, infrastructure-port implementation, internal cross-layer bans and public-contract allowances in `scripts/check_architecture.py`
+- [X] T097 [US8] Define foundation public exports/owner without exposing ORM/repository/Celery internals in `src/data_platform/foundation/contracts/__init__.py` and `src/data_platform/shared/contracts/__init__.py`
+- [X] T098 [US8] Document current dependency graph, shared admission rule, layer ownership and F001 extension path in `docs/architecture/boundaries.md`
+- [X] T099 [US8] Integrate the extended fixtures into the mandatory architecture gate and record zero-root-move F001 review evidence in `artifacts/f000/us8-architecture.json`
 
 **Checkpoint**: Boundary violations fail automatically; production source still contains no
 empty Layer 1–5 packages.
