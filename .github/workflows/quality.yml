@@ -64,5 +64,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: f000-integration-${{ github.sha }}
-          path: artifacts/f000/junit-verify-integration.xml
+          path: |
+            artifacts/f000/junit-verify-integration.xml
+            artifacts/f000/us7-databases.json
           if-no-files-found: error
