@@ -299,7 +299,7 @@ without platform schema or registration/seed.
 
 - [X] T090 [US7] Enforce normalized host/port/database inequality before DB engine creation or migration in `src/data_platform/foundation/infrastructure/configuration/settings.py`
 - [X] T091 [US7] Expose redacted resource purpose/identity diagnostics and CRM provisioning status without source connection testing in `scripts/dev.py`
-- [ ] T092 [US7] Run separation/collision/migration tests and store redacted resource IDs plus schema inventories in `artifacts/f000/us7-databases.json`
+- [X] T092 [US7] Run separation/collision/migration tests and store redacted resource IDs plus schema inventories in `artifacts/f000/us7-databases.json`
 
 **Checkpoint**: F001 can treat CRM as an external demo source without confusing operational
 state or reusing its credentials.
