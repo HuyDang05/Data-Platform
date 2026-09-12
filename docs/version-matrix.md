@@ -1,0 +1,56 @@
+# F000 version and platform matrix
+
+This matrix is derived from the frozen lock, container manifests, and CI workflow at revision
+`2f9e30824e8e1a66f0aa3abf874ffaf316654d96`. Application and package changes require a new
+frozen lock and quality evidence; mutable container tags and floating GitHub Actions are not
+accepted.
+
+## Toolchain and packages
+
+| Component | Pinned/tested version | Source of truth |
+| --- | ---: | --- |
+| Python runtime | 3.12.11 | `pyproject.toml`, Dockerfile, CI |
+| uv | 0.12.7 | `pyproject.toml`, Dockerfile, CI |
+| FastAPI / Uvicorn | 0.141.1 / 0.52.4 | frozen project dependencies |
+| Pydantic / pydantic-settings | 2.13.5 / 2.15.0 | frozen project dependencies |
+| SQLAlchemy / Alembic / psycopg | 2.0.52 / 1.19.2 / 3.3.5 | frozen project dependencies |
+| Celery / Redis Python client | 5.6.3 / 6.4.0 | frozen project dependencies |
+| Ruff / mypy / pytest | 0.16.6 / 2.3.1 / 9.1.1 | frozen development group |
+| detect-secrets | 1.5.0 | frozen development group |
+| Docker Engine observed on authoring host | 29.7.2 | `docker --version`, 2026-09-12 |
+| Docker Compose observed on authoring host | 5.5.1 | `docker compose version`, 2026-09-12 |
+
+The plain host `python` is not authoritative; all project Python commands run through pinned
+uv and resolve Python 3.12.11.
+
+## OCI manifest digests
+
+| Image | Immutable manifest digest |
+| --- | --- |
+| uv 0.12.7 build image | `sha256:95f2aa1fe59274951cfe9b0cbc7972e879ff1004bc8945d130a32eb0dbd85945` |
+| Python 3.12.11 slim-bookworm | `sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7` |
+| PostgreSQL 17.11 bookworm | `sha256:051f7b7b3abdd564d5d1bd1e8c4b9c1b6e77087d1dd22020ede611c096a272e0` |
+| Redis 7.4.11 bookworm | `sha256:71da9275c5f3fcb97d0fa0c8c5b36cc995327265420f17a04bfd544f458059f7` |
+
+The locally built API/worker image is one artifact tagged per Compose project. Its content ID,
+source revision, build timestamp, application version, and supported migration head are
+captured by bootstrap evidence rather than pinned globally in this document.
+
+## GitHub Actions
+
+| Action | Release label | Commit SHA |
+| --- | --- | --- |
+| `actions/checkout` | v4.2.2 | `11bd71901bbe5b1630ceea73d27597364c9af683` |
+| `astral-sh/setup-uv` | v10.0.1 | `20cfd1bf945f4377ade1205e4dbc17946fc9a30d` |
+| `actions/upload-artifact` | v4.6.2 | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
+
+## Supported platform evidence
+
+| Platform | Intended support | Automated evidence | Independent walkthrough |
+| --- | --- | --- | --- |
+| Ubuntu 24.04, Linux x86-64 | Required | GitHub Actions quality/integration workflow | Pending `artifacts/f000/us9-linux-walkthrough.json` |
+| WSL2 + Docker Desktop, x86-64 | Required | Shared CLI/Compose contract tests | Pending `artifacts/f000/us9-wsl2-walkthrough.json` |
+| Native Windows PowerShell | Authoring/diagnostics only | Contract and unit tests may run through uv | Not an F000 acceptance target |
+
+“Pending” is intentional: a checked-in workflow or author self-test is not a substitute for a
+real independent reviewer executing the clean-bootstrap guide.

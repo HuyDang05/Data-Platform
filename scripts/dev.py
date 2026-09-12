@@ -10,18 +10,21 @@ import os
 import platform
 import re
 import secrets
+import shlex
 import socket
 import stat
 import subprocess
 import sys
 import time
 import tomllib
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from detect_secrets.core.secrets_collection import SecretsCollection
 from detect_secrets.settings import default_settings
@@ -36,10 +39,15 @@ from data_platform.shared.observability.redaction import redact
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
+DOCUMENTED_COMMANDS = (
+    PROJECT_ROOT / "specs" / "001-project-bootstrap" / "quickstart.md",
+    PROJECT_ROOT / "docs" / "runbooks" / "local-development.md",
+)
 EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 SUPPORTED_MIGRATION_HEAD = "f000_0001"
 CORE_SERVICES = frozenset({"api", "worker", "operational-db", "crm-db", "redis"})
+_SERVICE_ALIASES = {"broker": "redis"}
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _ALLOWED_EXECUTABLES = frozenset({"docker", "git", "uv"})
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -61,6 +69,18 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "publish-unconfirmed": ("tests/integration/test_smoke_delivery.py",),
     "worker-crash": ("tests/integration/test_smoke_recovery.py",),
     "gate-failures": ("tests/integration/test_quality_gate.py",),
+    "access-isolation": (
+        "tests/integration/test_audit_trail.py",
+        "tests/security/test_local_access.py",
+    ),
+    "secret-canary": (
+        "tests/security/test_logging_redaction.py",
+        "tests/security/test_secret_canary.py",
+    ),
+    "parallel-runs": (
+        "tests/integration/test_database_collision_guard.py",
+        "tests/integration/test_environment_isolation.py",
+    ),
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -478,6 +498,128 @@ class VerifyReport:
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)
+
+
+class RunbookCommandError(ValueError):
+    """A checked-in shell snippet cannot be executed by a supported entrypoint."""
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentedCommand:
+    """One command extracted from a fenced shell block."""
+
+    document: str
+    line: int
+    text: str
+    argv: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RunbookCommandReport:
+    """Result of checking all commands in the authoritative local guides."""
+
+    documents: tuple[str, ...]
+    commands: tuple[DocumentedCommand, ...]
+    cli_help: str
+
+    @property
+    def ok(self) -> bool:
+        return True
+
+    @property
+    def command_count(self) -> int:
+        return len(self.commands)
+
+
+def extract_runbook_commands(path: Path) -> tuple[DocumentedCommand, ...]:
+    """Extract argument vectors from bash/sh fenced blocks, including continuations."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise RunbookCommandError(f"cannot read runbook: {path}") from error
+    relative = (
+        path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+        if path.resolve().is_relative_to(PROJECT_ROOT.resolve())
+        else str(path.resolve())
+    )
+    commands: list[DocumentedCommand] = []
+    in_shell_block = False
+    buffered: list[str] = []
+    command_line = 0
+    for line_number, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            if in_shell_block and buffered:
+                raise RunbookCommandError(
+                    f"unterminated command continuation at {relative}:{command_line}"
+                )
+            language = stripped[3:].strip().lower()
+            if in_shell_block:
+                in_shell_block = False
+            elif language in {"bash", "sh", "shell"}:
+                in_shell_block = True
+            continue
+        if not in_shell_block or not stripped or stripped.startswith("#"):
+            continue
+        if not buffered:
+            command_line = line_number
+        continued = stripped.endswith("\\")
+        buffered.append(stripped[:-1].rstrip() if continued else stripped)
+        if continued:
+            continue
+        text_value = " ".join(buffered)
+        buffered.clear()
+        try:
+            argv = tuple(shlex.split(text_value, posix=True))
+        except ValueError as error:
+            raise RunbookCommandError(
+                f"cannot parse command at {relative}:{command_line}: {text_value}"
+            ) from error
+        commands.append(DocumentedCommand(relative, command_line, text_value, argv))
+    return tuple(commands)
+
+
+def _validate_documented_command(command: DocumentedCommand) -> None:
+    argv = command.argv
+    static_commands = {
+        ("git", "status", "--short"),
+        ("uv", "--version"),
+        ("docker", "version"),
+        ("docker", "compose", "version"),
+        ("uv", "sync", "--frozen"),
+        ("uv", "sync", "--frozen", "--all-groups"),
+        ("uv", "run", "--frozen", "python", "scripts/verify_contracts.py"),
+    }
+    if argv in static_commands:
+        return
+    prefix = ("uv", "run", "--frozen", "python", "scripts/dev.py")
+    if argv[: len(prefix)] != prefix or len(argv) == len(prefix):
+        raise RunbookCommandError(
+            f"unsupported command at {command.document}:{command.line}: {command.text}"
+        )
+    try:
+        parsed = _parser().parse_args(argv[len(prefix) :])
+        _validate_cli_arguments(parsed)
+    except (SystemExit, ValueError) as error:
+        raise RunbookCommandError(
+            f"invalid command at {command.document}:{command.line}: {command.text}"
+        ) from error
+
+
+def validate_runbook_commands(
+    paths: Sequence[Path] = DOCUMENTED_COMMANDS,
+) -> RunbookCommandReport:
+    """Reject stale commands and return a deterministic, evidence-safe inventory."""
+    commands = tuple(command for path in paths for command in extract_runbook_commands(path))
+    if not commands:
+        raise RunbookCommandError("runbook command inventory is empty")
+    for command in commands:
+        _validate_documented_command(command)
+    return RunbookCommandReport(
+        documents=tuple(path.resolve().relative_to(PROJECT_ROOT).as_posix() for path in paths),
+        commands=commands,
+        cli_help=_parser().format_help(),
+    )
 
 
 def run_command(
@@ -1142,6 +1284,25 @@ def bootstrap_environment(
     )
 
 
+def record_bootstrap_result(config: ProfileConfig, result: BootstrapResult) -> None:
+    """Persist only value-free timing/status metadata for the evidence command."""
+    raw = json.loads(config.manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("bootstrap manifest must be an object")
+    _validate_manifest_scope(config, raw)
+    raw["last_bootstrap"] = {
+        "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "status": result.status,
+        "elapsed_seconds": result.elapsed_seconds,
+        "startup_mode": result.startup_mode,
+        "resource_count": result.resource_count,
+        "migration_head": result.migration_head,
+    }
+    temporary = config.manifest_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(config.manifest_path)
+
+
 def _container_environment(config: ProfileConfig, service: str) -> dict[str, str]:
     container_id = config.orchestrator._run(
         "ps", "--quiet", service, timeout_seconds=30
@@ -1640,6 +1801,7 @@ def run_quality() -> QualityReport:
     artifact_root = PROJECT_ROOT / "artifacts" / "f000"
     artifact_root.mkdir(parents=True, exist_ok=True)
     junit = artifact_root / "junit-quality.xml"
+    pytest_temp = artifact_root / f"pytest-tmp-quality-{uuid4().hex}"
     coverage = PROJECT_ROOT / "coverage.xml"
     commands: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("frozen-lock", ("uv", "lock", "--check")),
@@ -1689,7 +1851,7 @@ def run_quality() -> QualityReport:
                 "-p",
                 "no:cacheprovider",
                 "--basetemp",
-                str(artifact_root / "pytest-tmp-quality"),
+                str(pytest_temp),
                 "-m",
                 "not integration and not e2e",
                 "--junitxml",
@@ -1771,12 +1933,213 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
     )
 
 
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: Mapping[str, str] | None = None,
+    body: Mapping[str, object] | None = None,
+    timeout_seconds: float = 5.0,
+) -> tuple[int, dict[str, object]]:
+    encoded = None if body is None else json.dumps(body, separators=(",", ":")).encode()
+    request = urllib.request.Request(  # noqa: S310 - URL is fixed to loopback below
+        url,
+        data=encoded,
+        headers=dict(headers or {}),
+        method=method,
+    )
+    if not url.startswith("http://127.0.0.1:"):
+        raise ValueError("local API command may only access the loopback interface")
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout_seconds)  # noqa: S310
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        status = error.code
+    except urllib.error.URLError as error:
+        raise RuntimeError("local API is unavailable; run bootstrap or inspect logs") from error
+    else:
+        with response:
+            raw = response.read()
+            status = response.status
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("local API returned a non-JSON response") from error
+    if not isinstance(payload, dict):
+        raise RuntimeError("local API returned a non-object JSON response")
+    return status, cast(dict[str, object], payload)
+
+
+def observe_health(config: ProfileConfig, expected: str) -> dict[str, object]:
+    """Fetch the bounded public health observation and enforce its expected state."""
+    status_code, payload = _http_json(f"http://127.0.0.1:{config.api_port}/health")
+    observed = payload.get("status")
+    if observed != expected:
+        raise RuntimeError(f"health status is {observed!r}; expected {expected!r}")
+    expected_code = 200 if expected == "healthy" else 503
+    if status_code != expected_code:
+        raise RuntimeError(f"health HTTP status is {status_code}; expected {expected_code}")
+    return payload
+
+
+def submit_smoke(
+    config: ProfileConfig,
+    *,
+    nonce: UUID,
+    idempotency_key: str,
+    wait: bool,
+) -> dict[str, object]:
+    """Submit one authenticated synthetic probe without exposing its local token."""
+    token_path = config.secret_root / "dev-token"
+    try:
+        token = token_path.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        raise RuntimeError("local development token is missing; rerun bootstrap") from error
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "X-Environment-ID": config.environment_id,
+        "X-Tenant-ID": config.tenant_id,
+        "Idempotency-Key": idempotency_key,
+        "X-Correlation-ID": str(uuid4()),
+    }
+    request_body: dict[str, object] = {
+        "schema_version": "1.0",
+        "producer": "developer-cli",
+        "payload": {"probe": "ping", "nonce": str(nonce)},
+    }
+    status, payload = _http_json(
+        f"http://127.0.0.1:{config.api_port}/api/v1/smoke-runs",
+        method="POST",
+        headers=headers,
+        body=request_body,
+    )
+    if status not in {200, 202}:
+        raise RuntimeError(f"smoke submission failed with HTTP {status}")
+    task_id = str(payload.get("task_id", ""))
+    UUID(task_id)
+    if not wait:
+        return payload
+    deadline = time.monotonic() + 65
+    while payload.get("state") in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(1)
+        status, payload = _http_json(
+            f"http://127.0.0.1:{config.api_port}/api/v1/smoke-runs/{task_id}",
+            headers=headers,
+        )
+        if status != 200:
+            raise RuntimeError(f"smoke status lookup failed with HTTP {status}")
+    if payload.get("state") in {"queued", "running"}:
+        raise RuntimeError("smoke run did not reach a terminal state within 65 seconds")
+    return payload
+
+
+def _artifact_write(path: Path, payload: Mapping[str, object]) -> Path:
+    _assert_within(path, PROJECT_ROOT)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(redact(dict(payload)), indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    return path
+
+
+def write_documentation_evidence() -> Path:
+    """Validate checked-in commands and record sanitized, non-walkthrough evidence."""
+    report = validate_runbook_commands()
+    artifact_root = PROJECT_ROOT / "artifacts" / "f000"
+    walkthroughs = {
+        platform_name: (artifact_root / filename).is_file()
+        for platform_name, filename in (
+            ("linux_x86_64", "us9-linux-walkthrough.json"),
+            ("wsl2_docker_desktop", "us9-wsl2-walkthrough.json"),
+        )
+    }
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "source_revision": _source_revision(PROJECT_ROOT),
+        "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "automated_status": "passed",
+        "overall_status": "passed" if all(walkthroughs.values()) else "pending-independent-review",
+        "documents": list(report.documents),
+        "command_count": report.command_count,
+        "commands": [
+            {"document": item.document, "line": item.line, "argv": list(item.argv)}
+            for item in report.commands
+        ],
+        "independent_walkthrough_evidence_present": walkthroughs,
+        "local_clean_bootstrap_evidence_present": (
+            artifact_root / "us9-clean-bootstrap.json"
+        ).is_file(),
+        "quality_junit_present": (artifact_root / "junit-quality.xml").is_file(),
+    }
+    return _artifact_write(artifact_root / "us9-documentation.json", payload)
+
+
+def write_clean_bootstrap_evidence(config: ProfileConfig) -> Path:
+    """Record a value-free snapshot of one already bootstrapped local environment."""
+    build = _read_build_metadata(config)
+    raw_manifest = json.loads(config.manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_manifest, dict):
+        raise ValueError("bootstrap manifest must be an object")
+    manifest_sha256 = hashlib.sha256(config.manifest_path.read_bytes()).hexdigest()
+    image = run_command(
+        ("docker", "image", "inspect", config.image_name, "--format", "{{.Id}}"),
+        timeout_seconds=30,
+    ).stdout.strip()
+    if not image.startswith("sha256:"):
+        raise RuntimeError("application image did not return an immutable content digest")
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "scenario": "clean-bootstrap",
+        "source_revision": _source_revision(PROJECT_ROOT),
+        "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "profile": config.profile,
+        "compose_project": config.compose_project,
+        "environment_id": config.environment_id,
+        "manifest_sha256": manifest_sha256,
+        "application_image_digest": image,
+        "toolchain": collect_toolchain_versions().as_dict(),
+        "build": asdict(build),
+        "last_bootstrap": raw_manifest.get("last_bootstrap"),
+        "secret_values_recorded": False,
+    }
+    target = PROJECT_ROOT / "artifacts" / "f000" / "us9-clean-bootstrap.json"
+    return _artifact_write(target, payload)
+
+
 def _profile_from_arguments(arguments: argparse.Namespace) -> ProfileConfig:
     return ProfileConfig.for_profile(
         cast(str, arguments.profile),
         run_id=cast(str | None, arguments.run_id),
         api_port=cast(int | None, arguments.api_port),
     )
+
+
+def _services_from_arguments(arguments: argparse.Namespace) -> tuple[str, ...]:
+    supplied = [
+        *cast(list[str], arguments.services),
+        *cast(list[str], arguments.role or []),
+        *cast(list[str], arguments.roles or []),
+    ]
+    resolved = tuple(dict.fromkeys(_SERVICE_ALIASES.get(name, name) for name in supplied))
+    unknown = sorted(set(resolved) - CORE_SERVICES)
+    if unknown:
+        raise ValueError(f"unknown service role(s): {', '.join(unknown)}")
+    return resolved
+
+
+def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
+    command = cast(str, arguments.command)
+    services = _services_from_arguments(arguments)
+    if services and command not in {"start", "stop", "restart", "logs"}:
+        raise ValueError(f"service roles are not valid for {command}")
+    scenario = cast(str | None, arguments.scenario)
+    if command == "verify" and scenario is not None and scenario not in _VERIFY_SCENARIOS:
+        raise ValueError(f"unsupported verification scenario: {scenario}")
+    if command == "evidence" and scenario not in {None, "clean-bootstrap", "documentation"}:
+        raise ValueError(f"unsupported evidence scenario: {scenario}")
+    if command == "smoke" and (arguments.nonce is None or arguments.idempotency_key is None):
+        raise ValueError("smoke requires --nonce and --idempotency-key")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1794,8 +2157,12 @@ def _parser() -> argparse.ArgumentParser:
             "logs",
             "migrate",
             "migration-status",
+            "health",
+            "open-docs",
+            "smoke",
             "quality",
             "verify",
+            "evidence",
         ),
     )
     parser.add_argument(
@@ -1805,7 +2172,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--run-id")
     parser.add_argument("--api-port", type=int)
-    parser.add_argument("--scenario", choices=tuple(sorted(_VERIFY_SCENARIOS)))
+    parser.add_argument("--scenario", choices=tuple(sorted({*_VERIFY_SCENARIOS, "documentation"})))
+    parser.add_argument("--expect", choices=("healthy", "degraded", "unhealthy"), default="healthy")
+    parser.add_argument("--print-url", action="store_true")
+    parser.add_argument("--nonce", type=UUID)
+    parser.add_argument("--idempotency-key")
+    parser.add_argument("--wait", action="store_true")
+    parser.add_argument("--role", action="append")
+    parser.add_argument("--roles", nargs="+")
     parser.add_argument("services", nargs="*")
     return parser
 
@@ -1813,6 +2187,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Dispatch a local development lifecycle command."""
     arguments = _parser().parse_args(argv)
+    _validate_cli_arguments(arguments)
     command = cast(str, arguments.command)
     if command == "quality":
         try:
@@ -1849,6 +2224,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(json.dumps({"ok": True, **verify_report.as_dict()}, indent=2))
         return 0
+    if command == "evidence" and arguments.scenario in {None, "documentation"}:
+        path = write_documentation_evidence()
+        print(json.dumps({"ok": True, "artifact": path.relative_to(PROJECT_ROOT).as_posix()}))
+        return 0
     if arguments.profile == "integration":
         raise ValueError("integration profile is valid only for verify")
     config = _profile_from_arguments(arguments)
@@ -1858,6 +2237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if doctor_report.ok else 2
     if command == "bootstrap":
         result = bootstrap_environment(config)
+        record_bootstrap_result(config, result)
         print(json.dumps(redact(asdict(result)), indent=2, default=str))
         return 0
     if not config.manifest_path.exists():
@@ -1870,7 +2250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
     orchestrator = config.orchestrator
-    services = cast(list[str], arguments.services)
+    services = _services_from_arguments(arguments)
     if command == "up":
         orchestrator.up()
     elif command == "migrate":
@@ -1888,6 +2268,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         orchestrator.restart(services)
     elif command == "logs":
         orchestrator.logs(services)
+    elif command == "health":
+        print(json.dumps(redact(observe_health(config, cast(str, arguments.expect))), indent=2))
+    elif command == "open-docs":
+        url = f"http://127.0.0.1:{config.api_port}/docs"
+        _http_json(f"http://127.0.0.1:{config.api_port}/openapi.json")
+        print(json.dumps({"url": url} if arguments.print_url else {"status": "available"}))
+    elif command == "smoke":
+        smoke_result = submit_smoke(
+            config,
+            nonce=cast(UUID, arguments.nonce),
+            idempotency_key=cast(str, arguments.idempotency_key),
+            wait=cast(bool, arguments.wait),
+        )
+        print(json.dumps(redact(smoke_result), indent=2, default=str))
+    elif command == "evidence":
+        path = write_clean_bootstrap_evidence(config)
+        print(json.dumps({"ok": True, "artifact": path.relative_to(PROJECT_ROOT).as_posix()}))
     return 0
 
 

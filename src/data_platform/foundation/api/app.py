@@ -26,6 +26,57 @@ from data_platform.foundation.application.use_cases.smoke import GetSmoke, Submi
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 
+_HEALTH_EXAMPLE: dict[str, Any] = {
+    "schema_version": "1.0",
+    "producer": "data-platform-api",
+    "status": "healthy",
+    "application": {
+        "name": "data-platform",
+        "version": "0.1.0",
+        "source_revision": "a" * 40,
+        "supported_migration_heads": ["f000_0001"],
+    },
+    "observed_at": "2026-09-10T09:00:00Z",
+    "correlation_id": "1abcc6f0-3adc-4f66-9ffd-dedc36463af7",
+    "checks": {
+        "operational_database": {"status": "up", "duration_ms": 3, "error_code": None},
+        "migration": {"status": "compatible", "duration_ms": 4, "error_code": None},
+        "broker": {"status": "up", "duration_ms": 2, "error_code": None},
+    },
+    "scope": {"worker_execution_checked": False, "crm_provisioning_checked": False},
+}
+_SMOKE_REQUEST_EXAMPLE: dict[str, Any] = {
+    "schema_version": "1.0",
+    "producer": "developer-cli",
+    "payload": {"probe": "ping", "nonce": "2b568c16-5be1-4d8d-9e4c-b8ba37c4d5f1"},
+}
+_SMOKE_RESPONSE_EXAMPLE: dict[str, Any] = {
+    "schema_version": "1.0",
+    "producer": "data-platform-api",
+    "task_id": "11111111-1111-4111-8111-111111111111",
+    "state": "succeeded",
+    "dispatch_state": "published",
+    "idempotency_key": "quickstart-00000001",
+    "input_sha256": "b" * 64,
+    "correlation_id": "22222222-2222-4222-8222-222222222222",
+    "environment_id": "f000-development-dev",
+    "tenant_id": "tenant-dev",
+    "execution_attempt_count": 1,
+    "dispatch_attempt_count": 1,
+    "deadline_at": "2026-09-10T09:01:00Z",
+    "created_at": "2026-09-10T09:00:00Z",
+    "updated_at": "2026-09-10T09:00:01Z",
+    "completed_at": "2026-09-10T09:00:01Z",
+    "build": {
+        "name": "data-platform",
+        "version": "0.1.0",
+        "source_revision": "a" * 40,
+        "supported_migration_heads": ["f000_0001"],
+    },
+    "result": {"probe": "pong", "input_sha256": "b" * 64},
+    "error": None,
+}
+
 
 def create_app(
     *,
@@ -112,6 +163,14 @@ def create_app(
                                 parameter_schema["title"] = title
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
+            components = cast(dict[str, Any], schema["components"])["schemas"]
+            cast(dict[str, Any], components["HealthObservation"])["examples"] = [_HEALTH_EXAMPLE]
+            cast(dict[str, Any], components["SmokeRunRequest"])["examples"] = [
+                _SMOKE_REQUEST_EXAMPLE
+            ]
+            cast(dict[str, Any], components["SmokeRunResponse"])["examples"] = [
+                _SMOKE_RESPONSE_EXAMPLE
+            ]
             app.openapi_schema = schema
         return app.openapi_schema
 

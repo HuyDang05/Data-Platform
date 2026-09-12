@@ -347,16 +347,16 @@ Linux and Windows/WSL2 environments and records zero undocumented/manual resourc
 
 ### Tests for User Story 9
 
-- [ ] T100 [P] [US9] Add documentation tests that extract every local runbook command, verify CLI help/subcommand existence and reject stale/fake commands in `tests/contract/test_runbook_commands.py`
-- [ ] T101 [P] [US9] Add generated Swagger/OpenAPI example/version parity tests for health and smoke operations in `tests/contract/test_api_documentation.py`
+- [X] T100 [P] [US9] Add documentation tests that extract every local runbook command, verify CLI help/subcommand existence and reject stale/fake commands in `tests/contract/test_runbook_commands.py`
+- [X] T101 [P] [US9] Add generated Swagger/OpenAPI example/version parity tests for health and smoke operations in `tests/contract/test_api_documentation.py`
 
 ### Implementation for User Story 9
 
-- [ ] T102 [US9] Create the repository onboarding entry point with prerequisites and links to the single runbook/API docs in `README.md`
-- [ ] T103 [US9] Write and execute setup, bootstrap, migration, health, docs, smoke, quality, logs, restart and stop procedures from the planned guide in `docs/runbooks/local-development.md`
-- [ ] T104 [P] [US9] Record tested Python/package/image/Compose/GitHub Action versions, manifest digests and supported platform matrix in `docs/version-matrix.md`
-- [ ] T105 [P] [US9] Document port/config/dependency/revision/worker failure diagnosis and data-preserving recovery in `docs/runbooks/troubleshooting.md`
-- [ ] T106 [US9] Implement sanitized evidence generation and validate every command in `specs/001-project-bootstrap/quickstart.md` through `scripts/dev.py`
+- [X] T102 [US9] Create the repository onboarding entry point with prerequisites and links to the single runbook/API docs in `README.md`
+- [X] T103 [US9] Write and execute setup, bootstrap, migration, health, docs, smoke, quality, logs, restart and stop procedures from the planned guide in `docs/runbooks/local-development.md`
+- [X] T104 [P] [US9] Record tested Python/package/image/Compose/GitHub Action versions, manifest digests and supported platform matrix in `docs/version-matrix.md`
+- [X] T105 [P] [US9] Document port/config/dependency/revision/worker failure diagnosis and data-preserving recovery in `docs/runbooks/troubleshooting.md`
+- [X] T106 [US9] Implement sanitized evidence generation and validate every command in `specs/001-project-bootstrap/quickstart.md` through `scripts/dev.py`
 - [ ] T107 [P] [US9] Have an independent reviewer perform the Linux clean-bootstrap walkthrough and record platform/commit/time/intervention evidence in `artifacts/f000/us9-linux-walkthrough.json`
 - [ ] T108 [P] [US9] Have an independent reviewer perform the WSL2/Docker Desktop clean-bootstrap walkthrough and record platform/commit/time/intervention evidence in `artifacts/f000/us9-wsl2-walkthrough.json`
 - [ ] T109 [US9] Correct any documentation/runtime mismatch found by walkthroughs and store the final documentation verification result in `artifacts/f000/us9-documentation.json`
