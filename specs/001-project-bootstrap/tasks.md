@@ -377,7 +377,7 @@ independent evidence rather than author assertion.
 - [X] T114 Measure cached bootstrap, health, migration lock/total, publish, worker and shutdown budgets on the reference profile and store results in `artifacts/f000/performance.json`
 - [X] T115 Review implementation against all 15 constitution principles and F000 out-of-scope list, recording no exception or an approved ADR reference in `artifacts/f000/constitution-check.md`
 - [X] T116 Confirm no Source Registry, DataAsset, connector, Airbyte/OpenMetadata, LLM/MCP, production IAM, Layer 2–5 logic or placeholder layer package entered the change in `artifacts/f000/scope-audit.md`
-- [ ] T117 Run the final end-to-end path from `specs/001-project-bootstrap/quickstart.md` and record the release-candidate commit plus all artifact checksums in `artifacts/f000/release-evidence.json`
+- [X] T117 Run the final end-to-end path from `specs/001-project-bootstrap/quickstart.md` and record the release-candidate commit plus all artifact checksums in `artifacts/f000/release-evidence.json`
 
 **Checkpoint**: All applicable DoD items, 23 FRs, 26 ACs and 11 SCs have linked passing
 evidence; F000 is ready for analyze/implementation review and F001 planning.
