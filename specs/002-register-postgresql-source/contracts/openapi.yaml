@@ -1,0 +1,546 @@
+openapi: 3.1.0
+info:
+  title: Data Platform Layer 1 API
+  version: 1.0.0
+  description: F001 contract for PostgreSQL source registration and metadata discovery.
+servers:
+  - url: http://127.0.0.1:8000
+security:
+  - LocalBearer: []
+tags:
+  - name: Sources
+  - name: Operations
+  - name: Assets
+paths:
+  /api/v1/sources:
+    post:
+      tags: [Sources]
+      operationId: registerPostgresqlSource
+      parameters:
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceCreate"
+      responses:
+        "201":
+          description: Source, configuration v1 and scope v1 created atomically.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SourceDetail"}
+        "409": {$ref: "#/components/responses/StandardError"}
+        "422": {$ref: "#/components/responses/StandardError"}
+    get:
+      tags: [Sources]
+      operationId: listSources
+      parameters:
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Sources visible in the authorized tenant.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/SourceSummary"}
+  /api/v1/sources/{source_id}:
+    get:
+      tags: [Sources]
+      operationId: getSource
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Current source detail and version pointers.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SourceDetail"}
+        "404": {$ref: "#/components/responses/StandardError"}
+  /api/v1/sources/{source_id}/configuration:
+    put:
+      tags: [Sources]
+      operationId: createSourceConfigurationVersion
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SourceConfigurationInput"}
+      responses:
+        "201":
+          description: Immutable configuration version created; source is DRAFT/UNKNOWN.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SourceDetail"}
+        "404": {$ref: "#/components/responses/StandardError"}
+        "409": {$ref: "#/components/responses/StandardError"}
+        "422": {$ref: "#/components/responses/StandardError"}
+  /api/v1/sources/{source_id}/scope:
+    put:
+      tags: [Sources]
+      operationId: createSourceScopeVersion
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DiscoveryScopeInput"}
+      responses:
+        "201":
+          description: Immutable scope version created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SourceDetail"}
+        "404": {$ref: "#/components/responses/StandardError"}
+        "422": {$ref: "#/components/responses/StandardError"}
+  /api/v1/sources/{source_id}/connection-tests:
+    post:
+      tags: [Operations]
+      operationId: startConnectionTest
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Existing idempotent or active run returned.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperationRun"}
+        "202":
+          description: New connection-test run accepted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperationRun"}
+        "404": {$ref: "#/components/responses/StandardError"}
+        "409": {$ref: "#/components/responses/StandardError"}
+  /api/v1/sources/{source_id}/discoveries:
+    post:
+      tags: [Operations]
+      operationId: startDiscovery
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Existing idempotent or active run returned.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperationRun"}
+        "202":
+          description: New discovery run accepted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperationRun"}
+        "404": {$ref: "#/components/responses/StandardError"}
+        "409": {$ref: "#/components/responses/StandardError"}
+  /api/v1/operation-runs/{run_id}:
+    get:
+      tags: [Operations]
+      operationId: getOperationRun
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Durable current or terminal operation state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperationRun"}
+        "404": {$ref: "#/components/responses/StandardError"}
+  /api/v1/assets:
+    get:
+      tags: [Assets]
+      operationId: listDataAssets
+      parameters:
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: source_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: asset_type
+          in: query
+          schema: {type: string, enum: [TABLE, VIEW]}
+        - name: observation_status
+          in: query
+          schema: {type: string, enum: [ACTIVE, NOT_OBSERVED]}
+      responses:
+        "200":
+          description: Canonical assets visible in the tenant.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/AssetSummary"}
+  /api/v1/assets/{asset_id}:
+    get:
+      tags: [Assets]
+      operationId: getDataAsset
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Asset and current canonical metadata version.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssetDetail"}
+        "404": {$ref: "#/components/responses/StandardError"}
+  /api/v1/assets/{asset_id}/versions:
+    get:
+      tags: [Assets]
+      operationId: listAssetVersions
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - $ref: "#/components/parameters/EnvironmentId"
+        - $ref: "#/components/parameters/TenantId"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Immutable metadata history, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/MetadataVersion"}
+        "404": {$ref: "#/components/responses/StandardError"}
+components:
+  securitySchemes:
+    LocalBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-local-token
+  parameters:
+    EnvironmentId:
+      name: X-Environment-ID
+      in: header
+      required: true
+      schema: {$ref: "#/components/schemas/ScopedId"}
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      schema: {$ref: "#/components/schemas/ScopedId"}
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: "^[A-Za-z0-9._:-]+$"
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AssetId:
+      name: asset_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    StandardError:
+      description: Safe versioned error; cross-tenant resources are concealed as not found.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+  schemas:
+    ScopedId:
+      type: string
+      minLength: 3
+      maxLength: 64
+      pattern: "^[a-z0-9][a-z0-9-]*$"
+    SourceConfigurationInput:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, host, port, database_name, credential_ref, ssl_mode]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {type: string, enum: [developer-cli, contract-test]}
+        host: {type: string, minLength: 1, maxLength: 253}
+        port: {type: integer, minimum: 1, maximum: 65535, default: 5432}
+        database_name: {type: string, minLength: 1, maxLength: 63}
+        credential_ref: {type: string, minLength: 1, maxLength: 256}
+        ssl_mode: {type: string, enum: [disable, prefer, require]}
+    ScopeRule:
+      type: object
+      additionalProperties: false
+      required: [effect, schema_pattern, object_pattern, object_types]
+      properties:
+        effect: {type: string, enum: [ALLOW, DENY]}
+        schema_pattern: {type: string, minLength: 1, maxLength: 128}
+        object_pattern: {type: string, minLength: 1, maxLength: 128}
+        object_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, enum: [TABLE, VIEW]}
+    DiscoveryScopeInput:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, rules]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {type: string, enum: [developer-cli, contract-test]}
+        rules:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/ScopeRule"}
+    SourceCreate:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, name, configuration, scope]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {type: string, enum: [developer-cli, contract-test]}
+        name: {type: string, minLength: 1, maxLength: 128}
+        description: {type: [string, "null"], maxLength: 1024}
+        configuration: {$ref: "#/components/schemas/SourceConfigurationInput"}
+        scope: {$ref: "#/components/schemas/DiscoveryScopeInput"}
+    SourceSummary:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, source_id, name, source_type, lifecycle, health, configuration_version, scope_version, created_at, updated_at]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {const: data-platform-api}
+        source_id: {type: string, format: uuid}
+        name: {type: string}
+        source_type: {const: POSTGRESQL}
+        lifecycle: {type: string, enum: [DRAFT, ACTIVE]}
+        health: {type: string, enum: [UNKNOWN, HEALTHY, UNHEALTHY]}
+        configuration_version: {type: integer, minimum: 1}
+        scope_version: {type: integer, minimum: 1}
+        latest_connection_run_id: {type: [string, "null"], format: uuid}
+        latest_discovery_run_id: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    SourceDetail:
+      type: object
+      additionalProperties: false
+      required: [source, description, configuration, scope]
+      properties:
+        source: {$ref: "#/components/schemas/SourceSummary"}
+        description: {type: [string, "null"]}
+        configuration: {$ref: "#/components/schemas/SourceConfigurationView"}
+        scope: {$ref: "#/components/schemas/DiscoveryScopeView"}
+    SourceConfigurationView:
+      type: object
+      additionalProperties: false
+      required: [version, host, port, database_name, credential_ref, ssl_mode]
+      properties:
+        version: {type: integer, minimum: 1}
+        host: {type: string}
+        port: {type: integer}
+        database_name: {type: string}
+        credential_ref: {type: string}
+        ssl_mode: {type: string, enum: [disable, prefer, require]}
+    DiscoveryScopeView:
+      type: object
+      additionalProperties: false
+      required: [version, fingerprint, rules]
+      properties:
+        version: {type: integer, minimum: 1}
+        fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+        rules:
+          type: array
+          items: {$ref: "#/components/schemas/ScopeRule"}
+    OperationFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code: {type: string, pattern: "^[A-Z][A-Z0-9_]+$"}
+        message: {type: string, minLength: 1, maxLength: 256}
+        retryable: {type: boolean}
+    ConnectionTestResult:
+      type: object
+      additionalProperties: false
+      required: [connected, database_name, tested_at]
+      properties:
+        connected: {const: true}
+        database_name: {type: string}
+        server_version: {type: string}
+        tested_at: {type: string, format: date-time}
+    DiscoveryResult:
+      type: object
+      additionalProperties: false
+      required: [asset_count, changed_count, unchanged_count, not_observed_count]
+      properties:
+        asset_count: {type: integer, minimum: 0}
+        changed_count: {type: integer, minimum: 0}
+        unchanged_count: {type: integer, minimum: 0}
+        not_observed_count: {type: integer, minimum: 0}
+    OperationRun:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, run_id, source_id, operation, state, configuration_version, scope_version, correlation_id, attempts, created_at, result, error]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {const: data-platform-api}
+        run_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        operation: {type: string, enum: [connection_test, discovery]}
+        state: {type: string, enum: [queued, running, succeeded, failed]}
+        configuration_version: {type: integer, minimum: 1}
+        scope_version: {type: [integer, "null"], minimum: 1}
+        correlation_id: {type: string, format: uuid}
+        attempts: {type: integer, minimum: 0, maximum: 2}
+        created_at: {type: string, format: date-time}
+        started_at: {type: [string, "null"], format: date-time}
+        completed_at: {type: [string, "null"], format: date-time}
+        result:
+          oneOf:
+            - $ref: "#/components/schemas/ConnectionTestResult"
+            - $ref: "#/components/schemas/DiscoveryResult"
+            - type: "null"
+        error:
+          oneOf:
+            - $ref: "#/components/schemas/OperationFailure"
+            - type: "null"
+    ExternalIdentity:
+      type: object
+      additionalProperties: false
+      required: [database_name, schema_name, object_name]
+      properties:
+        database_name: {type: string}
+        schema_name: {type: string}
+        object_name: {type: string}
+    DeclaredTypeIdentity:
+      type: object
+      additionalProperties: false
+      required: [schema_name, type_name]
+      properties:
+        schema_name: {type: string}
+        type_name: {type: string}
+        category: {type: [string, "null"]}
+    SchemaField:
+      type: object
+      additionalProperties: false
+      required: [name, ordinal_position, source_datatype, declared_type_identity, canonical_datatype, nullable]
+      properties:
+        name: {type: string}
+        ordinal_position: {type: integer, minimum: 1}
+        source_datatype: {type: string}
+        declared_type_identity: {$ref: "#/components/schemas/DeclaredTypeIdentity"}
+        canonical_datatype: {type: string, enum: [BOOLEAN, INTEGER, NUMBER, STRING, DATE, TIME, DATETIME, JSON, BINARY, UUID, ARRAY, ENUM, OTHER]}
+        nullable: {type: boolean}
+        primary_key_ordinal: {type: [integer, "null"], minimum: 1}
+        safe_default_expression: {type: [string, "null"]}
+        comment: {type: [string, "null"]}
+    AssetRelationship:
+      type: object
+      additionalProperties: false
+      required: [relationship_type, source_columns, target, target_columns, resolution_status]
+      properties:
+        relationship_type: {const: FOREIGN_KEY}
+        source_columns: {type: array, minItems: 1, items: {type: string}}
+        target: {$ref: "#/components/schemas/ExternalIdentity"}
+        target_columns: {type: array, minItems: 1, items: {type: string}}
+        resolution_status: {type: string, enum: [RESOLVED, EXTERNAL]}
+        target_asset_id: {type: [string, "null"], format: uuid}
+    MetadataDiff:
+      type: object
+      additionalProperties: false
+      required: [change_type, subject, before, after]
+      properties:
+        change_type: {type: string, enum: [FIELD_ADDED, FIELD_REMOVED, FIELD_TYPE_CHANGED, FIELD_NULLABILITY_CHANGED, PRIMARY_KEY_CHANGED, FOREIGN_KEY_CHANGED]}
+        subject: {type: string}
+        before: {}
+        after: {}
+    MetadataVersion:
+      type: object
+      additionalProperties: false
+      required: [version_id, version_number, fingerprint, creating_run_id, observed_at, fields, relationships, diff]
+      properties:
+        version_id: {type: string, format: uuid}
+        version_number: {type: integer, minimum: 1}
+        fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+        creating_run_id: {type: string, format: uuid}
+        observed_at: {type: string, format: date-time}
+        object_comment: {type: [string, "null"]}
+        fields: {type: array, items: {$ref: "#/components/schemas/SchemaField"}}
+        relationships: {type: array, items: {$ref: "#/components/schemas/AssetRelationship"}}
+        diff: {type: array, items: {$ref: "#/components/schemas/MetadataDiff"}}
+    AssetSummary:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, asset_id, source_id, external_identity, asset_type, observation_status, current_version, fingerprint, last_observed_run_id]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {const: data-platform-api}
+        asset_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        external_identity: {$ref: "#/components/schemas/ExternalIdentity"}
+        asset_type: {type: string, enum: [TABLE, VIEW]}
+        observation_status: {type: string, enum: [ACTIVE, NOT_OBSERVED]}
+        current_version: {type: integer, minimum: 1}
+        fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+        last_observed_run_id: {type: string, format: uuid}
+    AssetDetail:
+      type: object
+      additionalProperties: false
+      required: [asset, first_seen_at, last_observed_at, metadata]
+      properties:
+        asset: {$ref: "#/components/schemas/AssetSummary"}
+        first_seen_at: {type: string, format: date-time}
+        last_observed_at: {type: string, format: date-time}
+        metadata: {$ref: "#/components/schemas/MetadataVersion"}
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, code, message, retryable, timestamp, correlation_id]
+      properties:
+        schema_version: {const: "1.0"}
+        producer: {type: string, enum: [data-platform-api, data-platform-worker]}
+        code: {type: string, pattern: "^[A-Z][A-Z0-9_]+$"}
+        message: {type: string, minLength: 1, maxLength: 256}
+        retryable: {type: boolean}
+        timestamp: {type: string, format: date-time}
+        correlation_id: {type: string, format: uuid}
+        details:
+          type: [object, "null"]
+          additionalProperties: false
+          properties:
+            field: {type: string}
+            source_id: {type: string, format: uuid}
+            run_id: {type: string, format: uuid}
