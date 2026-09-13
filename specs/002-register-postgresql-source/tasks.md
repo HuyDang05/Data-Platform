@@ -23,10 +23,10 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 **Purpose**: Tạo đúng namespace Layer 1 và test structure, không dựng lại runtime/môi trường đã thuộc F000.
 
-- [ ] T001 Tạo package skeleton và `__init__.py` cho `src/data_platform/layer1/domain/`, `src/data_platform/layer1/application/ports/`, `src/data_platform/layer1/application/use_cases/`, `src/data_platform/layer1/contracts/`, `src/data_platform/layer1/infrastructure/db/`, `src/data_platform/layer1/infrastructure/postgres/`, `src/data_platform/layer1/infrastructure/queue/`, `src/data_platform/layer1/api/` và `src/data_platform/layer1/workers/`
-- [ ] T002 [P] Tạo test package skeleton và shared Layer 1 factories trong `tests/unit/layer1/__init__.py`, `tests/integration/layer1/__init__.py` và `tests/integration/layer1/support.py`
-- [ ] T003 [P] Khởi tạo migration namespace riêng với version table `public.alembic_version_layer1` trong `alembic-layer1.ini`, `migrations/layer1/env.py` và `migrations/layer1/script.py.mako`
-- [ ] T004 [P] Mở rộng contract verifier để đọc reviewed F001 OpenAPI và operation message schema mà không làm đổi kiểm tra F000 trong `scripts/verify_contracts.py`
+- [X] T001 Tạo package skeleton và `__init__.py` cho `src/data_platform/layer1/domain/`, `src/data_platform/layer1/application/ports/`, `src/data_platform/layer1/application/use_cases/`, `src/data_platform/layer1/contracts/`, `src/data_platform/layer1/infrastructure/db/`, `src/data_platform/layer1/infrastructure/postgres/`, `src/data_platform/layer1/infrastructure/queue/`, `src/data_platform/layer1/api/` và `src/data_platform/layer1/workers/`
+- [X] T002 [P] Tạo test package skeleton và shared Layer 1 factories trong `tests/unit/layer1/__init__.py`, `tests/integration/layer1/__init__.py` và `tests/integration/layer1/support.py`
+- [X] T003 [P] Khởi tạo migration namespace riêng với version table `public.alembic_version_layer1` trong `alembic-layer1.ini`, `migrations/layer1/env.py` và `migrations/layer1/script.py.mako`
+- [X] T004 [P] Mở rộng contract verifier để đọc reviewed F001 OpenAPI và operation message schema mà không làm đổi kiểm tra F000 trong `scripts/verify_contracts.py`
 
 ---
 

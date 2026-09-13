@@ -20,6 +20,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-project-bootstrap" / "contracts"
 REVIEWED_OPENAPI = CONTRACT_ROOT / "openapi.yaml"
 REVIEWED_QUEUE_SCHEMA = CONTRACT_ROOT / "smoke-task.schema.json"
+F001_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-register-postgresql-source" / "contracts"
+F001_REVIEWED_OPENAPI = F001_CONTRACT_ROOT / "openapi.yaml"
+F001_REVIEWED_QUEUE_SCHEMA = F001_CONTRACT_ROOT / "operation-task.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -70,6 +73,16 @@ class ContractReport:
     queue_examples: int
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewedContractReport:
+    """Structural evidence for a reviewed contract without a runtime producer yet."""
+
+    openapi_operations: int
+    openapi_schemas: int
+    local_references: int
+    queue_examples: int
+
+
 def _mapping(value: object, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ContractViolation(f"{label} must be an object")
@@ -88,6 +101,96 @@ def load_json_schema(path: Path) -> dict[str, Any]:
         return _mapping(json.loads(path.read_text(encoding="utf-8")), str(path))
     except (OSError, json.JSONDecodeError) as error:
         raise ContractViolation(f"invalid JSON Schema document: {path}") from error
+
+
+def _iter_mappings(value: object) -> Sequence[Mapping[str, Any]]:
+    """Flatten nested contract documents for deterministic structural validation."""
+    found: list[Mapping[str, Any]] = []
+    pending = [value]
+    while pending:
+        candidate = pending.pop()
+        if isinstance(candidate, dict):
+            found.append(candidate)
+            pending.extend(candidate.values())
+        elif isinstance(candidate, list):
+            pending.extend(candidate)
+    return found
+
+
+def _validate_local_references(document: Mapping[str, Any]) -> int:
+    reference_count = 0
+    for mapping in _iter_mappings(document):
+        reference = mapping.get("$ref")
+        if reference is None:
+            continue
+        if not isinstance(reference, str) or not reference.startswith("#/"):
+            raise ContractViolation(f"external reference is forbidden: {reference}")
+        _resolve(document, mapping)
+        reference_count += 1
+    return reference_count
+
+
+def verify_reviewed_openapi(
+    path: Path = F001_REVIEWED_OPENAPI,
+) -> tuple[int, int, int]:
+    """Validate a reviewed OpenAPI document before its runtime routes exist."""
+    reviewed = load_openapi(path)
+    if reviewed.get("openapi") != "3.1.0":
+        raise ContractViolation(f"reviewed OpenAPI must use version 3.1.0: {path}")
+    paths = _mapping(reviewed.get("paths"), "reviewed paths")
+    components = _mapping(reviewed.get("components"), "reviewed components")
+    schemas = _mapping(components.get("schemas"), "reviewed schemas")
+    references = _validate_local_references(reviewed)
+
+    operation_ids: list[str] = []
+    for route, path_item in paths.items():
+        for method, operation in _mapping(path_item, f"reviewed path {route}").items():
+            if method not in {"delete", "get", "patch", "post", "put"}:
+                continue
+            operation_id = _mapping(operation, f"reviewed {method} {route}").get("operationId")
+            if not isinstance(operation_id, str) or not operation_id:
+                raise ContractViolation(f"operationId is missing at {method.upper()} {route}")
+            operation_ids.append(operation_id)
+    if len(operation_ids) != len(set(operation_ids)):
+        raise ContractViolation("reviewed OpenAPI operationIds must be unique")
+
+    for name, schema in schemas.items():
+        try:
+            Draft202012Validator.check_schema(_mapping(schema, f"reviewed schema {name}"))
+        except SchemaError as error:
+            raise ContractViolation(f"invalid reviewed OpenAPI schema: {name}") from error
+    return len(operation_ids), len(schemas), references
+
+
+def verify_reviewed_queue_schema(path: Path = F001_REVIEWED_QUEUE_SCHEMA) -> int:
+    """Validate reviewed queue examples without coupling them to an unbuilt consumer."""
+    schema = load_json_schema(path)
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as error:
+        raise ContractViolation(f"invalid JSON Schema: {path}") from error
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    examples = schema.get("examples")
+    if not isinstance(examples, list) or not examples:
+        raise ContractViolation("reviewed queue schema must contain at least one valid example")
+    for index, example in enumerate(examples):
+        try:
+            validator.validate(example)
+        except ValidationError as error:
+            raise ContractViolation(
+                f"reviewed queue example {index} violates its schema"
+            ) from error
+    return len(examples)
+
+
+def verify_reviewed_f001_contracts(
+    openapi_path: Path = F001_REVIEWED_OPENAPI,
+    queue_schema_path: Path = F001_REVIEWED_QUEUE_SCHEMA,
+) -> ReviewedContractReport:
+    """Read and structurally validate both reviewed F001 contracts."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+    examples = verify_reviewed_queue_schema(queue_schema_path)
+    return ReviewedContractReport(operations, schemas, references, examples)
 
 
 def _resolve(document: Mapping[str, Any], value: Mapping[str, Any]) -> dict[str, Any]:
@@ -363,6 +466,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openapi", type=Path, default=REVIEWED_OPENAPI)
     parser.add_argument("--queue-schema", type=Path, default=REVIEWED_QUEUE_SCHEMA)
+    parser.add_argument("--f001-openapi", type=Path, default=F001_REVIEWED_OPENAPI)
+    parser.add_argument("--f001-queue-schema", type=Path, default=F001_REVIEWED_QUEUE_SCHEMA)
     return parser
 
 
@@ -370,10 +475,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     try:
         report = verify_contracts(arguments.openapi, arguments.queue_schema)
+        f001_report = verify_reviewed_f001_contracts(
+            arguments.f001_openapi, arguments.f001_queue_schema
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
-    print(json.dumps({"ok": True, **asdict(report)}, sort_keys=True))
+    print(
+        json.dumps(
+            {"ok": True, **asdict(report), "f001_reviewed": asdict(f001_report)},
+            sort_keys=True,
+        )
+    )
     return 0
 
 

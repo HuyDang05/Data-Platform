@@ -54,11 +54,11 @@ def test_boundary_fixture_reports_exact_rule_and_import(
 
 
 @pytest.mark.architecture
-def test_current_source_obeys_extended_boundaries_without_future_layer_placeholders() -> None:
+def test_current_source_obeys_boundaries_without_unplanned_future_layer_placeholders() -> None:
     violations = check_paths((Path("src/data_platform"),))
     future_layers = tuple(
         path
-        for number in range(1, 6)
+        for number in range(2, 6)
         if (path := Path(f"src/data_platform/layer{number}")).exists()
     )
 
