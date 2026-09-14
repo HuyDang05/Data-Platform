@@ -47,6 +47,25 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
     BoundedSmokePublisher,
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
+from data_platform.layer1.api.router import mount_source_registry_routes
+from data_platform.layer1.application.use_cases.queries import GetSource, ListSources
+from data_platform.layer1.application.use_cases.register_source import RegisterSource
+from data_platform.layer1.application.use_cases.start_operation import StartConnectionTest
+from data_platform.layer1.application.use_cases.update_source import (
+    UpdateDiscoveryScope,
+    UpdateSourceConfiguration,
+)
+from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
+from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
+from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
+from data_platform.layer1.infrastructure.queue.publisher import (
+    OPERATION_TASK_NAME,
+    CeleryOperationPublisher,
+)
+from data_platform.layer1.workers.operation_task import (
+    Layer1OperationTaskHandler,
+    register_operation_task,
+)
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
@@ -71,6 +90,12 @@ class RuntimeContainer:
     get_smoke: GetSmoke
     reconcile_smoke: ReconcileExpiredSmokeRuns
     record_audit: RecordAudit
+    register_source: RegisterSource
+    list_sources: ListSources
+    get_source: GetSource
+    update_source_configuration: UpdateSourceConfiguration
+    start_connection_test: StartConnectionTest
+    update_discovery_scope: UpdateDiscoveryScope
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -109,6 +134,8 @@ def build_runtime(
     database = create_database_runtime(runtime_settings)
     celery = create_celery_app(runtime_settings)
     repository = SqlSmokeRepository(database)
+    source_repository = SqlCatalogRepository(database.session_factory)
+    operation_publisher = CeleryOperationPublisher(celery, runtime_clock)
     record_audit = RecordAudit(SqlAuditRepository(database), runtime_clock, runtime_build)
     publisher = BoundedSmokePublisher(
         celery,
@@ -150,6 +177,20 @@ def build_runtime(
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
+    operation_handler = Layer1OperationTaskHandler(
+        source_repository,
+        LocalCredentialResolver(runtime_settings),
+        DirectPostgresqlConnector(runtime_clock),
+        runtime_clock,
+        max_attempts=2,
+    )
+    register_operation_task(
+        celery,
+        operation_handler,
+        task_name=OPERATION_TASK_NAME,
+        soft_time_limit=runtime_settings.worker_soft_limit_seconds,
+        hard_time_limit=runtime_settings.worker_hard_limit_seconds,
+    )
     migration = CheckMigration(SqlMigrationHeadReader(database.engine), runtime_build)
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
@@ -176,6 +217,14 @@ def build_runtime(
         get_smoke=get_smoke,
         reconcile_smoke=reconcile_smoke,
         record_audit=record_audit,
+        register_source=RegisterSource(source_repository, runtime_clock),
+        list_sources=ListSources(source_repository),
+        get_source=GetSource(source_repository),
+        update_source_configuration=UpdateSourceConfiguration(source_repository, runtime_clock),
+        start_connection_test=StartConnectionTest(
+            source_repository, operation_publisher, runtime_clock
+        ),
+        update_discovery_scope=UpdateDiscoveryScope(source_repository, runtime_clock),
     )
 
 
@@ -202,6 +251,15 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         clock=runtime.clock,
     )
     app.state.container = runtime
+    mount_source_registry_routes(
+        app,
+        register_source=runtime.register_source,
+        list_sources=runtime.list_sources,
+        get_source=runtime.get_source,
+        update_source_configuration=runtime.update_source_configuration,
+        start_connection_test=runtime.start_connection_test,
+        update_discovery_scope=runtime.update_discovery_scope,
+    )
     return app
 
 

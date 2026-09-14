@@ -62,17 +62,17 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests for User Story 1
 
-- [ ] T018 [P] [US1] Viết trước unit tests cho source validation, normalized name, logical endpoint, initial state và atomic registration input trong `tests/unit/layer1/test_source.py` (AC-001–AC-003; FR-001–FR-003, FR-005)
-- [ ] T019 [P] [US1] Viết trước contract tests cho `POST/GET /api/v1/sources` và `GET /api/v1/sources/{source_id}` trong `tests/contract/test_f001_source_api_contract.py` (AC-001–AC-004; FR-001–FR-005)
+- [X] T018 [P] [US1] Viết trước unit tests cho source validation, normalized name, logical endpoint, initial state và atomic registration input trong `tests/unit/layer1/test_source.py` (AC-001–AC-003; FR-001–FR-003, FR-005)
+- [X] T019 [P] [US1] Viết trước contract tests cho `POST/GET /api/v1/sources` và `GET /api/v1/sources/{source_id}` trong `tests/contract/test_f001_source_api_contract.py` (AC-001–AC-004; FR-001–FR-005)
 
 ### Implementation for User Story 1
 
-- [ ] T020 [US1] Implement register transaction tạo source + configuration v1 + scope v1 và map validation/conflict errors trong `src/data_platform/layer1/application/use_cases/register_source.py` (AC-001–AC-003; FR-001–FR-003, FR-005)
-- [ ] T021 [US1] Implement repository methods cho atomic registration, duplicate boundaries và tenant-scoped source list/detail trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-001–AC-004; FR-001–FR-004, FR-028)
-- [ ] T022 [US1] Implement source list/detail query handlers gồm lifecycle, health, current versions và latest run pointers trong `src/data_platform/layer1/application/use_cases/queries.py` (AC-004; FR-004, FR-028)
-- [ ] T023 [US1] Implement source register/list/detail routes, access dependency và safe error mapping rồi mount router tại composition root trong `src/data_platform/layer1/api/router.py` và `src/data_platform/bootstrap.py` (AC-001–AC-004; FR-001–FR-005, FR-028–FR-029)
-- [ ] T024 [US1] Hoàn thiện PostgreSQL integration tests cho success, invalid input, same-tenant duplicate và rollback không tạo partial source trong `tests/integration/layer1/test_source_registry.py` (AC-001–AC-003; SC-002)
-- [ ] T025 [US1] Hoàn thiện security tests cho nested plaintext secret rejection và cross-tenant source concealment trong `tests/security/test_f001_source_security.py` (AC-002, AC-004; FR-005, FR-028–FR-029; SC-012–SC-013)
+- [X] T020 [US1] Implement register transaction tạo source + configuration v1 + scope v1 và map validation/conflict errors trong `src/data_platform/layer1/application/use_cases/register_source.py` (AC-001–AC-003; FR-001–FR-003, FR-005)
+- [X] T021 [US1] Implement repository methods cho atomic registration, duplicate boundaries và tenant-scoped source list/detail trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-001–AC-004; FR-001–FR-004, FR-028)
+- [X] T022 [US1] Implement source list/detail query handlers gồm lifecycle, health, current versions và latest run pointers trong `src/data_platform/layer1/application/use_cases/queries.py` (AC-004; FR-004, FR-028)
+- [X] T023 [US1] Implement source register/list/detail routes, access dependency và safe error mapping rồi mount router tại composition root trong `src/data_platform/layer1/api/router.py` và `src/data_platform/bootstrap.py` (AC-001–AC-004; FR-001–FR-005, FR-028–FR-029)
+- [X] T024 [US1] Hoàn thiện PostgreSQL integration tests cho success, invalid input, same-tenant duplicate và rollback không tạo partial source trong `tests/integration/layer1/test_source_registry.py` (AC-001–AC-003; SC-002)
+- [X] T025 [US1] Hoàn thiện security tests cho nested plaintext secret rejection và cross-tenant source concealment trong `tests/security/test_f001_source_security.py` (AC-002, AC-004; FR-005, FR-028–FR-029; SC-012–SC-013)
 
 **Checkpoint**: US1 chạy độc lập, tạo và đọc source registry nhưng chưa yêu cầu kết nối CRM.
 
@@ -86,21 +86,21 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Viết trước unit tests cho run state machine, source health transition, configuration version reset và stale completion trong `tests/unit/layer1/test_connection_gate.py` (AC-005–AC-007, AC-012; FR-006–FR-008, FR-011, FR-015)
-- [ ] T027 [P] [US2] Viết trước PostgreSQL adapter tests cho valid credential, authentication failure, permission failure và database identity trong `tests/integration/layer1/test_postgres_connection.py` (AC-005–AC-007; FR-006–FR-007, FR-029–FR-030; SC-003)
+- [X] T026 [P] [US2] Viết trước unit tests cho run state machine, source health transition, configuration version reset và stale completion trong `tests/unit/layer1/test_connection_gate.py` (AC-005–AC-007, AC-012; FR-006–FR-008, FR-011, FR-015)
+- [X] T027 [P] [US2] Viết trước PostgreSQL adapter tests cho valid credential, authentication failure, permission failure và database identity trong `tests/integration/layer1/test_postgres_connection.py` (AC-005–AC-007; FR-006–FR-007, FR-029–FR-030; SC-003)
 
 ### Implementation for User Story 2
 
-- [ ] T028 [P] [US2] Implement allowlisted `local://crm-demo` runtime credential resolver với safe unresolved-reference error trong `src/data_platform/layer1/infrastructure/postgres/credentials.py` (AC-005–AC-007; FR-006, FR-029)
-- [ ] T029 [US2] Implement bounded PostgreSQL connection test chỉ kiểm tra database/catalog/scope privilege và map auth/permission/dependency errors trong `src/data_platform/layer1/infrastructure/postgres/connector.py` (AC-005–AC-007; FR-006–FR-007, FR-029–FR-030)
-- [ ] T030 [US2] Implement immutable configuration-version update và reset source về `DRAFT/UNKNOWN` trong `src/data_platform/layer1/application/use_cases/update_source.py` (AC-012; FR-008, FR-011)
-- [ ] T031 [US2] Implement connection-test submission với pinned current config, idempotency boundary, 30-second deadline và durable run-before-publish trong `src/data_platform/layer1/application/use_cases/start_operation.py` (AC-005–AC-007; FR-006–FR-008, FR-013–FR-015, FR-030)
-- [ ] T032 [US2] Implement operation create/claim/CAS/complete/fail và current-versus-stale connection completion methods trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-005–AC-007; FR-006–FR-008, FR-015)
-- [ ] T033 [P] [US2] Implement reference-only Celery message publisher khớp `operation-task.schema.json` trong `src/data_platform/layer1/infrastructure/queue/publisher.py` (AC-005; FR-006, FR-013, FR-029)
-- [ ] T034 [US2] Implement connection-test worker dispatch, runtime credential resolution, bounded transient retry và terminal no-op on redelivery trong `src/data_platform/layer1/workers/operation_task.py` (AC-005–AC-007; FR-006–FR-007, FR-015, FR-030)
-- [ ] T035 [US2] Implement `PUT /configuration`, `POST /connection-tests` và operation-run response mapping trong `src/data_platform/layer1/api/router.py` (AC-005–AC-007, AC-012; FR-006–FR-008, FR-028–FR-030)
-- [ ] T036 [US2] Hoàn thiện async connection lifecycle integration tests gồm successful activation, failed retest preserving assets và stale config completion trong `tests/integration/layer1/test_connection_workflow.py` (AC-005–AC-007, AC-012; SC-003–SC-004)
-- [ ] T037 [US2] Hoàn thiện secret/read-only tests chứng minh queue, DB, API, result và log không có credential/DSN và connector không write source trong `tests/security/test_f001_connector_security.py` (FR-029; SC-013)
+- [X] T028 [P] [US2] Implement allowlisted `local://crm-demo` runtime credential resolver với safe unresolved-reference error trong `src/data_platform/layer1/infrastructure/postgres/credentials.py` (AC-005–AC-007; FR-006, FR-029)
+- [X] T029 [US2] Implement bounded PostgreSQL connection test chỉ kiểm tra database/catalog/scope privilege và map auth/permission/dependency errors trong `src/data_platform/layer1/infrastructure/postgres/connector.py` (AC-005–AC-007; FR-006–FR-007, FR-029–FR-030)
+- [X] T030 [US2] Implement immutable configuration-version update và reset source về `DRAFT/UNKNOWN` trong `src/data_platform/layer1/application/use_cases/update_source.py` (AC-012; FR-008, FR-011)
+- [X] T031 [US2] Implement connection-test submission với pinned current config, idempotency boundary, 30-second deadline và durable run-before-publish trong `src/data_platform/layer1/application/use_cases/start_operation.py` (AC-005–AC-007; FR-006–FR-008, FR-013–FR-015, FR-030)
+- [X] T032 [US2] Implement operation create/claim/CAS/complete/fail và current-versus-stale connection completion methods trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-005–AC-007; FR-006–FR-008, FR-015)
+- [X] T033 [P] [US2] Implement reference-only Celery message publisher khớp `operation-task.schema.json` trong `src/data_platform/layer1/infrastructure/queue/publisher.py` (AC-005; FR-006, FR-013, FR-029)
+- [X] T034 [US2] Implement connection-test worker dispatch, runtime credential resolution, bounded transient retry và terminal no-op on redelivery trong `src/data_platform/layer1/workers/operation_task.py` (AC-005–AC-007; FR-006–FR-007, FR-015, FR-030)
+- [X] T035 [US2] Implement `PUT /configuration`, `POST /connection-tests` và operation-run response mapping trong `src/data_platform/layer1/api/router.py` (AC-005–AC-007, AC-012; FR-006–FR-008, FR-028–FR-030)
+- [X] T036 [US2] Hoàn thiện async connection lifecycle integration tests gồm successful activation, failed retest preserving assets và stale config completion trong `tests/integration/layer1/test_connection_workflow.py` (AC-005–AC-007, AC-012; SC-003–SC-004)
+- [X] T037 [US2] Hoàn thiện secret/read-only tests chứng minh queue, DB, API, result và log không có credential/DSN và connector không write source trong `tests/security/test_f001_connector_security.py` (FR-029; SC-013)
 
 **Checkpoint**: US2 có observable connection gate; chưa thu full technical metadata.
 

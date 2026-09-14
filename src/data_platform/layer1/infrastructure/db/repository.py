@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import Select, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from data_platform.layer1.application.ports.catalog import OperationClaim
+from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
     AssetRelationship,
     AssetType,
@@ -233,6 +237,46 @@ def _request_model(request: OperationRequest) -> OperationRequestModel:
     )
 
 
+def _request_from_model(row: OperationRequestModel) -> OperationRequest:
+    return OperationRequest(
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        operation_type=OperationType(row.operation_type),
+        idempotency_key=row.idempotency_key,
+        request_fingerprint=row.request_fingerprint,
+        run_id=row.run_id,
+        created_at=row.created_at,
+    )
+
+
+def _apply_source(row: RegisteredSourceModel, source: RegisteredSource) -> None:
+    row.logical_endpoint_fingerprint = source.logical_endpoint_fingerprint
+    row.lifecycle = source.lifecycle.value
+    row.health = source.health.value
+    row.current_configuration_version = source.current_configuration_version
+    row.current_scope_version = source.current_scope_version
+    row.latest_connection_run_id = source.latest_connection_run_id
+    row.latest_discovery_run_id = source.latest_discovery_run_id
+    row.updated_at = source.updated_at
+    row.row_version = source.row_version
+
+
+def _apply_run(row: OperationRunModel, run: OperationRun) -> None:
+    row.state = run.state.value
+    row.dispatch_state = run.dispatch_state.value
+    row.execution_token = run.execution_token
+    row.dispatch_attempt_count = run.dispatch_attempt_count
+    row.execution_attempt_count = run.execution_attempt_count
+    row.result_summary = dict(run.result_summary) if run.result_summary is not None else None
+    row.error_code = run.error_code
+    row.error_message = run.error_message
+    row.retryable = run.retryable
+    row.started_at = run.started_at
+    row.completed_at = run.completed_at
+    row.updated_at = run.updated_at
+    row.row_version = run.row_version
+
+
 def _identity(value: dict[str, Any]) -> ExternalIdentity:
     return ExternalIdentity(
         database_name=str(value["database_name"]),
@@ -425,6 +469,26 @@ class SqlCatalogUnitOfWork:
         )
         return _source_from_model(row) if row is not None else None
 
+    def find_source_by_name(self, tenant_id: str, normalized_name: str) -> RegisteredSource | None:
+        row = self.session.scalar(
+            select(RegisteredSourceModel).where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.normalized_name == normalized_name,
+            )
+        )
+        return _source_from_model(row) if row is not None else None
+
+    def find_source_by_endpoint(
+        self, tenant_id: str, endpoint_fingerprint: str
+    ) -> RegisteredSource | None:
+        row = self.session.scalar(
+            select(RegisteredSourceModel).where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.logical_endpoint_fingerprint == endpoint_fingerprint,
+            )
+        )
+        return _source_from_model(row) if row is not None else None
+
     def lock_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None:
         statement: Select[tuple[RegisteredSourceModel]] = (
             select(RegisteredSourceModel)
@@ -467,8 +531,58 @@ class SqlCatalogUnitOfWork:
         )
         return _scope_from_model(row) if row is not None else None
 
+    def add_configuration(
+        self, source: RegisteredSource, configuration: SourceConfiguration
+    ) -> None:
+        row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == source.tenant_id,
+                RegisteredSourceModel.id == source.id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise ConflictError("Source changed while configuration was updated")
+        _apply_source(row, source)
+        self.session.add(_configuration_model(configuration))
+
+    def add_scope(self, source: RegisteredSource, scope: DiscoveryScope) -> None:
+        row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == source.tenant_id,
+                RegisteredSourceModel.id == source.id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise ConflictError("Source changed while discovery scope was updated")
+        _apply_source(row, source)
+        self.session.add(_scope_model(scope))
+
     def add_operation(self, request: OperationRequest, run: OperationRun) -> None:
         self.session.add_all((_run_model(run), _request_model(request)))
+
+    def add_operation_request(self, request: OperationRequest) -> None:
+        self.session.add(_request_model(request))
+
+    def get_operation_request(
+        self,
+        tenant_id: str,
+        source_id: UUID,
+        operation_type: OperationType,
+        idempotency_key: str,
+    ) -> OperationRequest | None:
+        row = self.session.scalar(
+            select(OperationRequestModel).where(
+                OperationRequestModel.tenant_id == tenant_id,
+                OperationRequestModel.source_id == source_id,
+                OperationRequestModel.operation_type == operation_type.value,
+                OperationRequestModel.idempotency_key == idempotency_key,
+            )
+        )
+        return _request_from_model(row) if row is not None else None
 
     def get_operation(self, tenant_id: str, run_id: UUID) -> OperationRun | None:
         row = self.session.scalar(
@@ -491,6 +605,210 @@ class SqlCatalogUnitOfWork:
             )
         )
         return _run_from_model(row) if row is not None else None
+
+    def _locked_run(self, tenant_id: str, run_id: UUID) -> OperationRunModel | None:
+        return self.session.scalar(
+            select(OperationRunModel)
+            .where(
+                OperationRunModel.tenant_id == tenant_id,
+                OperationRunModel.id == run_id,
+            )
+            .with_for_update()
+        )
+
+    def record_dispatch(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        confirmed: bool,
+        attempts: int,
+        now: datetime,
+    ) -> OperationRun:
+        row = self._locked_run(tenant_id, run_id)
+        if row is None:
+            raise ConflictError("Operation disappeared before dispatch was recorded")
+        run = _run_from_model(row).with_dispatch(confirmed=confirmed, attempts=attempts, now=now)
+        _apply_run(row, run)
+        return run
+
+    def claim_operation(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        source_id: UUID,
+        operation_type: OperationType,
+        request_fingerprint: str,
+        execution_token: UUID,
+        now: datetime,
+        max_attempts: int,
+    ) -> OperationClaim:
+        row = self._locked_run(tenant_id, run_id)
+        if row is None:
+            return OperationClaim("missing", None)
+        run = _run_from_model(row)
+        if (
+            run.source_id != source_id
+            or run.operation_type is not operation_type
+            or run.request_fingerprint != request_fingerprint
+        ):
+            return OperationClaim("conflict", run)
+        if run.terminal:
+            return OperationClaim("terminal", run)
+        if run.state is OperationState.RUNNING:
+            return OperationClaim("duplicate", run)
+        if now >= run.deadline_at:
+            failed = run.fail(
+                code="DEPENDENCY_UNAVAILABLE",
+                message="Operation deadline was exceeded",
+                retryable=False,
+                now=now,
+            )
+            _apply_run(row, failed)
+            return OperationClaim("expired", failed)
+        if run.execution_attempt_count >= max_attempts:
+            failed = run.fail(
+                code="DEPENDENCY_UNAVAILABLE",
+                message="Operation retry budget was exhausted",
+                retryable=False,
+                now=now,
+            )
+            _apply_run(row, failed)
+            return OperationClaim("exhausted", failed)
+        claimed = run.start(execution_token=execution_token, now=now)
+        _apply_run(row, claimed)
+        return OperationClaim("claimed", claimed)
+
+    def requeue_operation(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        now: datetime,
+    ) -> bool:
+        row = self._locked_run(tenant_id, run_id)
+        if row is None:
+            return False
+        run = _run_from_model(row)
+        if (
+            run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return False
+        queued = replace(
+            run,
+            state=OperationState.QUEUED,
+            execution_token=None,
+            started_at=None,
+            updated_at=now,
+            row_version=run.row_version + 1,
+        )
+        _apply_run(row, queued)
+        return True
+
+    def _complete_connection(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object] | None,
+        code: str | None,
+        message: str | None,
+        retryable: bool | None,
+        now: datetime,
+    ) -> bool:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return False
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.CONNECTION_TEST
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return False
+        if result is not None:
+            terminal = run.succeed(result, now=now)
+            succeeded = True
+        else:
+            if code is None or message is None or retryable is None:
+                raise ValueError("connection failure output is incomplete")
+            terminal = run.fail(code=code, message=message, retryable=retryable, now=now)
+            succeeded = False
+        source_row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == run.source_id,
+            )
+            .with_for_update()
+        )
+        if source_row is None:
+            return False
+        source = _source_from_model(source_row)
+        updated = source.with_connection_result(
+            configuration_version=run.configuration_version,
+            run_id=run.id,
+            succeeded=succeeded,
+            now=now,
+        )
+        _apply_run(run_row, terminal)
+        if updated is not source:
+            _apply_source(source_row, updated)
+        return True
+
+    def complete_connection_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool:
+        return self._complete_connection(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=result,
+            code=None,
+            message=None,
+            retryable=None,
+            now=now,
+        )
+
+    def complete_connection_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool:
+        return self._complete_connection(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=None,
+            code=code,
+            message=message,
+            retryable=retryable,
+            now=now,
+        )
 
     def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]:
         statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
@@ -537,6 +855,9 @@ class SqlCatalogRepository:
         try:
             yield SqlCatalogUnitOfWork(session)
             session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise ConflictError("Catalog state conflicts with existing data") from None
         except Exception:
             session.rollback()
             raise

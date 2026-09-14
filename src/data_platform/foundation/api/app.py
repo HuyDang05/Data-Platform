@@ -141,10 +141,10 @@ def create_app(
                 servers=app.servers,
                 license_info=app.license_info,
             )
-            get_operation = schema["paths"]["/api/v1/smoke-runs/{task_id}"]["get"]
+            all_paths = cast(dict[str, Any], schema["paths"])
+            get_operation = all_paths["/api/v1/smoke-runs/{task_id}"]["get"]
             cast(dict[str, object], get_operation["responses"]).pop("422", None)
-            for path in ("/api/v1/smoke-runs", "/api/v1/smoke-runs/{task_id}"):
-                all_paths = cast(dict[str, Any], schema["paths"])
+            for path in (path for path in all_paths if path.startswith("/api/v1/")):
                 path_item = cast(dict[str, Any], all_paths[path])
                 for operation in path_item.values():
                     parameters = cast(list[dict[str, object]], operation.get("parameters", []))
@@ -161,6 +161,14 @@ def create_app(
                             parameter_schema.update(concrete)
                             if title is not None:
                                 parameter_schema["title"] = title
+            for path in ("/api/v1/sources", "/api/v1/sources/{source_id}"):
+                if path in all_paths and "get" in all_paths[path]:
+                    responses = cast(dict[str, object], all_paths[path]["get"]["responses"])
+                    responses.pop("422", None)
+            connection_path = "/api/v1/sources/{source_id}/connection-tests"
+            if connection_path in all_paths:
+                responses = cast(dict[str, object], all_paths[connection_path]["post"]["responses"])
+                responses.pop("422", None)
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
             components = cast(dict[str, Any], schema["components"])["schemas"]

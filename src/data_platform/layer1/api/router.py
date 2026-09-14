@@ -1,0 +1,244 @@
+"""Authorized HTTP adapter for the Layer 1 source registry."""
+
+from __future__ import annotations
+
+import hmac
+from typing import Annotated, Any, Protocol, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from data_platform.layer1.application.use_cases.queries import (
+    GetSource,
+    ListSources,
+    operation_run_contract,
+    source_detail,
+)
+from data_platform.layer1.application.use_cases.register_source import RegisterSource
+from data_platform.layer1.application.use_cases.start_operation import StartConnectionTest
+from data_platform.layer1.application.use_cases.update_source import (
+    UpdateDiscoveryScope,
+    UpdateSourceConfiguration,
+)
+from data_platform.layer1.contracts.operations import OperationRun
+from data_platform.layer1.contracts.sources import (
+    SourceConfigurationInput,
+    SourceCreate,
+    SourceDetail,
+    SourceSummary,
+    DiscoveryScopeInput,
+)
+from data_platform.shared.contracts.access import AccessContext
+from data_platform.shared.contracts.errors import ErrorEnvelope
+from data_platform.shared.kernel.errors import PlatformError
+
+
+class SecretValue(Protocol):
+    def get_secret_value(self) -> str: ...
+
+
+class Layer1AccessConfiguration(Protocol):
+    @property
+    def environment_id(self) -> str: ...
+
+    @property
+    def tenant_id(self) -> str: ...
+
+    def development_token(self) -> SecretValue: ...
+
+
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="LocalBearer",
+    bearerFormat="opaque-local-token",
+)
+
+router = APIRouter(prefix="/api/v1/sources", tags=["Sources"])
+
+_ERROR_RESPONSE: dict[str, Any] = {"model": ErrorEnvelope}
+
+
+def require_layer1_access(
+    request: Request,
+    environment_id: Annotated[
+        str | None,
+        Header(
+            alias="X-Environment-ID",
+            min_length=3,
+            max_length=64,
+            pattern=r"^[a-z0-9][a-z0-9-]*$",
+        ),
+    ] = None,
+    tenant_id: Annotated[
+        str | None,
+        Header(
+            alias="X-Tenant-ID",
+            min_length=3,
+            max_length=64,
+            pattern=r"^[a-z0-9][a-z0-9-]*$",
+        ),
+    ] = None,
+    correlation_header: Annotated[UUID | None, Header(alias="X-Correlation-ID")] = None,
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Security(bearer_scheme)] = None,
+) -> AccessContext:
+    """Authorize the configured local tenant without trusting request body identity."""
+    del correlation_header
+    settings = cast(Layer1AccessConfiguration, request.app.state.settings)
+    if authorization is None or authorization.scheme.lower() != "bearer":
+        raise PlatformError(
+            code="AUTHENTICATION_REQUIRED", message="A valid local bearer token is required"
+        )
+    expected = settings.development_token().get_secret_value()
+    if not hmac.compare_digest(authorization.credentials.encode(), expected.encode()):
+        raise PlatformError(
+            code="AUTHENTICATION_REQUIRED", message="A valid local bearer token is required"
+        )
+    valid_scope = (
+        environment_id == settings.environment_id
+        and tenant_id == settings.tenant_id
+        and environment_id is not None
+        and tenant_id is not None
+    )
+    if not valid_scope:
+        if request.method == "GET":
+            raise PlatformError(code="NOT_FOUND", message="Resource not found")
+        raise PlatformError(
+            code="ACCESS_DENIED", message="Request context is outside the local environment"
+        )
+    return AccessContext(
+        environment_id=cast(str, environment_id),
+        tenant_id=cast(str, tenant_id),
+        actor_id="local-developer",
+        correlation_id=request.state.correlation_id,
+    )
+
+
+@router.post(
+    "",
+    operation_id="registerPostgresqlSource",
+    response_model=SourceDetail,
+    status_code=201,
+    responses={409: _ERROR_RESPONSE, 422: _ERROR_RESPONSE},
+)
+def register_postgresql_source(
+    body: SourceCreate,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> SourceDetail:
+    register = cast(RegisterSource, request.app.state.register_source)
+    result = register.execute(body, context)
+    return source_detail(result.source, result.configuration, result.scope)
+
+
+@router.get(
+    "",
+    operation_id="listSources",
+    response_model=tuple[SourceSummary, ...],
+)
+def list_postgresql_sources(
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> tuple[SourceSummary, ...]:
+    query = cast(ListSources, request.app.state.list_sources)
+    return query.execute(context)
+
+
+@router.get(
+    "/{source_id}",
+    operation_id="getSource",
+    response_model=SourceDetail,
+    responses={404: _ERROR_RESPONSE},
+)
+def get_postgresql_source(
+    source_id: UUID,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> SourceDetail:
+    query = cast(GetSource, request.app.state.get_source)
+    return query.execute(source_id, context)
+
+
+@router.put(
+    "/{source_id}/configuration",
+    operation_id="createSourceConfigurationVersion",
+    response_model=SourceDetail,
+    status_code=201,
+    responses={404: _ERROR_RESPONSE, 409: _ERROR_RESPONSE, 422: _ERROR_RESPONSE},
+)
+def create_source_configuration_version(
+    source_id: UUID,
+    body: SourceConfigurationInput,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> SourceDetail:
+    update = cast(UpdateSourceConfiguration, request.app.state.update_source_configuration)
+    result = update.execute(source_id, body, context)
+    return source_detail(result.source, result.configuration, result.scope)
+
+
+@router.put(
+    "/{source_id}/scope",
+    operation_id="createSourceScopeVersion",
+    response_model=SourceDetail,
+    status_code=201,
+    responses={404: _ERROR_RESPONSE, 422: _ERROR_RESPONSE},
+)
+def create_source_scope_version(
+    source_id: UUID,
+    body: DiscoveryScopeInput,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> SourceDetail:
+    update = cast(UpdateDiscoveryScope, request.app.state.update_discovery_scope)
+    result = update.execute(source_id, body, context)
+    return source_detail(result.source, result.configuration, result.scope)
+
+
+@router.post(
+    "/{source_id}/connection-tests",
+    operation_id="startConnectionTest",
+    response_model=OperationRun,
+    status_code=202,
+    responses={200: {"model": OperationRun}, 404: _ERROR_RESPONSE, 409: _ERROR_RESPONSE},
+)
+def start_connection_test(
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=8,
+            max_length=128,
+            pattern=r"^[A-Za-z0-9._:-]+$",
+        ),
+    ],
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> OperationRun:
+    start = cast(StartConnectionTest, request.app.state.start_connection_test)
+    result = start.execute(source_id, idempotency_key=idempotency_key, context=context)
+    response.status_code = 202 if result.created else 200
+    return operation_run_contract(result.run)
+
+
+def mount_source_registry_routes(
+    app: FastAPI,
+    *,
+    register_source: RegisterSource,
+    list_sources: ListSources,
+    get_source: GetSource,
+    update_source_configuration: UpdateSourceConfiguration | None = None,
+    start_connection_test: StartConnectionTest | None = None,
+    update_discovery_scope: UpdateDiscoveryScope | None = None,
+) -> None:
+    """Mount source registry operations at the composition boundary."""
+    app.state.register_source = register_source
+    app.state.list_sources = list_sources
+    app.state.get_source = get_source
+    app.state.update_source_configuration = update_source_configuration
+    app.state.start_connection_test = start_connection_test
+    app.state.update_discovery_scope = update_discovery_scope
+    app.include_router(router)
+    app.openapi_schema = None

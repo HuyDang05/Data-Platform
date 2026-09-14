@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
     AssetRelationship,
     AssetType,
@@ -26,7 +29,13 @@ from data_platform.layer1.domain.metadata import (
     SchemaField,
     stable_asset_id,
 )
-from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
+from data_platform.layer1.domain.operation import (
+    DispatchState,
+    OperationRequest,
+    OperationRun,
+    OperationState,
+    OperationType,
+)
 from data_platform.layer1.domain.scope import (
     DiscoveryScope,
     ObjectType,
@@ -261,3 +270,246 @@ def test_repository_transaction_commits_or_rolls_back_and_always_closes() -> Non
     failed_session.commit.assert_not_called()
     failed_session.rollback.assert_called_once_with()
     failed_session.close.assert_called_once_with()
+
+
+@pytest.mark.unit
+def test_repository_duplicate_lookup_and_commit_race_are_safe_conflicts() -> None:
+    source, _configuration, _scope, _request, _run, _asset, _version = _catalog_values()
+    session = MagicMock()
+    session.scalar.side_effect = [mapping._source_model(source), mapping._source_model(source)]
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    assert unit.find_source_by_name(source.tenant_id, source.normalized_name) == source
+    assert (
+        unit.find_source_by_endpoint(source.tenant_id, source.logical_endpoint_fingerprint)
+        == source
+    )
+
+    session.commit.side_effect = IntegrityError("insert", {}, RuntimeError("unique"))
+    factory = MagicMock(return_value=session)
+    repository = SqlCatalogRepository(cast(sessionmaker[Session], factory))
+    with pytest.raises(ConflictError), repository.transaction():
+        pass
+    session.rollback.assert_called_once_with()
+
+
+@pytest.mark.unit
+def test_operation_request_dispatch_and_claim_are_persisted_with_row_locking() -> None:
+    source, _configuration, _scope, _request, _run, _asset, _version = _catalog_values()
+    run = OperationRun.queued(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        configuration_version=1,
+        scope_version=None,
+        correlation_id=CORRELATION_ID,
+        created_at=NOW,
+        deadline_at=NOW + timedelta(seconds=30),
+        run_id=RUN_ID,
+    )
+    request = OperationRequest(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        operation_type=run.operation_type,
+        idempotency_key="connection:0001",
+        request_fingerprint=run.request_fingerprint,
+        run_id=run.id,
+        created_at=NOW,
+    )
+    request_row = mapping._request_model(request)
+    run_row = mapping._run_model(run)
+    session = MagicMock()
+    session.scalar.side_effect = [request_row, run_row, run_row]
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    unit.add_operation_request(request)
+    assert (
+        unit.get_operation_request(
+            source.tenant_id, source.id, OperationType.CONNECTION_TEST, request.idempotency_key
+        )
+        == request
+    )
+    dispatched = unit.record_dispatch(source.tenant_id, run.id, confirmed=True, attempts=1, now=NOW)
+    claim = unit.claim_operation(
+        source.tenant_id,
+        run.id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        request_fingerprint=run.request_fingerprint,
+        execution_token=run.id,
+        now=NOW + timedelta(seconds=1),
+        max_attempts=2,
+    )
+
+    assert dispatched.dispatch_state is DispatchState.PUBLISHED
+    assert claim.outcome == "claimed" and claim.run is not None
+    assert claim.run.state is OperationState.RUNNING
+    assert run_row.execution_attempt_count == 1
+    session.add.assert_called_once()
+
+
+@pytest.mark.unit
+def test_scope_version_persistence_advances_pointer_and_inserts_immutable_row() -> None:
+    source, _configuration, scope, _request, _run, _asset, _version = _catalog_values()
+    next_scope = DiscoveryScope.create(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        version_number=2,
+        rules=(
+            ScopeRule(
+                ScopeEffect.ALLOW,
+                "public",
+                "customer*",
+                (ObjectType.TABLE, ObjectType.VIEW),
+            ),
+        ),
+        created_by="local-developer",
+        created_at=NOW + timedelta(seconds=1),
+    )
+    updated = source.with_scope(next_scope, now=NOW + timedelta(seconds=1))
+    source_row = mapping._source_model(source)
+    session = MagicMock()
+    session.scalar.return_value = source_row
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    unit.add_scope(updated, next_scope)
+
+    assert source_row.current_scope_version == 2
+    assert source_row.current_configuration_version == 1
+    inserted = session.add.call_args.args[0]
+    assert mapping._scope_from_model(inserted) == next_scope
+    assert mapping._scope_from_model(mapping._scope_model(scope)) == scope
+
+
+@pytest.mark.unit
+def test_connection_completion_is_cas_guarded_and_stale_safe() -> None:
+    source, _configuration, _scope, _request, _run, _asset, _version = _catalog_values()
+    run = OperationRun.queued(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        configuration_version=1,
+        scope_version=None,
+        correlation_id=CORRELATION_ID,
+        created_at=NOW,
+        deadline_at=NOW + timedelta(seconds=30),
+        run_id=RUN_ID,
+    ).start(execution_token=RUN_ID, now=NOW + timedelta(seconds=1))
+    run_row = mapping._run_model(run)
+    source_row = mapping._source_model(source)
+    session = MagicMock()
+    session.scalar.side_effect = [run_row, source_row]
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    completed = unit.complete_connection_success(
+        source.tenant_id,
+        run.id,
+        execution_token=RUN_ID,
+        expected_row_version=run.row_version,
+        result={
+            "connected": True,
+            "database_name": "crm_dev",
+            "server_version": "17.6",
+            "tested_at": NOW.isoformat(),
+        },
+        now=NOW + timedelta(seconds=2),
+    )
+
+    assert completed
+    assert run_row.state == "succeeded"
+    assert source_row.lifecycle == "ACTIVE" and source_row.health == "HEALTHY"
+    assert source_row.latest_connection_run_id == run.id
+
+    next_configuration = SourceConfiguration.create(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        version_number=2,
+        host="new-crm-db",
+        port=5432,
+        database_name="crm_dev",
+        credential_ref="local://crm-demo",
+        ssl_mode=SslMode.DISABLE,
+        created_by="local-developer",
+        created_at=NOW,
+    )
+    stale_source = source.with_configuration(next_configuration, now=NOW)
+    stale_source_row = mapping._source_model(stale_source)
+    failed_run = replace(run, id=UUID(int=8), execution_token=UUID(int=8))
+    failed_row = mapping._run_model(failed_run)
+    session.scalar.side_effect = [failed_row, stale_source_row]
+    assert unit.complete_connection_failure(
+        stale_source.tenant_id,
+        failed_run.id,
+        execution_token=cast(UUID, failed_run.execution_token),
+        expected_row_version=failed_run.row_version,
+        code="AUTH_ERROR",
+        message="Source authentication failed",
+        retryable=False,
+        now=NOW + timedelta(seconds=3),
+    )
+    assert failed_row.state == "failed"
+    assert stale_source_row.lifecycle == "DRAFT"
+    assert stale_source_row.health == "UNKNOWN"
+    assert stale_source_row.latest_connection_run_id is None
+
+
+@pytest.mark.unit
+def test_operation_claim_handles_duplicate_expiry_and_cas_requeue() -> None:
+    source, _configuration, _scope, _request, _run, _asset, _version = _catalog_values()
+    queued = OperationRun.queued(
+        tenant_id=source.tenant_id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        configuration_version=1,
+        scope_version=None,
+        correlation_id=CORRELATION_ID,
+        created_at=NOW,
+        deadline_at=NOW + timedelta(seconds=30),
+        run_id=RUN_ID,
+    )
+    running = queued.start(execution_token=RUN_ID, now=NOW + timedelta(seconds=1))
+    running_row = mapping._run_model(running)
+    expired_row = mapping._run_model(queued)
+    session = MagicMock()
+    session.scalar.side_effect = [running_row, running_row, running_row, expired_row]
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    duplicate = unit.claim_operation(
+        source.tenant_id,
+        running.id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        request_fingerprint=running.request_fingerprint,
+        execution_token=RUN_ID,
+        now=NOW + timedelta(seconds=2),
+        max_attempts=2,
+    )
+    assert duplicate.outcome == "duplicate"
+    assert not unit.requeue_operation(
+        source.tenant_id,
+        running.id,
+        execution_token=UUID(int=9),
+        expected_row_version=running.row_version,
+        now=NOW,
+    )
+    assert unit.requeue_operation(
+        source.tenant_id,
+        running.id,
+        execution_token=RUN_ID,
+        expected_row_version=running.row_version,
+        now=NOW + timedelta(seconds=2),
+    )
+    assert running_row.state == "queued" and running_row.execution_token is None
+
+    expired = unit.claim_operation(
+        source.tenant_id,
+        queued.id,
+        source_id=source.id,
+        operation_type=OperationType.CONNECTION_TEST,
+        request_fingerprint=queued.request_fingerprint,
+        execution_token=RUN_ID,
+        now=queued.deadline_at,
+        max_attempts=2,
+    )
+    assert expired.outcome == "expired"
+    assert expired_row.state == "failed"

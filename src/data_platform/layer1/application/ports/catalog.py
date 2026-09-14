@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager
-from typing import Protocol
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, Protocol
 from uuid import UUID
 
 from data_platform.layer1.domain.metadata import DataAsset, MetadataVersion
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration
+
+OperationClaimOutcome = Literal[
+    "claimed", "missing", "conflict", "duplicate", "terminal", "expired", "exhausted"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class OperationClaim:
+    outcome: OperationClaimOutcome
+    run: OperationRun | None
 
 
 class CatalogUnitOfWork(Protocol):
@@ -25,6 +37,14 @@ class CatalogUnitOfWork(Protocol):
 
     def get_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None: ...
 
+    def find_source_by_name(
+        self, tenant_id: str, normalized_name: str
+    ) -> RegisteredSource | None: ...
+
+    def find_source_by_endpoint(
+        self, tenant_id: str, endpoint_fingerprint: str
+    ) -> RegisteredSource | None: ...
+
     def lock_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None: ...
 
     def list_sources(self, tenant_id: str) -> Sequence[RegisteredSource]: ...
@@ -35,13 +55,86 @@ class CatalogUnitOfWork(Protocol):
 
     def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScope | None: ...
 
+    def add_configuration(
+        self, source: RegisteredSource, configuration: SourceConfiguration
+    ) -> None: ...
+
+    def add_scope(self, source: RegisteredSource, scope: DiscoveryScope) -> None: ...
+
     def add_operation(self, request: OperationRequest, run: OperationRun) -> None: ...
+
+    def add_operation_request(self, request: OperationRequest) -> None: ...
+
+    def get_operation_request(
+        self,
+        tenant_id: str,
+        source_id: UUID,
+        operation_type: OperationType,
+        idempotency_key: str,
+    ) -> OperationRequest | None: ...
 
     def get_operation(self, tenant_id: str, run_id: UUID) -> OperationRun | None: ...
 
     def find_active_operation(
         self, tenant_id: str, source_id: UUID, operation_type: OperationType
     ) -> OperationRun | None: ...
+
+    def record_dispatch(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        confirmed: bool,
+        attempts: int,
+        now: datetime,
+    ) -> OperationRun: ...
+
+    def claim_operation(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        source_id: UUID,
+        operation_type: OperationType,
+        request_fingerprint: str,
+        execution_token: UUID,
+        now: datetime,
+        max_attempts: int,
+    ) -> OperationClaim: ...
+
+    def requeue_operation(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        now: datetime,
+    ) -> bool: ...
+
+    def complete_connection_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool: ...
+
+    def complete_connection_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool: ...
 
     def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]: ...
 

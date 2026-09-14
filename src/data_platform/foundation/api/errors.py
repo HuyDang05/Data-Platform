@@ -24,12 +24,23 @@ from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
 logger = logging.getLogger(__name__)
 
 _DETAIL_FIELDS = frozenset(
-    {"field", "dependency", "task_id", "status_url", "current_revision", "expected_revision"}
+    {
+        "field",
+        "dependency",
+        "task_id",
+        "source_id",
+        "run_id",
+        "status_url",
+        "current_revision",
+        "expected_revision",
+    }
 )
 _STATUS_BY_CODE = {
     "AUTHENTICATION_REQUIRED": 401,
     "ACCESS_DENIED": 403,
     "NOT_FOUND": 404,
+    "CONFIG_ERROR": 422,
+    "CONFLICT": 409,
     "IDEMPOTENCY_CONFLICT": 409,
     "DEPENDENCY_UNAVAILABLE": 503,
     "PUBLISH_UNCONFIRMED": 503,
@@ -104,7 +115,7 @@ def _safe_details(details: Mapping[str, object] | None) -> dict[str, ErrorDetail
         ):
             safe[key] = value
             continue
-        if key == "task_id" and isinstance(value, str):
+        if key in {"task_id", "source_id", "run_id"} and isinstance(value, str):
             try:
                 safe[key] = str(UUID(value))
             except ValueError:
@@ -166,13 +177,40 @@ async def validation_error_handler(request: Request, error: RequestValidationErr
     errors = error.errors()
     location = tuple(errors[0].get("loc", ())) if errors else ()
     field = ".".join(str(part) for part in location)[:64] if location else "request"
-    malformed = "schema_version" in location or (location and location[0] == "path")
-    _record_public_error(request, "INVALID_REQUEST" if malformed else "VALIDATION_ERROR")
+    layer1_source = request.url.path.startswith("/api/v1/sources")
+    invalid_scope = (
+        request.method == "PUT"
+        and request.url.path.endswith("/scope")
+        and bool(location)
+        and location[0] == "body"
+    )
+    concealed = layer1_source and bool(location) and location[0] == "path"
+    malformed = not layer1_source and (
+        "schema_version" in location or (location and location[0] == "path")
+    )
+    code = (
+        "NOT_FOUND"
+        if concealed
+        else "CONFIG_ERROR"
+        if invalid_scope
+        else "INVALID_REQUEST"
+        if malformed
+        else "VALIDATION_ERROR"
+    )
+    _record_public_error(request, code)
     return standard_error_response(
-        code="INVALID_REQUEST" if malformed else "VALIDATION_ERROR",
-        message="Request is malformed" if malformed else "Request validation failed",
+        code=code,
+        message=(
+            "Resource not found"
+            if concealed
+            else "Discovery scope is invalid"
+            if invalid_scope
+            else "Request is malformed"
+            if malformed
+            else "Request validation failed"
+        ),
         retryable=False,
-        status_code=400 if malformed else 422,
+        status_code=404 if concealed else 400 if malformed else 422,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details={"field": field},

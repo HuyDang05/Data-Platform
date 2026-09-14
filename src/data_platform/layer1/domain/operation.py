@@ -155,6 +155,18 @@ class OperationRun:
     def terminal(self) -> bool:
         return self.state in {OperationState.SUCCEEDED, OperationState.FAILED}
 
+    def with_dispatch(self, *, confirmed: bool, attempts: int, now: datetime) -> OperationRun:
+        _aware(now, "updated_at")
+        if attempts < 1:
+            raise ValueError("dispatch attempts must be positive")
+        return replace(
+            self,
+            dispatch_state=DispatchState.PUBLISHED if confirmed else DispatchState.UNCONFIRMED,
+            dispatch_attempt_count=self.dispatch_attempt_count + attempts,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
     @classmethod
     def queued(
         cls,

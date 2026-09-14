@@ -10,6 +10,8 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
+from data_platform.layer1.domain.scope import DiscoveryScope
+
 
 class SourceType(StrEnum):
     POSTGRESQL = "POSTGRESQL"
@@ -189,6 +191,20 @@ class RegisteredSource:
             lifecycle=SourceLifecycle.DRAFT,
             health=SourceHealth.UNKNOWN,
             current_configuration_version=configuration.version_number,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
+    def with_scope(self, scope: DiscoveryScope, *, now: datetime) -> RegisteredSource:
+        """Advance only the discovery boundary; connection eligibility remains valid."""
+        _aware(now, "updated_at")
+        if scope.tenant_id != self.tenant_id or scope.source_id != self.id:
+            raise ValueError("scope must belong to source tenant")
+        if scope.version_number != self.current_scope_version + 1:
+            raise ValueError("scope version must be the next version")
+        return replace(
+            self,
+            current_scope_version=scope.version_number,
             updated_at=now,
             row_version=self.row_version + 1,
         )

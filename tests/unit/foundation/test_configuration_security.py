@@ -125,7 +125,16 @@ def test_compose_grants_each_service_only_its_required_secret_files() -> None:
     assert services["operational-db"]["secrets"] == ["operational-password"]
     assert services["crm-db"]["secrets"] == ["crm-password"]
     assert services["api"]["secrets"] == ["operational-password", "dev-token"]
-    assert services["worker"]["secrets"] == ["operational-password", "dev-token"]
+    assert services["worker"]["secrets"] == [
+        "operational-password",
+        "crm-password",
+        "dev-token",
+    ]
+    assert "DATA_PLATFORM_CRM_PASSWORD_FILE" not in services["api"]["environment"]
+    assert (
+        services["worker"]["environment"]["DATA_PLATFORM_CRM_PASSWORD_FILE"]
+        == "/run/secrets/crm-password"  # noqa: S105 - secret file path, not secret value
+    )
     for service in services.values():
         for key in service.get("environment", {}):
             if "PASSWORD" in key or "TOKEN" in key:

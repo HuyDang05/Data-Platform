@@ -134,6 +134,11 @@ services:
     environment:
       <<: *app-environment
       DATA_PLATFORM_PROCESS_ROLE: worker
+      DATA_PLATFORM_CRM_PASSWORD_FILE: /run/secrets/crm-password
+    secrets:
+      - operational-password
+      - crm-password
+      - dev-token
     networks:
       - core
     healthcheck:

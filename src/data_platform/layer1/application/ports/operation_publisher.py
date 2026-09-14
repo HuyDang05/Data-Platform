@@ -14,5 +14,12 @@ class DispatchOutcome:
     attempts: int
 
 
+@dataclass(frozen=True, slots=True)
+class OperationPublication:
+    run: OperationRun
+    environment_id: str
+    idempotency_key: str
+
+
 class OperationPublisher(Protocol):
-    def publish(self, run: OperationRun) -> DispatchOutcome: ...
+    def publish(self, publication: OperationPublication) -> DispatchOutcome: ...
