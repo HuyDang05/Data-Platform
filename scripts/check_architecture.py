@@ -1,4 +1,4 @@
-"""Executable AST checks for the F000 dependency boundaries."""
+"""Executable AST checks for shared, Foundation, and Layer 1 boundaries."""
 
 from __future__ import annotations
 

@@ -26,19 +26,14 @@ from data_platform.foundation.contracts.smoke import (
     SmokeRunResponse,
     SmokeTaskMessageV1,
 )
+from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock
 from data_platform.shared.kernel.errors import PlatformError
 
 logger = logging.getLogger(__name__)
 
-
-@dataclass(frozen=True, slots=True)
-class SmokeAccessContext:
-    environment_id: str
-    tenant_id: str
-    actor_id: str
-    correlation_id: UUID
+SmokeAccessContext = AccessContext
 
 
 @dataclass(frozen=True, slots=True)

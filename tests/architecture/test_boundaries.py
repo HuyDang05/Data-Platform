@@ -1,4 +1,4 @@
-"""AC-021 executable dependency-boundary tests for F000 and future layers."""
+"""Executable dependency-boundary tests for Foundation and Layer 1."""
 
 from __future__ import annotations
 
@@ -30,6 +30,19 @@ FIXTURES = Path("tests/architecture/fixtures")
         (
             "foundation/forbidden_framework.py",
             (("ARCH002_FRAMEWORK_FREE_CORE", "sqlalchemy"),),
+        ),
+        (
+            "layer1/forbidden_framework.py",
+            (("ARCH002_FRAMEWORK_FREE_CORE", "sqlalchemy"),),
+        ),
+        (
+            "layer1/forbidden_foundation.py",
+            (
+                (
+                    "ARCH005_CROSS_LAYER_PUBLIC_CONTRACT_ONLY",
+                    "data_platform.foundation.infrastructure.db",
+                ),
+            ),
         ),
         ("layers/allowed_public_contract.py", ()),
         (
@@ -105,6 +118,7 @@ def test_contract_packages_export_only_stable_public_types() -> None:
         "WORKER_PRODUCER",
     }
     assert set(shared_contracts.__all__) == {
+        "AccessContext",
         "ApplicationBuildContract",
         "ErrorEnvelope",
         "RequestContext",

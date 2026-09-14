@@ -36,19 +36,19 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 **⚠️ CRITICAL**: Hoàn thành phase này trước khi bắt đầu bất kỳ user story nào.
 
-- [ ] T005 Tách neutral tenant/actor/correlation access context để Foundation và Layer 1 cùng dùng mà không tạo import ngược trong `src/data_platform/shared/contracts/access.py` và `src/data_platform/shared/contracts/__init__.py` (FR-028)
-- [ ] T006 [P] Định nghĩa stable F001 error codes và safe application exceptions trong `src/data_platform/layer1/contracts/errors.py` (FR-030)
-- [ ] T007 [P] Định nghĩa `RegisteredSource`, immutable `SourceConfiguration`, lifecycle/health enums, endpoint canonicalization và source transition rules trong `src/data_platform/layer1/domain/source.py` (FR-001–FR-003, FR-007–FR-008)
-- [ ] T008 [P] Định nghĩa immutable `DiscoveryScope`, closed scope rule, case-sensitive glob và deny-overrides-allow evaluator trong `src/data_platform/layer1/domain/scope.py` (FR-009–FR-010)
-- [ ] T009 [P] Định nghĩa `OperationRequest`, `OperationRun`, state machine, pinned-input fingerprint và terminal transition rules trong `src/data_platform/layer1/domain/operation.py` (FR-006, FR-012–FR-016)
-- [ ] T010 [P] Định nghĩa technical observation, canonical asset/field/relationship, stable identity, version và diff value objects trong `src/data_platform/layer1/domain/metadata.py` (FR-017–FR-026)
-- [ ] T011 [P] Định nghĩa framework-free ports cho catalog repository, PostgreSQL connector, credential resolver, operation publisher và audit trong `src/data_platform/layer1/application/ports/catalog.py`, `src/data_platform/layer1/application/ports/connector.py`, `src/data_platform/layer1/application/ports/credentials.py`, `src/data_platform/layer1/application/ports/operation_publisher.py` và `src/data_platform/layer1/application/ports/audit.py`
-- [ ] T012 [P] Tạo closed Pydantic v1 HTTP/message models khớp reviewed contracts trong `src/data_platform/layer1/contracts/sources.py`, `src/data_platform/layer1/contracts/operations.py` và `src/data_platform/layer1/contracts/assets.py` (FR-004, FR-006, FR-012–FR-013, FR-020, FR-027–FR-030)
-- [ ] T013 Ánh xạ bảy table tenant-scoped và constraints của data model vào SQLAlchemy trong `src/data_platform/layer1/infrastructure/db/base.py` và `src/data_platform/layer1/infrastructure/db/models.py` (FR-002, FR-013–FR-016, FR-020–FR-026, FR-028)
-- [ ] T014 Tạo revision `f001_0001` cho schema `layer1_catalog`, composite tenant foreign keys, uniqueness và partial active-run index trong `migrations/layer1/versions/f001_0001_source_catalog.py` (FR-003, FR-014, FR-023, FR-028)
-- [ ] T015 Tạo tenant-scoped transaction/UoW primitives, row locks và model mappers dùng chung trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-015, FR-028)
-- [ ] T016 [P] Mở rộng architecture gate để cấm Layer 1 domain/application phụ thuộc FastAPI, SQLAlchemy, psycopg, Celery hoặc Foundation internals trong `scripts/check_architecture.py` và `tests/architecture/test_boundaries.py`
-- [ ] T017 [P] Viết migration upgrade/head/isolation integration tests cho namespace Layer 1 trong `tests/integration/layer1/test_migrations.py` (FR-028)
+- [X] T005 Tách neutral tenant/actor/correlation access context để Foundation và Layer 1 cùng dùng mà không tạo import ngược trong `src/data_platform/shared/contracts/access.py` và `src/data_platform/shared/contracts/__init__.py` (FR-028)
+- [X] T006 [P] Định nghĩa stable F001 error codes và safe application exceptions trong `src/data_platform/layer1/contracts/errors.py` (FR-030)
+- [X] T007 [P] Định nghĩa `RegisteredSource`, immutable `SourceConfiguration`, lifecycle/health enums, endpoint canonicalization và source transition rules trong `src/data_platform/layer1/domain/source.py` (FR-001–FR-003, FR-007–FR-008)
+- [X] T008 [P] Định nghĩa immutable `DiscoveryScope`, closed scope rule, case-sensitive glob và deny-overrides-allow evaluator trong `src/data_platform/layer1/domain/scope.py` (FR-009–FR-010)
+- [X] T009 [P] Định nghĩa `OperationRequest`, `OperationRun`, state machine, pinned-input fingerprint và terminal transition rules trong `src/data_platform/layer1/domain/operation.py` (FR-006, FR-012–FR-016)
+- [X] T010 [P] Định nghĩa technical observation, canonical asset/field/relationship, stable identity, version và diff value objects trong `src/data_platform/layer1/domain/metadata.py` (FR-017–FR-026)
+- [X] T011 [P] Định nghĩa framework-free ports cho catalog repository, PostgreSQL connector, credential resolver, operation publisher và audit trong `src/data_platform/layer1/application/ports/catalog.py`, `src/data_platform/layer1/application/ports/connector.py`, `src/data_platform/layer1/application/ports/credentials.py`, `src/data_platform/layer1/application/ports/operation_publisher.py` và `src/data_platform/layer1/application/ports/audit.py`
+- [X] T012 [P] Tạo closed Pydantic v1 HTTP/message models khớp reviewed contracts trong `src/data_platform/layer1/contracts/sources.py`, `src/data_platform/layer1/contracts/operations.py` và `src/data_platform/layer1/contracts/assets.py` (FR-004, FR-006, FR-012–FR-013, FR-020, FR-027–FR-030)
+- [X] T013 Ánh xạ bảy table tenant-scoped và constraints của data model vào SQLAlchemy trong `src/data_platform/layer1/infrastructure/db/base.py` và `src/data_platform/layer1/infrastructure/db/models.py` (FR-002, FR-013–FR-016, FR-020–FR-026, FR-028)
+- [X] T014 Tạo revision `f001_0001` cho schema `layer1_catalog`, composite tenant foreign keys, uniqueness và partial active-run index trong `migrations/layer1/versions/f001_0001_source_catalog.py` (FR-003, FR-014, FR-023, FR-028)
+- [X] T015 Tạo tenant-scoped transaction/UoW primitives, row locks và model mappers dùng chung trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-015, FR-028)
+- [X] T016 [P] Mở rộng architecture gate để cấm Layer 1 domain/application phụ thuộc FastAPI, SQLAlchemy, psycopg, Celery hoặc Foundation internals trong `scripts/check_architecture.py` và `tests/architecture/test_boundaries.py`
+- [X] T017 [P] Viết migration upgrade/head/isolation integration tests cho namespace Layer 1 trong `tests/integration/layer1/test_migrations.py` (FR-028)
 
 **Checkpoint**: Domain, contracts và operational schema đã sẵn sàng; các user story có thể triển khai theo dependency graph bên dưới.
 

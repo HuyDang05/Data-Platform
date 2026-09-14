@@ -1,0 +1,544 @@
+"""SQLAlchemy transaction boundary and domain mappers for the Layer 1 catalog."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from typing import Any, cast
+from uuid import UUID
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from data_platform.layer1.domain.metadata import (
+    AssetRelationship,
+    AssetType,
+    CanonicalDataType,
+    CanonicalMetadata,
+    ChangeType,
+    DataAsset,
+    DeclaredTypeIdentity,
+    ExternalIdentity,
+    MetadataDiff,
+    MetadataVersion,
+    ObservationStatus,
+    RelationshipType,
+    ResolutionStatus,
+    SchemaField,
+)
+from data_platform.layer1.domain.operation import (
+    DispatchState,
+    OperationRequest,
+    OperationRun,
+    OperationState,
+    OperationType,
+)
+from data_platform.layer1.domain.scope import DiscoveryScope, ObjectType, ScopeEffect, ScopeRule
+from data_platform.layer1.domain.source import (
+    RegisteredSource,
+    SourceConfiguration,
+    SourceHealth,
+    SourceLifecycle,
+    SourceType,
+    SslMode,
+)
+from data_platform.layer1.infrastructure.db.models import (
+    DataAssetModel,
+    DiscoveryScopeModel,
+    MetadataVersionModel,
+    OperationRequestModel,
+    OperationRunModel,
+    RegisteredSourceModel,
+    SourceConfigurationModel,
+)
+
+
+def _source_from_model(row: RegisteredSourceModel) -> RegisteredSource:
+    return RegisteredSource(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_type=SourceType(row.source_type),
+        display_name=row.display_name,
+        normalized_name=row.normalized_name,
+        description=row.description,
+        logical_endpoint_fingerprint=row.logical_endpoint_fingerprint,
+        lifecycle=SourceLifecycle(row.lifecycle),
+        health=SourceHealth(row.health),
+        current_configuration_version=row.current_configuration_version,
+        current_scope_version=row.current_scope_version,
+        latest_connection_run_id=row.latest_connection_run_id,
+        latest_discovery_run_id=row.latest_discovery_run_id,
+        first_created_at=row.first_created_at,
+        updated_at=row.updated_at,
+        row_version=row.row_version,
+    )
+
+
+def _source_model(source: RegisteredSource) -> RegisteredSourceModel:
+    return RegisteredSourceModel(
+        id=source.id,
+        tenant_id=source.tenant_id,
+        source_type=source.source_type.value,
+        display_name=source.display_name,
+        normalized_name=source.normalized_name,
+        description=source.description,
+        logical_endpoint_fingerprint=source.logical_endpoint_fingerprint,
+        lifecycle=source.lifecycle.value,
+        health=source.health.value,
+        current_configuration_version=source.current_configuration_version,
+        current_scope_version=source.current_scope_version,
+        latest_connection_run_id=source.latest_connection_run_id,
+        latest_discovery_run_id=source.latest_discovery_run_id,
+        first_created_at=source.first_created_at,
+        updated_at=source.updated_at,
+        row_version=source.row_version,
+    )
+
+
+def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfiguration:
+    return SourceConfiguration(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        version_number=row.version_number,
+        host=row.host,
+        port=row.port,
+        database_name=row.database_name,
+        credential_ref=row.credential_ref,
+        ssl_mode=SslMode(row.ssl_mode),
+        endpoint_fingerprint=row.endpoint_fingerprint,
+        created_by=row.created_by,
+        created_at=row.created_at,
+    )
+
+
+def _configuration_model(configuration: SourceConfiguration) -> SourceConfigurationModel:
+    return SourceConfigurationModel(
+        id=configuration.id,
+        tenant_id=configuration.tenant_id,
+        source_id=configuration.source_id,
+        version_number=configuration.version_number,
+        host=configuration.host,
+        port=configuration.port,
+        database_name=configuration.database_name,
+        credential_ref=configuration.credential_ref,
+        ssl_mode=configuration.ssl_mode.value,
+        endpoint_fingerprint=configuration.endpoint_fingerprint,
+        created_by=configuration.created_by,
+        created_at=configuration.created_at,
+    )
+
+
+def _rule_from_dict(value: dict[str, Any]) -> ScopeRule:
+    return ScopeRule(
+        effect=ScopeEffect(str(value["effect"])),
+        schema_pattern=str(value["schema_pattern"]),
+        object_pattern=str(value["object_pattern"]),
+        object_types=tuple(ObjectType(str(item)) for item in value["object_types"]),
+    )
+
+
+def _scope_from_model(row: DiscoveryScopeModel) -> DiscoveryScope:
+    return DiscoveryScope(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        version_number=row.version_number,
+        rules=tuple(_rule_from_dict(rule) for rule in row.rules),
+        fingerprint=row.scope_fingerprint,
+        created_by=row.created_by,
+        created_at=row.created_at,
+    )
+
+
+def _scope_model(scope: DiscoveryScope) -> DiscoveryScopeModel:
+    return DiscoveryScopeModel(
+        id=scope.id,
+        tenant_id=scope.tenant_id,
+        source_id=scope.source_id,
+        version_number=scope.version_number,
+        rules=[rule.canonical() for rule in scope.rules],
+        scope_fingerprint=scope.fingerprint,
+        created_by=scope.created_by,
+        created_at=scope.created_at,
+    )
+
+
+def _run_from_model(row: OperationRunModel) -> OperationRun:
+    return OperationRun(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        operation_type=OperationType(row.operation_type),
+        state=OperationState(row.state),
+        dispatch_state=DispatchState(row.dispatch_state),
+        configuration_version=row.configuration_version,
+        scope_version=row.scope_version,
+        request_fingerprint=row.request_fingerprint,
+        correlation_id=row.correlation_id,
+        execution_token=row.execution_token,
+        dispatch_attempt_count=row.dispatch_attempt_count,
+        execution_attempt_count=row.execution_attempt_count,
+        deadline_at=row.deadline_at,
+        result_summary=row.result_summary,
+        error_code=row.error_code,
+        error_message=row.error_message,
+        retryable=row.retryable,
+        created_at=row.created_at,
+        started_at=row.started_at,
+        completed_at=row.completed_at,
+        updated_at=row.updated_at,
+        row_version=row.row_version,
+    )
+
+
+def _run_model(run: OperationRun) -> OperationRunModel:
+    return OperationRunModel(
+        id=run.id,
+        tenant_id=run.tenant_id,
+        source_id=run.source_id,
+        operation_type=run.operation_type.value,
+        state=run.state.value,
+        dispatch_state=run.dispatch_state.value,
+        configuration_version=run.configuration_version,
+        scope_version=run.scope_version,
+        request_fingerprint=run.request_fingerprint,
+        correlation_id=run.correlation_id,
+        execution_token=run.execution_token,
+        dispatch_attempt_count=run.dispatch_attempt_count,
+        execution_attempt_count=run.execution_attempt_count,
+        deadline_at=run.deadline_at,
+        result_summary=dict(run.result_summary) if run.result_summary is not None else None,
+        error_code=run.error_code,
+        error_message=run.error_message,
+        retryable=run.retryable,
+        created_at=run.created_at,
+        started_at=run.started_at,
+        completed_at=run.completed_at,
+        updated_at=run.updated_at,
+        row_version=run.row_version,
+    )
+
+
+def _request_model(request: OperationRequest) -> OperationRequestModel:
+    return OperationRequestModel(
+        tenant_id=request.tenant_id,
+        source_id=request.source_id,
+        operation_type=request.operation_type.value,
+        idempotency_key=request.idempotency_key,
+        request_fingerprint=request.request_fingerprint,
+        run_id=request.run_id,
+        created_at=request.created_at,
+    )
+
+
+def _identity(value: dict[str, Any]) -> ExternalIdentity:
+    return ExternalIdentity(
+        database_name=str(value["database_name"]),
+        schema_name=str(value["schema_name"]),
+        object_name=str(value["object_name"]),
+    )
+
+
+def _field(value: dict[str, Any]) -> SchemaField:
+    declared = cast(dict[str, Any], value["declared_type_identity"])
+    return SchemaField(
+        name=str(value["name"]),
+        ordinal_position=int(value["ordinal_position"]),
+        source_datatype=str(value["source_datatype"]),
+        declared_type_identity=DeclaredTypeIdentity(
+            schema_name=str(declared["schema_name"]),
+            type_name=str(declared["type_name"]),
+            category=cast(str | None, declared.get("category")),
+        ),
+        canonical_datatype=CanonicalDataType(str(value["canonical_datatype"])),
+        nullable=bool(value["nullable"]),
+        safe_default_expression=cast(str | None, value.get("safe_default_expression")),
+        comment=cast(str | None, value.get("comment")),
+        primary_key_ordinal=cast(int | None, value.get("primary_key_ordinal")),
+    )
+
+
+def _relationship(value: dict[str, Any]) -> AssetRelationship:
+    target_id = value.get("target_asset_id")
+    return AssetRelationship(
+        relationship_type=RelationshipType(str(value["relationship_type"])),
+        source_columns=tuple(str(item) for item in value["source_columns"]),
+        target=_identity(cast(dict[str, Any], value["target"])),
+        target_columns=tuple(str(item) for item in value["target_columns"]),
+        resolution_status=ResolutionStatus(str(value["resolution_status"])),
+        target_asset_id=UUID(str(target_id)) if target_id is not None else None,
+    )
+
+
+def _canonical_metadata(value: dict[str, Any]) -> CanonicalMetadata:
+    return CanonicalMetadata(
+        asset_type=AssetType(str(value["asset_type"])),
+        identity=_identity(cast(dict[str, Any], value["external_identity"])),
+        object_comment=cast(str | None, value.get("object_comment")),
+        fields=tuple(_field(item) for item in value["fields"]),
+        relationships=tuple(_relationship(item) for item in value["relationships"]),
+    )
+
+
+def _metadata_from_model(row: MetadataVersionModel) -> MetadataVersion:
+    return MetadataVersion(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        asset_id=row.asset_id,
+        version_number=row.version_number,
+        fingerprint=row.fingerprint,
+        predecessor_version_id=row.predecessor_version_id,
+        creating_run_id=row.creating_run_id,
+        canonical_metadata=_canonical_metadata(row.canonical_metadata),
+        structured_diff=tuple(
+            MetadataDiff(
+                change_type=ChangeType(str(item["change_type"])),
+                subject=str(item["subject"]),
+                before=item.get("before"),
+                after=item.get("after"),
+            )
+            for item in row.structured_diff
+        ),
+        observed_at=row.observed_at,
+        created_at=row.created_at,
+    )
+
+
+def _canonical_dict(metadata: CanonicalMetadata) -> dict[str, Any]:
+    return {
+        "asset_type": metadata.asset_type.value,
+        "external_identity": asdict(metadata.identity),
+        "object_comment": metadata.object_comment,
+        "fields": [
+            {
+                **asdict(field),
+                "canonical_datatype": field.canonical_datatype.value,
+            }
+            for field in metadata.fields
+        ],
+        "relationships": [
+            {
+                **asdict(relationship),
+                "relationship_type": relationship.relationship_type.value,
+                "resolution_status": relationship.resolution_status.value,
+                "target_asset_id": (
+                    str(relationship.target_asset_id)
+                    if relationship.target_asset_id is not None
+                    else None
+                ),
+            }
+            for relationship in metadata.relationships
+        ],
+    }
+
+
+def _metadata_model(version: MetadataVersion) -> MetadataVersionModel:
+    return MetadataVersionModel(
+        id=version.id,
+        tenant_id=version.tenant_id,
+        source_id=version.source_id,
+        asset_id=version.asset_id,
+        version_number=version.version_number,
+        fingerprint=version.fingerprint,
+        predecessor_version_id=version.predecessor_version_id,
+        creating_run_id=version.creating_run_id,
+        canonical_metadata=_canonical_dict(version.canonical_metadata),
+        structured_diff=[
+            {
+                "change_type": item.change_type.value,
+                "subject": item.subject,
+                "before": item.before,
+                "after": item.after,
+            }
+            for item in version.structured_diff
+        ],
+        observed_at=version.observed_at,
+        created_at=version.created_at,
+    )
+
+
+def _asset_from_model(row: DataAssetModel) -> DataAsset:
+    return DataAsset(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        external_identity=_identity(row.external_identity),
+        external_identity_fingerprint=row.external_identity_fingerprint,
+        display_name=row.display_name,
+        asset_type=AssetType(row.asset_type),
+        observation_status=ObservationStatus(row.observation_status),
+        current_metadata_version_id=row.current_metadata_version_id,
+        current_version_number=row.current_version_number,
+        current_fingerprint=row.current_fingerprint,
+        first_seen_at=row.first_seen_at,
+        last_observed_at=row.last_observed_at,
+        last_observed_run_id=row.last_observed_run_id,
+        row_version=row.row_version,
+    )
+
+
+def _asset_model(asset: DataAsset) -> DataAssetModel:
+    return DataAssetModel(
+        id=asset.id,
+        tenant_id=asset.tenant_id,
+        source_id=asset.source_id,
+        external_identity=asdict(asset.external_identity),
+        external_identity_fingerprint=asset.external_identity_fingerprint,
+        display_name=asset.display_name,
+        asset_type=asset.asset_type.value,
+        observation_status=asset.observation_status.value,
+        current_metadata_version_id=asset.current_metadata_version_id,
+        current_version_number=asset.current_version_number,
+        current_fingerprint=asset.current_fingerprint,
+        first_seen_at=asset.first_seen_at,
+        last_observed_at=asset.last_observed_at,
+        last_observed_run_id=asset.last_observed_run_id,
+        row_version=asset.row_version,
+    )
+
+
+@dataclass(slots=True)
+class SqlCatalogUnitOfWork:
+    """Concrete operations scoped to one SQLAlchemy transaction."""
+
+    session: Session
+
+    def add_registration(
+        self,
+        source: RegisteredSource,
+        configuration: SourceConfiguration,
+        scope: DiscoveryScope,
+    ) -> None:
+        self.session.add_all(
+            (_source_model(source), _configuration_model(configuration), _scope_model(scope))
+        )
+
+    def get_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None:
+        row = self.session.scalar(
+            select(RegisteredSourceModel).where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == source_id,
+            )
+        )
+        return _source_from_model(row) if row is not None else None
+
+    def lock_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None:
+        statement: Select[tuple[RegisteredSourceModel]] = (
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == source_id,
+            )
+            .with_for_update()
+        )
+        row = self.session.scalar(statement)
+        return _source_from_model(row) if row is not None else None
+
+    def list_sources(self, tenant_id: str) -> Sequence[RegisteredSource]:
+        rows = self.session.scalars(
+            select(RegisteredSourceModel)
+            .where(RegisteredSourceModel.tenant_id == tenant_id)
+            .order_by(RegisteredSourceModel.display_name, RegisteredSourceModel.id)
+        )
+        return tuple(_source_from_model(row) for row in rows)
+
+    def get_configuration(
+        self, tenant_id: str, source_id: UUID, version: int
+    ) -> SourceConfiguration | None:
+        row = self.session.scalar(
+            select(SourceConfigurationModel).where(
+                SourceConfigurationModel.tenant_id == tenant_id,
+                SourceConfigurationModel.source_id == source_id,
+                SourceConfigurationModel.version_number == version,
+            )
+        )
+        return _configuration_from_model(row) if row is not None else None
+
+    def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScope | None:
+        row = self.session.scalar(
+            select(DiscoveryScopeModel).where(
+                DiscoveryScopeModel.tenant_id == tenant_id,
+                DiscoveryScopeModel.source_id == source_id,
+                DiscoveryScopeModel.version_number == version,
+            )
+        )
+        return _scope_from_model(row) if row is not None else None
+
+    def add_operation(self, request: OperationRequest, run: OperationRun) -> None:
+        self.session.add_all((_run_model(run), _request_model(request)))
+
+    def get_operation(self, tenant_id: str, run_id: UUID) -> OperationRun | None:
+        row = self.session.scalar(
+            select(OperationRunModel).where(
+                OperationRunModel.tenant_id == tenant_id,
+                OperationRunModel.id == run_id,
+            )
+        )
+        return _run_from_model(row) if row is not None else None
+
+    def find_active_operation(
+        self, tenant_id: str, source_id: UUID, operation_type: OperationType
+    ) -> OperationRun | None:
+        row = self.session.scalar(
+            select(OperationRunModel).where(
+                OperationRunModel.tenant_id == tenant_id,
+                OperationRunModel.source_id == source_id,
+                OperationRunModel.operation_type == operation_type.value,
+                OperationRunModel.state.in_(("queued", "running")),
+            )
+        )
+        return _run_from_model(row) if row is not None else None
+
+    def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]:
+        statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
+        if source_id is not None:
+            statement = statement.where(DataAssetModel.source_id == source_id)
+        rows = self.session.scalars(
+            statement.order_by(DataAssetModel.display_name, DataAssetModel.id)
+        )
+        return tuple(_asset_from_model(row) for row in rows)
+
+    def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
+        row = self.session.scalar(
+            select(DataAssetModel).where(
+                DataAssetModel.tenant_id == tenant_id,
+                DataAssetModel.id == asset_id,
+            )
+        )
+        return _asset_from_model(row) if row is not None else None
+
+    def list_versions(self, tenant_id: str, asset_id: UUID) -> Sequence[MetadataVersion]:
+        rows = self.session.scalars(
+            select(MetadataVersionModel)
+            .where(
+                MetadataVersionModel.tenant_id == tenant_id,
+                MetadataVersionModel.asset_id == asset_id,
+            )
+            .order_by(MetadataVersionModel.version_number.desc())
+        )
+        return tuple(_metadata_from_model(row) for row in rows)
+
+    def add_asset_version(self, asset: DataAsset, version: MetadataVersion) -> None:
+        self.session.add_all((_asset_model(asset), _metadata_model(version)))
+
+
+class SqlCatalogRepository:
+    """Create short-lived sessions and commit or roll back exactly once."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    @contextmanager
+    def transaction(self) -> Iterator[SqlCatalogUnitOfWork]:
+        session = self._session_factory()
+        try:
+            yield SqlCatalogUnitOfWork(session)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()

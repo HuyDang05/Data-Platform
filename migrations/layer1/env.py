@@ -5,9 +5,19 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import Connection, MetaData, engine_from_config, pool
+from sqlalchemy import Connection, engine_from_config, pool
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer1.infrastructure.db.base import Base
+from data_platform.layer1.infrastructure.db.models import (  # noqa: F401
+    DataAssetModel,
+    DiscoveryScopeModel,
+    MetadataVersionModel,
+    OperationRequestModel,
+    OperationRunModel,
+    RegisteredSourceModel,
+    SourceConfigurationModel,
+)
 
 LAYER1_SCHEMA = "layer1_catalog"
 VERSION_TABLE = "alembic_version_layer1"
@@ -17,11 +27,13 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Phase 2 attaches the Layer 1 declarative model to this migration namespace.
-target_metadata = MetaData(schema=LAYER1_SCHEMA)
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:
+    configured_url = config.get_main_option("sqlalchemy.url")
+    if configured_url:
+        return configured_url
     settings = EnvironmentConfiguration()
     return settings.operational_database_url().render_as_string(hide_password=False)
 
