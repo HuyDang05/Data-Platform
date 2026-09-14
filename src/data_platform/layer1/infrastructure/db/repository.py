@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -56,6 +56,8 @@ from data_platform.layer1.infrastructure.db.models import (
     RegisteredSourceModel,
     SourceConfigurationModel,
 )
+
+_OPERATION_CLAIM_LEASE = timedelta(seconds=30)
 
 
 def _source_from_model(row: RegisteredSourceModel) -> RegisteredSource:
@@ -656,8 +658,6 @@ class SqlCatalogUnitOfWork:
             return OperationClaim("conflict", run)
         if run.terminal:
             return OperationClaim("terminal", run)
-        if run.state is OperationState.RUNNING:
-            return OperationClaim("duplicate", run)
         if now >= run.deadline_at:
             failed = run.fail(
                 code="DEPENDENCY_UNAVAILABLE",
@@ -667,6 +667,12 @@ class SqlCatalogUnitOfWork:
             )
             _apply_run(row, failed)
             return OperationClaim("expired", failed)
+        if (
+            run.state is OperationState.RUNNING
+            and run.started_at is not None
+            and (now - run.started_at) < _OPERATION_CLAIM_LEASE
+        ):
+            return OperationClaim("duplicate", run)
         if run.execution_attempt_count >= max_attempts:
             failed = run.fail(
                 code="DEPENDENCY_UNAVAILABLE",
@@ -676,6 +682,15 @@ class SqlCatalogUnitOfWork:
             )
             _apply_run(row, failed)
             return OperationClaim("exhausted", failed)
+        if run.state is OperationState.RUNNING:
+            run = replace(
+                run,
+                state=OperationState.QUEUED,
+                execution_token=None,
+                started_at=None,
+                updated_at=now,
+                row_version=run.row_version + 1,
+            )
         claimed = run.start(execution_token=execution_token, now=now)
         _apply_run(row, claimed)
         return OperationClaim("claimed", claimed)

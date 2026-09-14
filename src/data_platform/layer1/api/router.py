@@ -10,13 +10,17 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response, Secu
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from data_platform.layer1.application.use_cases.queries import (
+    GetOperationRun,
     GetSource,
     ListSources,
     operation_run_contract,
     source_detail,
 )
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
-from data_platform.layer1.application.use_cases.start_operation import StartConnectionTest
+from data_platform.layer1.application.use_cases.start_operation import (
+    StartConnectionTest,
+    StartDiscovery,
+)
 from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
@@ -55,6 +59,7 @@ bearer_scheme = HTTPBearer(
 )
 
 router = APIRouter(prefix="/api/v1/sources", tags=["Sources"])
+operation_router = APIRouter(prefix="/api/v1/operation-runs", tags=["Operations"])
 
 _ERROR_RESPONSE: dict[str, Any] = {"model": ErrorEnvelope}
 
@@ -223,6 +228,49 @@ def start_connection_test(
     return operation_run_contract(result.run)
 
 
+@router.post(
+    "/{source_id}/discoveries",
+    operation_id="startDiscovery",
+    response_model=OperationRun,
+    status_code=202,
+    responses={200: {"model": OperationRun}, 404: _ERROR_RESPONSE, 409: _ERROR_RESPONSE},
+)
+def start_discovery(
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=8,
+            max_length=128,
+            pattern=r"^[A-Za-z0-9._:-]+$",
+        ),
+    ],
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> OperationRun:
+    start = cast(StartDiscovery, request.app.state.start_discovery)
+    result = start.execute(source_id, idempotency_key=idempotency_key, context=context)
+    response.status_code = 202 if result.created else 200
+    return operation_run_contract(result.run)
+
+
+@operation_router.get(
+    "/{run_id}",
+    operation_id="getOperationRun",
+    response_model=OperationRun,
+    responses={404: _ERROR_RESPONSE},
+)
+def get_operation_run(
+    run_id: UUID,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> OperationRun:
+    query = cast(GetOperationRun, request.app.state.get_operation_run)
+    return query.execute(run_id, context)
+
+
 def mount_source_registry_routes(
     app: FastAPI,
     *,
@@ -232,6 +280,8 @@ def mount_source_registry_routes(
     update_source_configuration: UpdateSourceConfiguration | None = None,
     start_connection_test: StartConnectionTest | None = None,
     update_discovery_scope: UpdateDiscoveryScope | None = None,
+    start_discovery: StartDiscovery | None = None,
+    get_operation_run: GetOperationRun | None = None,
 ) -> None:
     """Mount source registry operations at the composition boundary."""
     app.state.register_source = register_source
@@ -240,5 +290,8 @@ def mount_source_registry_routes(
     app.state.update_source_configuration = update_source_configuration
     app.state.start_connection_test = start_connection_test
     app.state.update_discovery_scope = update_discovery_scope
+    app.state.start_discovery = start_discovery
+    app.state.get_operation_run = get_operation_run
     app.include_router(router)
+    app.include_router(operation_router)
     app.openapi_schema = None

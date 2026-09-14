@@ -39,7 +39,7 @@ class OperationWorkerOutcome:
 
 
 class Layer1OperationTaskHandler:
-    """Claim and execute a reference-only connection-test message."""
+    """Validate and claim Layer 1 messages; execute connection tests in this phase."""
 
     def __init__(
         self,
@@ -65,15 +65,17 @@ class Layer1OperationTaskHandler:
             message = Layer1OperationTaskV1.model_validate(raw_message)
         except ValidationError:
             return OperationWorkerOutcome("rejected", None, 0)
-        if message.run_id != execution_token or message.operation != "connection_test":
+        if message.run_id != execution_token:
             return OperationWorkerOutcome("rejected", message.run_id, 0)
+
+        operation_type = OperationType(message.operation)
 
         with self._repository.transaction() as unit:
             claim = unit.claim_operation(
                 message.tenant_id,
                 message.run_id,
                 source_id=message.source_id,
-                operation_type=OperationType.CONNECTION_TEST,
+                operation_type=operation_type,
                 request_fingerprint=message.request_checksum,
                 execution_token=execution_token,
                 now=self._clock.now(),
@@ -84,6 +86,9 @@ class Layer1OperationTaskHandler:
             return OperationWorkerOutcome(claim.outcome, message.run_id, attempt)
 
         run = claim.run
+        if operation_type is OperationType.DISCOVERY:
+            # Phase 7 wires metadata collection to this already durable, claimed run.
+            return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
         try:
             with self._repository.transaction() as unit:
                 source = unit.get_source(message.tenant_id, message.source_id)

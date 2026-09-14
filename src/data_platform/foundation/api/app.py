@@ -169,6 +169,14 @@ def create_app(
             if connection_path in all_paths:
                 responses = cast(dict[str, object], all_paths[connection_path]["post"]["responses"])
                 responses.pop("422", None)
+            discovery_path = "/api/v1/sources/{source_id}/discoveries"
+            if discovery_path in all_paths:
+                responses = cast(dict[str, object], all_paths[discovery_path]["post"]["responses"])
+                responses.pop("422", None)
+            operation_path = "/api/v1/operation-runs/{run_id}"
+            if operation_path in all_paths:
+                responses = cast(dict[str, object], all_paths[operation_path]["get"]["responses"])
+                responses.pop("422", None)
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
             components = cast(dict[str, Any], schema["components"])["schemas"]

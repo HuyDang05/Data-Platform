@@ -131,3 +131,17 @@ class GetSource:
             if configuration is None or scope is None:
                 raise InternalLayer1Error("Source registry is incomplete")
             return source_detail(source, configuration, scope)
+
+
+class GetOperationRun:
+    """Return one operation without allowing cross-tenant discovery."""
+
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, run_id: UUID, context: AccessContext) -> OperationRunContract:
+        with self._repository.transaction() as unit:
+            run = unit.get_operation(context.tenant_id, run_id)
+            if run is None:
+                raise ResourceNotFoundError("Operation run not found")
+            return operation_run_contract(run)

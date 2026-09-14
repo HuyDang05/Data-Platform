@@ -48,9 +48,16 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.layer1.api.router import mount_source_registry_routes
-from data_platform.layer1.application.use_cases.queries import GetSource, ListSources
+from data_platform.layer1.application.use_cases.queries import (
+    GetOperationRun,
+    GetSource,
+    ListSources,
+)
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
-from data_platform.layer1.application.use_cases.start_operation import StartConnectionTest
+from data_platform.layer1.application.use_cases.start_operation import (
+    StartConnectionTest,
+    StartDiscovery,
+)
 from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
@@ -96,6 +103,8 @@ class RuntimeContainer:
     update_source_configuration: UpdateSourceConfiguration
     start_connection_test: StartConnectionTest
     update_discovery_scope: UpdateDiscoveryScope
+    start_discovery: StartDiscovery
+    get_operation_run: GetOperationRun
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -225,6 +234,8 @@ def build_runtime(
             source_repository, operation_publisher, runtime_clock
         ),
         update_discovery_scope=UpdateDiscoveryScope(source_repository, runtime_clock),
+        start_discovery=StartDiscovery(source_repository, operation_publisher, runtime_clock),
+        get_operation_run=GetOperationRun(source_repository),
     )
 
 
@@ -259,6 +270,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         update_source_configuration=runtime.update_source_configuration,
         start_connection_test=runtime.start_connection_test,
         update_discovery_scope=runtime.update_discovery_scope,
+        start_discovery=runtime.start_discovery,
+        get_operation_run=runtime.get_operation_run,
     )
     return app
 

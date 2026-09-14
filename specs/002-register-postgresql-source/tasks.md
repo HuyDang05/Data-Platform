@@ -135,17 +135,17 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests for User Story 4
 
-- [ ] T043 [P] [US4] Viết trước unit tests cho discovery eligibility, request fingerprint, same-key conflict, active-run alias và legal transitions trong `tests/unit/layer1/test_discovery_operation.py` (AC-011–AC-014; FR-011–FR-015)
-- [ ] T044 [P] [US4] Viết trước contract tests cho `POST /discoveries`, `GET /operation-runs/{run_id}` và positive/negative operation-task messages trong `tests/contract/test_f001_operation_contract.py` (AC-011–AC-014; FR-012–FR-015, FR-028–FR-030)
+- [X] T043 [P] [US4] Viết trước unit tests cho discovery eligibility, request fingerprint, same-key conflict, active-run alias và legal transitions trong `tests/unit/layer1/test_discovery_operation.py` (AC-011–AC-014; FR-011–FR-015)
+- [X] T044 [P] [US4] Viết trước contract tests cho `POST /discoveries`, `GET /operation-runs/{run_id}` và positive/negative operation-task messages trong `tests/contract/test_f001_operation_contract.py` (AC-011–AC-014; FR-012–FR-015, FR-028–FR-030)
 
 ### Implementation for User Story 4
 
-- [ ] T045 [US4] Implement discovery eligibility gate và submission pinning tenant/source/config/scope/idempotency/correlation trong `src/data_platform/layer1/application/use_cases/start_operation.py` (AC-011–AC-014; FR-011–FR-014)
-- [ ] T046 [US4] Implement `OperationRequest` alias, same-key fingerprint conflict và database-enforced one-active-discovery behavior trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-013–AC-014; FR-014)
-- [ ] T047 [US4] Implement exact-v1 message validation, checksum verification và duplicate worker claim/no-op behavior trong `src/data_platform/layer1/workers/operation_task.py` (AC-011, AC-013–AC-014; FR-013–FR-015)
-- [ ] T048 [US4] Implement `POST /api/v1/sources/{source_id}/discoveries` và tenant-scoped `GET /api/v1/operation-runs/{run_id}` trong `src/data_platform/layer1/api/router.py` (AC-011–AC-014; FR-011–FR-015, FR-028)
-- [ ] T049 [US4] Hoàn thiện integration/race tests cho async response, pinned versions, duplicate key, different-key competition và duplicate delivery trong `tests/integration/layer1/test_discovery_submission.py` (AC-011–AC-014; FR-011–FR-015; SC-004, SC-011)
-- [ ] T050 [US4] Hoàn thiện bounded workflow tests cho worker crash, deadline, retry exhaustion, permanent-error no-retry và invalid transition trong `tests/integration/layer1/test_operation_recovery.py` (FR-015, FR-030)
+- [X] T045 [US4] Implement discovery eligibility gate và submission pinning tenant/source/config/scope/idempotency/correlation trong `src/data_platform/layer1/application/use_cases/start_operation.py` (AC-011–AC-014; FR-011–FR-014)
+- [X] T046 [US4] Implement `OperationRequest` alias, same-key fingerprint conflict và database-enforced one-active-discovery behavior trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-013–AC-014; FR-014)
+- [X] T047 [US4] Implement exact-v1 message validation, checksum verification và duplicate worker claim/no-op behavior trong `src/data_platform/layer1/workers/operation_task.py` (AC-011, AC-013–AC-014; FR-013–FR-015)
+- [X] T048 [US4] Implement `POST /api/v1/sources/{source_id}/discoveries` và tenant-scoped `GET /api/v1/operation-runs/{run_id}` trong `src/data_platform/layer1/api/router.py` (AC-011–AC-014; FR-011–FR-015, FR-028)
+- [X] T049 [US4] Hoàn thiện integration/race tests cho async response, pinned versions, duplicate key, different-key competition và duplicate delivery trong `tests/integration/layer1/test_discovery_submission.py` (AC-011–AC-014; FR-011–FR-015; SC-004, SC-011)
+- [X] T050 [US4] Hoàn thiện bounded workflow tests cho worker crash, deadline, retry exhaustion, permanent-error no-retry và invalid transition trong `tests/integration/layer1/test_operation_recovery.py` (FR-015, FR-030)
 
 **Checkpoint**: Discovery orchestration hoạt động và quan sát được; canonical output được bổ sung ở US5.
 
