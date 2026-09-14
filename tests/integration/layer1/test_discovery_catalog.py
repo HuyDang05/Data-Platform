@@ -163,7 +163,7 @@ def test_gold_catalog_is_normalized_and_published_with_exact_provenance() -> Non
     session.scalars.return_value = ()
     unit = SqlCatalogUnitOfWork(cast(Session, session))
 
-    terminal = unit.publish_initial_discovery(
+    terminal = unit.publish_discovery(
         run.tenant_id,
         run.id,
         execution_token=RUN_ID,

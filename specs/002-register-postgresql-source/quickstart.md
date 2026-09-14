@@ -1,8 +1,8 @@
 # Quickstart Validation Guide — F001 PostgreSQL Source Discovery
 
-Guide này mô tả executable acceptance flow mà implementation F001 phải cung cấp. Các command
-F001 của `scripts/dev.py` sẽ được thêm ở implementation phase; hiện tại đây là validation
-contract, không phải bằng chứng feature đã code xong.
+Guide này mô tả executable acceptance flow của implementation F001. Các command F001 trong
+`scripts/dev.py` đã được implement và parser-validated; các bước cần PostgreSQL/worker thật vẫn
+yêu cầu Docker daemon đang chạy.
 
 ## 1. Prerequisites và bootstrap
 
@@ -161,3 +161,15 @@ diff counts và exit status. F001 đạt khi luồng register → test → disco
 rerun → drift chạy xong và mọi gate ở Section 8 pass; không yêu cầu UI, benchmark, scheduler,
 production secret manager hay dashboard.
 
+### Verified evidence — 2026-09-14
+
+| Gate/command | Kết quả | Evidence |
+|---|---|---|
+| `uv run --frozen python scripts/dev.py quality` | PASS | 277 passed, 16 Docker-skipped, 1 E2E deselected; coverage 89.71%; format, Ruff, mypy, contracts, architecture, secret và configuration đều pass |
+| `uv run --frozen python scripts/verify_contracts.py` | PASS | F001: 11 OpenAPI operations, 22 schemas, 95 local references, 1 queue example |
+| Phase 11 contract/security + CLI/runbook validation | PASS | 5 passed; toàn bộ command trong guide parse được và aggregate tenant/credential/read-only assertions pass |
+| `uv run --frozen python scripts/dev.py verify --scenario f001-e2e` | BLOCKED trước setup | Docker Desktop Linux daemon không chạy (`dockerDesktopLinuxEngine` pipe không tồn tại); test đã collect, không có resource test được tạo |
+| `uv run --frozen python scripts/dev.py f001-demo --profile development` | PENDING runtime evidence | Dispatcher đã implement; chỉ chạy sau khi Docker daemon sẵn sàng |
+
+Trạng thái `BLOCKED/PENDING` ở trên là giới hạn môi trường xác minh hiện tại, không được tính là
+business-flow pass. Khi Docker sẵn sàng, chạy lại hai command cuối để chốt runtime evidence.

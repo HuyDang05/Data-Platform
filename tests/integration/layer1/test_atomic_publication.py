@@ -120,7 +120,7 @@ class _AtomicUnit:
     def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScope:
         return cast(DiscoveryScope, self.state["scope"])
 
-    def publish_initial_discovery(
+    def publish_discovery(
         self,
         tenant_id: str,
         run_id: UUID,

@@ -89,7 +89,7 @@ class ExecuteDiscovery:
                 raise MetadataCollectionError("Technical metadata normalization failed") from None
             try:
                 with self._repository.transaction() as unit:
-                    terminal = unit.publish_initial_discovery(
+                    terminal = unit.publish_discovery(
                         run.tenant_id,
                         run.id,
                         execution_token=execution_token,

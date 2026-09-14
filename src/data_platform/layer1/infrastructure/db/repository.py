@@ -31,6 +31,7 @@ from data_platform.layer1.domain.metadata import (
     RelationshipType,
     ResolutionStatus,
     SchemaField,
+    diff_canonical_metadata,
 )
 from data_platform.layer1.domain.operation import (
     DispatchState,
@@ -447,6 +448,21 @@ def _asset_model(asset: DataAsset) -> DataAssetModel:
     )
 
 
+def _apply_asset(row: DataAssetModel, asset: DataAsset) -> None:
+    row.external_identity = asdict(asset.external_identity)
+    row.external_identity_fingerprint = asset.external_identity_fingerprint
+    row.display_name = asset.display_name
+    row.asset_type = asset.asset_type.value
+    row.observation_status = asset.observation_status.value
+    row.current_metadata_version_id = asset.current_metadata_version_id
+    row.current_version_number = asset.current_version_number
+    row.current_fingerprint = asset.current_fingerprint
+    row.first_seen_at = asset.first_seen_at
+    row.last_observed_at = asset.last_observed_at
+    row.last_observed_run_id = asset.last_observed_run_id
+    row.row_version = asset.row_version
+
+
 @dataclass(slots=True)
 class SqlCatalogUnitOfWork:
     """Concrete operations scoped to one SQLAlchemy transaction."""
@@ -826,7 +842,7 @@ class SqlCatalogUnitOfWork:
             now=now,
         )
 
-    def publish_initial_discovery(
+    def publish_discovery(
         self,
         tenant_id: str,
         run_id: UUID,
@@ -872,57 +888,163 @@ class SqlCatalogUnitOfWork:
                 .with_for_update()
             )
         )
-        if existing:
-            raise ConflictError("Initial discovery requires an empty source catalog")
-
-        assets: list[DataAsset] = []
-        versions: list[MetadataVersion] = []
+        existing_by_id = {row.id: row for row in existing}
+        candidate_ids = {candidate.asset_id for candidate in candidates}
+        new_assets: list[DataAsset] = []
+        new_versions: list[MetadataVersion] = []
+        changed_count = 0
+        unchanged_count = 0
         for candidate in candidates:
-            version_id = uuid4()
-            versions.append(
+            asset_row = existing_by_id.get(candidate.asset_id)
+            if asset_row is None:
+                version_id = uuid4()
+                new_versions.append(
+                    MetadataVersion(
+                        id=version_id,
+                        tenant_id=tenant_id,
+                        source_id=run.source_id,
+                        asset_id=candidate.asset_id,
+                        version_number=1,
+                        fingerprint=candidate.fingerprint,
+                        predecessor_version_id=None,
+                        creating_run_id=run.id,
+                        canonical_metadata=candidate.metadata,
+                        structured_diff=(),
+                        observed_at=now,
+                        created_at=now,
+                    )
+                )
+                new_assets.append(
+                    DataAsset(
+                        id=candidate.asset_id,
+                        tenant_id=tenant_id,
+                        source_id=run.source_id,
+                        external_identity=candidate.metadata.identity,
+                        external_identity_fingerprint=candidate.external_identity_fingerprint,
+                        display_name=candidate.metadata.identity.object_name,
+                        asset_type=candidate.metadata.asset_type,
+                        observation_status=ObservationStatus.ACTIVE,
+                        current_metadata_version_id=version_id,
+                        current_version_number=1,
+                        current_fingerprint=candidate.fingerprint,
+                        first_seen_at=now,
+                        last_observed_at=now,
+                        last_observed_run_id=run.id,
+                        row_version=1,
+                    )
+                )
+                changed_count += 1
+                continue
+
+            asset = _asset_from_model(asset_row)
+            if (
+                asset.external_identity_fingerprint != candidate.external_identity_fingerprint
+                or asset.external_identity != candidate.metadata.identity
+            ):
+                raise ConflictError("Discovery candidate conflicts with stable asset identity")
+            if asset.current_fingerprint == candidate.fingerprint:
+                observed = replace(
+                    asset,
+                    observation_status=ObservationStatus.ACTIVE,
+                    last_observed_at=now,
+                    last_observed_run_id=run.id,
+                    row_version=asset.row_version + 1,
+                )
+                _apply_asset(asset_row, observed)
+                unchanged_count += 1
+                continue
+
+            previous_row = self.session.scalar(
+                select(MetadataVersionModel).where(
+                    MetadataVersionModel.tenant_id == tenant_id,
+                    MetadataVersionModel.source_id == run.source_id,
+                    MetadataVersionModel.asset_id == asset.id,
+                    MetadataVersionModel.id == asset.current_metadata_version_id,
+                )
+            )
+            if previous_row is None:
+                raise ConflictError("Current metadata version is missing")
+            previous = _metadata_from_model(previous_row)
+            next_version_id = uuid4()
+            new_versions.append(
                 MetadataVersion(
-                    id=version_id,
+                    id=next_version_id,
                     tenant_id=tenant_id,
                     source_id=run.source_id,
-                    asset_id=candidate.asset_id,
-                    version_number=1,
+                    asset_id=asset.id,
+                    version_number=asset.current_version_number + 1,
                     fingerprint=candidate.fingerprint,
-                    predecessor_version_id=None,
+                    predecessor_version_id=previous.id,
                     creating_run_id=run.id,
                     canonical_metadata=candidate.metadata,
-                    structured_diff=(),
+                    structured_diff=diff_canonical_metadata(
+                        previous.canonical_metadata,
+                        candidate.metadata,
+                    ),
                     observed_at=now,
                     created_at=now,
                 )
             )
-            assets.append(
-                DataAsset(
-                    id=candidate.asset_id,
-                    tenant_id=tenant_id,
-                    source_id=run.source_id,
-                    external_identity=candidate.metadata.identity,
-                    external_identity_fingerprint=candidate.external_identity_fingerprint,
-                    display_name=candidate.metadata.identity.object_name,
-                    asset_type=candidate.metadata.asset_type,
-                    observation_status=ObservationStatus.ACTIVE,
-                    current_metadata_version_id=version_id,
-                    current_version_number=1,
-                    current_fingerprint=candidate.fingerprint,
-                    first_seen_at=now,
-                    last_observed_at=now,
-                    last_observed_run_id=run.id,
-                    row_version=1,
+            changed = replace(
+                asset,
+                display_name=candidate.metadata.identity.object_name,
+                asset_type=candidate.metadata.asset_type,
+                observation_status=ObservationStatus.ACTIVE,
+                current_metadata_version_id=next_version_id,
+                current_version_number=asset.current_version_number + 1,
+                current_fingerprint=candidate.fingerprint,
+                last_observed_at=now,
+                last_observed_run_id=run.id,
+                row_version=asset.row_version + 1,
+            )
+            _apply_asset(asset_row, changed)
+            changed_count += 1
+
+        not_observed_count = 0
+        missing_rows = tuple(row for row in existing if row.id not in candidate_ids)
+        if missing_rows:
+            if run.scope_version is None:
+                raise ConflictError("Discovery operation has no pinned scope")
+            scope_row = self.session.scalar(
+                select(DiscoveryScopeModel).where(
+                    DiscoveryScopeModel.tenant_id == tenant_id,
+                    DiscoveryScopeModel.source_id == run.source_id,
+                    DiscoveryScopeModel.version_number == run.scope_version,
                 )
             )
-        self.session.add_all(tuple(_asset_model(asset) for asset in assets))
-        self.session.add_all(tuple(_metadata_model(version) for version in versions))
+            if scope_row is None:
+                raise ConflictError("Pinned discovery scope is missing")
+            scope = _scope_from_model(scope_row)
+            for asset_row in missing_rows:
+                asset = _asset_from_model(asset_row)
+                if not scope.includes(
+                    asset.external_identity.schema_name,
+                    asset.external_identity.object_name,
+                    ObjectType(asset.asset_type.value),
+                ):
+                    continue
+                not_observed_count += 1
+                if asset.observation_status is ObservationStatus.ACTIVE:
+                    _apply_asset(
+                        asset_row,
+                        replace(
+                            asset,
+                            observation_status=ObservationStatus.NOT_OBSERVED,
+                            row_version=asset.row_version + 1,
+                        ),
+                    )
+
+        if new_assets:
+            self.session.add_all(tuple(_asset_model(asset) for asset in new_assets))
+        if new_versions:
+            self.session.add_all(tuple(_metadata_model(version) for version in new_versions))
         source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
         terminal = run.succeed(
             {
-                "asset_count": len(assets),
-                "changed_count": len(assets),
-                "unchanged_count": 0,
-                "not_observed_count": 0,
+                "asset_count": len(candidates),
+                "changed_count": changed_count,
+                "unchanged_count": unchanged_count,
+                "not_observed_count": not_observed_count,
             },
             now=now,
         )

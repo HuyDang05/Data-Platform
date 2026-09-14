@@ -207,9 +207,9 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests and Implementation for User Story 7
 
-- [ ] T067 [P] [US7] Viết trước property/table-driven tests cho fingerprint độc lập raw order, OID, comment/default/timestamp nhưng nhạy với core schema trong `tests/unit/layer1/test_metadata_fingerprint.py` (AC-020; FR-021–FR-023)
-- [ ] T068 [US7] Implement unchanged-candidate publication path chỉ cập nhật `last_observed_at`, `last_observed_run_id`, status và run summary mà không insert asset/version trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-020; FR-021–FR-023, FR-025)
-- [ ] T069 [US7] Hoàn thiện two-run integration test với shuffled observations và assert stable identity/fingerprint/version count/provenance trong `tests/integration/layer1/test_unchanged_rediscovery.py` (AC-020; SC-008)
+- [X] T067 [P] [US7] Viết trước property/table-driven tests cho fingerprint độc lập raw order, OID, comment/default/timestamp nhưng nhạy với core schema trong `tests/unit/layer1/test_metadata_fingerprint.py` (AC-020; FR-021–FR-023)
+- [X] T068 [US7] Implement unchanged-candidate publication path chỉ cập nhật `last_observed_at`, `last_observed_run_id`, status và run summary mà không insert asset/version trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-020; FR-021–FR-023, FR-025)
+- [X] T069 [US7] Hoàn thiện two-run integration test với shuffled observations và assert stable identity/fingerprint/version count/provenance trong `tests/integration/layer1/test_unchanged_rediscovery.py` (AC-020; SC-008)
 
 **Checkpoint**: Repeated discovery an toàn cho lịch sử metadata và không tạo dữ liệu thừa.
 
@@ -223,12 +223,12 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests and Implementation for User Story 8
 
-- [ ] T070 [P] [US8] Tạo deterministic drift fixture thêm `customer.loyalty_tier` trong `infra/fixtures/crm/v2-add-loyalty-tier.sql` (AC-021; SC-009)
-- [ ] T071 [P] [US8] Viết trước unit tests cho six structured diff types, rename-as-remove/add và table↔view change trong `tests/unit/layer1/test_metadata_diff.py` (AC-021; FR-023–FR-024)
-- [ ] T072 [US8] Implement adjacent-version structured diff generation trong `src/data_platform/layer1/domain/metadata.py` (AC-021; FR-023–FR-024)
-- [ ] T073 [US8] Implement changed-candidate next-version/A→B→A publication và complete-same-scope `NOT_OBSERVED`/reactivation rules trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-021–AC-022; FR-023–FR-026)
-- [ ] T074 [US8] Hoàn thiện drift/A→B→A integration tests cho stable asset ID, exact version/diff/provenance counts trong `tests/integration/layer1/test_schema_drift.py` (AC-021; SC-009)
-- [ ] T075 [US8] Hoàn thiện missing-object tests chứng minh complete same-scope run mark `NOT_OBSERVED`, later observation reactivate và failed/scope-excluded run giữ status/history trong `tests/integration/layer1/test_missing_assets.py` (AC-017, AC-022; FR-026; SC-010)
+- [X] T070 [P] [US8] Tạo deterministic drift fixture thêm `customer.loyalty_tier` trong `infra/fixtures/crm/v2-add-loyalty-tier.sql` (AC-021; SC-009)
+- [X] T071 [P] [US8] Viết trước unit tests cho six structured diff types, rename-as-remove/add và table↔view change trong `tests/unit/layer1/test_metadata_diff.py` (AC-021; FR-023–FR-024)
+- [X] T072 [US8] Implement adjacent-version structured diff generation trong `src/data_platform/layer1/domain/metadata.py` (AC-021; FR-023–FR-024)
+- [X] T073 [US8] Implement changed-candidate next-version/A→B→A publication và complete-same-scope `NOT_OBSERVED`/reactivation rules trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-021–AC-022; FR-023–FR-026)
+- [X] T074 [US8] Hoàn thiện drift/A→B→A integration tests cho stable asset ID, exact version/diff/provenance counts trong `tests/integration/layer1/test_schema_drift.py` (AC-021; SC-009)
+- [X] T075 [US8] Hoàn thiện missing-object tests chứng minh complete same-scope run mark `NOT_OBSERVED`, later observation reactivate và failed/scope-excluded run giữ status/history trong `tests/integration/layer1/test_missing_assets.py` (AC-017, AC-022; FR-026; SC-010)
 
 **Checkpoint**: Toàn bộ US1–US8 và AC-001–AC-022 có implementation/test evidence.
 
@@ -238,9 +238,9 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 **Purpose**: Ghép lát cắt thành product output có thể chạy/kiểm chứng; không mở rộng sang vận hành hay hardening ngoài phạm vi.
 
-- [ ] T076 [P] Thêm các command `crm-fixture`, `source-register`, `source-test`, `source-discover`, `asset-list`, `asset-show`, `asset-versions` và scenario dispatcher F001 trong `scripts/dev.py`
-- [ ] T077 Tạo vertical E2E test register → test → discover → view → unchanged → drift và đo các SC business assertions trong `tests/integration/layer1/test_f001_end_to_end.py` (AC-001–AC-022; SC-001–SC-011)
-- [ ] T078 [P] Thêm aggregate contract/security scenarios cho reviewed OpenAPI/message, secret canary, tenant concealment và read-only transaction trong `tests/contract/test_f001_reviewed_contracts.py` và `tests/security/test_f001_invariants.py` (FR-028–FR-030; SC-012–SC-013)
+- [X] T076 [P] Thêm các command `crm-fixture`, `source-register`, `source-test`, `source-discover`, `asset-list`, `asset-show`, `asset-versions` và scenario dispatcher F001 trong `scripts/dev.py`
+- [X] T077 Tạo vertical E2E test register → test → discover → view → unchanged → drift và đo các SC business assertions trong `tests/integration/layer1/test_f001_end_to_end.py` (AC-001–AC-022; SC-001–SC-011)
+- [X] T078 [P] Thêm aggregate contract/security scenarios cho reviewed OpenAPI/message, secret canary, tenant concealment và read-only transaction trong `tests/contract/test_f001_reviewed_contracts.py` và `tests/security/test_f001_invariants.py` (FR-028–FR-030; SC-012–SC-013)
 - [ ] T079 Chạy contract, Ruff, mypy, architecture, unit, integration, security và quickstart commands; sửa sai lệch F001 rồi cập nhật verified command/evidence notes trong `specs/002-register-postgresql-source/quickstart.md`
 
 ---
@@ -399,3 +399,8 @@ Task T071: Unit-test structured diff semantics.
 - Task IDs là execution order mặc định; dependency graph có ưu tiên cao hơn số ID khi chạy song song.
 - Commit theo từng task hoặc nhóm logic nhỏ; không trộn refactor ngoài F001.
 - Mỗi checkpoint phải chạy được độc lập với fixture tái lập, không dùng manual demo thay automated tests.
+
+## Phase 12: Convergence
+
+- [ ] T080 Chuyển `local://crm-demo` sang role đăng nhập `crm_metadata_reader` chỉ có quyền đọc bằng cách sao chép SCRAM verifier của fixture owner mà không lộ plaintext, cập nhật resolver và security/integration assertions theo plan: Minimal security và Constitution X (partial)
+- [ ] T081 Hoàn tất T079 bằng clean vertical E2E/demo trên Docker, sửa mọi sai lệch runtime, chạy full quality/contract/security gates và cập nhật verified evidence để chốt SC-001–SC-013 cùng Constitution XII/XIV (partial)

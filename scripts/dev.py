@@ -41,6 +41,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
 DOCUMENTED_COMMANDS = (
     PROJECT_ROOT / "specs" / "001-project-bootstrap" / "quickstart.md",
+    PROJECT_ROOT / "specs" / "002-register-postgresql-source" / "quickstart.md",
     PROJECT_ROOT / "docs" / "runbooks" / "local-development.md",
 )
 EXPECTED_PYTHON = "3.12.11"
@@ -81,6 +82,34 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
         "tests/integration/test_database_collision_guard.py",
         "tests/integration/test_environment_isolation.py",
     ),
+    "f001-registration": (
+        "tests/integration/layer1/test_source_registry.py",
+        "tests/security/test_f001_source_security.py",
+    ),
+    "f001-catalog-gold": (
+        "tests/integration/layer1/test_postgres_catalog.py",
+        "tests/integration/layer1/test_discovery_catalog.py",
+    ),
+    "f001-idempotency": (
+        "tests/integration/layer1/test_discovery_submission.py",
+        "tests/integration/layer1/test_unchanged_rediscovery.py",
+    ),
+    "f001-missing-object": ("tests/integration/layer1/test_missing_assets.py",),
+    "f001-atomic-publish": ("tests/integration/layer1/test_atomic_publication.py",),
+    "f001-security": (
+        "tests/security/test_f001_invariants.py",
+        "tests/security/test_f001_source_security.py",
+        "tests/security/test_f001_asset_tenant.py",
+        "tests/security/test_f001_connector_security.py",
+    ),
+    "f001-e2e": ("tests/integration/layer1/test_f001_end_to_end.py",),
+}
+
+_VERIFY_SCENARIO_MARKERS = {
+    "contract-errors": None,
+    "f001-registration": "integration or security",
+    "f001-security": "security",
+    "f001-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1853,7 +1882,7 @@ def run_quality() -> QualityReport:
                 "--basetemp",
                 str(pytest_temp),
                 "-m",
-                "not integration and not e2e",
+                "not e2e",
                 "--junitxml",
                 str(junit),
             ),
@@ -1894,9 +1923,8 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         "DATA_PLATFORM_VERIFY_RUN_ID": run_id,
         "DATA_PLATFORM_VERIFY_COMPOSE_PROJECT": profile.compose_project,
     }
-    marker_arguments: tuple[str, ...] = ()
-    if resolved_scenario != "contract-errors":
-        marker_arguments = ("-m", "integration")
+    marker = _VERIFY_SCENARIO_MARKERS.get(resolved_scenario, "integration")
+    marker_arguments: tuple[str, ...] = () if marker is None else ("-m", marker)
     started_at = time.monotonic()
     try:
         run_command(
@@ -1933,14 +1961,14 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
     )
 
 
-def _http_json(
+def _http_json_document(
     url: str,
     *,
     method: str = "GET",
     headers: Mapping[str, str] | None = None,
     body: Mapping[str, object] | None = None,
     timeout_seconds: float = 5.0,
-) -> tuple[int, dict[str, object]]:
+) -> tuple[int, dict[str, object] | list[object]]:
     encoded = None if body is None else json.dumps(body, separators=(",", ":")).encode()
     request = urllib.request.Request(  # noqa: S310 - URL is fixed to loopback below
         url,
@@ -1965,9 +1993,443 @@ def _http_json(
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise RuntimeError("local API returned a non-JSON response") from error
+    if not isinstance(payload, (dict, list)):
+        raise RuntimeError("local API returned an unsupported JSON response")
+    return status, cast(dict[str, object] | list[object], payload)
+
+
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: Mapping[str, str] | None = None,
+    body: Mapping[str, object] | None = None,
+    timeout_seconds: float = 5.0,
+) -> tuple[int, dict[str, object]]:
+    status, payload = _http_json_document(
+        url,
+        method=method,
+        headers=headers,
+        body=body,
+        timeout_seconds=timeout_seconds,
+    )
     if not isinstance(payload, dict):
         raise RuntimeError("local API returned a non-object JSON response")
-    return status, cast(dict[str, object], payload)
+    return status, payload
+
+
+def _http_json_list(
+    url: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    timeout_seconds: float = 5.0,
+) -> tuple[int, list[dict[str, object]]]:
+    status, payload = _http_json_document(
+        url,
+        headers=headers,
+        timeout_seconds=timeout_seconds,
+    )
+    if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+        raise RuntimeError("local API returned a non-object-list JSON response")
+    return status, cast(list[dict[str, object]], payload)
+
+
+def _layer1_headers(
+    config: ProfileConfig,
+    *,
+    idempotency_key: str | None = None,
+) -> dict[str, str]:
+    try:
+        token = (config.secret_root / "dev-token").read_text(encoding="utf-8").strip()
+    except OSError as error:
+        raise RuntimeError("local development token is missing; rerun bootstrap") from error
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "X-Environment-ID": config.environment_id,
+        "X-Tenant-ID": config.tenant_id,
+        "X-Correlation-ID": str(uuid4()),
+    }
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    return headers
+
+
+def _require_status(status: int, payload: Mapping[str, object], expected: set[int]) -> None:
+    if status in expected:
+        return
+    code = payload.get("code", "UNEXPECTED_RESPONSE")
+    raise RuntimeError(f"Layer 1 API request failed with HTTP {status} ({code})")
+
+
+def migrate_layer1(config: ProfileConfig) -> None:
+    """Apply the independently owned Layer 1 migration namespace."""
+    config.orchestrator._run(
+        "run",
+        "--rm",
+        "--no-deps",
+        "--entrypoint",
+        "alembic",
+        "api",
+        "-c",
+        "alembic-layer1.ini",
+        "upgrade",
+        "head",
+        timeout_seconds=90,
+    )
+
+
+def apply_crm_fixture(
+    config: ProfileConfig,
+    *,
+    version: str | None = None,
+    drift: str | None = None,
+) -> dict[str, object]:
+    """Apply one allowlisted synthetic CRM fixture without exposing credentials."""
+    fixture_by_request = {
+        ("v1", None): PROJECT_ROOT / "infra" / "fixtures" / "crm" / "v1-schema.sql",
+        (None, "add-loyalty-tier"): PROJECT_ROOT
+        / "infra"
+        / "fixtures"
+        / "crm"
+        / "v2-add-loyalty-tier.sql",
+    }
+    fixture = fixture_by_request.get((version, drift))
+    if fixture is None:
+        raise ValueError("crm-fixture requires either --version v1 or --drift add-loyalty-tier")
+    sql = fixture.read_text(encoding="utf-8")
+    config.orchestrator.start_dependencies()
+    migrate_layer1(config)
+    config.orchestrator.exec(
+        "crm-db",
+        (
+            "psql",
+            "--set",
+            "ON_ERROR_STOP=on",
+            "--username",
+            config.crm_user,
+            "--dbname",
+            config.crm_database,
+            "--command",
+            sql,
+        ),
+        timeout_seconds=90,
+    )
+    return {
+        "fixture": fixture.relative_to(PROJECT_ROOT).as_posix(),
+        "sha256": hashlib.sha256(sql.encode()).hexdigest(),
+        "status": "applied",
+    }
+
+
+def register_postgresql_source(
+    config: ProfileConfig,
+    *,
+    name: str,
+    host: str,
+    port: int,
+    database_name: str,
+    credential_ref: str,
+    ssl_mode: str,
+    allow_schema: str,
+    allow_object: str,
+    deny_object: str | None = None,
+) -> dict[str, object]:
+    rules: list[dict[str, object]] = [
+        {
+            "effect": "ALLOW",
+            "schema_pattern": allow_schema,
+            "object_pattern": allow_object,
+            "object_types": ["TABLE", "VIEW"],
+        }
+    ]
+    if deny_object is not None:
+        rules.append(
+            {
+                "effect": "DENY",
+                "schema_pattern": allow_schema,
+                "object_pattern": deny_object,
+                "object_types": ["TABLE", "VIEW"],
+            }
+        )
+    body: dict[str, object] = {
+        "schema_version": "1.0",
+        "producer": "developer-cli",
+        "name": name,
+        "configuration": {
+            "schema_version": "1.0",
+            "producer": "developer-cli",
+            "host": host,
+            "port": port,
+            "database_name": database_name,
+            "credential_ref": credential_ref,
+            "ssl_mode": ssl_mode,
+        },
+        "scope": {
+            "schema_version": "1.0",
+            "producer": "developer-cli",
+            "rules": rules,
+        },
+    }
+    status, payload = _http_json(
+        f"http://127.0.0.1:{config.api_port}/api/v1/sources",
+        method="POST",
+        headers=_layer1_headers(config),
+        body=body,
+        timeout_seconds=12,
+    )
+    _require_status(status, payload, {201})
+    return payload
+
+
+def wait_for_layer1_operation(
+    config: ProfileConfig,
+    payload: dict[str, object],
+    *,
+    timeout_seconds: float = 130,
+) -> dict[str, object]:
+    run_id = UUID(str(payload.get("run_id", "")))
+    deadline = time.monotonic() + timeout_seconds
+    while payload.get("state") in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.5)
+        status, payload = _http_json(
+            f"http://127.0.0.1:{config.api_port}/api/v1/operation-runs/{run_id}",
+            headers=_layer1_headers(config),
+            timeout_seconds=8,
+        )
+        _require_status(status, payload, {200})
+    if payload.get("state") in {"queued", "running"}:
+        raise RuntimeError("Layer 1 operation did not reach a terminal state")
+    return payload
+
+
+def submit_layer1_operation(
+    config: ProfileConfig,
+    *,
+    source_id: UUID,
+    operation: str,
+    idempotency_key: str,
+    wait: bool,
+) -> dict[str, object]:
+    if operation not in {"connection-tests", "discoveries"}:
+        raise ValueError("unsupported Layer 1 operation")
+    status, payload = _http_json(
+        f"http://127.0.0.1:{config.api_port}/api/v1/sources/{source_id}/{operation}",
+        method="POST",
+        headers=_layer1_headers(config, idempotency_key=idempotency_key),
+        timeout_seconds=12,
+    )
+    _require_status(status, payload, {200, 202})
+    return wait_for_layer1_operation(config, payload) if wait else payload
+
+
+def list_source_assets(
+    config: ProfileConfig,
+    *,
+    source_id: UUID,
+    asset_type: str | None = None,
+    observation_status: str | None = None,
+) -> list[dict[str, object]]:
+    parameters = [f"source_id={source_id}"]
+    if asset_type is not None:
+        parameters.append(f"asset_type={asset_type}")
+    if observation_status is not None:
+        parameters.append(f"observation_status={observation_status}")
+    status, payload = _http_json_list(
+        f"http://127.0.0.1:{config.api_port}/api/v1/assets?{'&'.join(parameters)}",
+        headers=_layer1_headers(config),
+        timeout_seconds=12,
+    )
+    if status != 200:
+        raise RuntimeError(f"Layer 1 asset list failed with HTTP {status}")
+    return payload
+
+
+def _asset_by_name(
+    config: ProfileConfig,
+    *,
+    source_id: UUID,
+    name: str,
+) -> dict[str, object]:
+    for asset in list_source_assets(config, source_id=source_id):
+        identity = asset.get("external_identity")
+        if isinstance(identity, dict) and identity.get("object_name") == name:
+            return asset
+    raise RuntimeError("Layer 1 asset was not found by exact source name")
+
+
+def get_source_asset(
+    config: ProfileConfig,
+    *,
+    source_id: UUID,
+    name: str,
+) -> dict[str, object]:
+    asset = _asset_by_name(config, source_id=source_id, name=name)
+    asset_id = UUID(str(asset["asset_id"]))
+    status, payload = _http_json(
+        f"http://127.0.0.1:{config.api_port}/api/v1/assets/{asset_id}",
+        headers=_layer1_headers(config),
+        timeout_seconds=12,
+    )
+    _require_status(status, payload, {200})
+    return payload
+
+
+def list_source_asset_versions(
+    config: ProfileConfig,
+    *,
+    source_id: UUID,
+    name: str,
+) -> list[dict[str, object]]:
+    asset = _asset_by_name(config, source_id=source_id, name=name)
+    asset_id = UUID(str(asset["asset_id"]))
+    status, payload = _http_json_list(
+        f"http://127.0.0.1:{config.api_port}/api/v1/assets/{asset_id}/versions",
+        headers=_layer1_headers(config),
+        timeout_seconds=12,
+    )
+    if status != 200:
+        raise RuntimeError(f"Layer 1 asset history failed with HTTP {status}")
+    return payload
+
+
+def _list_postgresql_sources(config: ProfileConfig) -> list[dict[str, object]]:
+    status, payload = _http_json_list(
+        f"http://127.0.0.1:{config.api_port}/api/v1/sources",
+        headers=_layer1_headers(config),
+        timeout_seconds=12,
+    )
+    if status != 200:
+        raise RuntimeError(f"Layer 1 source list failed with HTTP {status}")
+    return payload
+
+
+def _demo_source(config: ProfileConfig) -> tuple[dict[str, object], bool]:
+    for source in _list_postgresql_sources(config):
+        if source.get("name") == "crm-demo":
+            return source, False
+    created = register_postgresql_source(
+        config,
+        name="crm-demo",
+        host="crm-db",
+        port=5432,
+        database_name=config.crm_database,
+        credential_ref="local://crm-demo",
+        ssl_mode="disable",
+        allow_schema="public",
+        allow_object="*",
+        deny_object="audit_log",
+    )
+    registered = created.get("source")
+    if not isinstance(registered, dict):
+        raise RuntimeError("Layer 1 registration omitted its source result")
+    return registered, True
+
+
+def _require_succeeded(run: Mapping[str, object], operation: str) -> None:
+    if run.get("state") != "succeeded":
+        raise RuntimeError(f"F001 {operation} did not succeed")
+
+
+def run_f001_demo(config: ProfileConfig) -> dict[str, object]:
+    """Execute and assert the complete F001 product path on local infrastructure."""
+    fixture_v1 = apply_crm_fixture(config, version="v1")
+    source, source_created = _demo_source(config)
+    source_id = UUID(str(source["source_id"]))
+    nonce = uuid4().hex
+
+    connection = submit_layer1_operation(
+        config,
+        source_id=source_id,
+        operation="connection-tests",
+        idempotency_key=f"f001-demo-test-{nonce}",
+        wait=True,
+    )
+    _require_succeeded(connection, "connection test")
+    initial_run = submit_layer1_operation(
+        config,
+        source_id=source_id,
+        operation="discoveries",
+        idempotency_key=f"f001-demo-discovery-initial-{nonce}",
+        wait=True,
+    )
+    _require_succeeded(initial_run, "initial discovery")
+    initial_assets = list_source_assets(config, source_id=source_id)
+    if len(initial_assets) != 5:
+        raise RuntimeError("F001 demo expected exactly five in-scope assets")
+    if any(
+        cast(dict[str, object], asset.get("external_identity", {})).get("object_name")
+        == "audit_log"
+        for asset in initial_assets
+    ):
+        raise RuntimeError("F001 demo exposed the denied audit_log object")
+    initial_identity = {
+        str(asset["asset_id"]): str(asset["fingerprint"]) for asset in initial_assets
+    }
+
+    unchanged_run = submit_layer1_operation(
+        config,
+        source_id=source_id,
+        operation="discoveries",
+        idempotency_key=f"f001-demo-discovery-unchanged-{nonce}",
+        wait=True,
+    )
+    _require_succeeded(unchanged_run, "unchanged discovery")
+    unchanged_result = unchanged_run.get("result")
+    if not isinstance(unchanged_result, dict) or unchanged_result.get("changed_count") != 0:
+        raise RuntimeError("F001 unchanged discovery created a metadata change")
+    unchanged_assets = list_source_assets(config, source_id=source_id)
+    unchanged_identity = {
+        str(asset["asset_id"]): str(asset["fingerprint"]) for asset in unchanged_assets
+    }
+    if unchanged_identity != initial_identity:
+        raise RuntimeError("F001 unchanged discovery did not preserve asset identity")
+
+    fixture_v2 = apply_crm_fixture(config, drift="add-loyalty-tier")
+    drift_run = submit_layer1_operation(
+        config,
+        source_id=source_id,
+        operation="discoveries",
+        idempotency_key=f"f001-demo-discovery-drift-{nonce}",
+        wait=True,
+    )
+    _require_succeeded(drift_run, "drift discovery")
+    customer_versions = list_source_asset_versions(
+        config,
+        source_id=source_id,
+        name="customer",
+    )
+    latest_diff = customer_versions[0].get("diff") if customer_versions else None
+    if not isinstance(latest_diff, list) or not any(
+        isinstance(item, dict)
+        and item.get("change_type") == "FIELD_ADDED"
+        and item.get("subject") == "loyalty_tier"
+        for item in latest_diff
+    ):
+        raise RuntimeError("F001 demo did not publish the loyalty_tier FIELD_ADDED diff")
+
+    build = _read_build_metadata(config)
+    drift_result = drift_run.get("result")
+    return {
+        "status": "passed",
+        "source_revision": build.source_revision,
+        "application_version": build.application_version,
+        "fixtures": {"v1": fixture_v1["sha256"], "v2": fixture_v2["sha256"]},
+        "source_id": str(source_id),
+        "source_created": source_created,
+        "run_ids": {
+            "connection_test": connection["run_id"],
+            "initial_discovery": initial_run["run_id"],
+            "unchanged_discovery": unchanged_run["run_id"],
+            "drift_discovery": drift_run["run_id"],
+        },
+        "asset_count": len(unchanged_assets),
+        "customer_version_count": len(customer_versions),
+        "drift_changed_count": (
+            drift_result.get("changed_count") if isinstance(drift_result, dict) else None
+        ),
+        "customer_latest_diff_count": len(latest_diff),
+    }
 
 
 def observe_health(config: ProfileConfig, expected: str) -> dict[str, object]:
@@ -2140,6 +2602,30 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         raise ValueError(f"unsupported evidence scenario: {scenario}")
     if command == "smoke" and (arguments.nonce is None or arguments.idempotency_key is None):
         raise ValueError("smoke requires --nonce and --idempotency-key")
+    if command == "crm-fixture" and (arguments.version is None) == (arguments.drift is None):
+        raise ValueError("crm-fixture requires exactly one of --version or --drift")
+    if command == "source-register":
+        required = {
+            "--name": arguments.name,
+            "--host": arguments.host,
+            "--database": arguments.database,
+            "--credential-ref": arguments.credential_ref,
+            "--allow-schema": arguments.allow_schema,
+            "--allow-object": arguments.allow_object,
+        }
+        missing = [option for option, value in required.items() if value is None]
+        if missing:
+            raise ValueError(f"source-register requires {', '.join(missing)}")
+    if command in {"source-test", "source-discover"} and (
+        arguments.source_id is None or arguments.idempotency_key is None
+    ):
+        raise ValueError(f"{command} requires --source-id and --idempotency-key")
+    if command == "asset-list" and arguments.source_id is None:
+        raise ValueError("asset-list requires --source-id")
+    if command in {"asset-show", "asset-versions"} and (
+        arguments.source_id is None or arguments.name is None
+    ):
+        raise ValueError(f"{command} requires --source-id and --name")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -2163,6 +2649,14 @@ def _parser() -> argparse.ArgumentParser:
             "quality",
             "verify",
             "evidence",
+            "crm-fixture",
+            "source-register",
+            "source-test",
+            "source-discover",
+            "asset-list",
+            "asset-show",
+            "asset-versions",
+            "f001-demo",
         ),
     )
     parser.add_argument(
@@ -2178,6 +2672,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--nonce", type=UUID)
     parser.add_argument("--idempotency-key")
     parser.add_argument("--wait", action="store_true")
+    parser.add_argument("--version", choices=("v1",))
+    parser.add_argument("--drift", choices=("add-loyalty-tier",))
+    parser.add_argument("--name")
+    parser.add_argument("--host")
+    parser.add_argument("--port", type=int, default=5432)
+    parser.add_argument("--database")
+    parser.add_argument("--credential-ref")
+    parser.add_argument("--ssl-mode", choices=("disable", "prefer", "require"), default="disable")
+    parser.add_argument("--allow-schema")
+    parser.add_argument("--allow-object")
+    parser.add_argument("--deny-object")
+    parser.add_argument("--source-id")
+    parser.add_argument("--asset-type", choices=("TABLE", "VIEW"))
+    parser.add_argument("--observation-status", choices=("ACTIVE", "NOT_OBSERVED"))
     parser.add_argument("--role", action="append")
     parser.add_argument("--roles", nargs="+")
     parser.add_argument("services", nargs="*")
@@ -2282,6 +2790,61 @@ def main(argv: Sequence[str] | None = None) -> int:
             wait=cast(bool, arguments.wait),
         )
         print(json.dumps(redact(smoke_result), indent=2, default=str))
+    elif command == "crm-fixture":
+        fixture_result = apply_crm_fixture(
+            config,
+            version=cast(str | None, arguments.version),
+            drift=cast(str | None, arguments.drift),
+        )
+        print(json.dumps(redact(fixture_result), indent=2, default=str))
+    elif command == "source-register":
+        registration = register_postgresql_source(
+            config,
+            name=cast(str, arguments.name),
+            host=cast(str, arguments.host),
+            port=cast(int, arguments.port),
+            database_name=cast(str, arguments.database),
+            credential_ref=cast(str, arguments.credential_ref),
+            ssl_mode=cast(str, arguments.ssl_mode),
+            allow_schema=cast(str, arguments.allow_schema),
+            allow_object=cast(str, arguments.allow_object),
+            deny_object=cast(str | None, arguments.deny_object),
+        )
+        print(json.dumps(redact(registration), indent=2, default=str))
+    elif command in {"source-test", "source-discover"}:
+        operation = "connection-tests" if command == "source-test" else "discoveries"
+        operation_result = submit_layer1_operation(
+            config,
+            source_id=UUID(cast(str, arguments.source_id)),
+            operation=operation,
+            idempotency_key=cast(str, arguments.idempotency_key),
+            wait=cast(bool, arguments.wait),
+        )
+        print(json.dumps(redact(operation_result), indent=2, default=str))
+    elif command == "asset-list":
+        assets = list_source_assets(
+            config,
+            source_id=UUID(cast(str, arguments.source_id)),
+            asset_type=cast(str | None, arguments.asset_type),
+            observation_status=cast(str | None, arguments.observation_status),
+        )
+        print(json.dumps(redact(assets), indent=2, default=str))
+    elif command == "asset-show":
+        asset = get_source_asset(
+            config,
+            source_id=UUID(cast(str, arguments.source_id)),
+            name=cast(str, arguments.name),
+        )
+        print(json.dumps(redact(asset), indent=2, default=str))
+    elif command == "asset-versions":
+        versions = list_source_asset_versions(
+            config,
+            source_id=UUID(cast(str, arguments.source_id)),
+            name=cast(str, arguments.name),
+        )
+        print(json.dumps(redact(versions), indent=2, default=str))
+    elif command == "f001-demo":
+        print(json.dumps(redact(run_f001_demo(config)), indent=2, default=str))
     elif command == "evidence":
         path = write_clean_bootstrap_evidence(config)
         print(json.dumps({"ok": True, "artifact": path.relative_to(PROJECT_ROOT).as_posix()}))

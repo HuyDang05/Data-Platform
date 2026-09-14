@@ -142,7 +142,7 @@ class CatalogUnitOfWork(Protocol):
         now: datetime,
     ) -> bool: ...
 
-    def publish_initial_discovery(
+    def publish_discovery(
         self,
         tenant_id: str,
         run_id: UUID,

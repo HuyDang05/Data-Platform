@@ -59,15 +59,33 @@ GROUP BY customer_id;
 COMMENT ON VIEW public.customer_order_summary IS 'Synthetic aggregate without a primary key';
 
 DO $$
+DECLARE
+    credential_verifier text;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_metadata_reader') THEN
-        CREATE ROLE crm_metadata_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+    SELECT rolpassword
+    INTO credential_verifier
+    FROM pg_authid
+    WHERE rolname = current_user;
+
+    IF credential_verifier IS NULL THEN
+        RAISE EXCEPTION 'CRM fixture owner has no reusable credential verifier';
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_metadata_reader') THEN
+        CREATE ROLE crm_metadata_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+            NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+
+    EXECUTE format(
+        'ALTER ROLE crm_metadata_reader WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE '
+        'NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L',
+        credential_verifier
+    );
 END
 $$;
 
 REVOKE ALL ON SCHEMA public FROM crm_metadata_reader;
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM crm_metadata_reader;
 GRANT USAGE ON SCHEMA public TO crm_metadata_reader;
 GRANT SELECT ON public.customer, public.product, public.orders, public.order_item,
     public.audit_log, public.customer_order_summary TO crm_metadata_reader;
-

@@ -378,6 +378,153 @@ class MetadataDiff:
             raise ValueError("metadata diff subject must not be empty")
 
 
+def _declared_type_value(value: DeclaredTypeIdentity) -> dict[str, str | None]:
+    return {
+        "schema_name": value.schema_name,
+        "type_name": value.type_name,
+        "category": value.category,
+    }
+
+
+def _field_value(field: SchemaField) -> dict[str, object]:
+    """Return the closed, fingerprint-relevant value for add/remove evidence."""
+    return {
+        "name": field.name,
+        "ordinal_position": field.ordinal_position,
+        "source_datatype": field.source_datatype,
+        "declared_type_identity": _declared_type_value(field.declared_type_identity),
+        "canonical_datatype": field.canonical_datatype.value,
+        "nullable": field.nullable,
+        "primary_key_ordinal": field.primary_key_ordinal,
+    }
+
+
+def _field_type_value(field: SchemaField) -> dict[str, object]:
+    return {
+        "ordinal_position": field.ordinal_position,
+        "source_datatype": field.source_datatype,
+        "declared_type_identity": _declared_type_value(field.declared_type_identity),
+        "canonical_datatype": field.canonical_datatype.value,
+    }
+
+
+def _primary_key_value(metadata: CanonicalMetadata) -> list[str]:
+    keyed = (field for field in metadata.fields if field.primary_key_ordinal is not None)
+    return [
+        field.name
+        for field in sorted(
+            keyed,
+            key=lambda item: (item.primary_key_ordinal or 0, item.name),
+        )
+    ]
+
+
+def _foreign_key_value(metadata: CanonicalMetadata) -> list[dict[str, object]]:
+    return [
+        {
+            "relationship_type": relationship.relationship_type.value,
+            "source_columns": list(relationship.source_columns),
+            "target": {
+                "database_name": relationship.target.database_name,
+                "schema_name": relationship.target.schema_name,
+                "object_name": relationship.target.object_name,
+            },
+            "target_columns": list(relationship.target_columns),
+            "resolution_status": relationship.resolution_status.value,
+        }
+        for relationship in metadata.relationships
+    ]
+
+
+def diff_canonical_metadata(
+    before: CanonicalMetadata,
+    after: CanonicalMetadata,
+) -> tuple[MetadataDiff, ...]:
+    """Generate a deterministic structured diff between adjacent asset versions."""
+    if before.identity != after.identity:
+        raise ValueError("metadata diff requires the same external identity")
+
+    changes: list[MetadataDiff] = []
+    if before.asset_type is not after.asset_type:
+        changes.append(
+            MetadataDiff(
+                change_type=ChangeType.FIELD_TYPE_CHANGED,
+                subject="asset_type",
+                before=before.asset_type.value,
+                after=after.asset_type.value,
+            )
+        )
+
+    before_fields = {field.name: field for field in before.fields}
+    after_fields = {field.name: field for field in after.fields}
+    for name in sorted(before_fields.keys() - after_fields):
+        changes.append(
+            MetadataDiff(
+                change_type=ChangeType.FIELD_REMOVED,
+                subject=f"field:{name}",
+                before=_field_value(before_fields[name]),
+                after=None,
+            )
+        )
+    for name in sorted(after_fields.keys() - before_fields):
+        changes.append(
+            MetadataDiff(
+                change_type=ChangeType.FIELD_ADDED,
+                subject=f"field:{name}",
+                before=None,
+                after=_field_value(after_fields[name]),
+            )
+        )
+    for name in sorted(before_fields.keys() & after_fields):
+        old_field = before_fields[name]
+        new_field = after_fields[name]
+        old_type = _field_type_value(old_field)
+        new_type = _field_type_value(new_field)
+        if old_type != new_type:
+            changes.append(
+                MetadataDiff(
+                    change_type=ChangeType.FIELD_TYPE_CHANGED,
+                    subject=f"field:{name}",
+                    before=old_type,
+                    after=new_type,
+                )
+            )
+        if old_field.nullable != new_field.nullable:
+            changes.append(
+                MetadataDiff(
+                    change_type=ChangeType.FIELD_NULLABILITY_CHANGED,
+                    subject=f"field:{name}",
+                    before=old_field.nullable,
+                    after=new_field.nullable,
+                )
+            )
+
+    old_primary_key = _primary_key_value(before)
+    new_primary_key = _primary_key_value(after)
+    if old_primary_key != new_primary_key:
+        changes.append(
+            MetadataDiff(
+                change_type=ChangeType.PRIMARY_KEY_CHANGED,
+                subject="primary_key",
+                before=old_primary_key,
+                after=new_primary_key,
+            )
+        )
+
+    old_foreign_keys = _foreign_key_value(before)
+    new_foreign_keys = _foreign_key_value(after)
+    if old_foreign_keys != new_foreign_keys:
+        changes.append(
+            MetadataDiff(
+                change_type=ChangeType.FOREIGN_KEY_CHANGED,
+                subject="foreign_keys",
+                before=old_foreign_keys,
+                after=new_foreign_keys,
+            )
+        )
+    return tuple(changes)
+
+
 @dataclass(frozen=True, slots=True)
 class MetadataVersion:
     id: UUID

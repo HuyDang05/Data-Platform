@@ -13,9 +13,6 @@ class SecretValue(Protocol):
 
 
 class LocalCredentialConfiguration(Protocol):
-    @property
-    def crm_user(self) -> str: ...
-
     def crm_password(self) -> SecretValue: ...
 
 
@@ -32,4 +29,7 @@ class LocalCredentialResolver:
             password = self._settings.crm_password().get_secret_value()
         except (OSError, ValueError):
             raise ConfigurationError("Credential reference is not available") from None
-        return ResolvedPostgresqlCredential(username=self._settings.crm_user, password=password)
+        return ResolvedPostgresqlCredential(
+            username="crm_metadata_reader",
+            password=password,
+        )

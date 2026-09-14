@@ -30,8 +30,6 @@ SECRET_CANARY = "canary-f001-runtime-secret"  # noqa: S105 - deliberate leak sen
 
 
 class LocalSettings:
-    crm_user = "crm_reader"
-
     @staticmethod
     def crm_password() -> SecretStr:
         return SecretStr(SECRET_CANARY)
@@ -82,7 +80,7 @@ def test_credential_is_resolved_only_at_runtime_and_hidden_from_repr() -> None:
 
     credential = resolver.resolve("local://crm-demo")
 
-    assert credential.username == "crm_reader"
+    assert credential.username == "crm_metadata_reader"
     assert credential.password == SECRET_CANARY
     assert SECRET_CANARY not in repr(credential)
 
