@@ -186,14 +186,14 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests for User Story 6
 
-- [ ] T062 [P] [US6] Viết trước contract tests cho asset list/detail/version endpoints, filters và closed canonical response trong `tests/contract/test_f001_asset_api_contract.py` (AC-018–AC-019; FR-020, FR-025, FR-027–FR-029)
+- [X] T062 [P] [US6] Viết trước contract tests cho asset list/detail/version endpoints, filters và closed canonical response trong `tests/contract/test_f001_asset_api_contract.py` (AC-018–AC-019; FR-020, FR-025, FR-027–FR-029)
 
 ### Implementation for User Story 6
 
-- [ ] T063 [US6] Implement tenant-scoped asset list/filter/detail/current-version/history repository queries trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-018–AC-019; FR-025, FR-027–FR-028)
-- [ ] T064 [US6] Implement canonical asset response mapping với fields, relationships, fingerprint, status và run/config/scope provenance trong `src/data_platform/layer1/application/use_cases/queries.py` (AC-018; FR-020, FR-025, FR-027)
-- [ ] T065 [US6] Implement `GET /api/v1/assets`, `GET /api/v1/assets/{asset_id}` và `GET /api/v1/assets/{asset_id}/versions` routes trong `src/data_platform/layer1/api/router.py` (AC-018–AC-019; FR-027–FR-029)
-- [ ] T066 [US6] Hoàn thiện integration/security tests cho filters, table/view details, provenance và cross-tenant asset/version concealment trong `tests/integration/layer1/test_asset_queries.py` và `tests/security/test_f001_asset_tenant.py` (AC-018–AC-019; SC-007, SC-012)
+- [X] T063 [US6] Implement tenant-scoped asset list/filter/detail/current-version/history repository queries trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-018–AC-019; FR-025, FR-027–FR-028)
+- [X] T064 [US6] Implement canonical asset response mapping với fields, relationships, fingerprint, status và run/config/scope provenance trong `src/data_platform/layer1/application/use_cases/queries.py` (AC-018; FR-020, FR-025, FR-027)
+- [X] T065 [US6] Implement `GET /api/v1/assets`, `GET /api/v1/assets/{asset_id}` và `GET /api/v1/assets/{asset_id}/versions` routes trong `src/data_platform/layer1/api/router.py` (AC-018–AC-019; FR-027–FR-029)
+- [X] T066 [US6] Hoàn thiện integration/security tests cho filters, table/view details, provenance và cross-tenant asset/version concealment trong `tests/integration/layer1/test_asset_queries.py` và `tests/security/test_f001_asset_tenant.py` (AC-018–AC-019; SC-007, SC-012)
 
 **Checkpoint**: US1–US6 là vertical product slice register → test → discover → view có thể demo end-to-end.
 

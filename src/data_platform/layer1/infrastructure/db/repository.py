@@ -962,10 +962,22 @@ class SqlCatalogUnitOfWork:
         _apply_run(run_row, terminal)
         return True
 
-    def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]:
+    def list_assets(
+        self,
+        tenant_id: str,
+        source_id: UUID | None = None,
+        asset_type: AssetType | None = None,
+        observation_status: ObservationStatus | None = None,
+    ) -> Sequence[DataAsset]:
         statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
         if source_id is not None:
             statement = statement.where(DataAssetModel.source_id == source_id)
+        if asset_type is not None:
+            statement = statement.where(DataAssetModel.asset_type == asset_type.value)
+        if observation_status is not None:
+            statement = statement.where(
+                DataAssetModel.observation_status == observation_status.value
+            )
         rows = self.session.scalars(
             statement.order_by(DataAssetModel.display_name, DataAssetModel.id)
         )
@@ -979,6 +991,18 @@ class SqlCatalogUnitOfWork:
             )
         )
         return _asset_from_model(row) if row is not None else None
+
+    def get_current_version(
+        self, tenant_id: str, asset_id: UUID, version_id: UUID
+    ) -> MetadataVersion | None:
+        row = self.session.scalar(
+            select(MetadataVersionModel).where(
+                MetadataVersionModel.tenant_id == tenant_id,
+                MetadataVersionModel.asset_id == asset_id,
+                MetadataVersionModel.id == version_id,
+            )
+        )
+        return _metadata_from_model(row) if row is not None else None
 
     def list_versions(self, tenant_id: str, asset_id: UUID) -> Sequence[MetadataVersion]:
         rows = self.session.scalars(

@@ -50,8 +50,11 @@ from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, regist
 from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
 from data_platform.layer1.application.use_cases.queries import (
+    GetDataAsset,
     GetOperationRun,
     GetSource,
+    ListAssetVersions,
+    ListDataAssets,
     ListSources,
 )
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
@@ -106,6 +109,9 @@ class RuntimeContainer:
     update_discovery_scope: UpdateDiscoveryScope
     start_discovery: StartDiscovery
     get_operation_run: GetOperationRun
+    list_assets: ListDataAssets
+    get_asset: GetDataAsset
+    list_asset_versions: ListAssetVersions
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -246,6 +252,9 @@ def build_runtime(
         update_discovery_scope=UpdateDiscoveryScope(source_repository, runtime_clock),
         start_discovery=StartDiscovery(source_repository, operation_publisher, runtime_clock),
         get_operation_run=GetOperationRun(source_repository),
+        list_assets=ListDataAssets(source_repository),
+        get_asset=GetDataAsset(source_repository),
+        list_asset_versions=ListAssetVersions(source_repository),
     )
 
 
@@ -282,6 +291,9 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         update_discovery_scope=runtime.update_discovery_scope,
         start_discovery=runtime.start_discovery,
         get_operation_run=runtime.get_operation_run,
+        list_assets=runtime.list_assets,
+        get_asset=runtime.get_asset,
+        list_asset_versions=runtime.list_asset_versions,
     )
     return app
 

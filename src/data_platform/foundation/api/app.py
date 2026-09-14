@@ -177,6 +177,14 @@ def create_app(
             if operation_path in all_paths:
                 responses = cast(dict[str, object], all_paths[operation_path]["get"]["responses"])
                 responses.pop("422", None)
+            for asset_path in (
+                "/api/v1/assets",
+                "/api/v1/assets/{asset_id}",
+                "/api/v1/assets/{asset_id}/versions",
+            ):
+                if asset_path in all_paths:
+                    responses = cast(dict[str, object], all_paths[asset_path]["get"]["responses"])
+                    responses.pop("422", None)
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
             components = cast(dict[str, Any], schema["components"])["schemas"]

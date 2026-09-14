@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import hmac
-from typing import Annotated, Any, Protocol, cast
+from typing import Annotated, Any, Literal, Protocol, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from data_platform.layer1.application.use_cases.queries import (
+    GetDataAsset,
     GetOperationRun,
     GetSource,
+    ListAssetVersions,
+    ListDataAssets,
     ListSources,
     operation_run_contract,
     source_detail,
@@ -25,6 +28,7 @@ from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
 )
+from data_platform.layer1.contracts.assets import AssetDetail, AssetSummary, MetadataVersion
 from data_platform.layer1.contracts.operations import OperationRun
 from data_platform.layer1.contracts.sources import (
     DiscoveryScopeInput,
@@ -60,6 +64,7 @@ bearer_scheme = HTTPBearer(
 
 router = APIRouter(prefix="/api/v1/sources", tags=["Sources"])
 operation_router = APIRouter(prefix="/api/v1/operation-runs", tags=["Operations"])
+asset_router = APIRouter(prefix="/api/v1/assets", tags=["Assets"])
 
 _ERROR_RESPONSE: dict[str, Any] = {"model": ErrorEnvelope}
 
@@ -271,6 +276,57 @@ def get_operation_run(
     return query.execute(run_id, context)
 
 
+@asset_router.get(
+    "",
+    operation_id="listDataAssets",
+    response_model=tuple[AssetSummary, ...],
+)
+def list_data_assets(
+    request: Request,
+    source_id: UUID | None = None,
+    asset_type: Literal["TABLE", "VIEW"] | None = None,
+    observation_status: Literal["ACTIVE", "NOT_OBSERVED"] | None = None,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> tuple[AssetSummary, ...]:
+    query = cast(ListDataAssets, request.app.state.list_assets)
+    return query.execute(
+        context,
+        source_id=source_id,
+        asset_type=asset_type,
+        observation_status=observation_status,
+    )
+
+
+@asset_router.get(
+    "/{asset_id}",
+    operation_id="getDataAsset",
+    response_model=AssetDetail,
+    responses={404: _ERROR_RESPONSE},
+)
+def get_data_asset(
+    asset_id: UUID,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> AssetDetail:
+    query = cast(GetDataAsset, request.app.state.get_asset)
+    return query.execute(asset_id, context)
+
+
+@asset_router.get(
+    "/{asset_id}/versions",
+    operation_id="listAssetVersions",
+    response_model=tuple[MetadataVersion, ...],
+    responses={404: _ERROR_RESPONSE},
+)
+def list_asset_versions(
+    asset_id: UUID,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> tuple[MetadataVersion, ...]:
+    query = cast(ListAssetVersions, request.app.state.list_asset_versions)
+    return query.execute(asset_id, context)
+
+
 def mount_source_registry_routes(
     app: FastAPI,
     *,
@@ -282,6 +338,9 @@ def mount_source_registry_routes(
     update_discovery_scope: UpdateDiscoveryScope | None = None,
     start_discovery: StartDiscovery | None = None,
     get_operation_run: GetOperationRun | None = None,
+    list_assets: ListDataAssets | None = None,
+    get_asset: GetDataAsset | None = None,
+    list_asset_versions: ListAssetVersions | None = None,
 ) -> None:
     """Mount source registry operations at the composition boundary."""
     app.state.register_source = register_source
@@ -292,6 +351,10 @@ def mount_source_registry_routes(
     app.state.update_discovery_scope = update_discovery_scope
     app.state.start_discovery = start_discovery
     app.state.get_operation_run = get_operation_run
+    app.state.list_assets = list_assets
+    app.state.get_asset = get_asset
+    app.state.list_asset_versions = list_asset_versions
     app.include_router(router)
     app.include_router(operation_router)
+    app.include_router(asset_router)
     app.openapi_schema = None

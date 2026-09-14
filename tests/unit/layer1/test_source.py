@@ -20,9 +20,11 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.contracts.sources import SourceCreate
 from data_platform.layer1.domain.metadata import (
+    AssetType,
     CanonicalAssetCandidate,
     DataAsset,
     MetadataVersion,
+    ObservationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
@@ -250,10 +252,21 @@ class InMemoryCatalog:
     ) -> bool:
         raise NotImplementedError
 
-    def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]:
+    def list_assets(
+        self,
+        tenant_id: str,
+        source_id: UUID | None = None,
+        asset_type: AssetType | None = None,
+        observation_status: ObservationStatus | None = None,
+    ) -> Sequence[DataAsset]:
         raise NotImplementedError
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
+        raise NotImplementedError
+
+    def get_current_version(
+        self, tenant_id: str, asset_id: UUID, version_id: UUID
+    ) -> MetadataVersion | None:
         raise NotImplementedError
 
     def list_versions(self, tenant_id: str, asset_id: UUID) -> Sequence[MetadataVersion]:

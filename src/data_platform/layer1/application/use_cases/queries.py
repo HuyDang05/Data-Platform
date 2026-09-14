@@ -2,9 +2,32 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from uuid import UUID
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.contracts.assets import (
+    AssetDetail,
+    AssetSummary,
+)
+from data_platform.layer1.contracts.assets import (
+    AssetRelationship as AssetRelationshipContract,
+)
+from data_platform.layer1.contracts.assets import (
+    DeclaredTypeIdentity as DeclaredTypeIdentityContract,
+)
+from data_platform.layer1.contracts.assets import (
+    ExternalIdentity as ExternalIdentityContract,
+)
+from data_platform.layer1.contracts.assets import (
+    MetadataDiff as MetadataDiffContract,
+)
+from data_platform.layer1.contracts.assets import (
+    MetadataVersion as MetadataVersionContract,
+)
+from data_platform.layer1.contracts.assets import (
+    SchemaField as SchemaFieldContract,
+)
 from data_platform.layer1.contracts.errors import InternalLayer1Error, ResourceNotFoundError
 from data_platform.layer1.contracts.operations import (
     ConnectionTestResult,
@@ -21,10 +44,19 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
+from data_platform.layer1.domain.metadata import (
+    AssetType,
+    DataAsset,
+    MetadataVersion,
+    ObservationStatus,
+)
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration
 from data_platform.shared.contracts.access import AccessContext
+
+AssetTypeFilter = Literal["TABLE", "VIEW"]
+ObservationStatusFilter = Literal["ACTIVE", "NOT_OBSERVED"]
 
 
 def source_summary(source: RegisteredSource) -> SourceSummary:
@@ -106,6 +138,77 @@ def operation_run_contract(run: OperationRun) -> OperationRunContract:
     )
 
 
+def asset_summary(asset: DataAsset) -> AssetSummary:
+    return AssetSummary(
+        asset_id=asset.id,
+        source_id=asset.source_id,
+        external_identity=ExternalIdentityContract(
+            database_name=asset.external_identity.database_name,
+            schema_name=asset.external_identity.schema_name,
+            object_name=asset.external_identity.object_name,
+        ),
+        asset_type=asset.asset_type.value,
+        observation_status=asset.observation_status.value,
+        current_version=asset.current_version_number,
+        fingerprint=asset.current_fingerprint,
+        last_observed_run_id=asset.last_observed_run_id,
+    )
+
+
+def metadata_version_contract(version: MetadataVersion) -> MetadataVersionContract:
+    metadata = version.canonical_metadata
+    return MetadataVersionContract(
+        version_id=version.id,
+        version_number=version.version_number,
+        fingerprint=version.fingerprint,
+        creating_run_id=version.creating_run_id,
+        observed_at=version.observed_at,
+        object_comment=metadata.object_comment,
+        fields=tuple(
+            SchemaFieldContract(
+                name=field.name,
+                ordinal_position=field.ordinal_position,
+                source_datatype=field.source_datatype,
+                declared_type_identity=DeclaredTypeIdentityContract(
+                    schema_name=field.declared_type_identity.schema_name,
+                    type_name=field.declared_type_identity.type_name,
+                    category=field.declared_type_identity.category,
+                ),
+                canonical_datatype=field.canonical_datatype.value,
+                nullable=field.nullable,
+                primary_key_ordinal=field.primary_key_ordinal,
+                safe_default_expression=field.safe_default_expression,
+                comment=field.comment,
+            )
+            for field in metadata.fields
+        ),
+        relationships=tuple(
+            AssetRelationshipContract(
+                relationship_type=relationship.relationship_type.value,
+                source_columns=relationship.source_columns,
+                target=ExternalIdentityContract(
+                    database_name=relationship.target.database_name,
+                    schema_name=relationship.target.schema_name,
+                    object_name=relationship.target.object_name,
+                ),
+                target_columns=relationship.target_columns,
+                resolution_status=relationship.resolution_status.value,
+                target_asset_id=relationship.target_asset_id,
+            )
+            for relationship in metadata.relationships
+        ),
+        diff=tuple(
+            MetadataDiffContract(
+                change_type=item.change_type.value,
+                subject=item.subject,
+                before=item.before,
+                after=item.after,
+            )
+            for item in version.structured_diff
+        ),
+    )
+
+
 class ListSources:
     def __init__(self, repository: CatalogRepository) -> None:
         self._repository = repository
@@ -145,3 +248,63 @@ class GetOperationRun:
             if run is None:
                 raise ResourceNotFoundError("Operation run not found")
             return operation_run_contract(run)
+
+
+class ListDataAssets:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_id: UUID | None = None,
+        asset_type: AssetTypeFilter | None = None,
+        observation_status: ObservationStatusFilter | None = None,
+    ) -> tuple[AssetSummary, ...]:
+        with self._repository.transaction() as unit:
+            assets = unit.list_assets(
+                context.tenant_id,
+                source_id,
+                AssetType(asset_type) if asset_type is not None else None,
+                (ObservationStatus(observation_status) if observation_status is not None else None),
+            )
+            return tuple(asset_summary(asset) for asset in assets)
+
+
+class GetDataAsset:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, asset_id: UUID, context: AccessContext) -> AssetDetail:
+        with self._repository.transaction() as unit:
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None:
+                raise ResourceNotFoundError("Asset not found")
+            version = unit.get_current_version(
+                context.tenant_id, asset.id, asset.current_metadata_version_id
+            )
+            if version is None:
+                raise InternalLayer1Error("Asset catalog is incomplete")
+            return AssetDetail(
+                asset=asset_summary(asset),
+                first_seen_at=asset.first_seen_at,
+                last_observed_at=asset.last_observed_at,
+                metadata=metadata_version_contract(version),
+            )
+
+
+class ListAssetVersions:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self, asset_id: UUID, context: AccessContext
+    ) -> tuple[MetadataVersionContract, ...]:
+        with self._repository.transaction() as unit:
+            if unit.get_asset(context.tenant_id, asset_id) is None:
+                raise ResourceNotFoundError("Asset not found")
+            return tuple(
+                metadata_version_contract(version)
+                for version in unit.list_versions(context.tenant_id, asset_id)
+            )
