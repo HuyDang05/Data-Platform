@@ -23,11 +23,11 @@ from data_platform.layer1.application.use_cases.update_source import (
 )
 from data_platform.layer1.contracts.operations import OperationRun
 from data_platform.layer1.contracts.sources import (
+    DiscoveryScopeInput,
     SourceConfigurationInput,
     SourceCreate,
     SourceDetail,
     SourceSummary,
-    DiscoveryScopeInput,
 )
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.contracts.errors import ErrorEnvelope

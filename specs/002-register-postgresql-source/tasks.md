@@ -114,14 +114,14 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Tests for User Story 3
 
-- [ ] T038 [P] [US3] Viết trước table-driven scope tests cho exact/glob/escape, case sensitivity, object type, deny precedence và empty allow trong `tests/unit/layer1/test_scope.py` (AC-008–AC-010; FR-009–FR-010)
+- [X] T038 [P] [US3] Viết trước table-driven scope tests cho exact/glob/escape, case sensitivity, object type, deny precedence và empty allow trong `tests/unit/layer1/test_scope.py` (AC-008–AC-010; FR-009–FR-010)
 
 ### Implementation for User Story 3
 
-- [ ] T039 [US3] Implement scope validation, canonical fingerprint, immutable next-version command và pinned scope load trong `src/data_platform/layer1/application/use_cases/update_source.py` (AC-008–AC-010; FR-009–FR-010, FR-013)
-- [ ] T040 [US3] Implement scope version persistence và tenant-scoped current/pinned reads trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-010; FR-009, FR-013, FR-028)
-- [ ] T041 [US3] Implement `PUT /api/v1/sources/{source_id}/scope` route với `CONFIG_ERROR` cho invalid/empty allow trong `src/data_platform/layer1/api/router.py` (AC-009–AC-010; FR-009, FR-028)
-- [ ] T042 [US3] Hoàn thiện integration tests cho version increment, current-scope pointer và immutable pinned scope khi update đồng thời trong `tests/integration/layer1/test_scope_versions.py` (AC-008–AC-010; FR-009–FR-010, FR-013)
+- [X] T039 [US3] Implement scope validation, canonical fingerprint, immutable next-version command và pinned scope load trong `src/data_platform/layer1/application/use_cases/update_source.py` (AC-008–AC-010; FR-009–FR-010, FR-013)
+- [X] T040 [US3] Implement scope version persistence và tenant-scoped current/pinned reads trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-010; FR-009, FR-013, FR-028)
+- [X] T041 [US3] Implement `PUT /api/v1/sources/{source_id}/scope` route với `CONFIG_ERROR` cho invalid/empty allow trong `src/data_platform/layer1/api/router.py` (AC-009–AC-010; FR-009, FR-028)
+- [X] T042 [US3] Hoàn thiện integration tests cho version increment, current-scope pointer và immutable pinned scope khi update đồng thời trong `tests/integration/layer1/test_scope_versions.py` (AC-008–AC-010; FR-009–FR-010, FR-013)
 
 **Checkpoint**: US3 xác định chính xác business discovery boundary mà chưa cần catalog collection.
 

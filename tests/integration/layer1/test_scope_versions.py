@@ -16,7 +16,7 @@ from data_platform.layer1.application.use_cases.update_source import (
     LoadPinnedDiscoveryScope,
     UpdateDiscoveryScope,
 )
-from data_platform.layer1.contracts.errors import ResourceNotFoundError
+from data_platform.layer1.contracts.errors import ConfigurationError, ResourceNotFoundError
 from data_platform.layer1.contracts.sources import DiscoveryScopeInput
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope, ObjectType, ScopeEffect, ScopeRule
@@ -129,9 +129,9 @@ def test_scope_update_increments_current_pointer_without_invalidating_connection
     catalog = _catalog()
     repository = cast(CatalogRepository, catalog)
 
-    result = UpdateDiscoveryScope(
-        repository, FixedClock(NOW + timedelta(seconds=1))
-    ).execute(SOURCE_ID, _scope_input(denied_name="audit_*"), CONTEXT)
+    result = UpdateDiscoveryScope(repository, FixedClock(NOW + timedelta(seconds=1))).execute(
+        SOURCE_ID, _scope_input(denied_name="audit_*"), CONTEXT
+    )
 
     assert result.scope.version_number == 2
     assert result.source.current_scope_version == 2
@@ -158,9 +158,9 @@ def test_run_pinned_scope_remains_immutable_while_new_runs_see_latest_scope() ->
         run_id=RUN_ID,
     )
     original = catalog.scopes[1]
-    result = UpdateDiscoveryScope(
-        repository, FixedClock(NOW + timedelta(seconds=1))
-    ).execute(SOURCE_ID, _scope_input(denied_name="audit_*"), CONTEXT)
+    result = UpdateDiscoveryScope(repository, FixedClock(NOW + timedelta(seconds=1))).execute(
+        SOURCE_ID, _scope_input(denied_name="audit_*"), CONTEXT
+    )
 
     loaded = LoadPinnedDiscoveryScope(repository).execute(
         SOURCE_ID, cast(int, pinned_run.scope_version), CONTEXT
@@ -185,3 +185,5 @@ def test_pinned_scope_lookup_conceals_other_tenants() -> None:
 
     with pytest.raises(ResourceNotFoundError):
         LoadPinnedDiscoveryScope(cast(CatalogRepository, catalog)).execute(SOURCE_ID, 1, other)
+    with pytest.raises(ConfigurationError, match="Pinned discovery scope"):
+        LoadPinnedDiscoveryScope(cast(CatalogRepository, catalog)).execute(SOURCE_ID, 99, CONTEXT)

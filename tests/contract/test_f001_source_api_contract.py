@@ -18,7 +18,10 @@ from data_platform.foundation.infrastructure.configuration.settings import Envir
 from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.application.use_cases.register_source import SourceRegistration
 from data_platform.layer1.application.use_cases.start_operation import StartOperationResult
-from data_platform.layer1.application.use_cases.update_source import SourceConfigurationUpdate
+from data_platform.layer1.application.use_cases.update_source import (
+    SourceConfigurationUpdate,
+    SourceScopeUpdate,
+)
 from data_platform.layer1.contracts.sources import (
     DiscoveryScopeView,
     ScopeRuleContract,
@@ -302,3 +305,58 @@ def test_phase4_configuration_and_connection_routes_match_reviewed_contract(
     assert changed.json()["source"]["configuration_version"] == 2
     assert accepted.status_code == 202 and existing.status_code == 200
     assert accepted.json()["run_id"] == str(run.id)
+
+
+@pytest.mark.contract
+def test_scope_version_route_matches_contract_and_maps_empty_allow_to_config_error(
+    tmp_path: Path,
+) -> None:
+    client, _, _, _ = _client(tmp_path)
+    app = cast(FastAPI, client.app)
+    registration = _domain_registration()
+    next_scope = DiscoveryScope.create(
+        tenant_id="synthetic-tenant",
+        source_id=SOURCE_ID,
+        version_number=2,
+        rules=(
+            ScopeRule(
+                ScopeEffect.ALLOW,
+                "public",
+                "customer*",
+                (ObjectType.TABLE, ObjectType.VIEW),
+            ),
+        ),
+        created_by="local-developer",
+        created_at=NOW,
+    )
+    updated_source = registration.source.with_scope(next_scope, now=NOW)
+    update = MagicMock()
+    update.execute.return_value = SourceScopeUpdate(
+        updated_source, registration.configuration, next_scope
+    )
+    app.state.update_discovery_scope = update
+    path = "/api/v1/sources/{source_id}/scope"
+
+    actual = app.openapi()["paths"][path]["put"]
+    reviewed = _reviewed()["paths"][path]["put"]
+    assert actual["operationId"] == reviewed["operationId"]
+    assert set(actual["responses"]) == set(reviewed["responses"])
+
+    valid_scope = cast(dict[str, object], source_registration()["scope"])
+    changed = client.put(
+        f"/api/v1/sources/{SOURCE_ID}/scope",
+        headers=_headers(),
+        json=valid_scope,
+    )
+    invalid_scope = {"schema_version": "1.0", "producer": "contract-test", "rules": []}
+    rejected = client.put(
+        f"/api/v1/sources/{SOURCE_ID}/scope",
+        headers=_headers(),
+        json=invalid_scope,
+    )
+
+    assert changed.status_code == 201
+    assert changed.json()["source"]["scope_version"] == 2
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "CONFIG_ERROR"
+    update.execute.assert_called_once()

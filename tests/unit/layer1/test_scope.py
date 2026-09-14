@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from data_platform.layer1.domain.scope import (
     ScopeRule,
     scope_fingerprint,
 )
+from data_platform.layer1.domain.source import RegisteredSource, SourceHealth, SourceLifecycle
 
 NOW = datetime(2026, 9, 14, 8, 0, tzinfo=UTC)
 SOURCE_ID = UUID("11111111-1111-4111-8111-111111111111")
@@ -38,6 +40,7 @@ def _scope(*rules: ScopeRule) -> DiscoveryScope:
         ("crm_*", "order?", "crm_eu", "orders", True),
         (r"literal\*schema", r"report\?", "literal*schema", "report?", True),
         (r"path\\name", "*", r"path\name", "customer", True),
+        ("Sales Ops", "Quarterly Report", "Sales Ops", "Quarterly Report", True),
         ("public", "customer", "Public", "customer", False),
         ("public", "Customer", "public", "customer", False),
         ("crm_*", "order?", "crm_eu", "order_item", False),
@@ -117,3 +120,35 @@ def test_scope_fingerprint_is_canonical_but_changes_with_business_semantics() ->
 
     assert scope_fingerprint((allow, deny)) == scope_fingerprint((deny, reordered_allow))
     assert scope_fingerprint((allow, deny)) != scope_fingerprint((allow,))
+
+
+@pytest.mark.unit
+def test_source_accepts_only_its_next_scope_and_preserves_connection_gate() -> None:
+    connection_run_id = UUID("22222222-2222-4222-8222-222222222222")
+    source = RegisteredSource.register(
+        tenant_id="synthetic-tenant",
+        name="CRM Demo",
+        endpoint_fingerprint="a" * 64,
+        created_at=NOW,
+        source_id=SOURCE_ID,
+    ).with_connection_result(
+        configuration_version=1,
+        run_id=connection_run_id,
+        succeeded=True,
+        now=NOW,
+    )
+    scope = replace(
+        _scope(ScopeRule(ScopeEffect.ALLOW, "public", "*", (ObjectType.TABLE,))), version_number=2
+    )
+
+    updated = source.with_scope(scope, now=NOW)
+
+    assert updated.current_scope_version == 2
+    assert updated.lifecycle is SourceLifecycle.ACTIVE
+    assert updated.health is SourceHealth.HEALTHY
+    assert updated.latest_connection_run_id == connection_run_id
+    assert source.current_scope_version == 1
+    with pytest.raises(ValueError, match="next version"):
+        source.with_scope(replace(scope, version_number=3), now=NOW)
+    with pytest.raises(ValueError, match="belong to source tenant"):
+        source.with_scope(replace(scope, tenant_id="alternate-tenant"), now=NOW)
