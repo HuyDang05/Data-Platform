@@ -228,3 +228,13 @@ class RegisteredSource:
             updated_at=now,
             row_version=self.row_version + 1,
         )
+
+    def with_discovery_result(self, *, run_id: UUID, now: datetime) -> RegisteredSource:
+        """Advance the pointer only after a complete canonical snapshot is published."""
+        _aware(now, "updated_at")
+        return replace(
+            self,
+            latest_discovery_run_id=run_id,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )

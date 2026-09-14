@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.connector import PostgresqlConnector
 from data_platform.layer1.application.ports.credentials import CredentialResolver
+from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
 from data_platform.layer1.contracts.errors import (
     DependencyUnavailableError,
     InternalLayer1Error,
@@ -39,7 +40,7 @@ class OperationWorkerOutcome:
 
 
 class Layer1OperationTaskHandler:
-    """Validate and claim Layer 1 messages; execute connection tests in this phase."""
+    """Validate, claim, and execute Layer 1 operation messages."""
 
     def __init__(
         self,
@@ -49,6 +50,7 @@ class Layer1OperationTaskHandler:
         clock: Clock,
         *,
         max_attempts: int = 2,
+        discovery_executor: ExecuteDiscovery | None = None,
     ) -> None:
         if max_attempts != 2:
             raise ValueError("connection tests allow exactly two execution attempts")
@@ -57,6 +59,7 @@ class Layer1OperationTaskHandler:
         self._connector = connector
         self._clock = clock
         self._max_attempts = max_attempts
+        self._discovery_executor = discovery_executor
 
     def execute(
         self, raw_message: Mapping[str, object], *, execution_token: UUID
@@ -87,8 +90,17 @@ class Layer1OperationTaskHandler:
 
         run = claim.run
         if operation_type is OperationType.DISCOVERY:
-            # Phase 7 wires metadata collection to this already durable, claimed run.
-            return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
+            if self._discovery_executor is None:
+                return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
+            discovery = self._discovery_executor.execute(run, execution_token=execution_token)
+            if discovery.status == "retry":
+                raise WorkerRetryRequested(1)
+            return OperationWorkerOutcome(
+                discovery.status,
+                run.id,
+                run.execution_attempt_count,
+                discovery.effective_result,
+            )
         try:
             with self._repository.transaction() as unit:
                 source = unit.get_source(message.tenant_id, message.source_id)

@@ -19,7 +19,11 @@ from data_platform.layer1.contracts.errors import (
     ResourceNotFoundError,
 )
 from data_platform.layer1.contracts.sources import SourceCreate
-from data_platform.layer1.domain.metadata import DataAsset, MetadataVersion
+from data_platform.layer1.domain.metadata import (
+    CanonicalAssetCandidate,
+    DataAsset,
+    MetadataVersion,
+)
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration
@@ -207,6 +211,32 @@ class InMemoryCatalog:
         raise NotImplementedError
 
     def complete_connection_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool:
+        raise NotImplementedError
+
+    def publish_initial_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        candidates: Sequence[CanonicalAssetCandidate],
+        now: datetime,
+    ) -> OperationRun | None:
+        raise NotImplementedError
+
+    def complete_discovery_failure(
         self,
         tenant_id: str,
         run_id: UUID,

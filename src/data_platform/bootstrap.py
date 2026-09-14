@@ -48,6 +48,7 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.layer1.api.router import mount_source_registry_routes
+from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
 from data_platform.layer1.application.use_cases.queries import (
     GetOperationRun,
     GetSource,
@@ -186,12 +187,21 @@ def build_runtime(
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
+    credential_resolver = LocalCredentialResolver(runtime_settings)
+    source_connector = DirectPostgresqlConnector(runtime_clock)
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
-        LocalCredentialResolver(runtime_settings),
-        DirectPostgresqlConnector(runtime_clock),
+        credential_resolver,
+        source_connector,
         runtime_clock,
         max_attempts=2,
+        discovery_executor=ExecuteDiscovery(
+            source_repository,
+            credential_resolver,
+            source_connector,
+            runtime_clock,
+            max_attempts=2,
+        ),
     )
     register_operation_task(
         celery,

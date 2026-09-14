@@ -159,20 +159,20 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 
 ### Fixtures and Tests for User Story 5
 
-- [ ] T051 [P] [US5] Tạo idempotent synthetic CRM v1 schema và least-privilege metadata reader trong `infra/fixtures/crm/v1-schema.sql` (AC-015–AC-016; FR-017–FR-018, FR-029)
-- [ ] T052 [P] [US5] Tạo closed gold expectation cho tables/view, fields/types/nullability/order và PK/FK trong `infra/fixtures/crm/gold-metadata-v1.json` (AC-015–AC-016; SC-005–SC-006)
-- [ ] T053 [P] [US5] Viết trước normalization/gold unit tests cho identifier preservation, datatype families, composite key order và external FK trong `tests/unit/layer1/test_metadata_normalization.py` (AC-015–AC-016; FR-018–FR-022)
-- [ ] T054 [P] [US5] Viết trước adapter integration tests chứng minh ba catalog query chỉ đọc metadata, scope trước detail query và giữ composite FK ordinality trong `tests/integration/layer1/test_postgres_catalog.py` (AC-015–AC-016; FR-017–FR-019, FR-029)
+- [X] T051 [P] [US5] Tạo idempotent synthetic CRM v1 schema và least-privilege metadata reader trong `infra/fixtures/crm/v1-schema.sql` (AC-015–AC-016; FR-017–FR-018, FR-029)
+- [X] T052 [P] [US5] Tạo closed gold expectation cho tables/view, fields/types/nullability/order và PK/FK trong `infra/fixtures/crm/gold-metadata-v1.json` (AC-015–AC-016; SC-005–SC-006)
+- [X] T053 [P] [US5] Viết trước normalization/gold unit tests cho identifier preservation, datatype families, composite key order và external FK trong `tests/unit/layer1/test_metadata_normalization.py` (AC-015–AC-016; FR-018–FR-022)
+- [X] T054 [P] [US5] Viết trước adapter integration tests chứng minh ba catalog query chỉ đọc metadata, scope trước detail query và giữ composite FK ordinality trong `tests/integration/layer1/test_postgres_catalog.py` (AC-015–AC-016; FR-017–FR-019, FR-029)
 
 ### Implementation for User Story 5
 
-- [ ] T055 [US5] Implement one-transaction `REPEATABLE READ, READ ONLY` catalog collection cho relation inventory, scoped fields/types/comments/defaults và ordered PK/FK trong `src/data_platform/layer1/infrastructure/postgres/connector.py` (AC-015–AC-016; FR-017–FR-018, FR-029)
-- [ ] T056 [US5] Implement observation-to-canonical normalization, UUIDv5 asset identity, datatype mapping, semantic ordering và core fingerprint trong `src/data_platform/layer1/domain/metadata.py` (AC-015–AC-016; FR-019–FR-022)
-- [ ] T057 [US5] Implement atomic initial snapshot publication, resolved/external relationship linking và rollback-on-error transaction trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-015–AC-017; FR-019–FR-020, FR-025–FR-026)
-- [ ] T058 [US5] Implement discovery execution orchestration từ pinned load → privilege recheck → collection → normalization → atomic publish/fail trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-015–AC-017; FR-015–FR-019, FR-029–FR-030)
-- [ ] T059 [US5] Wire discovery handler vào Layer 1 worker và register task với existing Celery composition trong `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/foundation/infrastructure/queue/celery_app.py` (AC-015–AC-017; FR-012, FR-015–FR-017)
-- [ ] T060 [US5] Hoàn thiện gold catalog integration test cho exact asset count, denied object, view-without-PK, source/canonical types, PK/FK và provenance trong `tests/integration/layer1/test_discovery_catalog.py` (AC-015–AC-016; SC-005–SC-007)
-- [ ] T061 [US5] Hoàn thiện fault-injection integration tests tại collection, normalization và từng publish stage để chứng minh zero partial snapshot trong `tests/integration/layer1/test_atomic_publication.py` (AC-017; FR-015–FR-016, FR-026; SC-010)
+- [X] T055 [US5] Implement one-transaction `REPEATABLE READ, READ ONLY` catalog collection cho relation inventory, scoped fields/types/comments/defaults và ordered PK/FK trong `src/data_platform/layer1/infrastructure/postgres/connector.py` (AC-015–AC-016; FR-017–FR-018, FR-029)
+- [X] T056 [US5] Implement observation-to-canonical normalization, UUIDv5 asset identity, datatype mapping, semantic ordering và core fingerprint trong `src/data_platform/layer1/domain/metadata.py` (AC-015–AC-016; FR-019–FR-022)
+- [X] T057 [US5] Implement atomic initial snapshot publication, resolved/external relationship linking và rollback-on-error transaction trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-015–AC-017; FR-019–FR-020, FR-025–FR-026)
+- [X] T058 [US5] Implement discovery execution orchestration từ pinned load → privilege recheck → collection → normalization → atomic publish/fail trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-015–AC-017; FR-015–FR-019, FR-029–FR-030)
+- [X] T059 [US5] Wire discovery handler vào Layer 1 worker và register task với existing Celery composition trong `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/foundation/infrastructure/queue/celery_app.py` (AC-015–AC-017; FR-012, FR-015–FR-017)
+- [X] T060 [US5] Hoàn thiện gold catalog integration test cho exact asset count, denied object, view-without-PK, source/canonical types, PK/FK và provenance trong `tests/integration/layer1/test_discovery_catalog.py` (AC-015–AC-016; SC-005–SC-007)
+- [X] T061 [US5] Hoàn thiện fault-injection integration tests tại collection, normalization và từng publish stage để chứng minh zero partial snapshot trong `tests/integration/layer1/test_atomic_publication.py` (AC-017; FR-015–FR-016, FR-026; SC-010)
 
 **Checkpoint**: US1–US5 tạo được canonical data product bền vững; US6 làm kết quả đó đọc được qua public API.
 

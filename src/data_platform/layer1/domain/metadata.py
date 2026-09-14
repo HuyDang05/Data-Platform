@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -190,6 +191,179 @@ class CanonicalMetadata:
     object_comment: str | None
     fields: tuple[SchemaField, ...]
     relationships: tuple[AssetRelationship, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CanonicalAssetCandidate:
+    """One normalized asset ready for an atomic catalog publication."""
+
+    asset_id: UUID
+    tenant_id: str
+    source_id: UUID
+    external_identity_fingerprint: str
+    fingerprint: str
+    metadata: CanonicalMetadata
+
+    def __post_init__(self) -> None:
+        if self.asset_id != stable_asset_id(self.tenant_id, self.source_id, self.metadata.identity):
+            raise ValueError("candidate asset identity is not stable")
+        _sha256(self.external_identity_fingerprint, "external identity fingerprint")
+        _sha256(self.fingerprint, "metadata fingerprint")
+
+
+def _json_sha256(value: object) -> str:
+    encoded = json.dumps(
+        value,
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def canonical_data_type(field: TechnicalFieldObservation) -> CanonicalDataType:
+    """Map PostgreSQL declared types to the intentionally small canonical family."""
+    name = field.declared_type_identity.type_name.casefold()
+    category = (field.declared_type_identity.category or "").upper()
+    rendered = field.source_datatype.casefold()
+    if category == "A" or rendered.endswith("[]") or name.startswith("_"):
+        return CanonicalDataType.ARRAY
+    if category == "E":
+        return CanonicalDataType.ENUM
+    if name in {"bool", "boolean"}:
+        return CanonicalDataType.BOOLEAN
+    if name in {"int2", "int4", "int8", "smallint", "integer", "bigint"}:
+        return CanonicalDataType.INTEGER
+    if category == "N" or name in {"numeric", "decimal", "float4", "float8", "money"}:
+        return CanonicalDataType.NUMBER
+    if name in {"json", "jsonb"}:
+        return CanonicalDataType.JSON
+    if name == "bytea":
+        return CanonicalDataType.BINARY
+    if name == "uuid":
+        return CanonicalDataType.UUID
+    if name == "date":
+        return CanonicalDataType.DATE
+    if name in {"time", "timetz"}:
+        return CanonicalDataType.TIME
+    if category == "D" or name in {"timestamp", "timestamptz", "interval"}:
+        return CanonicalDataType.DATETIME
+    if category == "S" or name in {"text", "varchar", "bpchar", "char", "name"}:
+        return CanonicalDataType.STRING
+    return CanonicalDataType.OTHER
+
+
+def _metadata_core(metadata: CanonicalMetadata) -> dict[str, object]:
+    return {
+        "asset_type": metadata.asset_type.value,
+        "identity": metadata.identity.canonical,
+        "fields": [
+            {
+                "name": field.name,
+                "ordinal_position": field.ordinal_position,
+                "source_datatype": field.source_datatype,
+                "declared_type": (
+                    field.declared_type_identity.schema_name,
+                    field.declared_type_identity.type_name,
+                    field.declared_type_identity.category,
+                ),
+                "canonical_datatype": field.canonical_datatype.value,
+                "nullable": field.nullable,
+                "primary_key_ordinal": field.primary_key_ordinal,
+            }
+            for field in metadata.fields
+        ],
+        "relationships": [
+            {
+                "source_columns": relationship.source_columns,
+                "target": relationship.target.canonical,
+                "target_columns": relationship.target_columns,
+                "resolution_status": relationship.resolution_status.value,
+            }
+            for relationship in metadata.relationships
+        ],
+    }
+
+
+def canonicalize_observations(
+    tenant_id: str,
+    source_id: UUID,
+    observations: tuple[TechnicalAssetObservation, ...] | list[TechnicalAssetObservation],
+) -> tuple[CanonicalAssetCandidate, ...]:
+    """Normalize unordered PostgreSQL observations into stable canonical candidates."""
+    if not tenant_id:
+        raise ValueError("tenant identity must not be empty")
+    by_identity: dict[ExternalIdentity, TechnicalAssetObservation] = {}
+    for observation in observations:
+        if observation.identity in by_identity:
+            raise ValueError("duplicate technical asset observation")
+        by_identity[observation.identity] = observation
+    asset_ids = {
+        identity: stable_asset_id(tenant_id, source_id, identity) for identity in by_identity
+    }
+    candidates: list[CanonicalAssetCandidate] = []
+    for identity in sorted(by_identity):
+        observation = by_identity[identity]
+        fields = sorted(observation.fields, key=lambda item: item.ordinal_position)
+        if len({field.name for field in fields}) != len(fields) or len(
+            {field.ordinal_position for field in fields}
+        ) != len(fields):
+            raise ValueError("technical fields must have unique names and ordinals")
+        canonical_fields = tuple(
+            SchemaField(
+                name=field.name,
+                ordinal_position=field.ordinal_position,
+                source_datatype=field.source_datatype,
+                declared_type_identity=field.declared_type_identity,
+                canonical_datatype=canonical_data_type(field),
+                nullable=field.nullable,
+                safe_default_expression=field.default_expression,
+                comment=field.comment,
+                primary_key_ordinal=field.primary_key_ordinal,
+            )
+            for field in fields
+        )
+        relationships = tuple(
+            sorted(
+                (
+                    AssetRelationship(
+                        source_columns=relationship.source_columns,
+                        target=relationship.target,
+                        target_columns=relationship.target_columns,
+                        resolution_status=(
+                            ResolutionStatus.RESOLVED
+                            if relationship.target in asset_ids
+                            else ResolutionStatus.EXTERNAL
+                        ),
+                        target_asset_id=asset_ids.get(relationship.target),
+                    )
+                    for relationship in observation.relationships
+                ),
+                key=lambda item: (
+                    item.source_columns,
+                    item.target.canonical,
+                    item.target_columns,
+                ),
+            )
+        )
+        metadata = CanonicalMetadata(
+            asset_type=observation.asset_type,
+            identity=identity,
+            object_comment=observation.object_comment,
+            fields=canonical_fields,
+            relationships=relationships,
+        )
+        candidates.append(
+            CanonicalAssetCandidate(
+                asset_id=asset_ids[identity],
+                tenant_id=tenant_id,
+                source_id=source_id,
+                external_identity_fingerprint=_json_sha256(identity.canonical),
+                fingerprint=_json_sha256(_metadata_core(metadata)),
+                metadata=metadata,
+            )
+        )
+    return tuple(candidates)
 
 
 @dataclass(frozen=True, slots=True)

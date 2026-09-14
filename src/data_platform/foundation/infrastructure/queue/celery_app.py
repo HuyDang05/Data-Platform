@@ -10,6 +10,7 @@ from celery import Celery
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 
 FOUNDATION_QUEUE = "foundation.smoke.v1"
+LAYER1_OPERATION_QUEUE = "layer1.operations.v1"
 
 
 def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
@@ -32,6 +33,9 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
         task_default_queue=FOUNDATION_QUEUE,
         task_ignore_result=True,
         task_reject_on_worker_lost=True,
+        task_routes={
+            "data_platform.layer1.operation": {"queue": LAYER1_OPERATION_QUEUE},
+        },
         task_serializer="json",
         worker_cancel_long_running_tasks_on_connection_loss=True,
         worker_prefetch_multiplier=1,

@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +18,7 @@ from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
     AssetRelationship,
     AssetType,
+    CanonicalAssetCandidate,
     CanonicalDataType,
     CanonicalMetadata,
     ChangeType,
@@ -824,6 +825,142 @@ class SqlCatalogUnitOfWork:
             retryable=retryable,
             now=now,
         )
+
+    def publish_initial_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        candidates: Sequence[CanonicalAssetCandidate],
+        now: datetime,
+    ) -> OperationRun | None:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return None
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return None
+        source_row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == run.source_id,
+            )
+            .with_for_update()
+        )
+        if source_row is None:
+            return None
+        if len({candidate.asset_id for candidate in candidates}) != len(candidates) or any(
+            candidate.tenant_id != tenant_id or candidate.source_id != run.source_id
+            for candidate in candidates
+        ):
+            raise ConflictError("Discovery candidates do not belong to the operation")
+        existing = tuple(
+            self.session.scalars(
+                select(DataAssetModel)
+                .where(
+                    DataAssetModel.tenant_id == tenant_id,
+                    DataAssetModel.source_id == run.source_id,
+                )
+                .with_for_update()
+            )
+        )
+        if existing:
+            raise ConflictError("Initial discovery requires an empty source catalog")
+
+        assets: list[DataAsset] = []
+        versions: list[MetadataVersion] = []
+        for candidate in candidates:
+            version_id = uuid4()
+            versions.append(
+                MetadataVersion(
+                    id=version_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    asset_id=candidate.asset_id,
+                    version_number=1,
+                    fingerprint=candidate.fingerprint,
+                    predecessor_version_id=None,
+                    creating_run_id=run.id,
+                    canonical_metadata=candidate.metadata,
+                    structured_diff=(),
+                    observed_at=now,
+                    created_at=now,
+                )
+            )
+            assets.append(
+                DataAsset(
+                    id=candidate.asset_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    external_identity=candidate.metadata.identity,
+                    external_identity_fingerprint=candidate.external_identity_fingerprint,
+                    display_name=candidate.metadata.identity.object_name,
+                    asset_type=candidate.metadata.asset_type,
+                    observation_status=ObservationStatus.ACTIVE,
+                    current_metadata_version_id=version_id,
+                    current_version_number=1,
+                    current_fingerprint=candidate.fingerprint,
+                    first_seen_at=now,
+                    last_observed_at=now,
+                    last_observed_run_id=run.id,
+                    row_version=1,
+                )
+            )
+        self.session.add_all(tuple(_asset_model(asset) for asset in assets))
+        self.session.add_all(tuple(_metadata_model(version) for version in versions))
+        source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
+        terminal = run.succeed(
+            {
+                "asset_count": len(assets),
+                "changed_count": len(assets),
+                "unchanged_count": 0,
+                "not_observed_count": 0,
+            },
+            now=now,
+        )
+        _apply_source(source_row, source)
+        _apply_run(run_row, terminal)
+        return terminal
+
+    def complete_discovery_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return False
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return False
+        terminal = run.fail(
+            code=code,
+            message=message,
+            retryable=retryable,
+            now=now,
+        )
+        _apply_run(run_row, terminal)
+        return True
 
     def list_assets(self, tenant_id: str, source_id: UUID | None = None) -> Sequence[DataAsset]:
         statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
