@@ -241,7 +241,7 @@ description: "Dependency-ordered implementation tasks for F001 PostgreSQL source
 - [X] T076 [P] Thêm các command `crm-fixture`, `source-register`, `source-test`, `source-discover`, `asset-list`, `asset-show`, `asset-versions` và scenario dispatcher F001 trong `scripts/dev.py`
 - [X] T077 Tạo vertical E2E test register → test → discover → view → unchanged → drift và đo các SC business assertions trong `tests/integration/layer1/test_f001_end_to_end.py` (AC-001–AC-022; SC-001–SC-011)
 - [X] T078 [P] Thêm aggregate contract/security scenarios cho reviewed OpenAPI/message, secret canary, tenant concealment và read-only transaction trong `tests/contract/test_f001_reviewed_contracts.py` và `tests/security/test_f001_invariants.py` (FR-028–FR-030; SC-012–SC-013)
-- [ ] T079 Chạy contract, Ruff, mypy, architecture, unit, integration, security và quickstart commands; sửa sai lệch F001 rồi cập nhật verified command/evidence notes trong `specs/002-register-postgresql-source/quickstart.md`
+- [X] T079 Chạy contract, Ruff, mypy, architecture, unit, integration, security và quickstart commands; sửa sai lệch F001 rồi cập nhật verified command/evidence notes trong `specs/002-register-postgresql-source/quickstart.md`
 
 ---
 
@@ -402,5 +402,5 @@ Task T071: Unit-test structured diff semantics.
 
 ## Phase 12: Convergence
 
-- [ ] T080 Chuyển `local://crm-demo` sang role đăng nhập `crm_metadata_reader` chỉ có quyền đọc bằng cách sao chép SCRAM verifier của fixture owner mà không lộ plaintext, cập nhật resolver và security/integration assertions theo plan: Minimal security và Constitution X (partial)
-- [ ] T081 Hoàn tất T079 bằng clean vertical E2E/demo trên Docker, sửa mọi sai lệch runtime, chạy full quality/contract/security gates và cập nhật verified evidence để chốt SC-001–SC-013 cùng Constitution XII/XIV (partial)
+- [X] T080 Chuyển `local://crm-demo` sang role đăng nhập `crm_metadata_reader` chỉ có quyền đọc bằng cách sao chép SCRAM verifier của fixture owner mà không lộ plaintext, cập nhật resolver và security/integration assertions theo plan: Minimal security và Constitution X (partial)
+- [X] T081 Hoàn tất T079 bằng clean vertical E2E/demo trên Docker, sửa mọi sai lệch runtime, chạy full quality/contract/security gates và cập nhật verified evidence để chốt SC-001–SC-013 cùng Constitution XII/XIV (partial)

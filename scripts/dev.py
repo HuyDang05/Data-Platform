@@ -2403,7 +2403,7 @@ def run_f001_demo(config: ProfileConfig) -> dict[str, object]:
     if not isinstance(latest_diff, list) or not any(
         isinstance(item, dict)
         and item.get("change_type") == "FIELD_ADDED"
-        and item.get("subject") == "loyalty_tier"
+        and item.get("subject") == "field:loyalty_tier"
         for item in latest_diff
     ):
         raise RuntimeError("F001 demo did not publish the loyalty_tier FIELD_ADDED diff")

@@ -475,9 +475,9 @@ class SqlCatalogUnitOfWork:
         configuration: SourceConfiguration,
         scope: DiscoveryScope,
     ) -> None:
-        self.session.add_all(
-            (_source_model(source), _configuration_model(configuration), _scope_model(scope))
-        )
+        self.session.add(_source_model(source))
+        self.session.flush()
+        self.session.add_all((_configuration_model(configuration), _scope_model(scope)))
 
     def get_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None:
         row = self.session.scalar(
@@ -581,7 +581,9 @@ class SqlCatalogUnitOfWork:
         self.session.add(_scope_model(scope))
 
     def add_operation(self, request: OperationRequest, run: OperationRun) -> None:
-        self.session.add_all((_run_model(run), _request_model(request)))
+        self.session.add(_run_model(run))
+        self.session.flush()
+        self.session.add(_request_model(request))
 
     def add_operation_request(self, request: OperationRequest) -> None:
         self.session.add(_request_model(request))
@@ -647,9 +649,15 @@ class SqlCatalogUnitOfWork:
         row = self._locked_run(tenant_id, run_id)
         if row is None:
             raise ConflictError("Operation disappeared before dispatch was recorded")
-        run = _run_from_model(row).with_dispatch(confirmed=confirmed, attempts=attempts, now=now)
-        _apply_run(row, run)
-        return run
+        current = _run_from_model(row)
+        dispatched = current.with_dispatch(confirmed=confirmed, attempts=attempts, now=now)
+        if current.state is OperationState.RUNNING:
+            # A fast worker can claim the run before send_task returns to the API.
+            # Dispatch bookkeeping is orthogonal to that execution claim and must
+            # not invalidate the worker's row-version CAS.
+            dispatched = replace(dispatched, row_version=current.row_version)
+        _apply_run(row, dispatched)
+        return dispatched
 
     def claim_operation(
         self,
@@ -1036,6 +1044,7 @@ class SqlCatalogUnitOfWork:
 
         if new_assets:
             self.session.add_all(tuple(_asset_model(asset) for asset in new_assets))
+            self.session.flush()
         if new_versions:
             self.session.add_all(tuple(_metadata_model(version) for version in new_versions))
         source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
@@ -1138,7 +1147,9 @@ class SqlCatalogUnitOfWork:
         return tuple(_metadata_from_model(row) for row in rows)
 
     def add_asset_version(self, asset: DataAsset, version: MetadataVersion) -> None:
-        self.session.add_all((_asset_model(asset), _metadata_model(version)))
+        self.session.add(_asset_model(asset))
+        self.session.flush()
+        self.session.add(_metadata_model(version))
 
 
 class SqlCatalogRepository:

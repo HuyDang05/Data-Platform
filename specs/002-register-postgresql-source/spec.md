@@ -8,7 +8,7 @@
 
 **Created**: 2026-09-13
 
-**Status**: Draft — ưu tiên nghiệp vụ cốt lõi, sẵn sàng lập plan
+**Status**: Complete — implementation, clean Docker E2E/demo và toàn bộ quality gates đã xác minh ngày 2026-09-15
 
 **Input**: User description: "Đặc tả F001 cho luồng đăng ký và discovery PostgreSQL CRM;
 ưu tiên nghiệp vụ, logic chính và sản phẩm đầu ra; giảm các hạng mục môi trường, hỗ trợ,

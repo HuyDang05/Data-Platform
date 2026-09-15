@@ -195,7 +195,7 @@ def test_register_test_discover_view_unchanged_and_drift() -> None:
         assert versions[0]["diff"] == [
             {
                 "change_type": "FIELD_ADDED",
-                "subject": "loyalty_tier",
+                "subject": "field:loyalty_tier",
                 "before": None,
                 "after": {
                     "name": "loyalty_tier",
@@ -209,8 +209,6 @@ def test_register_test_discover_view_unchanged_and_drift() -> None:
                     "canonical_datatype": "STRING",
                     "nullable": True,
                     "primary_key_ordinal": None,
-                    "safe_default_expression": None,
-                    "comment": None,
                 },
             }
         ]

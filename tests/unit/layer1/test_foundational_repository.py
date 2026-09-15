@@ -199,10 +199,15 @@ def test_unit_of_work_adds_atomic_aggregate_pairs_to_one_session() -> None:
     unit.add_operation(request, run)
     unit.add_asset_version(asset, version)
 
-    assert session.add_all.call_count == 3
-    assert len(session.add_all.call_args_list[0].args[0]) == 3
-    request_row = session.add_all.call_args_list[1].args[0][1]
-    assert request_row.idempotency_key == "discovery:0001"
+    assert session.add.call_count == 5
+    assert session.add.call_args_list[0].args[0].id == source.id
+    assert session.add.call_args_list[1].args[0].id == run.id
+    assert session.add.call_args_list[2].args[0].idempotency_key == "discovery:0001"
+    assert session.add.call_args_list[3].args[0].id == asset.id
+    assert session.add.call_args_list[4].args[0].id == version.id
+    assert session.flush.call_count == 3
+    assert session.add_all.call_count == 1
+    assert len(session.add_all.call_args_list[0].args[0]) == 2
 
 
 @pytest.mark.unit
@@ -346,6 +351,31 @@ def test_operation_request_dispatch_and_claim_are_persisted_with_row_locking() -
     assert claim.run.state is OperationState.RUNNING
     assert run_row.execution_attempt_count == 1
     session.add.assert_called_once()
+
+
+@pytest.mark.unit
+def test_dispatch_ack_does_not_invalidate_an_active_worker_claim() -> None:
+    source, _configuration, _scope, _request, run, _asset, _version = _catalog_values()
+    running = run.start(execution_token=run.id, now=NOW + timedelta(seconds=1))
+    run_row = mapping._run_model(running)
+    session = MagicMock()
+    session.scalar.return_value = run_row
+    unit = SqlCatalogUnitOfWork(cast(Session, session))
+
+    dispatched = unit.record_dispatch(
+        source.tenant_id,
+        running.id,
+        confirmed=True,
+        attempts=1,
+        now=NOW + timedelta(seconds=2),
+    )
+
+    assert dispatched.dispatch_state is DispatchState.PUBLISHED
+    assert dispatched.dispatch_attempt_count == 1
+    assert dispatched.state is OperationState.RUNNING
+    assert dispatched.execution_token == running.execution_token
+    assert dispatched.row_version == running.row_version
+    assert run_row.row_version == running.row_version
 
 
 @pytest.mark.unit

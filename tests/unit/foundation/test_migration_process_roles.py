@@ -69,7 +69,13 @@ def test_compatible_api_and_worker_reach_their_process_shells(
     serve.assert_called_once_with(app, host="127.0.0.1", port=8000, log_config=None)
 
     assert bootstrap.main(["worker"]) == 0
-    runtime.celery.worker_main.assert_called_once_with(["worker", "--loglevel=INFO"])
+    runtime.celery.worker_main.assert_called_once_with(
+        [
+            "worker",
+            "--loglevel=INFO",
+            "--queues=foundation.smoke.v1,layer1.operations.v1",
+        ]
+    )
 
 
 @pytest.mark.unit

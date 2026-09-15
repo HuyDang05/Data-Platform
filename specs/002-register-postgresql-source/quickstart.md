@@ -161,15 +161,17 @@ diff counts và exit status. F001 đạt khi luồng register → test → disco
 rerun → drift chạy xong và mọi gate ở Section 8 pass; không yêu cầu UI, benchmark, scheduler,
 production secret manager hay dashboard.
 
-### Verified evidence — 2026-09-14
+### Verified evidence — 2026-09-15
 
 | Gate/command | Kết quả | Evidence |
 |---|---|---|
-| `uv run --frozen python scripts/dev.py quality` | PASS | 277 passed, 16 Docker-skipped, 1 E2E deselected; coverage 89.71%; format, Ruff, mypy, contracts, architecture, secret và configuration đều pass |
+| `uv run --frozen python scripts/dev.py quality` | PASS | 278 passed, 16 Docker-skipped, 1 E2E deselected; coverage 89.74%; frozen lock, format, Ruff, mypy, contracts, architecture, secrets và configuration đều pass |
 | `uv run --frozen python scripts/verify_contracts.py` | PASS | F001: 11 OpenAPI operations, 22 schemas, 95 local references, 1 queue example |
-| Phase 11 contract/security + CLI/runbook validation | PASS | 5 passed; toàn bộ command trong guide parse được và aggregate tenant/credential/read-only assertions pass |
-| `uv run --frozen python scripts/dev.py verify --scenario f001-e2e` | BLOCKED trước setup | Docker Desktop Linux daemon không chạy (`dockerDesktopLinuxEngine` pipe không tồn tại); test đã collect, không có resource test được tạo |
-| `uv run --frozen python scripts/dev.py f001-demo --profile development` | PENDING runtime evidence | Dispatcher đã implement; chỉ chạy sau khi Docker daemon sẵn sàng |
+| `uv run --frozen python scripts/dev.py verify --scenario f001-security` | PASS | 10 passed; run `4f3d1007-d943-4cc3-9c10-946587c712dd`; least-privilege reader, tenant isolation, redaction và read-only connector assertions đều pass |
+| `uv run --frozen python scripts/dev.py verify --scenario f001-e2e` | PASS | Clean Docker run `3232b54c-5885-42b5-8ec7-b3f71ecae406`; register → connection → initial/unchanged discovery → drift đều pass trong 53.485s |
+| `uv run --frozen python scripts/dev.py f001-demo --profile test --run-id f001phase12` | PASS | Isolated clean profile để giữ nguyên dữ liệu development: source `6f597eb7-39fe-4bb5-87bf-aad452fd7528`, 4 terminal runs, 5 assets, customer version 2, 1 changed asset và 1 `FIELD_ADDED` diff |
 
-Trạng thái `BLOCKED/PENDING` ở trên là giới hạn môi trường xác minh hiện tại, không được tính là
-business-flow pass. Khi Docker sẵn sàng, chạy lại hai command cuối để chốt runtime evidence.
+Build evidence dùng source revision `4719a9bd6e497fa65b96886c0117110725ddf601`; fixture SHA-256 là
+`0f62d78209b0c750b8ec92dad1443216392c8273a032729c8f8034328ce531fc` (v1) và
+`ab7d6d96f0ebec59b4389ca9c346faf0489a1cd655718b4e0ad94d9383044382` (drift). Profile test
+được chọn cho demo cuối vì volume development hiện hữu được bảo toàn, không xóa dữ liệu người dùng.

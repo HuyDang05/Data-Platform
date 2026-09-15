@@ -40,6 +40,8 @@ from data_platform.foundation.infrastructure.health.probes import (
     RedisPingProbe,
 )
 from data_platform.foundation.infrastructure.queue.celery_app import (
+    FOUNDATION_QUEUE,
+    LAYER1_OPERATION_QUEUE,
     create_celery_app,
 )
 from data_platform.foundation.infrastructure.queue.smoke_publisher import (
@@ -367,7 +369,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:
-        runtime.celery.worker_main(["worker", "--loglevel=INFO"])
+        runtime.celery.worker_main(
+            [
+                "worker",
+                "--loglevel=INFO",
+                f"--queues={FOUNDATION_QUEUE},{LAYER1_OPERATION_QUEUE}",
+            ]
+        )
         return 0
     finally:
         worker_process_init.disconnect(reset_database_pool_after_fork)
