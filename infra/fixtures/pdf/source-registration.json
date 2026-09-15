@@ -1,0 +1,24 @@
+{
+  "schema_version": "2.0",
+  "producer": "developer-cli",
+  "source_type": "PDF_COLLECTION",
+  "name": "pdf-demo",
+  "description": "Synthetic F002 gold collection",
+  "configuration": {
+    "configuration_kind": "S3_COMPATIBLE_PDF",
+    "endpoint_origin": "http://minio:9000",
+    "bucket": "f002-documents",
+    "root_prefix": "documents/",
+    "region": "us-east-1",
+    "addressing_style": "path",
+    "credential_ref": "local://pdf-demo-readonly"
+  },
+  "scope": {
+    "scope_kind": "FILE_PATH",
+    "candidate_type": "PDF",
+    "rules": [
+      {"effect": "INCLUDE", "pattern": "**"},
+      {"effect": "EXCLUDE", "pattern": "private/**"}
+    ]
+  }
+}

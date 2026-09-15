@@ -1,4 +1,4 @@
-# F000 version and platform matrix
+# F000–F002 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -15,6 +15,8 @@ floating GitHub Actions are not accepted.
 | Pydantic / pydantic-settings | 2.13.5 / 2.15.0 | frozen project dependencies |
 | SQLAlchemy / Alembic / psycopg | 2.0.52 / 1.19.2 / 3.3.5 | frozen project dependencies |
 | Celery / Redis Python client | 5.6.3 / 6.4.0 | frozen project dependencies |
+| boto3 / botocore / s3transfer | 1.43.93 / 1.43.94 / 0.19.2 | frozen F002 project dependencies |
+| pypdf | 6.18.1 | frozen F002 project dependencies |
 | Ruff / mypy / pytest | 0.16.6 / 2.3.1 / 9.1.1 | frozen development group |
 | detect-secrets | 1.5.0 | frozen development group |
 | Docker Engine observed on authoring host | 29.7.2 | `docker --version`, 2026-09-12 |
@@ -31,6 +33,11 @@ uv and resolve Python 3.12.11.
 | Python 3.12.11 slim-bookworm | `sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7` |
 | PostgreSQL 17.11 bookworm | `sha256:051f7b7b3abdd564d5d1bd1e8c4b9c1b6e77087d1dd22020ede611c096a272e0` |
 | Redis 7.4.11 bookworm | `sha256:71da9275c5f3fcb97d0fa0c8c5b36cc995327265420f17a04bfd544f458059f7` |
+| MinIO RELEASE.2025-09-07T16-13-09Z, Linux amd64 | `sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2` |
+
+The MinIO digest is the Linux amd64 manifest from the official `quay.io/minio/minio`
+repository. It is an F002 local/test acceptance fixture, not a production object-store
+recommendation.
 
 The locally built API/worker image is one artifact tagged per Compose project. Its content ID,
 source revision, build timestamp, application version, and supported migration head are

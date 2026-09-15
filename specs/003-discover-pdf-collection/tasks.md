@@ -18,11 +18,11 @@
 
 **Purpose**: Bổ sung đúng dependency, fixture và object-store tối thiểu để các lát cắt nghiệp vụ có thể phát triển/test lặp lại.
 
-- [ ] T001 Pin `boto3==1.43.93` và `pypdf==6.18.1`, cập nhật lockfile đồng bộ trong `pyproject.toml` và `uv.lock`
-- [ ] T002 [P] Thêm MinIO acceptance service với image đã pin, bucket/credential dev và healthcheck tối thiểu trong `infra/compose.yml` và `.env.example`
-- [ ] T003 [P] Khai báo cấu trúc fixture, object key, trạng thái mong đợi và nguồn tạo fixture trong `infra/fixtures/pdf/README.md`, `infra/fixtures/pdf/gold-metadata-v1.json` và `infra/fixtures/pdf/source-registration.json`
-- [ ] T004 [P] Tạo bộ PDF fixture versioned gồm valid, encrypted, corrupted, fake-PDF, non-PDF, duplicate-content và changed-content tại `infra/fixtures/pdf/v1/` và `infra/fixtures/pdf/v2/`
-- [ ] T005 [P] Ghi nhận version mới của dependency/service phục vụ F002 trong `docs/version-matrix.md`
+- [X] T001 Pin `boto3==1.43.93` và `pypdf==6.18.1`, cập nhật lockfile đồng bộ trong `pyproject.toml` và `uv.lock`
+- [X] T002 [P] Thêm MinIO acceptance service với image đã pin, bucket/credential dev và healthcheck tối thiểu trong `infra/compose.yml` và `.env.example`
+- [X] T003 [P] Khai báo cấu trúc fixture, object key, trạng thái mong đợi và nguồn tạo fixture trong `infra/fixtures/pdf/README.md`, `infra/fixtures/pdf/gold-metadata-v1.json` và `infra/fixtures/pdf/source-registration.json`
+- [X] T004 [P] Tạo bộ PDF fixture versioned gồm valid, encrypted, corrupted, fake-PDF, non-PDF, duplicate-content và changed-content tại `infra/fixtures/pdf/v1/` và `infra/fixtures/pdf/v2/`
+- [X] T005 [P] Ghi nhận version mới của dependency/service phục vụ F002 trong `docs/version-matrix.md`
 
 ---
 
