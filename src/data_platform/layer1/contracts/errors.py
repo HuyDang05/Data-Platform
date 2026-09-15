@@ -19,13 +19,17 @@ class Layer1ErrorCode(StrEnum):
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
+class Layer1V2ErrorCode(StrEnum):
+    CONNECTOR_NOT_REGISTERED = "CONNECTOR_NOT_REGISTERED"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
     def __init__(
         self,
         *,
-        code: Layer1ErrorCode,
+        code: Layer1ErrorCode | Layer1V2ErrorCode,
         message: str,
         retryable: bool = False,
         details: Mapping[str, ErrorDetail] | None = None,
@@ -90,3 +94,12 @@ class MetadataCollectionError(Layer1Error):
 class InternalLayer1Error(Layer1Error):
     def __init__(self, message: str = "Layer 1 operation failed") -> None:
         super().__init__(code=Layer1ErrorCode.INTERNAL_ERROR, message=message)
+
+
+class ConnectorNotRegisteredError(Layer1Error):
+    def __init__(self, source_type: str) -> None:
+        super().__init__(
+            code=Layer1V2ErrorCode.CONNECTOR_NOT_REGISTERED,
+            message="Source connector is not available",
+            details={"source_type": source_type},
+        )

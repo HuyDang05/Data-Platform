@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from data_platform.layer1.domain.metadata import (
+    AssetIssue,
     AssetType,
     CanonicalAssetCandidate,
     DataAsset,
@@ -17,8 +18,8 @@ from data_platform.layer1.domain.metadata import (
     ObservationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
-from data_platform.layer1.domain.scope import DiscoveryScope
-from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration
+from data_platform.layer1.domain.scope import DiscoveryScopeLike
+from data_platform.layer1.domain.source import RegisteredSource, SourceConfigurationLike
 
 OperationClaimOutcome = Literal[
     "claimed", "missing", "conflict", "duplicate", "terminal", "expired", "exhausted"
@@ -37,8 +38,8 @@ class CatalogUnitOfWork(Protocol):
     def add_registration(
         self,
         source: RegisteredSource,
-        configuration: SourceConfiguration,
-        scope: DiscoveryScope,
+        configuration: SourceConfigurationLike,
+        scope: DiscoveryScopeLike,
     ) -> None: ...
 
     def get_source(self, tenant_id: str, source_id: UUID) -> RegisteredSource | None: ...
@@ -57,15 +58,17 @@ class CatalogUnitOfWork(Protocol):
 
     def get_configuration(
         self, tenant_id: str, source_id: UUID, version: int
-    ) -> SourceConfiguration | None: ...
+    ) -> SourceConfigurationLike | None: ...
 
-    def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScope | None: ...
+    def get_scope(
+        self, tenant_id: str, source_id: UUID, version: int
+    ) -> DiscoveryScopeLike | None: ...
 
     def add_configuration(
-        self, source: RegisteredSource, configuration: SourceConfiguration
+        self, source: RegisteredSource, configuration: SourceConfigurationLike
     ) -> None: ...
 
-    def add_scope(self, source: RegisteredSource, scope: DiscoveryScope) -> None: ...
+    def add_scope(self, source: RegisteredSource, scope: DiscoveryScopeLike) -> None: ...
 
     def add_operation(self, request: OperationRequest, run: OperationRun) -> None: ...
 
@@ -187,3 +190,22 @@ class CatalogRepository(Protocol):
     """Create explicit transactions; callers never receive a framework session."""
 
     def transaction(self) -> AbstractContextManager[CatalogUnitOfWork]: ...
+
+
+class F002CatalogUnitOfWork(CatalogUnitOfWork, Protocol):
+    """PDF catalog capabilities layered onto the compatible F001 transaction port."""
+
+    def add_asset_issues(self, issues: Sequence[AssetIssue]) -> None: ...
+
+    def list_asset_issues(
+        self,
+        tenant_id: str,
+        *,
+        source_id: UUID | None = None,
+        run_id: UUID | None = None,
+        asset_id: UUID | None = None,
+    ) -> Sequence[AssetIssue]: ...
+
+
+class F002CatalogRepository(Protocol):
+    def transaction(self) -> AbstractContextManager[F002CatalogUnitOfWork]: ...

@@ -8,13 +8,24 @@ import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
-from data_platform.layer1.domain.scope import DiscoveryScope
+from data_platform.layer1.domain.scope import DiscoveryScopeLike
 
 
 class SourceType(StrEnum):
     POSTGRESQL = "POSTGRESQL"
+    PDF_COLLECTION = "PDF_COLLECTION"
+
+
+class ConfigurationKind(StrEnum):
+    POSTGRESQL = "POSTGRESQL"
+    S3_COMPATIBLE_PDF = "S3_COMPATIBLE_PDF"
+
+
+class AddressingStyle(StrEnum):
+    PATH = "path"
 
 
 class SourceLifecycle(StrEnum):
@@ -68,6 +79,71 @@ def logical_endpoint_fingerprint(host: str, port: int, database_name: str) -> st
     return hashlib.sha256(canonical).hexdigest()
 
 
+def normalize_endpoint_origin(value: str) -> str:
+    raw = value.strip()
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port
+    except ValueError:
+        raise ValueError("endpoint_origin is invalid") from None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or parsed.hostname is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        raise ValueError("endpoint_origin must be an HTTP(S) origin without credentials")
+    hostname = parsed.hostname.lower().rstrip(".")
+    if not hostname or any(character.isspace() for character in hostname):
+        raise ValueError("endpoint_origin host is invalid")
+    default_port = (parsed.scheme == "http" and port in {None, 80}) or (
+        parsed.scheme == "https" and port in {None, 443}
+    )
+    rendered_host = f"[{hostname}]" if ":" in hostname else hostname
+    netloc = rendered_host if default_port else f"{rendered_host}:{port}"
+    return urlunsplit((parsed.scheme, netloc, "", "", ""))
+
+
+def normalize_bucket(value: str) -> str:
+    bucket = value.strip()
+    if not 1 <= len(bucket) <= 255 or any(character.isspace() for character in bucket):
+        raise ValueError("bucket is invalid")
+    return bucket
+
+
+def normalize_root_prefix(value: str) -> str:
+    if "\x00" in value or value.startswith("/") or "//" in value:
+        raise ValueError("root_prefix must be a canonical relative object prefix")
+    if len(value.encode("utf-8")) > 1024:
+        raise ValueError("root_prefix must not exceed 1024 UTF-8 bytes")
+    unmarked = value[:-1] if value.endswith("/") else value
+    if any(segment in {".", ".."} for segment in unmarked.split("/")):
+        raise ValueError("root_prefix must not contain traversal segments")
+    return f"{unmarked}/" if unmarked else ""
+
+
+def file_collection_endpoint_fingerprint(
+    endpoint_origin: str,
+    bucket: str,
+    root_prefix: str,
+) -> str:
+    canonical = json.dumps(
+        [
+            SourceType.PDF_COLLECTION.value,
+            "S3_COMPATIBLE",
+            normalize_endpoint_origin(endpoint_origin),
+            normalize_bucket(bucket),
+            normalize_root_prefix(root_prefix),
+        ],
+        ensure_ascii=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
 @dataclass(frozen=True, slots=True)
 class SourceConfiguration:
     id: UUID
@@ -82,6 +158,10 @@ class SourceConfiguration:
     endpoint_fingerprint: str
     created_by: str
     created_at: datetime
+
+    @property
+    def configuration_kind(self) -> ConfigurationKind:
+        return ConfigurationKind.POSTGRESQL
 
     @classmethod
     def create(
@@ -123,6 +203,83 @@ class SourceConfiguration:
 
 
 @dataclass(frozen=True, slots=True)
+class FileCollectionConfiguration:
+    id: UUID
+    tenant_id: str
+    source_id: UUID
+    version_number: int
+    endpoint_origin: str
+    bucket: str
+    root_prefix: str
+    region: str | None
+    addressing_style: AddressingStyle
+    credential_ref: str
+    endpoint_fingerprint: str
+    created_by: str
+    created_at: datetime
+
+    @property
+    def configuration_kind(self) -> ConfigurationKind:
+        return ConfigurationKind.S3_COMPATIBLE_PDF
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        endpoint_origin: str,
+        bucket: str,
+        root_prefix: str,
+        credential_ref: str,
+        created_by: str,
+        created_at: datetime,
+        region: str | None = None,
+        addressing_style: AddressingStyle = AddressingStyle.PATH,
+        configuration_id: UUID | None = None,
+    ) -> FileCollectionConfiguration:
+        if version_number < 1:
+            raise ValueError("configuration version must be positive")
+        normalized_reference = credential_ref.strip()
+        if (
+            not 1 <= len(normalized_reference) <= 256
+            or "://" not in normalized_reference
+            or any(character in normalized_reference for character in ("\x00", "\r", "\n"))
+        ):
+            raise ValueError("credential_ref must be an opaque reference")
+        normalized_region = region.strip() if region is not None else None
+        if normalized_region == "" or (
+            normalized_region is not None and len(normalized_region) > 64
+        ):
+            raise ValueError("region is invalid")
+        normalized_origin = normalize_endpoint_origin(endpoint_origin)
+        normalized_bucket = normalize_bucket(bucket)
+        normalized_root = normalize_root_prefix(root_prefix)
+        _aware(created_at, "created_at")
+        return cls(
+            id=configuration_id or uuid4(),
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            endpoint_origin=normalized_origin,
+            bucket=normalized_bucket,
+            root_prefix=normalized_root,
+            region=normalized_region,
+            addressing_style=addressing_style,
+            credential_ref=normalized_reference,
+            endpoint_fingerprint=file_collection_endpoint_fingerprint(
+                normalized_origin, normalized_bucket, normalized_root
+            ),
+            created_by=created_by,
+            created_at=created_at,
+        )
+
+
+SourceConfigurationLike = SourceConfiguration | FileCollectionConfiguration
+
+
+@dataclass(frozen=True, slots=True)
 class RegisteredSource:
     id: UUID
     tenant_id: str
@@ -151,6 +308,7 @@ class RegisteredSource:
         created_at: datetime,
         description: str | None = None,
         source_id: UUID | None = None,
+        source_type: SourceType = SourceType.POSTGRESQL,
     ) -> RegisteredSource:
         display_name, normalized_name = normalize_source_name(name)
         _aware(created_at, "created_at")
@@ -161,7 +319,7 @@ class RegisteredSource:
         return cls(
             id=source_id or uuid4(),
             tenant_id=tenant_id,
-            source_type=SourceType.POSTGRESQL,
+            source_type=source_type,
             display_name=display_name,
             normalized_name=normalized_name,
             description=description,
@@ -178,7 +336,7 @@ class RegisteredSource:
         )
 
     def with_configuration(
-        self, configuration: SourceConfiguration, *, now: datetime
+        self, configuration: SourceConfigurationLike, *, now: datetime
     ) -> RegisteredSource:
         _aware(now, "updated_at")
         if configuration.tenant_id != self.tenant_id or configuration.source_id != self.id:
@@ -195,7 +353,7 @@ class RegisteredSource:
             row_version=self.row_version + 1,
         )
 
-    def with_scope(self, scope: DiscoveryScope, *, now: datetime) -> RegisteredSource:
+    def with_scope(self, scope: DiscoveryScopeLike, *, now: datetime) -> RegisteredSource:
         """Advance only the discovery boundary; connection eligibility remains valid."""
         _aware(now, "updated_at")
         if scope.tenant_id != self.tenant_id or scope.source_id != self.id:

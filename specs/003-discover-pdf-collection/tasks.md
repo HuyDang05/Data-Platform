@@ -32,19 +32,19 @@
 
 **Critical**: Hoàn tất phase này trước khi triển khai bất kỳ user story nào.
 
-- [ ] T006 Viết migration integration test nâng cấp từ schema F001, kiểm tra discriminator, conditional constraint và rollback-safe data preservation trong `tests/integration/layer1/test_f002_migrations.py`
-- [ ] T007 Tạo migration mở rộng source/config/scope/asset, summary và `asset_issues` nhưng không tạo hệ registry song song trong `migrations/layer1/versions/f002_0002_pdf_collection.py` (FR-001, FR-025, FR-036)
-- [ ] T008 [P] Viết compatibility tests khóa UUID derivation, PostgreSQL fingerprint/diff, queue payload v1.0 và hành vi `/api/v1` của F001 trong `tests/unit/layer1/test_f002_compatibility.py` và `tests/contract/test_f002_f001_compatibility.py` (FR-001, FR-045)
-- [ ] T009 Mở rộng source domain bằng `PDF_COLLECTION`, `FileCollectionConfiguration` và validation không chứa credential trong `src/data_platform/layer1/domain/source.py` (FR-001–FR-003, FR-039)
-- [ ] T010 [P] Mở rộng scope domain bằng `FileDiscoveryScope`, relative include/exclude rules và deny-wins semantics trong `src/data_platform/layer1/domain/scope.py` (FR-004–FR-006)
-- [ ] T011 [P] Thêm `PDF_DOCUMENT`, file external identity, technical observation, canonical metadata, validation status và asset issue value objects trong `src/data_platform/layer1/domain/metadata.py` (FR-021–FR-036)
-- [ ] T012 Định nghĩa connector union/protocol, `CompleteDiscoverySnapshot`, present/inconclusive identity và connector registry theo source type trong `src/data_platform/layer1/application/ports/connector.py` (FR-014–FR-016, FR-046)
-- [ ] T013 [P] Tổng quát hóa credential request/resolver theo source type nhưng giữ nguyên PostgreSQL contract trong `src/data_platform/layer1/application/ports/credentials.py` (FR-003, FR-039, FR-045)
-- [ ] T014 Mở rộng ORM cho discriminator payload, PDF asset state, run counters và asset issues trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py` (FR-018, FR-025, FR-033–FR-036)
-- [ ] T015 Mở rộng repository serialization, mapping và transaction boundary cho union source/config/scope/asset/issue trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/ports/catalog.py` (FR-001, FR-014, FR-036)
-- [ ] T016 [P] Tạo shared `/api/v2` discriminated contract primitives, error envelope và pagination models trong `src/data_platform/layer1/contracts/v2/common.py` và `src/data_platform/layer1/contracts/errors.py` (FR-037, FR-038, FR-045)
-- [ ] T017 Tạo `/api/v2` router composition và mount song song với `/api/v1` trong `src/data_platform/layer1/api/v2/router.py` và `src/data_platform/bootstrap.py` (FR-045)
-- [ ] T018 Đăng ký source-type connector/credential factories và giữ queue envelope v1.0 trong `src/data_platform/layer1/workers/operation_task.py`, `src/data_platform/layer1/infrastructure/queue/publisher.py` và `src/data_platform/bootstrap.py` (FR-007, FR-045, FR-046)
+- [X] T006 Viết migration integration test nâng cấp từ schema F001, kiểm tra discriminator, conditional constraint và rollback-safe data preservation trong `tests/integration/layer1/test_f002_migrations.py`
+- [X] T007 Tạo migration mở rộng source/config/scope/asset, summary và `asset_issues` nhưng không tạo hệ registry song song trong `migrations/layer1/versions/f002_0002_pdf_collection.py` (FR-001, FR-025, FR-036)
+- [X] T008 [P] Viết compatibility tests khóa UUID derivation, PostgreSQL fingerprint/diff, queue payload v1.0 và hành vi `/api/v1` của F001 trong `tests/unit/layer1/test_f002_compatibility.py` và `tests/contract/test_f002_f001_compatibility.py` (FR-001, FR-045)
+- [X] T009 Mở rộng source domain bằng `PDF_COLLECTION`, `FileCollectionConfiguration` và validation không chứa credential trong `src/data_platform/layer1/domain/source.py` (FR-001–FR-003, FR-039)
+- [X] T010 [P] Mở rộng scope domain bằng `FileDiscoveryScope`, relative include/exclude rules và deny-wins semantics trong `src/data_platform/layer1/domain/scope.py` (FR-004–FR-006)
+- [X] T011 [P] Thêm `PDF_DOCUMENT`, file external identity, technical observation, canonical metadata, validation status và asset issue value objects trong `src/data_platform/layer1/domain/metadata.py` (FR-021–FR-036)
+- [X] T012 Định nghĩa connector union/protocol, `CompleteDiscoverySnapshot`, present/inconclusive identity và connector registry theo source type trong `src/data_platform/layer1/application/ports/connector.py` (FR-014–FR-016, FR-046)
+- [X] T013 [P] Tổng quát hóa credential request/resolver theo source type nhưng giữ nguyên PostgreSQL contract trong `src/data_platform/layer1/application/ports/credentials.py` (FR-003, FR-039, FR-045)
+- [X] T014 Mở rộng ORM cho discriminator payload, PDF asset state, run counters và asset issues trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py` (FR-018, FR-025, FR-033–FR-036)
+- [X] T015 Mở rộng repository serialization, mapping và transaction boundary cho union source/config/scope/asset/issue trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/ports/catalog.py` (FR-001, FR-014, FR-036)
+- [X] T016 [P] Tạo shared `/api/v2` discriminated contract primitives, error envelope và pagination models trong `src/data_platform/layer1/contracts/v2/common.py` và `src/data_platform/layer1/contracts/errors.py` (FR-037, FR-038, FR-045)
+- [X] T017 Tạo `/api/v2` router composition và mount song song với `/api/v1` trong `src/data_platform/layer1/api/v2/router.py` và `src/data_platform/bootstrap.py` (FR-045)
+- [X] T018 Đăng ký source-type connector/credential factories và giữ queue envelope v1.0 trong `src/data_platform/layer1/workers/operation_task.py`, `src/data_platform/layer1/infrastructure/queue/publisher.py` và `src/data_platform/bootstrap.py` (FR-007, FR-045, FR-046)
 
 **Checkpoint**: Schema, domain union, repository boundary và dispatch theo source type đã sẵn sàng; F001 compatibility tests vẫn xanh.
 

@@ -53,7 +53,10 @@ class RegisteredSourceModel(Base):
             deferrable=True,
             initially="DEFERRED",
         ),
-        CheckConstraint("source_type = 'POSTGRESQL'", name="ck_registered_sources_type"),
+        CheckConstraint(
+            "source_type IN ('POSTGRESQL','PDF_COLLECTION')",
+            name="ck_registered_sources_type",
+        ),
         CheckConstraint(
             "lifecycle IN ('DRAFT','ACTIVE') AND health IN ('UNKNOWN','HEALTHY','UNHEALTHY')",
             name="ck_registered_sources_state",
@@ -100,12 +103,14 @@ class SourceConfigurationModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "version_number > 0 AND port BETWEEN 1 AND 65535",
-            name="ck_source_configurations_values",
-        ),
-        CheckConstraint(
-            "ssl_mode IN ('disable','prefer','require')",
-            name="ck_source_configurations_ssl_mode",
+            "version_number > 0 AND ((configuration_kind = 'POSTGRESQL' "
+            "AND host IS NOT NULL AND port BETWEEN 1 AND 65535 "
+            "AND database_name IS NOT NULL AND ssl_mode IN ('disable','prefer','require') "
+            "AND configuration_payload IS NULL) OR "
+            "(configuration_kind = 'S3_COMPATIBLE_PDF' AND host IS NULL AND port IS NULL "
+            "AND database_name IS NULL AND ssl_mode IS NULL "
+            "AND jsonb_typeof(configuration_payload) = 'object'))",
+            name="ck_source_configurations_kind_payload",
         ),
     )
 
@@ -113,11 +118,13 @@ class SourceConfigurationModel(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    host: Mapped[str] = mapped_column(String(253), nullable=False)
-    port: Mapped[int] = mapped_column(Integer, nullable=False)
-    database_name: Mapped[str] = mapped_column(String(63), nullable=False)
+    configuration_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    configuration_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    host: Mapped[str | None] = mapped_column(String(253))
+    port: Mapped[int | None] = mapped_column(Integer)
+    database_name: Mapped[str | None] = mapped_column(String(63))
     credential_ref: Mapped[str] = mapped_column(String(256), nullable=False)
-    ssl_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    ssl_mode: Mapped[str | None] = mapped_column(String(16))
     endpoint_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -136,13 +143,17 @@ class DiscoveryScopeModel(Base):
             name="fk_discovery_scopes_source",
             ondelete="RESTRICT",
         ),
-        CheckConstraint("version_number > 0", name="ck_discovery_scopes_version"),
+        CheckConstraint(
+            "version_number > 0 AND scope_kind IN ('RELATIONAL','FILE_PATH')",
+            name="ck_discovery_scopes_version",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    scope_kind: Mapped[str] = mapped_column(String(16), nullable=False)
     rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     scope_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -327,7 +338,10 @@ class DataAssetModel(Base):
             name="fk_data_assets_last_observed_run",
             ondelete="RESTRICT",
         ),
-        CheckConstraint("asset_type IN ('TABLE','VIEW')", name="ck_data_assets_type"),
+        CheckConstraint(
+            "asset_type IN ('TABLE','VIEW','PDF_DOCUMENT')",
+            name="ck_data_assets_type",
+        ),
         CheckConstraint(
             "observation_status IN ('ACTIVE','NOT_OBSERVED')",
             name="ck_data_assets_observation",
@@ -336,7 +350,26 @@ class DataAssetModel(Base):
             "current_version_number > 0 AND row_version > 0",
             name="ck_data_assets_versions",
         ),
-        Index("ix_data_assets_filters", "tenant_id", "source_id", "asset_type"),
+        CheckConstraint(
+            "(asset_type IN ('TABLE','VIEW') AND current_validation_status IS NULL) OR "
+            "(asset_type = 'PDF_DOCUMENT' AND current_validation_status IN "
+            "('VALID','ENCRYPTED','INVALID','CORRUPTED','UNREADABLE'))",
+            name="ck_data_assets_validation",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "observation_status_run_id"],
+            ["layer1_catalog.operation_runs.tenant_id", "layer1_catalog.operation_runs.id"],
+            name="fk_data_assets_observation_status_run",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "ix_data_assets_filters",
+            "tenant_id",
+            "source_id",
+            "asset_type",
+            "observation_status",
+            "current_validation_status",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
@@ -344,7 +377,7 @@ class DataAssetModel(Base):
     source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     external_identity: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
     external_identity_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    display_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(1024), nullable=False)
     asset_type: Mapped[str] = mapped_column(String(16), nullable=False)
     observation_status: Mapped[str] = mapped_column(String(24), nullable=False)
     current_metadata_version_id: Mapped[UUID] = mapped_column(
@@ -355,6 +388,13 @@ class DataAssetModel(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_observed_run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    current_validation_status: Mapped[str | None] = mapped_column(String(16))
+    observation_status_run_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=False
+    )
+    observation_status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
     row_version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
 
 
@@ -416,3 +456,76 @@ class MetadataVersionModel(Base):
     structured_diff: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AssetIssueModel(Base):
+    __tablename__ = "asset_issues"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_asset_issues_tenant_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "run_id",
+            "path_fingerprint",
+            "code",
+            name="uq_asset_issues_run_path_code",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_id"],
+            ["layer1_catalog.registered_sources.tenant_id", "layer1_catalog.registered_sources.id"],
+            name="fk_asset_issues_source",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            ["layer1_catalog.operation_runs.tenant_id", "layer1_catalog.operation_runs.id"],
+            name="fk_asset_issues_run",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_id", "asset_id"],
+            [
+                "layer1_catalog.data_assets.tenant_id",
+                "layer1_catalog.data_assets.source_id",
+                "layer1_catalog.data_assets.id",
+            ],
+            name="fk_asset_issues_asset",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_id", "asset_id", "metadata_version_id"],
+            [
+                "layer1_catalog.metadata_versions.tenant_id",
+                "layer1_catalog.metadata_versions.source_id",
+                "layer1_catalog.metadata_versions.asset_id",
+                "layer1_catalog.metadata_versions.id",
+            ],
+            name="fk_asset_issues_metadata_version",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "severity IN ('WARNING','ERROR') AND "
+            "code IN ('UNSUPPORTED_FILE_TYPE','MIME_MISMATCH','INVALID_PDF','ENCRYPTED_PDF',"
+            "'CORRUPTED_PDF','FILE_TOO_LARGE','CHECKSUM_UNAVAILABLE','FILE_READ_ERROR',"
+            "'FILE_DISAPPEARED_DURING_SCAN','OBJECT_CHANGED_DURING_SCAN')",
+            name="ck_asset_issues_classification",
+        ),
+        CheckConstraint(
+            "metadata_version_id IS NULL OR asset_id IS NOT NULL",
+            name="ck_asset_issues_metadata_asset",
+        ),
+        Index("ix_asset_issues_filters", "tenant_id", "source_id", "run_id", "asset_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    metadata_version_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    canonical_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    path_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    code: Mapped[str] = mapped_column(String(48), nullable=False)
+    severity: Mapped[str] = mapped_column(String(8), nullable=False)
+    safe_message: Mapped[str] = mapped_column(String(256), nullable=False)
+    retryable: Mapped[bool | None] = mapped_column(Boolean)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

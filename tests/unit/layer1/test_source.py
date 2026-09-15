@@ -6,11 +6,12 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import cast
 from uuid import UUID
 
 import pytest
 
-from data_platform.layer1.application.ports.catalog import OperationClaim
+from data_platform.layer1.application.ports.catalog import CatalogUnitOfWork, OperationClaim
 from data_platform.layer1.application.use_cases.queries import GetSource, ListSources
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
 from data_platform.layer1.contracts.errors import (
@@ -49,10 +50,10 @@ class InMemoryCatalog:
     scopes: list[DiscoveryScope] = field(default_factory=list)
 
     @contextmanager
-    def transaction(self) -> Iterator[InMemoryCatalog]:
+    def transaction(self) -> Iterator[CatalogUnitOfWork]:
         snapshot = (len(self.sources), len(self.configurations), len(self.scopes))
         try:
-            yield self
+            yield cast(CatalogUnitOfWork, self)
         except Exception:
             del self.sources[snapshot[0] :]
             del self.configurations[snapshot[1] :]

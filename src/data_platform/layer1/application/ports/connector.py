@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from data_platform.layer1.application.ports.credentials import ResolvedPostgresqlCredential
-from data_platform.layer1.domain.metadata import TechnicalAssetObservation
-from data_platform.layer1.domain.scope import DiscoveryScope
-from data_platform.layer1.domain.source import SourceConfiguration
+from data_platform.layer1.application.ports.credentials import (
+    ResolvedObjectStoreCredential,
+    ResolvedPostgresqlCredential,
+)
+from data_platform.layer1.contracts.errors import ConnectorNotRegisteredError
+from data_platform.layer1.domain.metadata import (
+    AssetIssue,
+    CanonicalAssetCandidateLike,
+    FileTechnicalObservation,
+    TechnicalAssetObservation,
+)
+from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
+from data_platform.layer1.domain.source import (
+    FileCollectionConfiguration,
+    SourceConfiguration,
+    SourceType,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +31,14 @@ class ConnectionTestObservation:
     database_name: str
     server_version: str | None
     tested_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FileConnectionTestObservation:
+    bucket: str
+    root_prefix: str
+    tested_at: datetime
+    read_verification: str
 
 
 class PostgresqlConnector(Protocol):
@@ -38,3 +59,110 @@ class PostgresqlConnector(Protocol):
         *,
         deadline_at: datetime,
     ) -> Sequence[TechnicalAssetObservation]: ...
+
+
+class FileCollectionConnector(Protocol):
+    def test_connection(
+        self,
+        configuration: FileCollectionConfiguration,
+        credential: ResolvedObjectStoreCredential,
+        scope: FileDiscoveryScope,
+        *,
+        deadline_at: datetime,
+    ) -> FileConnectionTestObservation: ...
+
+    def collect_metadata(
+        self,
+        configuration: FileCollectionConfiguration,
+        credential: ResolvedObjectStoreCredential,
+        scope: FileDiscoveryScope,
+        *,
+        deadline_at: datetime,
+    ) -> Sequence[FileTechnicalObservation]: ...
+
+
+ConnectorFactory = Callable[[], object]
+
+
+class ConnectorRegistry:
+    """Resolve infrastructure connectors by source discriminator at the composition edge."""
+
+    def __init__(self, factories: Mapping[SourceType, ConnectorFactory]) -> None:
+        self._factories = dict(factories)
+
+    def resolve(self, source_type: SourceType) -> object:
+        factory = self._factories.get(source_type)
+        if factory is None:
+            raise ConnectorNotRegisteredError(source_type.value)
+        return factory()
+
+
+@dataclass(frozen=True, slots=True)
+class ScanCounters:
+    examined_count: int
+    in_scope_count: int
+    candidate_count: int
+    added_count: int
+    unchanged_count: int
+    changed_count: int
+    reactivated_count: int
+    inconclusive_count: int
+    missing_count: int
+    skipped_non_pdf_count: int
+    warning_count: int
+    invalid_count: int
+    failed_item_count: int
+
+    def __post_init__(self) -> None:
+        values = (
+            self.examined_count,
+            self.in_scope_count,
+            self.candidate_count,
+            self.added_count,
+            self.unchanged_count,
+            self.changed_count,
+            self.reactivated_count,
+            self.inconclusive_count,
+            self.missing_count,
+            self.skipped_non_pdf_count,
+            self.warning_count,
+            self.invalid_count,
+            self.failed_item_count,
+        )
+        if any(value < 0 for value in values):
+            raise ValueError("scan counters must not be negative")
+        classified = (
+            self.added_count
+            + self.unchanged_count
+            + self.changed_count
+            + self.reactivated_count
+            + self.inconclusive_count
+        )
+        if self.candidate_count != classified:
+            raise ValueError("candidate count must equal identity transition counters")
+
+
+@dataclass(frozen=True, slots=True)
+class CompleteDiscoverySnapshot:
+    source_type: SourceType
+    configuration_version: int
+    scope_version: int
+    candidates: tuple[CanonicalAssetCandidateLike, ...]
+    issues: tuple[AssetIssue, ...]
+    present_identity_fingerprints: frozenset[str]
+    inconclusive_identity_fingerprints: frozenset[str]
+    scan_counters: ScanCounters
+    completed_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.configuration_version < 1 or self.scope_version < 1:
+            raise ValueError("snapshot versions must be positive")
+        if self.completed_at.tzinfo is None or self.completed_at.utcoffset() is None:
+            raise ValueError("snapshot completion must be timezone-aware")
+        if not self.inconclusive_identity_fingerprints <= self.present_identity_fingerprints:
+            raise ValueError("inconclusive identities must also be present")
+        if len({candidate.asset_id for candidate in self.candidates}) != len(self.candidates):
+            raise ValueError("snapshot candidates must be unique")
+        issue_keys = {(issue.run_id, issue.path_fingerprint, issue.code) for issue in self.issues}
+        if len(issue_keys) != len(self.issues):
+            raise ValueError("snapshot issues must be unique")

@@ -17,6 +17,7 @@ from data_platform.layer1.domain.scope import DiscoveryScope, ObjectType, ScopeE
 from data_platform.layer1.domain.source import (
     RegisteredSource,
     SourceConfiguration,
+    SourceType,
     SslMode,
 )
 from data_platform.shared.contracts.access import AccessContext
@@ -51,7 +52,7 @@ class UpdateSourceConfiguration:
         now = self._clock.now()
         with self._repository.transaction() as unit:
             source = unit.lock_source(context.tenant_id, source_id)
-            if source is None:
+            if source is None or source.source_type is not SourceType.POSTGRESQL:
                 raise ResourceNotFoundError("Source not found")
             try:
                 configuration = SourceConfiguration.create(
@@ -78,7 +79,7 @@ class UpdateSourceConfiguration:
                     details={"field": "configuration"},
                 )
             scope = unit.get_scope(context.tenant_id, source.id, source.current_scope_version)
-            if scope is None:
+            if not isinstance(scope, DiscoveryScope):
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_configuration(updated, configuration)
             return SourceConfigurationUpdate(updated, configuration, scope)
@@ -100,7 +101,7 @@ class UpdateDiscoveryScope:
         now = self._clock.now()
         with self._repository.transaction() as unit:
             source = unit.lock_source(context.tenant_id, source_id)
-            if source is None:
+            if source is None or source.source_type is not SourceType.POSTGRESQL:
                 raise ResourceNotFoundError("Source not found")
             try:
                 scope = DiscoveryScope.create(
@@ -127,7 +128,7 @@ class UpdateDiscoveryScope:
                 source.id,
                 source.current_configuration_version,
             )
-            if configuration is None:
+            if not isinstance(configuration, SourceConfiguration):
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_scope(updated, scope)
             return SourceScopeUpdate(updated, configuration, scope)
@@ -144,10 +145,10 @@ class LoadPinnedDiscoveryScope:
     ) -> DiscoveryScope:
         with self._repository.transaction() as unit:
             source = unit.get_source(context.tenant_id, source_id)
-            if source is None:
+            if source is None or source.source_type is not SourceType.POSTGRESQL:
                 raise ResourceNotFoundError("Source not found")
             scope = unit.get_scope(context.tenant_id, source_id, scope_version)
-            if scope is None:
+            if not isinstance(scope, DiscoveryScope):
                 raise ConfigurationError(
                     "Pinned discovery scope is unavailable",
                     details={"field": "scope_version"},

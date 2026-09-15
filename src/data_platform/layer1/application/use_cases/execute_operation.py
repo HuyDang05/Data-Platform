@@ -17,6 +17,8 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.domain.metadata import canonicalize_observations
 from data_platform.layer1.domain.operation import OperationRun
+from data_platform.layer1.domain.scope import DiscoveryScope
+from data_platform.layer1.domain.source import SourceConfiguration, SourceType
 from data_platform.shared.kernel.clock import Clock
 
 DiscoveryExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry"]
@@ -65,7 +67,12 @@ class ExecuteDiscovery:
                     if run.scope_version is not None
                     else None
                 )
-            if source is None or configuration is None or scope is None:
+            if (
+                source is None
+                or source.source_type is not SourceType.POSTGRESQL
+                or not isinstance(configuration, SourceConfiguration)
+                or not isinstance(scope, DiscoveryScope)
+            ):
                 raise InternalLayer1Error("Discovery input is unavailable")
             credential = self._credentials.resolve(configuration.credential_ref)
             try:

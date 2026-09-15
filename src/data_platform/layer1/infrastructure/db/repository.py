@@ -16,21 +16,32 @@ from sqlalchemy.orm import Session, sessionmaker
 from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
+    AssetIssue,
     AssetRelationship,
     AssetType,
     CanonicalAssetCandidate,
     CanonicalDataType,
+    CanonicalFileMetadata,
     CanonicalMetadata,
+    CanonicalMetadataLike,
     ChangeType,
+    Checksum,
+    ChecksumStatus,
     DataAsset,
     DeclaredTypeIdentity,
     ExternalIdentity,
+    FileExternalIdentity,
+    FileSourceProperties,
+    IssueCode,
+    IssueSeverity,
     MetadataDiff,
     MetadataVersion,
     ObservationStatus,
+    PdfProperties,
     RelationshipType,
     ResolutionStatus,
     SchemaField,
+    ValidationStatus,
     diff_canonical_metadata,
 )
 from data_platform.layer1.domain.operation import (
@@ -40,16 +51,31 @@ from data_platform.layer1.domain.operation import (
     OperationState,
     OperationType,
 )
-from data_platform.layer1.domain.scope import DiscoveryScope, ObjectType, ScopeEffect, ScopeRule
+from data_platform.layer1.domain.scope import (
+    CandidateType,
+    DiscoveryScope,
+    DiscoveryScopeLike,
+    FileDiscoveryScope,
+    FileScopeRule,
+    ObjectType,
+    ScopeEffect,
+    ScopeKind,
+    ScopeRule,
+)
 from data_platform.layer1.domain.source import (
+    AddressingStyle,
+    ConfigurationKind,
+    FileCollectionConfiguration,
     RegisteredSource,
     SourceConfiguration,
+    SourceConfigurationLike,
     SourceHealth,
     SourceLifecycle,
     SourceType,
     SslMode,
 )
 from data_platform.layer1.infrastructure.db.models import (
+    AssetIssueModel,
     DataAssetModel,
     DiscoveryScopeModel,
     MetadataVersionModel,
@@ -104,7 +130,27 @@ def _source_model(source: RegisteredSource) -> RegisteredSourceModel:
     )
 
 
-def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfiguration:
+def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfigurationLike:
+    kind = ConfigurationKind(row.configuration_kind)
+    if kind is ConfigurationKind.S3_COMPATIBLE_PDF:
+        payload = cast(dict[str, Any], row.configuration_payload)
+        return FileCollectionConfiguration(
+            id=row.id,
+            tenant_id=row.tenant_id,
+            source_id=row.source_id,
+            version_number=row.version_number,
+            endpoint_origin=str(payload["endpoint_origin"]),
+            bucket=str(payload["bucket"]),
+            root_prefix=str(payload["root_prefix"]),
+            region=cast(str | None, payload.get("region")),
+            addressing_style=AddressingStyle(str(payload["addressing_style"])),
+            credential_ref=row.credential_ref,
+            endpoint_fingerprint=row.endpoint_fingerprint,
+            created_by=row.created_by,
+            created_at=row.created_at,
+        )
+    if row.host is None or row.port is None or row.database_name is None or row.ssl_mode is None:
+        raise ValueError("PostgreSQL configuration payload is incomplete")
     return SourceConfiguration(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -121,12 +167,37 @@ def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfigurat
     )
 
 
-def _configuration_model(configuration: SourceConfiguration) -> SourceConfigurationModel:
+def _configuration_model(configuration: SourceConfigurationLike) -> SourceConfigurationModel:
+    if isinstance(configuration, FileCollectionConfiguration):
+        return SourceConfigurationModel(
+            id=configuration.id,
+            tenant_id=configuration.tenant_id,
+            source_id=configuration.source_id,
+            version_number=configuration.version_number,
+            configuration_kind=configuration.configuration_kind.value,
+            configuration_payload={
+                "endpoint_origin": configuration.endpoint_origin,
+                "bucket": configuration.bucket,
+                "root_prefix": configuration.root_prefix,
+                "region": configuration.region,
+                "addressing_style": configuration.addressing_style.value,
+            },
+            host=None,
+            port=None,
+            database_name=None,
+            credential_ref=configuration.credential_ref,
+            ssl_mode=None,
+            endpoint_fingerprint=configuration.endpoint_fingerprint,
+            created_by=configuration.created_by,
+            created_at=configuration.created_at,
+        )
     return SourceConfigurationModel(
         id=configuration.id,
         tenant_id=configuration.tenant_id,
         source_id=configuration.source_id,
         version_number=configuration.version_number,
+        configuration_kind=configuration.configuration_kind.value,
+        configuration_payload=None,
         host=configuration.host,
         port=configuration.port,
         database_name=configuration.database_name,
@@ -147,7 +218,25 @@ def _rule_from_dict(value: dict[str, Any]) -> ScopeRule:
     )
 
 
-def _scope_from_model(row: DiscoveryScopeModel) -> DiscoveryScope:
+def _scope_from_model(row: DiscoveryScopeModel) -> DiscoveryScopeLike:
+    if ScopeKind(row.scope_kind) is ScopeKind.FILE_PATH:
+        return FileDiscoveryScope(
+            id=row.id,
+            tenant_id=row.tenant_id,
+            source_id=row.source_id,
+            version_number=row.version_number,
+            rules=tuple(
+                FileScopeRule(
+                    effect=ScopeEffect(str(rule["effect"])),
+                    path_pattern=str(rule["path_pattern"]),
+                    candidate_type=CandidateType(str(rule["candidate_type"])),
+                )
+                for rule in row.rules
+            ),
+            fingerprint=row.scope_fingerprint,
+            created_by=row.created_by,
+            created_at=row.created_at,
+        )
     return DiscoveryScope(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -160,12 +249,13 @@ def _scope_from_model(row: DiscoveryScopeModel) -> DiscoveryScope:
     )
 
 
-def _scope_model(scope: DiscoveryScope) -> DiscoveryScopeModel:
+def _scope_model(scope: DiscoveryScopeLike) -> DiscoveryScopeModel:
     return DiscoveryScopeModel(
         id=scope.id,
         tenant_id=scope.tenant_id,
         source_id=scope.source_id,
         version_number=scope.version_number,
+        scope_kind=scope.scope_kind.value,
         rules=[rule.canonical() for rule in scope.rules],
         scope_fingerprint=scope.fingerprint,
         created_by=scope.created_by,
@@ -281,12 +371,20 @@ def _apply_run(row: OperationRunModel, run: OperationRun) -> None:
     row.row_version = run.row_version
 
 
-def _identity(value: dict[str, Any]) -> ExternalIdentity:
+def _identity(value: dict[str, Any]) -> ExternalIdentity | FileExternalIdentity:
+    if value.get("identity_kind") == "FILE" or "relative_path" in value:
+        return FileExternalIdentity(relative_path=str(value["relative_path"]))
     return ExternalIdentity(
         database_name=str(value["database_name"]),
         schema_name=str(value["schema_name"]),
         object_name=str(value["object_name"]),
     )
+
+
+def _identity_dict(value: ExternalIdentity | FileExternalIdentity) -> dict[str, str]:
+    if isinstance(value, FileExternalIdentity):
+        return {"identity_kind": "FILE", "relative_path": value.relative_path}
+    return asdict(value)
 
 
 def _field(value: dict[str, Any]) -> SchemaField:
@@ -313,17 +411,53 @@ def _relationship(value: dict[str, Any]) -> AssetRelationship:
     return AssetRelationship(
         relationship_type=RelationshipType(str(value["relationship_type"])),
         source_columns=tuple(str(item) for item in value["source_columns"]),
-        target=_identity(cast(dict[str, Any], value["target"])),
+        target=cast(ExternalIdentity, _identity(cast(dict[str, Any], value["target"]))),
         target_columns=tuple(str(item) for item in value["target_columns"]),
         resolution_status=ResolutionStatus(str(value["resolution_status"])),
         target_asset_id=UUID(str(target_id)) if target_id is not None else None,
     )
 
 
-def _canonical_metadata(value: dict[str, Any]) -> CanonicalMetadata:
+def _canonical_metadata(value: dict[str, Any]) -> CanonicalMetadataLike:
+    if value.get("metadata_kind") == AssetType.PDF_DOCUMENT.value:
+        identity = cast(dict[str, Any], value["identity"])
+        checksum = cast(dict[str, Any], value["checksum"])
+        pdf = cast(dict[str, Any], value["pdf"])
+        source = cast(dict[str, Any], value["source_properties"])
+        last_modified = cast(str | None, source.get("last_modified"))
+        return CanonicalFileMetadata(
+            identity=cast(FileExternalIdentity, _identity(identity)),
+            display_name=str(value["display_name"]),
+            extension=cast(str | None, value.get("extension")),
+            size_bytes=int(value["size_bytes"]),
+            declared_media_type=cast(str | None, value.get("declared_media_type")),
+            detected_media_type=cast(str | None, value.get("detected_media_type")),
+            checksum=Checksum(
+                status=ChecksumStatus(str(checksum["status"])),
+                algorithm=cast(str | None, checksum.get("algorithm")),
+                value=cast(str | None, checksum.get("value")),
+            ),
+            validation_status=ValidationStatus(str(value["validation_status"])),
+            pdf=PdfProperties(
+                format_version=cast(str | None, pdf.get("format_version")),
+                page_count=cast(int | None, pdf.get("page_count")),
+                encrypted=bool(pdf["encrypted"]),
+                corrupted=bool(pdf["corrupted"]),
+                title=cast(str | None, pdf.get("title")),
+                author=cast(str | None, pdf.get("author")),
+            ),
+            source_properties=FileSourceProperties(
+                last_modified=(datetime.fromisoformat(last_modified) if last_modified else None),
+                etag=cast(str | None, source.get("etag")),
+                storage_version_id=cast(str | None, source.get("storage_version_id")),
+            ),
+        )
     return CanonicalMetadata(
         asset_type=AssetType(str(value["asset_type"])),
-        identity=_identity(cast(dict[str, Any], value["external_identity"])),
+        identity=cast(
+            ExternalIdentity,
+            _identity(cast(dict[str, Any], value["external_identity"])),
+        ),
         object_comment=cast(str | None, value.get("object_comment")),
         fields=tuple(_field(item) for item in value["fields"]),
         relationships=tuple(_relationship(item) for item in value["relationships"]),
@@ -355,7 +489,36 @@ def _metadata_from_model(row: MetadataVersionModel) -> MetadataVersion:
     )
 
 
-def _canonical_dict(metadata: CanonicalMetadata) -> dict[str, Any]:
+def _canonical_dict(metadata: CanonicalMetadataLike) -> dict[str, Any]:
+    if isinstance(metadata, CanonicalFileMetadata):
+        return {
+            "metadata_kind": AssetType.PDF_DOCUMENT.value,
+            "identity": {
+                "identity_kind": "FILE",
+                "relative_path": metadata.identity.relative_path,
+            },
+            "display_name": metadata.display_name,
+            "extension": metadata.extension,
+            "size_bytes": metadata.size_bytes,
+            "declared_media_type": metadata.declared_media_type,
+            "detected_media_type": metadata.detected_media_type,
+            "checksum": {
+                "status": metadata.checksum.status.value,
+                "algorithm": metadata.checksum.algorithm,
+                "value": metadata.checksum.value,
+            },
+            "validation_status": metadata.validation_status.value,
+            "pdf": asdict(metadata.pdf),
+            "source_properties": {
+                "last_modified": (
+                    metadata.source_properties.last_modified.isoformat()
+                    if metadata.source_properties.last_modified is not None
+                    else None
+                ),
+                "etag": metadata.source_properties.etag,
+                "storage_version_id": metadata.source_properties.storage_version_id,
+            },
+        }
     return {
         "asset_type": metadata.asset_type.value,
         "external_identity": asdict(metadata.identity),
@@ -425,6 +588,13 @@ def _asset_from_model(row: DataAssetModel) -> DataAsset:
         last_observed_at=row.last_observed_at,
         last_observed_run_id=row.last_observed_run_id,
         row_version=row.row_version,
+        current_validation_status=(
+            ValidationStatus(row.current_validation_status)
+            if row.current_validation_status is not None
+            else None
+        ),
+        observation_status_run_id=row.observation_status_run_id,
+        observation_status_changed_at=row.observation_status_changed_at,
     )
 
 
@@ -433,7 +603,7 @@ def _asset_model(asset: DataAsset) -> DataAssetModel:
         id=asset.id,
         tenant_id=asset.tenant_id,
         source_id=asset.source_id,
-        external_identity=asdict(asset.external_identity),
+        external_identity=_identity_dict(asset.external_identity),
         external_identity_fingerprint=asset.external_identity_fingerprint,
         display_name=asset.display_name,
         asset_type=asset.asset_type.value,
@@ -445,11 +615,18 @@ def _asset_model(asset: DataAsset) -> DataAssetModel:
         last_observed_at=asset.last_observed_at,
         last_observed_run_id=asset.last_observed_run_id,
         row_version=asset.row_version,
+        current_validation_status=(
+            asset.current_validation_status.value
+            if asset.current_validation_status is not None
+            else None
+        ),
+        observation_status_run_id=asset.observation_status_run_id,
+        observation_status_changed_at=asset.observation_status_changed_at,
     )
 
 
 def _apply_asset(row: DataAssetModel, asset: DataAsset) -> None:
-    row.external_identity = asdict(asset.external_identity)
+    row.external_identity = _identity_dict(asset.external_identity)
     row.external_identity_fingerprint = asset.external_identity_fingerprint
     row.display_name = asset.display_name
     row.asset_type = asset.asset_type.value
@@ -461,6 +638,51 @@ def _apply_asset(row: DataAssetModel, asset: DataAsset) -> None:
     row.last_observed_at = asset.last_observed_at
     row.last_observed_run_id = asset.last_observed_run_id
     row.row_version = asset.row_version
+    row.current_validation_status = (
+        asset.current_validation_status.value
+        if asset.current_validation_status is not None
+        else None
+    )
+    row.observation_status_run_id = asset.observation_status_run_id or asset.last_observed_run_id
+    row.observation_status_changed_at = (
+        asset.observation_status_changed_at or asset.last_observed_at
+    )
+
+
+def _issue_from_model(row: AssetIssueModel) -> AssetIssue:
+    return AssetIssue(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        run_id=row.run_id,
+        asset_id=row.asset_id,
+        metadata_version_id=row.metadata_version_id,
+        canonical_path=row.canonical_path,
+        path_fingerprint=row.path_fingerprint,
+        code=IssueCode(row.code),
+        severity=IssueSeverity(row.severity),
+        safe_message=row.safe_message,
+        retryable=row.retryable,
+        occurred_at=row.occurred_at,
+    )
+
+
+def _issue_model(issue: AssetIssue) -> AssetIssueModel:
+    return AssetIssueModel(
+        id=issue.id,
+        tenant_id=issue.tenant_id,
+        source_id=issue.source_id,
+        run_id=issue.run_id,
+        asset_id=issue.asset_id,
+        metadata_version_id=issue.metadata_version_id,
+        canonical_path=issue.canonical_path,
+        path_fingerprint=issue.path_fingerprint,
+        code=issue.code.value,
+        severity=issue.severity.value,
+        safe_message=issue.safe_message,
+        retryable=issue.retryable,
+        occurred_at=issue.occurred_at,
+    )
 
 
 @dataclass(slots=True)
@@ -472,8 +694,8 @@ class SqlCatalogUnitOfWork:
     def add_registration(
         self,
         source: RegisteredSource,
-        configuration: SourceConfiguration,
-        scope: DiscoveryScope,
+        configuration: SourceConfigurationLike,
+        scope: DiscoveryScopeLike,
     ) -> None:
         self.session.add(_source_model(source))
         self.session.flush()
@@ -530,7 +752,7 @@ class SqlCatalogUnitOfWork:
 
     def get_configuration(
         self, tenant_id: str, source_id: UUID, version: int
-    ) -> SourceConfiguration | None:
+    ) -> SourceConfigurationLike | None:
         row = self.session.scalar(
             select(SourceConfigurationModel).where(
                 SourceConfigurationModel.tenant_id == tenant_id,
@@ -540,7 +762,7 @@ class SqlCatalogUnitOfWork:
         )
         return _configuration_from_model(row) if row is not None else None
 
-    def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScope | None:
+    def get_scope(self, tenant_id: str, source_id: UUID, version: int) -> DiscoveryScopeLike | None:
         row = self.session.scalar(
             select(DiscoveryScopeModel).where(
                 DiscoveryScopeModel.tenant_id == tenant_id,
@@ -551,7 +773,7 @@ class SqlCatalogUnitOfWork:
         return _scope_from_model(row) if row is not None else None
 
     def add_configuration(
-        self, source: RegisteredSource, configuration: SourceConfiguration
+        self, source: RegisteredSource, configuration: SourceConfigurationLike
     ) -> None:
         row = self.session.scalar(
             select(RegisteredSourceModel)
@@ -566,7 +788,7 @@ class SqlCatalogUnitOfWork:
         _apply_source(row, source)
         self.session.add(_configuration_model(configuration))
 
-    def add_scope(self, source: RegisteredSource, scope: DiscoveryScope) -> None:
+    def add_scope(self, source: RegisteredSource, scope: DiscoveryScopeLike) -> None:
         row = self.session.scalar(
             select(RegisteredSourceModel)
             .where(
@@ -579,6 +801,30 @@ class SqlCatalogUnitOfWork:
             raise ConflictError("Source changed while discovery scope was updated")
         _apply_source(row, source)
         self.session.add(_scope_model(scope))
+
+    def add_asset_issues(self, issues: Sequence[AssetIssue]) -> None:
+        if issues:
+            self.session.add_all(tuple(_issue_model(issue) for issue in issues))
+
+    def list_asset_issues(
+        self,
+        tenant_id: str,
+        *,
+        source_id: UUID | None = None,
+        run_id: UUID | None = None,
+        asset_id: UUID | None = None,
+    ) -> Sequence[AssetIssue]:
+        statement = select(AssetIssueModel).where(AssetIssueModel.tenant_id == tenant_id)
+        if source_id is not None:
+            statement = statement.where(AssetIssueModel.source_id == source_id)
+        if run_id is not None:
+            statement = statement.where(AssetIssueModel.run_id == run_id)
+        if asset_id is not None:
+            statement = statement.where(AssetIssueModel.asset_id == asset_id)
+        rows = self.session.scalars(
+            statement.order_by(AssetIssueModel.occurred_at.desc(), AssetIssueModel.id)
+        )
+        return tuple(_issue_from_model(row) for row in rows)
 
     def add_operation(self, request: OperationRequest, run: OperationRun) -> None:
         self.session.add(_run_model(run))
@@ -939,6 +1185,8 @@ class SqlCatalogUnitOfWork:
                         last_observed_at=now,
                         last_observed_run_id=run.id,
                         row_version=1,
+                        observation_status_run_id=run.id,
+                        observation_status_changed_at=now,
                     )
                 )
                 changed_count += 1
@@ -956,6 +1204,16 @@ class SqlCatalogUnitOfWork:
                     observation_status=ObservationStatus.ACTIVE,
                     last_observed_at=now,
                     last_observed_run_id=run.id,
+                    observation_status_run_id=(
+                        run.id
+                        if asset.observation_status is ObservationStatus.NOT_OBSERVED
+                        else asset.observation_status_run_id
+                    ),
+                    observation_status_changed_at=(
+                        now
+                        if asset.observation_status is ObservationStatus.NOT_OBSERVED
+                        else asset.observation_status_changed_at
+                    ),
                     row_version=asset.row_version + 1,
                 )
                 _apply_asset(asset_row, observed)
@@ -973,6 +1231,8 @@ class SqlCatalogUnitOfWork:
             if previous_row is None:
                 raise ConflictError("Current metadata version is missing")
             previous = _metadata_from_model(previous_row)
+            if not isinstance(previous.canonical_metadata, CanonicalMetadata):
+                raise ConflictError("Current relational metadata has incompatible shape")
             next_version_id = uuid4()
             new_versions.append(
                 MetadataVersion(
@@ -1003,6 +1263,16 @@ class SqlCatalogUnitOfWork:
                 current_fingerprint=candidate.fingerprint,
                 last_observed_at=now,
                 last_observed_run_id=run.id,
+                observation_status_run_id=(
+                    run.id
+                    if asset.observation_status is ObservationStatus.NOT_OBSERVED
+                    else asset.observation_status_run_id
+                ),
+                observation_status_changed_at=(
+                    now
+                    if asset.observation_status is ObservationStatus.NOT_OBSERVED
+                    else asset.observation_status_changed_at
+                ),
                 row_version=asset.row_version + 1,
             )
             _apply_asset(asset_row, changed)
@@ -1023,8 +1293,12 @@ class SqlCatalogUnitOfWork:
             if scope_row is None:
                 raise ConflictError("Pinned discovery scope is missing")
             scope = _scope_from_model(scope_row)
+            if not isinstance(scope, DiscoveryScope):
+                raise ConflictError("Pinned relational discovery scope has incompatible shape")
             for asset_row in missing_rows:
                 asset = _asset_from_model(asset_row)
+                if not isinstance(asset.external_identity, ExternalIdentity):
+                    continue
                 if not scope.includes(
                     asset.external_identity.schema_name,
                     asset.external_identity.object_name,
@@ -1038,6 +1312,8 @@ class SqlCatalogUnitOfWork:
                         replace(
                             asset,
                             observation_status=ObservationStatus.NOT_OBSERVED,
+                            observation_status_run_id=run.id,
+                            observation_status_changed_at=now,
                             row_version=asset.row_version + 1,
                         ),
                     )

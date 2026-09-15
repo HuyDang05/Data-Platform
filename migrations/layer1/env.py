@@ -10,6 +10,7 @@ from sqlalchemy import Connection, engine_from_config, pool
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.layer1.infrastructure.db.base import Base
 from data_platform.layer1.infrastructure.db.models import (  # noqa: F401
+    AssetIssueModel,
     DataAssetModel,
     DiscoveryScopeModel,
     MetadataVersionModel,

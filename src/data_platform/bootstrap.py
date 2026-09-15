@@ -50,6 +50,9 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.layer1.api.router import mount_source_registry_routes
+from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
+from data_platform.layer1.application.ports.connector import ConnectorRegistry
+from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
 from data_platform.layer1.application.use_cases.queries import (
     GetDataAsset,
@@ -68,6 +71,7 @@ from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
 )
+from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
 from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
 from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
@@ -197,19 +201,22 @@ def build_runtime(
     )
     credential_resolver = LocalCredentialResolver(runtime_settings)
     source_connector = DirectPostgresqlConnector(runtime_clock)
-    operation_handler = Layer1OperationTaskHandler(
+    credential_registry = CredentialResolverRegistry({SourceType.POSTGRESQL: credential_resolver})
+    connector_registry = ConnectorRegistry({SourceType.POSTGRESQL: lambda: source_connector})
+    postgresql_discovery = ExecuteDiscovery(
         source_repository,
         credential_resolver,
         source_connector,
         runtime_clock,
         max_attempts=2,
-        discovery_executor=ExecuteDiscovery(
-            source_repository,
-            credential_resolver,
-            source_connector,
-            runtime_clock,
-            max_attempts=2,
-        ),
+    )
+    operation_handler = Layer1OperationTaskHandler(
+        source_repository,
+        credential_registry,
+        connector_registry,
+        runtime_clock,
+        max_attempts=2,
+        discovery_executors={SourceType.POSTGRESQL: postgresql_discovery},
     )
     register_operation_task(
         celery,
@@ -297,6 +304,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_asset=runtime.get_asset,
         list_asset_versions=runtime.list_asset_versions,
     )
+    mount_layer1_v2_routes(app)
     return app
 
 

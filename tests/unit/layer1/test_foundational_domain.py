@@ -426,6 +426,7 @@ def test_metadata_asset_and_version_validate_canonical_provenance() -> None:
     )
 
     assert asset.current_metadata_version_id == version.id
+    assert isinstance(version.canonical_metadata, CanonicalMetadata)
     assert version.canonical_metadata.fields[0].canonical_datatype is CanonicalDataType.INTEGER
     with pytest.raises(ValueError, match="positive"):
         replace(version, version_number=0)

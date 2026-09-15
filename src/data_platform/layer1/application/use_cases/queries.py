@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
@@ -46,13 +46,15 @@ from data_platform.layer1.contracts.sources import (
 )
 from data_platform.layer1.domain.metadata import (
     AssetType,
+    CanonicalMetadata,
     DataAsset,
+    ExternalIdentity,
     MetadataVersion,
     ObservationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
-from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration
+from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration, SourceType
 from data_platform.shared.contracts.access import AccessContext
 
 AssetTypeFilter = Literal["TABLE", "VIEW"]
@@ -63,7 +65,7 @@ def source_summary(source: RegisteredSource) -> SourceSummary:
     return SourceSummary(
         source_id=source.id,
         name=source.display_name,
-        source_type=source.source_type.value,
+        source_type=cast(Literal["POSTGRESQL"], source.source_type.value),
         lifecycle=source.lifecycle.value,
         health=source.health.value,
         configuration_version=source.current_configuration_version,
@@ -139,15 +141,18 @@ def operation_run_contract(run: OperationRun) -> OperationRunContract:
 
 
 def asset_summary(asset: DataAsset) -> AssetSummary:
+    identity = asset.external_identity
+    if not isinstance(identity, ExternalIdentity):
+        raise ResourceNotFoundError("Asset not found")
     return AssetSummary(
         asset_id=asset.id,
         source_id=asset.source_id,
         external_identity=ExternalIdentityContract(
-            database_name=asset.external_identity.database_name,
-            schema_name=asset.external_identity.schema_name,
-            object_name=asset.external_identity.object_name,
+            database_name=identity.database_name,
+            schema_name=identity.schema_name,
+            object_name=identity.object_name,
         ),
-        asset_type=asset.asset_type.value,
+        asset_type=cast(Literal["TABLE", "VIEW"], asset.asset_type.value),
         observation_status=asset.observation_status.value,
         current_version=asset.current_version_number,
         fingerprint=asset.current_fingerprint,
@@ -157,6 +162,8 @@ def asset_summary(asset: DataAsset) -> AssetSummary:
 
 def metadata_version_contract(version: MetadataVersion) -> MetadataVersionContract:
     metadata = version.canonical_metadata
+    if not isinstance(metadata, CanonicalMetadata):
+        raise ResourceNotFoundError("Asset not found")
     return MetadataVersionContract(
         version_id=version.id,
         version_number=version.version_number,
@@ -199,7 +206,17 @@ def metadata_version_contract(version: MetadataVersion) -> MetadataVersionContra
         ),
         diff=tuple(
             MetadataDiffContract(
-                change_type=item.change_type.value,
+                change_type=cast(
+                    Literal[
+                        "FIELD_ADDED",
+                        "FIELD_REMOVED",
+                        "FIELD_TYPE_CHANGED",
+                        "FIELD_NULLABILITY_CHANGED",
+                        "PRIMARY_KEY_CHANGED",
+                        "FOREIGN_KEY_CHANGED",
+                    ],
+                    item.change_type.value,
+                ),
                 subject=item.subject,
                 before=item.before,
                 after=item.after,
@@ -215,7 +232,11 @@ class ListSources:
 
     def execute(self, context: AccessContext) -> tuple[SourceSummary, ...]:
         with self._repository.transaction() as unit:
-            return tuple(source_summary(source) for source in unit.list_sources(context.tenant_id))
+            return tuple(
+                source_summary(source)
+                for source in unit.list_sources(context.tenant_id)
+                if source.source_type is SourceType.POSTGRESQL
+            )
 
 
 class GetSource:
@@ -225,13 +246,15 @@ class GetSource:
     def execute(self, source_id: UUID, context: AccessContext) -> SourceDetail:
         with self._repository.transaction() as unit:
             source = unit.get_source(context.tenant_id, source_id)
-            if source is None:
+            if source is None or source.source_type is not SourceType.POSTGRESQL:
                 raise ResourceNotFoundError("Source not found")
             configuration = unit.get_configuration(
                 context.tenant_id, source.id, source.current_configuration_version
             )
             scope = unit.get_scope(context.tenant_id, source.id, source.current_scope_version)
-            if configuration is None or scope is None:
+            if not isinstance(configuration, SourceConfiguration) or not isinstance(
+                scope, DiscoveryScope
+            ):
                 raise InternalLayer1Error("Source registry is incomplete")
             return source_detail(source, configuration, scope)
 
@@ -269,7 +292,11 @@ class ListDataAssets:
                 AssetType(asset_type) if asset_type is not None else None,
                 (ObservationStatus(observation_status) if observation_status is not None else None),
             )
-            return tuple(asset_summary(asset) for asset in assets)
+            return tuple(
+                asset_summary(asset)
+                for asset in assets
+                if asset.asset_type in {AssetType.TABLE, AssetType.VIEW}
+            )
 
 
 class GetDataAsset:
@@ -279,7 +306,7 @@ class GetDataAsset:
     def execute(self, asset_id: UUID, context: AccessContext) -> AssetDetail:
         with self._repository.transaction() as unit:
             asset = unit.get_asset(context.tenant_id, asset_id)
-            if asset is None:
+            if asset is None or asset.asset_type is AssetType.PDF_DOCUMENT:
                 raise ResourceNotFoundError("Asset not found")
             version = unit.get_current_version(
                 context.tenant_id, asset.id, asset.current_metadata_version_id
@@ -302,7 +329,8 @@ class ListAssetVersions:
         self, asset_id: UUID, context: AccessContext
     ) -> tuple[MetadataVersionContract, ...]:
         with self._repository.transaction() as unit:
-            if unit.get_asset(context.tenant_id, asset_id) is None:
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None or asset.asset_type is AssetType.PDF_DOCUMENT:
                 raise ResourceNotFoundError("Asset not found")
             return tuple(
                 metadata_version_contract(version)

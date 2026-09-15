@@ -4,14 +4,24 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 from uuid import UUID
 
 from celery import Celery, Task
 from pydantic import ValidationError
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
-from data_platform.layer1.application.ports.connector import PostgresqlConnector
-from data_platform.layer1.application.ports.credentials import CredentialResolver
+from data_platform.layer1.application.ports.connector import (
+    ConnectorRegistry,
+    FileCollectionConnector,
+    PostgresqlConnector,
+)
+from data_platform.layer1.application.ports.credentials import (
+    CredentialResolver,
+    CredentialResolverRegistry,
+    ResolvedObjectStoreCredential,
+    ResolvedPostgresqlCredential,
+)
 from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
 from data_platform.layer1.contracts.errors import (
     DependencyUnavailableError,
@@ -20,6 +30,12 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
 from data_platform.layer1.domain.operation import OperationRun, OperationType
+from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
+from data_platform.layer1.domain.source import (
+    FileCollectionConfiguration,
+    SourceConfiguration,
+    SourceType,
+)
 from data_platform.shared.kernel.clock import Clock
 
 
@@ -45,21 +61,32 @@ class Layer1OperationTaskHandler:
     def __init__(
         self,
         repository: CatalogRepository,
-        credential_resolver: CredentialResolver,
-        connector: PostgresqlConnector,
+        credential_resolver: CredentialResolver | CredentialResolverRegistry,
+        connector: PostgresqlConnector | ConnectorRegistry,
         clock: Clock,
         *,
         max_attempts: int = 2,
         discovery_executor: ExecuteDiscovery | None = None,
+        discovery_executors: Mapping[SourceType, ExecuteDiscovery] | None = None,
     ) -> None:
         if max_attempts != 2:
             raise ValueError("connection tests allow exactly two execution attempts")
         self._repository = repository
-        self._credentials = credential_resolver
-        self._connector = connector
+        self._credentials = (
+            credential_resolver
+            if isinstance(credential_resolver, CredentialResolverRegistry)
+            else CredentialResolverRegistry({SourceType.POSTGRESQL: credential_resolver})
+        )
+        self._connectors = (
+            connector
+            if isinstance(connector, ConnectorRegistry)
+            else ConnectorRegistry({SourceType.POSTGRESQL: lambda: connector})
+        )
         self._clock = clock
         self._max_attempts = max_attempts
-        self._discovery_executor = discovery_executor
+        self._discovery_executors = dict(discovery_executors or {})
+        if discovery_executor is not None:
+            self._discovery_executors.setdefault(SourceType.POSTGRESQL, discovery_executor)
 
     def execute(
         self, raw_message: Mapping[str, object], *, execution_token: UUID
@@ -90,9 +117,24 @@ class Layer1OperationTaskHandler:
 
         run = claim.run
         if operation_type is OperationType.DISCOVERY:
-            if self._discovery_executor is None:
+            with self._repository.transaction() as unit:
+                discovery_source = unit.get_source(message.tenant_id, message.source_id)
+            if discovery_source is None:
+                effective = self._complete_failure(
+                    run,
+                    execution_token,
+                    InternalLayer1Error("Source operation input is unavailable"),
+                )
+                return OperationWorkerOutcome(
+                    "failed" if effective else "duplicate",
+                    run.id,
+                    run.execution_attempt_count,
+                    effective,
+                )
+            discovery_executor = self._discovery_executors.get(discovery_source.source_type)
+            if discovery_executor is None:
                 return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
-            discovery = self._discovery_executor.execute(run, execution_token=execution_token)
+            discovery = discovery_executor.execute(run, execution_token=execution_token)
             if discovery.status == "retry":
                 raise WorkerRetryRequested(1)
             return OperationWorkerOutcome(
@@ -118,22 +160,49 @@ class Layer1OperationTaskHandler:
                 )
             if source is None or configuration is None or scope is None:
                 raise InternalLayer1Error("Source operation input is unavailable")
-            credential = self._credentials.resolve(configuration.credential_ref)
-            observation = self._connector.test_connection(
-                configuration,
-                credential,
-                scope,
-                deadline_at=run.deadline_at,
-            )
+            typed_source = isinstance(source.source_type, SourceType)
+            source_type = source.source_type if typed_source else SourceType.POSTGRESQL
+            credential = self._credentials.resolve(source_type, configuration.credential_ref)
+            connector = self._connectors.resolve(source_type)
+            if source_type is SourceType.POSTGRESQL:
+                if typed_source and (
+                    not isinstance(configuration, SourceConfiguration)
+                    or not isinstance(scope, DiscoveryScope)
+                ):
+                    raise InternalLayer1Error("PostgreSQL operation input is incompatible")
+                observation = cast(PostgresqlConnector, connector).test_connection(
+                    cast(SourceConfiguration, configuration),
+                    cast(ResolvedPostgresqlCredential, credential),
+                    cast(DiscoveryScope, scope),
+                    deadline_at=run.deadline_at,
+                )
+                result: dict[str, object] = {
+                    "connected": True,
+                    "database_name": observation.database_name,
+                    "server_version": observation.server_version or "unknown",
+                    "tested_at": observation.tested_at.isoformat(),
+                }
+            else:
+                if not isinstance(configuration, FileCollectionConfiguration) or not isinstance(
+                    scope, FileDiscoveryScope
+                ):
+                    raise InternalLayer1Error("File collection operation input is incompatible")
+                file_observation = cast(FileCollectionConnector, connector).test_connection(
+                    configuration,
+                    cast(ResolvedObjectStoreCredential, credential),
+                    scope,
+                    deadline_at=run.deadline_at,
+                )
+                result = {
+                    "connected": True,
+                    "bucket": file_observation.bucket,
+                    "root_prefix": file_observation.root_prefix,
+                    "read_verification": file_observation.read_verification,
+                    "tested_at": file_observation.tested_at.isoformat(),
+                }
             completed_at = self._clock.now()
             if completed_at >= run.deadline_at:
                 raise DependencyUnavailableError("Connection test deadline was exceeded")
-            result: dict[str, object] = {
-                "connected": True,
-                "database_name": observation.database_name,
-                "server_version": observation.server_version or "unknown",
-                "tested_at": observation.tested_at.isoformat(),
-            }
         except Layer1Error as error:
             if (
                 error.retryable

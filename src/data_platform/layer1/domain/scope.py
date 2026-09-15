@@ -16,6 +16,15 @@ class ScopeEffect(StrEnum):
     DENY = "DENY"
 
 
+class ScopeKind(StrEnum):
+    RELATIONAL = "RELATIONAL"
+    FILE_PATH = "FILE_PATH"
+
+
+class CandidateType(StrEnum):
+    PDF = "PDF"
+
+
 class ObjectType(StrEnum):
     TABLE = "TABLE"
     VIEW = "VIEW"
@@ -93,6 +102,10 @@ class DiscoveryScope:
     created_by: str
     created_at: datetime
 
+    @property
+    def scope_kind(self) -> ScopeKind:
+        return ScopeKind.RELATIONAL
+
     @classmethod
     def create(
         cls,
@@ -129,3 +142,104 @@ class DiscoveryScope:
         return any(rule.effect is ScopeEffect.ALLOW for rule in matching) and not any(
             rule.effect is ScopeEffect.DENY for rule in matching
         )
+
+
+def _validate_relative_path(value: str, field: str) -> None:
+    if not value or value.startswith(("/", "\\")) or "\x00" in value or "//" in value:
+        raise ValueError(f"{field} must be a non-empty relative object path")
+    if len(value.encode("utf-8")) > 1024:
+        raise ValueError(f"{field} must not exceed 1024 UTF-8 bytes")
+    if any(segment in {".", ".."} for segment in value.split("/")):
+        raise ValueError(f"{field} must not contain traversal segments")
+
+
+@dataclass(frozen=True, slots=True)
+class FileScopeRule:
+    effect: ScopeEffect
+    path_pattern: str
+    candidate_type: CandidateType = CandidateType.PDF
+
+    def __post_init__(self) -> None:
+        _validate_relative_path(self.path_pattern, "path_pattern")
+
+    def matches(self, relative_path: str) -> bool:
+        _validate_relative_path(relative_path, "relative_path")
+        return _glob_expression(self.path_pattern).fullmatch(relative_path) is not None
+
+    def canonical(self) -> dict[str, str]:
+        return {
+            "effect": self.effect.value,
+            "path_pattern": self.path_pattern,
+            "candidate_type": self.candidate_type.value,
+        }
+
+
+def file_scope_fingerprint(rules: tuple[FileScopeRule, ...]) -> str:
+    canonical_rules = sorted(
+        (rule.canonical() for rule in rules),
+        key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":")),
+    )
+    encoded = json.dumps(
+        [ScopeKind.FILE_PATH.value, canonical_rules],
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class FileDiscoveryScope:
+    id: UUID
+    tenant_id: str
+    source_id: UUID
+    version_number: int
+    rules: tuple[FileScopeRule, ...]
+    fingerprint: str
+    created_by: str
+    created_at: datetime
+
+    @property
+    def scope_kind(self) -> ScopeKind:
+        return ScopeKind.FILE_PATH
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        rules: tuple[FileScopeRule, ...],
+        created_by: str,
+        created_at: datetime,
+        scope_id: UUID | None = None,
+    ) -> FileDiscoveryScope:
+        if version_number < 1:
+            raise ValueError("scope version must be positive")
+        if not any(rule.effect is ScopeEffect.ALLOW for rule in rules):
+            raise ValueError("discovery scope requires at least one allow rule")
+        if created_at.tzinfo is None or created_at.utcoffset() is None:
+            raise ValueError("created_at must be timezone-aware")
+        return cls(
+            id=scope_id or uuid4(),
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            rules=rules,
+            fingerprint=file_scope_fingerprint(rules),
+            created_by=created_by,
+            created_at=created_at,
+        )
+
+    def includes(self, relative_path: str, candidate_type: CandidateType) -> bool:
+        matching = tuple(
+            rule
+            for rule in self.rules
+            if rule.candidate_type is candidate_type and rule.matches(relative_path)
+        )
+        return any(rule.effect is ScopeEffect.ALLOW for rule in matching) and not any(
+            rule.effect is ScopeEffect.DENY for rule in matching
+        )
+
+
+DiscoveryScopeLike = DiscoveryScope | FileDiscoveryScope

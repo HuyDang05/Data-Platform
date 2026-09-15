@@ -29,6 +29,7 @@ def _sha256(value: str, field: str) -> str:
 class AssetType(StrEnum):
     TABLE = "TABLE"
     VIEW = "VIEW"
+    PDF_DOCUMENT = "PDF_DOCUMENT"
 
 
 class CanonicalDataType(StrEnum):
@@ -61,6 +62,37 @@ class ObservationStatus(StrEnum):
     NOT_OBSERVED = "NOT_OBSERVED"
 
 
+class ChecksumStatus(StrEnum):
+    AVAILABLE = "AVAILABLE"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class ValidationStatus(StrEnum):
+    VALID = "VALID"
+    ENCRYPTED = "ENCRYPTED"
+    INVALID = "INVALID"
+    CORRUPTED = "CORRUPTED"
+    UNREADABLE = "UNREADABLE"
+
+
+class IssueCode(StrEnum):
+    UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
+    MIME_MISMATCH = "MIME_MISMATCH"
+    INVALID_PDF = "INVALID_PDF"
+    ENCRYPTED_PDF = "ENCRYPTED_PDF"
+    CORRUPTED_PDF = "CORRUPTED_PDF"
+    FILE_TOO_LARGE = "FILE_TOO_LARGE"
+    CHECKSUM_UNAVAILABLE = "CHECKSUM_UNAVAILABLE"
+    FILE_READ_ERROR = "FILE_READ_ERROR"
+    FILE_DISAPPEARED_DURING_SCAN = "FILE_DISAPPEARED_DURING_SCAN"
+    OBJECT_CHANGED_DURING_SCAN = "OBJECT_CHANGED_DURING_SCAN"
+
+
+class IssueSeverity(StrEnum):
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+
+
 class ChangeType(StrEnum):
     FIELD_ADDED = "FIELD_ADDED"
     FIELD_REMOVED = "FIELD_REMOVED"
@@ -68,6 +100,15 @@ class ChangeType(StrEnum):
     FIELD_NULLABILITY_CHANGED = "FIELD_NULLABILITY_CHANGED"
     PRIMARY_KEY_CHANGED = "PRIMARY_KEY_CHANGED"
     FOREIGN_KEY_CHANGED = "FOREIGN_KEY_CHANGED"
+    CONTENT_CHECKSUM_CHANGED = "CONTENT_CHECKSUM_CHANGED"
+    CHECKSUM_STATUS_CHANGED = "CHECKSUM_STATUS_CHANGED"
+    SIZE_CHANGED = "SIZE_CHANGED"
+    MEDIA_TYPE_CHANGED = "MEDIA_TYPE_CHANGED"
+    VALIDATION_STATUS_CHANGED = "VALIDATION_STATUS_CHANGED"
+    PDF_VERSION_CHANGED = "PDF_VERSION_CHANGED"
+    PAGE_COUNT_CHANGED = "PAGE_COUNT_CHANGED"
+    ENCRYPTION_STATUS_CHANGED = "ENCRYPTION_STATUS_CHANGED"
+    DOCUMENT_METADATA_CHANGED = "DOCUMENT_METADATA_CHANGED"
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -85,7 +126,32 @@ class ExternalIdentity:
         return (self.database_name, self.schema_name, self.object_name)
 
 
-def stable_asset_id(tenant_id: str, source_id: UUID, identity: ExternalIdentity) -> UUID:
+@dataclass(frozen=True, slots=True, order=True)
+class FileExternalIdentity:
+    relative_path: str
+
+    def __post_init__(self) -> None:
+        encoded = self.relative_path.encode("utf-8")
+        if (
+            not self.relative_path
+            or len(encoded) > 1024
+            or self.relative_path.startswith(("/", "\\"))
+            or self.relative_path.endswith("/")
+            or "\x00" in self.relative_path
+            or "//" in self.relative_path
+            or any(segment in {".", ".."} for segment in self.relative_path.split("/"))
+        ):
+            raise ValueError("file identity must be an exact canonical relative path")
+
+    @property
+    def canonical(self) -> tuple[str, str]:
+        return ("FILE", self.relative_path)
+
+
+ExternalIdentityLike = ExternalIdentity | FileExternalIdentity
+
+
+def stable_asset_id(tenant_id: str, source_id: UUID, identity: ExternalIdentityLike) -> UUID:
     canonical = json.dumps(
         [tenant_id, str(source_id), *identity.canonical],
         ensure_ascii=True,
@@ -146,6 +212,70 @@ class TechnicalAssetObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class Checksum:
+    status: ChecksumStatus
+    algorithm: str | None
+    value: str | None
+
+    def __post_init__(self) -> None:
+        if self.status is ChecksumStatus.AVAILABLE:
+            if self.algorithm != "SHA-256" or self.value is None:
+                raise ValueError("available checksum requires SHA-256 algorithm and value")
+            _sha256(self.value, "checksum")
+        elif self.algorithm is not None or self.value is not None:
+            raise ValueError("unavailable checksum cannot contain algorithm or value")
+
+
+@dataclass(frozen=True, slots=True)
+class PdfProperties:
+    format_version: str | None
+    page_count: int | None
+    encrypted: bool
+    corrupted: bool
+    title: str | None = None
+    author: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.page_count is not None and self.page_count < 0:
+            raise ValueError("PDF page count must not be negative")
+        if self.title is not None and len(self.title) > 1024:
+            raise ValueError("PDF title must not exceed 1024 characters")
+        if self.author is not None and len(self.author) > 1024:
+            raise ValueError("PDF author must not exceed 1024 characters")
+
+
+@dataclass(frozen=True, slots=True)
+class FileSourceProperties:
+    last_modified: datetime | None = None
+    etag: str | None = None
+    storage_version_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.last_modified is not None:
+            _aware(self.last_modified, "last_modified")
+
+
+@dataclass(frozen=True, slots=True)
+class FileTechnicalObservation:
+    identity: FileExternalIdentity
+    display_name: str
+    extension: str | None
+    size_bytes: int
+    declared_media_type: str | None
+    detected_media_type: str | None
+    checksum: Checksum
+    validation_status: ValidationStatus
+    pdf: PdfProperties
+    source_properties: FileSourceProperties
+
+    def __post_init__(self) -> None:
+        if not self.display_name or len(self.display_name) > 1024:
+            raise ValueError("file display name must contain 1-1024 characters")
+        if self.size_bytes < 0:
+            raise ValueError("file size must not be negative")
+
+
+@dataclass(frozen=True, slots=True)
 class SchemaField:
     name: str
     ordinal_position: int
@@ -194,6 +324,33 @@ class CanonicalMetadata:
 
 
 @dataclass(frozen=True, slots=True)
+class CanonicalFileMetadata:
+    identity: FileExternalIdentity
+    display_name: str
+    extension: str | None
+    size_bytes: int
+    declared_media_type: str | None
+    detected_media_type: str | None
+    checksum: Checksum
+    validation_status: ValidationStatus
+    pdf: PdfProperties
+    source_properties: FileSourceProperties
+
+    @property
+    def asset_type(self) -> AssetType:
+        return AssetType.PDF_DOCUMENT
+
+    def __post_init__(self) -> None:
+        if not self.display_name or len(self.display_name) > 1024:
+            raise ValueError("file display name must contain 1-1024 characters")
+        if self.size_bytes < 0:
+            raise ValueError("file size must not be negative")
+
+
+CanonicalMetadataLike = CanonicalMetadata | CanonicalFileMetadata
+
+
+@dataclass(frozen=True, slots=True)
 class CanonicalAssetCandidate:
     """One normalized asset ready for an atomic catalog publication."""
 
@@ -209,6 +366,25 @@ class CanonicalAssetCandidate:
             raise ValueError("candidate asset identity is not stable")
         _sha256(self.external_identity_fingerprint, "external identity fingerprint")
         _sha256(self.fingerprint, "metadata fingerprint")
+
+
+@dataclass(frozen=True, slots=True)
+class CanonicalFileAssetCandidate:
+    asset_id: UUID
+    tenant_id: str
+    source_id: UUID
+    external_identity_fingerprint: str
+    fingerprint: str
+    metadata: CanonicalFileMetadata
+
+    def __post_init__(self) -> None:
+        if self.asset_id != stable_asset_id(self.tenant_id, self.source_id, self.metadata.identity):
+            raise ValueError("candidate asset identity is not stable")
+        _sha256(self.external_identity_fingerprint, "external identity fingerprint")
+        _sha256(self.fingerprint, "metadata fingerprint")
+
+
+CanonicalAssetCandidateLike = CanonicalAssetCandidate | CanonicalFileAssetCandidate
 
 
 def _json_sha256(value: object) -> str:
@@ -535,7 +711,7 @@ class MetadataVersion:
     fingerprint: str
     predecessor_version_id: UUID | None
     creating_run_id: UUID
-    canonical_metadata: CanonicalMetadata
+    canonical_metadata: CanonicalMetadataLike
     structured_diff: tuple[MetadataDiff, ...]
     observed_at: datetime
     created_at: datetime
@@ -553,7 +729,7 @@ class DataAsset:
     id: UUID
     tenant_id: str
     source_id: UUID
-    external_identity: ExternalIdentity
+    external_identity: ExternalIdentityLike
     external_identity_fingerprint: str
     display_name: str
     asset_type: AssetType
@@ -565,6 +741,9 @@ class DataAsset:
     last_observed_at: datetime
     last_observed_run_id: UUID
     row_version: int
+    current_validation_status: ValidationStatus | None = None
+    observation_status_run_id: UUID | None = None
+    observation_status_changed_at: datetime | None = None
 
     def __post_init__(self) -> None:
         _sha256(self.external_identity_fingerprint, "external identity fingerprint")
@@ -575,3 +754,38 @@ class DataAsset:
         _aware(self.last_observed_at, "last_observed_at")
         if self.last_observed_at < self.first_seen_at:
             raise ValueError("last observation must not precede first observation")
+        if self.observation_status_changed_at is not None:
+            _aware(self.observation_status_changed_at, "observation_status_changed_at")
+        if self.asset_type is AssetType.PDF_DOCUMENT and self.current_validation_status is None:
+            raise ValueError("PDF asset requires current validation status")
+        if (
+            self.asset_type is not AssetType.PDF_DOCUMENT
+            and self.current_validation_status is not None
+        ):
+            raise ValueError("relational asset cannot have a PDF validation status")
+
+
+@dataclass(frozen=True, slots=True)
+class AssetIssue:
+    id: UUID
+    tenant_id: str
+    source_id: UUID
+    run_id: UUID
+    asset_id: UUID | None
+    metadata_version_id: UUID | None
+    canonical_path: str
+    path_fingerprint: str
+    code: IssueCode
+    severity: IssueSeverity
+    safe_message: str
+    retryable: bool | None
+    occurred_at: datetime
+
+    def __post_init__(self) -> None:
+        FileExternalIdentity(self.canonical_path)
+        _sha256(self.path_fingerprint, "path fingerprint")
+        if not 1 <= len(self.safe_message) <= 256:
+            raise ValueError("issue safe message must contain 1-256 characters")
+        if self.metadata_version_id is not None and self.asset_id is None:
+            raise ValueError("metadata version issue requires asset identity")
+        _aware(self.occurred_at, "occurred_at")
