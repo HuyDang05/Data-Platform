@@ -44,6 +44,7 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
+from data_platform.layer1.contracts.v2.sources import SourceDetailV2, SourceSummaryV2
 from data_platform.layer1.domain.metadata import (
     AssetType,
     CanonicalMetadata,
@@ -239,6 +240,24 @@ class ListSources:
             )
 
 
+class ListSourcesV2:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_type: SourceType | None = None,
+    ) -> tuple[SourceSummaryV2, ...]:
+        with self._repository.transaction() as unit:
+            return tuple(
+                SourceSummaryV2.from_domain(source)
+                for source in unit.list_sources(context.tenant_id)
+                if source_type is None or source.source_type is source_type
+            )
+
+
 class GetSource:
     def __init__(self, repository: CatalogRepository) -> None:
         self._repository = repository
@@ -257,6 +276,24 @@ class GetSource:
             ):
                 raise InternalLayer1Error("Source registry is incomplete")
             return source_detail(source, configuration, scope)
+
+
+class GetSourceV2:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, source_id: UUID, context: AccessContext) -> SourceDetailV2:
+        with self._repository.transaction() as unit:
+            source = unit.get_source(context.tenant_id, source_id)
+            if source is None:
+                raise ResourceNotFoundError("Source not found")
+            configuration = unit.get_configuration(
+                context.tenant_id, source.id, source.current_configuration_version
+            )
+            scope = unit.get_scope(context.tenant_id, source.id, source.current_scope_version)
+            if configuration is None or scope is None:
+                raise InternalLayer1Error("Source registry is incomplete")
+            return SourceDetailV2.from_domain(source, configuration, scope)
 
 
 class GetOperationRun:

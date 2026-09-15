@@ -56,14 +56,14 @@
 
 **Independent Test**: Đăng ký một source hợp lệ khi object store chưa chạy; đọc detail/config/scope cho thấy `DRAFT/UNKNOWN`, version `1`, root prefix và relative rules đúng, không có credential material. Thử invalid, secret-bearing và duplicate request để xác nhận không có partial write.
 
-- [ ] T019 [P] [US1] Viết unit tests cho PDF collection config, canonical root prefix, relative scope, deny-wins và secret-field rejection trong `tests/unit/layer1/test_f002_source_scope.py` (AC-001–AC-004, FR-002–FR-006)
-- [ ] T020 [P] [US1] Viết contract tests cho register/list/detail/config/scope `/api/v2/sources` bằng discriminated unions và safe errors trong `tests/contract/test_f002_source_api.py` (AC-001–AC-004, FR-037, FR-038)
-- [ ] T021 [P] [US1] Viết integration tests cho atomic registration, tenant-scoped duplicate detection và immutable version 1 trong `tests/integration/layer1/test_f002_source_registration.py` (AC-001–AC-003, FR-001–FR-006)
-- [ ] T022 [US1] Hiện thực request/response models cho PDF collection registration, config version và file scope version trong `src/data_platform/layer1/contracts/v2/sources.py` (FR-002–FR-006, FR-037)
-- [ ] T023 [US1] Mở rộng registration orchestration để validate discriminator, reject secret material và tạo source/config/scope atomically trong `src/data_platform/layer1/application/use_cases/register_source.py` (AC-001, AC-002, FR-001–FR-006)
-- [ ] T024 [US1] Mở rộng update orchestration cho immutable config/scope versions và scope-only semantics trong `src/data_platform/layer1/application/use_cases/update_source.py` (FR-004, FR-006, FR-013)
-- [ ] T025 [US1] Hiện thực tenant-scoped PDF duplicate lookup và union persistence trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-003, FR-001, FR-002)
-- [ ] T026 [US1] Hiện thực register/list/detail/config/scope endpoints trong `src/data_platform/layer1/api/v2/sources.py` và include chúng tại `src/data_platform/layer1/api/v2/router.py` (AC-001–AC-004, FR-037–FR-040)
+- [X] T019 [P] [US1] Viết unit tests cho PDF collection config, canonical root prefix, relative scope, deny-wins và secret-field rejection trong `tests/unit/layer1/test_f002_source_scope.py` (AC-001–AC-004, FR-002–FR-006)
+- [X] T020 [P] [US1] Viết contract tests cho register/list/detail/config/scope `/api/v2/sources` bằng discriminated unions và safe errors trong `tests/contract/test_f002_source_api.py` (AC-001–AC-004, FR-037, FR-038)
+- [X] T021 [P] [US1] Viết integration tests cho atomic registration, tenant-scoped duplicate detection và immutable version 1 trong `tests/integration/layer1/test_f002_source_registration.py` (AC-001–AC-003, FR-001–FR-006)
+- [X] T022 [US1] Hiện thực request/response models cho PDF collection registration, config version và file scope version trong `src/data_platform/layer1/contracts/v2/sources.py` (FR-002–FR-006, FR-037)
+- [X] T023 [US1] Mở rộng registration orchestration để validate discriminator, reject secret material và tạo source/config/scope atomically trong `src/data_platform/layer1/application/use_cases/register_source.py` (AC-001, AC-002, FR-001–FR-006)
+- [X] T024 [US1] Mở rộng update orchestration cho immutable config/scope versions và scope-only semantics trong `src/data_platform/layer1/application/use_cases/update_source.py` (FR-004, FR-006, FR-013)
+- [X] T025 [US1] Hiện thực tenant-scoped PDF duplicate lookup và union persistence trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-003, FR-001, FR-002)
+- [X] T026 [US1] Hiện thực register/list/detail/config/scope endpoints trong `src/data_platform/layer1/api/v2/sources.py` và include chúng tại `src/data_platform/layer1/api/v2/router.py` (AC-001–AC-004, FR-037–FR-040)
 
 **Checkpoint**: US1 chạy và nghiệm thu độc lập, chưa cần MinIO hay discovery worker.
 

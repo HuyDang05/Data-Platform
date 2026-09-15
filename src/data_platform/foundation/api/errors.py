@@ -140,6 +140,7 @@ def standard_error_response(
     correlation_id: UUID,
     clock: Clock,
     details: Mapping[str, object] | None = None,
+    schema_version: str = "1.0",
 ) -> JSONResponse:
     """Serialize one exact safe error envelope and matching correlation header."""
     envelope = ErrorEnvelope(
@@ -151,9 +152,11 @@ def standard_error_response(
         correlation_id=correlation_id,
         details=_safe_details(details),
     )
+    content = envelope.model_dump(mode="json")
+    content["schema_version"] = schema_version
     return JSONResponse(
         status_code=status_code,
-        content=envelope.model_dump(mode="json"),
+        content=content,
         headers={"X-Correlation-ID": str(correlation_id)},
     )
 
@@ -169,6 +172,7 @@ async def platform_error_handler(request: Request, error: PlatformError) -> JSON
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details=error.details,
+        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
     )
 
 
@@ -214,6 +218,7 @@ async def validation_error_handler(request: Request, error: RequestValidationErr
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details={"field": field},
+        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
     )
 
 
@@ -229,6 +234,7 @@ async def http_error_handler(request: Request, error: HTTPException) -> JSONResp
         status_code=error.status_code,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
+        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
     )
 
 
@@ -251,4 +257,5 @@ async def unexpected_error_handler(request: Request, error: Exception) -> JSONRe
         status_code=500,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
+        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
     )

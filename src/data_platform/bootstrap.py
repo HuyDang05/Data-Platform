@@ -58,9 +58,11 @@ from data_platform.layer1.application.use_cases.queries import (
     GetDataAsset,
     GetOperationRun,
     GetSource,
+    GetSourceV2,
     ListAssetVersions,
     ListDataAssets,
     ListSources,
+    ListSourcesV2,
 )
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
 from data_platform.layer1.application.use_cases.start_operation import (
@@ -110,6 +112,8 @@ class RuntimeContainer:
     register_source: RegisterSource
     list_sources: ListSources
     get_source: GetSource
+    list_sources_v2: ListSourcesV2
+    get_source_v2: GetSourceV2
     update_source_configuration: UpdateSourceConfiguration
     start_connection_test: StartConnectionTest
     update_discovery_scope: UpdateDiscoveryScope
@@ -254,6 +258,8 @@ def build_runtime(
         register_source=RegisterSource(source_repository, runtime_clock),
         list_sources=ListSources(source_repository),
         get_source=GetSource(source_repository),
+        list_sources_v2=ListSourcesV2(source_repository),
+        get_source_v2=GetSourceV2(source_repository),
         update_source_configuration=UpdateSourceConfiguration(source_repository, runtime_clock),
         start_connection_test=StartConnectionTest(
             source_repository, operation_publisher, runtime_clock
@@ -304,7 +310,14 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_asset=runtime.get_asset,
         list_asset_versions=runtime.list_asset_versions,
     )
-    mount_layer1_v2_routes(app)
+    mount_layer1_v2_routes(
+        app,
+        register_source=runtime.register_source,
+        list_sources=runtime.list_sources_v2,
+        get_source=runtime.get_source_v2,
+        update_source_configuration=runtime.update_source_configuration,
+        update_discovery_scope=runtime.update_discovery_scope,
+    )
     return app
 
 

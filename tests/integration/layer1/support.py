@@ -71,6 +71,42 @@ def source_registration(
     return deepcopy(template)
 
 
+def pdf_source_registration(
+    *,
+    name: str = "pdf-demo",
+    endpoint_origin: str = "http://minio:9000",
+    bucket: str = "f002-documents",
+    root_prefix: str = "documents/",
+    credential_ref: str = "local://pdf-demo-readonly",
+) -> dict[str, object]:
+    """Return a fresh valid F002 PDF collection registration document."""
+    template: dict[str, object] = {
+        "schema_version": "2.0",
+        "producer": "contract-test",
+        "source_type": "PDF_COLLECTION",
+        "name": name,
+        "description": "Synthetic F002 PDF collection",
+        "configuration": {
+            "configuration_kind": "S3_COMPATIBLE_PDF",
+            "endpoint_origin": endpoint_origin,
+            "bucket": bucket,
+            "root_prefix": root_prefix,
+            "region": "us-east-1",
+            "addressing_style": "path",
+            "credential_ref": credential_ref,
+        },
+        "scope": {
+            "scope_kind": "FILE_PATH",
+            "candidate_type": "PDF",
+            "rules": [
+                {"effect": "ALLOW", "path_pattern": "**/*.pdf"},
+                {"effect": "DENY", "path_pattern": "private/**"},
+            ],
+        },
+    }
+    return deepcopy(template)
+
+
 def with_overrides(document: Mapping[str, object], **overrides: object) -> dict[str, object]:
     """Copy a request document before applying top-level test overrides."""
     result = deepcopy(dict(document))

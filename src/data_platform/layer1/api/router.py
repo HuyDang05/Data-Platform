@@ -37,6 +37,8 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
+from data_platform.layer1.domain.scope import DiscoveryScope
+from data_platform.layer1.domain.source import SourceConfiguration
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.contracts.errors import ErrorEnvelope
 from data_platform.shared.kernel.errors import PlatformError
@@ -138,7 +140,11 @@ def register_postgresql_source(
 ) -> SourceDetail:
     register = cast(RegisterSource, request.app.state.register_source)
     result = register.execute(body, context)
-    return source_detail(result.source, result.configuration, result.scope)
+    return source_detail(
+        result.source,
+        result.configuration,
+        result.scope,
+    )
 
 
 @router.get(
@@ -184,7 +190,11 @@ def create_source_configuration_version(
 ) -> SourceDetail:
     update = cast(UpdateSourceConfiguration, request.app.state.update_source_configuration)
     result = update.execute(source_id, body, context)
-    return source_detail(result.source, result.configuration, result.scope)
+    return source_detail(
+        result.source,
+        result.configuration,
+        result.scope,
+    )
 
 
 @router.put(
@@ -202,7 +212,11 @@ def create_source_scope_version(
 ) -> SourceDetail:
     update = cast(UpdateDiscoveryScope, request.app.state.update_discovery_scope)
     result = update.execute(source_id, body, context)
-    return source_detail(result.source, result.configuration, result.scope)
+    return source_detail(
+        result.source,
+        result.configuration,
+        result.scope,
+    )
 
 
 @router.post(

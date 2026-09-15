@@ -17,8 +17,8 @@
     "scope_kind": "FILE_PATH",
     "candidate_type": "PDF",
     "rules": [
-      {"effect": "INCLUDE", "pattern": "**"},
-      {"effect": "EXCLUDE", "pattern": "private/**"}
+      {"effect": "ALLOW", "path_pattern": "**/*.pdf"},
+      {"effect": "DENY", "path_pattern": "private/**"}
     ]
   }
 }

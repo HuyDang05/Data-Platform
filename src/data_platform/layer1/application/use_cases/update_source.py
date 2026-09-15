@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast, overload
 from uuid import UUID
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
@@ -13,10 +14,34 @@ from data_platform.layer1.contracts.errors import (
     ResourceNotFoundError,
 )
 from data_platform.layer1.contracts.sources import DiscoveryScopeInput, SourceConfigurationInput
-from data_platform.layer1.domain.scope import DiscoveryScope, ObjectType, ScopeEffect, ScopeRule
+from data_platform.layer1.contracts.v2.sources import (
+    DiscoveryScopeUpdate as DiscoveryScopeUpdateV2,
+)
+from data_platform.layer1.contracts.v2.sources import (
+    FileScope as FileScopeContract,
+)
+from data_platform.layer1.contracts.v2.sources import (
+    PdfCollectionConfiguration,
+    PostgresqlConfiguration,
+    RelationalScope,
+)
+from data_platform.layer1.contracts.v2.sources import (
+    SourceConfigurationUpdate as SourceConfigurationUpdateV2,
+)
+from data_platform.layer1.domain.scope import (
+    DiscoveryScope,
+    DiscoveryScopeLike,
+    FileDiscoveryScope,
+    ObjectType,
+    ScopeEffect,
+    ScopeRule,
+)
 from data_platform.layer1.domain.source import (
+    AddressingStyle,
+    FileCollectionConfiguration,
     RegisteredSource,
     SourceConfiguration,
+    SourceConfigurationLike,
     SourceType,
     SslMode,
 )
@@ -32,10 +57,24 @@ class SourceConfigurationUpdate:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceConfigurationUpdateV2Result:
+    source: RegisteredSource
+    configuration: SourceConfigurationLike
+    scope: DiscoveryScopeLike
+
+
+@dataclass(frozen=True, slots=True)
 class SourceScopeUpdate:
     source: RegisteredSource
     configuration: SourceConfiguration
     scope: DiscoveryScope
+
+
+@dataclass(frozen=True, slots=True)
+class SourceScopeUpdateV2Result:
+    source: RegisteredSource
+    configuration: SourceConfigurationLike
+    scope: DiscoveryScopeLike
 
 
 class UpdateSourceConfiguration:
@@ -43,30 +82,73 @@ class UpdateSourceConfiguration:
         self._repository = repository
         self._clock = clock
 
+    @overload
     def execute(
         self,
         source_id: UUID,
         request: SourceConfigurationInput,
         context: AccessContext,
-    ) -> SourceConfigurationUpdate:
+    ) -> SourceConfigurationUpdate: ...
+
+    @overload
+    def execute(
+        self,
+        source_id: UUID,
+        request: SourceConfigurationUpdateV2,
+        context: AccessContext,
+    ) -> SourceConfigurationUpdateV2Result: ...
+
+    def execute(
+        self,
+        source_id: UUID,
+        request: SourceConfigurationInput | SourceConfigurationUpdateV2,
+        context: AccessContext,
+    ) -> SourceConfigurationUpdate | SourceConfigurationUpdateV2Result:
         now = self._clock.now()
         with self._repository.transaction() as unit:
             source = unit.lock_source(context.tenant_id, source_id)
-            if source is None or source.source_type is not SourceType.POSTGRESQL:
+            if source is None:
                 raise ResourceNotFoundError("Source not found")
+            configuration_input = (
+                request.configuration
+                if isinstance(request, SourceConfigurationUpdateV2)
+                else request
+            )
             try:
-                configuration = SourceConfiguration.create(
-                    tenant_id=context.tenant_id,
-                    source_id=source.id,
-                    version_number=source.current_configuration_version + 1,
-                    host=request.host,
-                    port=request.port,
-                    database_name=request.database_name,
-                    credential_ref=request.credential_ref,
-                    ssl_mode=SslMode(request.ssl_mode),
-                    created_by=context.actor_id,
-                    created_at=now,
-                )
+                if source.source_type is SourceType.PDF_COLLECTION and isinstance(
+                    configuration_input, PdfCollectionConfiguration
+                ):
+                    configuration: SourceConfigurationLike = FileCollectionConfiguration.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_configuration_version + 1,
+                        endpoint_origin=configuration_input.endpoint_origin,
+                        bucket=configuration_input.bucket,
+                        root_prefix=configuration_input.root_prefix,
+                        region=configuration_input.region,
+                        addressing_style=AddressingStyle(configuration_input.addressing_style),
+                        credential_ref=configuration_input.credential_ref,
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
+                elif source.source_type is SourceType.POSTGRESQL and isinstance(
+                    configuration_input,
+                    (SourceConfigurationInput, PostgresqlConfiguration),
+                ):
+                    configuration = SourceConfiguration.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_configuration_version + 1,
+                        host=configuration_input.host,
+                        port=configuration_input.port,
+                        database_name=configuration_input.database_name,
+                        credential_ref=configuration_input.credential_ref,
+                        ssl_mode=SslMode(configuration_input.ssl_mode),
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
+                else:
+                    raise ValueError("configuration kind does not match source type")
                 updated = source.with_configuration(configuration, now=now)
             except ValueError as error:
                 raise ConfigurationError(str(error), details={"field": "configuration"}) from None
@@ -79,10 +161,19 @@ class UpdateSourceConfiguration:
                     details={"field": "configuration"},
                 )
             scope = unit.get_scope(context.tenant_id, source.id, source.current_scope_version)
-            if not isinstance(scope, DiscoveryScope):
+            if scope is None or (
+                isinstance(configuration, FileCollectionConfiguration)
+                != isinstance(scope, FileDiscoveryScope)
+            ):
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_configuration(updated, configuration)
-            return SourceConfigurationUpdate(updated, configuration, scope)
+            if isinstance(request, SourceConfigurationUpdateV2):
+                return SourceConfigurationUpdateV2Result(updated, configuration, scope)
+            return SourceConfigurationUpdate(
+                updated,
+                cast(SourceConfiguration, configuration),
+                cast(DiscoveryScope, scope),
+            )
 
 
 class UpdateDiscoveryScope:
@@ -92,34 +183,69 @@ class UpdateDiscoveryScope:
         self._repository = repository
         self._clock = clock
 
+    @overload
     def execute(
         self,
         source_id: UUID,
         request: DiscoveryScopeInput,
         context: AccessContext,
-    ) -> SourceScopeUpdate:
+    ) -> SourceScopeUpdate: ...
+
+    @overload
+    def execute(
+        self,
+        source_id: UUID,
+        request: DiscoveryScopeUpdateV2,
+        context: AccessContext,
+    ) -> SourceScopeUpdateV2Result: ...
+
+    def execute(
+        self,
+        source_id: UUID,
+        request: DiscoveryScopeInput | DiscoveryScopeUpdateV2,
+        context: AccessContext,
+    ) -> SourceScopeUpdate | SourceScopeUpdateV2Result:
         now = self._clock.now()
         with self._repository.transaction() as unit:
             source = unit.lock_source(context.tenant_id, source_id)
-            if source is None or source.source_type is not SourceType.POSTGRESQL:
+            if source is None:
                 raise ResourceNotFoundError("Source not found")
+            scope_input = request.scope if isinstance(request, DiscoveryScopeUpdateV2) else request
             try:
-                scope = DiscoveryScope.create(
-                    tenant_id=context.tenant_id,
-                    source_id=source.id,
-                    version_number=source.current_scope_version + 1,
-                    rules=tuple(
-                        ScopeRule(
-                            effect=ScopeEffect(rule.effect),
-                            schema_pattern=rule.schema_pattern,
-                            object_pattern=rule.object_pattern,
-                            object_types=tuple(ObjectType(value) for value in rule.object_types),
-                        )
-                        for rule in request.rules
-                    ),
-                    created_by=context.actor_id,
-                    created_at=now,
-                )
+                if source.source_type is SourceType.PDF_COLLECTION and isinstance(
+                    scope_input, FileScopeContract
+                ):
+                    scope: DiscoveryScopeLike = FileDiscoveryScope.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_scope_version + 1,
+                        rules=tuple(rule.to_domain() for rule in scope_input.rules),
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
+                elif source.source_type is SourceType.POSTGRESQL and isinstance(
+                    scope_input, (DiscoveryScopeInput, RelationalScope)
+                ):
+                    scope = DiscoveryScope.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_scope_version + 1,
+                        rules=tuple(
+                            ScopeRule(
+                                effect=ScopeEffect(rule.effect),
+                                schema_pattern=rule.schema_pattern,
+                                object_pattern=rule.object_pattern,
+                                object_types=tuple(
+                                    ObjectType(value) for value in rule.object_types
+                                ),
+                            )
+                            for rule in scope_input.rules
+                        ),
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
+                else:
+                    raise ValueError("scope kind does not match source type")
                 updated = source.with_scope(scope, now=now)
             except ValueError as error:
                 raise ConfigurationError(str(error), details={"field": "scope"}) from None
@@ -128,10 +254,19 @@ class UpdateDiscoveryScope:
                 source.id,
                 source.current_configuration_version,
             )
-            if not isinstance(configuration, SourceConfiguration):
+            if configuration is None or (
+                isinstance(scope, FileDiscoveryScope)
+                != isinstance(configuration, FileCollectionConfiguration)
+            ):
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_scope(updated, scope)
-            return SourceScopeUpdate(updated, configuration, scope)
+            if isinstance(request, DiscoveryScopeUpdateV2):
+                return SourceScopeUpdateV2Result(updated, configuration, scope)
+            return SourceScopeUpdate(
+                updated,
+                cast(SourceConfiguration, configuration),
+                cast(DiscoveryScope, scope),
+            )
 
 
 class LoadPinnedDiscoveryScope:
