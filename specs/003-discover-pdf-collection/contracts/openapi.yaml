@@ -1,0 +1,599 @@
+openapi: 3.1.0
+info:
+  title: Data Platform Layer 1 Shared Source Catalog API
+  version: 2.0.0
+  description: Shared v2 contract for PostgreSQL and PDF collection source discovery.
+servers:
+  - url: http://127.0.0.1:8000
+security:
+  - LocalBearer: []
+paths:
+  /api/v2/sources:
+    post:
+      operationId: registerSourceV2
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceCreate'}
+      responses:
+        '201':
+          description: Source, configuration v1 and scope v1 created atomically.
+          content: {application/json: {schema: {$ref: '#/components/schemas/SourceDetail'}}}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    get:
+      operationId: listSourcesV2
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: source_type
+          in: query
+          schema: {type: string, enum: [POSTGRESQL, PDF_COLLECTION]}
+      responses:
+        '200':
+          description: Tenant-scoped sources.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/SourceSummary'}}
+  /api/v2/sources/{source_id}:
+    get:
+      operationId: getSourceV2
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Current source configuration and scope.
+          content: {application/json: {schema: {$ref: '#/components/schemas/SourceDetail'}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v2/sources/{source_id}/configuration:
+    put:
+      operationId: createSourceConfigurationVersionV2
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceConfigurationUpdate'}
+      responses:
+        '201':
+          description: Next matching configuration version; source returns to DRAFT/UNKNOWN.
+          content: {application/json: {schema: {$ref: '#/components/schemas/SourceDetail'}}}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v2/sources/{source_id}/scope:
+    put:
+      operationId: createSourceScopeVersionV2
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DiscoveryScopeUpdate'}
+      responses:
+        '201':
+          description: Next matching scope version; connection gate remains valid.
+          content: {application/json: {schema: {$ref: '#/components/schemas/SourceDetail'}}}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v2/sources/{source_id}/connection-tests:
+    post:
+      operationId: startConnectionTestV2
+      parameters: &operationParameters
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses: &operationResponses
+        '200':
+          description: Existing/active logical run.
+          content: {application/json: {schema: {$ref: '#/components/schemas/OperationRun'}}}
+        '202':
+          description: New queued run.
+          content: {application/json: {schema: {$ref: '#/components/schemas/OperationRun'}}}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v2/sources/{source_id}/discoveries:
+    post:
+      operationId: startDiscoveryV2
+      parameters: *operationParameters
+      responses: *operationResponses
+  /api/v2/operation-runs/{run_id}:
+    get:
+      operationId: getOperationRunV2
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Run state and terminal result/error.
+          content: {application/json: {schema: {$ref: '#/components/schemas/OperationRun'}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v2/assets:
+    get:
+      operationId: listDataAssetsV2
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - {name: source_id, in: query, schema: {type: string, format: uuid}}
+        - {name: asset_type, in: query, schema: {type: string, enum: [TABLE, VIEW, PDF_DOCUMENT]}}
+        - {name: observation_status, in: query, schema: {type: string, enum: [ACTIVE, NOT_OBSERVED]}}
+        - {name: validation_status, in: query, schema: {type: string, enum: [VALID, ENCRYPTED, INVALID, CORRUPTED, UNREADABLE]}}
+      responses:
+        '200':
+          description: Tenant-scoped canonical assets.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/AssetSummary'}}
+  /api/v2/assets/{asset_id}:
+    get:
+      operationId: getDataAssetV2
+      parameters:
+        - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Current canonical detail and recent issues.
+          content: {application/json: {schema: {$ref: '#/components/schemas/AssetDetail'}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v2/assets/{asset_id}/versions:
+    get:
+      operationId: listAssetVersionsV2
+      parameters:
+        - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Immutable metadata history.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/MetadataVersion'}}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v2/asset-issues:
+    get:
+      operationId: listAssetIssuesV2
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - {name: source_id, in: query, schema: {type: string, format: uuid}}
+        - {name: run_id, in: query, schema: {type: string, format: uuid}}
+        - {name: asset_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Tenant-scoped per-item issues.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/AssetIssue'}}
+components:
+  securitySchemes:
+    LocalBearer: {type: http, scheme: bearer}
+  parameters:
+    EnvironmentId: {name: X-Environment-ID, in: header, required: true, schema: {$ref: '#/components/schemas/ScopedId'}}
+    TenantId: {name: X-Tenant-ID, in: header, required: true, schema: {$ref: '#/components/schemas/ScopedId'}}
+    CorrelationId: {name: X-Correlation-ID, in: header, required: false, schema: {type: string, format: uuid}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}}
+    SourceId: {name: source_id, in: path, required: true, schema: {type: string, format: uuid}}
+    RunId: {name: run_id, in: path, required: true, schema: {type: string, format: uuid}}
+    AssetId: {name: asset_id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Error:
+      description: Stable safe error.
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  schemas:
+    ScopedId: {type: string, minLength: 3, maxLength: 64, pattern: '^[a-z0-9][a-z0-9-]*$'}
+    SourceCreate:
+      oneOf:
+        - $ref: '#/components/schemas/PostgresqlSourceCreate'
+        - $ref: '#/components/schemas/PdfCollectionSourceCreate'
+      discriminator: {propertyName: source_type}
+    PostgresqlSourceCreate:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, source_type, name, configuration, scope]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {enum: [developer-cli, contract-test]}
+        source_type: {const: POSTGRESQL}
+        name: {type: string, minLength: 1, maxLength: 128}
+        description: {type: [string, 'null'], maxLength: 1024}
+        configuration: {$ref: '#/components/schemas/PostgresqlConfiguration'}
+        scope: {$ref: '#/components/schemas/RelationalScope'}
+    PdfCollectionSourceCreate:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, source_type, name, configuration, scope]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {enum: [developer-cli, contract-test]}
+        source_type: {const: PDF_COLLECTION}
+        name: {type: string, minLength: 1, maxLength: 128}
+        description: {type: [string, 'null'], maxLength: 1024}
+        configuration: {$ref: '#/components/schemas/PdfCollectionConfiguration'}
+        scope: {$ref: '#/components/schemas/FileScope'}
+    SourceConfigurationInput:
+      oneOf:
+        - $ref: '#/components/schemas/PostgresqlConfiguration'
+        - $ref: '#/components/schemas/PdfCollectionConfiguration'
+      discriminator: {propertyName: configuration_kind}
+    SourceConfigurationUpdate:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, configuration]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {enum: [developer-cli, contract-test]}
+        configuration: {$ref: '#/components/schemas/SourceConfigurationInput'}
+    PostgresqlConfiguration:
+      type: object
+      additionalProperties: false
+      required: [configuration_kind, host, port, database_name, credential_ref, ssl_mode]
+      properties:
+        configuration_kind: {const: POSTGRESQL}
+        host: {type: string, minLength: 1, maxLength: 253}
+        port: {type: integer, minimum: 1, maximum: 65535}
+        database_name: {type: string, minLength: 1, maxLength: 63}
+        credential_ref: {type: string, minLength: 1, maxLength: 256}
+        ssl_mode: {type: string, enum: [disable, prefer, require]}
+    PdfCollectionConfiguration:
+      type: object
+      additionalProperties: false
+      required: [configuration_kind, endpoint_origin, bucket, root_prefix, credential_ref, addressing_style]
+      properties:
+        configuration_kind: {const: S3_COMPATIBLE_PDF}
+        endpoint_origin: {type: string, format: uri, maxLength: 2048}
+        bucket: {type: string, minLength: 1, maxLength: 255}
+        root_prefix: {type: string, maxLength: 1024}
+        region: {type: [string, 'null'], maxLength: 64}
+        addressing_style: {const: path}
+        credential_ref: {type: string, minLength: 1, maxLength: 256}
+    DiscoveryScopeInput:
+      oneOf:
+        - $ref: '#/components/schemas/RelationalScope'
+        - $ref: '#/components/schemas/FileScope'
+      discriminator: {propertyName: scope_kind}
+    DiscoveryScopeUpdate:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, scope]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {enum: [developer-cli, contract-test]}
+        scope: {$ref: '#/components/schemas/DiscoveryScopeInput'}
+    RelationalScope:
+      type: object
+      additionalProperties: false
+      required: [scope_kind, rules]
+      properties:
+        scope_kind: {const: RELATIONAL}
+        rules: {type: array, minItems: 1, items: {$ref: '#/components/schemas/RelationalScopeRule'}}
+    RelationalScopeRule:
+      type: object
+      additionalProperties: false
+      required: [effect, schema_pattern, object_pattern, object_types]
+      properties:
+        effect: {enum: [ALLOW, DENY]}
+        schema_pattern: {type: string, minLength: 1, maxLength: 128}
+        object_pattern: {type: string, minLength: 1, maxLength: 128}
+        object_types: {type: array, minItems: 1, uniqueItems: true, items: {enum: [TABLE, VIEW]}}
+    FileScope:
+      type: object
+      additionalProperties: false
+      required: [scope_kind, candidate_type, rules]
+      properties:
+        scope_kind: {const: FILE_PATH}
+        candidate_type: {const: PDF}
+        rules: {type: array, minItems: 1, items: {$ref: '#/components/schemas/FileScopeRule'}}
+    FileScopeRule:
+      type: object
+      additionalProperties: false
+      required: [effect, path_pattern]
+      properties:
+        effect: {enum: [ALLOW, DENY]}
+        path_pattern: {type: string, minLength: 1, maxLength: 1024}
+    SourceSummary:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, source_id, name, source_type, lifecycle, health, configuration_version, scope_version, created_at, updated_at]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {const: data-platform-api}
+        source_id: {type: string, format: uuid}
+        name: {type: string}
+        source_type: {enum: [POSTGRESQL, PDF_COLLECTION]}
+        lifecycle: {enum: [DRAFT, ACTIVE]}
+        health: {enum: [UNKNOWN, HEALTHY, UNHEALTHY]}
+        configuration_version: {type: integer, minimum: 1}
+        scope_version: {type: integer, minimum: 1}
+        latest_connection_run_id: {type: [string, 'null'], format: uuid}
+        latest_discovery_run_id: {type: [string, 'null'], format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    SourceDetail:
+      type: object
+      additionalProperties: false
+      required: [source, description, configuration, scope, scope_fingerprint]
+      properties:
+        source: {$ref: '#/components/schemas/SourceSummary'}
+        description: {type: [string, 'null']}
+        configuration: {$ref: '#/components/schemas/SourceConfigurationInput'}
+        scope: {$ref: '#/components/schemas/DiscoveryScopeInput'}
+        scope_fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+    OperationRun:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, run_id, source_id, operation, state, configuration_version, scope_version, correlation_id, attempts, created_at, result, error]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {const: data-platform-api}
+        run_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        operation: {enum: [connection_test, discovery]}
+        state: {enum: [queued, running, succeeded, failed]}
+        configuration_version: {type: integer, minimum: 1}
+        scope_version: {type: [integer, 'null'], minimum: 1}
+        correlation_id: {type: string, format: uuid}
+        attempts: {type: integer, minimum: 0, maximum: 2}
+        created_at: {type: string, format: date-time}
+        started_at: {type: [string, 'null'], format: date-time}
+        completed_at: {type: [string, 'null'], format: date-time}
+        result:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/ConnectionTestResult'}
+            - {$ref: '#/components/schemas/RelationalDiscoveryResult'}
+            - {$ref: '#/components/schemas/PdfDiscoveryResult'}
+        error:
+          oneOf: [{type: 'null'}, {$ref: '#/components/schemas/OperationFailure'}]
+    ConnectionTestResult:
+      type: object
+      additionalProperties: false
+      required: [result_type, connected, tested_at]
+      properties:
+        result_type: {const: CONNECTION_TEST}
+        connected: {const: true}
+        tested_at: {type: string, format: date-time}
+        read_verification: {enum: [VERIFIED_OBJECT, UNVERIFIED_EMPTY, NOT_APPLICABLE]}
+    RelationalDiscoveryResult:
+      type: object
+      additionalProperties: false
+      required: [result_type, asset_count, changed_count, unchanged_count, not_observed_count]
+      properties:
+        result_type: {const: RELATIONAL_DISCOVERY}
+        asset_count: {type: integer, minimum: 0}
+        changed_count: {type: integer, minimum: 0}
+        unchanged_count: {type: integer, minimum: 0}
+        not_observed_count: {type: integer, minimum: 0}
+    PdfDiscoveryResult:
+      type: object
+      additionalProperties: false
+      required: [result_type, examined_count, in_scope_count, candidate_count, added_count, unchanged_count, changed_count, reactivated_count, inconclusive_count, missing_count, skipped_non_pdf_count, warning_count, invalid_count, failed_item_count]
+      properties:
+        result_type: {const: PDF_DISCOVERY}
+        examined_count: {type: integer, minimum: 0}
+        in_scope_count: {type: integer, minimum: 0}
+        candidate_count: {type: integer, minimum: 0}
+        added_count: {type: integer, minimum: 0}
+        unchanged_count: {type: integer, minimum: 0}
+        changed_count: {type: integer, minimum: 0}
+        reactivated_count: {type: integer, minimum: 0}
+        inconclusive_count: {type: integer, minimum: 0}
+        missing_count: {type: integer, minimum: 0}
+        skipped_non_pdf_count: {type: integer, minimum: 0}
+        warning_count: {type: integer, minimum: 0}
+        invalid_count: {type: integer, minimum: 0}
+        failed_item_count: {type: integer, minimum: 0}
+    OperationFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code: {type: string, pattern: '^[A-Z][A-Z0-9_]+$'}
+        message: {type: string, minLength: 1, maxLength: 256}
+        retryable: {type: boolean}
+    AssetSummary:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, asset_id, source_id, external_identity, asset_type, observation_status, current_version, fingerprint, last_observed_run_id, observation_status_run_id, observation_status_changed_at]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {const: data-platform-api}
+        asset_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        external_identity:
+          oneOf:
+            - {$ref: '#/components/schemas/RelationalIdentity'}
+            - {$ref: '#/components/schemas/FileIdentity'}
+        asset_type: {enum: [TABLE, VIEW, PDF_DOCUMENT]}
+        observation_status: {enum: [ACTIVE, NOT_OBSERVED]}
+        validation_status: {type: [string, 'null'], enum: [VALID, ENCRYPTED, INVALID, CORRUPTED, UNREADABLE, null]}
+        current_version: {type: integer, minimum: 1}
+        fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+        last_observed_run_id: {type: string, format: uuid}
+        observation_status_run_id: {type: string, format: uuid}
+        observation_status_changed_at: {type: string, format: date-time}
+    RelationalIdentity:
+      type: object
+      additionalProperties: false
+      required: [identity_kind, database_name, schema_name, object_name]
+      properties:
+        identity_kind: {const: RELATIONAL}
+        database_name: {type: string}
+        schema_name: {type: string}
+        object_name: {type: string}
+    FileIdentity:
+      type: object
+      additionalProperties: false
+      required: [identity_kind, relative_path]
+      properties:
+        identity_kind: {const: FILE}
+        relative_path: {type: string, minLength: 1, maxLength: 1024}
+    MetadataVersion:
+      type: object
+      additionalProperties: false
+      required: [version_id, version_number, fingerprint, creating_run_id, observed_at, metadata, diff]
+      properties:
+        version_id: {type: string, format: uuid}
+        version_number: {type: integer, minimum: 1}
+        fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+        creating_run_id: {type: string, format: uuid}
+        observed_at: {type: string, format: date-time}
+        metadata:
+          oneOf:
+            - {$ref: '#/components/schemas/RelationalMetadata'}
+            - {$ref: '#/components/schemas/PdfMetadata'}
+        diff: {type: array, items: {$ref: '#/components/schemas/MetadataDiff'}}
+    RelationalMetadata:
+      type: object
+      additionalProperties: false
+      required: [metadata_kind, identity, object_comment, fields, relationships]
+      properties:
+        metadata_kind: {const: RELATIONAL}
+        identity: {$ref: '#/components/schemas/RelationalIdentity'}
+        object_comment: {type: [string, 'null']}
+        fields:
+          type: array
+          items: {$ref: '#/components/schemas/RelationalField'}
+        relationships:
+          type: array
+          items: {$ref: '#/components/schemas/RelationalRelationship'}
+    RelationalField:
+      type: object
+      additionalProperties: false
+      required: [name, ordinal_position, source_datatype, canonical_datatype, nullable]
+      properties:
+        name: {type: string}
+        ordinal_position: {type: integer, minimum: 1}
+        source_datatype: {type: string}
+        canonical_datatype: {enum: [BOOLEAN, INTEGER, NUMBER, STRING, DATE, TIME, DATETIME, JSON, BINARY, UUID, ARRAY, ENUM, OTHER]}
+        nullable: {type: boolean}
+        primary_key_ordinal: {type: [integer, 'null'], minimum: 1}
+        safe_default_expression: {type: [string, 'null']}
+        comment: {type: [string, 'null']}
+    RelationalRelationship:
+      type: object
+      additionalProperties: false
+      required: [relationship_type, source_columns, target, target_columns, resolution_status, target_asset_id]
+      properties:
+        relationship_type: {const: FOREIGN_KEY}
+        source_columns: {type: array, minItems: 1, items: {type: string}}
+        target: {$ref: '#/components/schemas/RelationalIdentity'}
+        target_columns: {type: array, minItems: 1, items: {type: string}}
+        resolution_status: {enum: [RESOLVED, EXTERNAL]}
+        target_asset_id: {type: [string, 'null'], format: uuid}
+    PdfMetadata:
+      type: object
+      additionalProperties: false
+      required: [metadata_kind, identity, display_name, size_bytes, checksum, validation_status, pdf, source_properties]
+      properties:
+        metadata_kind: {const: PDF_DOCUMENT}
+        identity: {$ref: '#/components/schemas/FileIdentity'}
+        display_name: {type: string, minLength: 1, maxLength: 1024}
+        extension: {type: [string, 'null']}
+        size_bytes: {type: integer, minimum: 0}
+        declared_media_type: {type: [string, 'null']}
+        detected_media_type: {type: [string, 'null']}
+        checksum: {$ref: '#/components/schemas/Checksum'}
+        validation_status: {enum: [VALID, ENCRYPTED, INVALID, CORRUPTED, UNREADABLE]}
+        pdf: {$ref: '#/components/schemas/PdfProperties'}
+        source_properties: {$ref: '#/components/schemas/SourceProperties'}
+    Checksum:
+      type: object
+      additionalProperties: false
+      required: [status, algorithm, value]
+      properties:
+        status: {enum: [AVAILABLE, UNAVAILABLE]}
+        algorithm: {type: [string, 'null'], enum: [SHA-256, null]}
+        value: {type: [string, 'null'], pattern: '^[a-f0-9]{64}$'}
+    PdfProperties:
+      type: object
+      additionalProperties: false
+      required: [encrypted, corrupted]
+      properties:
+        format_version: {type: [string, 'null']}
+        page_count: {type: [integer, 'null'], minimum: 0}
+        encrypted: {type: boolean}
+        corrupted: {type: boolean}
+        title: {type: [string, 'null']}
+        author: {type: [string, 'null']}
+    SourceProperties:
+      type: object
+      additionalProperties: false
+      properties:
+        last_modified: {type: [string, 'null'], format: date-time}
+        etag: {type: [string, 'null']}
+        storage_version_id: {type: [string, 'null']}
+    MetadataDiff:
+      type: object
+      additionalProperties: false
+      required: [change_type, subject, before, after]
+      properties:
+        change_type:
+          enum: [FIELD_ADDED, FIELD_REMOVED, FIELD_TYPE_CHANGED, FIELD_NULLABILITY_CHANGED, PRIMARY_KEY_CHANGED, FOREIGN_KEY_CHANGED, CONTENT_CHECKSUM_CHANGED, CHECKSUM_STATUS_CHANGED, SIZE_CHANGED, MEDIA_TYPE_CHANGED, VALIDATION_STATUS_CHANGED, PDF_VERSION_CHANGED, PAGE_COUNT_CHANGED, ENCRYPTION_STATUS_CHANGED, DOCUMENT_METADATA_CHANGED]
+        subject: {type: string}
+        before: {}
+        after: {}
+    AssetIssue:
+      type: object
+      additionalProperties: false
+      required: [issue_id, source_id, run_id, canonical_path, code, severity, message, retryable, occurred_at]
+      properties:
+        issue_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        run_id: {type: string, format: uuid}
+        asset_id: {type: [string, 'null'], format: uuid}
+        metadata_version_id: {type: [string, 'null'], format: uuid}
+        canonical_path: {type: string, minLength: 1, maxLength: 1024}
+        code: {type: string, pattern: '^[A-Z][A-Z0-9_]+$'}
+        severity: {enum: [WARNING, ERROR]}
+        message: {type: string, minLength: 1, maxLength: 256}
+        retryable: {type: [boolean, 'null']}
+        occurred_at: {type: string, format: date-time}
+    AssetDetail:
+      type: object
+      additionalProperties: false
+      required: [asset, first_seen_at, last_observed_at, metadata, recent_issues]
+      properties:
+        asset: {$ref: '#/components/schemas/AssetSummary'}
+        first_seen_at: {type: string, format: date-time}
+        last_observed_at: {type: string, format: date-time}
+        metadata: {$ref: '#/components/schemas/MetadataVersion'}
+        recent_issues: {type: array, items: {$ref: '#/components/schemas/AssetIssue'}}
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, code, message, retryable, timestamp, correlation_id]
+      properties:
+        schema_version: {const: '2.0'}
+        producer: {const: data-platform-api}
+        code: {type: string, pattern: '^[A-Z][A-Z0-9_]+$'}
+        message: {type: string, minLength: 1, maxLength: 256}
+        retryable: {type: boolean}
+        timestamp: {type: string, format: date-time}
+        correlation_id: {type: string, format: uuid}
+        details: {type: [object, 'null'], additionalProperties: true}
