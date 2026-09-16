@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
-from data_platform.layer1.application.ports.connector import PostgresqlConnector
-from data_platform.layer1.application.ports.credentials import CredentialResolver
+from data_platform.layer1.application.ports.connector import (
+    ConnectorRegistry,
+    FileCollectionConnector,
+    PostgresqlConnector,
+)
+from data_platform.layer1.application.ports.credentials import (
+    CredentialResolver,
+    CredentialResolverRegistry,
+    ResolvedObjectStoreCredential,
+    ResolvedPostgresqlCredential,
+)
 from data_platform.layer1.contracts.errors import (
     DependencyUnavailableError,
     InternalLayer1Error,
@@ -17,11 +26,16 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.domain.metadata import canonicalize_observations
 from data_platform.layer1.domain.operation import OperationRun
-from data_platform.layer1.domain.scope import DiscoveryScope
-from data_platform.layer1.domain.source import SourceConfiguration, SourceType
+from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
+from data_platform.layer1.domain.source import (
+    FileCollectionConfiguration,
+    SourceConfiguration,
+    SourceType,
+)
 from data_platform.shared.kernel.clock import Clock
 
 DiscoveryExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry"]
+ConnectionTestExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +43,156 @@ class DiscoveryExecutionOutcome:
     status: DiscoveryExecutionStatus
     run: OperationRun
     effective_result: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionTestExecutionOutcome:
+    status: ConnectionTestExecutionStatus
+    run: OperationRun
+    effective_result: bool
+
+
+class ExecuteConnectionTest:
+    """Probe one source from the immutable configuration pinned by its claimed run."""
+
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        credential_resolvers: CredentialResolverRegistry,
+        connectors: ConnectorRegistry,
+        clock: Clock,
+        *,
+        max_attempts: int = 2,
+    ) -> None:
+        if max_attempts != 2:
+            raise ValueError("connection tests allow exactly two execution attempts")
+        self._repository = repository
+        self._credentials = credential_resolvers
+        self._connectors = connectors
+        self._clock = clock
+        self._max_attempts = max_attempts
+
+    def execute(
+        self, run: OperationRun, *, execution_token: UUID
+    ) -> ConnectionTestExecutionOutcome:
+        try:
+            with self._repository.transaction() as unit:
+                source = unit.get_source(run.tenant_id, run.source_id)
+                configuration = unit.get_configuration(
+                    run.tenant_id, run.source_id, run.configuration_version
+                )
+                scope = (
+                    unit.get_scope(
+                        run.tenant_id,
+                        run.source_id,
+                        source.current_scope_version,
+                    )
+                    if source is not None
+                    else None
+                )
+            if source is None or configuration is None or scope is None:
+                raise InternalLayer1Error("Source operation input is unavailable")
+
+            typed_source = isinstance(source.source_type, SourceType)
+            source_type = source.source_type if typed_source else SourceType.POSTGRESQL
+            credential = self._credentials.resolve(source_type, configuration.credential_ref)
+            connector = self._connectors.resolve(source_type)
+            if source_type is SourceType.POSTGRESQL:
+                if typed_source and (
+                    not isinstance(configuration, SourceConfiguration)
+                    or not isinstance(scope, DiscoveryScope)
+                ):
+                    raise InternalLayer1Error("PostgreSQL operation input is incompatible")
+                observation = cast(PostgresqlConnector, connector).test_connection(
+                    cast(SourceConfiguration, configuration),
+                    cast(ResolvedPostgresqlCredential, credential),
+                    cast(DiscoveryScope, scope),
+                    deadline_at=run.deadline_at,
+                )
+                result: dict[str, object] = {
+                    "connected": True,
+                    "database_name": observation.database_name,
+                    "server_version": observation.server_version or "unknown",
+                    "tested_at": observation.tested_at.isoformat(),
+                }
+            elif source_type is SourceType.PDF_COLLECTION:
+                if not isinstance(configuration, FileCollectionConfiguration) or not isinstance(
+                    scope, FileDiscoveryScope
+                ):
+                    raise InternalLayer1Error("File collection operation input is incompatible")
+                file_observation = cast(FileCollectionConnector, connector).test_connection(
+                    configuration,
+                    cast(ResolvedObjectStoreCredential, credential),
+                    scope,
+                    deadline_at=run.deadline_at,
+                )
+                result = {
+                    "connected": True,
+                    "bucket": file_observation.bucket,
+                    "root_prefix": file_observation.root_prefix,
+                    "read_verification": file_observation.read_verification,
+                    "tested_at": file_observation.tested_at.isoformat(),
+                }
+            else:
+                raise InternalLayer1Error("Source connector is not supported")
+
+            completed_at = self._clock.now()
+            if completed_at >= run.deadline_at:
+                raise DependencyUnavailableError("Connection test deadline was exceeded")
+            with self._repository.transaction() as unit:
+                effective = unit.complete_connection_success(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    result=result,
+                    now=completed_at,
+                )
+            return ConnectionTestExecutionOutcome(
+                "succeeded" if effective else "duplicate", run, effective
+            )
+        except Layer1Error as error:
+            return self._handle_error(run, execution_token, error)
+        except Exception:
+            return self._handle_error(run, execution_token, InternalLayer1Error())
+
+    def _handle_error(
+        self,
+        run: OperationRun,
+        execution_token: UUID,
+        error: Layer1Error,
+    ) -> ConnectionTestExecutionOutcome:
+        now = self._clock.now()
+        if (
+            error.retryable
+            and run.execution_attempt_count < self._max_attempts
+            and now < run.deadline_at
+        ):
+            with self._repository.transaction() as unit:
+                requeued = unit.requeue_operation(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    now=now,
+                )
+            return ConnectionTestExecutionOutcome(
+                "retry" if requeued else "duplicate", run, requeued
+            )
+        with self._repository.transaction() as unit:
+            effective = unit.complete_connection_failure(
+                run.tenant_id,
+                run.id,
+                execution_token=execution_token,
+                expected_row_version=run.row_version,
+                code=error.code,
+                message=error.message,
+                retryable=False,
+                now=now,
+            )
+        return ConnectionTestExecutionOutcome(
+            "failed" if effective else "duplicate", run, effective
+        )
 
 
 class ExecuteDiscovery:

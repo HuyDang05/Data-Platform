@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
 from uuid import UUID
 
 from celery import Celery, Task
@@ -13,29 +12,23 @@ from pydantic import ValidationError
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.connector import (
     ConnectorRegistry,
-    FileCollectionConnector,
     PostgresqlConnector,
 )
 from data_platform.layer1.application.ports.credentials import (
     CredentialResolver,
     CredentialResolverRegistry,
-    ResolvedObjectStoreCredential,
-    ResolvedPostgresqlCredential,
 )
-from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
+from data_platform.layer1.application.use_cases.execute_operation import (
+    ExecuteConnectionTest,
+    ExecuteDiscovery,
+)
 from data_platform.layer1.contracts.errors import (
-    DependencyUnavailableError,
     InternalLayer1Error,
     Layer1Error,
 )
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
 from data_platform.layer1.domain.operation import OperationRun, OperationType
-from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
-from data_platform.layer1.domain.source import (
-    FileCollectionConfiguration,
-    SourceConfiguration,
-    SourceType,
-)
+from data_platform.layer1.domain.source import SourceType
 from data_platform.shared.kernel.clock import Clock
 
 
@@ -68,6 +61,7 @@ class Layer1OperationTaskHandler:
         max_attempts: int = 2,
         discovery_executor: ExecuteDiscovery | None = None,
         discovery_executors: Mapping[SourceType, ExecuteDiscovery] | None = None,
+        connection_test_executor: ExecuteConnectionTest | None = None,
     ) -> None:
         if max_attempts != 2:
             raise ValueError("connection tests allow exactly two execution attempts")
@@ -87,6 +81,13 @@ class Layer1OperationTaskHandler:
         self._discovery_executors = dict(discovery_executors or {})
         if discovery_executor is not None:
             self._discovery_executors.setdefault(SourceType.POSTGRESQL, discovery_executor)
+        self._connection_test_executor = connection_test_executor or ExecuteConnectionTest(
+            repository,
+            self._credentials,
+            self._connectors,
+            clock,
+            max_attempts=max_attempts,
+        )
 
     def execute(
         self, raw_message: Mapping[str, object], *, execution_token: UUID
@@ -143,115 +144,16 @@ class Layer1OperationTaskHandler:
                 run.execution_attempt_count,
                 discovery.effective_result,
             )
-        try:
-            with self._repository.transaction() as unit:
-                source = unit.get_source(message.tenant_id, message.source_id)
-                configuration = unit.get_configuration(
-                    message.tenant_id, message.source_id, message.configuration_version
-                )
-                scope = (
-                    unit.get_scope(
-                        message.tenant_id,
-                        message.source_id,
-                        source.current_scope_version,
-                    )
-                    if source is not None
-                    else None
-                )
-            if source is None or configuration is None or scope is None:
-                raise InternalLayer1Error("Source operation input is unavailable")
-            typed_source = isinstance(source.source_type, SourceType)
-            source_type = source.source_type if typed_source else SourceType.POSTGRESQL
-            credential = self._credentials.resolve(source_type, configuration.credential_ref)
-            connector = self._connectors.resolve(source_type)
-            if source_type is SourceType.POSTGRESQL:
-                if typed_source and (
-                    not isinstance(configuration, SourceConfiguration)
-                    or not isinstance(scope, DiscoveryScope)
-                ):
-                    raise InternalLayer1Error("PostgreSQL operation input is incompatible")
-                observation = cast(PostgresqlConnector, connector).test_connection(
-                    cast(SourceConfiguration, configuration),
-                    cast(ResolvedPostgresqlCredential, credential),
-                    cast(DiscoveryScope, scope),
-                    deadline_at=run.deadline_at,
-                )
-                result: dict[str, object] = {
-                    "connected": True,
-                    "database_name": observation.database_name,
-                    "server_version": observation.server_version or "unknown",
-                    "tested_at": observation.tested_at.isoformat(),
-                }
-            else:
-                if not isinstance(configuration, FileCollectionConfiguration) or not isinstance(
-                    scope, FileDiscoveryScope
-                ):
-                    raise InternalLayer1Error("File collection operation input is incompatible")
-                file_observation = cast(FileCollectionConnector, connector).test_connection(
-                    configuration,
-                    cast(ResolvedObjectStoreCredential, credential),
-                    scope,
-                    deadline_at=run.deadline_at,
-                )
-                result = {
-                    "connected": True,
-                    "bucket": file_observation.bucket,
-                    "root_prefix": file_observation.root_prefix,
-                    "read_verification": file_observation.read_verification,
-                    "tested_at": file_observation.tested_at.isoformat(),
-                }
-            completed_at = self._clock.now()
-            if completed_at >= run.deadline_at:
-                raise DependencyUnavailableError("Connection test deadline was exceeded")
-        except Layer1Error as error:
-            if (
-                error.retryable
-                and run.execution_attempt_count < self._max_attempts
-                and self._clock.now() < run.deadline_at
-            ):
-                with self._repository.transaction() as unit:
-                    requeued = unit.requeue_operation(
-                        run.tenant_id,
-                        run.id,
-                        execution_token=execution_token,
-                        expected_row_version=run.row_version,
-                        now=self._clock.now(),
-                    )
-                if requeued:
-                    raise WorkerRetryRequested(1) from error
-                return OperationWorkerOutcome(
-                    "duplicate", run.id, run.execution_attempt_count, False
-                )
-            effective = self._complete_failure(run, execution_token, error)
-            return OperationWorkerOutcome(
-                "failed" if effective else "duplicate",
-                run.id,
-                run.execution_attempt_count,
-                effective,
-            )
-        except Exception:
-            effective = self._complete_failure(run, execution_token, InternalLayer1Error())
-            return OperationWorkerOutcome(
-                "failed" if effective else "duplicate",
-                run.id,
-                run.execution_attempt_count,
-                effective,
-            )
-
-        with self._repository.transaction() as unit:
-            effective = unit.complete_connection_success(
-                run.tenant_id,
-                run.id,
-                execution_token=execution_token,
-                expected_row_version=run.row_version,
-                result=result,
-                now=completed_at,
-            )
+        connection_test = self._connection_test_executor.execute(
+            run, execution_token=execution_token
+        )
+        if connection_test.status == "retry":
+            raise WorkerRetryRequested(1)
         return OperationWorkerOutcome(
-            "succeeded" if effective else "duplicate",
+            connection_test.status,
             run.id,
             run.execution_attempt_count,
-            effective,
+            connection_test.effective_result,
         )
 
     def _complete_failure(

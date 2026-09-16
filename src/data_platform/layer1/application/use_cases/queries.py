@@ -44,6 +44,7 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
+from data_platform.layer1.contracts.v2.operations import OperationRunV2
 from data_platform.layer1.contracts.v2.sources import SourceDetailV2, SourceSummaryV2
 from data_platform.layer1.domain.metadata import (
     AssetType,
@@ -308,6 +309,20 @@ class GetOperationRun:
             if run is None:
                 raise ResourceNotFoundError("Operation run not found")
             return operation_run_contract(run)
+
+
+class GetOperationRunV2:
+    """Return one operation run formatted for the v2 contract."""
+
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, run_id: UUID, context: AccessContext) -> OperationRunV2:
+        with self._repository.transaction() as unit:
+            run = unit.get_operation(context.tenant_id, run_id)
+            if run is None:
+                raise ResourceNotFoundError("Operation run not found")
+            return OperationRunV2.from_domain(run)
 
 
 class ListDataAssets:

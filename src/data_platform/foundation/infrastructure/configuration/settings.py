@@ -79,6 +79,9 @@ class EnvironmentConfiguration(BaseSettings):
     operational_password_file: Path
     crm_password_file: Path | None = None
     dev_token_file: Path
+    pdf_readonly_access_key_file: Path | None = None
+    pdf_readonly_secret_key_file: Path | None = None
+    pdf_readonly_credential_ref: str = "local://pdf-demo-readonly"
     broker_url: str
 
     health_check_timeout_seconds: float = 2.0
@@ -149,6 +152,10 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("worker soft < hard < broker visibility < smoke deadline is required")
         if self.result_retention_hours < 24:
             raise ValueError("result retention must be at least 24 hours")
+        if (self.pdf_readonly_access_key_file is None) != (
+            self.pdf_readonly_secret_key_file is None
+        ):
+            raise ValueError("PDF readonly credential files must be configured together")
         self._validate_secret_paths()
         return self
 
@@ -164,6 +171,8 @@ class EnvironmentConfiguration(BaseSettings):
                 self.operational_password_file,
                 self.crm_password_file,
                 self.dev_token_file,
+                self.pdf_readonly_access_key_file,
+                self.pdf_readonly_secret_key_file,
             )
             if path is not None
         )
@@ -195,6 +204,16 @@ class EnvironmentConfiguration(BaseSettings):
 
     def development_token(self) -> SecretStr:
         return self._read_secret(self.dev_token_file)
+
+    def pdf_readonly_access_key(self) -> SecretStr:
+        if self.pdf_readonly_access_key_file is None:
+            raise ValueError("PDF readonly access key is not granted to this process")
+        return self._read_secret(self.pdf_readonly_access_key_file)
+
+    def pdf_readonly_secret_key(self) -> SecretStr:
+        if self.pdf_readonly_secret_key_file is None:
+            raise ValueError("PDF readonly secret key is not granted to this process")
+        return self._read_secret(self.pdf_readonly_secret_key_file)
 
     def operational_database_url(self) -> URL:
         self.require_database_separation()

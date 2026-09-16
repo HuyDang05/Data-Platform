@@ -57,6 +57,7 @@ from data_platform.layer1.application.use_cases.execute_operation import Execute
 from data_platform.layer1.application.use_cases.queries import (
     GetDataAsset,
     GetOperationRun,
+    GetOperationRunV2,
     GetSource,
     GetSourceV2,
     ListAssetVersions,
@@ -75,6 +76,10 @@ from data_platform.layer1.application.use_cases.update_source import (
 )
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
+from data_platform.layer1.infrastructure.object_store.connector import DirectObjectStoreConnector
+from data_platform.layer1.infrastructure.object_store.credentials import (
+    LocalObjectStoreCredentialResolver,
+)
 from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
 from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
 from data_platform.layer1.infrastructure.queue.publisher import (
@@ -119,6 +124,7 @@ class RuntimeContainer:
     update_discovery_scope: UpdateDiscoveryScope
     start_discovery: StartDiscovery
     get_operation_run: GetOperationRun
+    get_operation_run_v2: GetOperationRunV2
     list_assets: ListDataAssets
     get_asset: GetDataAsset
     list_asset_versions: ListAssetVersions
@@ -204,9 +210,21 @@ def build_runtime(
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
     credential_resolver = LocalCredentialResolver(runtime_settings)
+    object_store_credential_resolver = LocalObjectStoreCredentialResolver(runtime_settings)
     source_connector = DirectPostgresqlConnector(runtime_clock)
-    credential_registry = CredentialResolverRegistry({SourceType.POSTGRESQL: credential_resolver})
-    connector_registry = ConnectorRegistry({SourceType.POSTGRESQL: lambda: source_connector})
+    object_store_connector = DirectObjectStoreConnector(runtime_clock)
+    credential_registry = CredentialResolverRegistry(
+        {
+            SourceType.POSTGRESQL: credential_resolver,
+            SourceType.PDF_COLLECTION: object_store_credential_resolver,
+        }
+    )
+    connector_registry = ConnectorRegistry(
+        {
+            SourceType.POSTGRESQL: lambda: source_connector,
+            SourceType.PDF_COLLECTION: lambda: object_store_connector,
+        }
+    )
     postgresql_discovery = ExecuteDiscovery(
         source_repository,
         credential_resolver,
@@ -267,6 +285,7 @@ def build_runtime(
         update_discovery_scope=UpdateDiscoveryScope(source_repository, runtime_clock),
         start_discovery=StartDiscovery(source_repository, operation_publisher, runtime_clock),
         get_operation_run=GetOperationRun(source_repository),
+        get_operation_run_v2=GetOperationRunV2(source_repository),
         list_assets=ListDataAssets(source_repository),
         get_asset=GetDataAsset(source_repository),
         list_asset_versions=ListAssetVersions(source_repository),
@@ -317,6 +336,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_source=runtime.get_source_v2,
         update_source_configuration=runtime.update_source_configuration,
         update_discovery_scope=runtime.update_discovery_scope,
+        start_connection_test=runtime.start_connection_test,
+        get_operation_run=runtime.get_operation_run_v2,
     )
     return app
 

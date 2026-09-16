@@ -75,14 +75,14 @@
 
 **Independent Test**: Với một source đã đăng ký, chạy test trên collection tồn tại, thiếu bucket và credential bị từ chối; poll run terminal và kiểm tra health/error mapping. Đổi connection config phải yêu cầu test lại, còn đổi scope không làm mất kết quả access test.
 
-- [ ] T027 [P] [US2] Viết unit tests cho access probe, credential resolution, read-only call set và provider-to-domain error mapping bằng fake S3 client trong `tests/unit/layer1/test_f002_access_test.py` (AC-005–AC-007, FR-003, FR-009–FR-013)
-- [ ] T028 [P] [US2] Viết contract tests cho start access test, poll run, terminal result và safe errors trong `tests/contract/test_f002_operations_api.py` (AC-005, AC-006, FR-007–FR-013)
-- [ ] T029 [US2] Viết MinIO integration tests cho access success, missing bucket/prefix, rejected credential và zero asset publication trong `tests/integration/layer1/test_f002_object_store_access.py` (AC-005–AC-007, FR-009–FR-013)
-- [ ] T030 [P] [US2] Hiện thực typed object-store credential resolver không trả secret ra domain/API/log trong `src/data_platform/layer1/infrastructure/object_store/credentials.py` (FR-003, FR-039)
-- [ ] T031 [US2] Hiện thực S3-compatible client factory, access probe và stable error translation trong `src/data_platform/layer1/infrastructure/object_store/connector.py` (FR-009–FR-012, FR-044)
-- [ ] T032 [US2] Mở rộng operation execution để test access theo pinned config, cập nhật source health và không enumerate toàn collection trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-005–AC-007, FR-008–FR-013)
-- [ ] T033 [US2] Dispatch connection-test operation tới đúng connector và bảo toàn state machine terminal trong `src/data_platform/layer1/workers/operation_task.py` (FR-007, FR-009, FR-046)
-- [ ] T034 [US2] Hiện thực start connection-test và get-run endpoints trong `src/data_platform/layer1/api/v2/operations.py`, `src/data_platform/layer1/contracts/v2/operations.py` và `src/data_platform/layer1/api/v2/router.py` (FR-007–FR-013, FR-037)
+- [X] T027 [P] [US2] Viết unit tests cho access probe, credential resolution, read-only call set và provider-to-domain error mapping bằng fake S3 client trong `tests/unit/layer1/test_f002_access_test.py` (AC-005–AC-007, FR-003, FR-009–FR-013)
+- [X] T028 [P] [US2] Viết contract tests cho start access test, poll run, terminal result và safe errors trong `tests/contract/test_f002_operations_api.py` (AC-005, AC-006, FR-007–FR-013)
+- [X] T029 [US2] Viết MinIO integration tests cho access success, missing bucket/prefix, rejected credential và zero asset publication trong `tests/integration/layer1/test_f002_object_store_access.py` (AC-005–AC-007, FR-009–FR-013)
+- [X] T030 [P] [US2] Hiện thực typed object-store credential resolver không trả secret ra domain/API/log trong `src/data_platform/layer1/infrastructure/object_store/credentials.py` (FR-003, FR-039)
+- [X] T031 [US2] Hiện thực S3-compatible client factory, access probe và stable error translation trong `src/data_platform/layer1/infrastructure/object_store/connector.py` (FR-009–FR-012, FR-044)
+- [X] T032 [US2] Mở rộng operation execution để test access theo pinned config, cập nhật source health và không enumerate toàn collection trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-005–AC-007, FR-008–FR-013)
+- [X] T033 [US2] Dispatch connection-test operation tới đúng connector và bảo toàn state machine terminal trong `src/data_platform/layer1/workers/operation_task.py` (FR-007, FR-009, FR-046)
+- [X] T034 [US2] Hiện thực start connection-test và get-run endpoints trong `src/data_platform/layer1/api/v2/operations.py`, `src/data_platform/layer1/contracts/v2/operations.py` và `src/data_platform/layer1/api/v2/router.py` (FR-007–FR-013, FR-037)
 
 **Checkpoint**: US2 chứng minh source có thể đọc được và health phản ánh đúng config version, chưa tạo asset.
 

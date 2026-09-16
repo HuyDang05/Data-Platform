@@ -37,8 +37,6 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
-from data_platform.layer1.domain.scope import DiscoveryScope
-from data_platform.layer1.domain.source import SourceConfiguration
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.contracts.errors import ErrorEnvelope
 from data_platform.shared.kernel.errors import PlatformError
