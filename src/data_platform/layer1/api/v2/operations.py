@@ -9,7 +9,10 @@ from fastapi import APIRouter, Depends, Header, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.queries import GetOperationRunV2
-from data_platform.layer1.application.use_cases.start_operation import StartConnectionTest
+from data_platform.layer1.application.use_cases.start_operation import (
+    StartConnectionTest,
+    StartDiscovery,
+)
 from data_platform.layer1.contracts.v2.common import V2ErrorEnvelope
 from data_platform.layer1.contracts.v2.operations import OperationRunV2
 from data_platform.shared.contracts.access import AccessContext
@@ -41,6 +44,35 @@ def start_connection_test_v2(
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> OperationRunV2:
     outcome = cast(StartConnectionTest, request.app.state.start_connection_test_v2).execute(
+        source_id,
+        idempotency_key=idempotency_key,
+        context=context,
+    )
+    if not outcome.created:
+        response.status_code = status.HTTP_200_OK
+    return OperationRunV2.from_domain(outcome.run)
+
+
+@router.post(
+    "/sources/{source_id}/discoveries",
+    operation_id="startDiscoveryV2",
+    response_model=OperationRunV2,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        status.HTTP_200_OK: {"model": OperationRunV2},
+        status.HTTP_202_ACCEPTED: {"model": OperationRunV2},
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+        status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
+    },
+)
+def start_discovery_v2(
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> OperationRunV2:
+    outcome = cast(StartDiscovery, request.app.state.start_discovery_v2).execute(
         source_id,
         idempotency_key=idempotency_key,
         context=context,

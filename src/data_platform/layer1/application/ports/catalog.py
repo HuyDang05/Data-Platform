@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
+from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
     AssetType,
@@ -16,6 +17,7 @@ from data_platform.layer1.domain.metadata import (
     DataAsset,
     MetadataVersion,
     ObservationStatus,
+    ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
@@ -175,6 +177,7 @@ class CatalogUnitOfWork(Protocol):
         source_id: UUID | None = None,
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
+        validation_status: ValidationStatus | None = None,
     ) -> Sequence[DataAsset]: ...
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None: ...
@@ -196,6 +199,17 @@ class F002CatalogUnitOfWork(CatalogUnitOfWork, Protocol):
     """PDF catalog capabilities layered onto the compatible F001 transaction port."""
 
     def add_asset_issues(self, issues: Sequence[AssetIssue]) -> None: ...
+
+    def publish_file_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        snapshot: CompleteDiscoverySnapshot,
+        now: datetime,
+    ) -> OperationRun | None: ...
 
     def list_asset_issues(
         self,

@@ -21,6 +21,7 @@ from data_platform.layer1.application.ports.credentials import (
 from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteConnectionTest,
     ExecuteDiscovery,
+    ExecuteFileDiscovery,
 )
 from data_platform.layer1.contracts.errors import (
     InternalLayer1Error,
@@ -60,7 +61,8 @@ class Layer1OperationTaskHandler:
         *,
         max_attempts: int = 2,
         discovery_executor: ExecuteDiscovery | None = None,
-        discovery_executors: Mapping[SourceType, ExecuteDiscovery] | None = None,
+        discovery_executors: Mapping[SourceType, ExecuteDiscovery | ExecuteFileDiscovery]
+        | None = None,
         connection_test_executor: ExecuteConnectionTest | None = None,
     ) -> None:
         if max_attempts != 2:

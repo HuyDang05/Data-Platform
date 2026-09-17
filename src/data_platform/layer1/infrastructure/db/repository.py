@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from data_platform.layer1.application.ports.catalog import OperationClaim
+from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
@@ -21,6 +22,7 @@ from data_platform.layer1.domain.metadata import (
     AssetType,
     CanonicalAssetCandidate,
     CanonicalDataType,
+    CanonicalFileAssetCandidate,
     CanonicalFileMetadata,
     CanonicalMetadata,
     CanonicalMetadataLike,
@@ -1369,12 +1371,130 @@ class SqlCatalogUnitOfWork:
         _apply_run(run_row, terminal)
         return True
 
+    def publish_file_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        snapshot: CompleteDiscoverySnapshot,
+        now: datetime,
+    ) -> OperationRun | None:
+        """Atomically publish the initial PDF snapshot and its terminal run summary."""
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return None
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return None
+        source_row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == run.source_id,
+            )
+            .with_for_update()
+        )
+        if (
+            source_row is None
+            or snapshot.source_type is not SourceType.PDF_COLLECTION
+            or snapshot.configuration_version != run.configuration_version
+            or snapshot.scope_version != run.scope_version
+        ):
+            raise ConflictError("PDF discovery snapshot does not match the operation")
+        candidates = tuple(snapshot.candidates)
+        if any(
+            not isinstance(candidate, CanonicalFileAssetCandidate)
+            or candidate.tenant_id != tenant_id
+            or candidate.source_id != run.source_id
+            for candidate in candidates
+        ):
+            raise ConflictError("PDF candidates do not belong to the operation")
+        existing_ids = set(
+            self.session.scalars(
+                select(DataAssetModel.id).where(
+                    DataAssetModel.tenant_id == tenant_id,
+                    DataAssetModel.source_id == run.source_id,
+                )
+            )
+        )
+        if existing_ids.intersection(candidate.asset_id for candidate in candidates):
+            raise ConflictError("Initial PDF asset already exists")
+        assets: list[DataAsset] = []
+        versions: list[MetadataVersion] = []
+        for raw_candidate in candidates:
+            candidate = cast(CanonicalFileAssetCandidate, raw_candidate)
+            version_id = uuid4()
+            versions.append(
+                MetadataVersion(
+                    id=version_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    asset_id=candidate.asset_id,
+                    version_number=1,
+                    fingerprint=candidate.fingerprint,
+                    predecessor_version_id=None,
+                    creating_run_id=run.id,
+                    canonical_metadata=candidate.metadata,
+                    structured_diff=(),
+                    observed_at=snapshot.completed_at,
+                    created_at=now,
+                )
+            )
+            assets.append(
+                DataAsset(
+                    id=candidate.asset_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    external_identity=candidate.metadata.identity,
+                    external_identity_fingerprint=candidate.external_identity_fingerprint,
+                    display_name=candidate.metadata.display_name,
+                    asset_type=AssetType.PDF_DOCUMENT,
+                    observation_status=ObservationStatus.ACTIVE,
+                    current_metadata_version_id=version_id,
+                    current_version_number=1,
+                    current_fingerprint=candidate.fingerprint,
+                    first_seen_at=snapshot.completed_at,
+                    last_observed_at=snapshot.completed_at,
+                    last_observed_run_id=run.id,
+                    row_version=1,
+                    current_validation_status=candidate.metadata.validation_status,
+                    observation_status_run_id=run.id,
+                    observation_status_changed_at=snapshot.completed_at,
+                )
+            )
+        if assets:
+            self.session.add_all(tuple(_asset_model(asset) for asset in assets))
+            self.session.flush()
+            self.session.add_all(tuple(_metadata_model(version) for version in versions))
+        if snapshot.issues:
+            self.session.add_all(tuple(_issue_model(issue) for issue in snapshot.issues))
+        source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
+        counters = snapshot.scan_counters
+        terminal = run.succeed(
+            {
+                "result_type": "PDF_DISCOVERY",
+                **asdict(counters),
+            },
+            now=now,
+        )
+        _apply_source(source_row, source)
+        _apply_run(run_row, terminal)
+        return terminal
+
     def list_assets(
         self,
         tenant_id: str,
         source_id: UUID | None = None,
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
+        validation_status: ValidationStatus | None = None,
     ) -> Sequence[DataAsset]:
         statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
         if source_id is not None:
@@ -1384,6 +1504,10 @@ class SqlCatalogUnitOfWork:
         if observation_status is not None:
             statement = statement.where(
                 DataAssetModel.observation_status == observation_status.value
+            )
+        if validation_status is not None:
+            statement = statement.where(
+                DataAssetModel.current_validation_status == validation_status.value
             )
         rows = self.session.scalars(
             statement.order_by(DataAssetModel.display_name, DataAssetModel.id)

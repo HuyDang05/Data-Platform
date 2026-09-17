@@ -5,7 +5,10 @@ from __future__ import annotations
 from typing import Literal, cast
 from uuid import UUID
 
-from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.application.ports.catalog import (
+    CatalogRepository,
+    F002CatalogUnitOfWork,
+)
 from data_platform.layer1.contracts.assets import (
     AssetDetail,
     AssetSummary,
@@ -44,6 +47,14 @@ from data_platform.layer1.contracts.sources import (
     SourceDetail,
     SourceSummary,
 )
+from data_platform.layer1.contracts.v2.assets import (
+    AssetDetailV2,
+    AssetSummaryV2,
+    MetadataVersionV2,
+    asset_issue_v2,
+    asset_summary_v2,
+    metadata_version_v2,
+)
 from data_platform.layer1.contracts.v2.operations import OperationRunV2
 from data_platform.layer1.contracts.v2.sources import SourceDetailV2, SourceSummaryV2
 from data_platform.layer1.domain.metadata import (
@@ -53,6 +64,7 @@ from data_platform.layer1.domain.metadata import (
     ExternalIdentity,
     MetadataVersion,
     ObservationStatus,
+    ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
@@ -61,6 +73,8 @@ from data_platform.shared.contracts.access import AccessContext
 
 AssetTypeFilter = Literal["TABLE", "VIEW"]
 ObservationStatusFilter = Literal["ACTIVE", "NOT_OBSERVED"]
+AssetTypeFilterV2 = Literal["TABLE", "VIEW", "PDF_DOCUMENT"]
+ValidationStatusFilter = Literal["VALID", "ENCRYPTED", "INVALID", "CORRUPTED", "UNREADABLE"]
 
 
 def source_summary(source: RegisteredSource) -> SourceSummary:
@@ -386,5 +400,69 @@ class ListAssetVersions:
                 raise ResourceNotFoundError("Asset not found")
             return tuple(
                 metadata_version_contract(version)
+                for version in unit.list_versions(context.tenant_id, asset_id)
+            )
+
+
+class ListDataAssetsV2:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_id: UUID | None = None,
+        asset_type: AssetTypeFilterV2 | None = None,
+        observation_status: ObservationStatusFilter | None = None,
+        validation_status: ValidationStatusFilter | None = None,
+    ) -> tuple[AssetSummaryV2, ...]:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            assets = unit.list_assets(
+                context.tenant_id,
+                source_id,
+                AssetType(asset_type) if asset_type else None,
+                ObservationStatus(observation_status) if observation_status else None,
+                ValidationStatus(validation_status) if validation_status else None,
+            )
+            return tuple(asset_summary_v2(asset) for asset in assets)
+
+
+class GetDataAssetV2:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, asset_id: UUID, context: AccessContext) -> AssetDetailV2:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None:
+                raise ResourceNotFoundError("Asset not found")
+            version = unit.get_current_version(
+                context.tenant_id, asset.id, asset.current_metadata_version_id
+            )
+            if version is None:
+                raise InternalLayer1Error("Asset catalog is incomplete")
+            issues = unit.list_asset_issues(context.tenant_id, asset_id=asset.id)
+            return AssetDetailV2(
+                asset=asset_summary_v2(asset),
+                first_seen_at=asset.first_seen_at,
+                last_observed_at=asset.last_observed_at,
+                metadata=metadata_version_v2(version),
+                recent_issues=tuple(asset_issue_v2(issue) for issue in issues[:20]),
+            )
+
+
+class ListAssetVersionsV2:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, asset_id: UUID, context: AccessContext) -> tuple[MetadataVersionV2, ...]:
+        with self._repository.transaction() as unit:
+            if unit.get_asset(context.tenant_id, asset_id) is None:
+                raise ResourceNotFoundError("Asset not found")
+            return tuple(
+                metadata_version_v2(version)
                 for version in unit.list_versions(context.tenant_id, asset_id)
             )

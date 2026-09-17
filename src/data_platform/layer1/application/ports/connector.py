@@ -15,6 +15,7 @@ from data_platform.layer1.contracts.errors import ConnectorNotRegisteredError
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
     CanonicalAssetCandidateLike,
+    FileExternalIdentity,
     FileTechnicalObservation,
     TechnicalAssetObservation,
 )
@@ -39,6 +40,38 @@ class FileConnectionTestObservation:
     root_prefix: str
     tested_at: datetime
     read_verification: str
+
+
+@dataclass(frozen=True, slots=True)
+class FileDiscoveryScan:
+    """Complete object-store scan before catalog transition classification."""
+
+    observations: tuple[FileTechnicalObservation, ...]
+    examined_count: int
+    in_scope_count: int
+    skipped_non_pdf_count: int
+    warning_count: int
+    invalid_count: int
+    failed_item_count: int = 0
+    present_relative_paths: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        values = (
+            self.examined_count,
+            self.in_scope_count,
+            self.skipped_non_pdf_count,
+            self.warning_count,
+            self.invalid_count,
+            self.failed_item_count,
+        )
+        if any(value < 0 for value in values):
+            raise ValueError("file scan counters must not be negative")
+        if self.in_scope_count > self.examined_count:
+            raise ValueError("in-scope count cannot exceed examined count")
+        if len({item.identity for item in self.observations}) != len(self.observations):
+            raise ValueError("file scan observations must have unique identities")
+        for relative_path in self.present_relative_paths:
+            FileExternalIdentity(relative_path)
 
 
 class PostgresqlConnector(Protocol):
@@ -78,7 +111,7 @@ class FileCollectionConnector(Protocol):
         scope: FileDiscoveryScope,
         *,
         deadline_at: datetime,
-    ) -> Sequence[FileTechnicalObservation]: ...
+    ) -> FileDiscoveryScan: ...
 
 
 ConnectorFactory = Callable[[], object]

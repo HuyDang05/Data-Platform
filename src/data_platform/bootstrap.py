@@ -53,15 +53,21 @@ from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
-from data_platform.layer1.application.use_cases.execute_operation import ExecuteDiscovery
+from data_platform.layer1.application.use_cases.execute_operation import (
+    ExecuteDiscovery,
+    ExecuteFileDiscovery,
+)
 from data_platform.layer1.application.use_cases.queries import (
     GetDataAsset,
+    GetDataAssetV2,
     GetOperationRun,
     GetOperationRunV2,
     GetSource,
     GetSourceV2,
     ListAssetVersions,
+    ListAssetVersionsV2,
     ListDataAssets,
+    ListDataAssetsV2,
     ListSources,
     ListSourcesV2,
 )
@@ -128,6 +134,9 @@ class RuntimeContainer:
     list_assets: ListDataAssets
     get_asset: GetDataAsset
     list_asset_versions: ListAssetVersions
+    list_assets_v2: ListDataAssetsV2
+    get_asset_v2: GetDataAssetV2
+    list_asset_versions_v2: ListAssetVersionsV2
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -232,13 +241,23 @@ def build_runtime(
         runtime_clock,
         max_attempts=2,
     )
+    pdf_discovery = ExecuteFileDiscovery(
+        source_repository,
+        object_store_credential_resolver,
+        object_store_connector,
+        runtime_clock,
+        max_attempts=2,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
         connector_registry,
         runtime_clock,
         max_attempts=2,
-        discovery_executors={SourceType.POSTGRESQL: postgresql_discovery},
+        discovery_executors={
+            SourceType.POSTGRESQL: postgresql_discovery,
+            SourceType.PDF_COLLECTION: pdf_discovery,
+        },
     )
     register_operation_task(
         celery,
@@ -289,6 +308,9 @@ def build_runtime(
         list_assets=ListDataAssets(source_repository),
         get_asset=GetDataAsset(source_repository),
         list_asset_versions=ListAssetVersions(source_repository),
+        list_assets_v2=ListDataAssetsV2(source_repository),
+        get_asset_v2=GetDataAssetV2(source_repository),
+        list_asset_versions_v2=ListAssetVersionsV2(source_repository),
     )
 
 
@@ -338,6 +360,10 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         update_discovery_scope=runtime.update_discovery_scope,
         start_connection_test=runtime.start_connection_test,
         get_operation_run=runtime.get_operation_run_v2,
+        start_discovery=runtime.start_discovery,
+        list_assets=runtime.list_assets_v2,
+        get_asset=runtime.get_asset_v2,
+        list_asset_versions=runtime.list_asset_versions_v2,
     )
     return app
 

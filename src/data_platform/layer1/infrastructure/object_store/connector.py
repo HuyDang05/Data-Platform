@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from datetime import datetime
-from typing import Any
+import hashlib
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+from tempfile import SpooledTemporaryFile
+from typing import Any, BinaryIO, cast
 
 import boto3  # type: ignore[import-untyped]
 import botocore.config  # type: ignore[import-untyped]
@@ -16,18 +19,30 @@ from botocore.exceptions import (  # type: ignore[import-untyped]
     SSLError,
 )
 
-from data_platform.layer1.application.ports.connector import FileConnectionTestObservation
+from data_platform.layer1.application.ports.connector import (
+    FileConnectionTestObservation,
+    FileDiscoveryScan,
+)
 from data_platform.layer1.application.ports.credentials import ResolvedObjectStoreCredential
 from data_platform.layer1.contracts.errors import (
     ConfigurationError,
     DependencyUnavailableError,
     Layer1Error,
+    MetadataCollectionError,
     SourceAuthenticationError,
     SourcePermissionError,
 )
-from data_platform.layer1.domain.metadata import FileTechnicalObservation
-from data_platform.layer1.domain.scope import FileDiscoveryScope
+from data_platform.layer1.domain.metadata import (
+    Checksum,
+    ChecksumStatus,
+    FileExternalIdentity,
+    FileSourceProperties,
+    FileTechnicalObservation,
+    ValidationStatus,
+)
+from data_platform.layer1.domain.scope import CandidateType, FileDiscoveryScope
 from data_platform.layer1.domain.source import FileCollectionConfiguration
+from data_platform.layer1.infrastructure.object_store.pdf import inspect_pdf
 from data_platform.shared.kernel.clock import Clock
 
 
@@ -143,5 +158,182 @@ class DirectObjectStoreConnector:
         scope: FileDiscoveryScope,
         *,
         deadline_at: datetime,
-    ) -> Sequence[FileTechnicalObservation]:
-        raise NotImplementedError("collect_metadata will be implemented in Phase 5")
+    ) -> FileDiscoveryScan:
+        remaining = (deadline_at - self._clock.now()).total_seconds()
+        if remaining <= 0:
+            raise DependencyUnavailableError("Discovery deadline was exceeded")
+        client = self._create_client(
+            configuration,
+            credential,
+            max(1.0, min(float(self._max_connect_seconds), remaining)),
+        )
+        prefix = configuration.root_prefix
+        request: dict[str, object] = {
+            "Bucket": configuration.bucket,
+            "Prefix": prefix,
+            "MaxKeys": 1000,
+        }
+        seen_tokens: set[str] = set()
+        objects: dict[str, dict[str, Any]] = {}
+        while True:
+            self._ensure_before_deadline(deadline_at)
+            response = self._request(client.list_objects_v2, **request)
+            for raw in response.get("Contents") or ():
+                key = raw.get("Key")
+                if not isinstance(key, str):
+                    continue
+                objects.setdefault(key, dict(raw))
+            if not response.get("IsTruncated"):
+                break
+            token = response.get("NextContinuationToken")
+            if not isinstance(token, str) or not token or token in seen_tokens:
+                raise MetadataCollectionError("Object listing pagination was invalid")
+            seen_tokens.add(token)
+            request["ContinuationToken"] = token
+        if len(objects) > 10_000:
+            raise MetadataCollectionError("Object collection limit was exceeded")
+
+        observations: list[FileTechnicalObservation] = []
+        in_scope_count = 0
+        skipped_non_pdf_count = 0
+        warning_count = 0
+        invalid_count = 0
+        present_relative_paths: set[str] = set()
+        for key, listed in sorted(objects.items()):
+            relative_path = self._relative_path(prefix, key)
+            if relative_path is None or not scope.includes(relative_path, CandidateType.PDF):
+                continue
+            in_scope_count += 1
+            present_relative_paths.add(relative_path)
+            self._ensure_before_deadline(deadline_at)
+            head = self._request(
+                client.head_object,
+                Bucket=configuration.bucket,
+                Key=key,
+            )
+            declared = head.get("ContentType")
+            declared_media_type = str(declared) if declared else None
+            extension = PurePosixPath(relative_path).suffix or None
+            candidate = (extension or "").casefold() == ".pdf" or (
+                (declared_media_type or "").split(";", 1)[0].strip().casefold() == "application/pdf"
+            )
+            if not candidate:
+                probe = self._request(
+                    client.get_object,
+                    Bucket=configuration.bucket,
+                    Key=key,
+                    Range="bytes=0-4",
+                )
+                body = probe["Body"]
+                try:
+                    candidate = body.read(5) == b"%PDF-"
+                finally:
+                    close = getattr(body, "close", None)
+                    if callable(close):
+                        close()
+            if not candidate:
+                skipped_non_pdf_count += 1
+                continue
+            get_args: dict[str, object] = {"Bucket": configuration.bucket, "Key": key}
+            version_id = head.get("VersionId")
+            etag = head.get("ETag") or listed.get("ETag")
+            if version_id:
+                get_args["VersionId"] = version_id
+            elif etag:
+                get_args["IfMatch"] = etag
+            full = self._request(client.get_object, **get_args)
+            body = full["Body"]
+            digest = hashlib.sha256()
+            size = 0
+            with SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b") as stream:
+                try:
+                    while True:
+                        chunk = body.read(64 * 1024)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        if size > 100 * 1024 * 1024:
+                            raise MetadataCollectionError("PDF object exceeds the supported size")
+                        digest.update(chunk)
+                        stream.write(chunk)
+                        self._ensure_before_deadline(deadline_at)
+                finally:
+                    close = getattr(body, "close", None)
+                    if callable(close):
+                        close()
+                expected_size = head.get("ContentLength")
+                if isinstance(expected_size, int) and size != expected_size:
+                    raise MetadataCollectionError("PDF object size changed during discovery")
+                inspection = inspect_pdf(cast(BinaryIO, stream))
+            if inspection.validation_status is ValidationStatus.ENCRYPTED:
+                warning_count += 1
+            elif inspection.validation_status in {
+                ValidationStatus.INVALID,
+                ValidationStatus.CORRUPTED,
+            }:
+                invalid_count += 1
+            last_modified = head.get("LastModified") or listed.get("LastModified")
+            if isinstance(last_modified, datetime) and last_modified.tzinfo is None:
+                last_modified = last_modified.replace(tzinfo=UTC)
+            observations.append(
+                FileTechnicalObservation(
+                    identity=FileExternalIdentity(relative_path),
+                    display_name=PurePosixPath(relative_path).name,
+                    extension=extension,
+                    size_bytes=size,
+                    declared_media_type=declared_media_type,
+                    detected_media_type=inspection.detected_media_type,
+                    checksum=Checksum(
+                        status=ChecksumStatus.AVAILABLE,
+                        algorithm="SHA-256",
+                        value=digest.hexdigest(),
+                    ),
+                    validation_status=inspection.validation_status,
+                    pdf=inspection.properties,
+                    source_properties=FileSourceProperties(
+                        last_modified=(
+                            last_modified if isinstance(last_modified, datetime) else None
+                        ),
+                        etag=str(etag) if etag else None,
+                        storage_version_id=str(version_id) if version_id else None,
+                    ),
+                )
+            )
+        return FileDiscoveryScan(
+            observations=tuple(observations),
+            examined_count=len(objects),
+            in_scope_count=in_scope_count,
+            skipped_non_pdf_count=skipped_non_pdf_count,
+            warning_count=warning_count,
+            invalid_count=invalid_count,
+            present_relative_paths=frozenset(present_relative_paths),
+        )
+
+    @staticmethod
+    def _relative_path(prefix: str, key: str) -> str | None:
+        if prefix:
+            if not key.startswith(prefix):
+                return None
+            value = key[len(prefix) :]
+        else:
+            value = key
+        if not value or value.endswith("/"):
+            return None
+        try:
+            FileExternalIdentity(value)
+        except ValueError:
+            return None
+        return value
+
+    def _ensure_before_deadline(self, deadline_at: datetime) -> None:
+        if self._clock.now() >= deadline_at:
+            raise DependencyUnavailableError("Discovery deadline was exceeded")
+
+    @staticmethod
+    def _request(operation: Callable[..., Any], **kwargs: object) -> Any:
+        try:
+            return operation(**kwargs)
+        except (EndpointConnectionError, ConnectTimeoutError, ReadTimeoutError, SSLError):
+            raise DependencyUnavailableError("Object-store endpoint is unavailable") from None
+        except ClientError:
+            raise MetadataCollectionError("Object-store metadata collection failed") from None

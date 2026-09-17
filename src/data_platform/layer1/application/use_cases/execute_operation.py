@@ -6,15 +6,21 @@ from dataclasses import dataclass
 from typing import Literal, cast
 from uuid import UUID
 
-from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.application.ports.catalog import (
+    CatalogRepository,
+    F002CatalogUnitOfWork,
+)
 from data_platform.layer1.application.ports.connector import (
+    CompleteDiscoverySnapshot,
     ConnectorRegistry,
     FileCollectionConnector,
     PostgresqlConnector,
+    ScanCounters,
 )
 from data_platform.layer1.application.ports.credentials import (
     CredentialResolver,
     CredentialResolverRegistry,
+    ObjectStoreCredentialResolver,
     ResolvedObjectStoreCredential,
     ResolvedPostgresqlCredential,
 )
@@ -24,7 +30,12 @@ from data_platform.layer1.contracts.errors import (
     Layer1Error,
     MetadataCollectionError,
 )
-from data_platform.layer1.domain.metadata import canonicalize_observations
+from data_platform.layer1.domain.metadata import (
+    FileExternalIdentity,
+    canonicalize_file_observations,
+    canonicalize_observations,
+    external_identity_fingerprint,
+)
 from data_platform.layer1.domain.operation import OperationRun
 from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
 from data_platform.layer1.domain.source import (
@@ -317,3 +328,143 @@ class ExecuteDiscovery:
             run,
             effective,
         )
+
+
+class ExecuteFileDiscovery:
+    """Collect and atomically publish one pinned PDF collection snapshot."""
+
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        credential_resolver: ObjectStoreCredentialResolver,
+        connector: FileCollectionConnector,
+        clock: Clock,
+        *,
+        max_attempts: int = 2,
+    ) -> None:
+        if max_attempts != 2:
+            raise ValueError("discovery allows exactly two execution attempts")
+        self._repository = repository
+        self._credentials = credential_resolver
+        self._connector = connector
+        self._clock = clock
+        self._max_attempts = max_attempts
+
+    def execute(self, run: OperationRun, *, execution_token: UUID) -> DiscoveryExecutionOutcome:
+        try:
+            with self._repository.transaction() as unit:
+                source = unit.get_source(run.tenant_id, run.source_id)
+                configuration = unit.get_configuration(
+                    run.tenant_id, run.source_id, run.configuration_version
+                )
+                scope = (
+                    unit.get_scope(run.tenant_id, run.source_id, run.scope_version)
+                    if run.scope_version is not None
+                    else None
+                )
+            if (
+                source is None
+                or source.source_type is not SourceType.PDF_COLLECTION
+                or not isinstance(configuration, FileCollectionConfiguration)
+                or not isinstance(scope, FileDiscoveryScope)
+            ):
+                raise InternalLayer1Error("PDF discovery input is unavailable")
+            credential = self._credentials.resolve(configuration.credential_ref)
+            try:
+                scan = self._connector.collect_metadata(
+                    configuration,
+                    credential,
+                    scope,
+                    deadline_at=run.deadline_at,
+                )
+                candidates = canonicalize_file_observations(
+                    run.tenant_id, run.source_id, list(scan.observations)
+                )
+            except Layer1Error:
+                raise
+            except (TypeError, ValueError):
+                raise MetadataCollectionError("PDF metadata normalization failed") from None
+            except Exception:
+                raise MetadataCollectionError() from None
+            completed_at = self._clock.now()
+            if completed_at >= run.deadline_at:
+                raise DependencyUnavailableError("Discovery deadline was exceeded")
+            snapshot = CompleteDiscoverySnapshot(
+                source_type=SourceType.PDF_COLLECTION,
+                configuration_version=run.configuration_version,
+                scope_version=cast(int, run.scope_version),
+                candidates=candidates,
+                issues=(),
+                present_identity_fingerprints=frozenset(
+                    {
+                        candidate.external_identity_fingerprint for candidate in candidates
+                    }
+                    | {
+                        external_identity_fingerprint(FileExternalIdentity(relative_path))
+                        for relative_path in scan.present_relative_paths
+                    }
+                ),
+                inconclusive_identity_fingerprints=frozenset(),
+                scan_counters=ScanCounters(
+                    examined_count=scan.examined_count,
+                    in_scope_count=scan.in_scope_count,
+                    candidate_count=len(candidates),
+                    added_count=len(candidates),
+                    unchanged_count=0,
+                    changed_count=0,
+                    reactivated_count=0,
+                    inconclusive_count=0,
+                    missing_count=0,
+                    skipped_non_pdf_count=scan.skipped_non_pdf_count,
+                    warning_count=scan.warning_count,
+                    invalid_count=scan.invalid_count,
+                    failed_item_count=scan.failed_item_count,
+                ),
+                completed_at=completed_at,
+            )
+            with self._repository.transaction() as raw_unit:
+                unit = cast(F002CatalogUnitOfWork, raw_unit)
+                terminal = unit.publish_file_discovery(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    snapshot=snapshot,
+                    now=completed_at,
+                )
+            if terminal is None:
+                return DiscoveryExecutionOutcome("duplicate", run, False)
+            return DiscoveryExecutionOutcome("succeeded", terminal, True)
+        except Layer1Error as error:
+            return self._handle_error(run, execution_token, error)
+
+    def _handle_error(
+        self, run: OperationRun, execution_token: UUID, error: Layer1Error
+    ) -> DiscoveryExecutionOutcome:
+        now = self._clock.now()
+        if (
+            error.retryable
+            and run.execution_attempt_count < self._max_attempts
+            and now < run.deadline_at
+        ):
+            with self._repository.transaction() as unit:
+                effective = unit.requeue_operation(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    now=now,
+                )
+            return DiscoveryExecutionOutcome("retry" if effective else "duplicate", run, effective)
+        with self._repository.transaction() as unit:
+            effective = unit.complete_discovery_failure(
+                run.tenant_id,
+                run.id,
+                execution_token=execution_token,
+                expected_row_version=run.row_version,
+                code=error.code,
+                message=error.message,
+                retryable=False,
+                now=now,
+            )
+        return DiscoveryExecutionOutcome("failed" if effective else "duplicate", run, effective)

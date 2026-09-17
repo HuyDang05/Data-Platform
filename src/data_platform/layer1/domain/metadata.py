@@ -397,6 +397,11 @@ def _json_sha256(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def external_identity_fingerprint(identity: ExternalIdentityLike) -> str:
+    """Hash an exact external identity independently from its asset metadata."""
+    return _json_sha256(identity.canonical)
+
+
 def canonical_data_type(field: TechnicalFieldObservation) -> CanonicalDataType:
     """Map PostgreSQL declared types to the intentionally small canonical family."""
     name = field.declared_type_identity.type_name.casefold()
@@ -534,8 +539,72 @@ def canonicalize_observations(
                 asset_id=asset_ids[identity],
                 tenant_id=tenant_id,
                 source_id=source_id,
-                external_identity_fingerprint=_json_sha256(identity.canonical),
+                external_identity_fingerprint=external_identity_fingerprint(identity),
                 fingerprint=_json_sha256(_metadata_core(metadata)),
+                metadata=metadata,
+            )
+        )
+    return tuple(candidates)
+
+
+def _file_metadata_core(metadata: CanonicalFileMetadata) -> dict[str, object]:
+    """Return only semantic file fields; volatile storage hints are provenance, not content."""
+    return {
+        "size_bytes": metadata.size_bytes,
+        "declared_media_type": metadata.declared_media_type,
+        "detected_media_type": metadata.detected_media_type,
+        "checksum": {
+            "status": metadata.checksum.status.value,
+            "algorithm": metadata.checksum.algorithm,
+            "value": metadata.checksum.value,
+        },
+        "validation_status": metadata.validation_status.value,
+        "pdf": {
+            "format_version": metadata.pdf.format_version,
+            "page_count": metadata.pdf.page_count,
+            "encrypted": metadata.pdf.encrypted,
+            "corrupted": metadata.pdf.corrupted,
+            "title": metadata.pdf.title,
+            "author": metadata.pdf.author,
+        },
+    }
+
+
+def canonicalize_file_observations(
+    tenant_id: str,
+    source_id: UUID,
+    observations: tuple[FileTechnicalObservation, ...] | list[FileTechnicalObservation],
+) -> tuple[CanonicalFileAssetCandidate, ...]:
+    """Normalize exact file identities into deterministic PDF catalog candidates."""
+    if not tenant_id:
+        raise ValueError("tenant identity must not be empty")
+    by_identity: dict[FileExternalIdentity, FileTechnicalObservation] = {}
+    for observation in observations:
+        if observation.identity in by_identity:
+            raise ValueError("duplicate file technical observation")
+        by_identity[observation.identity] = observation
+    candidates: list[CanonicalFileAssetCandidate] = []
+    for identity in sorted(by_identity):
+        observation = by_identity[identity]
+        metadata = CanonicalFileMetadata(
+            identity=identity,
+            display_name=observation.display_name,
+            extension=observation.extension,
+            size_bytes=observation.size_bytes,
+            declared_media_type=observation.declared_media_type,
+            detected_media_type=observation.detected_media_type,
+            checksum=observation.checksum,
+            validation_status=observation.validation_status,
+            pdf=observation.pdf,
+            source_properties=observation.source_properties,
+        )
+        candidates.append(
+            CanonicalFileAssetCandidate(
+                asset_id=stable_asset_id(tenant_id, source_id, identity),
+                tenant_id=tenant_id,
+                source_id=source_id,
+                external_identity_fingerprint=external_identity_fingerprint(identity),
+                fingerprint=_json_sha256(_file_metadata_core(metadata)),
                 metadata=metadata,
             )
         )
