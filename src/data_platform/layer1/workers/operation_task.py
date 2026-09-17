@@ -162,7 +162,12 @@ class Layer1OperationTaskHandler:
         self, run: OperationRun, execution_token: UUID, error: Layer1Error
     ) -> bool:
         with self._repository.transaction() as unit:
-            return unit.complete_connection_failure(
+            complete = (
+                unit.complete_discovery_failure
+                if run.operation_type is OperationType.DISCOVERY
+                else unit.complete_connection_failure
+            )
+            return complete(
                 run.tenant_id,
                 run.id,
                 execution_token=execution_token,

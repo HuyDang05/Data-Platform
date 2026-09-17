@@ -38,7 +38,7 @@ from data_platform.layer1.domain.metadata import (
     external_identity_fingerprint,
     stable_asset_issue_id,
 )
-from data_platform.layer1.domain.operation import OperationRun
+from data_platform.layer1.domain.operation import OperationRun, OperationState, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
 from data_platform.layer1.domain.source import (
     FileCollectionConfiguration,
@@ -229,6 +229,12 @@ class ExecuteDiscovery:
         self._max_attempts = max_attempts
 
     def execute(self, run: OperationRun, *, execution_token: UUID) -> DiscoveryExecutionOutcome:
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+        ):
+            return DiscoveryExecutionOutcome("duplicate", run, False)
         try:
             with self._repository.transaction() as unit:
                 source = unit.get_source(run.tenant_id, run.source_id)
@@ -353,6 +359,12 @@ class ExecuteFileDiscovery:
         self._max_attempts = max_attempts
 
     def execute(self, run: OperationRun, *, execution_token: UUID) -> DiscoveryExecutionOutcome:
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+        ):
+            return DiscoveryExecutionOutcome("duplicate", run, False)
         try:
             with self._repository.transaction() as unit:
                 source = unit.get_source(run.tenant_id, run.source_id)

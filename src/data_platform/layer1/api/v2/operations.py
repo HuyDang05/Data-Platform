@@ -12,6 +12,7 @@ from data_platform.layer1.application.use_cases.queries import GetOperationRunV2
 from data_platform.layer1.application.use_cases.start_operation import (
     StartConnectionTest,
     StartDiscovery,
+    StartOperationResult,
 )
 from data_platform.layer1.contracts.v2.common import V2ErrorEnvelope
 from data_platform.layer1.contracts.v2.operations import OperationRunV2
@@ -19,6 +20,13 @@ from data_platform.shared.contracts.access import AccessContext
 
 router = APIRouter(tags=["Operations v2"])
 _ERROR_RESPONSE: dict[str, Any] = {"model": V2ErrorEnvelope}
+
+
+def _operation_response(outcome: StartOperationResult, response: Response) -> OperationRunV2:
+    """Project the shared start result into stable 202-new/200-reused HTTP semantics."""
+    if not outcome.created:
+        response.status_code = status.HTTP_200_OK
+    return OperationRunV2.from_domain(outcome.run)
 
 
 @router.post(
@@ -48,9 +56,7 @@ def start_connection_test_v2(
         idempotency_key=idempotency_key,
         context=context,
     )
-    if not outcome.created:
-        response.status_code = status.HTTP_200_OK
-    return OperationRunV2.from_domain(outcome.run)
+    return _operation_response(outcome, response)
 
 
 @router.post(
@@ -77,9 +83,7 @@ def start_discovery_v2(
         idempotency_key=idempotency_key,
         context=context,
     )
-    if not outcome.created:
-        response.status_code = status.HTTP_200_OK
-    return OperationRunV2.from_domain(outcome.run)
+    return _operation_response(outcome, response)
 
 
 @router.get(

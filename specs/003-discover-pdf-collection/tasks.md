@@ -172,10 +172,10 @@
 
 **Independent Test**: Gửi hai start requests cùng key, một request key khác trong lúc active và deliver cùng queue message hai lần; xác nhận một logical run, một publication, stable terminal state và conflict payload đúng.
 
-- [ ] T069 [P] [US7] Viết API contract tests cho same-key replay, mismatched key reuse và active-run conflict trong `tests/contract/test_f002_idempotency_api.py` (AC-025, FR-007, FR-008, FR-037, FR-038)
-- [ ] T070 [US7] Viết integration tests cho concurrent start, duplicate worker delivery, single publication và immutable terminal state trong `tests/integration/layer1/test_f002_idempotency_concurrency.py` (AC-025, FR-007, FR-008)
-- [ ] T071 [US7] Mở rộng start-operation orchestration và v2 endpoint để tái sử dụng shared idempotency/concurrency rules của F001 trong `src/data_platform/layer1/application/use_cases/start_operation.py` và `src/data_platform/layer1/api/v2/operations.py` (AC-025, FR-007, FR-008, FR-045)
-- [ ] T072 [US7] Guard duplicate/out-of-order PDF worker delivery và terminal transition trong `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (FR-007, FR-008, FR-046)
+- [X] T069 [P] [US7] Viết API contract tests cho same-key replay, mismatched key reuse và active-run conflict trong `tests/contract/test_f002_idempotency_api.py` (AC-025, FR-007, FR-008, FR-037, FR-038)
+- [X] T070 [US7] Viết integration tests cho concurrent start, duplicate worker delivery, single publication và immutable terminal state trong `tests/integration/layer1/test_f002_idempotency_concurrency.py` (AC-025, FR-007, FR-008)
+- [X] T071 [US7] Mở rộng start-operation orchestration và v2 endpoint để tái sử dụng shared idempotency/concurrency rules của F001 trong `src/data_platform/layer1/application/use_cases/start_operation.py` và `src/data_platform/layer1/api/v2/operations.py` (AC-025, FR-007, FR-008, FR-045)
+- [X] T072 [US7] Guard duplicate/out-of-order PDF worker delivery và terminal transition trong `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (FR-007, FR-008, FR-046)
 
 **Checkpoint**: Retry và concurrency không thể tạo duplicate run, duplicate asset/version hoặc thay đổi terminal result.
 

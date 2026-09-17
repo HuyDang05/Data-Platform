@@ -214,6 +214,14 @@ class StartDiscovery:
                 context.tenant_id, source.id, OperationType.DISCOVERY
             )
             if active is not None:
+                if active.request_fingerprint != fingerprint:
+                    raise ConflictError(
+                        "A discovery is already active for different input",
+                        details={
+                            "field": "idempotency_key",
+                            "run_id": str(active.id),
+                        },
+                    )
                 unit.add_operation_request(
                     OperationRequest(
                         tenant_id=context.tenant_id,
