@@ -11,6 +11,7 @@ from enum import StrEnum
 from uuid import UUID, uuid5
 
 ASSET_ID_NAMESPACE = UUID("6f5e9d2a-7de2-4a65-bd8b-1e1b19591aa4")
+ASSET_ISSUE_ID_NAMESPACE = UUID("95a3e43d-8df4-43ce-96bd-c461ec00f002")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 
 
@@ -91,6 +92,21 @@ class IssueCode(StrEnum):
 class IssueSeverity(StrEnum):
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+def stable_asset_issue_id(
+    tenant_id: str,
+    run_id: UUID,
+    identity: FileExternalIdentity,
+    code: IssueCode,
+) -> UUID:
+    """Derive an idempotent issue identity for one run/path/classification."""
+    canonical = json.dumps(
+        [tenant_id, str(run_id), identity.relative_path, code.value],
+        ensure_ascii=True,
+        separators=(",", ":"),
+    )
+    return uuid5(ASSET_ISSUE_ID_NAMESPACE, canonical)
 
 
 class ChangeType(StrEnum):
@@ -765,6 +781,126 @@ def diff_canonical_metadata(
                 subject="foreign_keys",
                 before=old_foreign_keys,
                 after=new_foreign_keys,
+            )
+        )
+    return tuple(changes)
+
+
+def diff_canonical_file_metadata(
+    before: CanonicalFileMetadata,
+    after: CanonicalFileMetadata,
+) -> tuple[MetadataDiff, ...]:
+    """Generate the closed, deterministic diff between adjacent PDF versions."""
+    if before.identity != after.identity:
+        raise ValueError("metadata diff requires the same external identity")
+
+    changes: list[MetadataDiff] = []
+
+    before_checksum = {
+        "algorithm": before.checksum.algorithm,
+        "value": before.checksum.value,
+    }
+    after_checksum = {
+        "algorithm": after.checksum.algorithm,
+        "value": after.checksum.value,
+    }
+    if before_checksum != after_checksum:
+        changes.append(
+            MetadataDiff(
+                ChangeType.CONTENT_CHECKSUM_CHANGED,
+                "checksum",
+                before_checksum,
+                after_checksum,
+            )
+        )
+    if before.checksum.status is not after.checksum.status:
+        changes.append(
+            MetadataDiff(
+                ChangeType.CHECKSUM_STATUS_CHANGED,
+                "checksum.status",
+                before.checksum.status.value,
+                after.checksum.status.value,
+            )
+        )
+    if before.size_bytes != after.size_bytes:
+        changes.append(
+            MetadataDiff(
+                ChangeType.SIZE_CHANGED,
+                "size_bytes",
+                before.size_bytes,
+                after.size_bytes,
+            )
+        )
+    before_media = {
+        "declared": before.declared_media_type,
+        "detected": before.detected_media_type,
+    }
+    after_media = {
+        "declared": after.declared_media_type,
+        "detected": after.detected_media_type,
+    }
+    if before_media != after_media:
+        changes.append(
+            MetadataDiff(
+                ChangeType.MEDIA_TYPE_CHANGED,
+                "media_type",
+                before_media,
+                after_media,
+            )
+        )
+    before_validation = {
+        "status": before.validation_status.value,
+        "corrupted": before.pdf.corrupted,
+    }
+    after_validation = {
+        "status": after.validation_status.value,
+        "corrupted": after.pdf.corrupted,
+    }
+    if before_validation != after_validation:
+        changes.append(
+            MetadataDiff(
+                ChangeType.VALIDATION_STATUS_CHANGED,
+                "validation",
+                before_validation,
+                after_validation,
+            )
+        )
+    if before.pdf.format_version != after.pdf.format_version:
+        changes.append(
+            MetadataDiff(
+                ChangeType.PDF_VERSION_CHANGED,
+                "pdf.format_version",
+                before.pdf.format_version,
+                after.pdf.format_version,
+            )
+        )
+    if before.pdf.page_count != after.pdf.page_count:
+        changes.append(
+            MetadataDiff(
+                ChangeType.PAGE_COUNT_CHANGED,
+                "pdf.page_count",
+                before.pdf.page_count,
+                after.pdf.page_count,
+            )
+        )
+    if before.pdf.encrypted != after.pdf.encrypted:
+        changes.append(
+            MetadataDiff(
+                ChangeType.ENCRYPTION_STATUS_CHANGED,
+                "pdf.encrypted",
+                before.pdf.encrypted,
+                after.pdf.encrypted,
+            )
+        )
+    before_document = {"title": before.pdf.title, "author": before.pdf.author}
+    after_document = {"title": after.pdf.title, "author": after.pdf.author}
+    if before_document != after_document:
+        changes.append(
+            MetadataDiff(
+                ChangeType.DOCUMENT_METADATA_CHANGED,
+                "pdf.document_metadata",
+                before_document,
+                after_document,
             )
         )
     return tuple(changes)

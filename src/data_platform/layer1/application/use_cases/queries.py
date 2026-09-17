@@ -49,6 +49,7 @@ from data_platform.layer1.contracts.sources import (
 )
 from data_platform.layer1.contracts.v2.assets import (
     AssetDetailV2,
+    AssetIssueV2,
     AssetSummaryV2,
     MetadataVersionV2,
     asset_issue_v2,
@@ -464,5 +465,36 @@ class ListAssetVersionsV2:
                 raise ResourceNotFoundError("Asset not found")
             return tuple(
                 metadata_version_v2(version)
-                for version in unit.list_versions(context.tenant_id, asset_id)
+                for version in sorted(
+                    unit.list_versions(context.tenant_id, asset_id),
+                    key=lambda item: (item.version_number, item.created_at, item.id),
+                    reverse=True,
+                )
+            )
+
+
+class ListAssetIssuesV2:
+    """List safe per-file issues through the tenant-scoped catalog boundary."""
+
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_id: UUID | None = None,
+        run_id: UUID | None = None,
+        asset_id: UUID | None = None,
+    ) -> tuple[AssetIssueV2, ...]:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            return tuple(
+                asset_issue_v2(issue)
+                for issue in unit.list_asset_issues(
+                    context.tenant_id,
+                    source_id=source_id,
+                    run_id=run_id,
+                    asset_id=asset_id,
+                )
             )

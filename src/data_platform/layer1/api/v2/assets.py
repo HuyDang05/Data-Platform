@@ -11,6 +11,7 @@ from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.queries import (
     AssetTypeFilterV2,
     GetDataAssetV2,
+    ListAssetIssuesV2,
     ListAssetVersionsV2,
     ListDataAssetsV2,
     ObservationStatusFilter,
@@ -18,12 +19,33 @@ from data_platform.layer1.application.use_cases.queries import (
 )
 from data_platform.layer1.contracts.v2.assets import (
     AssetDetailV2,
+    AssetIssueV2,
     AssetSummaryV2,
     MetadataVersionV2,
 )
 from data_platform.shared.contracts.access import AccessContext
 
 router = APIRouter(tags=["Assets v2"])
+
+
+@router.get(
+    "/asset-issues",
+    operation_id="listAssetIssuesV2",
+    response_model=list[AssetIssueV2],
+)
+def list_asset_issues_v2(
+    request: Request,
+    source_id: Annotated[UUID | None, Query()] = None,
+    run_id: Annotated[UUID | None, Query()] = None,
+    asset_id: Annotated[UUID | None, Query()] = None,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> tuple[AssetIssueV2, ...]:
+    return cast(ListAssetIssuesV2, request.app.state.list_asset_issues_v2).execute(
+        context,
+        source_id=source_id,
+        run_id=run_id,
+        asset_id=asset_id,
+    )
 
 
 @router.get("/assets", operation_id="listDataAssetsV2", response_model=list[AssetSummaryV2])

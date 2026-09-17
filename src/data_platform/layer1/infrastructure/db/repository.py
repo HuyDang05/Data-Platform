@@ -44,7 +44,9 @@ from data_platform.layer1.domain.metadata import (
     ResolutionStatus,
     SchemaField,
     ValidationStatus,
+    diff_canonical_file_metadata,
     diff_canonical_metadata,
+    external_identity_fingerprint,
 )
 from data_platform.layer1.domain.operation import (
     DispatchState,
@@ -88,6 +90,27 @@ from data_platform.layer1.infrastructure.db.models import (
 )
 
 _OPERATION_CLAIM_LEASE = timedelta(seconds=30)
+
+
+def _is_file_missing_eligible(
+    asset: DataAsset,
+    scope: FileDiscoveryScope,
+    *,
+    present_identity_fingerprints: frozenset[str],
+    inconclusive_identity_fingerprints: frozenset[str],
+) -> bool:
+    """Return whether a prior active PDF is absent from this exact complete scope."""
+    if (
+        asset.asset_type is not AssetType.PDF_DOCUMENT
+        or asset.observation_status is not ObservationStatus.ACTIVE
+        or not isinstance(asset.external_identity, FileExternalIdentity)
+        or not scope.includes(asset.external_identity.relative_path, CandidateType.PDF)
+    ):
+        return False
+    observed_identities = (
+        present_identity_fingerprints | inconclusive_identity_fingerprints
+    )
+    return asset.external_identity_fingerprint not in observed_identities
 
 
 def _source_from_model(row: RegisteredSourceModel) -> RegisteredSource:
@@ -805,8 +828,17 @@ class SqlCatalogUnitOfWork:
         self.session.add(_scope_model(scope))
 
     def add_asset_issues(self, issues: Sequence[AssetIssue]) -> None:
-        if issues:
-            self.session.add_all(tuple(_issue_model(issue) for issue in issues))
+        if not issues:
+            return
+        issue_ids = tuple(issue.id for issue in issues)
+        existing_ids = set(
+            self.session.scalars(
+                select(AssetIssueModel.id).where(AssetIssueModel.id.in_(issue_ids))
+            )
+        )
+        pending = tuple(_issue_model(issue) for issue in issues if issue.id not in existing_ids)
+        if pending:
+            self.session.add_all(pending)
 
     def list_asset_issues(
         self,
@@ -1381,7 +1413,7 @@ class SqlCatalogUnitOfWork:
         snapshot: CompleteDiscoverySnapshot,
         now: datetime,
     ) -> OperationRun | None:
-        """Atomically publish the initial PDF snapshot and its terminal run summary."""
+        """Atomically classify and publish one complete PDF snapshot."""
         run_row = self._locked_run(tenant_id, run_id)
         if run_row is None:
             return None
@@ -1416,22 +1448,159 @@ class SqlCatalogUnitOfWork:
             for candidate in candidates
         ):
             raise ConflictError("PDF candidates do not belong to the operation")
-        existing_ids = set(
+        existing = tuple(
             self.session.scalars(
-                select(DataAssetModel.id).where(
+                select(DataAssetModel)
+                .where(
                     DataAssetModel.tenant_id == tenant_id,
                     DataAssetModel.source_id == run.source_id,
                 )
+                .with_for_update()
             )
         )
-        if existing_ids.intersection(candidate.asset_id for candidate in candidates):
-            raise ConflictError("Initial PDF asset already exists")
-        assets: list[DataAsset] = []
-        versions: list[MetadataVersion] = []
+        existing_by_id = {row.id: row for row in existing}
+        existing_by_fingerprint = {row.external_identity_fingerprint: row for row in existing}
+        existing_ids = set(existing_by_id)
+        candidate_ids = {candidate.asset_id for candidate in candidates}
+        for issue in snapshot.issues:
+            if (
+                issue.tenant_id != tenant_id
+                or issue.source_id != run.source_id
+                or issue.run_id != run.id
+                or issue.path_fingerprint
+                != external_identity_fingerprint(FileExternalIdentity(issue.canonical_path))
+                or (
+                    issue.asset_id is not None
+                    and issue.asset_id not in candidate_ids
+                    and issue.asset_id not in existing_ids
+                )
+            ):
+                raise ConflictError("PDF issue does not belong to the operation snapshot")
+        new_assets: list[DataAsset] = []
+        new_versions: list[MetadataVersion] = []
+        version_ids_by_asset: dict[UUID, UUID] = {}
+        added_count = 0
+        unchanged_count = 0
+        changed_count = 0
+        reactivated_count = 0
+        inconclusive_count = len(
+            snapshot.inconclusive_identity_fingerprints & existing_by_fingerprint.keys()
+        )
         for raw_candidate in candidates:
             candidate = cast(CanonicalFileAssetCandidate, raw_candidate)
+            asset_row = existing_by_id.get(candidate.asset_id)
+            if asset_row is not None:
+                existing_asset = _asset_from_model(asset_row)
+                if (
+                    existing_asset.asset_type is not AssetType.PDF_DOCUMENT
+                    or existing_asset.external_identity != candidate.metadata.identity
+                    or existing_asset.external_identity_fingerprint
+                    != candidate.external_identity_fingerprint
+                ):
+                    raise ConflictError("PDF candidate conflicts with stable asset identity")
+                if (
+                    candidate.external_identity_fingerprint
+                    in snapshot.inconclusive_identity_fingerprints
+                ):
+                    version_ids_by_asset[candidate.asset_id] = (
+                        existing_asset.current_metadata_version_id
+                    )
+                    continue
+                was_missing = (
+                    existing_asset.observation_status is ObservationStatus.NOT_OBSERVED
+                )
+                if existing_asset.current_fingerprint == candidate.fingerprint:
+                    observed = replace(
+                        existing_asset,
+                        display_name=candidate.metadata.display_name,
+                        observation_status=ObservationStatus.ACTIVE,
+                        last_observed_at=snapshot.completed_at,
+                        last_observed_run_id=run.id,
+                        current_validation_status=candidate.metadata.validation_status,
+                        observation_status_run_id=(
+                            run.id if was_missing else existing_asset.observation_status_run_id
+                        ),
+                        observation_status_changed_at=(
+                            snapshot.completed_at
+                            if was_missing
+                            else existing_asset.observation_status_changed_at
+                        ),
+                        row_version=existing_asset.row_version + 1,
+                    )
+                    _apply_asset(asset_row, observed)
+                    version_ids_by_asset[candidate.asset_id] = (
+                        existing_asset.current_metadata_version_id
+                    )
+                    if was_missing:
+                        reactivated_count += 1
+                    else:
+                        unchanged_count += 1
+                    continue
+
+                previous_row = self.session.scalar(
+                    select(MetadataVersionModel).where(
+                        MetadataVersionModel.tenant_id == tenant_id,
+                        MetadataVersionModel.source_id == run.source_id,
+                        MetadataVersionModel.asset_id == existing_asset.id,
+                        MetadataVersionModel.id
+                        == existing_asset.current_metadata_version_id,
+                    )
+                )
+                if previous_row is None:
+                    raise ConflictError("Current PDF metadata version is missing")
+                previous = _metadata_from_model(previous_row)
+                if not isinstance(previous.canonical_metadata, CanonicalFileMetadata):
+                    raise ConflictError("Current PDF metadata has incompatible shape")
+                next_version_id = uuid4()
+                version_ids_by_asset[candidate.asset_id] = next_version_id
+                new_versions.append(
+                    MetadataVersion(
+                        id=next_version_id,
+                        tenant_id=tenant_id,
+                        source_id=run.source_id,
+                        asset_id=candidate.asset_id,
+                        version_number=existing_asset.current_version_number + 1,
+                        fingerprint=candidate.fingerprint,
+                        predecessor_version_id=previous.id,
+                        creating_run_id=run.id,
+                        canonical_metadata=candidate.metadata,
+                        structured_diff=diff_canonical_file_metadata(
+                            previous.canonical_metadata, candidate.metadata
+                        ),
+                        observed_at=snapshot.completed_at,
+                        created_at=now,
+                    )
+                )
+                changed = replace(
+                    existing_asset,
+                    display_name=candidate.metadata.display_name,
+                    observation_status=ObservationStatus.ACTIVE,
+                    current_metadata_version_id=next_version_id,
+                    current_version_number=existing_asset.current_version_number + 1,
+                    current_fingerprint=candidate.fingerprint,
+                    last_observed_at=snapshot.completed_at,
+                    last_observed_run_id=run.id,
+                    current_validation_status=candidate.metadata.validation_status,
+                    observation_status_run_id=(
+                        run.id if was_missing else existing_asset.observation_status_run_id
+                    ),
+                    observation_status_changed_at=(
+                        snapshot.completed_at
+                        if was_missing
+                        else existing_asset.observation_status_changed_at
+                    ),
+                    row_version=existing_asset.row_version + 1,
+                )
+                _apply_asset(asset_row, changed)
+                if was_missing:
+                    reactivated_count += 1
+                else:
+                    changed_count += 1
+                continue
+
             version_id = uuid4()
-            versions.append(
+            version_ids_by_asset[candidate.asset_id] = version_id
+            new_versions.append(
                 MetadataVersion(
                     id=version_id,
                     tenant_id=tenant_id,
@@ -1447,7 +1616,7 @@ class SqlCatalogUnitOfWork:
                     created_at=now,
                 )
             )
-            assets.append(
+            new_assets.append(
                 DataAsset(
                     id=candidate.asset_id,
                     tenant_id=tenant_id,
@@ -1469,14 +1638,103 @@ class SqlCatalogUnitOfWork:
                     observation_status_changed_at=snapshot.completed_at,
                 )
             )
-        if assets:
-            self.session.add_all(tuple(_asset_model(asset) for asset in assets))
+            added_count += 1
+
+        missing_count = 0
+        potentially_missing = tuple(
+            row
+            for row in existing
+            if row.asset_type == AssetType.PDF_DOCUMENT.value
+            and row.observation_status == ObservationStatus.ACTIVE.value
+            and row.external_identity_fingerprint
+            not in (
+                snapshot.present_identity_fingerprints
+                | snapshot.inconclusive_identity_fingerprints
+            )
+        )
+        if potentially_missing:
+            scope_row = self.session.scalar(
+                select(DiscoveryScopeModel).where(
+                    DiscoveryScopeModel.tenant_id == tenant_id,
+                    DiscoveryScopeModel.source_id == run.source_id,
+                    DiscoveryScopeModel.version_number == run.scope_version,
+                )
+            )
+            if scope_row is None:
+                raise ConflictError("Pinned PDF discovery scope is missing")
+            scope = _scope_from_model(scope_row)
+            if not isinstance(scope, FileDiscoveryScope):
+                raise ConflictError("Pinned PDF discovery scope has incompatible shape")
+            for asset_row in potentially_missing:
+                asset = _asset_from_model(asset_row)
+                if not _is_file_missing_eligible(
+                    asset,
+                    scope,
+                    present_identity_fingerprints=snapshot.present_identity_fingerprints,
+                    inconclusive_identity_fingerprints=(
+                        snapshot.inconclusive_identity_fingerprints
+                    ),
+                ):
+                    continue
+                _apply_asset(
+                    asset_row,
+                    replace(
+                        asset,
+                        observation_status=ObservationStatus.NOT_OBSERVED,
+                        observation_status_run_id=run.id,
+                        observation_status_changed_at=snapshot.completed_at,
+                        row_version=asset.row_version + 1,
+                    ),
+                )
+                missing_count += 1
+        if new_assets:
+            self.session.add_all(tuple(_asset_model(asset) for asset in new_assets))
             self.session.flush()
-            self.session.add_all(tuple(_metadata_model(version) for version in versions))
-        if snapshot.issues:
-            self.session.add_all(tuple(_issue_model(issue) for issue in snapshot.issues))
+        if new_versions:
+            self.session.add_all(tuple(_metadata_model(version) for version in new_versions))
+        linked_issues = tuple(
+            replace(
+                issue,
+                asset_id=(
+                    issue.asset_id
+                    or (
+                        _asset_from_model(existing_by_fingerprint[issue.path_fingerprint]).id
+                        if issue.path_fingerprint in existing_by_fingerprint
+                        else None
+                    )
+                ),
+                metadata_version_id=(
+                    version_ids_by_asset.get(issue.asset_id)
+                    if issue.asset_id is not None
+                    else (
+                        _asset_from_model(
+                            existing_by_fingerprint[issue.path_fingerprint]
+                        ).current_metadata_version_id
+                        if issue.path_fingerprint in existing_by_fingerprint
+                        else None
+                    )
+                ),
+            )
+            for issue in snapshot.issues
+        )
+        self.add_asset_issues(linked_issues)
         source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
-        counters = snapshot.scan_counters
+        counters = replace(
+            snapshot.scan_counters,
+            candidate_count=(
+                added_count
+                + unchanged_count
+                + changed_count
+                + reactivated_count
+                + inconclusive_count
+            ),
+            added_count=added_count,
+            unchanged_count=unchanged_count,
+            changed_count=changed_count,
+            reactivated_count=reactivated_count,
+            inconclusive_count=inconclusive_count,
+            missing_count=missing_count,
+        )
         terminal = run.succeed(
             {
                 "result_type": "PDF_DISCOVERY",

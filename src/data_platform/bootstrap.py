@@ -64,6 +64,7 @@ from data_platform.layer1.application.use_cases.queries import (
     GetOperationRunV2,
     GetSource,
     GetSourceV2,
+    ListAssetIssuesV2,
     ListAssetVersions,
     ListAssetVersionsV2,
     ListDataAssets,
@@ -137,6 +138,7 @@ class RuntimeContainer:
     list_assets_v2: ListDataAssetsV2
     get_asset_v2: GetDataAssetV2
     list_asset_versions_v2: ListAssetVersionsV2
+    list_asset_issues_v2: ListAssetIssuesV2
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -311,6 +313,7 @@ def build_runtime(
         list_assets_v2=ListDataAssetsV2(source_repository),
         get_asset_v2=GetDataAssetV2(source_repository),
         list_asset_versions_v2=ListAssetVersionsV2(source_repository),
+        list_asset_issues_v2=ListAssetIssuesV2(source_repository),
     )
 
 
@@ -364,6 +367,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         list_assets=runtime.list_assets_v2,
         get_asset=runtime.get_asset_v2,
         list_asset_versions=runtime.list_asset_versions_v2,
+        list_asset_issues=runtime.list_asset_issues_v2,
     )
     return app
 

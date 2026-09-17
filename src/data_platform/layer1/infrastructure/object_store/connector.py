@@ -21,6 +21,7 @@ from botocore.exceptions import (  # type: ignore[import-untyped]
 
 from data_platform.layer1.application.ports.connector import (
     FileConnectionTestObservation,
+    FileDiscoveryIssue,
     FileDiscoveryScan,
 )
 from data_platform.layer1.application.ports.credentials import ResolvedObjectStoreCredential
@@ -38,12 +39,28 @@ from data_platform.layer1.domain.metadata import (
     FileExternalIdentity,
     FileSourceProperties,
     FileTechnicalObservation,
+    IssueCode,
+    IssueSeverity,
     ValidationStatus,
 )
 from data_platform.layer1.domain.scope import CandidateType, FileDiscoveryScope
 from data_platform.layer1.domain.source import FileCollectionConfiguration
 from data_platform.layer1.infrastructure.object_store.pdf import inspect_pdf
 from data_platform.shared.kernel.clock import Clock
+
+
+class _PerFileFailure(Exception):
+    def __init__(
+        self,
+        code: IssueCode,
+        message: str,
+        *,
+        retryable: bool | None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
 
 
 class DirectObjectStoreConnector:
@@ -198,80 +215,183 @@ class DirectObjectStoreConnector:
         skipped_non_pdf_count = 0
         warning_count = 0
         invalid_count = 0
+        failed_item_count = 0
         present_relative_paths: set[str] = set()
+        inconclusive_relative_paths: set[str] = set()
+        issues: list[FileDiscoveryIssue] = []
         for key, listed in sorted(objects.items()):
             relative_path = self._relative_path(prefix, key)
             if relative_path is None or not scope.includes(relative_path, CandidateType.PDF):
                 continue
             in_scope_count += 1
             present_relative_paths.add(relative_path)
-            self._ensure_before_deadline(deadline_at)
-            head = self._request(
-                client.head_object,
-                Bucket=configuration.bucket,
-                Key=key,
-            )
-            declared = head.get("ContentType")
-            declared_media_type = str(declared) if declared else None
-            extension = PurePosixPath(relative_path).suffix or None
-            candidate = (extension or "").casefold() == ".pdf" or (
-                (declared_media_type or "").split(";", 1)[0].strip().casefold() == "application/pdf"
-            )
-            if not candidate:
-                probe = self._request(
-                    client.get_object,
+            try:
+                self._ensure_before_deadline(deadline_at)
+                head = self._item_request(
+                    client.head_object,
                     Bucket=configuration.bucket,
                     Key=key,
-                    Range="bytes=0-4",
                 )
-                body = probe["Body"]
-                try:
-                    candidate = body.read(5) == b"%PDF-"
-                finally:
-                    close = getattr(body, "close", None)
-                    if callable(close):
-                        close()
-            if not candidate:
-                skipped_non_pdf_count += 1
+                declared = head.get("ContentType")
+                declared_media_type = str(declared) if declared else None
+                extension = PurePosixPath(relative_path).suffix or None
+                candidate = (extension or "").casefold() == ".pdf" or (
+                    (declared_media_type or "").split(";", 1)[0].strip().casefold()
+                    == "application/pdf"
+                )
+                if not candidate:
+                    probe = self._item_request(
+                        client.get_object,
+                        Bucket=configuration.bucket,
+                        Key=key,
+                        Range="bytes=0-4",
+                    )
+                    body = probe["Body"]
+                    try:
+                        candidate = body.read(5) == b"%PDF-"
+                    finally:
+                        close = getattr(body, "close", None)
+                        if callable(close):
+                            close()
+                if not candidate:
+                    skipped_non_pdf_count += 1
+                    issues.append(
+                        FileDiscoveryIssue(
+                            relative_path,
+                            IssueCode.UNSUPPORTED_FILE_TYPE,
+                            IssueSeverity.WARNING,
+                            "Object is not a supported PDF candidate",
+                            False,
+                        )
+                    )
+                    continue
+                get_args: dict[str, object] = {"Bucket": configuration.bucket, "Key": key}
+                version_id = head.get("VersionId")
+                etag = head.get("ETag") or listed.get("ETag")
+                if version_id:
+                    get_args["VersionId"] = version_id
+                elif etag:
+                    get_args["IfMatch"] = etag
+                full = self._item_request(client.get_object, **get_args)
+                body = full["Body"]
+                digest = hashlib.sha256()
+                size = 0
+                with SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b") as stream:
+                    try:
+                        while True:
+                            chunk = body.read(64 * 1024)
+                            if not chunk:
+                                break
+                            size += len(chunk)
+                            if size > 100 * 1024 * 1024:
+                                raise _PerFileFailure(
+                                    IssueCode.FILE_TOO_LARGE,
+                                    "PDF object exceeds the supported size",
+                                    retryable=False,
+                                )
+                            digest.update(chunk)
+                            stream.write(chunk)
+                            self._ensure_before_deadline(deadline_at)
+                    finally:
+                        close = getattr(body, "close", None)
+                        if callable(close):
+                            close()
+                    expected_size = head.get("ContentLength")
+                    if isinstance(expected_size, int) and size != expected_size:
+                        raise _PerFileFailure(
+                            IssueCode.OBJECT_CHANGED_DURING_SCAN,
+                            "Object changed while it was being read",
+                            retryable=True,
+                        )
+                    inspection = inspect_pdf(cast(BinaryIO, stream))
+            except _PerFileFailure as error:
+                inconclusive_relative_paths.add(relative_path)
+                failed_item_count += 1
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        error.code,
+                        IssueSeverity.ERROR,
+                        error.message,
+                        error.retryable,
+                    )
+                )
                 continue
-            get_args: dict[str, object] = {"Bucket": configuration.bucket, "Key": key}
-            version_id = head.get("VersionId")
-            etag = head.get("ETag") or listed.get("ETag")
-            if version_id:
-                get_args["VersionId"] = version_id
-            elif etag:
-                get_args["IfMatch"] = etag
-            full = self._request(client.get_object, **get_args)
-            body = full["Body"]
-            digest = hashlib.sha256()
-            size = 0
-            with SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b") as stream:
-                try:
-                    while True:
-                        chunk = body.read(64 * 1024)
-                        if not chunk:
-                            break
-                        size += len(chunk)
-                        if size > 100 * 1024 * 1024:
-                            raise MetadataCollectionError("PDF object exceeds the supported size")
-                        digest.update(chunk)
-                        stream.write(chunk)
-                        self._ensure_before_deadline(deadline_at)
-                finally:
-                    close = getattr(body, "close", None)
-                    if callable(close):
-                        close()
-                expected_size = head.get("ContentLength")
-                if isinstance(expected_size, int) and size != expected_size:
-                    raise MetadataCollectionError("PDF object size changed during discovery")
-                inspection = inspect_pdf(cast(BinaryIO, stream))
+            except Layer1Error:
+                raise
+            except Exception:
+                inconclusive_relative_paths.add(relative_path)
+                failed_item_count += 1
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        IssueCode.FILE_READ_ERROR,
+                        IssueSeverity.ERROR,
+                        "Object could not be read during discovery",
+                        None,
+                    )
+                )
+                continue
             if inspection.validation_status is ValidationStatus.ENCRYPTED:
                 warning_count += 1
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        IssueCode.ENCRYPTED_PDF,
+                        IssueSeverity.WARNING,
+                        "PDF is encrypted and was not decrypted",
+                        False,
+                    )
+                )
             elif inspection.validation_status in {
                 ValidationStatus.INVALID,
                 ValidationStatus.CORRUPTED,
             }:
                 invalid_count += 1
+                code = (
+                    IssueCode.INVALID_PDF
+                    if inspection.validation_status is ValidationStatus.INVALID
+                    else IssueCode.CORRUPTED_PDF
+                )
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        code,
+                        IssueSeverity.ERROR,
+                        (
+                            "Object does not contain a valid PDF structure"
+                            if code is IssueCode.INVALID_PDF
+                            else "PDF structure is corrupted"
+                        ),
+                        False,
+                    )
+                )
+            elif inspection.validation_status is ValidationStatus.UNREADABLE:
+                failed_item_count += 1
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        IssueCode.FILE_READ_ERROR,
+                        IssueSeverity.ERROR,
+                        "PDF structure could not be read safely",
+                        None,
+                    )
+                )
+            normalized_declared = (declared_media_type or "").split(";", 1)[0].strip().casefold()
+            if normalized_declared not in {"", "application/octet-stream"} and (
+                (normalized_declared == "application/pdf")
+                != (inspection.detected_media_type == "application/pdf")
+            ):
+                warning_count += 1
+                issues.append(
+                    FileDiscoveryIssue(
+                        relative_path,
+                        IssueCode.MIME_MISMATCH,
+                        IssueSeverity.WARNING,
+                        "Declared media type does not match detected PDF structure",
+                        False,
+                    )
+                )
             last_modified = head.get("LastModified") or listed.get("LastModified")
             if isinstance(last_modified, datetime) and last_modified.tzinfo is None:
                 last_modified = last_modified.replace(tzinfo=UTC)
@@ -306,7 +426,10 @@ class DirectObjectStoreConnector:
             skipped_non_pdf_count=skipped_non_pdf_count,
             warning_count=warning_count,
             invalid_count=invalid_count,
+            failed_item_count=failed_item_count,
             present_relative_paths=frozenset(present_relative_paths),
+            inconclusive_relative_paths=frozenset(inconclusive_relative_paths),
+            issues=tuple(issues),
         )
 
     @staticmethod
@@ -337,3 +460,41 @@ class DirectObjectStoreConnector:
             raise DependencyUnavailableError("Object-store endpoint is unavailable") from None
         except ClientError:
             raise MetadataCollectionError("Object-store metadata collection failed") from None
+
+    @staticmethod
+    def _item_request(operation: Callable[..., Any], **kwargs: object) -> Any:
+        """Translate one-object races without leaking provider error detail."""
+        try:
+            return operation(**kwargs)
+        except ClientError as error:
+            code = str(error.response.get("Error", {}).get("Code", ""))
+            status = int(error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0) or 0)
+            if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+                raise _PerFileFailure(
+                    IssueCode.FILE_DISAPPEARED_DURING_SCAN,
+                    "Object disappeared during discovery",
+                    retryable=True,
+                ) from None
+            if code in {"412", "PreconditionFailed"} or status == 412:
+                raise _PerFileFailure(
+                    IssueCode.OBJECT_CHANGED_DURING_SCAN,
+                    "Object changed during discovery",
+                    retryable=True,
+                ) from None
+            raise _PerFileFailure(
+                IssueCode.FILE_READ_ERROR,
+                "Object could not be read during discovery",
+                retryable=status >= 500 or status == 0,
+            ) from None
+        except (EndpointConnectionError, ConnectTimeoutError, ReadTimeoutError, SSLError):
+            raise _PerFileFailure(
+                IssueCode.FILE_READ_ERROR,
+                "Object could not be read during discovery",
+                retryable=True,
+            ) from None
+        except (KeyError, OSError, ValueError, TypeError):
+            raise _PerFileFailure(
+                IssueCode.FILE_READ_ERROR,
+                "Object could not be read during discovery",
+                retryable=None,
+            ) from None

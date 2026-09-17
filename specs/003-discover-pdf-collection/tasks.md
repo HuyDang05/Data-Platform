@@ -118,14 +118,14 @@
 
 **Independent Test**: Collection chứa valid, encrypted, corrupt, fake-PDF, non-PDF và object biến mất giữa list/get vẫn hoàn tất với asset issue phù hợp; inject pagination/listing failure phải làm run FAILED và giữ nguyên current catalog.
 
-- [ ] T048 [P] [US4] Viết unit tests cho VALID/ENCRYPTED/INVALID/CORRUPTED/UNREADABLE classification, non-PDF skip và safe issue detail trong `tests/unit/layer1/test_f002_file_failures.py` (AC-013–AC-016, FR-016, FR-017, FR-025–FR-028, FR-036)
-- [ ] T049 [P] [US4] Viết adapter tests cho disappeared-between-list/get, inconclusive identity, pagination failure và incomplete snapshot trong `tests/unit/layer1/test_f002_snapshot_completeness.py` (AC-016, AC-017, FR-014–FR-017)
-- [ ] T050 [US4] Viết integration tests xác nhận issue persistence đồng transaction và incomplete discovery không đổi current catalog trong `tests/integration/layer1/test_f002_failure_isolation.py` (AC-013–AC-017, FR-015–FR-018, FR-036)
-- [ ] T051 [P] [US4] Viết contract tests cho asset issue list, filters và non-sensitive error payload trong `tests/contract/test_f002_asset_issues_api.py` (AC-013–AC-016, FR-036–FR-040)
-- [ ] T052 [US4] Hiện thực per-file isolation, validation/skip/warning/invalid counters và inconclusive identity capture trong `src/data_platform/layer1/infrastructure/object_store/connector.py` (FR-014, FR-016–FR-018, FR-025–FR-028)
-- [ ] T053 [US4] Enforce complete-listing gate và abort-before-publication semantics trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-017, FR-015, FR-017)
-- [ ] T054 [US4] Hiện thực idempotent asset issue persistence và atomic rollback của partial snapshot trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-015–FR-018, FR-036)
-- [ ] T055 [US4] Hiện thực asset issue query/filter endpoint trong `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v2/assets.py` và `src/data_platform/layer1/api/v2/assets.py` (FR-036–FR-040)
+- [X] T048 [P] [US4] Viết unit tests cho VALID/ENCRYPTED/INVALID/CORRUPTED/UNREADABLE classification, non-PDF skip và safe issue detail trong `tests/unit/layer1/test_f002_file_failures.py` (AC-013–AC-016, FR-016, FR-017, FR-025–FR-028, FR-036)
+- [X] T049 [P] [US4] Viết adapter tests cho disappeared-between-list/get, inconclusive identity, pagination failure và incomplete snapshot trong `tests/unit/layer1/test_f002_snapshot_completeness.py` (AC-016, AC-017, FR-014–FR-017)
+- [X] T050 [US4] Viết integration tests xác nhận issue persistence đồng transaction và incomplete discovery không đổi current catalog trong `tests/integration/layer1/test_f002_failure_isolation.py` (AC-013–AC-017, FR-015–FR-018, FR-036)
+- [X] T051 [P] [US4] Viết contract tests cho asset issue list, filters và non-sensitive error payload trong `tests/contract/test_f002_asset_issues_api.py` (AC-013–AC-016, FR-036–FR-040)
+- [X] T052 [US4] Hiện thực per-file isolation, validation/skip/warning/invalid counters và inconclusive identity capture trong `src/data_platform/layer1/infrastructure/object_store/connector.py` (FR-014, FR-016–FR-018, FR-025–FR-028)
+- [X] T053 [US4] Enforce complete-listing gate và abort-before-publication semantics trong `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-017, FR-015, FR-017)
+- [X] T054 [US4] Hiện thực idempotent asset issue persistence và atomic rollback của partial snapshot trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-015–FR-018, FR-036)
+- [X] T055 [US4] Hiện thực asset issue query/filter endpoint trong `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v2/assets.py` và `src/data_platform/layer1/api/v2/assets.py` (FR-036–FR-040)
 
 **Checkpoint**: File-level degradation được quan sát đầy đủ; collection-level incompleteness không thể làm hỏng current catalog.
 
@@ -137,13 +137,13 @@
 
 **Independent Test**: Discover v1 hai lần, chỉnh mtime-only, sau đó discover v2 có một file đổi content và một file duplicate-content ở path khác; đối chiếu stable IDs, checksums, fingerprints, version count, current pointer, diff và summary.
 
-- [ ] T056 [P] [US5] Viết unit tests cho canonical fingerprint, deterministic diff, volatile-field exclusion và content-change semantics trong `tests/unit/layer1/test_f002_metadata_versioning.py` (AC-018–AC-021, FR-029–FR-034)
-- [ ] T057 [US5] Viết integration tests cho unchanged rerun, mtime-only, changed same-path và same-checksum different-path publication trong `tests/integration/layer1/test_f002_versioning.py` (AC-018–AC-021, FR-018, FR-029–FR-035)
-- [ ] T058 [US5] Hiện thực canonical PDF fingerprint và deterministic metadata diff dùng shared F001 rules trong `src/data_platform/layer1/domain/metadata.py` (FR-029–FR-034, FR-045)
-- [ ] T059 [US5] Hiện thực added/unchanged/changed classification, version insert suppression, current pointer update và counters trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-018–AC-021, FR-018, FR-029–FR-035)
-- [ ] T060 [P] [US5] Mở rộng v2 metadata version/diff response models cho PDF fields trong `src/data_platform/layer1/contracts/v2/assets.py` (FR-032–FR-034, FR-037)
-- [ ] T061 [US5] Trả ordered version history và deterministic diff qua query/API trong `src/data_platform/layer1/application/use_cases/queries.py` và `src/data_platform/layer1/api/v2/assets.py` (AC-019, FR-032–FR-034, FR-042)
-- [ ] T062 [US5] Bổ sung fixture transition v1→v2 và expected summary/version/diff vào `infra/fixtures/pdf/gold-metadata-v2.json` (SC-003–SC-006)
+- [X] T056 [P] [US5] Viết unit tests cho canonical fingerprint, deterministic diff, volatile-field exclusion và content-change semantics trong `tests/unit/layer1/test_f002_metadata_versioning.py` (AC-018–AC-021, FR-029–FR-034)
+- [X] T057 [US5] Viết integration tests cho unchanged rerun, mtime-only, changed same-path và same-checksum different-path publication trong `tests/integration/layer1/test_f002_versioning.py` (AC-018–AC-021, FR-018, FR-029–FR-035)
+- [X] T058 [US5] Hiện thực canonical PDF fingerprint và deterministic metadata diff dùng shared F001 rules trong `src/data_platform/layer1/domain/metadata.py` (FR-029–FR-034, FR-045)
+- [X] T059 [US5] Hiện thực added/unchanged/changed classification, version insert suppression, current pointer update và counters trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-018–AC-021, FR-018, FR-029–FR-035)
+- [X] T060 [P] [US5] Mở rộng v2 metadata version/diff response models cho PDF fields trong `src/data_platform/layer1/contracts/v2/assets.py` (FR-032–FR-034, FR-037)
+- [X] T061 [US5] Trả ordered version history và deterministic diff qua query/API trong `src/data_platform/layer1/application/use_cases/queries.py` và `src/data_platform/layer1/api/v2/assets.py` (AC-019, FR-032–FR-034, FR-042)
+- [X] T062 [US5] Bổ sung fixture transition v1→v2 và expected summary/version/diff vào `infra/fixtures/pdf/gold-metadata-v2.json` (SC-003–SC-006)
 
 **Checkpoint**: Catalog ổn định qua rerun và phản ánh đúng thay đổi nội dung theo cùng identity.
 
@@ -155,12 +155,12 @@
 
 **Independent Test**: Discover file, xóa rồi chạy complete discovery, restore cùng path rồi chạy lại; kiểm tra status/provenance/history/identity. Lặp với failed run và scope loại file để xác nhận không có false missing.
 
-- [ ] T063 [P] [US6] Viết unit tests cho present/inconclusive/scope-excluded identity sets và missing eligibility rules trong `tests/unit/layer1/test_f002_missing_rules.py` (AC-022–AC-024, FR-015–FR-017, FR-035)
-- [ ] T064 [US6] Viết integration tests cho missing, reactivation same/different content, failed run và scope-change exclusions trong `tests/integration/layer1/test_f002_missing_reactivation.py` (AC-022–AC-024, FR-035)
-- [ ] T065 [US6] Hiện thực complete-snapshot missing transition, reactivation, same identity reuse và provenance update trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-022–AC-024, FR-015–FR-017, FR-035)
-- [ ] T066 [US6] Mở rộng asset query projection/filter cho `ACTIVE`/`NOT_OBSERVED`, last observed run/time và source-relative path trong `src/data_platform/layer1/application/use_cases/queries.py` và `src/data_platform/layer1/contracts/v2/assets.py` (FR-035, FR-040, FR-043)
-- [ ] T067 [US6] Thêm remove/restore/scope-change fixture actions và expected catalog states trong `infra/fixtures/pdf/lifecycle-scenarios.json` (SC-007, SC-008)
-- [ ] T068 [US6] Viết vertical E2E test cho disappearance → missing → reactivation và false-missing guards trong `tests/e2e/test_f002_missing_reactivation.py` (SC-007, SC-008)
+- [X] T063 [P] [US6] Viết unit tests cho present/inconclusive/scope-excluded identity sets và missing eligibility rules trong `tests/unit/layer1/test_f002_missing_rules.py` (AC-022–AC-024, FR-015–FR-017, FR-035)
+- [X] T064 [US6] Viết integration tests cho missing, reactivation same/different content, failed run và scope-change exclusions trong `tests/integration/layer1/test_f002_missing_reactivation.py` (AC-022–AC-024, FR-035)
+- [X] T065 [US6] Hiện thực complete-snapshot missing transition, reactivation, same identity reuse và provenance update trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-022–AC-024, FR-015–FR-017, FR-035)
+- [X] T066 [US6] Mở rộng asset query projection/filter cho `ACTIVE`/`NOT_OBSERVED`, last observed run/time và source-relative path trong `src/data_platform/layer1/application/use_cases/queries.py` và `src/data_platform/layer1/contracts/v2/assets.py` (FR-035, FR-040, FR-043)
+- [X] T067 [US6] Thêm remove/restore/scope-change fixture actions và expected catalog states trong `infra/fixtures/pdf/lifecycle-scenarios.json` (SC-007, SC-008)
+- [X] T068 [US6] Viết vertical E2E test cho disappearance → missing → reactivation và false-missing guards trong `tests/e2e/test_f002_missing_reactivation.py` (SC-007, SC-008)
 
 **Checkpoint**: Lifecycle của file được bảo toàn không destructive và không phụ thuộc một lần quan sát lỗi.
 

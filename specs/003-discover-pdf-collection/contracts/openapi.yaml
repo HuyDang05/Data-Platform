@@ -419,7 +419,7 @@ components:
     AssetSummary:
       type: object
       additionalProperties: false
-      required: [schema_version, producer, asset_id, source_id, external_identity, asset_type, observation_status, current_version, fingerprint, last_observed_run_id, observation_status_run_id, observation_status_changed_at]
+      required: [schema_version, producer, asset_id, source_id, external_identity, asset_type, observation_status, current_version, fingerprint, last_observed_at, last_observed_run_id, observation_status_run_id, observation_status_changed_at]
       properties:
         schema_version: {const: '2.0'}
         producer: {const: data-platform-api}
@@ -434,6 +434,7 @@ components:
         validation_status: {type: [string, 'null'], enum: [VALID, ENCRYPTED, INVALID, CORRUPTED, UNREADABLE, null]}
         current_version: {type: integer, minimum: 1}
         fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+        last_observed_at: {type: string, format: date-time}
         last_observed_run_id: {type: string, format: uuid}
         observation_status_run_id: {type: string, format: uuid}
         observation_status_changed_at: {type: string, format: date-time}

@@ -31,10 +31,12 @@ from data_platform.layer1.contracts.errors import (
     MetadataCollectionError,
 )
 from data_platform.layer1.domain.metadata import (
+    AssetIssue,
     FileExternalIdentity,
     canonicalize_file_observations,
     canonicalize_observations,
     external_identity_fingerprint,
+    stable_asset_issue_id,
 )
 from data_platform.layer1.domain.operation import OperationRun
 from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
@@ -377,6 +379,8 @@ class ExecuteFileDiscovery:
                     scope,
                     deadline_at=run.deadline_at,
                 )
+                if not scan.is_complete:
+                    raise MetadataCollectionError("PDF collection listing was incomplete")
                 candidates = canonicalize_file_observations(
                     run.tenant_id, run.source_id, list(scan.observations)
                 )
@@ -389,31 +393,71 @@ class ExecuteFileDiscovery:
             completed_at = self._clock.now()
             if completed_at >= run.deadline_at:
                 raise DependencyUnavailableError("Discovery deadline was exceeded")
+            candidates_by_path = {
+                candidate.metadata.identity.relative_path: candidate for candidate in candidates
+            }
+            issues = tuple(
+                AssetIssue(
+                    id=stable_asset_issue_id(
+                        run.tenant_id,
+                        run.id,
+                        FileExternalIdentity(item.relative_path),
+                        item.code,
+                    ),
+                    tenant_id=run.tenant_id,
+                    source_id=run.source_id,
+                    run_id=run.id,
+                    asset_id=(
+                        candidates_by_path[item.relative_path].asset_id
+                        if item.relative_path in candidates_by_path
+                        else None
+                    ),
+                    metadata_version_id=None,
+                    canonical_path=item.relative_path,
+                    path_fingerprint=external_identity_fingerprint(
+                        FileExternalIdentity(item.relative_path)
+                    ),
+                    code=item.code,
+                    severity=item.severity,
+                    safe_message=item.safe_message,
+                    retryable=item.retryable,
+                    occurred_at=completed_at,
+                )
+                for item in scan.issues
+            )
+            present_fingerprints = frozenset(
+                {candidate.external_identity_fingerprint for candidate in candidates}
+                | {
+                    external_identity_fingerprint(FileExternalIdentity(relative_path))
+                    for relative_path in scan.present_relative_paths
+                }
+            )
+            inconclusive_fingerprints = frozenset(
+                external_identity_fingerprint(FileExternalIdentity(relative_path))
+                for relative_path in scan.inconclusive_relative_paths
+            )
+            conclusive_candidate_count = len(candidates)
+            inconclusive_only_count = len(
+                inconclusive_fingerprints
+                - {candidate.external_identity_fingerprint for candidate in candidates}
+            )
             snapshot = CompleteDiscoverySnapshot(
                 source_type=SourceType.PDF_COLLECTION,
                 configuration_version=run.configuration_version,
                 scope_version=cast(int, run.scope_version),
                 candidates=candidates,
-                issues=(),
-                present_identity_fingerprints=frozenset(
-                    {
-                        candidate.external_identity_fingerprint for candidate in candidates
-                    }
-                    | {
-                        external_identity_fingerprint(FileExternalIdentity(relative_path))
-                        for relative_path in scan.present_relative_paths
-                    }
-                ),
-                inconclusive_identity_fingerprints=frozenset(),
+                issues=issues,
+                present_identity_fingerprints=present_fingerprints,
+                inconclusive_identity_fingerprints=inconclusive_fingerprints,
                 scan_counters=ScanCounters(
                     examined_count=scan.examined_count,
                     in_scope_count=scan.in_scope_count,
-                    candidate_count=len(candidates),
-                    added_count=len(candidates),
+                    candidate_count=conclusive_candidate_count + inconclusive_only_count,
+                    added_count=conclusive_candidate_count,
                     unchanged_count=0,
                     changed_count=0,
                     reactivated_count=0,
-                    inconclusive_count=0,
+                    inconclusive_count=inconclusive_only_count,
                     missing_count=0,
                     skipped_non_pdf_count=scan.skipped_non_pdf_count,
                     warning_count=scan.warning_count,

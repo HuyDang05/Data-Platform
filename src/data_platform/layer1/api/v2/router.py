@@ -9,6 +9,7 @@ from data_platform.layer1.application.use_cases.queries import (
     GetDataAssetV2,
     GetOperationRunV2,
     GetSourceV2,
+    ListAssetIssuesV2,
     ListAssetVersionsV2,
     ListDataAssetsV2,
     ListSourcesV2,
@@ -43,6 +44,7 @@ def mount_layer1_v2_routes(
     list_assets: ListDataAssetsV2 | None = None,
     get_asset: GetDataAssetV2 | None = None,
     list_asset_versions: ListAssetVersionsV2 | None = None,
+    list_asset_issues: ListAssetIssuesV2 | None = None,
 ) -> None:
     """Mount the v2 surface independently of the frozen v1 routers."""
     app.state.register_source_v2 = register_source
@@ -62,5 +64,7 @@ def mount_layer1_v2_routes(
         app.state.get_asset_v2 = get_asset
     if list_asset_versions is not None:
         app.state.list_asset_versions_v2 = list_asset_versions
+    if list_asset_issues is not None:
+        app.state.list_asset_issues_v2 = list_asset_issues
     app.include_router(router)
     app.openapi_schema = None

@@ -17,6 +17,8 @@ from data_platform.layer1.domain.metadata import (
     CanonicalAssetCandidateLike,
     FileExternalIdentity,
     FileTechnicalObservation,
+    IssueCode,
+    IssueSeverity,
     TechnicalAssetObservation,
 )
 from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
@@ -43,6 +45,22 @@ class FileConnectionTestObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class FileDiscoveryIssue:
+    """Provider-neutral, safe item failure emitted before run provenance is attached."""
+
+    relative_path: str
+    code: IssueCode
+    severity: IssueSeverity
+    safe_message: str
+    retryable: bool | None = None
+
+    def __post_init__(self) -> None:
+        FileExternalIdentity(self.relative_path)
+        if not 1 <= len(self.safe_message) <= 256:
+            raise ValueError("file discovery issue message must contain 1-256 characters")
+
+
+@dataclass(frozen=True, slots=True)
 class FileDiscoveryScan:
     """Complete object-store scan before catalog transition classification."""
 
@@ -54,6 +72,9 @@ class FileDiscoveryScan:
     invalid_count: int
     failed_item_count: int = 0
     present_relative_paths: frozenset[str] = frozenset()
+    inconclusive_relative_paths: frozenset[str] = frozenset()
+    issues: tuple[FileDiscoveryIssue, ...] = ()
+    is_complete: bool = True
 
     def __post_init__(self) -> None:
         values = (
@@ -72,6 +93,13 @@ class FileDiscoveryScan:
             raise ValueError("file scan observations must have unique identities")
         for relative_path in self.present_relative_paths:
             FileExternalIdentity(relative_path)
+        for relative_path in self.inconclusive_relative_paths:
+            FileExternalIdentity(relative_path)
+        if not self.inconclusive_relative_paths <= self.present_relative_paths:
+            raise ValueError("inconclusive file paths must also be present")
+        issue_keys = {(issue.relative_path, issue.code) for issue in self.issues}
+        if len(issue_keys) != len(self.issues):
+            raise ValueError("file scan issues must be unique by path and code")
 
 
 class PostgresqlConnector(Protocol):

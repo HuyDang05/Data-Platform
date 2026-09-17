@@ -96,7 +96,23 @@ class RelationalMetadataV2(StrictLayer1V2Contract):
 
 
 class MetadataDiffV2(StrictLayer1V2Contract):
-    change_type: str
+    change_type: Literal[
+        "FIELD_ADDED",
+        "FIELD_REMOVED",
+        "FIELD_TYPE_CHANGED",
+        "FIELD_NULLABILITY_CHANGED",
+        "PRIMARY_KEY_CHANGED",
+        "FOREIGN_KEY_CHANGED",
+        "CONTENT_CHECKSUM_CHANGED",
+        "CHECKSUM_STATUS_CHANGED",
+        "SIZE_CHANGED",
+        "MEDIA_TYPE_CHANGED",
+        "VALIDATION_STATUS_CHANGED",
+        "PDF_VERSION_CHANGED",
+        "PAGE_COUNT_CHANGED",
+        "ENCRYPTION_STATUS_CHANGED",
+        "DOCUMENT_METADATA_CHANGED",
+    ]
     subject: str
     before: Any
     after: Any
@@ -120,11 +136,12 @@ class AssetSummaryV2(StrictLayer1V2Contract):
     external_identity: RelationalIdentityV2 | FileIdentityV2
     asset_type: Literal["TABLE", "VIEW", "PDF_DOCUMENT"]
     observation_status: Literal["ACTIVE", "NOT_OBSERVED"]
-    validation_status: Literal[
-        "VALID", "ENCRYPTED", "INVALID", "CORRUPTED", "UNREADABLE"
-    ] | None = None
+    validation_status: (
+        Literal["VALID", "ENCRYPTED", "INVALID", "CORRUPTED", "UNREADABLE"] | None
+    ) = None
     current_version: int = Field(ge=1)
     fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    last_observed_at: datetime
     last_observed_run_id: UUID
     observation_status_run_id: UUID
     observation_status_changed_at: datetime
@@ -136,10 +153,21 @@ class AssetIssueV2(StrictLayer1V2Contract):
     run_id: UUID
     asset_id: UUID | None
     metadata_version_id: UUID | None
-    canonical_path: str
-    code: str
+    canonical_path: str = Field(min_length=1, max_length=1024)
+    code: Literal[
+        "UNSUPPORTED_FILE_TYPE",
+        "MIME_MISMATCH",
+        "INVALID_PDF",
+        "ENCRYPTED_PDF",
+        "CORRUPTED_PDF",
+        "FILE_TOO_LARGE",
+        "CHECKSUM_UNAVAILABLE",
+        "FILE_READ_ERROR",
+        "FILE_DISAPPEARED_DURING_SCAN",
+        "OBJECT_CHANGED_DURING_SCAN",
+    ]
     severity: Literal["WARNING", "ERROR"]
-    message: str
+    message: str = Field(min_length=1, max_length=256)
     retryable: bool | None
     occurred_at: datetime
 
@@ -176,6 +204,7 @@ def asset_summary_v2(asset: DataAsset) -> AssetSummaryV2:
         ),
         current_version=asset.current_version_number,
         fingerprint=asset.current_fingerprint,
+        last_observed_at=asset.last_observed_at,
         last_observed_run_id=asset.last_observed_run_id,
         observation_status_run_id=asset.observation_status_run_id or asset.last_observed_run_id,
         observation_status_changed_at=asset.observation_status_changed_at or asset.last_observed_at,
