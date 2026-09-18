@@ -16,8 +16,8 @@ openapi/
 └── variants/       # invalid/blocked/circular/identity cases (T027)
 ```
 
-Phase 1 intentionally creates the manifest and registration input only. T027/T062 add the
-actual OpenAPI documents and expected transition material.
+T027 added the baseline OpenAPI 3.1.1 documents, approved external schema, and invalid
+variants. T062 will add v2 drift documents.
 
 ## Baseline Contract
 

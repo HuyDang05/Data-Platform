@@ -28,17 +28,28 @@ from data_platform.layer1.contracts.v2.sources import (
 from data_platform.layer1.contracts.v2.sources import (
     SourceConfigurationUpdate as SourceConfigurationUpdateV2,
 )
+from data_platform.layer1.contracts.v3.sources import (
+    ApiOperationScope as ApiOperationScopeV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
+    OpenApiConfiguration as OpenApiConfigurationV3,
+)
 from data_platform.layer1.domain.scope import (
+    CapabilityDiscoveryScope,
+    CapabilityScopeRule,
     DiscoveryScope,
     DiscoveryScopeLike,
     FileDiscoveryScope,
     ObjectType,
     ScopeEffect,
+    ScopeKind,
     ScopeRule,
 )
 from data_platform.layer1.domain.source import (
     AddressingStyle,
     FileCollectionConfiguration,
+    OpenApiSourceConfiguration,
+    ProtocolSourceConfiguration,
     RegisteredSource,
     SourceConfiguration,
     SourceConfigurationLike,
@@ -147,6 +158,34 @@ class UpdateSourceConfiguration:
                         created_by=context.actor_id,
                         created_at=now,
                     )
+                elif source.source_type is SourceType.REST_API and isinstance(
+                    configuration_input, OpenApiConfigurationV3
+                ):
+                    configuration = OpenApiSourceConfiguration(
+                        profile=configuration_input.profile,
+                        document_reference_kind=(
+                            configuration_input.document_reference.reference_kind
+                        ),
+                        document_reference=configuration_input.document_reference.reference,
+                        service_base_url_override=configuration_input.service_base_url_override,
+                        credential_ref=configuration_input.credential_ref,
+                        allowed_origins=(
+                            configuration_input.external_reference_policy.allowed_origins
+                        ),
+                        allow_relative=bool(
+                            configuration_input.external_reference_policy.allow_relative
+                        ),
+                        max_document_bytes=configuration_input.budgets.max_document_bytes,
+                        max_total_bytes=configuration_input.budgets.max_total_bytes,
+                        max_documents=configuration_input.budgets.max_documents,
+                        max_reference_depth=configuration_input.budgets.max_reference_depth,
+                    ).to_protocol(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_configuration_version + 1,
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
                 else:
                     raise ValueError("configuration kind does not match source type")
                 updated = source.with_configuration(configuration, now=now)
@@ -166,8 +205,14 @@ class UpdateSourceConfiguration:
                 != isinstance(scope, FileDiscoveryScope)
             ):
                 raise InternalLayer1Error("Source registry is incomplete")
+            if isinstance(configuration, ProtocolSourceConfiguration) != isinstance(
+                scope, CapabilityDiscoveryScope
+            ):
+                raise InternalLayer1Error("Source registry is incomplete")
             unit.add_configuration(updated, configuration)
-            if isinstance(request, SourceConfigurationUpdateV2):
+            if isinstance(request, SourceConfigurationUpdateV2) or isinstance(
+                configuration_input, OpenApiConfigurationV3
+            ):
                 return SourceConfigurationUpdateV2Result(updated, configuration, scope)
             return SourceConfigurationUpdate(
                 updated,
@@ -244,6 +289,26 @@ class UpdateDiscoveryScope:
                         created_by=context.actor_id,
                         created_at=now,
                     )
+                elif source.source_type is SourceType.REST_API and isinstance(
+                    scope_input, ApiOperationScopeV3
+                ):
+                    scope = CapabilityDiscoveryScope.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_scope_version + 1,
+                        scope_kind=ScopeKind.API_OPERATION,
+                        rules=tuple(
+                            CapabilityScopeRule(
+                                effect=ScopeEffect(rule.effect),
+                                path_pattern=rule.path_pattern,
+                                methods=tuple(rule.methods),
+                                tags=rule.tags,
+                            )
+                            for rule in scope_input.rules
+                        ),
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
                 else:
                     raise ValueError("scope kind does not match source type")
                 updated = source.with_scope(scope, now=now)
@@ -259,8 +324,14 @@ class UpdateDiscoveryScope:
                 != isinstance(configuration, FileCollectionConfiguration)
             ):
                 raise InternalLayer1Error("Source registry is incomplete")
+            if isinstance(scope, CapabilityDiscoveryScope) != isinstance(
+                configuration, ProtocolSourceConfiguration
+            ):
+                raise InternalLayer1Error("Source registry is incomplete")
             unit.add_scope(updated, scope)
-            if isinstance(request, DiscoveryScopeUpdateV2):
+            if isinstance(request, DiscoveryScopeUpdateV2) or isinstance(
+                scope_input, ApiOperationScopeV3
+            ):
                 return SourceScopeUpdateV2Result(updated, configuration, scope)
             return SourceScopeUpdate(
                 updated,

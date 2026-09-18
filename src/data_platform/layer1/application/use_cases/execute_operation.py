@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
 
@@ -13,6 +14,7 @@ from data_platform.layer1.application.ports.catalog import (
 )
 from data_platform.layer1.application.ports.connector import (
     CapabilityConnector,
+    CapabilityDiscoveryIssue,
     CompleteDiscoverySnapshot,
     ConnectorRegistry,
     FileCollectionConnector,
@@ -36,15 +38,18 @@ from data_platform.layer1.contracts.errors import (
     MetadataCollectionError,
 )
 from data_platform.layer1.domain.metadata import (
+    ApiOperationIdentity,
     AssetIssue,
     CanonicalCapabilityAssetCandidate,
     CanonicalCapabilityMetadata,
     FileExternalIdentity,
+    IssueSubject,
     canonicalize_capability_metadata,
     canonicalize_file_observations,
     canonicalize_observations,
     external_identity_fingerprint,
     stable_asset_issue_id,
+    stable_capability_issue_id,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationState, OperationType
 from data_platform.layer1.domain.scope import (
@@ -628,18 +633,19 @@ class ExecuteCapabilityDiscovery:
                     continue
                 if isinstance(observation, CanonicalCapabilityMetadata):
                     candidates.append(
-                        canonicalize_capability_metadata(
-                            run.tenant_id, run.source_id, observation
-                        )
+                        canonicalize_capability_metadata(run.tenant_id, run.source_id, observation)
                     )
                     continue
                 raise MetadataCollectionError("Capability metadata normalization failed")
+            issues = tuple(
+                _capability_issue(run, item, completed_at, candidates) for item in scan.issues
+            )
             snapshot = CompleteDiscoverySnapshot(
                 source_type=source.source_type,
                 configuration_version=run.configuration_version,
                 scope_version=cast(int, run.scope_version),
                 candidates=tuple(candidates),
-                issues=scan.issues,
+                issues=issues,
                 present_identity_fingerprints=frozenset(
                     candidate.external_identity_fingerprint for candidate in candidates
                 ),
@@ -661,6 +667,9 @@ class ExecuteCapabilityDiscovery:
                 ),
                 completed_at=completed_at,
                 profile=configuration.profile,
+                raw_snapshot_ref=scan.raw_snapshot_ref,
+                document_checksum=scan.document_checksum,
+                service=scan.service,
             )
             with self._repository.transaction() as raw_unit:
                 unit = cast(F003CatalogUnitOfWork, raw_unit)
@@ -708,3 +717,52 @@ class ExecuteCapabilityDiscovery:
                 now=now,
             )
         return DiscoveryExecutionOutcome("failed" if effective else "duplicate", run, effective)
+
+
+def _capability_issue(
+    run: OperationRun,
+    item: CapabilityDiscoveryIssue,
+    occurred_at: datetime,
+    candidates: list[CanonicalCapabilityAssetCandidate],
+) -> AssetIssue:
+    subject = IssueSubject.create(
+        item.subject_kind,
+        item.subject_reference,
+        item.document_location,
+    )
+    asset_id = None
+    if item.subject_kind == "API_OPERATION":
+        parts = item.subject_reference.split(" ", 1)
+        if len(parts) == 2:
+            method, _path = parts
+            for candidate in candidates:
+                identity = candidate.metadata.identity
+                if isinstance(identity, ApiOperationIdentity) and identity.method == method:
+                    asset_id = candidate.asset_id
+                    break
+    canonical_path = (
+        "openapi.yaml" if item.subject_kind == "DOCUMENT" else item.subject_reference[:1024]
+    )
+    return AssetIssue(
+        id=stable_capability_issue_id(
+            run.tenant_id,
+            run.id,
+            item.subject_kind,
+            item.subject_reference,
+            item.code,
+            item.document_location,
+        ),
+        tenant_id=run.tenant_id,
+        source_id=run.source_id,
+        run_id=run.id,
+        asset_id=asset_id,
+        metadata_version_id=None,
+        canonical_path=canonical_path,
+        path_fingerprint=subject.fingerprint,
+        code=item.code,
+        severity=item.severity,
+        safe_message=item.safe_message,
+        retryable=item.retryable,
+        occurred_at=occurred_at,
+        subject=subject,
+    )

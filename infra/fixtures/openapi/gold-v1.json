@@ -4,6 +4,11 @@
   "synthetic": true,
   "openapi_profile": "3.1.1",
   "root_reference": "fixture://f003/openapi/v1/openapi.yaml",
+  "checksums_sha256": {
+    "v1/openapi.yaml": "b33b60ff22e770c6cf53897fd97d7a4546c178968bd3c331e69494a4caec3f1b",
+    "v1/schemas/return.yaml": "9ae223ee63f7a10cab745d2cac428043532eb395dd7d5fbe057a928a7cc47ae1",
+    "external/common.yaml": "fdeb1cb565bf08297eb014a7142419481ba0c08ad3dbad681b57913e10ef37ec"
+  },
   "expected_service": {
     "title": "Customer 360 Returns API",
     "api_version": "1.0.0",

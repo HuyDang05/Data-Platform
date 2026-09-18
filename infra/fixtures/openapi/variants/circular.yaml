@@ -1,0 +1,26 @@
+openapi: 3.1.1
+info:
+  title: Circular Reference
+  version: 1.0.0
+paths:
+  /ping:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeA"
+components:
+  schemas:
+    NodeA:
+      type: object
+      properties:
+        next:
+          $ref: "#/components/schemas/NodeB"
+    NodeB:
+      type: object
+      properties:
+        next:
+          $ref: "#/components/schemas/NodeA"

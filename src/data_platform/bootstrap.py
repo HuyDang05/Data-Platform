@@ -55,23 +55,31 @@ from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.use_cases.execute_operation import (
+    ExecuteCapabilityDiscovery,
     ExecuteDiscovery,
     ExecuteFileDiscovery,
 )
 from data_platform.layer1.application.use_cases.queries import (
     GetDataAsset,
     GetDataAssetV2,
+    GetDataAssetV3,
     GetOperationRun,
     GetOperationRunV2,
+    GetOperationRunV3,
     GetSource,
     GetSourceV2,
+    GetSourceV3,
     ListAssetIssuesV2,
+    ListAssetIssuesV3,
     ListAssetVersions,
     ListAssetVersionsV2,
+    ListAssetVersionsV3,
     ListDataAssets,
     ListDataAssetsV2,
+    ListDataAssetsV3,
     ListSources,
     ListSourcesV2,
+    ListSourcesV3,
 )
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
 from data_platform.layer1.application.use_cases.start_operation import (
@@ -88,6 +96,9 @@ from data_platform.layer1.infrastructure.object_store.connector import DirectObj
 from data_platform.layer1.infrastructure.object_store.credentials import (
     LocalObjectStoreCredentialResolver,
 )
+from data_platform.layer1.infrastructure.openapi.connector import DirectOpenApiConnector
+from data_platform.layer1.infrastructure.openapi.credentials import LocalHttpCredentialResolver
+from data_platform.layer1.infrastructure.openapi.fetcher import CountingMetadataDocumentFetcher
 from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
 from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
 from data_platform.layer1.infrastructure.queue.publisher import (
@@ -140,6 +151,13 @@ class RuntimeContainer:
     get_asset_v2: GetDataAssetV2
     list_asset_versions_v2: ListAssetVersionsV2
     list_asset_issues_v2: ListAssetIssuesV2
+    list_sources_v3: ListSourcesV3
+    get_source_v3: GetSourceV3
+    get_operation_run_v3: GetOperationRunV3
+    list_assets_v3: ListDataAssetsV3
+    get_asset_v3: GetDataAssetV3
+    list_asset_versions_v3: ListAssetVersionsV3
+    list_asset_issues_v3: ListAssetIssuesV3
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -223,18 +241,22 @@ def build_runtime(
     )
     credential_resolver = LocalCredentialResolver(runtime_settings)
     object_store_credential_resolver = LocalObjectStoreCredentialResolver(runtime_settings)
+    http_credential_resolver = LocalHttpCredentialResolver()
     source_connector = DirectPostgresqlConnector(runtime_clock)
     object_store_connector = DirectObjectStoreConnector(runtime_clock)
+    openapi_connector = DirectOpenApiConnector(runtime_clock, CountingMetadataDocumentFetcher())
     credential_registry = CredentialResolverRegistry(
         {
             SourceType.POSTGRESQL: credential_resolver,
             SourceType.PDF_COLLECTION: object_store_credential_resolver,
+            SourceType.REST_API: http_credential_resolver,
         }
     )
     connector_registry = ConnectorRegistry(
         {
             SourceType.POSTGRESQL: lambda: source_connector,
             SourceType.PDF_COLLECTION: lambda: object_store_connector,
+            SourceType.REST_API: lambda: openapi_connector,
         }
     )
     postgresql_discovery = ExecuteDiscovery(
@@ -251,6 +273,13 @@ def build_runtime(
         runtime_clock,
         max_attempts=2,
     )
+    rest_discovery = ExecuteCapabilityDiscovery(
+        source_repository,
+        credential_registry,
+        openapi_connector,
+        runtime_clock,
+        max_attempts=2,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -260,6 +289,7 @@ def build_runtime(
         discovery_executors={
             SourceType.POSTGRESQL: postgresql_discovery,
             SourceType.PDF_COLLECTION: pdf_discovery,
+            SourceType.REST_API: rest_discovery,
         },
     )
     register_operation_task(
@@ -315,6 +345,13 @@ def build_runtime(
         get_asset_v2=GetDataAssetV2(source_repository),
         list_asset_versions_v2=ListAssetVersionsV2(source_repository),
         list_asset_issues_v2=ListAssetIssuesV2(source_repository),
+        list_sources_v3=ListSourcesV3(source_repository),
+        get_source_v3=GetSourceV3(source_repository),
+        get_operation_run_v3=GetOperationRunV3(source_repository),
+        list_assets_v3=ListDataAssetsV3(source_repository),
+        get_asset_v3=GetDataAssetV3(source_repository),
+        list_asset_versions_v3=ListAssetVersionsV3(source_repository),
+        list_asset_issues_v3=ListAssetIssuesV3(source_repository),
     )
 
 
@@ -370,7 +407,21 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         list_asset_versions=runtime.list_asset_versions_v2,
         list_asset_issues=runtime.list_asset_issues_v2,
     )
-    mount_layer1_v3_routes(app)
+    mount_layer1_v3_routes(
+        app,
+        register_source=runtime.register_source,
+        list_sources=runtime.list_sources_v3,
+        get_source=runtime.get_source_v3,
+        update_source_configuration=runtime.update_source_configuration,
+        update_discovery_scope=runtime.update_discovery_scope,
+        start_connection_test=runtime.start_connection_test,
+        get_operation_run=runtime.get_operation_run_v3,
+        start_discovery=runtime.start_discovery,
+        list_assets=runtime.list_assets_v3,
+        get_asset=runtime.get_asset_v3,
+        list_asset_versions=runtime.list_asset_versions_v3,
+        list_asset_issues=runtime.list_asset_issues_v3,
+    )
     return app
 
 

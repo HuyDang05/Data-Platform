@@ -58,6 +58,18 @@ from data_platform.layer1.contracts.v2.assets import (
 )
 from data_platform.layer1.contracts.v2.operations import OperationRunV2
 from data_platform.layer1.contracts.v2.sources import SourceDetailV2, SourceSummaryV2
+from data_platform.layer1.contracts.v3.assets import (
+    AssetDetailV3,
+    AssetIssueV3,
+    AssetSummaryV3,
+    MetadataVersionV3,
+    asset_detail_v3,
+    asset_issue_v3,
+    asset_summary_v3,
+    metadata_version_v3,
+)
+from data_platform.layer1.contracts.v3.operations import OperationRunV3
+from data_platform.layer1.contracts.v3.sources import SourceDetailV3, SourceSummaryV3
 from data_platform.layer1.domain.metadata import (
     AssetType,
     CanonicalMetadata,
@@ -521,4 +533,142 @@ class ListAssetIssuesV2:
                     asset_id=asset_id,
                 )
                 if issue.subject is None or issue.subject.kind == "DOCUMENT"
+            )
+
+
+class ListSourcesV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_type: SourceType | None = None,
+    ) -> tuple[SourceSummaryV3, ...]:
+        with self._repository.transaction() as unit:
+            return tuple(
+                SourceSummaryV3.from_domain(source)
+                for source in unit.list_sources(context.tenant_id)
+                if source_type is None or source.source_type is source_type
+            )
+
+
+class GetSourceV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, source_id: UUID, context: AccessContext) -> SourceDetailV3:
+        with self._repository.transaction() as unit:
+            source = unit.get_source(context.tenant_id, source_id)
+            if source is None:
+                raise ResourceNotFoundError("Source not found")
+            configuration = unit.get_configuration(
+                context.tenant_id, source.id, source.current_configuration_version
+            )
+            scope = unit.get_scope(context.tenant_id, source.id, source.current_scope_version)
+            if configuration is None or scope is None:
+                raise InternalLayer1Error("Source registry is incomplete")
+            return SourceDetailV3.from_domain(source, configuration, scope)
+
+
+class GetOperationRunV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, run_id: UUID, context: AccessContext) -> OperationRunV3:
+        with self._repository.transaction() as unit:
+            run = unit.get_operation(context.tenant_id, run_id)
+            if run is None:
+                raise ResourceNotFoundError("Operation run not found")
+            return OperationRunV3.from_domain(run)
+
+
+class ListDataAssetsV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_id: UUID | None = None,
+        asset_type: AssetType | None = None,
+        observation_status: ObservationStatus | None = None,
+    ) -> tuple[AssetSummaryV3, ...]:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            return tuple(
+                asset_summary_v3(asset)
+                for asset in unit.list_assets(
+                    context.tenant_id,
+                    source_id,
+                    asset_type,
+                    observation_status,
+                    None,
+                )
+            )
+
+
+class GetDataAssetV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, asset_id: UUID, context: AccessContext) -> AssetDetailV3:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None:
+                raise ResourceNotFoundError("Asset not found")
+            version = unit.get_current_version(
+                context.tenant_id, asset.id, asset.current_metadata_version_id
+            )
+            if version is None:
+                raise InternalLayer1Error("Asset metadata is incomplete")
+            issues = unit.list_asset_issues(context.tenant_id, asset_id=asset.id)
+            return asset_detail_v3(asset, version, tuple(issues))
+
+
+class ListAssetVersionsV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(self, asset_id: UUID, context: AccessContext) -> tuple[MetadataVersionV3, ...]:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None:
+                raise ResourceNotFoundError("Asset not found")
+            return tuple(
+                metadata_version_v3(version)
+                for version in sorted(
+                    unit.list_versions(context.tenant_id, asset_id),
+                    key=lambda item: (item.version_number, item.created_at, item.id),
+                    reverse=True,
+                )
+            )
+
+
+class ListAssetIssuesV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        context: AccessContext,
+        *,
+        source_id: UUID | None = None,
+        run_id: UUID | None = None,
+        asset_id: UUID | None = None,
+    ) -> tuple[AssetIssueV3, ...]:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            return tuple(
+                asset_issue_v3(issue)
+                for issue in unit.list_asset_issues(
+                    context.tenant_id,
+                    source_id=source_id,
+                    run_id=run_id,
+                    asset_id=asset_id,
+                )
             )

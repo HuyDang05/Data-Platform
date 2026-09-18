@@ -1,0 +1,18 @@
+components:
+  schemas:
+    Address:
+      type: object
+      properties:
+        city:
+          type: string
+        region:
+          type: string
+    Order:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+        ship_to:
+          $ref: "#/components/schemas/Address"

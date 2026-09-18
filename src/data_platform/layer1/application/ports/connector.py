@@ -118,6 +118,23 @@ class FileDiscoveryScan:
 
 
 @dataclass(frozen=True, slots=True)
+class CapabilityDiscoveryIssue:
+    """Located protocol issue emitted before run provenance is attached."""
+
+    code: IssueCode
+    severity: IssueSeverity
+    safe_message: str
+    subject_kind: str = "DOCUMENT"
+    subject_reference: str = "openapi.yaml"
+    document_location: str | None = None
+    retryable: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.safe_message) <= 256:
+            raise ValueError("capability discovery issue message must contain 1-256 characters")
+
+
+@dataclass(frozen=True, slots=True)
 class CapabilityDiscoveryScan:
     """Provider-neutral protocol observations with an explicit completeness claim."""
 
@@ -127,8 +144,14 @@ class CapabilityDiscoveryScan:
     excluded_count: int
     warning_count: int
     invalid_count: int
-    issues: tuple[AssetIssue, ...] = ()
+    issues: tuple[CapabilityDiscoveryIssue, ...] = ()
     is_complete: bool = True
+    document_checksum: str | None = None
+    raw_snapshot_ref: str | None = None
+    service: dict[str, object] | None = None
+    spec_document_requests: int = 0
+    external_reference_requests: int = 0
+    business_operation_requests: int = 0
 
     def __post_init__(self) -> None:
         counters = (
@@ -279,6 +302,8 @@ class CompleteDiscoverySnapshot:
     profile: str | None = None
     raw_snapshot_ref: str | None = None
     is_complete: bool = True
+    document_checksum: str | None = None
+    service: dict[str, object] | None = None
 
     def __post_init__(self) -> None:
         if self.configuration_version < 1 or self.scope_version < 1:

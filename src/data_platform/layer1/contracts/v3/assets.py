@@ -314,3 +314,15 @@ def metadata_version_v3(version: MetadataVersion) -> MetadataVersionV3:
             for item in version.structured_diff
         ),
     )
+
+
+def asset_detail_v3(
+    asset: DataAsset,
+    version: MetadataVersion,
+    issues: tuple[AssetIssue, ...],
+) -> AssetDetailV3:
+    return AssetDetailV3(
+        asset=asset_summary_v3(asset),
+        metadata=metadata_version_v3(version),
+        recent_issues=tuple(asset_issue_v3(issue) for issue in issues[:20]),
+    )

@@ -285,6 +285,16 @@ class CapabilityScopeRule:
         if len(self.capability_kinds) != len(set(self.capability_kinds)):
             raise ValueError("capability kinds must be unique")
 
+    def matches_operation(self, method: str, path: str, tags: tuple[str, ...] = ()) -> bool:
+        if (
+            self.path_pattern is not None
+            and _glob_expression(self.path_pattern).fullmatch(path) is None
+        ):
+            return False
+        if self.methods and method not in self.methods:
+            return False
+        return not self.tags or any(tag in self.tags for tag in tags)
+
     def canonical(self) -> dict[str, object]:
         return {
             "effect": self.effect.value,
@@ -359,5 +369,15 @@ class CapabilityDiscoveryScope:
             created_at=created_at,
         )
 
+    def includes(self, method: str, path: str, tags: tuple[str, ...] = ()) -> bool:
+        if self.scope_kind is not ScopeKind.API_OPERATION:
+            raise ValueError("API operation inclusion requires API_OPERATION scope")
+        matching = tuple(rule for rule in self.rules if rule.matches_operation(method, path, tags))
+        return any(rule.effect is ScopeEffect.ALLOW for rule in matching) and not any(
+            rule.effect is ScopeEffect.DENY for rule in matching
+        )
+
+
+ApiOperationScope = CapabilityDiscoveryScope
 
 DiscoveryScopeLike = DiscoveryScope | FileDiscoveryScope | CapabilityDiscoveryScope

@@ -2308,16 +2308,41 @@ class SqlCatalogUnitOfWork:
         result_type = (
             "REST_DISCOVERY" if snapshot.source_type is SourceType.REST_API else "MCP_DISCOVERY"
         )
-        terminal = run.succeed(
-            {
+        excluded_count = max(
+            snapshot.scan_counters.examined_count - snapshot.scan_counters.in_scope_count, 0
+        )
+        counters_payload = {
+            "examined_count": snapshot.scan_counters.examined_count,
+            "included_count": snapshot.scan_counters.in_scope_count,
+            "excluded_count": excluded_count,
+            "added_count": added_count,
+            "unchanged_count": unchanged_count,
+            "changed_count": changed_count,
+            "reactivated_count": reactivated_count,
+            "missing_count": missing_count,
+            "deprecated_count": 0,
+            "warning_count": snapshot.scan_counters.warning_count,
+            "invalid_count": snapshot.scan_counters.invalid_count,
+        }
+        if snapshot.source_type is SourceType.REST_API:
+            result_payload: dict[str, object] = {
+                "result_type": result_type,
+                "complete": True,
+                "profile": snapshot.profile or "3.1.1",
+                "document_checksum": snapshot.document_checksum or ("0" * 64),
+                "raw_snapshot_ref": snapshot.raw_snapshot_ref or "openapi",
+                "service": snapshot.service or {},
+                "counters": counters_payload,
+            }
+        else:
+            result_payload = {
                 "result_type": result_type,
                 "complete": True,
                 "profile": snapshot.profile,
                 "raw_snapshot_ref": snapshot.raw_snapshot_ref,
                 **asdict(counters),
-            },
-            now=now,
-        )
+            }
+        terminal = run.succeed(result_payload, now=now)
         _apply_source(source_row, source)
         _apply_run(run_row, terminal)
         return terminal

@@ -384,6 +384,109 @@ class ProtocolSourceConfiguration:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class OpenApiSourceConfiguration:
+    """Typed OpenAPI configuration persisted as a ProtocolSourceConfiguration envelope."""
+
+    profile: str
+    document_reference_kind: str
+    document_reference: str
+    service_base_url_override: str | None
+    credential_ref: str | None
+    allowed_origins: tuple[str, ...]
+    allow_relative: bool
+    max_document_bytes: int
+    max_total_bytes: int
+    max_documents: int
+    max_reference_depth: int
+
+    def __post_init__(self) -> None:
+        if self.profile != "3.1.1":
+            raise ValueError("OpenAPI profile must be 3.1.1")
+        if self.document_reference_kind not in {"MANAGED_OBJECT", "HTTPS"}:
+            raise ValueError("OpenAPI document reference kind is invalid")
+        if self.document_reference_kind == "HTTPS" and not self.document_reference.startswith(
+            "https://"
+        ):
+            raise ValueError("HTTPS OpenAPI documents must use https://")
+        if not self.document_reference:
+            raise ValueError("OpenAPI document reference is required")
+
+    @classmethod
+    def from_protocol(
+        cls, configuration: ProtocolSourceConfiguration
+    ) -> OpenApiSourceConfiguration:
+        if configuration.configuration_kind is not ConfigurationKind.OPENAPI:
+            raise ValueError("configuration is not OpenAPI")
+        payload = configuration.payload
+        reference = payload.get("document_reference")
+        if not isinstance(reference, dict):
+            raise ValueError("OpenAPI document_reference is required")
+        policy = payload.get("external_reference_policy")
+        budgets = payload.get("budgets")
+        if not isinstance(policy, dict) or not isinstance(budgets, dict):
+            raise ValueError("OpenAPI policy and budgets are required")
+        origins = policy.get("allowed_origins") or ()
+        return cls(
+            profile=configuration.profile,
+            document_reference_kind=str(reference.get("reference_kind")),
+            document_reference=str(reference.get("reference")),
+            service_base_url_override=(
+                str(payload["service_base_url_override"])
+                if payload.get("service_base_url_override") is not None
+                else None
+            ),
+            credential_ref=configuration.credential_ref,
+            allowed_origins=tuple(str(item) for item in origins),
+            allow_relative=bool(policy.get("allow_relative", True)),
+            max_document_bytes=int(budgets["max_document_bytes"]),
+            max_total_bytes=int(budgets["max_total_bytes"]),
+            max_documents=int(budgets["max_documents"]),
+            max_reference_depth=int(budgets["max_reference_depth"]),
+        )
+
+    def to_protocol(
+        self,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        created_by: str,
+        created_at: datetime,
+        configuration_id: UUID | None = None,
+    ) -> ProtocolSourceConfiguration:
+        return ProtocolSourceConfiguration.create(
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            source_type=SourceType.REST_API,
+            configuration_kind=ConfigurationKind.OPENAPI,
+            profile=self.profile,
+            logical_reference=self.document_reference,
+            payload={
+                "document_reference": {
+                    "reference_kind": self.document_reference_kind,
+                    "reference": self.document_reference,
+                },
+                "service_base_url_override": self.service_base_url_override,
+                "external_reference_policy": {
+                    "allow_relative": self.allow_relative,
+                    "allowed_origins": list(self.allowed_origins),
+                },
+                "budgets": {
+                    "max_document_bytes": self.max_document_bytes,
+                    "max_total_bytes": self.max_total_bytes,
+                    "max_documents": self.max_documents,
+                    "max_reference_depth": self.max_reference_depth,
+                },
+            },
+            credential_ref=self.credential_ref,
+            created_by=created_by,
+            created_at=created_at,
+            configuration_id=configuration_id,
+        )
+
+
 SourceConfigurationLike = (
     SourceConfiguration | FileCollectionConfiguration | ProtocolSourceConfiguration
 )

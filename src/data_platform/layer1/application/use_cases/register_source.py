@@ -17,17 +17,25 @@ from data_platform.layer1.contracts.v2.sources import (
 from data_platform.layer1.contracts.v2.sources import (
     SourceCreate as SourceCreateV2,
 )
+from data_platform.layer1.contracts.v3.sources import RestApiSourceCreate
+from data_platform.layer1.contracts.v3.sources import (
+    SourceCreate as SourceCreateV3,
+)
 from data_platform.layer1.domain.scope import (
+    CapabilityDiscoveryScope,
+    CapabilityScopeRule,
     DiscoveryScope,
     DiscoveryScopeLike,
     FileDiscoveryScope,
     ObjectType,
     ScopeEffect,
+    ScopeKind,
     ScopeRule,
 )
 from data_platform.layer1.domain.source import (
     AddressingStyle,
     FileCollectionConfiguration,
+    OpenApiSourceConfiguration,
     RegisteredSource,
     SourceConfiguration,
     SourceConfigurationLike,
@@ -70,14 +78,19 @@ class RegisterSource:
     @overload
     def execute(self, request: SourceCreateV2, context: AccessContext) -> SourceRegistrationV2: ...
 
+    @overload
+    def execute(self, request: SourceCreateV3, context: AccessContext) -> SourceRegistrationV2: ...
+
     def execute(
         self,
-        request: PostgresqlSourceCreateV1 | SourceCreateV2,
+        request: PostgresqlSourceCreateV1 | SourceCreateV2 | SourceCreateV3,
         context: AccessContext,
     ) -> SourceRegistration | SourceRegistrationV2:
         now = self._clock.now()
         source_id = uuid4()
-        document = request.root if isinstance(request, SourceCreateV2) else request
+        document = (
+            request.root if isinstance(request, (SourceCreateV2, SourceCreateV3)) else request
+        )
         try:
             display_name, normalized_name = normalize_source_name(document.name)
         except ValueError as error:
@@ -88,11 +101,12 @@ class RegisterSource:
         except ValueError as error:
             raise ConfigurationError(str(error), details={"field": "configuration"}) from None
 
-        source_type = (
-            SourceType.PDF_COLLECTION
-            if isinstance(document, PdfCollectionSourceCreate)
-            else SourceType.POSTGRESQL
-        )
+        if isinstance(document, RestApiSourceCreate):
+            source_type = SourceType.REST_API
+        elif isinstance(document, PdfCollectionSourceCreate):
+            source_type = SourceType.PDF_COLLECTION
+        else:
+            source_type = SourceType.POSTGRESQL
         source = RegisteredSource.register(
             tenant_id=context.tenant_id,
             name=display_name,
@@ -103,8 +117,26 @@ class RegisterSource:
             source_type=source_type,
         )
         try:
-            if isinstance(document, PdfCollectionSourceCreate):
-                scope: DiscoveryScopeLike = FileDiscoveryScope.create(
+            if isinstance(document, RestApiSourceCreate):
+                scope: DiscoveryScopeLike = CapabilityDiscoveryScope.create(
+                    tenant_id=context.tenant_id,
+                    source_id=source_id,
+                    version_number=1,
+                    scope_kind=ScopeKind.API_OPERATION,
+                    rules=tuple(
+                        CapabilityScopeRule(
+                            effect=ScopeEffect(rule.effect),
+                            path_pattern=rule.path_pattern,
+                            methods=tuple(rule.methods),
+                            tags=rule.tags,
+                        )
+                        for rule in document.scope.rules
+                    ),
+                    created_by=context.actor_id,
+                    created_at=now,
+                )
+            elif isinstance(document, PdfCollectionSourceCreate):
+                scope = FileDiscoveryScope.create(
                     tenant_id=context.tenant_id,
                     source_id=source_id,
                     version_number=1,
@@ -146,7 +178,7 @@ class RegisterSource:
                     details={"field": "configuration"},
                 )
             unit.add_registration(source, configuration, scope)
-        if isinstance(request, SourceCreateV2):
+        if isinstance(request, (SourceCreateV2, SourceCreateV3)):
             return SourceRegistrationV2(source, configuration, scope)
         return SourceRegistration(
             source,
@@ -156,11 +188,35 @@ class RegisterSource:
 
     def _configuration(
         self,
-        request: PostgresqlSourceCreateV1 | PostgresqlSourceCreate | PdfCollectionSourceCreate,
+        request: PostgresqlSourceCreateV1
+        | PostgresqlSourceCreate
+        | PdfCollectionSourceCreate
+        | RestApiSourceCreate,
         context: AccessContext,
         source_id: UUID,
         created_at: datetime,
     ) -> SourceConfigurationLike:
+        if isinstance(request, RestApiSourceCreate):
+            contract = request.configuration
+            return OpenApiSourceConfiguration(
+                profile=contract.profile,
+                document_reference_kind=contract.document_reference.reference_kind,
+                document_reference=contract.document_reference.reference,
+                service_base_url_override=contract.service_base_url_override,
+                credential_ref=contract.credential_ref,
+                allowed_origins=contract.external_reference_policy.allowed_origins,
+                allow_relative=bool(contract.external_reference_policy.allow_relative),
+                max_document_bytes=contract.budgets.max_document_bytes,
+                max_total_bytes=contract.budgets.max_total_bytes,
+                max_documents=contract.budgets.max_documents,
+                max_reference_depth=contract.budgets.max_reference_depth,
+            ).to_protocol(
+                tenant_id=context.tenant_id,
+                source_id=source_id,
+                version_number=1,
+                created_by=context.actor_id,
+                created_at=created_at,
+            )
         if isinstance(request, PdfCollectionSourceCreate):
             file_configuration = request.configuration
             return FileCollectionConfiguration.create(

@@ -126,6 +126,22 @@ def stable_asset_issue_id(
     return uuid5(ASSET_ISSUE_ID_NAMESPACE, canonical)
 
 
+def stable_capability_issue_id(
+    tenant_id: str,
+    run_id: UUID,
+    subject_kind: str,
+    subject_reference: str,
+    code: IssueCode,
+    document_location: str | None = None,
+) -> UUID:
+    canonical = json.dumps(
+        [tenant_id, str(run_id), subject_kind, subject_reference, document_location, code.value],
+        ensure_ascii=True,
+        separators=(",", ":"),
+    )
+    return uuid5(ASSET_ISSUE_ID_NAMESPACE, canonical)
+
+
 class ChangeType(StrEnum):
     FIELD_ADDED = "FIELD_ADDED"
     FIELD_REMOVED = "FIELD_REMOVED"
