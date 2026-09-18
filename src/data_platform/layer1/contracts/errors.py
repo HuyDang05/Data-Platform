@@ -23,13 +23,34 @@ class Layer1V2ErrorCode(StrEnum):
     CONNECTOR_NOT_REGISTERED = "CONNECTOR_NOT_REGISTERED"
 
 
+class Layer1V3ErrorCode(StrEnum):
+    SOURCE_CONFIG_INVALID = "SOURCE_CONFIG_INVALID"
+    SOURCE_VERSION_CONFLICT = "SOURCE_VERSION_CONFLICT"
+    SOURCE_DISABLED = "SOURCE_DISABLED"
+    UPSTREAM_RATE_LIMITED = "UPSTREAM_RATE_LIMITED"
+    UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
+    SCOPE_VIOLATION = "SCOPE_VIOLATION"
+    CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
+    OPENAPI_DOCUMENT_INVALID = "OPENAPI_DOCUMENT_INVALID"
+    OPENAPI_REFERENCE_UNRESOLVED = "OPENAPI_REFERENCE_UNRESOLVED"
+    OPENAPI_REFERENCE_BLOCKED = "OPENAPI_REFERENCE_BLOCKED"
+    OPENAPI_DOCUMENT_TOO_LARGE = "OPENAPI_DOCUMENT_TOO_LARGE"
+    MCP_PROTOCOL_ERROR = "MCP_PROTOCOL_ERROR"
+    MCP_CAPABILITY_DISCOVERY_ERROR = "MCP_CAPABILITY_DISCOVERY_ERROR"
+    MCP_CAPABILITY_INVALID = "MCP_CAPABILITY_INVALID"
+    MCP_SCOPE_NOT_ALLOWED = "MCP_SCOPE_NOT_ALLOWED"
+    TOOL_INVOCATION_NOT_APPROVED = "TOOL_INVOCATION_NOT_APPROVED"
+    RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE"
+    DISCOVERY_INCOMPLETE = "DISCOVERY_INCOMPLETE"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
     def __init__(
         self,
         *,
-        code: Layer1ErrorCode | Layer1V2ErrorCode,
+        code: Layer1ErrorCode | Layer1V2ErrorCode | Layer1V3ErrorCode,
         message: str,
         retryable: bool = False,
         details: Mapping[str, ErrorDetail] | None = None,
@@ -102,4 +123,21 @@ class ConnectorNotRegisteredError(Layer1Error):
             code=Layer1V2ErrorCode.CONNECTOR_NOT_REGISTERED,
             message="Source connector is not available",
             details={"source_type": source_type},
+        )
+
+
+class CapabilityContractError(Layer1Error):
+    def __init__(
+        self,
+        code: Layer1V3ErrorCode,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            retryable=retryable,
+            details=details,
         )

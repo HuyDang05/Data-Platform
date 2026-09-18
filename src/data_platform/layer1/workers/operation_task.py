@@ -19,11 +19,13 @@ from data_platform.layer1.application.ports.credentials import (
     CredentialResolverRegistry,
 )
 from data_platform.layer1.application.use_cases.execute_operation import (
+    ExecuteCapabilityDiscovery,
     ExecuteConnectionTest,
     ExecuteDiscovery,
     ExecuteFileDiscovery,
 )
 from data_platform.layer1.contracts.errors import (
+    ConnectorNotRegisteredError,
     InternalLayer1Error,
     Layer1Error,
 )
@@ -61,7 +63,9 @@ class Layer1OperationTaskHandler:
         *,
         max_attempts: int = 2,
         discovery_executor: ExecuteDiscovery | None = None,
-        discovery_executors: Mapping[SourceType, ExecuteDiscovery | ExecuteFileDiscovery]
+        discovery_executors: Mapping[
+            SourceType, ExecuteDiscovery | ExecuteFileDiscovery | ExecuteCapabilityDiscovery
+        ]
         | None = None,
         connection_test_executor: ExecuteConnectionTest | None = None,
     ) -> None:
@@ -136,6 +140,18 @@ class Layer1OperationTaskHandler:
                 )
             discovery_executor = self._discovery_executors.get(discovery_source.source_type)
             if discovery_executor is None:
+                if discovery_source.source_type in {SourceType.REST_API, SourceType.MCP}:
+                    effective = self._complete_failure(
+                        run,
+                        execution_token,
+                        ConnectorNotRegisteredError(discovery_source.source_type.value),
+                    )
+                    return OperationWorkerOutcome(
+                        "failed" if effective else "duplicate",
+                        run.id,
+                        run.execution_attempt_count,
+                        effective,
+                    )
                 return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
             discovery = discovery_executor.execute(run, execution_token=execution_token)
             if discovery.status == "retry":

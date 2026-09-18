@@ -17,10 +17,13 @@ from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.metadata import (
+    ApiOperationIdentity,
     AssetIssue,
     AssetRelationship,
     AssetType,
     CanonicalAssetCandidate,
+    CanonicalCapabilityAssetCandidate,
+    CanonicalCapabilityMetadata,
     CanonicalDataType,
     CanonicalFileAssetCandidate,
     CanonicalFileMetadata,
@@ -36,6 +39,10 @@ from data_platform.layer1.domain.metadata import (
     FileSourceProperties,
     IssueCode,
     IssueSeverity,
+    IssueSubject,
+    McpResourceIdentity,
+    McpResourceKind,
+    McpToolIdentity,
     MetadataDiff,
     MetadataVersion,
     ObservationStatus,
@@ -43,7 +50,10 @@ from data_platform.layer1.domain.metadata import (
     RelationshipType,
     ResolutionStatus,
     SchemaField,
+    ToolExecutionPolicy,
+    ToolRiskClassification,
     ValidationStatus,
+    diff_canonical_capability_metadata,
     diff_canonical_file_metadata,
     diff_canonical_metadata,
     external_identity_fingerprint,
@@ -57,6 +67,9 @@ from data_platform.layer1.domain.operation import (
 )
 from data_platform.layer1.domain.scope import (
     CandidateType,
+    CapabilityDiscoveryScope,
+    CapabilityKind,
+    CapabilityScopeRule,
     DiscoveryScope,
     DiscoveryScopeLike,
     FileDiscoveryScope,
@@ -70,6 +83,7 @@ from data_platform.layer1.domain.source import (
     AddressingStyle,
     ConfigurationKind,
     FileCollectionConfiguration,
+    ProtocolSourceConfiguration,
     RegisteredSource,
     SourceConfiguration,
     SourceConfigurationLike,
@@ -90,6 +104,27 @@ from data_platform.layer1.infrastructure.db.models import (
 )
 
 _OPERATION_CLAIM_LEASE = timedelta(seconds=30)
+_MISSING_BEFORE_DEPRECATED = 3
+
+
+def _capability_tool_policy(
+    metadata: CanonicalCapabilityMetadata,
+) -> tuple[ToolRiskClassification | None, ToolExecutionPolicy | None]:
+    if metadata.asset_type is not AssetType.MCP_TOOL:
+        return None, None
+    raw_risk = metadata.metadata.get("tool_risk")
+    raw_policy = metadata.metadata.get("execution_policy")
+    risk = (
+        ToolRiskClassification(str(raw_risk))
+        if raw_risk is not None
+        else ToolRiskClassification.UNKNOWN
+    )
+    policy = (
+        ToolExecutionPolicy(str(raw_policy))
+        if raw_policy is not None
+        else ToolExecutionPolicy.DENY_AUTO_INVOKE
+    )
+    return risk, policy
 
 
 def _is_file_missing_eligible(
@@ -155,8 +190,30 @@ def _source_model(source: RegisteredSource) -> RegisteredSourceModel:
 
 def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfigurationLike:
     kind = ConfigurationKind(row.configuration_kind)
+    if kind in {
+        ConfigurationKind.OPENAPI,
+        ConfigurationKind.MCP_STREAMABLE_HTTP,
+        ConfigurationKind.MCP_TRUSTED_STDIO,
+    }:
+        payload = cast(dict[str, Any], row.configuration_payload)
+        return ProtocolSourceConfiguration(
+            id=row.id,
+            tenant_id=row.tenant_id,
+            source_id=row.source_id,
+            version_number=row.version_number,
+            configuration_kind=kind,
+            profile=str(payload["profile"]),
+            logical_reference=str(payload["logical_reference"]),
+            payload=cast(dict[str, object], payload.get("payload", {})),
+            credential_ref=row.credential_ref,
+            endpoint_fingerprint=row.endpoint_fingerprint,
+            created_by=row.created_by,
+            created_at=row.created_at,
+        )
     if kind is ConfigurationKind.S3_COMPATIBLE_PDF:
         payload = cast(dict[str, Any], row.configuration_payload)
+        if row.credential_ref is None:
+            raise ValueError("PDF configuration payload is incomplete")
         return FileCollectionConfiguration(
             id=row.id,
             tenant_id=row.tenant_id,
@@ -172,7 +229,13 @@ def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfigurat
             created_by=row.created_by,
             created_at=row.created_at,
         )
-    if row.host is None or row.port is None or row.database_name is None or row.ssl_mode is None:
+    if (
+        row.host is None
+        or row.port is None
+        or row.database_name is None
+        or row.ssl_mode is None
+        or row.credential_ref is None
+    ):
         raise ValueError("PostgreSQL configuration payload is incomplete")
     return SourceConfiguration(
         id=row.id,
@@ -191,6 +254,27 @@ def _configuration_from_model(row: SourceConfigurationModel) -> SourceConfigurat
 
 
 def _configuration_model(configuration: SourceConfigurationLike) -> SourceConfigurationModel:
+    if isinstance(configuration, ProtocolSourceConfiguration):
+        return SourceConfigurationModel(
+            id=configuration.id,
+            tenant_id=configuration.tenant_id,
+            source_id=configuration.source_id,
+            version_number=configuration.version_number,
+            configuration_kind=configuration.configuration_kind.value,
+            configuration_payload={
+                "profile": configuration.profile,
+                "logical_reference": configuration.logical_reference,
+                "payload": configuration.payload,
+            },
+            host=None,
+            port=None,
+            database_name=None,
+            credential_ref=configuration.credential_ref,
+            ssl_mode=None,
+            endpoint_fingerprint=configuration.endpoint_fingerprint,
+            created_by=configuration.created_by,
+            created_at=configuration.created_at,
+        )
     if isinstance(configuration, FileCollectionConfiguration):
         return SourceConfigurationModel(
             id=configuration.id,
@@ -242,7 +326,32 @@ def _rule_from_dict(value: dict[str, Any]) -> ScopeRule:
 
 
 def _scope_from_model(row: DiscoveryScopeModel) -> DiscoveryScopeLike:
-    if ScopeKind(row.scope_kind) is ScopeKind.FILE_PATH:
+    scope_kind = ScopeKind(row.scope_kind)
+    if scope_kind in {ScopeKind.API_OPERATION, ScopeKind.MCP_CAPABILITY}:
+        return CapabilityDiscoveryScope(
+            id=row.id,
+            tenant_id=row.tenant_id,
+            source_id=row.source_id,
+            version_number=row.version_number,
+            scope_kind=scope_kind,
+            rules=tuple(
+                CapabilityScopeRule(
+                    effect=ScopeEffect(str(rule["effect"])),
+                    path_pattern=cast(str | None, rule.get("path_pattern")),
+                    methods=tuple(str(item) for item in rule.get("methods", ())),
+                    tags=tuple(str(item) for item in rule.get("tags", ())),
+                    capability_kinds=tuple(
+                        CapabilityKind(str(item)) for item in rule.get("capability_kinds", ())
+                    ),
+                    identity_pattern=cast(str | None, rule.get("identity_pattern")),
+                )
+                for rule in row.rules
+            ),
+            fingerprint=row.scope_fingerprint,
+            created_by=row.created_by,
+            created_at=row.created_at,
+        )
+    if scope_kind is ScopeKind.FILE_PATH:
         return FileDiscoveryScope(
             id=row.id,
             tenant_id=row.tenant_id,
@@ -394,8 +503,26 @@ def _apply_run(row: OperationRunModel, run: OperationRun) -> None:
     row.row_version = run.row_version
 
 
-def _identity(value: dict[str, Any]) -> ExternalIdentity | FileExternalIdentity:
-    if value.get("identity_kind") == "FILE" or "relative_path" in value:
+def _identity(
+    value: dict[str, Any],
+) -> (
+    ExternalIdentity
+    | FileExternalIdentity
+    | ApiOperationIdentity
+    | McpResourceIdentity
+    | McpToolIdentity
+):
+    identity_kind = value.get("identity_kind")
+    if identity_kind == "API_OPERATION":
+        return ApiOperationIdentity(method=str(value["method"]), path=str(value["path"]))
+    if identity_kind == "MCP_RESOURCE":
+        return McpResourceIdentity(
+            resource_kind=McpResourceKind(str(value["resource_kind"])),
+            uri=str(value["uri"]),
+        )
+    if identity_kind == "MCP_TOOL":
+        return McpToolIdentity(canonical_name=str(value["canonical_name"]))
+    if identity_kind == "FILE" or "relative_path" in value:
         return FileExternalIdentity(relative_path=str(value["relative_path"]))
     return ExternalIdentity(
         database_name=str(value["database_name"]),
@@ -404,7 +531,32 @@ def _identity(value: dict[str, Any]) -> ExternalIdentity | FileExternalIdentity:
     )
 
 
-def _identity_dict(value: ExternalIdentity | FileExternalIdentity) -> dict[str, str]:
+def _identity_dict(
+    value: (
+        ExternalIdentity
+        | FileExternalIdentity
+        | ApiOperationIdentity
+        | McpResourceIdentity
+        | McpToolIdentity
+    ),
+) -> dict[str, str]:
+    if isinstance(value, ApiOperationIdentity):
+        return {
+            "identity_kind": "API_OPERATION",
+            "method": value.method,
+            "path": value.path,
+        }
+    if isinstance(value, McpResourceIdentity):
+        return {
+            "identity_kind": "MCP_RESOURCE",
+            "resource_kind": value.resource_kind.value,
+            "uri": value.uri,
+        }
+    if isinstance(value, McpToolIdentity):
+        return {
+            "identity_kind": "MCP_TOOL",
+            "canonical_name": value.canonical_name,
+        }
     if isinstance(value, FileExternalIdentity):
         return {"identity_kind": "FILE", "relative_path": value.relative_path}
     return asdict(value)
@@ -442,6 +594,21 @@ def _relationship(value: dict[str, Any]) -> AssetRelationship:
 
 
 def _canonical_metadata(value: dict[str, Any]) -> CanonicalMetadataLike:
+    if value.get("metadata_kind") in {
+        AssetType.API_OPERATION.value,
+        AssetType.MCP_RESOURCE.value,
+        AssetType.MCP_TOOL.value,
+    }:
+        return CanonicalCapabilityMetadata(
+            asset_type=AssetType(str(value["metadata_kind"])),
+            identity=cast(
+                ApiOperationIdentity | McpResourceIdentity | McpToolIdentity,
+                _identity(cast(dict[str, Any], value["identity"])),
+            ),
+            display_name=str(value["display_name"]),
+            metadata=cast(dict[str, object], value["metadata"]),
+            provenance=cast(dict[str, object], value["provenance"]),
+        )
     if value.get("metadata_kind") == AssetType.PDF_DOCUMENT.value:
         identity = cast(dict[str, Any], value["identity"])
         checksum = cast(dict[str, Any], value["checksum"])
@@ -509,10 +676,19 @@ def _metadata_from_model(row: MetadataVersionModel) -> MetadataVersion:
         ),
         observed_at=row.observed_at,
         created_at=row.created_at,
+        fingerprint_algorithm=row.fingerprint_algorithm,
     )
 
 
 def _canonical_dict(metadata: CanonicalMetadataLike) -> dict[str, Any]:
+    if isinstance(metadata, CanonicalCapabilityMetadata):
+        return {
+            "metadata_kind": metadata.asset_type.value,
+            "identity": _identity_dict(metadata.identity),
+            "display_name": metadata.display_name,
+            "metadata": metadata.metadata,
+            "provenance": metadata.provenance,
+        }
     if isinstance(metadata, CanonicalFileMetadata):
         return {
             "metadata_kind": AssetType.PDF_DOCUMENT.value,
@@ -577,6 +753,7 @@ def _metadata_model(version: MetadataVersion) -> MetadataVersionModel:
         asset_id=version.asset_id,
         version_number=version.version_number,
         fingerprint=version.fingerprint,
+        fingerprint_algorithm=version.fingerprint_algorithm,
         predecessor_version_id=version.predecessor_version_id,
         creating_run_id=version.creating_run_id,
         canonical_metadata=_canonical_dict(version.canonical_metadata),
@@ -618,6 +795,17 @@ def _asset_from_model(row: DataAssetModel) -> DataAsset:
         ),
         observation_status_run_id=row.observation_status_run_id,
         observation_status_changed_at=row.observation_status_changed_at,
+        consecutive_missing_count=row.consecutive_missing_count,
+        current_tool_risk=(
+            ToolRiskClassification(row.current_tool_risk)
+            if row.current_tool_risk is not None
+            else None
+        ),
+        current_execution_policy=(
+            ToolExecutionPolicy(row.current_execution_policy)
+            if row.current_execution_policy is not None
+            else None
+        ),
     )
 
 
@@ -645,6 +833,15 @@ def _asset_model(asset: DataAsset) -> DataAssetModel:
         ),
         observation_status_run_id=asset.observation_status_run_id,
         observation_status_changed_at=asset.observation_status_changed_at,
+        consecutive_missing_count=asset.consecutive_missing_count,
+        current_tool_risk=(
+            asset.current_tool_risk.value if asset.current_tool_risk is not None else None
+        ),
+        current_execution_policy=(
+            asset.current_execution_policy.value
+            if asset.current_execution_policy is not None
+            else None
+        ),
     )
 
 
@@ -670,9 +867,31 @@ def _apply_asset(row: DataAssetModel, asset: DataAsset) -> None:
     row.observation_status_changed_at = (
         asset.observation_status_changed_at or asset.last_observed_at
     )
+    row.consecutive_missing_count = asset.consecutive_missing_count
+    row.current_tool_risk = (
+        asset.current_tool_risk.value if asset.current_tool_risk is not None else None
+    )
+    row.current_execution_policy = (
+        asset.current_execution_policy.value
+        if asset.current_execution_policy is not None
+        else None
+    )
 
 
 def _issue_from_model(row: AssetIssueModel) -> AssetIssue:
+    subject = (
+        None
+        if row.subject_kind == "DOCUMENT"
+        and row.subject_reference == row.canonical_path
+        and row.subject_fingerprint == row.path_fingerprint
+        and row.document_location is None
+        else IssueSubject(
+            kind=row.subject_kind,
+            reference=row.subject_reference,
+            fingerprint=row.subject_fingerprint,
+            document_location=row.document_location,
+        )
+    )
     return AssetIssue(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -687,10 +906,16 @@ def _issue_from_model(row: AssetIssueModel) -> AssetIssue:
         safe_message=row.safe_message,
         retryable=row.retryable,
         occurred_at=row.occurred_at,
+        subject=subject,
     )
 
 
 def _issue_model(issue: AssetIssue) -> AssetIssueModel:
+    subject = issue.subject or IssueSubject(
+        kind="DOCUMENT",
+        reference=issue.canonical_path,
+        fingerprint=issue.path_fingerprint,
+    )
     return AssetIssueModel(
         id=issue.id,
         tenant_id=issue.tenant_id,
@@ -700,6 +925,10 @@ def _issue_model(issue: AssetIssue) -> AssetIssueModel:
         metadata_version_id=issue.metadata_version_id,
         canonical_path=issue.canonical_path,
         path_fingerprint=issue.path_fingerprint,
+        subject_kind=subject.kind,
+        subject_reference=subject.reference,
+        subject_fingerprint=subject.fingerprint,
+        document_location=subject.document_location,
         code=issue.code.value,
         severity=issue.severity.value,
         safe_message=issue.safe_message,
@@ -1732,6 +1961,359 @@ class SqlCatalogUnitOfWork:
         terminal = run.succeed(
             {
                 "result_type": "PDF_DISCOVERY",
+                **asdict(counters),
+            },
+            now=now,
+        )
+        _apply_source(source_row, source)
+        _apply_run(run_row, terminal)
+        return terminal
+
+    def publish_complete_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        snapshot: CompleteDiscoverySnapshot,
+        now: datetime,
+    ) -> OperationRun | None:
+        """Publish any complete snapshot onto the shared catalog without a parallel registry."""
+        if snapshot.source_type is SourceType.PDF_COLLECTION:
+            return self.publish_file_discovery(
+                tenant_id,
+                run_id,
+                execution_token=execution_token,
+                expected_row_version=expected_row_version,
+                snapshot=snapshot,
+                now=now,
+            )
+        if snapshot.source_type in {SourceType.REST_API, SourceType.MCP}:
+            return self._publish_capability_discovery(
+                tenant_id,
+                run_id,
+                execution_token=execution_token,
+                expected_row_version=expected_row_version,
+                snapshot=snapshot,
+                now=now,
+            )
+        raise ConflictError("Complete snapshot source type is not supported")
+
+    def _publish_capability_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        snapshot: CompleteDiscoverySnapshot,
+        now: datetime,
+    ) -> OperationRun | None:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return None
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return None
+        source_row = self.session.scalar(
+            select(RegisteredSourceModel)
+            .where(
+                RegisteredSourceModel.tenant_id == tenant_id,
+                RegisteredSourceModel.id == run.source_id,
+            )
+            .with_for_update()
+        )
+        if (
+            source_row is None
+            or snapshot.source_type.value != source_row.source_type
+            or snapshot.configuration_version != run.configuration_version
+            or snapshot.scope_version != run.scope_version
+        ):
+            raise ConflictError("Capability discovery snapshot does not match the operation")
+        candidates = tuple(snapshot.candidates)
+        if any(
+            not isinstance(candidate, CanonicalCapabilityAssetCandidate)
+            or candidate.tenant_id != tenant_id
+            or candidate.source_id != run.source_id
+            for candidate in candidates
+        ):
+            raise ConflictError("Capability candidates do not belong to the operation")
+        existing = tuple(
+            self.session.scalars(
+                select(DataAssetModel)
+                .where(
+                    DataAssetModel.tenant_id == tenant_id,
+                    DataAssetModel.source_id == run.source_id,
+                )
+                .with_for_update()
+            )
+        )
+        existing_by_id = {row.id: row for row in existing}
+        existing_by_fingerprint = {row.external_identity_fingerprint: row for row in existing}
+        existing_ids = set(existing_by_id)
+        candidate_ids = {candidate.asset_id for candidate in candidates}
+        capability_types = {
+            AssetType.API_OPERATION.value,
+            AssetType.MCP_RESOURCE.value,
+            AssetType.MCP_TOOL.value,
+        }
+        for issue in snapshot.issues:
+            subject = issue.subject
+            if (
+                issue.tenant_id != tenant_id
+                or issue.source_id != run.source_id
+                or issue.run_id != run.id
+                or subject is None
+                or issue.path_fingerprint != subject.fingerprint
+                or (
+                    issue.asset_id is not None
+                    and issue.asset_id not in candidate_ids
+                    and issue.asset_id not in existing_ids
+                )
+            ):
+                raise ConflictError("Capability issue does not belong to the operation snapshot")
+        new_assets: list[DataAsset] = []
+        new_versions: list[MetadataVersion] = []
+        version_ids_by_asset: dict[UUID, UUID] = {}
+        added_count = 0
+        unchanged_count = 0
+        changed_count = 0
+        reactivated_count = 0
+        inconclusive_count = len(
+            snapshot.inconclusive_identity_fingerprints & existing_by_fingerprint.keys()
+        )
+        for raw_candidate in candidates:
+            candidate = cast(CanonicalCapabilityAssetCandidate, raw_candidate)
+            tool_risk, execution_policy = _capability_tool_policy(candidate.metadata)
+            asset_row = existing_by_id.get(candidate.asset_id)
+            if asset_row is not None:
+                existing_asset = _asset_from_model(asset_row)
+                if (
+                    existing_asset.asset_type is not candidate.metadata.asset_type
+                    or existing_asset.external_identity != candidate.metadata.identity
+                    or existing_asset.external_identity_fingerprint
+                    != candidate.external_identity_fingerprint
+                ):
+                    raise ConflictError("Capability candidate conflicts with stable asset identity")
+                if (
+                    candidate.external_identity_fingerprint
+                    in snapshot.inconclusive_identity_fingerprints
+                ):
+                    version_ids_by_asset[candidate.asset_id] = (
+                        existing_asset.current_metadata_version_id
+                    )
+                    continue
+                was_absent = existing_asset.observation_status is not ObservationStatus.ACTIVE
+                if existing_asset.current_fingerprint == candidate.fingerprint:
+                    observed = replace(
+                        existing_asset,
+                        display_name=candidate.metadata.display_name,
+                        observation_status=ObservationStatus.ACTIVE,
+                        last_observed_at=snapshot.completed_at,
+                        last_observed_run_id=run.id,
+                        observation_status_run_id=(
+                            run.id if was_absent else existing_asset.observation_status_run_id
+                        ),
+                        observation_status_changed_at=(
+                            snapshot.completed_at
+                            if was_absent
+                            else existing_asset.observation_status_changed_at
+                        ),
+                        consecutive_missing_count=0,
+                        current_tool_risk=tool_risk,
+                        current_execution_policy=execution_policy,
+                        row_version=existing_asset.row_version + 1,
+                    )
+                    _apply_asset(asset_row, observed)
+                    version_ids_by_asset[candidate.asset_id] = (
+                        existing_asset.current_metadata_version_id
+                    )
+                    if was_absent:
+                        reactivated_count += 1
+                    else:
+                        unchanged_count += 1
+                    continue
+
+                previous_row = self.session.scalar(
+                    select(MetadataVersionModel).where(
+                        MetadataVersionModel.tenant_id == tenant_id,
+                        MetadataVersionModel.source_id == run.source_id,
+                        MetadataVersionModel.asset_id == existing_asset.id,
+                        MetadataVersionModel.id == existing_asset.current_metadata_version_id,
+                    )
+                )
+                if previous_row is None:
+                    raise ConflictError("Current capability metadata version is missing")
+                previous = _metadata_from_model(previous_row)
+                if not isinstance(previous.canonical_metadata, CanonicalCapabilityMetadata):
+                    raise ConflictError("Current capability metadata has incompatible shape")
+                next_version_id = uuid4()
+                version_ids_by_asset[candidate.asset_id] = next_version_id
+                new_versions.append(
+                    MetadataVersion(
+                        id=next_version_id,
+                        tenant_id=tenant_id,
+                        source_id=run.source_id,
+                        asset_id=candidate.asset_id,
+                        version_number=existing_asset.current_version_number + 1,
+                        fingerprint=candidate.fingerprint,
+                        predecessor_version_id=previous.id,
+                        creating_run_id=run.id,
+                        canonical_metadata=candidate.metadata,
+                        structured_diff=diff_canonical_capability_metadata(
+                            previous.canonical_metadata, candidate.metadata
+                        ),
+                        observed_at=snapshot.completed_at,
+                        created_at=now,
+                        fingerprint_algorithm=candidate.fingerprint_algorithm,
+                    )
+                )
+                changed = replace(
+                    existing_asset,
+                    display_name=candidate.metadata.display_name,
+                    observation_status=ObservationStatus.ACTIVE,
+                    current_metadata_version_id=next_version_id,
+                    current_version_number=existing_asset.current_version_number + 1,
+                    current_fingerprint=candidate.fingerprint,
+                    last_observed_at=snapshot.completed_at,
+                    last_observed_run_id=run.id,
+                    observation_status_run_id=(
+                        run.id if was_absent else existing_asset.observation_status_run_id
+                    ),
+                    observation_status_changed_at=(
+                        snapshot.completed_at
+                        if was_absent
+                        else existing_asset.observation_status_changed_at
+                    ),
+                    consecutive_missing_count=0,
+                    current_tool_risk=tool_risk,
+                    current_execution_policy=execution_policy,
+                    row_version=existing_asset.row_version + 1,
+                )
+                _apply_asset(asset_row, changed)
+                if was_absent:
+                    reactivated_count += 1
+                else:
+                    changed_count += 1
+                continue
+
+            version_id = uuid4()
+            version_ids_by_asset[candidate.asset_id] = version_id
+            new_versions.append(
+                MetadataVersion(
+                    id=version_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    asset_id=candidate.asset_id,
+                    version_number=1,
+                    fingerprint=candidate.fingerprint,
+                    predecessor_version_id=None,
+                    creating_run_id=run.id,
+                    canonical_metadata=candidate.metadata,
+                    structured_diff=(),
+                    observed_at=snapshot.completed_at,
+                    created_at=now,
+                    fingerprint_algorithm=candidate.fingerprint_algorithm,
+                )
+            )
+            new_assets.append(
+                DataAsset(
+                    id=candidate.asset_id,
+                    tenant_id=tenant_id,
+                    source_id=run.source_id,
+                    external_identity=candidate.metadata.identity,
+                    external_identity_fingerprint=candidate.external_identity_fingerprint,
+                    display_name=candidate.metadata.display_name,
+                    asset_type=candidate.metadata.asset_type,
+                    observation_status=ObservationStatus.ACTIVE,
+                    current_metadata_version_id=version_id,
+                    current_version_number=1,
+                    current_fingerprint=candidate.fingerprint,
+                    first_seen_at=snapshot.completed_at,
+                    last_observed_at=snapshot.completed_at,
+                    last_observed_run_id=run.id,
+                    row_version=1,
+                    observation_status_run_id=run.id,
+                    observation_status_changed_at=snapshot.completed_at,
+                    consecutive_missing_count=0,
+                    current_tool_risk=tool_risk,
+                    current_execution_policy=execution_policy,
+                )
+            )
+            added_count += 1
+
+        missing_count = 0
+        for asset_row in existing:
+            if asset_row.asset_type not in capability_types:
+                continue
+            if (
+                asset_row.external_identity_fingerprint
+                in snapshot.present_identity_fingerprints
+                | snapshot.inconclusive_identity_fingerprints
+            ):
+                continue
+            asset = _asset_from_model(asset_row)
+            next_missing = asset.consecutive_missing_count + 1
+            next_status = (
+                ObservationStatus.DEPRECATED
+                if next_missing >= _MISSING_BEFORE_DEPRECATED
+                else ObservationStatus.NOT_OBSERVED
+            )
+            if (
+                asset.observation_status is next_status
+                and asset.consecutive_missing_count == next_missing
+            ):
+                continue
+            _apply_asset(
+                asset_row,
+                replace(
+                    asset,
+                    observation_status=next_status,
+                    observation_status_run_id=run.id,
+                    observation_status_changed_at=snapshot.completed_at,
+                    consecutive_missing_count=next_missing,
+                    row_version=asset.row_version + 1,
+                ),
+            )
+            missing_count += 1
+        if new_assets:
+            self.session.add_all(tuple(_asset_model(asset) for asset in new_assets))
+            self.session.flush()
+        if new_versions:
+            self.session.add_all(tuple(_metadata_model(version) for version in new_versions))
+        self.add_asset_issues(snapshot.issues)
+        source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
+        counters = replace(
+            snapshot.scan_counters,
+            candidate_count=(
+                added_count
+                + unchanged_count
+                + changed_count
+                + reactivated_count
+                + inconclusive_count
+            ),
+            added_count=added_count,
+            unchanged_count=unchanged_count,
+            changed_count=changed_count,
+            reactivated_count=reactivated_count,
+            inconclusive_count=inconclusive_count,
+            missing_count=missing_count,
+        )
+        result_type = (
+            "REST_DISCOVERY" if snapshot.source_type is SourceType.REST_API else "MCP_DISCOVERY"
+        )
+        terminal = run.succeed(
+            {
+                "result_type": result_type,
+                "complete": True,
+                "profile": snapshot.profile,
+                "raw_snapshot_ref": snapshot.raw_snapshot_ref,
                 **asdict(counters),
             },
             now=now,

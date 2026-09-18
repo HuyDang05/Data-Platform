@@ -5,10 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid5
+
+import rfc8785
 
 ASSET_ID_NAMESPACE = UUID("6f5e9d2a-7de2-4a65-bd8b-1e1b19591aa4")
 ASSET_ISSUE_ID_NAMESPACE = UUID("95a3e43d-8df4-43ce-96bd-c461ec00f002")
@@ -31,6 +34,9 @@ class AssetType(StrEnum):
     TABLE = "TABLE"
     VIEW = "VIEW"
     PDF_DOCUMENT = "PDF_DOCUMENT"
+    API_OPERATION = "API_OPERATION"
+    MCP_RESOURCE = "MCP_RESOURCE"
+    MCP_TOOL = "MCP_TOOL"
 
 
 class CanonicalDataType(StrEnum):
@@ -61,6 +67,7 @@ class ResolutionStatus(StrEnum):
 class ObservationStatus(StrEnum):
     ACTIVE = "ACTIVE"
     NOT_OBSERVED = "NOT_OBSERVED"
+    DEPRECATED = "DEPRECATED"
 
 
 class ChecksumStatus(StrEnum):
@@ -87,6 +94,16 @@ class IssueCode(StrEnum):
     FILE_READ_ERROR = "FILE_READ_ERROR"
     FILE_DISAPPEARED_DURING_SCAN = "FILE_DISAPPEARED_DURING_SCAN"
     OBJECT_CHANGED_DURING_SCAN = "OBJECT_CHANGED_DURING_SCAN"
+    DUPLICATE_OPERATION_ID = "DUPLICATE_OPERATION_ID"
+    DUPLICATE_CAPABILITY_IDENTITY = "DUPLICATE_CAPABILITY_IDENTITY"
+    OPENAPI_REFERENCE_UNRESOLVED = "OPENAPI_REFERENCE_UNRESOLVED"
+    OPENAPI_REFERENCE_BLOCKED = "OPENAPI_REFERENCE_BLOCKED"
+    OPENAPI_REFERENCE_CIRCULAR = "OPENAPI_REFERENCE_CIRCULAR"
+    OPENAPI_REFERENCE_BUDGET_EXCEEDED = "OPENAPI_REFERENCE_BUDGET_EXCEEDED"
+    MCP_CAPABILITY_INVALID = "MCP_CAPABILITY_INVALID"
+    MCP_LIST_INCOMPLETE = "MCP_LIST_INCOMPLETE"
+    TOOL_SAFETY_UNKNOWN = "TOOL_SAFETY_UNKNOWN"
+    TOOL_SAFETY_CONFLICT = "TOOL_SAFETY_CONFLICT"
 
 
 class IssueSeverity(StrEnum):
@@ -125,6 +142,47 @@ class ChangeType(StrEnum):
     PAGE_COUNT_CHANGED = "PAGE_COUNT_CHANGED"
     ENCRYPTION_STATUS_CHANGED = "ENCRYPTION_STATUS_CHANGED"
     DOCUMENT_METADATA_CHANGED = "DOCUMENT_METADATA_CHANGED"
+    ADDED = "ADDED"
+    REMOVED = "REMOVED"
+    TYPE_CHANGED = "TYPE_CHANGED"
+    SCHEMA_CHANGED = "SCHEMA_CHANGED"
+    SECURITY_CHANGED = "SECURITY_CHANGED"
+    POLICY_CHANGED = "POLICY_CHANGED"
+    METADATA_CHANGED = "METADATA_CHANGED"
+
+
+class McpResourceKind(StrEnum):
+    RESOURCE = "RESOURCE"
+    TEMPLATE = "TEMPLATE"
+
+
+class ToolRiskClassification(StrEnum):
+    READ_ONLY_CANDIDATE = "READ_ONLY_CANDIDATE"
+    SIDE_EFFECTING = "SIDE_EFFECTING"
+    UNKNOWN = "UNKNOWN"
+
+
+class ToolExecutionPolicy(StrEnum):
+    DENY_AUTO_INVOKE = "DENY_AUTO_INVOKE"
+    READ_ONLY_ALLOWED = "READ_ONLY_ALLOWED"
+    HUMAN_APPROVAL_REQUIRED = "HUMAN_APPROVAL_REQUIRED"
+
+
+@dataclass(frozen=True, slots=True)
+class F003Fingerprint:
+    algorithm: str
+    value: str
+
+    def __post_init__(self) -> None:
+        if self.algorithm != "sha256-jcs-f003-v1":
+            raise ValueError("unsupported F003 fingerprint algorithm")
+        _sha256(self.value, "fingerprint")
+
+
+def canonical_f003_fingerprint(value: Mapping[str, object]) -> F003Fingerprint:
+    """Hash an RFC 8785 semantic projection without changing legacy serializers."""
+    encoded = rfc8785.dumps(dict(value))
+    return F003Fingerprint("sha256-jcs-f003-v1", hashlib.sha256(encoded).hexdigest())
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -164,7 +222,58 @@ class FileExternalIdentity:
         return ("FILE", self.relative_path)
 
 
-ExternalIdentityLike = ExternalIdentity | FileExternalIdentity
+@dataclass(frozen=True, slots=True, order=True)
+class ApiOperationIdentity:
+    method: str
+    path: str
+
+    def __post_init__(self) -> None:
+        if self.method != self.method.upper() or not self.method.isalpha():
+            raise ValueError("API operation method must be uppercase")
+        if not self.path.startswith("/") or len(self.path) > 2048:
+            raise ValueError("API operation path must be an absolute path template")
+
+    @property
+    def canonical(self) -> tuple[str, str, str]:
+        return ("API_OPERATION", self.method, self.path)
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class McpResourceIdentity:
+    resource_kind: McpResourceKind
+    uri: str
+
+    def __post_init__(self) -> None:
+        if not self.uri or len(self.uri) > 4096:
+            raise ValueError("MCP resource URI must contain 1-4096 characters")
+
+    @property
+    def canonical(self) -> tuple[str, str, str]:
+        return ("MCP_RESOURCE", self.resource_kind.value, self.uri)
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class McpToolIdentity:
+    canonical_name: str
+
+    def __post_init__(self) -> None:
+        if self.canonical_name != self.canonical_name.strip() or not 1 <= len(
+            self.canonical_name
+        ) <= 128:
+            raise ValueError("MCP tool name must be canonical and contain 1-128 characters")
+
+    @property
+    def canonical(self) -> tuple[str, str]:
+        return ("MCP_TOOL", self.canonical_name)
+
+
+ExternalIdentityLike = (
+    ExternalIdentity
+    | FileExternalIdentity
+    | ApiOperationIdentity
+    | McpResourceIdentity
+    | McpToolIdentity
+)
 
 
 def stable_asset_id(tenant_id: str, source_id: UUID, identity: ExternalIdentityLike) -> UUID:
@@ -367,6 +476,29 @@ CanonicalMetadataLike = CanonicalMetadata | CanonicalFileMetadata
 
 
 @dataclass(frozen=True, slots=True)
+class CanonicalCapabilityMetadata:
+    asset_type: AssetType
+    identity: ApiOperationIdentity | McpResourceIdentity | McpToolIdentity
+    display_name: str
+    metadata: dict[str, object]
+    provenance: dict[str, object]
+
+    def __post_init__(self) -> None:
+        expected = {
+            ApiOperationIdentity: AssetType.API_OPERATION,
+            McpResourceIdentity: AssetType.MCP_RESOURCE,
+            McpToolIdentity: AssetType.MCP_TOOL,
+        }
+        if expected[type(self.identity)] is not self.asset_type:
+            raise ValueError("capability identity and asset type disagree")
+        if not 1 <= len(self.display_name) <= 1024:
+            raise ValueError("capability display name must contain 1-1024 characters")
+
+
+CanonicalMetadataLike = CanonicalMetadata | CanonicalFileMetadata | CanonicalCapabilityMetadata
+
+
+@dataclass(frozen=True, slots=True)
 class CanonicalAssetCandidate:
     """One normalized asset ready for an atomic catalog publication."""
 
@@ -400,7 +532,28 @@ class CanonicalFileAssetCandidate:
         _sha256(self.fingerprint, "metadata fingerprint")
 
 
-CanonicalAssetCandidateLike = CanonicalAssetCandidate | CanonicalFileAssetCandidate
+@dataclass(frozen=True, slots=True)
+class CanonicalCapabilityAssetCandidate:
+    asset_id: UUID
+    tenant_id: str
+    source_id: UUID
+    external_identity_fingerprint: str
+    fingerprint: str
+    metadata: CanonicalCapabilityMetadata
+    fingerprint_algorithm: str = "sha256-jcs-f003-v1"
+
+    def __post_init__(self) -> None:
+        if self.asset_id != stable_asset_id(self.tenant_id, self.source_id, self.metadata.identity):
+            raise ValueError("candidate asset identity is not stable")
+        _sha256(self.external_identity_fingerprint, "external identity fingerprint")
+        _sha256(self.fingerprint, "metadata fingerprint")
+        if self.fingerprint_algorithm != "sha256-jcs-f003-v1":
+            raise ValueError("capability candidate fingerprint algorithm is invalid")
+
+
+CanonicalAssetCandidateLike = (
+    CanonicalAssetCandidate | CanonicalFileAssetCandidate | CanonicalCapabilityAssetCandidate
+)
 
 
 def _json_sha256(value: object) -> str:
@@ -625,6 +778,76 @@ def canonicalize_file_observations(
             )
         )
     return tuple(candidates)
+
+
+def canonicalize_capability_metadata(
+    tenant_id: str,
+    source_id: UUID,
+    metadata: CanonicalCapabilityMetadata,
+) -> CanonicalCapabilityAssetCandidate:
+    """Create a stable F003 candidate from already-normalized capability metadata."""
+    if not tenant_id:
+        raise ValueError("tenant identity must not be empty")
+    fingerprint = canonical_f003_fingerprint(
+        {
+            "asset_type": metadata.asset_type.value,
+            "identity": metadata.identity.canonical,
+            "display_name": metadata.display_name,
+            "metadata": metadata.metadata,
+        }
+    )
+    return CanonicalCapabilityAssetCandidate(
+        asset_id=stable_asset_id(tenant_id, source_id, metadata.identity),
+        tenant_id=tenant_id,
+        source_id=source_id,
+        external_identity_fingerprint=external_identity_fingerprint(metadata.identity),
+        fingerprint=fingerprint.value,
+        metadata=metadata,
+        fingerprint_algorithm=fingerprint.algorithm,
+    )
+
+
+def diff_canonical_capability_metadata(
+    before: CanonicalCapabilityMetadata,
+    after: CanonicalCapabilityMetadata,
+) -> tuple[MetadataDiff, ...]:
+    """Compare two capability envelopes without using the legacy serializers."""
+    if before.asset_type is not after.asset_type or before.identity != after.identity:
+        raise ValueError("capability metadata identities must match")
+    changes: list[MetadataDiff] = []
+    if before.display_name != after.display_name:
+        changes.append(
+            MetadataDiff(
+                ChangeType.METADATA_CHANGED,
+                "display_name",
+                before.display_name,
+                after.display_name,
+            )
+        )
+    if before.metadata != after.metadata:
+        before_policy = before.metadata.get("execution_policy")
+        after_policy = after.metadata.get("execution_policy")
+        before_risk = before.metadata.get("tool_risk")
+        after_risk = after.metadata.get("tool_risk")
+        if before_policy != after_policy or before_risk != after_risk:
+            changes.append(
+                MetadataDiff(
+                    ChangeType.POLICY_CHANGED,
+                    "policy",
+                    {"tool_risk": before_risk, "execution_policy": before_policy},
+                    {"tool_risk": after_risk, "execution_policy": after_policy},
+                )
+            )
+        else:
+            changes.append(
+                MetadataDiff(
+                    ChangeType.METADATA_CHANGED,
+                    "metadata",
+                    before.metadata,
+                    after.metadata,
+                )
+            )
+    return tuple(changes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -920,6 +1143,7 @@ class MetadataVersion:
     structured_diff: tuple[MetadataDiff, ...]
     observed_at: datetime
     created_at: datetime
+    fingerprint_algorithm: str = "legacy-layer1"
 
     def __post_init__(self) -> None:
         if self.version_number < 1:
@@ -927,6 +1151,8 @@ class MetadataVersion:
         _sha256(self.fingerprint, "metadata fingerprint")
         _aware(self.observed_at, "observed_at")
         _aware(self.created_at, "created_at")
+        if self.fingerprint_algorithm not in {"legacy-layer1", "sha256-jcs-f003-v1"}:
+            raise ValueError("metadata fingerprint algorithm is unsupported")
 
 
 @dataclass(frozen=True, slots=True)
@@ -949,6 +1175,9 @@ class DataAsset:
     current_validation_status: ValidationStatus | None = None
     observation_status_run_id: UUID | None = None
     observation_status_changed_at: datetime | None = None
+    consecutive_missing_count: int = 0
+    current_tool_risk: ToolRiskClassification | None = None
+    current_execution_policy: ToolExecutionPolicy | None = None
 
     def __post_init__(self) -> None:
         _sha256(self.external_identity_fingerprint, "external identity fingerprint")
@@ -968,6 +1197,48 @@ class DataAsset:
             and self.current_validation_status is not None
         ):
             raise ValueError("relational asset cannot have a PDF validation status")
+        if self.consecutive_missing_count < 0:
+            raise ValueError("missing count must not be negative")
+        if self.asset_type is AssetType.MCP_TOOL:
+            if self.current_tool_risk is None or self.current_execution_policy is None:
+                raise ValueError("MCP tool requires current risk and execution policy")
+        elif self.current_tool_risk is not None or self.current_execution_policy is not None:
+            raise ValueError("only MCP tools can expose tool policy")
+
+
+@dataclass(frozen=True, slots=True)
+class IssueSubject:
+    kind: str
+    reference: str
+    fingerprint: str
+    document_location: str | None = None
+
+    @classmethod
+    def create(
+        cls,
+        kind: str,
+        reference: str,
+        document_location: str | None = None,
+    ) -> IssueSubject:
+        if kind not in {
+            "DOCUMENT",
+            "API_OPERATION",
+            "MCP_RESOURCE",
+            "MCP_TEMPLATE",
+            "MCP_TOOL",
+            "RUN",
+        }:
+            raise ValueError("issue subject kind is invalid")
+        if not reference or len(reference) > 4096 or re.search(r"://[^/\s]*@", reference):
+            raise ValueError("issue subject reference is invalid")
+        if document_location is not None and len(document_location) > 2048:
+            raise ValueError("issue document location is too long")
+        return cls(
+            kind=kind,
+            reference=reference,
+            fingerprint=hashlib.sha256(reference.encode()).hexdigest(),
+            document_location=document_location,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -985,10 +1256,16 @@ class AssetIssue:
     safe_message: str
     retryable: bool | None
     occurred_at: datetime
+    subject: IssueSubject | None = None
 
     def __post_init__(self) -> None:
-        FileExternalIdentity(self.canonical_path)
+        if self.subject is None or self.subject.kind == "DOCUMENT":
+            FileExternalIdentity(self.canonical_path)
+        elif not 1 <= len(self.canonical_path) <= 1024:
+            raise ValueError("issue canonical path must contain 1-1024 characters")
         _sha256(self.path_fingerprint, "path fingerprint")
+        if self.subject is not None and self.path_fingerprint != self.subject.fingerprint:
+            raise ValueError("issue path fingerprint must match the subject fingerprint")
         if not 1 <= len(self.safe_message) <= 256:
             raise ValueError("issue safe message must contain 1-256 characters")
         if self.metadata_version_id is not None and self.asset_id is None:

@@ -17,11 +17,16 @@ from data_platform.layer1.domain.scope import DiscoveryScopeLike
 class SourceType(StrEnum):
     POSTGRESQL = "POSTGRESQL"
     PDF_COLLECTION = "PDF_COLLECTION"
+    REST_API = "REST_API"
+    MCP = "MCP"
 
 
 class ConfigurationKind(StrEnum):
     POSTGRESQL = "POSTGRESQL"
     S3_COMPATIBLE_PDF = "S3_COMPATIBLE_PDF"
+    OPENAPI = "OPENAPI"
+    MCP_STREAMABLE_HTTP = "MCP_STREAMABLE_HTTP"
+    MCP_TRUSTED_STDIO = "MCP_TRUSTED_STDIO"
 
 
 class AddressingStyle(StrEnum):
@@ -137,6 +142,39 @@ def file_collection_endpoint_fingerprint(
             normalize_endpoint_origin(endpoint_origin),
             normalize_bucket(bucket),
             normalize_root_prefix(root_prefix),
+        ],
+        ensure_ascii=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def capability_endpoint_fingerprint(
+    source_type: SourceType,
+    configuration_kind: ConfigurationKind,
+    logical_reference: str,
+    profile: str,
+) -> str:
+    """Hash a non-secret REST/MCP location without changing legacy algorithms."""
+    if source_type not in {SourceType.REST_API, SourceType.MCP}:
+        raise ValueError("capability endpoint requires REST_API or MCP source type")
+    if (
+        configuration_kind
+        not in {
+            ConfigurationKind.OPENAPI,
+            ConfigurationKind.MCP_STREAMABLE_HTTP,
+            ConfigurationKind.MCP_TRUSTED_STDIO,
+        }
+        or not logical_reference.strip()
+        or not profile.strip()
+    ):
+        raise ValueError("capability endpoint input is invalid")
+    canonical = json.dumps(
+        [
+            source_type.value,
+            configuration_kind.value,
+            logical_reference.strip(),
+            profile.strip(),
         ],
         ensure_ascii=True,
         separators=(",", ":"),
@@ -276,7 +314,79 @@ class FileCollectionConfiguration:
         )
 
 
-SourceConfigurationLike = SourceConfiguration | FileCollectionConfiguration
+@dataclass(frozen=True, slots=True)
+class ProtocolSourceConfiguration:
+    """Closed persistence envelope refined by REST/MCP story-specific configurations."""
+
+    id: UUID
+    tenant_id: str
+    source_id: UUID
+    version_number: int
+    configuration_kind: ConfigurationKind
+    profile: str
+    logical_reference: str
+    payload: dict[str, object]
+    credential_ref: str | None
+    endpoint_fingerprint: str
+    created_by: str
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.configuration_kind not in {
+            ConfigurationKind.OPENAPI,
+            ConfigurationKind.MCP_STREAMABLE_HTTP,
+            ConfigurationKind.MCP_TRUSTED_STDIO,
+        }:
+            raise ValueError("protocol configuration kind is invalid")
+        if self.version_number < 1 or not self.profile or not self.logical_reference:
+            raise ValueError("protocol configuration is incomplete")
+        if self.credential_ref is not None and not 1 <= len(self.credential_ref) <= 256:
+            raise ValueError("credential_ref must contain 1-256 characters")
+        if len(self.endpoint_fingerprint) != 64:
+            raise ValueError("endpoint fingerprint must be SHA-256")
+        _aware(self.created_at, "created_at")
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        source_type: SourceType,
+        configuration_kind: ConfigurationKind,
+        profile: str,
+        logical_reference: str,
+        payload: dict[str, object],
+        credential_ref: str | None,
+        created_by: str,
+        created_at: datetime,
+        configuration_id: UUID | None = None,
+    ) -> ProtocolSourceConfiguration:
+        return cls(
+            id=configuration_id or uuid4(),
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            configuration_kind=configuration_kind,
+            profile=profile.strip(),
+            logical_reference=logical_reference.strip(),
+            payload=dict(payload),
+            credential_ref=credential_ref.strip() if credential_ref is not None else None,
+            endpoint_fingerprint=capability_endpoint_fingerprint(
+                source_type,
+                configuration_kind,
+                logical_reference,
+                profile,
+            ),
+            created_by=created_by,
+            created_at=created_at,
+        )
+
+
+SourceConfigurationLike = (
+    SourceConfiguration | FileCollectionConfiguration | ProtocolSourceConfiguration
+)
 
 
 @dataclass(frozen=True, slots=True)

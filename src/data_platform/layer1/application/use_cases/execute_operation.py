@@ -9,8 +9,10 @@ from uuid import UUID
 from data_platform.layer1.application.ports.catalog import (
     CatalogRepository,
     F002CatalogUnitOfWork,
+    F003CatalogUnitOfWork,
 )
 from data_platform.layer1.application.ports.connector import (
+    CapabilityConnector,
     CompleteDiscoverySnapshot,
     ConnectorRegistry,
     FileCollectionConnector,
@@ -21,27 +23,38 @@ from data_platform.layer1.application.ports.credentials import (
     CredentialResolver,
     CredentialResolverRegistry,
     ObjectStoreCredentialResolver,
+    ResolvedHttpCredential,
     ResolvedObjectStoreCredential,
     ResolvedPostgresqlCredential,
 )
 from data_platform.layer1.contracts.errors import (
+    CapabilityContractError,
     DependencyUnavailableError,
     InternalLayer1Error,
     Layer1Error,
+    Layer1V3ErrorCode,
     MetadataCollectionError,
 )
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
+    CanonicalCapabilityAssetCandidate,
+    CanonicalCapabilityMetadata,
     FileExternalIdentity,
+    canonicalize_capability_metadata,
     canonicalize_file_observations,
     canonicalize_observations,
     external_identity_fingerprint,
     stable_asset_issue_id,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationState, OperationType
-from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
+from data_platform.layer1.domain.scope import (
+    CapabilityDiscoveryScope,
+    DiscoveryScope,
+    FileDiscoveryScope,
+)
 from data_platform.layer1.domain.source import (
     FileCollectionConfiguration,
+    ProtocolSourceConfiguration,
     SourceConfiguration,
     SourceType,
 )
@@ -145,6 +158,23 @@ class ExecuteConnectionTest:
                     "root_prefix": file_observation.root_prefix,
                     "read_verification": file_observation.read_verification,
                     "tested_at": file_observation.tested_at.isoformat(),
+                }
+            elif source_type in {SourceType.REST_API, SourceType.MCP}:
+                if not isinstance(configuration, ProtocolSourceConfiguration) or not isinstance(
+                    scope, CapabilityDiscoveryScope
+                ):
+                    raise InternalLayer1Error("Capability operation input is incompatible")
+                capability_observation = cast(CapabilityConnector, connector).test_connection(
+                    configuration,
+                    cast(ResolvedHttpCredential, credential),
+                    scope,
+                    deadline_at=run.deadline_at,
+                )
+                result = {
+                    "connected": True,
+                    "tested_at": capability_observation.tested_at.isoformat(),
+                    "profile": capability_observation.profile,
+                    "server_identity": capability_observation.server_identity,
                 }
             else:
                 raise InternalLayer1Error("Source connector is not supported")
@@ -481,6 +511,160 @@ class ExecuteFileDiscovery:
             with self._repository.transaction() as raw_unit:
                 unit = cast(F002CatalogUnitOfWork, raw_unit)
                 terminal = unit.publish_file_discovery(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    snapshot=snapshot,
+                    now=completed_at,
+                )
+            if terminal is None:
+                return DiscoveryExecutionOutcome("duplicate", run, False)
+            return DiscoveryExecutionOutcome("succeeded", terminal, True)
+        except Layer1Error as error:
+            return self._handle_error(run, execution_token, error)
+
+    def _handle_error(
+        self, run: OperationRun, execution_token: UUID, error: Layer1Error
+    ) -> DiscoveryExecutionOutcome:
+        now = self._clock.now()
+        if (
+            error.retryable
+            and run.execution_attempt_count < self._max_attempts
+            and now < run.deadline_at
+        ):
+            with self._repository.transaction() as unit:
+                effective = unit.requeue_operation(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    now=now,
+                )
+            return DiscoveryExecutionOutcome("retry" if effective else "duplicate", run, effective)
+        with self._repository.transaction() as unit:
+            effective = unit.complete_discovery_failure(
+                run.tenant_id,
+                run.id,
+                execution_token=execution_token,
+                expected_row_version=run.row_version,
+                code=error.code,
+                message=error.message,
+                retryable=False,
+                now=now,
+            )
+        return DiscoveryExecutionOutcome("failed" if effective else "duplicate", run, effective)
+
+
+class ExecuteCapabilityDiscovery:
+    """Collect and atomically publish one pinned REST or MCP complete snapshot."""
+
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        credential_resolver: CredentialResolverRegistry,
+        connector: CapabilityConnector,
+        clock: Clock,
+        *,
+        max_attempts: int = 2,
+    ) -> None:
+        if max_attempts != 2:
+            raise ValueError("discovery allows exactly two execution attempts")
+        self._repository = repository
+        self._credentials = credential_resolver
+        self._connector = connector
+        self._clock = clock
+        self._max_attempts = max_attempts
+
+    def execute(self, run: OperationRun, *, execution_token: UUID) -> DiscoveryExecutionOutcome:
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+        ):
+            return DiscoveryExecutionOutcome("duplicate", run, False)
+        try:
+            with self._repository.transaction() as unit:
+                source = unit.get_source(run.tenant_id, run.source_id)
+                configuration = unit.get_configuration(
+                    run.tenant_id, run.source_id, run.configuration_version
+                )
+                scope = (
+                    unit.get_scope(run.tenant_id, run.source_id, run.scope_version)
+                    if run.scope_version is not None
+                    else None
+                )
+            if (
+                source is None
+                or source.source_type not in {SourceType.REST_API, SourceType.MCP}
+                or not isinstance(configuration, ProtocolSourceConfiguration)
+                or not isinstance(scope, CapabilityDiscoveryScope)
+            ):
+                raise InternalLayer1Error("Capability discovery input is unavailable")
+            credential = self._credentials.resolve(source.source_type, configuration.credential_ref)
+            try:
+                scan = self._connector.collect_metadata(
+                    configuration,
+                    cast(ResolvedHttpCredential, credential),
+                    scope,
+                    deadline_at=run.deadline_at,
+                )
+            except Layer1Error:
+                raise
+            except Exception:
+                raise MetadataCollectionError() from None
+            if not scan.is_complete:
+                raise CapabilityContractError(
+                    Layer1V3ErrorCode.DISCOVERY_INCOMPLETE,
+                    "Capability listing was incomplete",
+                )
+            completed_at = self._clock.now()
+            if completed_at >= run.deadline_at:
+                raise DependencyUnavailableError("Discovery deadline was exceeded")
+            candidates: list[CanonicalCapabilityAssetCandidate] = []
+            for observation in scan.observations:
+                if isinstance(observation, CanonicalCapabilityAssetCandidate):
+                    candidates.append(observation)
+                    continue
+                if isinstance(observation, CanonicalCapabilityMetadata):
+                    candidates.append(
+                        canonicalize_capability_metadata(
+                            run.tenant_id, run.source_id, observation
+                        )
+                    )
+                    continue
+                raise MetadataCollectionError("Capability metadata normalization failed")
+            snapshot = CompleteDiscoverySnapshot(
+                source_type=source.source_type,
+                configuration_version=run.configuration_version,
+                scope_version=cast(int, run.scope_version),
+                candidates=tuple(candidates),
+                issues=scan.issues,
+                present_identity_fingerprints=frozenset(
+                    candidate.external_identity_fingerprint for candidate in candidates
+                ),
+                inconclusive_identity_fingerprints=frozenset(),
+                scan_counters=ScanCounters(
+                    examined_count=scan.examined_count,
+                    in_scope_count=scan.included_count,
+                    candidate_count=len(candidates),
+                    added_count=len(candidates),
+                    unchanged_count=0,
+                    changed_count=0,
+                    reactivated_count=0,
+                    inconclusive_count=0,
+                    missing_count=0,
+                    skipped_non_pdf_count=0,
+                    warning_count=scan.warning_count,
+                    invalid_count=scan.invalid_count,
+                    failed_item_count=0,
+                ),
+                completed_at=completed_at,
+                profile=configuration.profile,
+            )
+            with self._repository.transaction() as raw_unit:
+                unit = cast(F003CatalogUnitOfWork, raw_unit)
+                terminal = unit.publish_complete_discovery(
                     run.tenant_id,
                     run.id,
                     execution_token=execution_token,

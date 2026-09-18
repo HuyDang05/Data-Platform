@@ -26,6 +26,9 @@ F001_REVIEWED_QUEUE_SCHEMA = F001_CONTRACT_ROOT / "operation-task.schema.json"
 F002_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-discover-pdf-collection" / "contracts"
 F002_REVIEWED_OPENAPI = F002_CONTRACT_ROOT / "openapi.yaml"
 F002_REVIEWED_QUEUE_SCHEMA = F002_CONTRACT_ROOT / "operation-task.schema.json"
+F003_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "004-discover-rest-mcp-capabilities" / "contracts"
+F003_REVIEWED_OPENAPI = F003_CONTRACT_ROOT / "openapi.yaml"
+F003_REVIEWED_QUEUE_SCHEMA = F003_CONTRACT_ROOT / "operation-task.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -146,8 +149,8 @@ def verify_reviewed_openapi(
 ) -> tuple[int, int, int]:
     """Validate a reviewed OpenAPI document before its runtime routes exist."""
     reviewed = load_openapi(path)
-    if reviewed.get("openapi") != "3.1.0":
-        raise ContractViolation(f"reviewed OpenAPI must use version 3.1.0: {path}")
+    if reviewed.get("openapi") not in {"3.1.0", "3.1.1"}:
+        raise ContractViolation(f"reviewed OpenAPI must use version 3.1.0 or 3.1.1: {path}")
     paths = _mapping(reviewed.get("paths"), "reviewed paths")
     components = _mapping(reviewed.get("components"), "reviewed components")
     schemas = _mapping(components.get("schemas"), "reviewed schemas")
@@ -246,6 +249,76 @@ def verify_reviewed_f002_contracts(
         raise ContractViolation("F001 and F002 HTTP paths must not overlap")
 
     return F002ReviewedContractReport(
+        operations,
+        schemas,
+        references,
+        examples,
+        queue_v1_compatible=True,
+        versioned_http_surfaces=True,
+    )
+
+
+F003ReviewedContractReport = F002ReviewedContractReport
+_F003_FORBIDDEN_PATH_TOKENS = (
+    "tools/call",
+    "resources/read",
+    "prompts/get",
+    "business-operations",
+)
+
+
+def verify_reviewed_f003_contracts(
+    openapi_path: Path = F003_REVIEWED_OPENAPI,
+    queue_schema_path: Path = F003_REVIEWED_QUEUE_SCHEMA,
+    *,
+    f001_openapi_path: Path = F001_REVIEWED_OPENAPI,
+    f002_openapi_path: Path = F002_REVIEWED_OPENAPI,
+    f001_queue_schema_path: Path = F001_REVIEWED_QUEUE_SCHEMA,
+    f002_queue_schema_path: Path = F002_REVIEWED_QUEUE_SCHEMA,
+) -> F003ReviewedContractReport:
+    """Validate F003 v3 contracts and prove frozen v1/v2/task-v1 surfaces stay isolated."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+
+    f001_queue = load_json_schema(f001_queue_schema_path)
+    f002_queue = load_json_schema(f002_queue_schema_path)
+    f003_queue = load_json_schema(queue_schema_path)
+    _require_expected(
+        _schema_projection(f002_queue, f002_queue),
+        _schema_projection(f003_queue, f003_queue),
+        "f003.operation-task-v1",
+    )
+    _require_expected(
+        _schema_projection(f001_queue, f001_queue),
+        _schema_projection(f003_queue, f003_queue),
+        "f001.operation-task-v1",
+    )
+    examples = verify_reviewed_queue_schema(
+        queue_schema_path,
+        examples_path=f001_queue_schema_path,
+    )
+
+    f001_paths = _mapping(load_openapi(f001_openapi_path).get("paths"), "F001 paths")
+    f002_paths = _mapping(load_openapi(f002_openapi_path).get("paths"), "F002 paths")
+    f003_paths = _mapping(load_openapi(openapi_path).get("paths"), "F003 paths")
+    if not f001_paths or not all(path.startswith("/api/v1/") for path in f001_paths):
+        raise ContractViolation("F001 HTTP contract must remain exclusively under /api/v1")
+    if not f002_paths or not all(path.startswith("/api/v2/") for path in f002_paths):
+        raise ContractViolation("F002 HTTP contract must remain exclusively under /api/v2")
+    if not f003_paths or not all(path.startswith("/api/v3/") for path in f003_paths):
+        raise ContractViolation("F003 HTTP contract must remain exclusively under /api/v3")
+    overlapping_paths = (
+        set(f001_paths) & set(f002_paths)
+        or set(f001_paths) & set(f003_paths)
+        or set(f002_paths) & set(f003_paths)
+    )
+    if overlapping_paths:
+        raise ContractViolation("versioned HTTP paths must not overlap")
+    if any(
+        any(token in path for token in _F003_FORBIDDEN_PATH_TOKENS) for path in f003_paths
+    ):
+        raise ContractViolation("F003 contract must not expose execution endpoints")
+
+    return F003ReviewedContractReport(
         operations,
         schemas,
         references,
@@ -532,6 +605,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--f001-queue-schema", type=Path, default=F001_REVIEWED_QUEUE_SCHEMA)
     parser.add_argument("--f002-openapi", type=Path, default=F002_REVIEWED_OPENAPI)
     parser.add_argument("--f002-queue-schema", type=Path, default=F002_REVIEWED_QUEUE_SCHEMA)
+    parser.add_argument("--f003-openapi", type=Path, default=F003_REVIEWED_OPENAPI)
+    parser.add_argument("--f003-queue-schema", type=Path, default=F003_REVIEWED_QUEUE_SCHEMA)
     return parser
 
 
@@ -548,6 +623,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             f001_openapi_path=arguments.f001_openapi,
             f001_queue_schema_path=arguments.f001_queue_schema,
         )
+        f003_report = verify_reviewed_f003_contracts(
+            arguments.f003_openapi,
+            arguments.f003_queue_schema,
+            f001_openapi_path=arguments.f001_openapi,
+            f002_openapi_path=arguments.f002_openapi,
+            f001_queue_schema_path=arguments.f001_queue_schema,
+            f002_queue_schema_path=arguments.f002_queue_schema,
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
@@ -558,6 +641,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 **asdict(report),
                 "f001_reviewed": asdict(f001_report),
                 "f002_reviewed": asdict(f002_report),
+                "f003_reviewed": asdict(f003_report),
             },
             sort_keys=True,
         )

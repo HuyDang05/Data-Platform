@@ -28,9 +28,14 @@ class OperationType(StrEnum):
 
 class OperationState(StrEnum):
     QUEUED = "queued"
+    STARTING = "starting"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
+    PARTIAL_SUCCESS = "partial_success"
     FAILED = "failed"
+    CANCEL_REQUESTED = "cancel_requested"
+    CANCELLED = "cancelled"
+    TIMED_OUT = "timed_out"
 
 
 class DispatchState(StrEnum):
@@ -132,10 +137,10 @@ class OperationRun:
             self.execution_token is None or self.started_at is None
         ):
             raise ValueError("running operation requires a claim token and start time")
-        if self.state is OperationState.SUCCEEDED and (
+        if self.state in {OperationState.SUCCEEDED, OperationState.PARTIAL_SUCCESS} and (
             self.result_summary is None or self.error_code is not None or self.completed_at is None
         ):
-            raise ValueError("succeeded operation requires only a result")
+            raise ValueError("successful operation requires only a result")
         if self.state is OperationState.FAILED and (
             self.error_code is None
             or self.error_message is None
@@ -144,16 +149,33 @@ class OperationRun:
             or self.result_summary is not None
         ):
             raise ValueError("failed operation requires only a safe error")
-        if self.state in {OperationState.QUEUED, OperationState.RUNNING} and (
+        if self.state in {
+            OperationState.QUEUED,
+            OperationState.STARTING,
+            OperationState.RUNNING,
+            OperationState.CANCEL_REQUESTED,
+        } and (
             self.result_summary is not None
             or self.error_code is not None
             or self.completed_at is not None
         ):
             raise ValueError("active operation cannot contain terminal output")
+        if self.state in {OperationState.CANCELLED, OperationState.TIMED_OUT} and (
+            self.completed_at is None
+            or self.result_summary is not None
+            or self.error_code is not None
+        ):
+            raise ValueError("cancelled or timed-out operation requires only completion time")
 
     @property
     def terminal(self) -> bool:
-        return self.state in {OperationState.SUCCEEDED, OperationState.FAILED}
+        return self.state in {
+            OperationState.SUCCEEDED,
+            OperationState.PARTIAL_SUCCESS,
+            OperationState.FAILED,
+            OperationState.CANCELLED,
+            OperationState.TIMED_OUT,
+        }
 
     def with_dispatch(self, *, confirmed: bool, attempts: int, now: datetime) -> OperationRun:
         _aware(now, "updated_at")
@@ -210,9 +232,20 @@ class OperationRun:
             row_version=1,
         )
 
-    def start(self, *, execution_token: UUID, now: datetime) -> OperationRun:
+    def begin_starting(self, *, now: datetime) -> OperationRun:
         if self.state is not OperationState.QUEUED:
-            raise ValueError("only a queued operation can start")
+            raise ValueError("only a queued operation can begin starting")
+        _aware(now, "updated_at")
+        return replace(
+            self,
+            state=OperationState.STARTING,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
+    def start(self, *, execution_token: UUID, now: datetime) -> OperationRun:
+        if self.state not in {OperationState.QUEUED, OperationState.STARTING}:
+            raise ValueError("only a queued or starting operation can start")
         _aware(now, "started_at")
         return replace(
             self,
@@ -237,6 +270,58 @@ class OperationRun:
             row_version=self.row_version + 1,
         )
 
+    def partial(self, result: Mapping[str, object], *, now: datetime) -> OperationRun:
+        if self.state is not OperationState.RUNNING:
+            raise ValueError("only a running operation can partially succeed")
+        _aware(now, "completed_at")
+        return replace(
+            self,
+            state=OperationState.PARTIAL_SUCCESS,
+            result_summary=dict(result),
+            completed_at=now,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
+    def request_cancel(self, *, now: datetime) -> OperationRun:
+        if self.state not in {
+            OperationState.QUEUED,
+            OperationState.STARTING,
+            OperationState.RUNNING,
+        }:
+            raise ValueError("terminal operation is immutable")
+        _aware(now, "updated_at")
+        return replace(
+            self,
+            state=OperationState.CANCEL_REQUESTED,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
+    def cancel(self, *, now: datetime) -> OperationRun:
+        if self.state is not OperationState.CANCEL_REQUESTED:
+            raise ValueError("only a cancel-requested operation can cancel")
+        _aware(now, "completed_at")
+        return replace(
+            self,
+            state=OperationState.CANCELLED,
+            completed_at=now,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
+    def timeout(self, *, now: datetime) -> OperationRun:
+        if self.terminal:
+            raise ValueError("terminal operation is immutable")
+        _aware(now, "completed_at")
+        return replace(
+            self,
+            state=OperationState.TIMED_OUT,
+            completed_at=now,
+            updated_at=now,
+            row_version=self.row_version + 1,
+        )
+
     def fail(
         self,
         *,
@@ -245,7 +330,12 @@ class OperationRun:
         retryable: bool,
         now: datetime,
     ) -> OperationRun:
-        if self.state not in {OperationState.QUEUED, OperationState.RUNNING}:
+        if self.state not in {
+            OperationState.QUEUED,
+            OperationState.STARTING,
+            OperationState.RUNNING,
+            OperationState.CANCEL_REQUESTED,
+        }:
             raise ValueError("terminal operation is immutable")
         _aware(now, "completed_at")
         return replace(

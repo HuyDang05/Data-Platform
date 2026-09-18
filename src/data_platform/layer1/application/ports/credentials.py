@@ -27,6 +27,13 @@ class ResolvedObjectStoreCredential:
     session_token: str | None = field(default=None, repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class ResolvedHttpCredential:
+    """Ephemeral metadata-transport headers; an empty mapping means anonymous."""
+
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False)
+
+
 class CredentialResolver(Protocol):
     def resolve(self, credential_ref: str) -> ResolvedPostgresqlCredential: ...
 
@@ -35,8 +42,14 @@ class ObjectStoreCredentialResolver(Protocol):
     def resolve(self, credential_ref: str) -> ResolvedObjectStoreCredential: ...
 
 
-ResolvedCredential = ResolvedPostgresqlCredential | ResolvedObjectStoreCredential
-CredentialResolverLike = CredentialResolver | ObjectStoreCredentialResolver
+class HttpCredentialResolver(Protocol):
+    def resolve(self, credential_ref: str | None) -> ResolvedHttpCredential: ...
+
+
+ResolvedCredential = (
+    ResolvedPostgresqlCredential | ResolvedObjectStoreCredential | ResolvedHttpCredential
+)
+CredentialResolverLike = CredentialResolver | ObjectStoreCredentialResolver | HttpCredentialResolver
 
 
 class CredentialResolverRegistry:
@@ -45,8 +58,8 @@ class CredentialResolverRegistry:
     def __init__(self, resolvers: Mapping[SourceType, CredentialResolverLike]) -> None:
         self._resolvers = dict(resolvers)
 
-    def resolve(self, source_type: SourceType, credential_ref: str) -> ResolvedCredential:
+    def resolve(self, source_type: SourceType, credential_ref: str | None) -> ResolvedCredential:
         resolver = self._resolvers.get(source_type)
         if resolver is None:
             raise ConnectorNotRegisteredError(source_type.value)
-        return resolver.resolve(credential_ref)
+        return resolver.resolve(credential_ref)  # type: ignore[arg-type]

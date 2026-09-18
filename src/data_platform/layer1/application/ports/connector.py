@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from data_platform.layer1.application.ports.credentials import (
+    ResolvedHttpCredential,
     ResolvedObjectStoreCredential,
     ResolvedPostgresqlCredential,
 )
@@ -15,15 +16,22 @@ from data_platform.layer1.contracts.errors import ConnectorNotRegisteredError
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
     CanonicalAssetCandidateLike,
+    CanonicalCapabilityAssetCandidate,
+    CanonicalCapabilityMetadata,
     FileExternalIdentity,
     FileTechnicalObservation,
     IssueCode,
     IssueSeverity,
     TechnicalAssetObservation,
 )
-from data_platform.layer1.domain.scope import DiscoveryScope, FileDiscoveryScope
+from data_platform.layer1.domain.scope import (
+    CapabilityDiscoveryScope,
+    DiscoveryScope,
+    FileDiscoveryScope,
+)
 from data_platform.layer1.domain.source import (
     FileCollectionConfiguration,
+    ProtocolSourceConfiguration,
     SourceConfiguration,
     SourceType,
 )
@@ -42,6 +50,13 @@ class FileConnectionTestObservation:
     root_prefix: str
     tested_at: datetime
     read_verification: str
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilityConnectionTestObservation:
+    profile: str
+    tested_at: datetime
+    server_identity: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +117,33 @@ class FileDiscoveryScan:
             raise ValueError("file scan issues must be unique by path and code")
 
 
+@dataclass(frozen=True, slots=True)
+class CapabilityDiscoveryScan:
+    """Provider-neutral protocol observations with an explicit completeness claim."""
+
+    observations: tuple[CanonicalCapabilityMetadata | CanonicalCapabilityAssetCandidate, ...]
+    examined_count: int
+    included_count: int
+    excluded_count: int
+    warning_count: int
+    invalid_count: int
+    issues: tuple[AssetIssue, ...] = ()
+    is_complete: bool = True
+
+    def __post_init__(self) -> None:
+        counters = (
+            self.examined_count,
+            self.included_count,
+            self.excluded_count,
+            self.warning_count,
+            self.invalid_count,
+        )
+        if any(value < 0 for value in counters):
+            raise ValueError("capability scan counters must not be negative")
+        if self.included_count + self.excluded_count > self.examined_count:
+            raise ValueError("capability scope counts cannot exceed examined count")
+
+
 class PostgresqlConnector(Protocol):
     def test_connection(
         self,
@@ -140,6 +182,26 @@ class FileCollectionConnector(Protocol):
         *,
         deadline_at: datetime,
     ) -> FileDiscoveryScan: ...
+
+
+class CapabilityConnector(Protocol):
+    def test_connection(
+        self,
+        configuration: ProtocolSourceConfiguration,
+        credential: ResolvedHttpCredential,
+        scope: CapabilityDiscoveryScope,
+        *,
+        deadline_at: datetime,
+    ) -> CapabilityConnectionTestObservation: ...
+
+    def collect_metadata(
+        self,
+        configuration: ProtocolSourceConfiguration,
+        credential: ResolvedHttpCredential,
+        scope: CapabilityDiscoveryScope,
+        *,
+        deadline_at: datetime,
+    ) -> CapabilityDiscoveryScan: ...
 
 
 ConnectorFactory = Callable[[], object]
@@ -214,12 +276,17 @@ class CompleteDiscoverySnapshot:
     inconclusive_identity_fingerprints: frozenset[str]
     scan_counters: ScanCounters
     completed_at: datetime
+    profile: str | None = None
+    raw_snapshot_ref: str | None = None
+    is_complete: bool = True
 
     def __post_init__(self) -> None:
         if self.configuration_version < 1 or self.scope_version < 1:
             raise ValueError("snapshot versions must be positive")
         if self.completed_at.tzinfo is None or self.completed_at.utcoffset() is None:
             raise ValueError("snapshot completion must be timezone-aware")
+        if not self.is_complete:
+            raise ValueError("only a complete scan can create a discovery snapshot")
         if not self.inconclusive_identity_fingerprints <= self.present_identity_fingerprints:
             raise ValueError("inconclusive identities must also be present")
         if len({candidate.asset_id for candidate in self.candidates}) != len(self.candidates):

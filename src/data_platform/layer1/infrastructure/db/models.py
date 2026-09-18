@@ -54,7 +54,7 @@ class RegisteredSourceModel(Base):
             initially="DEFERRED",
         ),
         CheckConstraint(
-            "source_type IN ('POSTGRESQL','PDF_COLLECTION')",
+            "source_type IN ('POSTGRESQL','PDF_COLLECTION','REST_API','MCP')",
             name="ck_registered_sources_type",
         ),
         CheckConstraint(
@@ -106,9 +106,12 @@ class SourceConfigurationModel(Base):
             "version_number > 0 AND ((configuration_kind = 'POSTGRESQL' "
             "AND host IS NOT NULL AND port BETWEEN 1 AND 65535 "
             "AND database_name IS NOT NULL AND ssl_mode IN ('disable','prefer','require') "
-            "AND configuration_payload IS NULL) OR "
+            "AND credential_ref IS NOT NULL AND configuration_payload IS NULL) OR "
             "(configuration_kind = 'S3_COMPATIBLE_PDF' AND host IS NULL AND port IS NULL "
-            "AND database_name IS NULL AND ssl_mode IS NULL "
+            "AND database_name IS NULL AND ssl_mode IS NULL AND credential_ref IS NOT NULL "
+            "AND jsonb_typeof(configuration_payload) = 'object') OR "
+            "(configuration_kind IN ('OPENAPI','MCP_STREAMABLE_HTTP','MCP_TRUSTED_STDIO') "
+            "AND host IS NULL AND port IS NULL AND database_name IS NULL AND ssl_mode IS NULL "
             "AND jsonb_typeof(configuration_payload) = 'object'))",
             name="ck_source_configurations_kind_payload",
         ),
@@ -123,7 +126,7 @@ class SourceConfigurationModel(Base):
     host: Mapped[str | None] = mapped_column(String(253))
     port: Mapped[int | None] = mapped_column(Integer)
     database_name: Mapped[str | None] = mapped_column(String(63))
-    credential_ref: Mapped[str] = mapped_column(String(256), nullable=False)
+    credential_ref: Mapped[str | None] = mapped_column(String(256))
     ssl_mode: Mapped[str | None] = mapped_column(String(16))
     endpoint_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -144,7 +147,8 @@ class DiscoveryScopeModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "version_number > 0 AND scope_kind IN ('RELATIONAL','FILE_PATH')",
+            "version_number > 0 AND scope_kind IN "
+            "('RELATIONAL','FILE_PATH','API_OPERATION','MCP_CAPABILITY')",
             name="ck_discovery_scopes_version",
         ),
     )
@@ -192,7 +196,8 @@ class OperationRunModel(Base):
         ),
         CheckConstraint(
             "operation_type IN ('connection_test','discovery') "
-            "AND state IN ('queued','running','succeeded','failed') "
+            "AND state IN ('queued','starting','running','succeeded','partial_success','failed',"
+            "'cancel_requested','cancelled','timed_out') "
             "AND dispatch_state IN ('pending','published','unconfirmed')",
             name="ck_operation_runs_states",
         ),
@@ -209,9 +214,10 @@ class OperationRunModel(Base):
         ),
         CheckConstraint("deadline_at > created_at", name="ck_operation_runs_deadline"),
         CheckConstraint(
-            "(state = 'succeeded' AND result_summary IS NOT NULL AND error_code IS NULL "
-            "AND error_message IS NULL AND retryable IS NULL AND completed_at IS NOT NULL) "
-            "OR (state <> 'succeeded' AND result_summary IS NULL)",
+            "(state IN ('succeeded','partial_success') AND result_summary IS NOT NULL "
+            "AND error_code IS NULL AND error_message IS NULL AND retryable IS NULL "
+            "AND completed_at IS NOT NULL) OR "
+            "(state NOT IN ('succeeded','partial_success') AND result_summary IS NULL)",
             name="ck_operation_runs_result",
         ),
         CheckConstraint(
@@ -220,7 +226,7 @@ class OperationRunModel(Base):
             name="ck_operation_runs_failure",
         ),
         CheckConstraint(
-            "state NOT IN ('queued','running') OR "
+            "state NOT IN ('queued','starting','running','cancel_requested') OR "
             "(result_summary IS NULL AND error_code IS NULL AND completed_at IS NULL)",
             name="ck_operation_runs_active",
         ),
@@ -235,7 +241,7 @@ class OperationRunModel(Base):
             "source_id",
             "operation_type",
             unique=True,
-            postgresql_where=text("state IN ('queued','running')"),
+            postgresql_where=text("state IN ('queued','starting','running','cancel_requested')"),
         ),
         Index("ix_operation_runs_tenant_source", "tenant_id", "source_id", "created_at"),
     )
@@ -244,7 +250,7 @@ class OperationRunModel(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     operation_type: Mapped[str] = mapped_column(String(24), nullable=False)
-    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
     dispatch_state: Mapped[str] = mapped_column(String(16), nullable=False)
     configuration_version: Mapped[int] = mapped_column(Integer, nullable=False)
     scope_version: Mapped[int | None] = mapped_column(Integer)
@@ -339,11 +345,12 @@ class DataAssetModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "asset_type IN ('TABLE','VIEW','PDF_DOCUMENT')",
+            "asset_type IN "
+            "('TABLE','VIEW','PDF_DOCUMENT','API_OPERATION','MCP_RESOURCE','MCP_TOOL')",
             name="ck_data_assets_type",
         ),
         CheckConstraint(
-            "observation_status IN ('ACTIVE','NOT_OBSERVED')",
+            "observation_status IN ('ACTIVE','NOT_OBSERVED','DEPRECATED')",
             name="ck_data_assets_observation",
         ),
         CheckConstraint(
@@ -351,10 +358,20 @@ class DataAssetModel(Base):
             name="ck_data_assets_versions",
         ),
         CheckConstraint(
-            "(asset_type IN ('TABLE','VIEW') AND current_validation_status IS NULL) OR "
+            "(asset_type <> 'PDF_DOCUMENT' AND current_validation_status IS NULL) OR "
             "(asset_type = 'PDF_DOCUMENT' AND current_validation_status IN "
             "('VALID','ENCRYPTED','INVALID','CORRUPTED','UNREADABLE'))",
             name="ck_data_assets_validation",
+        ),
+        CheckConstraint(
+            "consecutive_missing_count >= 0 AND "
+            "((asset_type = 'MCP_TOOL' AND current_tool_risk IN "
+            "('READ_ONLY_CANDIDATE','SIDE_EFFECTING','UNKNOWN') "
+            "AND current_execution_policy IN "
+            "('DENY_AUTO_INVOKE','READ_ONLY_ALLOWED','HUMAN_APPROVAL_REQUIRED')) OR "
+            "(asset_type <> 'MCP_TOOL' AND current_tool_risk IS NULL "
+            "AND current_execution_policy IS NULL))",
+            name="ck_data_assets_capability_state",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "observation_status_run_id"],
@@ -369,6 +386,12 @@ class DataAssetModel(Base):
             "asset_type",
             "observation_status",
             "current_validation_status",
+        ),
+        Index(
+            "ix_data_assets_tool_policy",
+            "tenant_id",
+            "current_tool_risk",
+            "current_execution_policy",
         ),
     )
 
@@ -395,6 +418,9 @@ class DataAssetModel(Base):
     observation_status_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    consecutive_missing_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    current_tool_risk: Mapped[str | None] = mapped_column(String(24))
+    current_execution_policy: Mapped[str | None] = mapped_column(String(32))
     row_version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
 
 
@@ -441,6 +467,10 @@ class MetadataVersionModel(Base):
             initially="DEFERRED",
         ),
         CheckConstraint("version_number > 0", name="ck_metadata_versions_number"),
+        CheckConstraint(
+            "fingerprint_algorithm IN ('legacy-layer1','sha256-jcs-f003-v1')",
+            name="ck_metadata_versions_fingerprint_algorithm",
+        ),
         Index("ix_metadata_versions_history", "tenant_id", "asset_id", "version_number"),
     )
 
@@ -450,6 +480,9 @@ class MetadataVersionModel(Base):
     asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    fingerprint_algorithm: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="legacy-layer1"
+    )
     predecessor_version_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     creating_run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     canonical_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
@@ -462,12 +495,14 @@ class AssetIssueModel(Base):
     __tablename__ = "asset_issues"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_asset_issues_tenant_id"),
-        UniqueConstraint(
+        Index(
+            "uq_asset_issues_run_subject_code_location",
             "tenant_id",
             "run_id",
-            "path_fingerprint",
+            "subject_fingerprint",
             "code",
-            name="uq_asset_issues_run_path_code",
+            text("COALESCE(document_location, '')"),
+            unique=True,
         ),
         ForeignKeyConstraint(
             ["tenant_id", "source_id"],
@@ -503,10 +538,17 @@ class AssetIssueModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "severity IN ('WARNING','ERROR') AND "
+            "severity IN ('WARNING','ERROR') AND subject_kind IN "
+            "('DOCUMENT','API_OPERATION','MCP_RESOURCE','MCP_TEMPLATE','MCP_TOOL','RUN') "
+            "AND "
             "code IN ('UNSUPPORTED_FILE_TYPE','MIME_MISMATCH','INVALID_PDF','ENCRYPTED_PDF',"
             "'CORRUPTED_PDF','FILE_TOO_LARGE','CHECKSUM_UNAVAILABLE','FILE_READ_ERROR',"
-            "'FILE_DISAPPEARED_DURING_SCAN','OBJECT_CHANGED_DURING_SCAN')",
+            "'FILE_DISAPPEARED_DURING_SCAN','OBJECT_CHANGED_DURING_SCAN',"
+            "'DUPLICATE_OPERATION_ID','DUPLICATE_CAPABILITY_IDENTITY',"
+            "'OPENAPI_REFERENCE_UNRESOLVED','OPENAPI_REFERENCE_BLOCKED',"
+            "'OPENAPI_REFERENCE_CIRCULAR','OPENAPI_REFERENCE_BUDGET_EXCEEDED',"
+            "'MCP_CAPABILITY_INVALID','MCP_LIST_INCOMPLETE','TOOL_SAFETY_UNKNOWN',"
+            "'TOOL_SAFETY_CONFLICT')",
             name="ck_asset_issues_classification",
         ),
         CheckConstraint(
@@ -524,6 +566,10 @@ class AssetIssueModel(Base):
     metadata_version_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     canonical_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     path_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    subject_kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    subject_reference: Mapped[str] = mapped_column(String(4096), nullable=False)
+    subject_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_location: Mapped[str | None] = mapped_column(String(2048))
     code: Mapped[str] = mapped_column(String(48), nullable=False)
     severity: Mapped[str] = mapped_column(String(8), nullable=False)
     safe_message: Mapped[str] = mapped_column(String(256), nullable=False)

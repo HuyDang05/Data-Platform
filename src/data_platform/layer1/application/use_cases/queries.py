@@ -270,7 +270,8 @@ class ListSourcesV2:
             return tuple(
                 SourceSummaryV2.from_domain(source)
                 for source in unit.list_sources(context.tenant_id)
-                if source_type is None or source.source_type is source_type
+                if source.source_type in {SourceType.POSTGRESQL, SourceType.PDF_COLLECTION}
+                and (source_type is None or source.source_type is source_type)
             )
 
 
@@ -301,7 +302,10 @@ class GetSourceV2:
     def execute(self, source_id: UUID, context: AccessContext) -> SourceDetailV2:
         with self._repository.transaction() as unit:
             source = unit.get_source(context.tenant_id, source_id)
-            if source is None:
+            if source is None or source.source_type not in {
+                SourceType.POSTGRESQL,
+                SourceType.PDF_COLLECTION,
+            }:
                 raise ResourceNotFoundError("Source not found")
             configuration = unit.get_configuration(
                 context.tenant_id, source.id, source.current_configuration_version
@@ -336,6 +340,12 @@ class GetOperationRunV2:
         with self._repository.transaction() as unit:
             run = unit.get_operation(context.tenant_id, run_id)
             if run is None:
+                raise ResourceNotFoundError("Operation run not found")
+            source = unit.get_source(context.tenant_id, run.source_id)
+            if source is None or source.source_type not in {
+                SourceType.POSTGRESQL,
+                SourceType.PDF_COLLECTION,
+            }:
                 raise ResourceNotFoundError("Operation run not found")
             return OperationRunV2.from_domain(run)
 
@@ -373,7 +383,7 @@ class GetDataAsset:
     def execute(self, asset_id: UUID, context: AccessContext) -> AssetDetail:
         with self._repository.transaction() as unit:
             asset = unit.get_asset(context.tenant_id, asset_id)
-            if asset is None or asset.asset_type is AssetType.PDF_DOCUMENT:
+            if asset is None or asset.asset_type not in {AssetType.TABLE, AssetType.VIEW}:
                 raise ResourceNotFoundError("Asset not found")
             version = unit.get_current_version(
                 context.tenant_id, asset.id, asset.current_metadata_version_id
@@ -397,7 +407,7 @@ class ListAssetVersions:
     ) -> tuple[MetadataVersionContract, ...]:
         with self._repository.transaction() as unit:
             asset = unit.get_asset(context.tenant_id, asset_id)
-            if asset is None or asset.asset_type is AssetType.PDF_DOCUMENT:
+            if asset is None or asset.asset_type not in {AssetType.TABLE, AssetType.VIEW}:
                 raise ResourceNotFoundError("Asset not found")
             return tuple(
                 metadata_version_contract(version)
@@ -427,7 +437,11 @@ class ListDataAssetsV2:
                 ObservationStatus(observation_status) if observation_status else None,
                 ValidationStatus(validation_status) if validation_status else None,
             )
-            return tuple(asset_summary_v2(asset) for asset in assets)
+            return tuple(
+                asset_summary_v2(asset)
+                for asset in assets
+                if asset.asset_type in {AssetType.TABLE, AssetType.VIEW, AssetType.PDF_DOCUMENT}
+            )
 
 
 class GetDataAssetV2:
@@ -438,7 +452,11 @@ class GetDataAssetV2:
         with self._repository.transaction() as raw_unit:
             unit = cast(F002CatalogUnitOfWork, raw_unit)
             asset = unit.get_asset(context.tenant_id, asset_id)
-            if asset is None:
+            if asset is None or asset.asset_type not in {
+                AssetType.TABLE,
+                AssetType.VIEW,
+                AssetType.PDF_DOCUMENT,
+            }:
                 raise ResourceNotFoundError("Asset not found")
             version = unit.get_current_version(
                 context.tenant_id, asset.id, asset.current_metadata_version_id
@@ -461,7 +479,12 @@ class ListAssetVersionsV2:
 
     def execute(self, asset_id: UUID, context: AccessContext) -> tuple[MetadataVersionV2, ...]:
         with self._repository.transaction() as unit:
-            if unit.get_asset(context.tenant_id, asset_id) is None:
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None or asset.asset_type not in {
+                AssetType.TABLE,
+                AssetType.VIEW,
+                AssetType.PDF_DOCUMENT,
+            }:
                 raise ResourceNotFoundError("Asset not found")
             return tuple(
                 metadata_version_v2(version)
@@ -497,4 +520,5 @@ class ListAssetIssuesV2:
                     run_id=run_id,
                     asset_id=asset_id,
                 )
+                if issue.subject is None or issue.subject.kind == "DOCUMENT"
             )

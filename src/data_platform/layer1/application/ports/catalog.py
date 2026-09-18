@@ -223,3 +223,22 @@ class F002CatalogUnitOfWork(CatalogUnitOfWork, Protocol):
 
 class F002CatalogRepository(Protocol):
     def transaction(self) -> AbstractContextManager[F002CatalogUnitOfWork]: ...
+
+
+class F003CatalogUnitOfWork(F002CatalogUnitOfWork, Protocol):
+    """Shared catalog publication for complete REST and MCP snapshots."""
+
+    def publish_complete_discovery(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        snapshot: CompleteDiscoverySnapshot,
+        now: datetime,
+    ) -> OperationRun | None: ...
+
+
+class F003CatalogRepository(Protocol):
+    def transaction(self) -> AbstractContextManager[F003CatalogUnitOfWork]: ...

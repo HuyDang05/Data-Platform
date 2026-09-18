@@ -19,6 +19,8 @@ class ScopeEffect(StrEnum):
 class ScopeKind(StrEnum):
     RELATIONAL = "RELATIONAL"
     FILE_PATH = "FILE_PATH"
+    API_OPERATION = "API_OPERATION"
+    MCP_CAPABILITY = "MCP_CAPABILITY"
 
 
 class CandidateType(StrEnum):
@@ -28,6 +30,12 @@ class CandidateType(StrEnum):
 class ObjectType(StrEnum):
     TABLE = "TABLE"
     VIEW = "VIEW"
+
+
+class CapabilityKind(StrEnum):
+    RESOURCE = "RESOURCE"
+    RESOURCE_TEMPLATE = "RESOURCE_TEMPLATE"
+    TOOL = "TOOL"
 
 
 def _glob_expression(pattern: str) -> re.Pattern[str]:
@@ -242,4 +250,114 @@ class FileDiscoveryScope:
         )
 
 
-DiscoveryScopeLike = DiscoveryScope | FileDiscoveryScope
+@dataclass(frozen=True, slots=True)
+class CapabilityScopeRule:
+    """Provider-neutral rule envelope refined by REST/MCP story phases."""
+
+    effect: ScopeEffect
+    path_pattern: str | None = None
+    methods: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
+    capability_kinds: tuple[CapabilityKind, ...] = ()
+    identity_pattern: str | None = None
+
+    def __post_init__(self) -> None:
+        if not any(
+            (
+                self.path_pattern,
+                self.methods,
+                self.tags,
+                self.capability_kinds,
+                self.identity_pattern,
+            )
+        ):
+            raise ValueError("capability scope rule requires at least one selector")
+        if self.path_pattern is not None and not 1 <= len(self.path_pattern) <= 2048:
+            raise ValueError("path pattern must contain 1-2048 characters")
+        if self.identity_pattern is not None and not 1 <= len(self.identity_pattern) <= 4096:
+            raise ValueError("identity pattern must contain 1-4096 characters")
+        if len(self.methods) != len(set(self.methods)) or any(
+            method != method.upper() for method in self.methods
+        ):
+            raise ValueError("HTTP methods must be unique uppercase values")
+        if len(self.tags) != len(set(self.tags)):
+            raise ValueError("tags must be unique")
+        if len(self.capability_kinds) != len(set(self.capability_kinds)):
+            raise ValueError("capability kinds must be unique")
+
+    def canonical(self) -> dict[str, object]:
+        return {
+            "effect": self.effect.value,
+            "path_pattern": self.path_pattern,
+            "methods": sorted(self.methods),
+            "tags": sorted(self.tags),
+            "capability_kinds": sorted(item.value for item in self.capability_kinds),
+            "identity_pattern": self.identity_pattern,
+        }
+
+
+def capability_scope_fingerprint(
+    scope_kind: ScopeKind,
+    rules: tuple[CapabilityScopeRule, ...],
+) -> str:
+    if scope_kind not in {ScopeKind.API_OPERATION, ScopeKind.MCP_CAPABILITY}:
+        raise ValueError("capability scope kind is invalid")
+    canonical = sorted(
+        (rule.canonical() for rule in rules),
+        key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":")),
+    )
+    encoded = json.dumps(
+        [scope_kind.value, canonical],
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilityDiscoveryScope:
+    id: UUID
+    tenant_id: str
+    source_id: UUID
+    version_number: int
+    scope_kind: ScopeKind
+    rules: tuple[CapabilityScopeRule, ...]
+    fingerprint: str
+    created_by: str
+    created_at: datetime
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        scope_kind: ScopeKind,
+        rules: tuple[CapabilityScopeRule, ...],
+        created_by: str,
+        created_at: datetime,
+        scope_id: UUID | None = None,
+    ) -> CapabilityDiscoveryScope:
+        if version_number < 1:
+            raise ValueError("scope version must be positive")
+        if scope_kind not in {ScopeKind.API_OPERATION, ScopeKind.MCP_CAPABILITY}:
+            raise ValueError("capability scope kind is invalid")
+        if not any(rule.effect is ScopeEffect.ALLOW for rule in rules):
+            raise ValueError("discovery scope requires at least one allow rule")
+        if created_at.tzinfo is None or created_at.utcoffset() is None:
+            raise ValueError("created_at must be timezone-aware")
+        return cls(
+            id=scope_id or uuid4(),
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            scope_kind=scope_kind,
+            rules=rules,
+            fingerprint=capability_scope_fingerprint(scope_kind, rules),
+            created_by=created_by,
+            created_at=created_at,
+        )
+
+
+DiscoveryScopeLike = DiscoveryScope | FileDiscoveryScope | CapabilityDiscoveryScope

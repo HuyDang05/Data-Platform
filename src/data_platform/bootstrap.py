@@ -51,6 +51,7 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
+from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.use_cases.execute_operation import (
@@ -369,6 +370,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         list_asset_versions=runtime.list_asset_versions_v2,
         list_asset_issues=runtime.list_asset_issues_v2,
     )
+    mount_layer1_v3_routes(app)
     return app
 
 
