@@ -16,8 +16,8 @@ mcp/
 └── lifecycle-scenarios.json
 ```
 
-Phase 1 creates the manifest and registration input. T040/T062 add the executable fixture and
-transition variants.
+Phase 1 created the manifest and registration input. T040 added the in-process listing
+server and protocol/pagination variants. T062 will add v2 drift documents.
 
 ## Baseline Capabilities
 

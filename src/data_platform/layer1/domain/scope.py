@@ -295,6 +295,19 @@ class CapabilityScopeRule:
             return False
         return not self.tags or any(tag in self.tags for tag in tags)
 
+    def matches_capability(self, kind: CapabilityKind, identity: str) -> bool:
+        if (
+            (self.path_pattern is not None or self.methods or self.tags)
+            and not self.capability_kinds
+            and self.identity_pattern is None
+        ):
+            return False
+        if self.capability_kinds and kind not in self.capability_kinds:
+            return False
+        if self.identity_pattern is None:
+            return True
+        return _glob_expression(self.identity_pattern).fullmatch(identity) is not None
+
     def canonical(self) -> dict[str, object]:
         return {
             "effect": self.effect.value,
@@ -377,7 +390,18 @@ class CapabilityDiscoveryScope:
             rule.effect is ScopeEffect.DENY for rule in matching
         )
 
+    def includes_capability(self, kind: CapabilityKind, identity: str) -> bool:
+        if self.scope_kind is not ScopeKind.MCP_CAPABILITY:
+            raise ValueError("MCP capability inclusion requires MCP_CAPABILITY scope")
+        matching = tuple(
+            rule for rule in self.rules if rule.matches_capability(kind, identity)
+        )
+        return any(rule.effect is ScopeEffect.ALLOW for rule in matching) and not any(
+            rule.effect is ScopeEffect.DENY for rule in matching
+        )
+
 
 ApiOperationScope = CapabilityDiscoveryScope
+McpCapabilityScope = CapabilityDiscoveryScope
 
 DiscoveryScopeLike = DiscoveryScope | FileDiscoveryScope | CapabilityDiscoveryScope

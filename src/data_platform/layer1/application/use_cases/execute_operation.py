@@ -44,6 +44,8 @@ from data_platform.layer1.domain.metadata import (
     CanonicalCapabilityMetadata,
     FileExternalIdentity,
     IssueSubject,
+    McpResourceIdentity,
+    McpToolIdentity,
     canonicalize_capability_metadata,
     canonicalize_file_observations,
     canonicalize_observations,
@@ -740,6 +742,21 @@ def _capability_issue(
                 if isinstance(identity, ApiOperationIdentity) and identity.method == method:
                     asset_id = candidate.asset_id
                     break
+    elif item.subject_kind in {"MCP_RESOURCE", "MCP_TEMPLATE", "MCP_TOOL"}:
+        for candidate in candidates:
+            identity = candidate.metadata.identity
+            if (
+                isinstance(identity, McpResourceIdentity)
+                and identity.uri == item.subject_reference
+            ):
+                asset_id = candidate.asset_id
+                break
+            if (
+                isinstance(identity, McpToolIdentity)
+                and identity.canonical_name == item.subject_reference
+            ):
+                asset_id = candidate.asset_id
+                break
     canonical_path = (
         "openapi.yaml" if item.subject_kind == "DOCUMENT" else item.subject_reference[:1024]
     )

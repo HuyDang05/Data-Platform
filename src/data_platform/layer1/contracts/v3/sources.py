@@ -125,7 +125,9 @@ class McpStdioConfiguration(StrictLayer1V3Contract):
     @field_validator("server_definition_ref")
     @classmethod
     def server_definition_must_not_be_a_shell_string(cls, value: str) -> str:
-        if any(character in value for character in ("\r", "\n", "|", ";", "&")):
+        if any(character.isspace() for character in value) or any(
+            character in value for character in ("|", ";", "&", "`", "$")
+        ):
             raise ValueError("server_definition_ref must be an opaque reference")
         return value
 

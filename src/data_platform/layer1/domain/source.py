@@ -487,6 +487,123 @@ class OpenApiSourceConfiguration:
         )
 
 
+def _reject_shell_reference(value: str) -> str:
+    reference = value.strip()
+    if (
+        not reference
+        or any(character.isspace() for character in reference)
+        or any(character in reference for character in "|&;`$")
+    ):
+        raise ValueError("server_definition_ref must be an opaque reference")
+    return reference
+
+
+@dataclass(frozen=True, slots=True)
+class McpSourceConfiguration:
+    """Typed MCP configuration persisted as a ProtocolSourceConfiguration envelope."""
+
+    configuration_kind: ConfigurationKind
+    profile: str
+    endpoint: str | None
+    server_definition_ref: str | None
+    credential_ref: str | None
+    max_pages: int
+    max_items: int
+    max_response_bytes: int
+    policy_version: str
+
+    def __post_init__(self) -> None:
+        if self.profile != "2025-11-25":
+            raise ValueError("MCP protocol profile must be 2025-11-25")
+        if self.configuration_kind is ConfigurationKind.MCP_STREAMABLE_HTTP:
+            if self.endpoint is None or not self.endpoint.startswith("https://"):
+                raise ValueError("MCP Streamable HTTP endpoint must use https://")
+            if self.server_definition_ref is not None:
+                raise ValueError("Streamable HTTP configuration cannot include a server definition")
+        elif self.configuration_kind is ConfigurationKind.MCP_TRUSTED_STDIO:
+            if self.server_definition_ref is None:
+                raise ValueError("trusted stdio configuration requires server_definition_ref")
+            _reject_shell_reference(self.server_definition_ref)
+            if self.endpoint is not None:
+                raise ValueError("trusted stdio configuration cannot include an HTTP endpoint")
+        else:
+            raise ValueError("MCP configuration kind is invalid")
+        if self.max_pages < 1 or self.max_items < 1 or self.max_response_bytes < 1:
+            raise ValueError("MCP listing limits must be finite and positive")
+        if not self.policy_version.strip():
+            raise ValueError("MCP policy_version is required")
+
+    @property
+    def logical_reference(self) -> str:
+        if self.configuration_kind is ConfigurationKind.MCP_STREAMABLE_HTTP:
+            return str(self.endpoint)
+        return str(self.server_definition_ref)
+
+    @classmethod
+    def from_protocol(cls, configuration: ProtocolSourceConfiguration) -> McpSourceConfiguration:
+        if configuration.configuration_kind not in {
+            ConfigurationKind.MCP_STREAMABLE_HTTP,
+            ConfigurationKind.MCP_TRUSTED_STDIO,
+        }:
+            raise ValueError("configuration is not MCP")
+        payload = configuration.payload
+        limits = payload.get("limits")
+        if not isinstance(limits, dict):
+            raise ValueError("MCP limits are required")
+        return cls(
+            configuration_kind=configuration.configuration_kind,
+            profile=configuration.profile,
+            endpoint=str(payload["endpoint"]) if payload.get("endpoint") is not None else None,
+            server_definition_ref=(
+                str(payload["server_definition_ref"])
+                if payload.get("server_definition_ref") is not None
+                else None
+            ),
+            credential_ref=configuration.credential_ref,
+            max_pages=int(limits["max_pages"]),
+            max_items=int(limits["max_items"]),
+            max_response_bytes=int(limits["max_response_bytes"]),
+            policy_version=str(payload.get("policy_version") or ""),
+        )
+
+    def to_protocol(
+        self,
+        *,
+        tenant_id: str,
+        source_id: UUID,
+        version_number: int,
+        created_by: str,
+        created_at: datetime,
+        configuration_id: UUID | None = None,
+    ) -> ProtocolSourceConfiguration:
+        payload: dict[str, object] = {
+            "limits": {
+                "max_pages": self.max_pages,
+                "max_items": self.max_items,
+                "max_response_bytes": self.max_response_bytes,
+            },
+            "policy_version": self.policy_version,
+        }
+        if self.configuration_kind is ConfigurationKind.MCP_STREAMABLE_HTTP:
+            payload["endpoint"] = self.endpoint
+        else:
+            payload["server_definition_ref"] = self.server_definition_ref
+        return ProtocolSourceConfiguration.create(
+            tenant_id=tenant_id,
+            source_id=source_id,
+            version_number=version_number,
+            source_type=SourceType.MCP,
+            configuration_kind=self.configuration_kind,
+            profile=self.profile,
+            logical_reference=self.logical_reference,
+            payload=payload,
+            credential_ref=self.credential_ref,
+            created_by=created_by,
+            created_at=created_at,
+            configuration_id=configuration_id,
+        )
+
+
 SourceConfigurationLike = (
     SourceConfiguration | FileCollectionConfiguration | ProtocolSourceConfiguration
 )

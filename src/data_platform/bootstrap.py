@@ -92,6 +92,11 @@ from data_platform.layer1.application.use_cases.update_source import (
 )
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
+from data_platform.layer1.infrastructure.mcp.connector import DirectMcpConnector
+from data_platform.layer1.infrastructure.mcp.credentials import LocalMcpCredentialResolver
+from data_platform.layer1.infrastructure.mcp.server_definitions import (
+    LocalServerDefinitionResolver,
+)
 from data_platform.layer1.infrastructure.object_store.connector import DirectObjectStoreConnector
 from data_platform.layer1.infrastructure.object_store.credentials import (
     LocalObjectStoreCredentialResolver,
@@ -242,14 +247,18 @@ def build_runtime(
     credential_resolver = LocalCredentialResolver(runtime_settings)
     object_store_credential_resolver = LocalObjectStoreCredentialResolver(runtime_settings)
     http_credential_resolver = LocalHttpCredentialResolver()
+    mcp_credential_resolver = LocalMcpCredentialResolver()
+    mcp_server_definitions = LocalServerDefinitionResolver()
     source_connector = DirectPostgresqlConnector(runtime_clock)
     object_store_connector = DirectObjectStoreConnector(runtime_clock)
     openapi_connector = DirectOpenApiConnector(runtime_clock, CountingMetadataDocumentFetcher())
+    mcp_connector = DirectMcpConnector(runtime_clock, mcp_server_definitions)
     credential_registry = CredentialResolverRegistry(
         {
             SourceType.POSTGRESQL: credential_resolver,
             SourceType.PDF_COLLECTION: object_store_credential_resolver,
             SourceType.REST_API: http_credential_resolver,
+            SourceType.MCP: mcp_credential_resolver,
         }
     )
     connector_registry = ConnectorRegistry(
@@ -257,6 +266,7 @@ def build_runtime(
             SourceType.POSTGRESQL: lambda: source_connector,
             SourceType.PDF_COLLECTION: lambda: object_store_connector,
             SourceType.REST_API: lambda: openapi_connector,
+            SourceType.MCP: lambda: mcp_connector,
         }
     )
     postgresql_discovery = ExecuteDiscovery(
@@ -280,6 +290,13 @@ def build_runtime(
         runtime_clock,
         max_attempts=2,
     )
+    mcp_discovery = ExecuteCapabilityDiscovery(
+        source_repository,
+        credential_registry,
+        mcp_connector,
+        runtime_clock,
+        max_attempts=2,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -290,6 +307,7 @@ def build_runtime(
             SourceType.POSTGRESQL: postgresql_discovery,
             SourceType.PDF_COLLECTION: pdf_discovery,
             SourceType.REST_API: rest_discovery,
+            SourceType.MCP: mcp_discovery,
         },
     )
     register_operation_task(

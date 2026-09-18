@@ -17,12 +17,13 @@ from data_platform.layer1.contracts.v2.sources import (
 from data_platform.layer1.contracts.v2.sources import (
     SourceCreate as SourceCreateV2,
 )
-from data_platform.layer1.contracts.v3.sources import RestApiSourceCreate
+from data_platform.layer1.contracts.v3.sources import McpSourceCreate, RestApiSourceCreate
 from data_platform.layer1.contracts.v3.sources import (
     SourceCreate as SourceCreateV3,
 )
 from data_platform.layer1.domain.scope import (
     CapabilityDiscoveryScope,
+    CapabilityKind,
     CapabilityScopeRule,
     DiscoveryScope,
     DiscoveryScopeLike,
@@ -34,7 +35,9 @@ from data_platform.layer1.domain.scope import (
 )
 from data_platform.layer1.domain.source import (
     AddressingStyle,
+    ConfigurationKind,
     FileCollectionConfiguration,
+    McpSourceConfiguration,
     OpenApiSourceConfiguration,
     RegisteredSource,
     SourceConfiguration,
@@ -103,6 +106,8 @@ class RegisterSource:
 
         if isinstance(document, RestApiSourceCreate):
             source_type = SourceType.REST_API
+        elif isinstance(document, McpSourceCreate):
+            source_type = SourceType.MCP
         elif isinstance(document, PdfCollectionSourceCreate):
             source_type = SourceType.PDF_COLLECTION
         else:
@@ -129,6 +134,25 @@ class RegisterSource:
                             path_pattern=rule.path_pattern,
                             methods=tuple(rule.methods),
                             tags=rule.tags,
+                        )
+                        for rule in document.scope.rules
+                    ),
+                    created_by=context.actor_id,
+                    created_at=now,
+                )
+            elif isinstance(document, McpSourceCreate):
+                scope = CapabilityDiscoveryScope.create(
+                    tenant_id=context.tenant_id,
+                    source_id=source_id,
+                    version_number=1,
+                    scope_kind=ScopeKind.MCP_CAPABILITY,
+                    rules=tuple(
+                        CapabilityScopeRule(
+                            effect=ScopeEffect(rule.effect),
+                            capability_kinds=tuple(
+                                CapabilityKind(item) for item in rule.capability_kinds
+                            ),
+                            identity_pattern=rule.identity_pattern,
                         )
                         for rule in document.scope.rules
                     ),
@@ -191,11 +215,31 @@ class RegisterSource:
         request: PostgresqlSourceCreateV1
         | PostgresqlSourceCreate
         | PdfCollectionSourceCreate
-        | RestApiSourceCreate,
+        | RestApiSourceCreate
+        | McpSourceCreate,
         context: AccessContext,
         source_id: UUID,
         created_at: datetime,
     ) -> SourceConfigurationLike:
+        if isinstance(request, McpSourceCreate):
+            contract = request.configuration
+            return McpSourceConfiguration(
+                configuration_kind=ConfigurationKind(contract.configuration_kind),
+                profile=contract.protocol_profile,
+                endpoint=getattr(contract, "endpoint", None),
+                server_definition_ref=getattr(contract, "server_definition_ref", None),
+                credential_ref=contract.credential_ref,
+                max_pages=contract.limits.max_pages,
+                max_items=contract.limits.max_items,
+                max_response_bytes=contract.limits.max_response_bytes,
+                policy_version=contract.policy_version,
+            ).to_protocol(
+                tenant_id=context.tenant_id,
+                source_id=source_id,
+                version_number=1,
+                created_by=context.actor_id,
+                created_at=created_at,
+            )
         if isinstance(request, RestApiSourceCreate):
             contract = request.configuration
             return OpenApiSourceConfiguration(

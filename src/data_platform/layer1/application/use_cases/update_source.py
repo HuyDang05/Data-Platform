@@ -32,10 +32,20 @@ from data_platform.layer1.contracts.v3.sources import (
     ApiOperationScope as ApiOperationScopeV3,
 )
 from data_platform.layer1.contracts.v3.sources import (
+    McpCapabilityScope as McpCapabilityScopeV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
+    McpHttpConfiguration as McpHttpConfigurationV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
+    McpStdioConfiguration as McpStdioConfigurationV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
     OpenApiConfiguration as OpenApiConfigurationV3,
 )
 from data_platform.layer1.domain.scope import (
     CapabilityDiscoveryScope,
+    CapabilityKind,
     CapabilityScopeRule,
     DiscoveryScope,
     DiscoveryScopeLike,
@@ -47,7 +57,9 @@ from data_platform.layer1.domain.scope import (
 )
 from data_platform.layer1.domain.source import (
     AddressingStyle,
+    ConfigurationKind,
     FileCollectionConfiguration,
+    McpSourceConfiguration,
     OpenApiSourceConfiguration,
     ProtocolSourceConfiguration,
     RegisteredSource,
@@ -186,6 +198,30 @@ class UpdateSourceConfiguration:
                         created_by=context.actor_id,
                         created_at=now,
                     )
+                elif source.source_type is SourceType.MCP and isinstance(
+                    configuration_input, (McpHttpConfigurationV3, McpStdioConfigurationV3)
+                ):
+                    configuration = McpSourceConfiguration(
+                        configuration_kind=ConfigurationKind(
+                            configuration_input.configuration_kind
+                        ),
+                        profile=configuration_input.protocol_profile,
+                        endpoint=getattr(configuration_input, "endpoint", None),
+                        server_definition_ref=getattr(
+                            configuration_input, "server_definition_ref", None
+                        ),
+                        credential_ref=configuration_input.credential_ref,
+                        max_pages=configuration_input.limits.max_pages,
+                        max_items=configuration_input.limits.max_items,
+                        max_response_bytes=configuration_input.limits.max_response_bytes,
+                        policy_version=configuration_input.policy_version,
+                    ).to_protocol(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_configuration_version + 1,
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
                 else:
                     raise ValueError("configuration kind does not match source type")
                 updated = source.with_configuration(configuration, now=now)
@@ -211,7 +247,8 @@ class UpdateSourceConfiguration:
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_configuration(updated, configuration)
             if isinstance(request, SourceConfigurationUpdateV2) or isinstance(
-                configuration_input, OpenApiConfigurationV3
+                configuration_input,
+                (OpenApiConfigurationV3, McpHttpConfigurationV3, McpStdioConfigurationV3),
             ):
                 return SourceConfigurationUpdateV2Result(updated, configuration, scope)
             return SourceConfigurationUpdate(
@@ -309,6 +346,27 @@ class UpdateDiscoveryScope:
                         created_by=context.actor_id,
                         created_at=now,
                     )
+                elif source.source_type is SourceType.MCP and isinstance(
+                    scope_input, McpCapabilityScopeV3
+                ):
+                    scope = CapabilityDiscoveryScope.create(
+                        tenant_id=context.tenant_id,
+                        source_id=source.id,
+                        version_number=source.current_scope_version + 1,
+                        scope_kind=ScopeKind.MCP_CAPABILITY,
+                        rules=tuple(
+                            CapabilityScopeRule(
+                                effect=ScopeEffect(rule.effect),
+                                capability_kinds=tuple(
+                                    CapabilityKind(item) for item in rule.capability_kinds
+                                ),
+                                identity_pattern=rule.identity_pattern,
+                            )
+                            for rule in scope_input.rules
+                        ),
+                        created_by=context.actor_id,
+                        created_at=now,
+                    )
                 else:
                     raise ValueError("scope kind does not match source type")
                 updated = source.with_scope(scope, now=now)
@@ -330,7 +388,7 @@ class UpdateDiscoveryScope:
                 raise InternalLayer1Error("Source registry is incomplete")
             unit.add_scope(updated, scope)
             if isinstance(request, DiscoveryScopeUpdateV2) or isinstance(
-                scope_input, ApiOperationScopeV3
+                scope_input, (ApiOperationScopeV3, McpCapabilityScopeV3)
             ):
                 return SourceScopeUpdateV2Result(updated, configuration, scope)
             return SourceScopeUpdate(

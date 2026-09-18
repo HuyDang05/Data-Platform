@@ -2055,7 +2055,6 @@ class SqlCatalogUnitOfWork:
             )
         )
         existing_by_id = {row.id: row for row in existing}
-        existing_by_fingerprint = {row.external_identity_fingerprint: row for row in existing}
         existing_ids = set(existing_by_id)
         candidate_ids = {candidate.asset_id for candidate in candidates}
         capability_types = {
@@ -2085,9 +2084,6 @@ class SqlCatalogUnitOfWork:
         unchanged_count = 0
         changed_count = 0
         reactivated_count = 0
-        inconclusive_count = len(
-            snapshot.inconclusive_identity_fingerprints & existing_by_fingerprint.keys()
-        )
         for raw_candidate in candidates:
             candidate = cast(CanonicalCapabilityAssetCandidate, raw_candidate)
             tool_risk, execution_policy = _capability_tool_policy(candidate.metadata)
@@ -2289,22 +2285,6 @@ class SqlCatalogUnitOfWork:
             self.session.add_all(tuple(_metadata_model(version) for version in new_versions))
         self.add_asset_issues(snapshot.issues)
         source = _source_from_model(source_row).with_discovery_result(run_id=run.id, now=now)
-        counters = replace(
-            snapshot.scan_counters,
-            candidate_count=(
-                added_count
-                + unchanged_count
-                + changed_count
-                + reactivated_count
-                + inconclusive_count
-            ),
-            added_count=added_count,
-            unchanged_count=unchanged_count,
-            changed_count=changed_count,
-            reactivated_count=reactivated_count,
-            inconclusive_count=inconclusive_count,
-            missing_count=missing_count,
-        )
         result_type = (
             "REST_DISCOVERY" if snapshot.source_type is SourceType.REST_API else "MCP_DISCOVERY"
         )
@@ -2335,12 +2315,45 @@ class SqlCatalogUnitOfWork:
                 "counters": counters_payload,
             }
         else:
+            resource_count = 0
+            template_count = 0
+            tool_count = 0
+            risk_counts: dict[str, int] = {}
+            policy_counts: dict[str, int] = {}
+            for candidate in snapshot.candidates:
+                metadata = getattr(candidate, "metadata", None)
+                identity = getattr(metadata, "identity", None)
+                if isinstance(identity, McpResourceIdentity):
+                    if identity.resource_kind is McpResourceKind.TEMPLATE:
+                        template_count += 1
+                    else:
+                        resource_count += 1
+                elif isinstance(identity, McpToolIdentity):
+                    tool_count += 1
+                    payload = (
+                        metadata.metadata
+                        if isinstance(metadata, CanonicalCapabilityMetadata)
+                        else {}
+                    )
+                    risk = str(payload.get("tool_risk") or ToolRiskClassification.UNKNOWN.value)
+                    policy = str(
+                        payload.get("execution_policy")
+                        or ToolExecutionPolicy.DENY_AUTO_INVOKE.value
+                    )
+                    risk_counts[risk] = risk_counts.get(risk, 0) + 1
+                    policy_counts[policy] = policy_counts.get(policy, 0) + 1
             result_payload = {
                 "result_type": result_type,
                 "complete": True,
-                "profile": snapshot.profile,
-                "raw_snapshot_ref": snapshot.raw_snapshot_ref,
-                **asdict(counters),
+                "profile": snapshot.profile or "2025-11-25",
+                "raw_snapshot_ref": snapshot.raw_snapshot_ref or "mcp",
+                "server": snapshot.service or {},
+                "resource_count": resource_count,
+                "template_count": template_count,
+                "tool_count": tool_count,
+                "risk_counts": risk_counts,
+                "policy_counts": policy_counts,
+                "counters": counters_payload,
             }
         terminal = run.succeed(result_payload, now=now)
         _apply_source(source_row, source)
