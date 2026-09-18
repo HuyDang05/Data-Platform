@@ -259,6 +259,9 @@ class InMemoryCatalog:
         source_id: UUID | None = None,
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
+        validation_status: object | None = None,
+        tool_risk: object | None = None,
+        execution_policy: object | None = None,
     ) -> Sequence[DataAsset]:
         raise NotImplementedError
 

@@ -77,6 +77,8 @@ from data_platform.layer1.domain.metadata import (
     ExternalIdentity,
     MetadataVersion,
     ObservationStatus,
+    ToolExecutionPolicy,
+    ToolRiskClassification,
     ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationType
@@ -595,6 +597,8 @@ class ListDataAssetsV3:
         source_id: UUID | None = None,
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
+        tool_risk: ToolRiskClassification | None = None,
+        execution_policy: ToolExecutionPolicy | None = None,
     ) -> tuple[AssetSummaryV3, ...]:
         with self._repository.transaction() as raw_unit:
             unit = cast(F002CatalogUnitOfWork, raw_unit)
@@ -606,6 +610,8 @@ class ListDataAssetsV3:
                     asset_type,
                     observation_status,
                     None,
+                    tool_risk,
+                    execution_policy,
                 )
             )
 

@@ -26,8 +26,6 @@ from data_platform.layer1.domain.metadata import (
     McpResourceIdentity,
     McpResourceKind,
     McpToolIdentity,
-    ToolExecutionPolicy,
-    ToolRiskClassification,
 )
 from data_platform.layer1.domain.scope import CapabilityDiscoveryScope, CapabilityKind
 from data_platform.layer1.domain.source import (
@@ -376,7 +374,9 @@ def _tool_metadata(
     typed: McpSourceConfiguration,
 ) -> CanonicalCapabilityMetadata:
     display = str(item.get("title") or identity.canonical_name)[:1024]
-    return CanonicalCapabilityMetadata(
+    from data_platform.layer1.domain.tool_policy import apply_mcp_tool_policy
+
+    observation = CanonicalCapabilityMetadata(
         asset_type=AssetType.MCP_TOOL,
         identity=identity,
         display_name=display,
@@ -386,8 +386,6 @@ def _tool_metadata(
             "input_schema": item.get("inputSchema") or item.get("input_schema"),
             "output_schema": item.get("outputSchema") or item.get("output_schema"),
             "annotations": item.get("annotations"),
-            "tool_risk": ToolRiskClassification.UNKNOWN.value,
-            "execution_policy": ToolExecutionPolicy.DENY_AUTO_INVOKE.value,
         },
         provenance={
             "server": str(server.get("name") or "mcp"),
@@ -395,6 +393,7 @@ def _tool_metadata(
             "policy_version": typed.policy_version,
         },
     )
+    return apply_mcp_tool_policy(observation)  # type: ignore[return-value]
 
 
 __all__ = [

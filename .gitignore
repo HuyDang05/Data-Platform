@@ -25,6 +25,9 @@ coverage.xml
 htmlcov/
 test-results/
 
+# Local pytest scratch directories
+.pytest-tmp*/
+
 # Runtime configuration and generated secrets
 .env
 .env.*

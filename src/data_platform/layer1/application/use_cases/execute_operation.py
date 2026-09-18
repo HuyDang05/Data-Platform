@@ -634,6 +634,11 @@ class ExecuteCapabilityDiscovery:
                     candidates.append(observation)
                     continue
                 if isinstance(observation, CanonicalCapabilityMetadata):
+                    from data_platform.layer1.domain.tool_policy import apply_mcp_tool_policy
+
+                    observation = apply_mcp_tool_policy(observation)  # type: ignore[assignment]
+                    if not isinstance(observation, CanonicalCapabilityMetadata):
+                        raise MetadataCollectionError("Capability metadata normalization failed")
                     candidates.append(
                         canonicalize_capability_metadata(run.tenant_id, run.source_id, observation)
                     )

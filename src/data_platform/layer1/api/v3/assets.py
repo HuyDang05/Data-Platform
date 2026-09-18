@@ -20,7 +20,12 @@ from data_platform.layer1.contracts.v3.assets import (
     AssetSummaryV3,
     MetadataVersionV3,
 )
-from data_platform.layer1.domain.metadata import AssetType, ObservationStatus
+from data_platform.layer1.domain.metadata import (
+    AssetType,
+    ObservationStatus,
+    ToolExecutionPolicy,
+    ToolRiskClassification,
+)
 from data_platform.shared.contracts.access import AccessContext
 
 router = APIRouter(tags=["Assets v3"])
@@ -33,6 +38,10 @@ AssetTypeFilterV3 = Literal[
     "MCP_TOOL",
 ]
 LifecycleFilterV3 = Literal["ACTIVE", "MISSING", "DEPRECATED"]
+ToolRiskFilterV3 = Literal["READ_ONLY_CANDIDATE", "SIDE_EFFECTING", "UNKNOWN"]
+ExecutionPolicyFilterV3 = Literal[
+    "DENY_AUTO_INVOKE", "READ_ONLY_ALLOWED", "HUMAN_APPROVAL_REQUIRED"
+]
 
 
 @router.get("/asset-issues", operation_id="listAssetIssuesV3", response_model=list[AssetIssueV3])
@@ -57,6 +66,8 @@ def list_assets_v3(
     source_id: Annotated[UUID | None, Query()] = None,
     asset_type: Annotated[AssetTypeFilterV3 | None, Query()] = None,
     lifecycle: Annotated[LifecycleFilterV3 | None, Query()] = None,
+    tool_risk: Annotated[ToolRiskFilterV3 | None, Query()] = None,
+    execution_policy: Annotated[ExecutionPolicyFilterV3 | None, Query()] = None,
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> tuple[AssetSummaryV3, ...]:
     observation = None
@@ -71,6 +82,8 @@ def list_assets_v3(
         source_id=source_id,
         asset_type=AssetType(asset_type) if asset_type else None,
         observation_status=observation,
+        tool_risk=ToolRiskClassification(tool_risk) if tool_risk else None,
+        execution_policy=ToolExecutionPolicy(execution_policy) if execution_policy else None,
     )
 
 

@@ -804,14 +804,23 @@ def canonicalize_capability_metadata(
     """Create a stable F003 candidate from already-normalized capability metadata."""
     if not tenant_id:
         raise ValueError("tenant identity must not be empty")
-    fingerprint = canonical_f003_fingerprint(
-        {
-            "asset_type": metadata.asset_type.value,
-            "identity": metadata.identity.canonical,
-            "display_name": metadata.display_name,
-            "metadata": metadata.metadata,
-        }
-    )
+    from data_platform.layer1.domain.tool_policy import apply_mcp_tool_policy
+
+    stamped = apply_mcp_tool_policy(metadata)
+    if not isinstance(stamped, CanonicalCapabilityMetadata):
+        raise ValueError("capability metadata normalization failed")
+    metadata = stamped
+    fingerprint_core: dict[str, object] = {
+        "asset_type": metadata.asset_type.value,
+        "identity": metadata.identity.canonical,
+        "display_name": metadata.display_name,
+        "metadata": metadata.metadata,
+    }
+    if metadata.asset_type is AssetType.MCP_TOOL:
+        fingerprint_core["tool_risk"] = metadata.metadata.get("tool_risk")
+        fingerprint_core["execution_policy"] = metadata.metadata.get("execution_policy")
+        fingerprint_core["policy_version"] = metadata.metadata.get("policy_version")
+    fingerprint = canonical_f003_fingerprint(fingerprint_core)
     return CanonicalCapabilityAssetCandidate(
         asset_id=stable_asset_id(tenant_id, source_id, metadata.identity),
         tenant_id=tenant_id,

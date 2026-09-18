@@ -2367,6 +2367,8 @@ class SqlCatalogUnitOfWork:
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
         validation_status: ValidationStatus | None = None,
+        tool_risk: ToolRiskClassification | None = None,
+        execution_policy: ToolExecutionPolicy | None = None,
     ) -> Sequence[DataAsset]:
         statement = select(DataAssetModel).where(DataAssetModel.tenant_id == tenant_id)
         if source_id is not None:
@@ -2380,6 +2382,12 @@ class SqlCatalogUnitOfWork:
         if validation_status is not None:
             statement = statement.where(
                 DataAssetModel.current_validation_status == validation_status.value
+            )
+        if tool_risk is not None:
+            statement = statement.where(DataAssetModel.current_tool_risk == tool_risk.value)
+        if execution_policy is not None:
+            statement = statement.where(
+                DataAssetModel.current_execution_policy == execution_policy.value
             )
         rows = self.session.scalars(
             statement.order_by(DataAssetModel.display_name, DataAssetModel.id)

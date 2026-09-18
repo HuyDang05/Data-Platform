@@ -124,13 +124,13 @@ name/description/LLM làm bằng chứng và không cấp quyền invoke.
 `create_return`, `delete_customer`, `ambiguous_tool`; kiểm tra expected risk/policy,
 prompt-injection inert và tool invocation count = 0.
 
-- [ ] T049 [P] [US3] Viết policy matrix unit tests cho explicit side effect, missing/conflicting annotations, internal allow/deny, misleading name/description và read-only eligibility trong `tests/unit/layer1/test_f003_tool_policy.py` (AC-022–AC-026, FR-MCP-008–FR-MCP-009)
-- [ ] T050 [P] [US3] Viết contract tests cho tool risk/policy fields, allowed enum combinations và risk/policy asset filters trong `tests/contract/test_f003_tool_policy_api.py` (AC-022–AC-026, FR-MCP-006, FR-MCP-008)
-- [ ] T051 [US3] Viết fixture integration test cho four tool classifications, malicious description, policy reasons/version và tool-call counter = 0 trong `tests/integration/layer1/test_f003_tool_policy.py` (AC-022–AC-026, SC-005)
-- [ ] T052 [US3] Hiện thực deterministic `ToolPolicyEvaluator`, policy input/result values và default-deny rules trong `src/data_platform/layer1/domain/tool_policy.py` (FR-MCP-008–FR-MCP-009)
-- [ ] T053 [US3] Tích hợp policy evaluation vào MCP tool normalization và include risk/policy/version trong JCS fingerprint mà không thêm invocation port trong `src/data_platform/layer1/domain/metadata.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (FR-MCP-006, FR-MCP-008, FR-CAN-004)
-- [ ] T054 [US3] Hiện thực current tool-risk/policy persistence, v3 projections và query filters trong `src/data_platform/layer1/infrastructure/db/repository.py`, `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v3/assets.py` và `src/data_platform/layer1/api/v3/assets.py` (AC-022–AC-026, FR-SHARED-007)
-- [ ] T055 [US3] Mở rộng MCP E2E để xác nhận four gold outcomes, injected instruction inert, `READ_ONLY_ALLOWED` chỉ là metadata và invocation count = 0 trong `tests/e2e/test_f003_mcp_tool_policy.py` (SC-004–SC-005, SC-012)
+- [X] T049 [P] [US3] Viết policy matrix unit tests cho explicit side effect, missing/conflicting annotations, internal allow/deny, misleading name/description và read-only eligibility trong `tests/unit/layer1/test_f003_tool_policy.py` (AC-022–AC-026, FR-MCP-008–FR-MCP-009)
+- [X] T050 [P] [US3] Viết contract tests cho tool risk/policy fields, allowed enum combinations và risk/policy asset filters trong `tests/contract/test_f003_tool_policy_api.py` (AC-022–AC-026, FR-MCP-006, FR-MCP-008)
+- [X] T051 [US3] Viết fixture integration test cho four tool classifications, malicious description, policy reasons/version và tool-call counter = 0 trong `tests/integration/layer1/test_f003_tool_policy.py` (AC-022–AC-026, SC-005)
+- [X] T052 [US3] Hiện thực deterministic `ToolPolicyEvaluator`, policy input/result values và default-deny rules trong `src/data_platform/layer1/domain/tool_policy.py` (FR-MCP-008–FR-MCP-009)
+- [X] T053 [US3] Tích hợp policy evaluation vào MCP tool normalization và include risk/policy/version trong JCS fingerprint mà không thêm invocation port trong `src/data_platform/layer1/domain/metadata.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (FR-MCP-006, FR-MCP-008, FR-CAN-004)
+- [X] T054 [US3] Hiện thực current tool-risk/policy persistence, v3 projections và query filters trong `src/data_platform/layer1/infrastructure/db/repository.py`, `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v3/assets.py` và `src/data_platform/layer1/api/v3/assets.py` (AC-022–AC-026, FR-SHARED-007)
+- [X] T055 [US3] Mở rộng MCP E2E để xác nhận four gold outcomes, injected instruction inert, `READ_ONLY_ALLOWED` chỉ là metadata và invocation count = 0 trong `tests/e2e/test_f003_mcp_tool_policy.py` (SC-004–SC-005, SC-012)
 
 **Checkpoint**: Toàn bộ P1 business output hoàn chỉnh; tool catalog không bị hiểu thành runtime.
 

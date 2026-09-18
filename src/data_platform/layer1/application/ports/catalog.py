@@ -17,6 +17,8 @@ from data_platform.layer1.domain.metadata import (
     DataAsset,
     MetadataVersion,
     ObservationStatus,
+    ToolExecutionPolicy,
+    ToolRiskClassification,
     ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
@@ -178,6 +180,8 @@ class CatalogUnitOfWork(Protocol):
         asset_type: AssetType | None = None,
         observation_status: ObservationStatus | None = None,
         validation_status: ValidationStatus | None = None,
+        tool_risk: ToolRiskClassification | None = None,
+        execution_policy: ToolExecutionPolicy | None = None,
     ) -> Sequence[DataAsset]: ...
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None: ...

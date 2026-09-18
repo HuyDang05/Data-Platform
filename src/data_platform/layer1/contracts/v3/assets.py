@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from data_platform.layer1.contracts.v3.common import StrictLayer1V3Contract
 from data_platform.layer1.domain.metadata import (
@@ -109,6 +109,20 @@ class McpToolMetadataV3(StrictLayer1V3Contract):
     input_schema: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
     annotations: dict[str, Any] | None = None
+    policy_version: str | None = None
+    policy_reasons: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def risk_and_policy_must_be_an_allowed_pair(self) -> McpToolMetadataV3:
+        allowed = {
+            ("READ_ONLY_CANDIDATE", "READ_ONLY_ALLOWED"),
+            ("SIDE_EFFECTING", "HUMAN_APPROVAL_REQUIRED"),
+            ("SIDE_EFFECTING", "DENY_AUTO_INVOKE"),
+            ("UNKNOWN", "DENY_AUTO_INVOKE"),
+        }
+        if (self.tool_risk, self.execution_policy) not in allowed:
+            raise ValueError("tool risk and execution policy combination is not allowed")
+        return self
 
 
 CanonicalMetadataV3 = (
