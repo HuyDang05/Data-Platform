@@ -62,7 +62,9 @@ from data_platform.layer1.contracts.v3.assets import (
     AssetDetailV3,
     AssetIssueV3,
     AssetSummaryV3,
+    MetadataChangeV3,
     MetadataVersionV3,
+    VersionComparisonV3,
     asset_detail_v3,
     asset_issue_v3,
     asset_summary_v3,
@@ -72,6 +74,8 @@ from data_platform.layer1.contracts.v3.operations import OperationRunV3
 from data_platform.layer1.contracts.v3.sources import SourceDetailV3, SourceSummaryV3
 from data_platform.layer1.domain.metadata import (
     AssetType,
+    CanonicalCapabilityMetadata,
+    CanonicalFileMetadata,
     CanonicalMetadata,
     DataAsset,
     ExternalIdentity,
@@ -80,6 +84,8 @@ from data_platform.layer1.domain.metadata import (
     ToolExecutionPolicy,
     ToolRiskClassification,
     ValidationStatus,
+    diff_canonical_capability_metadata,
+    diff_canonical_file_metadata,
 )
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.scope import DiscoveryScope
@@ -652,6 +658,59 @@ class ListAssetVersionsV3:
                     key=lambda item: (item.version_number, item.created_at, item.id),
                     reverse=True,
                 )
+            )
+
+
+class CompareAssetVersionsV3:
+    def __init__(self, repository: CatalogRepository) -> None:
+        self._repository = repository
+
+    def execute(
+        self,
+        asset_id: UUID,
+        context: AccessContext,
+        *,
+        from_version: int,
+        to_version: int,
+    ) -> VersionComparisonV3:
+        with self._repository.transaction() as raw_unit:
+            unit = cast(F002CatalogUnitOfWork, raw_unit)
+            asset = unit.get_asset(context.tenant_id, asset_id)
+            if asset is None:
+                raise ResourceNotFoundError("Asset not found")
+            versions = {
+                version.version_number: version
+                for version in unit.list_versions(context.tenant_id, asset_id)
+            }
+            before = versions.get(from_version)
+            after = versions.get(to_version)
+            if before is None or after is None:
+                raise ResourceNotFoundError("Asset version not found")
+            left = before.canonical_metadata
+            right = after.canonical_metadata
+            if isinstance(left, CanonicalCapabilityMetadata) and isinstance(
+                right, CanonicalCapabilityMetadata
+            ):
+                diffs = diff_canonical_capability_metadata(left, right)
+            elif isinstance(left, CanonicalFileMetadata) and isinstance(
+                right, CanonicalFileMetadata
+            ):
+                diffs = diff_canonical_file_metadata(left, right)
+            else:
+                raise ResourceNotFoundError("Asset versions cannot be compared")
+            return VersionComparisonV3(
+                asset_id=asset.id,
+                from_version=from_version,
+                to_version=to_version,
+                changes=tuple(
+                    MetadataChangeV3(
+                        change_type=item.change_type.value,
+                        subject=item.subject,
+                        before=item.before,
+                        after=item.after,
+                    )
+                    for item in diffs
+                ),
             )
 
 

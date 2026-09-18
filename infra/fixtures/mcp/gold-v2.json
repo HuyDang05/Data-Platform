@@ -1,0 +1,27 @@
+{
+  "fixture_id": "f003-mcp-customer-capabilities",
+  "fixture_version": "v2",
+  "synthetic": true,
+  "protocol_profile": "2025-11-25",
+  "server_definition_ref": "fixture://f003/mcp/customer-server-v1",
+  "variant": "gold_v2",
+  "expected_counts": {
+    "resources": 2,
+    "resource_templates": 1,
+    "tools": 4,
+    "active_mcp_resource_assets": 3,
+    "active_mcp_tool_assets": 4
+  },
+  "drift": [
+    {
+      "name": "search_customer",
+      "change_types": ["SCHEMA_CHANGED"],
+      "subject": "tool.input_schema"
+    },
+    {
+      "name": "docs://returns-policy",
+      "change_types": ["METADATA_CHANGED"],
+      "subject": "resource.mime_type"
+    }
+  ]
+}

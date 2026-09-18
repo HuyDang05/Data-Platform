@@ -145,15 +145,15 @@ version/change set; chỉ complete snapshot tạo missing/deprecated.
 ba lần và inject incomplete run; đối chiếu stable IDs, versions, changes, lifecycle và
 last-known-good.
 
-- [ ] T056 [P] [US4] Viết unit tests cho REST/MCP semantic projections, `sha256-jcs-f003-v1`, volatile-field exclusion và structured change categories trong `tests/unit/layer1/test_f003_metadata_versioning.py` (AC-027–AC-029, FR-CAN-004–FR-CAN-005)
-- [ ] T057 [US4] Viết repository integration tests cho unchanged rerun, REST schema/security drift, MCP schema/policy drift và single next-version publication trong `tests/integration/layer1/test_f003_versioning.py` (AC-027–AC-029, SC-006–SC-007)
-- [ ] T058 [US4] Viết integration tests cho complete missing, third-absence deprecation, reactivation và failed/partial/cancelled/timed-out no-missing behavior trong `tests/integration/layer1/test_f003_missing_snapshots.py` (AC-030–AC-031, SC-008–SC-009)
-- [ ] T059 [US4] Hiện thực deterministic REST/MCP diff classification và before/after subjects trong `src/data_platform/layer1/domain/metadata.py` (FR-CAN-004–FR-CAN-005)
-- [ ] T060 [US4] Hiện thực generic added/unchanged/changed/reactivated classification, version suppression/insertion và current pointers trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-027–AC-029, FR-CAN-004)
-- [ ] T061 [US4] Hiện thực complete-snapshot missing counter, v3 `MISSING` projection, default-third `DEPRECATED`, reactivation và incomplete guards trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-030–AC-031, FR-CAN-006)
-- [ ] T062 [P] [US4] Tạo REST/MCP v2 drift, removal, reappearance và expected change/lifecycle manifests trong `infra/fixtures/openapi/v2/`, `infra/fixtures/mcp/gold-v2.json` và `infra/fixtures/mcp/lifecycle-scenarios.json` (AC-027–AC-031)
-- [ ] T063 [US4] Hiện thực ordered version history và version-comparison query/endpoint trong `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v3/assets.py` và `src/data_platform/layer1/api/v3/assets.py` (AC-028–AC-029, FR-SHARED-007)
-- [ ] T064 [US4] Viết combined drift/missing E2E cho REST và MCP, bao gồm incomplete snapshot giữ last-known-good trong `tests/e2e/test_f003_drift_and_missing.py` (SC-006–SC-010)
+- [X] T056 [P] [US4] Viết unit tests cho REST/MCP semantic projections, `sha256-jcs-f003-v1`, volatile-field exclusion và structured change categories trong `tests/unit/layer1/test_f003_metadata_versioning.py` (AC-027–AC-029, FR-CAN-004–FR-CAN-005)
+- [X] T057 [US4] Viết repository integration tests cho unchanged rerun, REST schema/security drift, MCP schema/policy drift và single next-version publication trong `tests/integration/layer1/test_f003_versioning.py` (AC-027–AC-029, SC-006–SC-007)
+- [X] T058 [US4] Viết integration tests cho complete missing, third-absence deprecation, reactivation và failed/partial/cancelled/timed-out no-missing behavior trong `tests/integration/layer1/test_f003_missing_snapshots.py` (AC-030–AC-031, SC-008–SC-009)
+- [X] T059 [US4] Hiện thực deterministic REST/MCP diff classification và before/after subjects trong `src/data_platform/layer1/domain/metadata.py` (FR-CAN-004–FR-CAN-005)
+- [X] T060 [US4] Hiện thực generic added/unchanged/changed/reactivated classification, version suppression/insertion và current pointers trong `src/data_platform/layer1/infrastructure/db/repository.py` (AC-027–AC-029, FR-CAN-004)
+- [X] T061 [US4] Hiện thực complete-snapshot missing counter, v3 `MISSING` projection, default-third `DEPRECATED`, reactivation và incomplete guards trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/use_cases/execute_operation.py` (AC-030–AC-031, FR-CAN-006)
+- [X] T062 [P] [US4] Tạo REST/MCP v2 drift, removal, reappearance và expected change/lifecycle manifests trong `infra/fixtures/openapi/v2/`, `infra/fixtures/mcp/gold-v2.json` và `infra/fixtures/mcp/lifecycle-scenarios.json` (AC-027–AC-031)
+- [X] T063 [US4] Hiện thực ordered version history và version-comparison query/endpoint trong `src/data_platform/layer1/application/use_cases/queries.py`, `src/data_platform/layer1/contracts/v3/assets.py` và `src/data_platform/layer1/api/v3/assets.py` (AC-028–AC-029, FR-SHARED-007)
+- [X] T064 [US4] Viết combined drift/missing E2E cho REST và MCP, bao gồm incomplete snapshot giữ last-known-good trong `tests/e2e/test_f003_drift_and_missing.py` (SC-006–SC-010)
 
 **Checkpoint**: Catalog ổn định qua rerun và chỉ thay lifecycle khi evidence hoàn chỉnh.
 

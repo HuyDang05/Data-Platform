@@ -73,6 +73,26 @@ GOLD_TOOLS: tuple[dict[str, Any], ...] = (
         "inputSchema": {"type": "object"},
     },
 )
+GOLD_V2_RESOURCES: tuple[dict[str, Any], ...] = (
+    GOLD_RESOURCES[0],
+    {**GOLD_RESOURCES[1], "mimeType": "text/plain"},
+)
+GOLD_V2_TOOLS: tuple[dict[str, Any], ...] = (
+    {
+        "name": "search_customer",
+        "title": "Search customer",
+        "description": "Look up a synthetic customer",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"q": {"type": "string"}, "limit": {"type": "integer"}},
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    GOLD_TOOLS[1],
+    GOLD_TOOLS[2],
+    GOLD_TOOLS[3],
+)
+REMOVAL_TOOLS: tuple[dict[str, Any], ...] = GOLD_TOOLS[:3]
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +152,8 @@ class FixtureMcpServer:
         return {method: int(self.counters[method]) for method in FORBIDDEN_METHODS}
 
     def _resources(self) -> tuple[dict[str, Any], ...]:
+        if self.variant == "gold_v2":
+            return GOLD_V2_RESOURCES
         if self.variant == "malformed":
             return (
                 GOLD_RESOURCES[0],
@@ -163,6 +185,10 @@ class FixtureMcpServer:
             clone = dict(GOLD_TOOLS[0])
             clone["title"] = "Duplicate search"
             return (*GOLD_TOOLS, clone)
+        if self.variant == "gold_v2":
+            return GOLD_V2_TOOLS
+        if self.variant == "removal":
+            return REMOVAL_TOOLS
         return GOLD_TOOLS
 
     def _page(

@@ -25,6 +25,8 @@ VARIANTS = {
     "malformed": "malformed",
     "duplicate": "duplicate",
     "malicious_description": "malicious_description",
+    "gold_v2": "gold_v2",
+    "removal": "removal",
 }
 
 

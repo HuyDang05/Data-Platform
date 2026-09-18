@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -273,9 +274,10 @@ class McpToolIdentity:
     canonical_name: str
 
     def __post_init__(self) -> None:
-        if self.canonical_name != self.canonical_name.strip() or not 1 <= len(
-            self.canonical_name
-        ) <= 128:
+        if (
+            self.canonical_name != self.canonical_name.strip()
+            or not 1 <= len(self.canonical_name) <= 128
+        ):
             raise ValueError("MCP tool name must be canonical and contain 1-128 characters")
 
     @property
@@ -810,16 +812,17 @@ def canonicalize_capability_metadata(
     if not isinstance(stamped, CanonicalCapabilityMetadata):
         raise ValueError("capability metadata normalization failed")
     metadata = stamped
+    semantic = _semantic_capability_payload(metadata.metadata)
     fingerprint_core: dict[str, object] = {
         "asset_type": metadata.asset_type.value,
         "identity": metadata.identity.canonical,
         "display_name": metadata.display_name,
-        "metadata": metadata.metadata,
+        "metadata": semantic,
     }
     if metadata.asset_type is AssetType.MCP_TOOL:
-        fingerprint_core["tool_risk"] = metadata.metadata.get("tool_risk")
-        fingerprint_core["execution_policy"] = metadata.metadata.get("execution_policy")
-        fingerprint_core["policy_version"] = metadata.metadata.get("policy_version")
+        fingerprint_core["tool_risk"] = semantic.get("tool_risk")
+        fingerprint_core["execution_policy"] = semantic.get("execution_policy")
+        fingerprint_core["policy_version"] = semantic.get("policy_version")
     fingerprint = canonical_f003_fingerprint(fingerprint_core)
     return CanonicalCapabilityAssetCandidate(
         asset_id=stable_asset_id(tenant_id, source_id, metadata.identity),
@@ -832,14 +835,86 @@ def canonicalize_capability_metadata(
     )
 
 
+def _semantic_capability_payload(payload: Mapping[str, object]) -> dict[str, object]:
+    """Drop run/time/cursor/checksum fields that must not version an identity."""
+
+    volatile = {"cursor", "ordinal", "list_position", "observed_at", "raw_snapshot_ref"}
+    projected: dict[str, object] = {}
+    for key, value in payload.items():
+        if key in volatile:
+            continue
+        if key == "specification" and isinstance(value, Mapping):
+            projected[key] = {
+                inner_key: inner_value
+                for inner_key, inner_value in value.items()
+                if inner_key != "document_checksum"
+            }
+            continue
+        projected[key] = value
+    return projected
+
+
+def _diff_value(before: object, after: object) -> tuple[object, object]:
+    return copy.deepcopy(before), copy.deepcopy(after)
+
+
+def _map_named(items: object, key: str) -> dict[str, Mapping[str, object]]:
+    if not isinstance(items, list):
+        return {}
+    mapped: dict[str, Mapping[str, object]] = {}
+    for item in items:
+        if isinstance(item, Mapping) and item.get(key) is not None:
+            mapped[str(item[key])] = item
+    return mapped
+
+
+def _append_mapping_diffs(
+    changes: list[MetadataDiff],
+    *,
+    before_items: object,
+    after_items: object,
+    key: str,
+    subject_prefix: str,
+    change_type: ChangeType,
+    schema_suffix: str | None = None,
+) -> None:
+    before_map = _map_named(before_items, key)
+    after_map = _map_named(after_items, key)
+    for name in sorted(set(before_map) | set(after_map)):
+        previous = before_map.get(name)
+        current = after_map.get(name)
+        if previous == current:
+            continue
+        subject = f"{subject_prefix}:{name}"
+        if (
+            schema_suffix is not None
+            and previous is not None
+            and current is not None
+            and previous.get(schema_suffix) != current.get(schema_suffix)
+        ):
+            subject = f"{subject}/schema"
+        left, right = _diff_value(previous, current)
+        changes.append(MetadataDiff(change_type, subject, left, right))
+
+
 def diff_canonical_capability_metadata(
     before: CanonicalCapabilityMetadata,
     after: CanonicalCapabilityMetadata,
 ) -> tuple[MetadataDiff, ...]:
     """Compare two capability envelopes without using the legacy serializers."""
-    if before.asset_type is not after.asset_type or before.identity != after.identity:
+    if before.identity != after.identity:
         raise ValueError("capability metadata identities must match")
     changes: list[MetadataDiff] = []
+    if before.asset_type is not after.asset_type:
+        changes.append(
+            MetadataDiff(
+                ChangeType.TYPE_CHANGED,
+                "asset_type",
+                before.asset_type.value,
+                after.asset_type.value,
+            )
+        )
+        return tuple(changes)
     if before.display_name != after.display_name:
         changes.append(
             MetadataDiff(
@@ -849,29 +924,133 @@ def diff_canonical_capability_metadata(
                 after.display_name,
             )
         )
-    if before.metadata != after.metadata:
-        before_policy = before.metadata.get("execution_policy")
-        after_policy = after.metadata.get("execution_policy")
-        before_risk = before.metadata.get("tool_risk")
-        after_risk = after.metadata.get("tool_risk")
-        if before_policy != after_policy or before_risk != after_risk:
-            changes.append(
-                MetadataDiff(
-                    ChangeType.POLICY_CHANGED,
-                    "policy",
-                    {"tool_risk": before_risk, "execution_policy": before_policy},
-                    {"tool_risk": after_risk, "execution_policy": after_policy},
-                )
+    before_payload = _semantic_capability_payload(before.metadata)
+    after_payload = _semantic_capability_payload(after.metadata)
+    if before.asset_type is AssetType.API_OPERATION:
+        _append_mapping_diffs(
+            changes,
+            before_items=before_payload.get("parameters"),
+            after_items=after_payload.get("parameters"),
+            key="name",
+            subject_prefix="parameter",
+            change_type=ChangeType.SCHEMA_CHANGED,
+            schema_suffix="schema_type",
+        )
+        _append_mapping_diffs(
+            changes,
+            before_items=before_payload.get("request_bodies"),
+            after_items=after_payload.get("request_bodies"),
+            key="content_type",
+            subject_prefix="request_bodies",
+            change_type=ChangeType.SCHEMA_CHANGED,
+            schema_suffix="schema",
+        )
+        _append_mapping_diffs(
+            changes,
+            before_items=before_payload.get("responses"),
+            after_items=after_payload.get("responses"),
+            key="status",
+            subject_prefix="responses",
+            change_type=ChangeType.SCHEMA_CHANGED,
+            schema_suffix="schema",
+        )
+        if before_payload.get("security_requirements") != after_payload.get(
+            "security_requirements"
+        ):
+            left, right = _diff_value(
+                before_payload.get("security_requirements"),
+                after_payload.get("security_requirements"),
             )
-        else:
             changes.append(
-                MetadataDiff(
-                    ChangeType.METADATA_CHANGED,
-                    "metadata",
-                    before.metadata,
-                    after.metadata,
-                )
+                MetadataDiff(ChangeType.SECURITY_CHANGED, "security_requirements", left, right)
             )
+        for field in ("deprecated", "summary", "tags", "operation_id", "callbacks"):
+            if before_payload.get(field) != after_payload.get(field):
+                left, right = _diff_value(before_payload.get(field), after_payload.get(field))
+                changes.append(MetadataDiff(ChangeType.METADATA_CHANGED, field, left, right))
+    elif before.asset_type is AssetType.MCP_TOOL:
+        if before_payload.get("input_schema") != after_payload.get("input_schema"):
+            left, right = _diff_value(
+                before_payload.get("input_schema"), after_payload.get("input_schema")
+            )
+            changes.append(
+                MetadataDiff(ChangeType.SCHEMA_CHANGED, "tool.input_schema", left, right)
+            )
+        if before_payload.get("output_schema") != after_payload.get("output_schema"):
+            left, right = _diff_value(
+                before_payload.get("output_schema"), after_payload.get("output_schema")
+            )
+            changes.append(
+                MetadataDiff(ChangeType.SCHEMA_CHANGED, "tool.output_schema", left, right)
+            )
+        before_policy = {
+            "tool_risk": before_payload.get("tool_risk"),
+            "execution_policy": before_payload.get("execution_policy"),
+            "policy_version": before_payload.get("policy_version"),
+        }
+        after_policy = {
+            "tool_risk": after_payload.get("tool_risk"),
+            "execution_policy": after_payload.get("execution_policy"),
+            "policy_version": after_payload.get("policy_version"),
+        }
+        if before_policy != after_policy:
+            left, right = _diff_value(before_policy, after_policy)
+            changes.append(
+                MetadataDiff(ChangeType.POLICY_CHANGED, "tool.execution_policy", left, right)
+            )
+        for field in ("title", "description", "annotations"):
+            if before_payload.get(field) != after_payload.get(field):
+                left, right = _diff_value(before_payload.get(field), after_payload.get(field))
+                changes.append(
+                    MetadataDiff(ChangeType.METADATA_CHANGED, f"tool.{field}", left, right)
+                )
+    else:
+        if before_payload.get("mime_type") != after_payload.get("mime_type"):
+            left, right = _diff_value(
+                before_payload.get("mime_type"), after_payload.get("mime_type")
+            )
+            changes.append(
+                MetadataDiff(ChangeType.METADATA_CHANGED, "resource.mime_type", left, right)
+            )
+        for field in ("name", "title", "description", "annotations", "size"):
+            if before_payload.get(field) != after_payload.get(field):
+                left, right = _diff_value(before_payload.get(field), after_payload.get(field))
+                changes.append(
+                    MetadataDiff(ChangeType.METADATA_CHANGED, f"resource.{field}", left, right)
+                )
+    handled = {
+        "parameters",
+        "request_bodies",
+        "responses",
+        "security_requirements",
+        "deprecated",
+        "summary",
+        "tags",
+        "operation_id",
+        "callbacks",
+        "input_schema",
+        "output_schema",
+        "tool_risk",
+        "execution_policy",
+        "policy_version",
+        "policy_reasons",
+        "title",
+        "description",
+        "annotations",
+        "mime_type",
+        "name",
+        "size",
+        "specification",
+        "service",
+    }
+    leftover_keys = sorted(
+        key
+        for key in set(before_payload) | set(after_payload)
+        if key not in handled and before_payload.get(key) != after_payload.get(key)
+    )
+    for key in leftover_keys:
+        left, right = _diff_value(before_payload.get(key), after_payload.get(key))
+        changes.append(MetadataDiff(ChangeType.METADATA_CHANGED, key, left, right))
     return tuple(changes)
 
 

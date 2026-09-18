@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "fixture_version": "mcp-lifecycle-v1",
+  "tool_name": "ambiguous_tool",
+  "scenarios": [
+    {
+      "name": "remove-after-complete-same-scope-scan",
+      "variant": "removal",
+      "expected": {
+        "observation_status": "NOT_OBSERVED",
+        "asset_id_stable": true,
+        "version_count_delta": 0,
+        "consecutive_missing_count": 1
+      }
+    },
+    {
+      "name": "third-complete-absence-deprecates",
+      "repeat_removal": 3,
+      "expected": {
+        "observation_status": "DEPRECATED",
+        "consecutive_missing_count": 3
+      }
+    },
+    {
+      "name": "restore-same-capability",
+      "variant": "gold",
+      "expected": {
+        "observation_status": "ACTIVE",
+        "reactivated_count": 1,
+        "consecutive_missing_count": 0
+      }
+    },
+    {
+      "name": "failed-or-incomplete-scan",
+      "incomplete": true,
+      "expected": {
+        "catalog_unchanged": true,
+        "missing_count": 0
+      }
+    }
+  ]
+}

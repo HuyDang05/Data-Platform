@@ -6,6 +6,7 @@ from data_platform.layer1.api.v3.assets import router as assets_router
 from data_platform.layer1.api.v3.operations import router as operations_router
 from data_platform.layer1.api.v3.sources import router as sources_router
 from data_platform.layer1.application.use_cases.queries import (
+    CompareAssetVersionsV3,
     GetDataAssetV3,
     GetOperationRunV3,
     GetSourceV3,
@@ -44,6 +45,7 @@ def mount_layer1_v3_routes(
     list_assets: ListDataAssetsV3 | None = None,
     get_asset: GetDataAssetV3 | None = None,
     list_asset_versions: ListAssetVersionsV3 | None = None,
+    compare_asset_versions: CompareAssetVersionsV3 | None = None,
     list_asset_issues: ListAssetIssuesV3 | None = None,
 ) -> None:
     """Mount the v3 surface independently of the frozen v1 and v2 routers."""
@@ -69,6 +71,8 @@ def mount_layer1_v3_routes(
         app.state.get_asset_v3 = get_asset
     if list_asset_versions is not None:
         app.state.list_asset_versions_v3 = list_asset_versions
+    if compare_asset_versions is not None:
+        app.state.compare_asset_versions_v3 = compare_asset_versions
     if list_asset_issues is not None:
         app.state.list_asset_issues_v3 = list_asset_issues
     app.include_router(router)

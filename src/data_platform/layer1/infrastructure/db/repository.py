@@ -146,6 +146,47 @@ def _is_file_missing_eligible(
     return asset.external_identity_fingerprint not in observed_identities
 
 
+def _capability_kind_for_asset(asset: DataAsset) -> CapabilityKind | None:
+    identity = asset.external_identity
+    if isinstance(identity, McpToolIdentity):
+        return CapabilityKind.TOOL
+    if isinstance(identity, McpResourceIdentity):
+        if identity.resource_kind is McpResourceKind.TEMPLATE:
+            return CapabilityKind.RESOURCE_TEMPLATE
+        return CapabilityKind.RESOURCE
+    return None
+
+
+def _is_capability_missing_eligible(
+    asset: DataAsset,
+    scope: CapabilityDiscoveryScope,
+    *,
+    present_identity_fingerprints: frozenset[str],
+    inconclusive_identity_fingerprints: frozenset[str],
+) -> bool:
+    """Return whether a prior in-scope capability is absent from a complete snapshot."""
+    if asset.observation_status is ObservationStatus.DEPRECATED:
+        return False
+    if asset.observation_status not in {
+        ObservationStatus.ACTIVE,
+        ObservationStatus.NOT_OBSERVED,
+    }:
+        return False
+    observed_identities = present_identity_fingerprints | inconclusive_identity_fingerprints
+    if asset.external_identity_fingerprint in observed_identities:
+        return False
+    identity = asset.external_identity
+    if isinstance(identity, ApiOperationIdentity):
+        if scope.scope_kind is not ScopeKind.API_OPERATION:
+            return False
+        return scope.includes(identity.method, identity.path)
+    kind = _capability_kind_for_asset(asset)
+    if kind is None or scope.scope_kind is not ScopeKind.MCP_CAPABILITY:
+        return False
+    reference = identity.canonical_name if isinstance(identity, McpToolIdentity) else identity.uri
+    return scope.includes_capability(kind, reference)
+
+
 def _source_from_model(row: RegisteredSourceModel) -> RegisteredSource:
     return RegisteredSource(
         id=row.id,
@@ -2245,39 +2286,59 @@ class SqlCatalogUnitOfWork:
             added_count += 1
 
         missing_count = 0
-        for asset_row in existing:
-            if asset_row.asset_type not in capability_types:
-                continue
-            if (
-                asset_row.external_identity_fingerprint
-                in snapshot.present_identity_fingerprints
-                | snapshot.inconclusive_identity_fingerprints
-            ):
-                continue
-            asset = _asset_from_model(asset_row)
-            next_missing = asset.consecutive_missing_count + 1
-            next_status = (
-                ObservationStatus.DEPRECATED
-                if next_missing >= _MISSING_BEFORE_DEPRECATED
-                else ObservationStatus.NOT_OBSERVED
+        deprecated_count = 0
+        potentially_missing = tuple(
+            row
+            for row in existing
+            if row.asset_type in capability_types
+            and row.external_identity_fingerprint
+            not in snapshot.present_identity_fingerprints
+            | snapshot.inconclusive_identity_fingerprints
+        )
+        if potentially_missing:
+            scope_row = self.session.scalar(
+                select(DiscoveryScopeModel).where(
+                    DiscoveryScopeModel.tenant_id == tenant_id,
+                    DiscoveryScopeModel.source_id == run.source_id,
+                    DiscoveryScopeModel.version_number == run.scope_version,
+                )
             )
-            if (
-                asset.observation_status is next_status
-                and asset.consecutive_missing_count == next_missing
-            ):
-                continue
-            _apply_asset(
-                asset_row,
-                replace(
+            if scope_row is None:
+                raise ConflictError("Pinned capability discovery scope is missing")
+            scope = _scope_from_model(scope_row)
+            if not isinstance(scope, CapabilityDiscoveryScope):
+                raise ConflictError("Pinned capability discovery scope has incompatible shape")
+            for asset_row in potentially_missing:
+                asset = _asset_from_model(asset_row)
+                if not _is_capability_missing_eligible(
                     asset,
-                    observation_status=next_status,
-                    observation_status_run_id=run.id,
-                    observation_status_changed_at=snapshot.completed_at,
-                    consecutive_missing_count=next_missing,
-                    row_version=asset.row_version + 1,
-                ),
-            )
-            missing_count += 1
+                    scope,
+                    present_identity_fingerprints=snapshot.present_identity_fingerprints,
+                    inconclusive_identity_fingerprints=(
+                        snapshot.inconclusive_identity_fingerprints
+                    ),
+                ):
+                    continue
+                next_missing = asset.consecutive_missing_count + 1
+                next_status = (
+                    ObservationStatus.DEPRECATED
+                    if next_missing >= _MISSING_BEFORE_DEPRECATED
+                    else ObservationStatus.NOT_OBSERVED
+                )
+                _apply_asset(
+                    asset_row,
+                    replace(
+                        asset,
+                        observation_status=next_status,
+                        observation_status_run_id=run.id,
+                        observation_status_changed_at=snapshot.completed_at,
+                        consecutive_missing_count=next_missing,
+                        row_version=asset.row_version + 1,
+                    ),
+                )
+                missing_count += 1
+                if next_status is ObservationStatus.DEPRECATED:
+                    deprecated_count += 1
         if new_assets:
             self.session.add_all(tuple(_asset_model(asset) for asset in new_assets))
             self.session.flush()
@@ -2300,7 +2361,7 @@ class SqlCatalogUnitOfWork:
             "changed_count": changed_count,
             "reactivated_count": reactivated_count,
             "missing_count": missing_count,
-            "deprecated_count": 0,
+            "deprecated_count": deprecated_count,
             "warning_count": snapshot.scan_counters.warning_count,
             "invalid_count": snapshot.scan_counters.invalid_count,
         }

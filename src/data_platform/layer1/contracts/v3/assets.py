@@ -137,6 +137,13 @@ class MetadataChangeV3(StrictLayer1V3Contract):
     after: Any
 
 
+class VersionComparisonV3(StrictLayer1V3Contract):
+    asset_id: UUID
+    from_version: int = Field(ge=1)
+    to_version: int = Field(ge=1)
+    changes: tuple[MetadataChangeV3, ...]
+
+
 class MetadataVersionV3(StrictLayer1V3Contract):
     version_id: UUID
     version_number: int = Field(ge=1)

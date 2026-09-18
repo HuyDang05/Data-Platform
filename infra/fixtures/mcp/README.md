@@ -17,7 +17,7 @@ mcp/
 ```
 
 Phase 1 created the manifest and registration input. T040 added the in-process listing
-server and protocol/pagination variants. T062 will add v2 drift documents.
+server and protocol/pagination variants. T062 added v2 drift and lifecycle scenarios.
 
 ## Baseline Capabilities
 

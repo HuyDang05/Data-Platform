@@ -60,6 +60,7 @@ from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteFileDiscovery,
 )
 from data_platform.layer1.application.use_cases.queries import (
+    CompareAssetVersionsV3,
     GetDataAsset,
     GetDataAssetV2,
     GetDataAssetV3,
@@ -162,6 +163,7 @@ class RuntimeContainer:
     list_assets_v3: ListDataAssetsV3
     get_asset_v3: GetDataAssetV3
     list_asset_versions_v3: ListAssetVersionsV3
+    compare_asset_versions_v3: CompareAssetVersionsV3
     list_asset_issues_v3: ListAssetIssuesV3
 
 
@@ -369,6 +371,7 @@ def build_runtime(
         list_assets_v3=ListDataAssetsV3(source_repository),
         get_asset_v3=GetDataAssetV3(source_repository),
         list_asset_versions_v3=ListAssetVersionsV3(source_repository),
+        compare_asset_versions_v3=CompareAssetVersionsV3(source_repository),
         list_asset_issues_v3=ListAssetIssuesV3(source_repository),
     )
 
@@ -438,6 +441,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         list_assets=runtime.list_assets_v3,
         get_asset=runtime.get_asset_v3,
         list_asset_versions=runtime.list_asset_versions_v3,
+        compare_asset_versions=runtime.compare_asset_versions_v3,
         list_asset_issues=runtime.list_asset_issues_v3,
     )
     return app

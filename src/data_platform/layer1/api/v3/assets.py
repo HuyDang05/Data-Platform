@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.queries import (
+    CompareAssetVersionsV3,
     GetDataAssetV3,
     ListAssetIssuesV3,
     ListAssetVersionsV3,
@@ -19,6 +20,7 @@ from data_platform.layer1.contracts.v3.assets import (
     AssetIssueV3,
     AssetSummaryV3,
     MetadataVersionV3,
+    VersionComparisonV3,
 )
 from data_platform.layer1.domain.metadata import (
     AssetType,
@@ -108,4 +110,24 @@ def list_asset_versions_v3(
 ) -> tuple[MetadataVersionV3, ...]:
     return cast(ListAssetVersionsV3, request.app.state.list_asset_versions_v3).execute(
         asset_id, context
+    )
+
+
+@router.get(
+    "/assets/{asset_id}/comparisons",
+    operation_id="compareAssetVersionsV3",
+    response_model=VersionComparisonV3,
+)
+def compare_asset_versions_v3(
+    asset_id: UUID,
+    request: Request,
+    from_version: Annotated[int, Query(ge=1)],
+    to_version: Annotated[int, Query(ge=1)],
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> VersionComparisonV3:
+    return cast(CompareAssetVersionsV3, request.app.state.compare_asset_versions_v3).execute(
+        asset_id,
+        context,
+        from_version=from_version,
+        to_version=to_version,
     )
