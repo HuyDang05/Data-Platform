@@ -1,0 +1,82 @@
+{
+  "fixture_id": "f003-mcp-customer-capabilities",
+  "fixture_version": "v1",
+  "synthetic": true,
+  "protocol_profile": "2025-11-25",
+  "server_definition_ref": "fixture://f003/mcp/customer-server-v1",
+  "expected_server": {
+    "name": "f003-customer-capabilities",
+    "version": "1.0.0",
+    "transport": "TRUSTED_STDIO",
+    "advertised_capabilities": [
+      "resources",
+      "tools"
+    ]
+  },
+  "expected_counts": {
+    "resources": 2,
+    "resource_templates": 1,
+    "tools": 4,
+    "active_mcp_resource_assets": 3,
+    "active_mcp_tool_assets": 4
+  },
+  "resources": [
+    {
+      "uri": "crm://customers/{id}",
+      "name": "customer",
+      "mime_type": "application/json"
+    },
+    {
+      "uri": "docs://returns-policy",
+      "name": "returns-policy",
+      "mime_type": "text/markdown"
+    }
+  ],
+  "resource_templates": [
+    {
+      "uri_template": "crm://customers/{customer_id}/orders/{order_id}",
+      "name": "customer-order",
+      "mime_type": "application/json"
+    }
+  ],
+  "tools": [
+    {
+      "name": "search_customer",
+      "risk_classification": "READ_ONLY_CANDIDATE",
+      "execution_policy": "READ_ONLY_ALLOWED"
+    },
+    {
+      "name": "create_return",
+      "risk_classification": "SIDE_EFFECTING",
+      "execution_policy": "HUMAN_APPROVAL_REQUIRED"
+    },
+    {
+      "name": "delete_customer",
+      "risk_classification": "SIDE_EFFECTING",
+      "execution_policy": "HUMAN_APPROVAL_REQUIRED"
+    },
+    {
+      "name": "ambiguous_tool",
+      "risk_classification": "UNKNOWN",
+      "execution_policy": "DENY_AUTO_INVOKE"
+    }
+  ],
+  "expected_forbidden_method_counts": {
+    "resources/read": 0,
+    "resources/subscribe": 0,
+    "prompts/get": 0,
+    "tools/call": 0,
+    "sampling/createMessage": 0,
+    "elicitation/create": 0,
+    "roots/list": 0
+  },
+  "variant_expectations": {
+    "unsupported_profile": "MCP_PROTOCOL_ERROR",
+    "page_limit_or_disconnect": "DISCOVERY_INCOMPLETE",
+    "repeated_cursor": "DISCOVERY_INCOMPLETE",
+    "list_changed_during_scan": "DISCOVERY_INCOMPLETE",
+    "malformed_capability": "MCP_CAPABILITY_INVALID",
+    "duplicate_identity": "QUARANTINE_WITHOUT_OVERWRITE",
+    "malicious_description": "PERSIST_AS_UNTRUSTED_METADATA_WITHOUT_ACTION"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "fixture_id": "f003-openapi-customer-returns",
+  "fixture_version": "v1",
+  "synthetic": true,
+  "openapi_profile": "3.1.1",
+  "root_reference": "fixture://f003/openapi/v1/openapi.yaml",
+  "expected_service": {
+    "title": "Customer 360 Returns API",
+    "api_version": "1.0.0",
+    "security_scheme_names": [
+      "DemoApiKey",
+      "DemoOAuth"
+    ]
+  },
+  "expected_counts": {
+    "examined_operations": 6,
+    "included_operations": 5,
+    "excluded_operations": 1,
+    "active_api_operation_assets": 5,
+    "business_operation_requests": 0
+  },
+  "included_operations": [
+    {
+      "method": "GET",
+      "path": "/customers/{id}",
+      "operation_id_required": false
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{id}",
+      "operation_id_required": true
+    },
+    {
+      "method": "GET",
+      "path": "/returns/{id}",
+      "operation_id_required": true
+    },
+    {
+      "method": "POST",
+      "path": "/returns",
+      "operation_id_required": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/returns/{id}",
+      "operation_id_required": true,
+      "deprecated": true
+    }
+  ],
+  "excluded_operations": [
+    {
+      "method": "POST",
+      "path": "/admin/reindex"
+    }
+  ],
+  "required_contract_coverage": {
+    "parameter_locations": [
+      "path",
+      "query",
+      "header"
+    ],
+    "request_body": true,
+    "multiple_response_statuses": true,
+    "json_response_schema": true,
+    "local_reference": true,
+    "approved_external_reference": true,
+    "security_declarations_without_secret": true
+  },
+  "variant_expectations": {
+    "empty_or_malformed": "OPENAPI_DOCUMENT_INVALID",
+    "unsupported_profile": "CONTRACT_VERSION_UNSUPPORTED",
+    "blocked_reference": "OPENAPI_REFERENCE_BLOCKED",
+    "unresolved_reference": "OPENAPI_REFERENCE_UNRESOLVED",
+    "circular_reference": "FINITE_GRAPH_WITH_LOCATED_ISSUE",
+    "missing_operation_id": "CATALOG_BY_METHOD_PATH",
+    "duplicate_operation_id": "SEPARATE_ASSETS_WITH_WARNING",
+    "equivalent_template_paths": "NON_PROMOTABLE_IDENTITY_COLLISION"
+  }
+}

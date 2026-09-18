@@ -1,4 +1,4 @@
-# F000–F002 version and platform matrix
+# F000–F003 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -17,6 +17,10 @@ floating GitHub Actions are not accepted.
 | Celery / Redis Python client | 5.6.3 / 6.4.0 | frozen project dependencies |
 | boto3 / botocore / s3transfer | 1.43.93 / 1.43.94 / 0.19.2 | frozen F002 project dependencies |
 | pypdf | 6.18.1 | frozen F002 project dependencies |
+| HTTPX / PyYAML | 0.28.1 / 6.0.3 | frozen F003 metadata acquisition/parsing dependencies |
+| OpenAPI Spec Validator / referencing | 0.8.5 / 0.37.0 | frozen F003 OpenAPI validation/reference dependencies |
+| MCP Python SDK | 1.29.0, no CLI extras | frozen F003 dependency aligned to MCP 2025-11-25 |
+| RFC 8785 canonical JSON | 0.1.4 | frozen F003 fingerprint dependency |
 | Ruff / mypy / pytest | 0.16.6 / 2.3.1 / 9.1.1 | frozen development group |
 | detect-secrets | 1.5.0 | frozen development group |
 | Docker Engine observed on authoring host | 29.7.2 | `docker --version`, 2026-09-12 |
@@ -24,6 +28,18 @@ floating GitHub Actions are not accepted.
 
 The plain host `python` is not authoritative; all project Python commands run through pinned
 uv and resolve Python 3.12.11.
+
+## F003 Protocol and Canonicalization Profiles
+
+| Capability | Pinned profile | F003 boundary |
+| --- | --- | --- |
+| OpenAPI metadata discovery | OpenAPI Description 3.1.1 | Explicit managed reference or approved HTTPS document only |
+| MCP capability discovery | Protocol revision 2025-11-25 | Streamable HTTP or allowlisted trusted stdio; initialization/listing only |
+| F003 metadata fingerprint | `sha256-jcs-f003-v1` | SHA-256 over RFC 8785/JCS semantic projection |
+
+F001/F002 fingerprint algorithms and identifiers are not migrated or recomputed. F003 does not
+support REST business invocation, MCP resource content reading, prompt expansion or MCP tool
+invocation.
 
 ## OCI manifest digests
 
