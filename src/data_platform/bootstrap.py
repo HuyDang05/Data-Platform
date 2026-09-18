@@ -54,6 +54,7 @@ from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
 from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
+from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteCapabilityDiscovery,
     ExecuteDiscovery,
@@ -160,6 +161,7 @@ class RuntimeContainer:
     list_sources_v3: ListSourcesV3
     get_source_v3: GetSourceV3
     get_operation_run_v3: GetOperationRunV3
+    cancel_operation: CancelOperation
     list_assets_v3: ListDataAssetsV3
     get_asset_v3: GetDataAssetV3
     list_asset_versions_v3: ListAssetVersionsV3
@@ -368,6 +370,7 @@ def build_runtime(
         list_sources_v3=ListSourcesV3(source_repository),
         get_source_v3=GetSourceV3(source_repository),
         get_operation_run_v3=GetOperationRunV3(source_repository),
+        cancel_operation=CancelOperation(source_repository, runtime_clock),
         list_assets_v3=ListDataAssetsV3(source_repository),
         get_asset_v3=GetDataAssetV3(source_repository),
         list_asset_versions_v3=ListAssetVersionsV3(source_repository),
@@ -438,6 +441,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         start_connection_test=runtime.start_connection_test,
         get_operation_run=runtime.get_operation_run_v3,
         start_discovery=runtime.start_discovery,
+        cancel_operation=runtime.cancel_operation,
         list_assets=runtime.list_assets_v3,
         get_asset=runtime.get_asset_v3,
         list_asset_versions=runtime.list_asset_versions_v3,

@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI
 from data_platform.layer1.api.v3.assets import router as assets_router
 from data_platform.layer1.api.v3.operations import router as operations_router
 from data_platform.layer1.api.v3.sources import router as sources_router
+from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.queries import (
     CompareAssetVersionsV3,
     GetDataAssetV3,
@@ -42,6 +43,7 @@ def mount_layer1_v3_routes(
     start_connection_test: StartConnectionTest | None = None,
     get_operation_run: GetOperationRunV3 | None = None,
     start_discovery: StartDiscovery | None = None,
+    cancel_operation: CancelOperation | None = None,
     list_assets: ListDataAssetsV3 | None = None,
     get_asset: GetDataAssetV3 | None = None,
     list_asset_versions: ListAssetVersionsV3 | None = None,
@@ -65,6 +67,8 @@ def mount_layer1_v3_routes(
         app.state.get_operation_run_v3 = get_operation_run
     if start_discovery is not None:
         app.state.start_discovery_v3 = start_discovery
+    if cancel_operation is not None:
+        app.state.cancel_operation_v3 = cancel_operation
     if list_assets is not None:
         app.state.list_assets_v3 = list_assets
     if get_asset is not None:

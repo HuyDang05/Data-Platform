@@ -24,6 +24,7 @@ from data_platform.layer1.domain.metadata import (
     MetadataVersion,
     ObservationStatus,
 )
+from data_platform.shared.kernel.errors import redact_public_text
 
 
 class RelationalIdentityV3(StrictLayer1V3Contract):
@@ -267,7 +268,7 @@ def asset_issue_v3(issue: AssetIssue) -> AssetIssueV3:
         document_location=subject.document_location if subject is not None else None,
         code=issue.code.value,
         severity=issue.severity.value,
-        message=issue.safe_message,
+        message=redact_public_text(issue.safe_message),
         retryable=issue.retryable,
         occurred_at=issue.occurred_at,
     )

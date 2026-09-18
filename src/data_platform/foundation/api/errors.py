@@ -19,7 +19,7 @@ from data_platform.foundation.application.use_cases.audit import (
 )
 from data_platform.shared.contracts.errors import ErrorEnvelope
 from data_platform.shared.kernel.clock import Clock, SystemClock
-from data_platform.shared.kernel.errors import ErrorDetail, PlatformError
+from data_platform.shared.kernel.errors import ErrorDetail, PlatformError, redact_public_text
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,14 @@ def _safe_details(details: Mapping[str, object] | None) -> dict[str, ErrorDetail
     return safe or None
 
 
+def _error_schema_version(request: Request) -> str:
+    if request.url.path.startswith("/api/v3/"):
+        return "3.0"
+    if request.url.path.startswith("/api/v2/"):
+        return "2.0"
+    return "1.0"
+
+
 def standard_error_response(
     *,
     code: str,
@@ -146,7 +154,7 @@ def standard_error_response(
     envelope = ErrorEnvelope(
         producer="data-platform-api",
         code=code,
-        message=message,
+        message=redact_public_text(message),
         retryable=retryable,
         timestamp=clock.now(),
         correlation_id=correlation_id,
@@ -172,7 +180,7 @@ async def platform_error_handler(request: Request, error: PlatformError) -> JSON
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details=error.details,
-        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
+        schema_version=_error_schema_version(request),
     )
 
 
@@ -218,7 +226,7 @@ async def validation_error_handler(request: Request, error: RequestValidationErr
         correlation_id=_correlation_id(request),
         clock=_clock(request),
         details={"field": field},
-        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
+        schema_version=_error_schema_version(request),
     )
 
 
@@ -234,7 +242,7 @@ async def http_error_handler(request: Request, error: HTTPException) -> JSONResp
         status_code=error.status_code,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
-        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
+        schema_version=_error_schema_version(request),
     )
 
 
@@ -257,5 +265,5 @@ async def unexpected_error_handler(request: Request, error: Exception) -> JSONRe
         status_code=500,
         correlation_id=_correlation_id(request),
         clock=_clock(request),
-        schema_version="2.0" if request.url.path.startswith("/api/v2/") else "1.0",
+        schema_version=_error_schema_version(request),
     )

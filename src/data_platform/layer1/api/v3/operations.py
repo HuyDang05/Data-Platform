@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
+from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.queries import GetOperationRunV3
 from data_platform.layer1.application.use_cases.start_operation import (
     StartConnectionTest,
@@ -95,3 +96,27 @@ def get_operation_run_v3(
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> OperationRunV3:
     return cast(GetOperationRunV3, request.app.state.get_operation_run_v3).execute(run_id, context)
+
+
+@router.post(
+    "/operation-runs/{run_id}/cancellations",
+    operation_id="requestOperationCancellationV3",
+    response_model=OperationRunV3,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        status.HTTP_200_OK: {"model": OperationRunV3},
+        status.HTTP_202_ACCEPTED: {"model": OperationRunV3},
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+        status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
+    },
+)
+def request_operation_cancellation_v3(
+    run_id: UUID,
+    request: Request,
+    response: Response,
+    context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
+) -> OperationRunV3:
+    outcome = cast(CancelOperation, request.app.state.cancel_operation_v3).execute(run_id, context)
+    if not outcome.requested:
+        response.status_code = status.HTTP_200_OK
+    return OperationRunV3.from_domain(outcome.run)

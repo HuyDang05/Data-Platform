@@ -66,8 +66,9 @@ from data_platform.layer1.domain.source import (
     SourceType,
 )
 from data_platform.shared.kernel.clock import Clock
+from data_platform.shared.kernel.errors import redact_public_text
 
-DiscoveryExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry"]
+DiscoveryExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry", "timed_out"]
 ConnectionTestExecutionStatus = Literal["succeeded", "failed", "duplicate", "retry"]
 
 
@@ -712,6 +713,19 @@ class ExecuteCapabilityDiscovery:
                     now=now,
                 )
             return DiscoveryExecutionOutcome("retry" if effective else "duplicate", run, effective)
+        if now >= run.deadline_at or "deadline was exceeded" in error.message.lower():
+            with self._repository.transaction() as timeout_unit:
+                unit = cast(F003CatalogUnitOfWork, timeout_unit)
+                effective = unit.complete_discovery_timeout(
+                    run.tenant_id,
+                    run.id,
+                    execution_token=execution_token,
+                    expected_row_version=run.row_version,
+                    now=now,
+                )
+            return DiscoveryExecutionOutcome(
+                "timed_out" if effective else "duplicate", run, effective
+            )
         with self._repository.transaction() as unit:
             effective = unit.complete_discovery_failure(
                 run.tenant_id,
@@ -719,7 +733,7 @@ class ExecuteCapabilityDiscovery:
                 execution_token=execution_token,
                 expected_row_version=run.row_version,
                 code=error.code,
-                message=error.message,
+                message=redact_public_text(error.message),
                 retryable=False,
                 now=now,
             )

@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 
 from data_platform.layer1.contracts.v3.common import StrictLayer1V3Contract
 from data_platform.layer1.domain.operation import OperationRun, OperationType
+from data_platform.shared.kernel.errors import redact_public_text
 
 OperationStateName = Literal[
     "queued",
@@ -192,7 +193,7 @@ class OperationRunV3(StrictLayer1V3Contract):
         if run.error_code is not None:
             error = OperationFailure(
                 code=run.error_code,
-                message=run.error_message or "Operation failed",
+                message=redact_public_text(run.error_message or "Operation failed"),
                 retryable=bool(run.retryable),
             )
         return cls(

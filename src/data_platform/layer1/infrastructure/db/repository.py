@@ -1170,7 +1170,9 @@ class SqlCatalogUnitOfWork:
                 OperationRunModel.tenant_id == tenant_id,
                 OperationRunModel.source_id == source_id,
                 OperationRunModel.operation_type == operation_type.value,
-                OperationRunModel.state.in_(("queued", "running")),
+                OperationRunModel.state.in_(
+                    ("queued", "starting", "running", "cancel_requested")
+                ),
             )
         )
         return _run_from_model(row) if row is not None else None
@@ -1231,6 +1233,10 @@ class SqlCatalogUnitOfWork:
             return OperationClaim("conflict", run)
         if run.terminal:
             return OperationClaim("terminal", run)
+        if run.state is OperationState.CANCEL_REQUESTED:
+            cancelled = run.cancel(now=now)
+            _apply_run(row, cancelled)
+            return OperationClaim("terminal", cancelled)
         if now >= run.deadline_at:
             failed = run.fail(
                 code="DEPENDENCY_UNAVAILABLE",
@@ -1240,6 +1246,8 @@ class SqlCatalogUnitOfWork:
             )
             _apply_run(row, failed)
             return OperationClaim("expired", failed)
+        if run.state is OperationState.QUEUED:
+            run = run.begin_starting(now=now)
         if (
             run.state is OperationState.RUNNING
             and run.started_at is not None
@@ -1267,6 +1275,19 @@ class SqlCatalogUnitOfWork:
         claimed = run.start(execution_token=execution_token, now=now)
         _apply_run(row, claimed)
         return OperationClaim("claimed", claimed)
+
+    def request_cancel_operation(
+        self, tenant_id: str, run_id: UUID, *, now: datetime
+    ) -> OperationRun | None:
+        row = self._locked_run(tenant_id, run_id)
+        if row is None:
+            return None
+        run = _run_from_model(row)
+        if run.terminal or run.state is OperationState.CANCEL_REQUESTED:
+            return run
+        updated = run.request_cancel(now=now)
+        _apply_run(row, updated)
+        return updated
 
     def requeue_operation(
         self,
@@ -1670,6 +1691,54 @@ class SqlCatalogUnitOfWork:
         )
         _apply_run(run_row, terminal)
         return True
+
+    def complete_discovery_timeout(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        now: datetime,
+    ) -> bool:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return False
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return False
+        _apply_run(run_row, run.timeout(now=now))
+        return True
+
+    def complete_discovery_partial(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> OperationRun | None:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return None
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.DISCOVERY
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return None
+        terminal = run.partial(result, now=now)
+        _apply_run(run_row, terminal)
+        return terminal
 
     def publish_file_discovery(
         self,

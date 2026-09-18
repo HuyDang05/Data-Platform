@@ -92,6 +92,10 @@ class CatalogUnitOfWork(Protocol):
         self, tenant_id: str, source_id: UUID, operation_type: OperationType
     ) -> OperationRun | None: ...
 
+    def request_cancel_operation(
+        self, tenant_id: str, run_id: UUID, *, now: datetime
+    ) -> OperationRun | None: ...
+
     def record_dispatch(
         self,
         tenant_id: str,
@@ -172,6 +176,27 @@ class CatalogUnitOfWork(Protocol):
         retryable: bool,
         now: datetime,
     ) -> bool: ...
+
+    def complete_discovery_timeout(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        now: datetime,
+    ) -> bool: ...
+
+    def complete_discovery_partial(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> OperationRun | None: ...
 
     def list_assets(
         self,
