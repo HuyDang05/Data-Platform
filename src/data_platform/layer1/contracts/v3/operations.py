@@ -169,18 +169,16 @@ class OperationRunV3(StrictLayer1V3Contract):
             elif result_type == "MCP_DISCOVERY":
                 result = McpDiscoveryResultV3.model_validate(raw_summary)
             elif result_type in {"RELATIONAL_DISCOVERY", "PDF_DISCOVERY"}:
-                asset_count = int(
-                    raw_summary.get("asset_count", raw_summary.get("candidate_count", 0))
-                )
+                raw_count = raw_summary.get("asset_count", raw_summary.get("candidate_count", 0))
+                asset_count = int(raw_count) if isinstance(raw_count, int | str) else 0
                 result = LegacyDiscoveryResultV3(
                     result_type=cast(Literal["RELATIONAL_DISCOVERY", "PDF_DISCOVERY"], result_type),
                     complete=bool(raw_summary.get("complete", True)),
                     asset_count=asset_count,
                 )
             else:
-                asset_count = int(
-                    raw_summary.get("asset_count", raw_summary.get("candidate_count", 0))
-                )
+                raw_count = raw_summary.get("asset_count", raw_summary.get("candidate_count", 0))
+                asset_count = int(raw_count) if isinstance(raw_count, int | str) else 0
                 result = LegacyDiscoveryResultV3(
                     result_type=(
                         "PDF_DISCOVERY"
@@ -200,7 +198,7 @@ class OperationRunV3(StrictLayer1V3Contract):
             run_id=run.id,
             source_id=run.source_id,
             operation=run.operation_type.value,
-            state=cast(OperationStateName, run.state.value),
+            state=run.state.value,
             configuration_version=run.configuration_version,
             scope_version=run.scope_version,
             correlation_id=run.correlation_id,

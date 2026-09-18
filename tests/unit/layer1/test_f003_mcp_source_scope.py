@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from tests.unit.layer1.f003_mcp_support import NOW, SOURCE_ID, mcp_scope
 
 from data_platform.layer1.contracts.v3.sources import SourceCreate
 from data_platform.layer1.domain.scope import (
@@ -22,6 +21,8 @@ from data_platform.layer1.domain.source import (
     SourceType,
     capability_endpoint_fingerprint,
 )
+
+from .f003_mcp_support import NOW, SOURCE_ID, mcp_scope
 
 
 def _stdio(**overrides: object) -> McpSourceConfiguration:

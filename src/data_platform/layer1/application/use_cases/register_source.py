@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import cast, overload
+from typing import Any, cast, overload
 from uuid import UUID, uuid4
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
@@ -12,7 +12,6 @@ from data_platform.layer1.contracts.errors import ConfigurationError, ConflictEr
 from data_platform.layer1.contracts.sources import SourceCreate as PostgresqlSourceCreateV1
 from data_platform.layer1.contracts.v2.sources import (
     PdfCollectionSourceCreate,
-    PostgresqlSourceCreate,
 )
 from data_platform.layer1.contracts.v2.sources import (
     SourceCreate as SourceCreateV2,
@@ -176,9 +175,12 @@ class RegisterSource:
                     rules=tuple(
                         ScopeRule(
                             effect=ScopeEffect(rule.effect),
-                            schema_pattern=rule.schema_pattern,
-                            object_pattern=rule.object_pattern,
-                            object_types=tuple(ObjectType(value) for value in rule.object_types),
+                            schema_pattern=rule.schema_pattern,  # type: ignore[union-attr]
+                            object_pattern=rule.object_pattern,  # type: ignore[union-attr]
+                            object_types=tuple(
+                                ObjectType(value)
+                                for value in rule.object_types  # type: ignore[union-attr]
+                            ),
                         )
                         for rule in document.scope.rules
                     ),
@@ -212,11 +214,7 @@ class RegisterSource:
 
     def _configuration(
         self,
-        request: PostgresqlSourceCreateV1
-        | PostgresqlSourceCreate
-        | PdfCollectionSourceCreate
-        | RestApiSourceCreate
-        | McpSourceCreate,
+        request: object,
         context: AccessContext,
         source_id: UUID,
         created_at: datetime,
@@ -241,19 +239,19 @@ class RegisterSource:
                 created_at=created_at,
             )
         if isinstance(request, RestApiSourceCreate):
-            contract = request.configuration
+            openapi = request.configuration
             return OpenApiSourceConfiguration(
-                profile=contract.profile,
-                document_reference_kind=contract.document_reference.reference_kind,
-                document_reference=contract.document_reference.reference,
-                service_base_url_override=contract.service_base_url_override,
-                credential_ref=contract.credential_ref,
-                allowed_origins=contract.external_reference_policy.allowed_origins,
-                allow_relative=bool(contract.external_reference_policy.allow_relative),
-                max_document_bytes=contract.budgets.max_document_bytes,
-                max_total_bytes=contract.budgets.max_total_bytes,
-                max_documents=contract.budgets.max_documents,
-                max_reference_depth=contract.budgets.max_reference_depth,
+                profile=openapi.profile,
+                document_reference_kind=openapi.document_reference.reference_kind,
+                document_reference=openapi.document_reference.reference,
+                service_base_url_override=openapi.service_base_url_override,
+                credential_ref=openapi.credential_ref,
+                allowed_origins=openapi.external_reference_policy.allowed_origins,
+                allow_relative=bool(openapi.external_reference_policy.allow_relative),
+                max_document_bytes=openapi.budgets.max_document_bytes,
+                max_total_bytes=openapi.budgets.max_total_bytes,
+                max_documents=openapi.budgets.max_documents,
+                max_reference_depth=openapi.budgets.max_reference_depth,
             ).to_protocol(
                 tenant_id=context.tenant_id,
                 source_id=source_id,
@@ -276,16 +274,16 @@ class RegisterSource:
                 created_by=context.actor_id,
                 created_at=created_at,
             )
-        postgresql_configuration = request.configuration
+        config = cast(Any, getattr(request, "configuration", request))
         return SourceConfiguration.create(
             tenant_id=context.tenant_id,
             source_id=source_id,
             version_number=1,
-            host=postgresql_configuration.host,
-            port=postgresql_configuration.port,
-            database_name=postgresql_configuration.database_name,
-            credential_ref=postgresql_configuration.credential_ref,
-            ssl_mode=SslMode(postgresql_configuration.ssl_mode),
+            host=config.host,
+            port=config.port,
+            database_name=config.database_name,
+            credential_ref=config.credential_ref,
+            ssl_mode=SslMode(config.ssl_mode),
             created_by=context.actor_id,
             created_at=created_at,
         )

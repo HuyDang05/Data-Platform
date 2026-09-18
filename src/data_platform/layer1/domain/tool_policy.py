@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from data_platform.layer1.domain.metadata import (
+    CanonicalCapabilityMetadata,
     ToolExecutionPolicy,
     ToolRiskClassification,
 )
@@ -151,19 +152,13 @@ def _side_effecting(version: str, reason: str) -> ToolPolicyDecision:
     )
 
 
-def apply_mcp_tool_policy(metadata: object) -> object:
+def apply_mcp_tool_policy(metadata: CanonicalCapabilityMetadata) -> CanonicalCapabilityMetadata:
     """Stamp MCP tool observations with a deterministic policy decision."""
 
     from dataclasses import replace
 
-    from data_platform.layer1.domain.metadata import (
-        AssetType,
-        CanonicalCapabilityMetadata,
-        McpToolIdentity,
-    )
+    from data_platform.layer1.domain.metadata import AssetType, McpToolIdentity
 
-    if not isinstance(metadata, CanonicalCapabilityMetadata):
-        return metadata
     if metadata.asset_type is not AssetType.MCP_TOOL:
         return metadata
     identity = metadata.identity

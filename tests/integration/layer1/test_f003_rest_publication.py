@@ -44,9 +44,7 @@ def test_rest_complete_snapshot_publishes_api_operation_assets() -> None:
         metadata={"tags": ["customers"]},
         provenance={"json_pointer": "/paths/~1customers~1{id}/get"},
     )
-    candidates = (
-        canonicalize_capability_metadata(source.tenant_id, source.id, metadata),
-    )
+    candidates = (canonicalize_capability_metadata(source.tenant_id, source.id, metadata),)
     snapshot = CompleteDiscoverySnapshot(
         source_type=SourceType.REST_API,
         configuration_version=1,

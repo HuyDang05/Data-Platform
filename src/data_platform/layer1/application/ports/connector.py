@@ -16,7 +16,6 @@ from data_platform.layer1.contracts.errors import ConnectorNotRegisteredError
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
     CanonicalAssetCandidateLike,
-    CanonicalCapabilityAssetCandidate,
     CanonicalCapabilityMetadata,
     FileExternalIdentity,
     FileTechnicalObservation,
@@ -138,7 +137,7 @@ class CapabilityDiscoveryIssue:
 class CapabilityDiscoveryScan:
     """Provider-neutral protocol observations with an explicit completeness claim."""
 
-    observations: tuple[CanonicalCapabilityMetadata | CanonicalCapabilityAssetCandidate, ...]
+    observations: tuple[CanonicalCapabilityMetadata, ...]
     examined_count: int
     included_count: int
     excluded_count: int

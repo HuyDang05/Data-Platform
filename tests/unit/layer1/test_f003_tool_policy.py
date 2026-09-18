@@ -54,9 +54,7 @@ def test_explicit_side_effect_and_destructive_tools_require_human_approval() -> 
             annotations={"destructiveHint": False, "idempotentHint": False},
         )
     )
-    deleted = evaluator.evaluate(
-        _input("delete_customer", annotations={"destructiveHint": True})
-    )
+    deleted = evaluator.evaluate(_input("delete_customer", annotations={"destructiveHint": True}))
     assert created.tool_risk is ToolRiskClassification.SIDE_EFFECTING
     assert created.execution_policy is ToolExecutionPolicy.HUMAN_APPROVAL_REQUIRED
     assert REASON_EXPLICIT_NON_IDEMPOTENT in created.reasons
@@ -75,9 +73,7 @@ def test_missing_or_conflicting_annotations_are_unknown_and_denied() -> None:
             annotations={"readOnlyHint": True, "destructiveHint": True},
         )
     )
-    malformed = evaluator.evaluate(
-        _input("broken", annotations={"readOnlyHint": "yes"})
-    )
+    malformed = evaluator.evaluate(_input("broken", annotations={"readOnlyHint": "yes"}))
     assert missing.tool_risk is ToolRiskClassification.UNKNOWN
     assert missing.execution_policy is ToolExecutionPolicy.DENY_AUTO_INVOKE
     assert REASON_MISSING_SAFETY_ANNOTATION in missing.reasons
@@ -99,12 +95,8 @@ def test_name_and_description_are_not_read_only_evidence() -> None:
 @pytest.mark.unit
 def test_read_only_eligibility_requires_hints_schema_and_allowlist() -> None:
     evaluator = ToolPolicyEvaluator()
-    eligible = evaluator.evaluate(
-        _input("search_customer", annotations={"readOnlyHint": True})
-    )
-    not_allowlisted = evaluator.evaluate(
-        _input("lookup_order", annotations={"readOnlyHint": True})
-    )
+    eligible = evaluator.evaluate(_input("search_customer", annotations={"readOnlyHint": True}))
+    not_allowlisted = evaluator.evaluate(_input("lookup_order", annotations={"readOnlyHint": True}))
     assert eligible.tool_risk is ToolRiskClassification.READ_ONLY_CANDIDATE
     assert eligible.execution_policy is ToolExecutionPolicy.READ_ONLY_ALLOWED
     assert REASON_READ_ONLY_ELIGIBLE in eligible.reasons

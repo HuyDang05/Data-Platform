@@ -198,7 +198,7 @@ class F003Fingerprint:
 
 def canonical_f003_fingerprint(value: Mapping[str, object]) -> F003Fingerprint:
     """Hash an RFC 8785 semantic projection without changing legacy serializers."""
-    encoded = rfc8785.dumps(dict(value))
+    encoded = rfc8785.dumps({str(key): item for key, item in value.items()})  # type: ignore[misc]
     return F003Fingerprint("sha256-jcs-f003-v1", hashlib.sha256(encoded).hexdigest())
 
 
@@ -488,9 +488,6 @@ class CanonicalFileMetadata:
             raise ValueError("file display name must contain 1-1024 characters")
         if self.size_bytes < 0:
             raise ValueError("file size must not be negative")
-
-
-CanonicalMetadataLike = CanonicalMetadata | CanonicalFileMetadata
 
 
 @dataclass(frozen=True, slots=True)

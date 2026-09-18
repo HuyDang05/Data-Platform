@@ -150,7 +150,12 @@ class OperationRunV2(StrictLayer1V2Contract):
             run_id=run.id,
             source_id=run.source_id,
             operation=run.operation_type.value,
-            state=run.state.value,
+            state=cast(
+                Literal["queued", "running", "succeeded", "failed"],
+                run.state.value
+                if run.state.value in {"queued", "running", "succeeded", "failed"}
+                else "failed",
+            ),
             configuration_version=run.configuration_version,
             scope_version=run.scope_version,
             correlation_id=run.correlation_id,

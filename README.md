@@ -27,6 +27,9 @@ source for complete acceptance scenarios and independent walkthrough evidence.
   `/api/v2`: path, size, checksum, validation status, safe PDF properties, provenance,
   versions, issues, and missing/reactivation lifecycle state. It deliberately does **not**
   extract PDF body text, create chunks or embeddings, or invoke an LLM.
+- F003 discovers REST OpenAPI 3.1.1 operations and MCP 2025-11-25 capabilities through
+  `/api/v3` as metadata-only catalog entries. It does **not** call REST business endpoints,
+  read MCP resources, or invoke tools.
 
 Run the pinned F002 acceptance path without a pre-existing local environment:
 
@@ -39,3 +42,16 @@ The first command verifies the synthetic fixture against its gold manifest. The 
 the register -> access -> discover -> query -> lifecycle E2E scenarios. See the
 [F002 acceptance guide](specs/003-discover-pdf-collection/quickstart.md) for focused and
 regression commands.
+
+Run the pinned F003 acceptance path without a pre-existing local environment:
+
+```bash
+uv run --frozen python scripts/dev.py f003-fixtures verify
+uv run --frozen python scripts/dev.py f003-demo --flow rest
+uv run --frozen python scripts/dev.py f003-demo --flow mcp
+```
+
+The first command checksums the synthetic REST and MCP gold fixtures. The demo commands run
+the independent register -> test -> discover -> query E2E scenarios for each subflow. See the
+[F003 acceptance guide](specs/004-discover-rest-mcp-capabilities/quickstart.md) for focused
+failure, drift, and query commands.

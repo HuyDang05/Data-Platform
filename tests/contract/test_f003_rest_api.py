@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
@@ -28,7 +29,6 @@ from data_platform.layer1.domain.source import (
 )
 from data_platform.shared.kernel.clock import FixedClock
 from integration.layer1.support import layer1_headers
-from unittest.mock import MagicMock
 
 NOW = datetime(2026, 9, 18, 8, tzinfo=UTC)
 SOURCE_ID = UUID("11111111-1111-4111-8111-111111111111")

@@ -32,6 +32,9 @@ from data_platform.layer1.contracts.v3.sources import (
     ApiOperationScope as ApiOperationScopeV3,
 )
 from data_platform.layer1.contracts.v3.sources import (
+    DiscoveryScopeInput as DiscoveryScopeInputV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
     McpCapabilityScope as McpCapabilityScopeV3,
 )
 from data_platform.layer1.contracts.v3.sources import (
@@ -42,6 +45,9 @@ from data_platform.layer1.contracts.v3.sources import (
 )
 from data_platform.layer1.contracts.v3.sources import (
     OpenApiConfiguration as OpenApiConfigurationV3,
+)
+from data_platform.layer1.contracts.v3.sources import (
+    SourceConfigurationInput as SourceConfigurationInputV3,
 )
 from data_platform.layer1.domain.scope import (
     CapabilityDiscoveryScope,
@@ -121,10 +127,20 @@ class UpdateSourceConfiguration:
         context: AccessContext,
     ) -> SourceConfigurationUpdateV2Result: ...
 
+    @overload
     def execute(
         self,
         source_id: UUID,
-        request: SourceConfigurationInput | SourceConfigurationUpdateV2,
+        request: SourceConfigurationInputV3,
+        context: AccessContext,
+    ) -> SourceConfigurationUpdateV2Result: ...
+
+    def execute(
+        self,
+        source_id: UUID,
+        request: SourceConfigurationInput
+        | SourceConfigurationUpdateV2
+        | SourceConfigurationInputV3,
         context: AccessContext,
     ) -> SourceConfigurationUpdate | SourceConfigurationUpdateV2Result:
         now = self._clock.now()
@@ -281,10 +297,18 @@ class UpdateDiscoveryScope:
         context: AccessContext,
     ) -> SourceScopeUpdateV2Result: ...
 
+    @overload
     def execute(
         self,
         source_id: UUID,
-        request: DiscoveryScopeInput | DiscoveryScopeUpdateV2,
+        request: DiscoveryScopeInputV3,
+        context: AccessContext,
+    ) -> SourceScopeUpdateV2Result: ...
+
+    def execute(
+        self,
+        source_id: UUID,
+        request: DiscoveryScopeInput | DiscoveryScopeUpdateV2 | DiscoveryScopeInputV3,
         context: AccessContext,
     ) -> SourceScopeUpdate | SourceScopeUpdateV2Result:
         now = self._clock.now()
@@ -292,7 +316,9 @@ class UpdateDiscoveryScope:
             source = unit.lock_source(context.tenant_id, source_id)
             if source is None:
                 raise ResourceNotFoundError("Source not found")
-            scope_input = request.scope if isinstance(request, DiscoveryScopeUpdateV2) else request
+            scope_input: object = (
+                request.scope if isinstance(request, DiscoveryScopeUpdateV2) else request
+            )
             try:
                 if source.source_type is SourceType.PDF_COLLECTION and isinstance(
                     scope_input, FileScopeContract

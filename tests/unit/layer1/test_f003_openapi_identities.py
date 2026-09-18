@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import pytest
-from tests.unit.layer1.f003_openapi_support import (
+
+from data_platform.layer1.domain.metadata import (
+    ApiOperationIdentity,
+    CanonicalCapabilityMetadata,
+    IssueCode,
+)
+
+from .f003_openapi_support import (
     ANONYMOUS,
     DEADLINE,
     api_scope,
     connector,
     openapi_configuration,
 )
-
-from data_platform.layer1.domain.metadata import ApiOperationIdentity, IssueCode
 
 
 @pytest.mark.unit
@@ -26,7 +31,8 @@ def test_missing_operation_id_is_catalogued_by_method_and_path() -> None:
     customers = [
         item
         for item in scan.observations
-        if isinstance(item.identity, ApiOperationIdentity)
+        if isinstance(item, CanonicalCapabilityMetadata)
+        and isinstance(item.identity, ApiOperationIdentity)
         and item.identity.method == "GET"
         and item.identity.path.startswith("/customers/")
     ]

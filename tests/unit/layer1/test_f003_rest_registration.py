@@ -8,13 +8,14 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from tests.unit.layer1.f003_openapi_support import NOW
 
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
 from data_platform.layer1.contracts.v3.sources import SourceCreate
 from data_platform.layer1.domain.source import ProtocolSourceConfiguration, SourceType
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import FixedClock
+
+from .f003_openapi_support import NOW
 
 REGISTRATION = json.loads(
     Path("infra/fixtures/openapi/source-registration.json").read_text(encoding="utf-8")

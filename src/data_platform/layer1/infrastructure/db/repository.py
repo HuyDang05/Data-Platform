@@ -167,11 +167,6 @@ def _is_capability_missing_eligible(
     """Return whether a prior in-scope capability is absent from a complete snapshot."""
     if asset.observation_status is ObservationStatus.DEPRECATED:
         return False
-    if asset.observation_status not in {
-        ObservationStatus.ACTIVE,
-        ObservationStatus.NOT_OBSERVED,
-    }:
-        return False
     observed_identities = present_identity_fingerprints | inconclusive_identity_fingerprints
     if asset.external_identity_fingerprint in observed_identities:
         return False
@@ -183,7 +178,12 @@ def _is_capability_missing_eligible(
     kind = _capability_kind_for_asset(asset)
     if kind is None or scope.scope_kind is not ScopeKind.MCP_CAPABILITY:
         return False
-    reference = identity.canonical_name if isinstance(identity, McpToolIdentity) else identity.uri
+    if isinstance(identity, McpToolIdentity):
+        reference = identity.canonical_name
+    elif isinstance(identity, McpResourceIdentity):
+        reference = identity.uri
+    else:
+        return False
     return scope.includes_capability(kind, reference)
 
 
@@ -913,9 +913,7 @@ def _apply_asset(row: DataAssetModel, asset: DataAsset) -> None:
         asset.current_tool_risk.value if asset.current_tool_risk is not None else None
     )
     row.current_execution_policy = (
-        asset.current_execution_policy.value
-        if asset.current_execution_policy is not None
-        else None
+        asset.current_execution_policy.value if asset.current_execution_policy is not None else None
     )
 
 
@@ -1170,9 +1168,7 @@ class SqlCatalogUnitOfWork:
                 OperationRunModel.tenant_id == tenant_id,
                 OperationRunModel.source_id == source_id,
                 OperationRunModel.operation_type == operation_type.value,
-                OperationRunModel.state.in_(
-                    ("queued", "starting", "running", "cancel_requested")
-                ),
+                OperationRunModel.state.in_(("queued", "starting", "running", "cancel_requested")),
             )
         )
         return _run_from_model(row) if row is not None else None
@@ -2450,8 +2446,8 @@ class SqlCatalogUnitOfWork:
             tool_count = 0
             risk_counts: dict[str, int] = {}
             policy_counts: dict[str, int] = {}
-            for candidate in snapshot.candidates:
-                metadata = getattr(candidate, "metadata", None)
+            for published in snapshot.candidates:
+                metadata = getattr(published, "metadata", None)
                 identity = getattr(metadata, "identity", None)
                 if isinstance(identity, McpResourceIdentity):
                     if identity.resource_kind is McpResourceKind.TEMPLATE:

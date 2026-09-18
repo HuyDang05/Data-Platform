@@ -90,6 +90,18 @@ namespace and removes that exact namespace in `finally`; it never targets develo
 Documentation evidence inventories and validates every shell command in this runbook and the
 F000 quickstart without recording credentials.
 
+F003 fixture and independent demo commands:
+
+```bash
+uv run --frozen python scripts/dev.py f003-fixtures verify
+uv run --frozen python scripts/dev.py f003-fixtures verify --flow rest --version v1
+uv run --frozen python scripts/dev.py f003-fixtures activate --flow rest --version v2
+uv run --frozen python scripts/dev.py f003-demo --flow rest
+uv run --frozen python scripts/dev.py f003-demo --flow mcp
+uv run --frozen python scripts/dev.py verify --profile integration --scenario f003-rest-references
+uv run --frozen python scripts/dev.py verify --profile integration --scenario f003-mcp-unsupported-profile
+```
+
 ## 8. Restart, stop, and resume
 
 Restart the application roles while preserving databases and queues:

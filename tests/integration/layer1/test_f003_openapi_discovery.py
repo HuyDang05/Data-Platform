@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.unit.layer1.f003_openapi_support import (
+from unit.layer1.f003_openapi_support import (
     ANONYMOUS,
     DEADLINE,
     api_scope,

@@ -41,7 +41,6 @@ from data_platform.layer1.domain.metadata import (
     ApiOperationIdentity,
     AssetIssue,
     CanonicalCapabilityAssetCandidate,
-    CanonicalCapabilityMetadata,
     FileExternalIdentity,
     IssueSubject,
     McpResourceIdentity,
@@ -631,20 +630,12 @@ class ExecuteCapabilityDiscovery:
                 raise DependencyUnavailableError("Discovery deadline was exceeded")
             candidates: list[CanonicalCapabilityAssetCandidate] = []
             for observation in scan.observations:
-                if isinstance(observation, CanonicalCapabilityAssetCandidate):
-                    candidates.append(observation)
-                    continue
-                if isinstance(observation, CanonicalCapabilityMetadata):
-                    from data_platform.layer1.domain.tool_policy import apply_mcp_tool_policy
+                from data_platform.layer1.domain.tool_policy import apply_mcp_tool_policy
 
-                    observation = apply_mcp_tool_policy(observation)  # type: ignore[assignment]
-                    if not isinstance(observation, CanonicalCapabilityMetadata):
-                        raise MetadataCollectionError("Capability metadata normalization failed")
-                    candidates.append(
-                        canonicalize_capability_metadata(run.tenant_id, run.source_id, observation)
-                    )
-                    continue
-                raise MetadataCollectionError("Capability metadata normalization failed")
+                stamped = apply_mcp_tool_policy(observation)
+                candidates.append(
+                    canonicalize_capability_metadata(run.tenant_id, run.source_id, stamped)
+                )
             issues = tuple(
                 _capability_issue(run, item, completed_at, candidates) for item in scan.issues
             )
@@ -764,10 +755,7 @@ def _capability_issue(
     elif item.subject_kind in {"MCP_RESOURCE", "MCP_TEMPLATE", "MCP_TOOL"}:
         for candidate in candidates:
             identity = candidate.metadata.identity
-            if (
-                isinstance(identity, McpResourceIdentity)
-                and identity.uri == item.subject_reference
-            ):
+            if isinstance(identity, McpResourceIdentity) and identity.uri == item.subject_reference:
                 asset_id = candidate.asset_id
                 break
             if (

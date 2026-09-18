@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import Field, model_validator
@@ -204,10 +204,16 @@ class AssetDetailV3(StrictLayer1V3Contract):
 
 def identity_v3(identity: object) -> ExternalIdentityV3:
     if isinstance(identity, ApiOperationIdentity):
-        return ApiOperationIdentityV3(method=identity.method, path=identity.path)  # type: ignore[arg-type]
+        return ApiOperationIdentityV3(
+            method=cast(
+                Literal["GET", "HEAD", "OPTIONS", "TRACE", "POST", "PUT", "PATCH", "DELETE"],
+                identity.method,
+            ),
+            path=identity.path,
+        )
     if isinstance(identity, McpResourceIdentity):
         return McpResourceIdentityV3(
-            resource_kind=identity.resource_kind.value,  # type: ignore[arg-type]
+            resource_kind=identity.resource_kind.value,
             uri=identity.uri,
         )
     if isinstance(identity, McpToolIdentity):
@@ -236,7 +242,7 @@ def asset_summary_v3(asset: DataAsset) -> AssetSummaryV3:
         asset_id=asset.id,
         source_id=asset.source_id,
         external_identity=identity_v3(asset.external_identity),
-        asset_type=asset.asset_type.value,  # type: ignore[arg-type]
+        asset_type=asset.asset_type.value,
         lifecycle=_public_lifecycle(asset.observation_status),
         tool_risk=asset.current_tool_risk.value if asset.current_tool_risk is not None else None,
         execution_policy=(

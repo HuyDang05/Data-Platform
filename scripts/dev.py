@@ -115,6 +115,24 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
         "tests/unit/layer1/test_f002_file_failures.py",
         "tests/integration/layer1/test_f002_object_store_discovery.py",
     ),
+    "f003-rest-e2e": ("tests/e2e/test_f003_rest_discovery.py",),
+    "f003-mcp-e2e": (
+        "tests/e2e/test_f003_mcp_discovery.py",
+        "tests/e2e/test_f003_mcp_tool_policy.py",
+    ),
+    "f003-rest-references": ("tests/unit/layer1/test_f003_openapi_references.py",),
+    "f003-rest-invalid-document": ("tests/unit/layer1/test_f003_openapi_parser.py",),
+    "f003-mcp-pagination-incomplete": ("tests/unit/layer1/test_f003_mcp_listing.py",),
+    "f003-mcp-malformed-capability": (
+        "tests/integration/layer1/test_f003_mcp_discovery.py::test_malformed_capability_is_issued_and_complete",
+    ),
+    "f003-run-cancel-timeout": (
+        "tests/integration/layer1/test_f003_run_states.py",
+        "tests/e2e/test_f003_runs_and_queries.py",
+    ),
+    "f003-mcp-unsupported-profile": (
+        "tests/integration/layer1/test_f003_mcp_discovery.py::test_unsupported_profile_is_protocol_error",
+    ),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -125,6 +143,14 @@ _VERIFY_SCENARIO_MARKERS = {
     "f002-e2e": "e2e",
     "f002-incomplete-scan": None,
     "f002-item-failures": None,
+    "f003-rest-e2e": "e2e",
+    "f003-mcp-e2e": "e2e",
+    "f003-rest-references": None,
+    "f003-rest-invalid-document": None,
+    "f003-mcp-pagination-incomplete": None,
+    "f003-mcp-malformed-capability": "integration",
+    "f003-run-cancel-timeout": None,
+    "f003-mcp-unsupported-profile": "integration",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -276,6 +302,7 @@ class ProfileConfig:
     crm_database: str
     crm_user: str
     api_port: int
+    minio_port: int
     project_root: Path
 
     @classmethod
@@ -285,6 +312,7 @@ class ProfileConfig:
         *,
         run_id: str | None = None,
         api_port: int | None = None,
+        minio_port: int | None = None,
         project_root: Path = PROJECT_ROOT,
     ) -> ProfileConfig:
         if profile not in {"development", "test", "ci"}:
@@ -317,6 +345,7 @@ class ProfileConfig:
             crm_database=f"crm_{database_suffix}",
             crm_user="crm_app",
             api_port=api_port if api_port is not None else 8000,
+            minio_port=minio_port if minio_port is not None else 9000,
             project_root=project_root.resolve(),
         )
 
@@ -383,6 +412,7 @@ class ProfileConfig:
             "DATA_PLATFORM_CRM_DATABASE": self.crm_database,
             "DATA_PLATFORM_CRM_USER": self.crm_user,
             "DATA_PLATFORM_HOST_API_PORT": str(self.api_port),
+            "DATA_PLATFORM_HOST_MINIO_PORT": str(self.minio_port),
             "DATA_PLATFORM_HOST_SECRET_ROOT": str(self.secret_root),
             "DATA_PLATFORM_IMAGE_NAME": self.image_name,
             "DATA_PLATFORM_APP_VERSION": build.application_version,
@@ -1814,6 +1844,7 @@ def _validate_project_configuration() -> None:
         "ci",
         run_id="qualitygate0001",
         api_port=65534,
+        minio_port=65533,
         project_root=PROJECT_ROOT,
     )
     build = BuildMetadata(
@@ -1930,7 +1961,13 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         api_port=_free_local_port(),
         project_root=PROJECT_ROOT,
     )
-    artifact_namespace = "f002" if resolved_scenario.startswith("f002-") else "f000"
+    artifact_namespace = (
+        "f003"
+        if resolved_scenario.startswith("f003-")
+        else "f002"
+        if resolved_scenario.startswith("f002-")
+        else "f000"
+    )
     artifact_root = PROJECT_ROOT / "artifacts" / artifact_namespace
     artifact_root.mkdir(parents=True, exist_ok=True)
     junit = artifact_root / f"junit-verify-{resolved_scenario}.xml"
@@ -2049,6 +2086,120 @@ def run_f002_demo(*, ci: bool = False) -> dict[str, object]:
         "stages": ("register", "access", "discover", "query", "lifecycle"),
         "verification": verification.as_dict(),
         "content_extraction": False,
+    }
+
+
+def _inspect_f003_rest_fixture(version: str) -> dict[str, object]:
+    root = PROJECT_ROOT / "infra" / "fixtures" / "openapi"
+    if version == "v1":
+        manifest_path = root / "gold-v1.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        checksums = manifest.get("checksums_sha256")
+        if not isinstance(checksums, dict):
+            raise ValueError("REST v1 manifest has no checksum inventory")
+        for relative, expected in checksums.items():
+            content = (root / str(relative)).read_bytes()
+            if hashlib.sha256(content).hexdigest() != expected:
+                raise ValueError(f"REST v1 fixture differs from manifest: {relative}")
+        counts = manifest.get("expected_counts", {})
+        return {
+            "flow": "rest",
+            "fixture_version": manifest.get("fixture_version"),
+            "synthetic": manifest.get("synthetic") is True,
+            "profile": manifest.get("openapi_profile"),
+            "included_operations": int(counts.get("included_operations", 0)),
+            "business_operation_requests": int(counts.get("business_operation_requests", 0)),
+            "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        }
+    document = root / "v2" / "openapi.yaml"
+    content = document.read_bytes()
+    if not content.decode("utf-8").lstrip().startswith("openapi: 3.1.1"):
+        raise ValueError("REST v2 fixture is not OpenAPI 3.1.1")
+    return {
+        "flow": "rest",
+        "fixture_version": "v2",
+        "synthetic": True,
+        "profile": "3.1.1",
+        "document_sha256": hashlib.sha256(content).hexdigest(),
+        "business_operation_requests": 0,
+    }
+
+
+def _inspect_f003_mcp_fixture(version: str) -> dict[str, object]:
+    manifest_path = PROJECT_ROOT / "infra" / "fixtures" / "mcp" / f"gold-{version}.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    forbidden = manifest.get("expected_forbidden_method_counts", {})
+    if version == "v1":
+        if not isinstance(forbidden, dict) or any(
+            forbidden.get(method) not in {0, None} for method in forbidden
+        ):
+            raise ValueError("MCP v1 fixture must keep forbidden method counters at zero")
+        counts = manifest.get("expected_counts", {})
+        return {
+            "flow": "mcp",
+            "fixture_version": manifest.get("fixture_version"),
+            "synthetic": manifest.get("synthetic") is True,
+            "profile": manifest.get("protocol_profile"),
+            "resources": int(counts.get("resources", 0)),
+            "tools": int(counts.get("tools", 0)),
+            "forbidden_method_counts": forbidden,
+            "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        }
+    return {
+        "flow": "mcp",
+        "fixture_version": manifest.get("fixture_version"),
+        "synthetic": manifest.get("synthetic") is True,
+        "profile": manifest.get("protocol_profile"),
+        "drift": manifest.get("drift"),
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "forbidden_method_calls": 0,
+    }
+
+
+def inspect_f003_fixtures(
+    *,
+    flow: str | None = None,
+    version: str | None = None,
+    action: str = "verify",
+) -> dict[str, object]:
+    """Validate pinned REST/MCP fixtures without contacting business endpoints."""
+    if action not in {"verify", "activate"}:
+        raise ValueError("f003-fixtures action must be verify or activate")
+    if flow not in {None, "rest", "mcp"}:
+        raise ValueError("f003-fixtures --flow must be rest or mcp")
+    if version not in {None, "v1", "v2"}:
+        raise ValueError("f003-fixtures --version must be v1 or v2")
+    flows = (flow,) if flow else ("rest", "mcp")
+    versions = (version,) if version else ("v1", "v2")
+    reports: list[dict[str, object]] = []
+    for selected_flow in flows:
+        inspector = (
+            _inspect_f003_rest_fixture if selected_flow == "rest" else _inspect_f003_mcp_fixture
+        )
+        for selected_version in versions:
+            reports.append(inspector(selected_version))
+    return {
+        "action": action,
+        "fixtures": reports,
+        "business_operation_requests": 0,
+        "mcp_forbidden_calls": 0,
+    }
+
+
+def run_f003_demo(*, flow: str, ci: bool = False) -> dict[str, object]:
+    """Run the independent REST or MCP gold-fixture acceptance scenario."""
+    if flow not in {"rest", "mcp"}:
+        raise ValueError("f003-demo requires --flow rest or --flow mcp")
+    fixture = inspect_f003_fixtures(flow=flow, version="v1", action="verify")
+    verification = run_verify(scenario=f"f003-{flow}-e2e", ci=ci)
+    return {
+        "feature": "F003",
+        "flow": flow,
+        "fixture": fixture,
+        "stages": ("register", "test", "discover", "query"),
+        "verification": verification.as_dict(),
+        "business_operation_requests": 0,
+        "mcp_forbidden_calls": 0,
     }
 
 
@@ -2683,6 +2834,17 @@ def _services_from_arguments(arguments: argparse.Namespace) -> tuple[str, ...]:
 
 def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
     command = cast(str, arguments.command)
+    if command == "f003-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] not in {"verify", "activate"}:
+            raise ValueError("f003-fixtures requires verify or activate")
+        if arguments.flow not in {None, "rest", "mcp"}:
+            raise ValueError("f003-fixtures --flow must be rest or mcp")
+        if arguments.version not in {None, "v1", "v2"}:
+            raise ValueError("f003-fixtures requires --version v1 or --version v2 when set")
+        return
+    if command == "f003-demo" and arguments.flow not in {"rest", "mcp"}:
+        raise ValueError("f003-demo requires --flow rest or --flow mcp")
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -2757,6 +2919,8 @@ def _parser() -> argparse.ArgumentParser:
             "f001-demo",
             "pdf-fixture",
             "pdf-demo",
+            "f003-fixtures",
+            "f003-demo",
         ),
     )
     parser.add_argument(
@@ -2773,6 +2937,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--idempotency-key")
     parser.add_argument("--wait", action="store_true")
     parser.add_argument("--version", choices=("v1", "v2"))
+    parser.add_argument("--flow", choices=("rest", "mcp"))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -2848,6 +3013,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             print(
                 json.dumps({"ok": False, "command": "pdf-demo", "error_type": type(error).__name__})
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f003-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f003_fixtures(
+                        flow=cast(str | None, arguments.flow),
+                        version=cast(str | None, arguments.version),
+                        action=action,
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "f003-demo":
+        try:
+            demo_result = run_f003_demo(
+                flow=cast(str, arguments.flow),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f003-demo", "error_type": type(error).__name__}
+                )
             )
             return 1
         print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import Field
@@ -180,11 +180,11 @@ class AssetDetailV2(StrictLayer1V2Contract):
     recent_issues: tuple[AssetIssueV2, ...]
 
 
-def identity_v2(
-    identity: ExternalIdentity | FileExternalIdentity,
-) -> RelationalIdentityV2 | FileIdentityV2:
+def identity_v2(identity: object) -> RelationalIdentityV2 | FileIdentityV2:
     if isinstance(identity, FileExternalIdentity):
         return FileIdentityV2(relative_path=identity.relative_path)
+    if not isinstance(identity, ExternalIdentity):
+        raise ValueError("v2 identity mapping does not support capability identities")
     return RelationalIdentityV2(
         database_name=identity.database_name,
         schema_name=identity.schema_name,
@@ -197,8 +197,8 @@ def asset_summary_v2(asset: DataAsset) -> AssetSummaryV2:
         asset_id=asset.id,
         source_id=asset.source_id,
         external_identity=identity_v2(asset.external_identity),
-        asset_type=asset.asset_type.value,
-        observation_status=asset.observation_status.value,
+        asset_type=cast(Literal["TABLE", "VIEW", "PDF_DOCUMENT"], asset.asset_type.value),
+        observation_status=cast(Literal["ACTIVE", "NOT_OBSERVED"], asset.observation_status.value),
         validation_status=(
             asset.current_validation_status.value if asset.current_validation_status else None
         ),
@@ -241,8 +241,10 @@ def metadata_version_v2(version: MetadataVersion) -> MetadataVersionV2:
                 storage_version_id=metadata.source_properties.storage_version_id,
             ),
         )
-    else:
+    elif isinstance(metadata, CanonicalMetadata):
         projected = _relational_metadata_v2(metadata)
+    else:
+        raise ValueError("v2 metadata mapping does not support capability metadata")
     return MetadataVersionV2(
         version_id=version.id,
         version_number=version.version_number,
@@ -252,7 +254,7 @@ def metadata_version_v2(version: MetadataVersion) -> MetadataVersionV2:
         metadata=projected,
         diff=tuple(
             MetadataDiffV2(
-                change_type=item.change_type.value,
+                change_type=cast(Any, item.change_type.value),
                 subject=item.subject,
                 before=item.before,
                 after=item.after,
@@ -300,7 +302,21 @@ def asset_issue_v2(issue: AssetIssue) -> AssetIssueV2:
         asset_id=issue.asset_id,
         metadata_version_id=issue.metadata_version_id,
         canonical_path=issue.canonical_path,
-        code=issue.code.value,
+        code=cast(
+            Literal[
+                "UNSUPPORTED_FILE_TYPE",
+                "MIME_MISMATCH",
+                "INVALID_PDF",
+                "ENCRYPTED_PDF",
+                "CORRUPTED_PDF",
+                "FILE_TOO_LARGE",
+                "CHECKSUM_UNAVAILABLE",
+                "FILE_READ_ERROR",
+                "FILE_DISAPPEARED_DURING_SCAN",
+                "OBJECT_CHANGED_DURING_SCAN",
+            ],
+            issue.code.value,
+        ),
         severity=issue.severity.value,
         message=issue.safe_message,
         retryable=issue.retryable,

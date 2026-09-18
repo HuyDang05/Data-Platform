@@ -186,12 +186,12 @@ run, pinned versions, filters, safe errors và immutable terminal state.
 **Purpose**: Khóa compatibility, architecture, invariant trực tiếp, demo commands và acceptance
 evidence; không thêm hardening/support work ngoài F003.
 
-- [ ] T073 [P] Mở rộng architecture tests để giữ OpenAPI/MCP SDK/fetch ở infrastructure, domain/application framework-free và không có invocation/resource-read port trong `tests/architecture/test_boundaries.py` (FR-MCP-003, FR-INV-003)
-- [ ] T074 [P] Thêm focused invariant tests cho credential redaction, tenant concealment, approved reference boundary, malicious metadata inert và zero REST/MCP forbidden calls trong `tests/security/test_f003_core_invariants.py` (FR-INV-001–FR-INV-003, SC-004–SC-005, SC-011)
-- [ ] T075 Thêm `f003-fixtures`, independent REST/MCP demo và targeted failure scenarios vào `scripts/dev.py` theo `specs/004-discover-rest-mcp-capabilities/quickstart.md` (SC-001–SC-012)
-- [ ] T076 [P] Cập nhật project overview, F003 capability boundary và minimal fixture/demo instructions trong `README.md` và `docs/runbooks/local-development.md` (SC-001, SC-012)
-- [ ] T077 Chạy toàn bộ F000–F003 format/lint/type/unit/contract/integration/security/architecture/E2E suites và sửa regression trong `src/`, `tests/` và `scripts/` tới khi quality gates xanh (FR-SHARED-001, SC-001–SC-012)
-- [ ] T078 Chạy quickstart hai subflow từ clean fixture state và lưu requirement → acceptance → test cùng expected-vs-actual counters tại `artifacts/f003/acceptance-report.md` (SC-001–SC-012)
+- [X] T073 [P] Mở rộng architecture tests để giữ OpenAPI/MCP SDK/fetch ở infrastructure, domain/application framework-free và không có invocation/resource-read port trong `tests/architecture/test_boundaries.py` (FR-MCP-003, FR-INV-003)
+- [X] T074 [P] Thêm focused invariant tests cho credential redaction, tenant concealment, approved reference boundary, malicious metadata inert và zero REST/MCP forbidden calls trong `tests/security/test_f003_core_invariants.py` (FR-INV-001–FR-INV-003, SC-004–SC-005, SC-011)
+- [X] T075 Thêm `f003-fixtures`, independent REST/MCP demo và targeted failure scenarios vào `scripts/dev.py` theo `specs/004-discover-rest-mcp-capabilities/quickstart.md` (SC-001–SC-012)
+- [X] T076 [P] Cập nhật project overview, F003 capability boundary và minimal fixture/demo instructions trong `README.md` và `docs/runbooks/local-development.md` (SC-001, SC-012)
+- [X] T077 Chạy toàn bộ F000–F003 format/lint/type/unit/contract/integration/security/architecture/E2E suites và sửa regression trong `src/`, `tests/` và `scripts/` tới khi quality gates xanh (FR-SHARED-001, SC-001–SC-012)
+- [X] T078 Chạy quickstart hai subflow từ clean fixture state và lưu requirement → acceptance → test cùng expected-vs-actual counters tại `artifacts/f003/acceptance-report.md` (SC-001–SC-012)
 
 ---
 

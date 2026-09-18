@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from tests.unit.layer1.f003_openapi_support import (
+
+from data_platform.layer1.domain.metadata import ApiOperationIdentity
+
+from .f003_openapi_support import (
     ANONYMOUS,
     DEADLINE,
     api_scope,
     connector,
     openapi_configuration,
 )
-
-from data_platform.layer1.domain.metadata import ApiOperationIdentity
 
 
 @pytest.mark.unit

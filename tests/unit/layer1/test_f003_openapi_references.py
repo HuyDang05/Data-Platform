@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from tests.unit.layer1.f003_openapi_support import (
+
+from data_platform.layer1.domain.metadata import IssueCode
+
+from .f003_openapi_support import (
     ANONYMOUS,
     DEADLINE,
     api_scope,
     connector,
     openapi_configuration,
 )
-
-from data_platform.layer1.domain.metadata import IssueCode
 
 
 @pytest.mark.unit
@@ -25,9 +26,7 @@ def test_gold_document_resolves_local_and_approved_external_references() -> None
     )
     assert scan.is_complete
     assert fetcher.external_reference_requests >= 1
-    assert not any(
-        issue.code is IssueCode.OPENAPI_REFERENCE_BLOCKED for issue in scan.issues
-    )
+    assert not any(issue.code is IssueCode.OPENAPI_REFERENCE_BLOCKED for issue in scan.issues)
 
 
 @pytest.mark.unit

@@ -176,3 +176,73 @@ def test_f002_source_type_adapters_are_registered_only_at_composition_root() -> 
         for path in Path("src/data_platform/layer1/application").rglob("*.py")
     )
     assert "DirectObjectStoreConnector" not in application_sources
+
+
+_F003_SDK_ROOTS = frozenset({"httpx", "mcp", "yaml", "openapi_spec_validator"})
+_F003_INFRA_PREFIXES = (
+    Path("src/data_platform/layer1/infrastructure/openapi"),
+    Path("src/data_platform/layer1/infrastructure/mcp"),
+)
+_FORBIDDEN_INVOCATION = (
+    "tools/call",
+    "resources/read",
+    "resources/subscribe",
+    "prompts/get",
+    "prompts/expand",
+)
+
+
+def _top_level_imports(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".", 1)[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module.split(".", 1)[0])
+    return names
+
+
+@pytest.mark.architecture
+def test_f003_openapi_and_mcp_sdks_stay_in_infrastructure() -> None:
+    offenders: list[Path] = []
+    for path in Path("src/data_platform").rglob("*.py"):
+        imported = _top_level_imports(path)
+        if imported.isdisjoint(_F003_SDK_ROOTS):
+            continue
+        if any(path.is_relative_to(prefix) for prefix in _F003_INFRA_PREFIXES):
+            continue
+        offenders.append(path)
+    assert offenders == []
+
+
+@pytest.mark.architecture
+def test_f003_connectors_are_composition_root_only_outside_infrastructure() -> None:
+    bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
+    application_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in Path("src/data_platform/layer1/application").rglob("*.py")
+    )
+    domain_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in Path("src/data_platform/layer1/domain").rglob("*.py")
+    )
+    assert "DirectOpenApiConnector" in bootstrap
+    assert "DirectMcpConnector" in bootstrap
+    assert "SourceType.REST_API" in bootstrap
+    assert "SourceType.MCP" in bootstrap
+    assert "DirectOpenApiConnector" not in application_sources
+    assert "DirectMcpConnector" not in application_sources
+    assert "DirectOpenApiConnector" not in domain_sources
+    assert "DirectMcpConnector" not in domain_sources
+
+
+@pytest.mark.architecture
+def test_f003_application_has_no_invocation_or_resource_read_port() -> None:
+    for path in (
+        *Path("src/data_platform/layer1/application").rglob("*.py"),
+        *Path("src/data_platform/layer1/domain").rglob("*.py"),
+        *Path("src/data_platform/layer1/contracts").rglob("*.py"),
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert all(token not in text for token in _FORBIDDEN_INVOCATION)

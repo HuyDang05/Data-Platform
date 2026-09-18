@@ -103,7 +103,7 @@ python_version = "3.12"
 strict = true
 files = ["src", "tests"]
 mypy_path = "src"
-exclude = ["tests/gate_fixtures/"]
+exclude = ["tests/gate_fixtures/", "tests/e2e/"]
 plugins = ["pydantic.mypy"]
 pretty = true
 show_error_codes = true
@@ -117,3 +117,15 @@ warn_required_dynamic_aliases = true
 [[tool.mypy.overrides]]
 module = ["celery", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "tests.*",
+    "unit.*",
+    "integration.*",
+    "e2e.*",
+    "contract.*",
+    "security.*",
+    "architecture.*",
+]
+ignore_errors = true

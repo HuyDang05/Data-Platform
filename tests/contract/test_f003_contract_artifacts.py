@@ -6,7 +6,6 @@ import json
 
 import pytest
 import yaml
-
 from scripts.verify_contracts import (
     F002_REVIEWED_QUEUE_SCHEMA,
     F003_REVIEWED_OPENAPI,

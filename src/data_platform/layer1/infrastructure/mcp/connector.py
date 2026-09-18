@@ -127,7 +127,7 @@ class DirectMcpConnector:
         examined = 0
         included = 0
         excluded = 0
-        seen_identities: dict[tuple[object, ...], str] = {}
+        seen_identities: dict[object, str] = {}
 
         for item in resources:
             examined += 1
@@ -148,7 +148,7 @@ class DirectMcpConnector:
                 continue
             included += 1
             identity = McpResourceIdentity(McpResourceKind.RESOURCE, uri)
-            key = identity.canonical
+            key: object = identity.canonical
             if key in seen_identities:
                 issues.append(
                     CapabilityDiscoveryIssue(
@@ -215,8 +215,8 @@ class DirectMcpConnector:
                 excluded += 1
                 continue
             included += 1
-            identity = McpToolIdentity(name)
-            key = identity.canonical
+            tool_identity = McpToolIdentity(name)
+            key = tool_identity.canonical
             if key in seen_identities:
                 issues.append(
                     CapabilityDiscoveryIssue(
@@ -229,7 +229,7 @@ class DirectMcpConnector:
                 )
                 continue
             seen_identities[key] = name
-            observations.append(_tool_metadata(identity, item, info, typed))
+            observations.append(_tool_metadata(tool_identity, item, info, typed))
 
         warning_count = sum(1 for issue in issues if issue.severity is IssueSeverity.WARNING)
         invalid_count = sum(1 for issue in issues if issue.severity is IssueSeverity.ERROR)
@@ -393,7 +393,7 @@ def _tool_metadata(
             "policy_version": typed.policy_version,
         },
     )
-    return apply_mcp_tool_policy(observation)  # type: ignore[return-value]
+    return apply_mcp_tool_policy(observation)
 
 
 __all__ = [

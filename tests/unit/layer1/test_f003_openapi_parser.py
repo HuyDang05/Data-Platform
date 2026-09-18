@@ -6,7 +6,8 @@ import pytest
 
 from data_platform.layer1.contracts.errors import CapabilityContractError, Layer1V3ErrorCode
 from data_platform.layer1.infrastructure.openapi.documents import parse_openapi_document
-from tests.unit.layer1.f003_openapi_support import (
+
+from .f003_openapi_support import (
     ANONYMOUS,
     DEADLINE,
     api_scope,
@@ -57,5 +58,7 @@ def test_unsupported_openapi_profile_is_rejected() -> None:
 @pytest.mark.unit
 def test_duplicate_json_keys_are_rejected() -> None:
     with pytest.raises(CapabilityContractError) as error:
-        parse_openapi_document(b'{"openapi":"3.1.1","openapi":"3.1.1","info":{"title":"x","version":"1"},"paths":{}}')
+        parse_openapi_document(
+            b'{"openapi":"3.1.1","openapi":"3.1.1","info":{"title":"x","version":"1"},"paths":{}}'
+        )
     assert error.value.code == Layer1V3ErrorCode.OPENAPI_DOCUMENT_INVALID.value

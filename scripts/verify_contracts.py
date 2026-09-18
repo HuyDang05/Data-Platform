@@ -313,9 +313,7 @@ def verify_reviewed_f003_contracts(
     )
     if overlapping_paths:
         raise ContractViolation("versioned HTTP paths must not overlap")
-    if any(
-        any(token in path for token in _F003_FORBIDDEN_PATH_TOKENS) for path in f003_paths
-    ):
+    if any(any(token in path for token in _F003_FORBIDDEN_PATH_TOKENS) for path in f003_paths):
         raise ContractViolation("F003 contract must not expose execution endpoints")
 
     return F003ReviewedContractReport(

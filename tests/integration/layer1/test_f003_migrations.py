@@ -44,7 +44,8 @@ def test_f003_is_single_head_and_orm_exposes_shared_capability_columns() -> None
     assert issues.c.subject_kind.nullable is False
     assert issues.c.subject_reference.nullable is False
     assert issues.c.subject_fingerprint.nullable is False
-    assert cast(Table, OperationRunModel.__table__).c.state.type.length >= 24
+    state_type = cast(Table, OperationRunModel.__table__).c.state.type
+    assert int(getattr(state_type, "length", 0)) >= 24
 
 
 @pytest.mark.integration

@@ -13,7 +13,11 @@ from data_platform.layer1.domain.scope import (
     ScopeEffect,
     ScopeKind,
 )
-from data_platform.layer1.domain.source import ConfigurationKind, McpSourceConfiguration
+from data_platform.layer1.domain.source import (
+    ConfigurationKind,
+    McpSourceConfiguration,
+    ProtocolSourceConfiguration,
+)
 from data_platform.layer1.infrastructure.mcp.connector import DirectMcpConnector, fixture_server
 from data_platform.layer1.infrastructure.mcp.server_definitions import (
     GOLD_SERVER_DEFINITION_REF,
@@ -28,7 +32,9 @@ ANONYMOUS = ResolvedHttpCredential()
 GOLD_HTTP_ENDPOINT = "https://mcp.fixtures.data-platform.local/mcp"
 
 
-def mcp_stdio_configuration(source_id: UUID = SOURCE_ID, *, max_pages: int = 100) -> object:
+def mcp_stdio_configuration(
+    source_id: UUID = SOURCE_ID, *, max_pages: int = 100
+) -> ProtocolSourceConfiguration:
     return McpSourceConfiguration(
         configuration_kind=ConfigurationKind.MCP_TRUSTED_STDIO,
         profile="2025-11-25",
@@ -48,7 +54,7 @@ def mcp_stdio_configuration(source_id: UUID = SOURCE_ID, *, max_pages: int = 100
     )
 
 
-def mcp_http_configuration(source_id: UUID = SOURCE_ID) -> object:
+def mcp_http_configuration(source_id: UUID = SOURCE_ID) -> ProtocolSourceConfiguration:
     return McpSourceConfiguration(
         configuration_kind=ConfigurationKind.MCP_STREAMABLE_HTTP,
         profile="2025-11-25",

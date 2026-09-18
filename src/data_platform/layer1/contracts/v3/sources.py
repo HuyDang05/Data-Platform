@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from pydantic import Field, RootModel, field_validator, model_validator
@@ -391,7 +391,7 @@ def _scope_contract(scope: DiscoveryScopeLike) -> DiscoveryScopeInput:
                     ApiOperationScopeRule(
                         effect=rule.effect.value,
                         path_pattern=rule.path_pattern,
-                        methods=tuple(rule.methods),  # type: ignore[arg-type]
+                        methods=cast(tuple[HttpMethod, ...], tuple(rule.methods)),
                         tags=rule.tags,
                     )
                     for rule in scope.rules
@@ -402,7 +402,7 @@ def _scope_contract(scope: DiscoveryScopeLike) -> DiscoveryScopeInput:
             rules=tuple(
                 McpCapabilityScopeRule(
                     effect=rule.effect.value,
-                    capability_kinds=tuple(item.value for item in rule.capability_kinds),  # type: ignore[arg-type]
+                    capability_kinds=tuple(item.value for item in rule.capability_kinds),
                     identity_pattern=rule.identity_pattern,
                 )
                 for rule in scope.rules
@@ -425,7 +425,7 @@ def _scope_contract(scope: DiscoveryScopeLike) -> DiscoveryScopeInput:
                 effect=rule.effect.value,
                 schema_pattern=rule.schema_pattern,
                 object_pattern=rule.object_pattern,
-                object_types=tuple(item.value for item in rule.object_types),  # type: ignore[arg-type]
+                object_types=tuple(item.value for item in rule.object_types),
             )
             for rule in scope.rules
         ),

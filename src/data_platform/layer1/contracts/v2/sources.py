@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from pydantic import Field, RootModel, field_validator, model_validator
 
 from data_platform.layer1.contracts.v2.common import StrictLayer1V2Contract
 from data_platform.layer1.domain.scope import (
+    DiscoveryScope,
     DiscoveryScopeLike,
     FileDiscoveryScope,
     FileScopeRule,
@@ -19,6 +20,7 @@ from data_platform.layer1.domain.scope import (
 from data_platform.layer1.domain.source import (
     FileCollectionConfiguration,
     RegisteredSource,
+    SourceConfiguration,
     SourceConfigurationLike,
 )
 
@@ -181,7 +183,7 @@ class SourceSummaryV2(StrictLayer1V2Contract):
         return cls(
             source_id=source.id,
             name=source.display_name,
-            source_type=source.source_type.value,
+            source_type=cast(Literal["POSTGRESQL", "PDF_COLLECTION"], source.source_type.value),
             lifecycle=source.lifecycle.value,
             health=source.health.value,
             configuration_version=source.current_configuration_version,
@@ -229,6 +231,8 @@ def _configuration_contract(
             addressing_style=configuration.addressing_style.value,
             credential_ref=configuration.credential_ref,
         )
+    if not isinstance(configuration, SourceConfiguration):
+        raise ValueError("v2 configuration mapping does not support protocol sources")
     return PostgresqlConfiguration(
         configuration_kind="POSTGRESQL",
         host=configuration.host,
@@ -252,6 +256,8 @@ def _scope_contract(scope: DiscoveryScopeLike) -> RelationalScope | FileScope:
                 for rule in scope.rules
             ),
         )
+    if not isinstance(scope, DiscoveryScope):
+        raise ValueError("v2 scope mapping does not support capability scopes")
     return RelationalScope(
         scope_kind="RELATIONAL",
         rules=tuple(

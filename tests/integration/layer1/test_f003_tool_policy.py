@@ -6,17 +6,17 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.unit.layer1.f003_mcp_support import (
+
+from data_platform.layer1.application.ports.connector import CapabilityConnector
+from data_platform.layer1.domain.metadata import McpResourceIdentity, McpToolIdentity
+from data_platform.layer1.infrastructure.mcp.connector import FORBIDDEN_METHODS, DirectMcpConnector
+from unit.layer1.f003_mcp_support import (
     ANONYMOUS,
     DEADLINE,
     connector,
     mcp_scope,
     mcp_stdio_configuration,
 )
-
-from data_platform.layer1.application.ports.connector import CapabilityConnector
-from data_platform.layer1.domain.metadata import McpResourceIdentity, McpToolIdentity
-from data_platform.layer1.infrastructure.mcp.connector import FORBIDDEN_METHODS, DirectMcpConnector
 
 MANIFEST = json.loads(Path("infra/fixtures/mcp/gold-v1.json").read_text(encoding="utf-8"))
 

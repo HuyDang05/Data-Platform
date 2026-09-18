@@ -393,9 +393,7 @@ class CapabilityDiscoveryScope:
     def includes_capability(self, kind: CapabilityKind, identity: str) -> bool:
         if self.scope_kind is not ScopeKind.MCP_CAPABILITY:
             raise ValueError("MCP capability inclusion requires MCP_CAPABILITY scope")
-        matching = tuple(
-            rule for rule in self.rules if rule.matches_capability(kind, identity)
-        )
+        matching = tuple(rule for rule in self.rules if rule.matches_capability(kind, identity))
         return any(rule.effect is ScopeEffect.ALLOW for rule in matching) and not any(
             rule.effect is ScopeEffect.DENY for rule in matching
         )

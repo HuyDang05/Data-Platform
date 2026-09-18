@@ -370,6 +370,7 @@ def test_rotated_current_config_does_not_change_pinned_run_input() -> None:
         raise RuntimeError("stop after pin assertion")
 
     connector.collect_metadata.side_effect = collect
+
     class _Resolver:
         def resolve(self, credential_ref: str | None) -> ResolvedHttpCredential:
             return ResolvedHttpCredential(headers={"Authorization": "Bearer v1-token"})

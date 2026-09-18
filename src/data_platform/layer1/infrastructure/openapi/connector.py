@@ -65,7 +65,8 @@ class DirectOpenApiConnector:
             max_bytes=typed.max_document_bytes,
         )
         parsed = parse_openapi_document(document.content)
-        info = parsed.get("info") if isinstance(parsed.get("info"), dict) else {}
+        raw_info = parsed.get("info")
+        info = raw_info if isinstance(raw_info, dict) else {}
         return CapabilityConnectionTestObservation(
             profile="3.1.1",
             tested_at=self._clock.now(),
@@ -180,7 +181,10 @@ class DirectOpenApiConnector:
 
         promoted: list[CanonicalCapabilityMetadata] = []
         for observation in observations:
-            key = (observation.identity.method, observation.identity.path)
+            observed_identity = observation.identity
+            if not isinstance(observed_identity, ApiOperationIdentity):
+                continue
+            key = (observed_identity.method, observed_identity.path)
             if key in collisions:
                 continue
             promoted.append(observation)
@@ -227,10 +231,12 @@ class DirectOpenApiConnector:
 
 
 def _service_metadata(document: dict[str, Any]) -> dict[str, object]:
-    info = document.get("info") if isinstance(document.get("info"), dict) else {}
+    raw_info = document.get("info")
+    info = raw_info if isinstance(raw_info, dict) else {}
     schemes = document.get("components", {})
     security_schemes = schemes.get("securitySchemes") if isinstance(schemes, dict) else {}
-    servers = document.get("servers") if isinstance(document.get("servers"), list) else []
+    raw_servers = document.get("servers")
+    servers = raw_servers if isinstance(raw_servers, list) else []
     return {
         "title": info.get("title"),
         "description": info.get("description"),
@@ -256,7 +262,8 @@ def _parameters(shared: Any, local: Any) -> list[dict[str, object]]:
     for item in (*(shared or []), *(local if isinstance(local, list) else [])):
         if not isinstance(item, dict):
             continue
-        schema = item.get("schema") if isinstance(item.get("schema"), dict) else {}
+        raw_schema = item.get("schema")
+        schema = raw_schema if isinstance(raw_schema, dict) else {}
         collected.append(
             {
                 "name": item.get("name"),
@@ -271,7 +278,8 @@ def _parameters(shared: Any, local: Any) -> list[dict[str, object]]:
 def _request_bodies(body: Any) -> list[dict[str, object]]:
     if not isinstance(body, dict):
         return []
-    content = body.get("content") if isinstance(body.get("content"), dict) else {}
+    raw_content = body.get("content")
+    content = raw_content if isinstance(raw_content, dict) else {}
     entries: list[dict[str, object]] = []
     for content_type, media in content.items():
         schema = media.get("schema") if isinstance(media, dict) else None
@@ -292,7 +300,8 @@ def _responses(responses: Any) -> list[dict[str, object]]:
     for status, body in responses.items():
         if not isinstance(body, dict):
             continue
-        content = body.get("content") if isinstance(body.get("content"), dict) else {}
+        raw_content = body.get("content")
+        content = raw_content if isinstance(raw_content, dict) else {}
         content_types = tuple(content)
         schema = None
         if content_types:

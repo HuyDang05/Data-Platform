@@ -3,14 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from tests.unit.layer1.f003_mcp_support import (
-    ANONYMOUS,
-    DEADLINE,
-    SOURCE_ID,
-    connector,
-    mcp_scope,
-    mcp_stdio_configuration,
-)
 
 from data_platform.layer1.domain.metadata import (
     McpResourceIdentity,
@@ -18,6 +10,15 @@ from data_platform.layer1.domain.metadata import (
     McpToolIdentity,
     canonicalize_capability_metadata,
     stable_asset_id,
+)
+
+from .f003_mcp_support import (
+    ANONYMOUS,
+    DEADLINE,
+    SOURCE_ID,
+    connector,
+    mcp_scope,
+    mcp_stdio_configuration,
 )
 
 
