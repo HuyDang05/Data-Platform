@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -126,3 +127,52 @@ def test_contract_packages_export_only_stable_public_types() -> None:
     forbidden = {"Base", "Celery", "DatabaseRuntime", "SmokeRun", "SqlSmokeRepository"}
     assert forbidden.isdisjoint(foundation_contracts.__all__)
     assert forbidden.isdisjoint(shared_contracts.__all__)
+
+
+@pytest.mark.architecture
+def test_f002_object_store_adapter_stays_behind_infrastructure_boundary() -> None:
+    production = Path("src/data_platform/layer1")
+    imports: list[Path] = []
+    for path in production.rglob("*.py"):
+        if "DirectObjectStoreConnector" in path.read_text(encoding="utf-8"):
+            imports.append(path)
+
+    assert set(imports) == {
+        Path("src/data_platform/layer1/infrastructure/object_store/connector.py")
+    }
+
+
+@pytest.mark.architecture
+def test_f002_pypdf_dependency_is_isolated_to_pdf_infrastructure_adapter() -> None:
+    importers: list[Path] = []
+    for path in Path("src/data_platform").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if any(
+            isinstance(node, (ast.Import, ast.ImportFrom))
+            and (
+                (isinstance(node, ast.ImportFrom) and (node.module or "").startswith("pypdf"))
+                or (
+                    isinstance(node, ast.Import)
+                    and any(alias.name.startswith("pypdf") for alias in node.names)
+                )
+            )
+            for node in ast.walk(tree)
+        ):
+            importers.append(path)
+
+    assert importers == [Path("src/data_platform/layer1/infrastructure/object_store/pdf.py")]
+
+
+@pytest.mark.architecture
+def test_f002_source_type_adapters_are_registered_only_at_composition_root() -> None:
+    bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
+
+    assert "ConnectorRegistry(" in bootstrap
+    assert "CredentialResolverRegistry(" in bootstrap
+    assert "SourceType.POSTGRESQL" in bootstrap
+    assert "SourceType.PDF_COLLECTION" in bootstrap
+    application_sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in Path("src/data_platform/layer1/application").rglob("*.py")
+    )
+    assert "DirectObjectStoreConnector" not in application_sources

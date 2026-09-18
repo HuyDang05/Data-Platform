@@ -15,7 +15,8 @@ production IAM/TLS/monitoring.
 
 ```bash
 uv run --frozen python scripts/verify_contracts.py
-uv run --frozen python scripts/dev.py verify --profile integration --scenario f002-e2e
+uv run --frozen python scripts/dev.py pdf-fixture --version v1
+uv run --frozen python scripts/dev.py pdf-demo --profile integration
 ```
 
 Expected:
@@ -27,17 +28,16 @@ Expected:
 - Evidence artifact chỉ chứa IDs, counts, checksums/status/provenance; không chứa credential,
   signed URL hoặc PDF extracted content.
 
-## 3. Start representative local services
+## 3. Validate the representative fixture
 
 ```bash
-uv run --frozen python scripts/dev.py doctor --profile development
-uv run --frozen python scripts/dev.py up --profile development
-uv run --frozen python scripts/dev.py migrate --profile development
-uv run --frozen python scripts/dev.py pdf-fixture --profile development --version v1
+uv run --frozen python scripts/dev.py pdf-fixture --version v1
+uv run --frozen python scripts/dev.py pdf-fixture --version v2
 ```
 
-`pdf-fixture` dùng setup credential riêng để tạo/version bucket và seed gold objects. API/worker
-chỉ nhận `local://pdf-demo-readonly`, một credential reference có list/get-only permission.
+`pdf-fixture` verifies every checked-in synthetic object against its pinned size and SHA-256
+gold manifest. It does not upload data or require object-store credentials. The E2E demo uses
+the same bytes through a deterministic read-only S3-compatible adapter.
 
 Expected seed summary:
 
@@ -55,7 +55,7 @@ curl -sS -X POST http://127.0.0.1:8000/api/v2/sources \
   -H "X-Environment-ID: data-platform-dev" \
   -H "X-Tenant-ID: local-demo" \
   -H "Content-Type: application/json" \
-  --data @infra/fixtures/pdf/register-source-v2.json
+  --data @infra/fixtures/pdf/source-registration.json
 ```
 
 Representative request shape:
@@ -151,7 +151,7 @@ Expected:
 ## 8. Change and missing transition
 
 ```bash
-uv run --frozen python scripts/dev.py pdf-fixture --profile development --drift change-and-remove
+uv run --frozen python scripts/dev.py pdf-fixture --version v2
 ```
 
 Run discovery with a new key. Expected:
@@ -165,7 +165,7 @@ Run discovery with a new key. Expected:
 ## 9. Restore the missing file
 
 ```bash
-uv run --frozen python scripts/dev.py pdf-fixture --profile development --drift restore
+uv run --frozen python scripts/dev.py pdf-fixture --version v1
 ```
 
 Run discovery again. Expected missing asset returns `ACTIVE` with the same asset ID. If restored
@@ -194,3 +194,8 @@ Expected:
 Record run/source/asset IDs, contract validation, fixture expectation checksum and transition
 counts. Do not copy source PDFs, credentials, raw provider/parser errors or signed URLs into the
 artifact. Passing automated scenarios is required; manual walkthrough is supporting evidence.
+
+For a clean automated rerun, `pdf-demo` creates a unique verification identity and isolated
+pytest temporary directory, then cleans only resources owned by that identity. The accepted
+product surface is technical metadata only; PDF body text, chunks, embeddings and LLM output
+remain explicitly out of scope.

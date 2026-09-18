@@ -23,6 +23,9 @@ REVIEWED_QUEUE_SCHEMA = CONTRACT_ROOT / "smoke-task.schema.json"
 F001_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-register-postgresql-source" / "contracts"
 F001_REVIEWED_OPENAPI = F001_CONTRACT_ROOT / "openapi.yaml"
 F001_REVIEWED_QUEUE_SCHEMA = F001_CONTRACT_ROOT / "operation-task.schema.json"
+F002_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-discover-pdf-collection" / "contracts"
+F002_REVIEWED_OPENAPI = F002_CONTRACT_ROOT / "openapi.yaml"
+F002_REVIEWED_QUEUE_SCHEMA = F002_CONTRACT_ROOT / "operation-task.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -81,6 +84,14 @@ class ReviewedContractReport:
     openapi_schemas: int
     local_references: int
     queue_examples: int
+
+
+@dataclass(frozen=True, slots=True)
+class F002ReviewedContractReport(ReviewedContractReport):
+    """F002 structural evidence plus explicit F001 compatibility checks."""
+
+    queue_v1_compatible: bool
+    versioned_http_surfaces: bool
 
 
 def _mapping(value: object, label: str) -> dict[str, Any]:
@@ -162,7 +173,11 @@ def verify_reviewed_openapi(
     return len(operation_ids), len(schemas), references
 
 
-def verify_reviewed_queue_schema(path: Path = F001_REVIEWED_QUEUE_SCHEMA) -> int:
+def verify_reviewed_queue_schema(
+    path: Path = F001_REVIEWED_QUEUE_SCHEMA,
+    *,
+    examples_path: Path | None = None,
+) -> int:
     """Validate reviewed queue examples without coupling them to an unbuilt consumer."""
     schema = load_json_schema(path)
     try:
@@ -170,7 +185,8 @@ def verify_reviewed_queue_schema(path: Path = F001_REVIEWED_QUEUE_SCHEMA) -> int
     except SchemaError as error:
         raise ContractViolation(f"invalid JSON Schema: {path}") from error
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
-    examples = schema.get("examples")
+    examples_document = schema if examples_path is None else load_json_schema(examples_path)
+    examples = examples_document.get("examples")
     if not isinstance(examples, list) or not examples:
         raise ContractViolation("reviewed queue schema must contain at least one valid example")
     for index, example in enumerate(examples):
@@ -191,6 +207,52 @@ def verify_reviewed_f001_contracts(
     operations, schemas, references = verify_reviewed_openapi(openapi_path)
     examples = verify_reviewed_queue_schema(queue_schema_path)
     return ReviewedContractReport(operations, schemas, references, examples)
+
+
+def verify_reviewed_f002_contracts(
+    openapi_path: Path = F002_REVIEWED_OPENAPI,
+    queue_schema_path: Path = F002_REVIEWED_QUEUE_SCHEMA,
+    *,
+    f001_openapi_path: Path = F001_REVIEWED_OPENAPI,
+    f001_queue_schema_path: Path = F001_REVIEWED_QUEUE_SCHEMA,
+) -> F002ReviewedContractReport:
+    """Validate F002 contracts and prove the frozen v1 surfaces remain isolated."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+
+    f001_queue = load_json_schema(f001_queue_schema_path)
+    f002_queue = load_json_schema(queue_schema_path)
+    _require_expected(
+        _schema_projection(f001_queue, f001_queue),
+        _schema_projection(f002_queue, f002_queue),
+        "f002.operation-task-v1",
+    )
+    _require_expected(
+        _schema_projection(f002_queue, f002_queue),
+        _schema_projection(f001_queue, f001_queue),
+        "f001.operation-task-v1",
+    )
+    examples = verify_reviewed_queue_schema(
+        queue_schema_path,
+        examples_path=f001_queue_schema_path,
+    )
+
+    f001_paths = _mapping(load_openapi(f001_openapi_path).get("paths"), "F001 paths")
+    f002_paths = _mapping(load_openapi(openapi_path).get("paths"), "F002 paths")
+    if not f001_paths or not all(path.startswith("/api/v1/") for path in f001_paths):
+        raise ContractViolation("F001 HTTP contract must remain exclusively under /api/v1")
+    if not f002_paths or not all(path.startswith("/api/v2/") for path in f002_paths):
+        raise ContractViolation("F002 HTTP contract must remain exclusively under /api/v2")
+    if set(f001_paths) & set(f002_paths):
+        raise ContractViolation("F001 and F002 HTTP paths must not overlap")
+
+    return F002ReviewedContractReport(
+        operations,
+        schemas,
+        references,
+        examples,
+        queue_v1_compatible=True,
+        versioned_http_surfaces=True,
+    )
 
 
 def _resolve(document: Mapping[str, Any], value: Mapping[str, Any]) -> dict[str, Any]:
@@ -468,6 +530,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--queue-schema", type=Path, default=REVIEWED_QUEUE_SCHEMA)
     parser.add_argument("--f001-openapi", type=Path, default=F001_REVIEWED_OPENAPI)
     parser.add_argument("--f001-queue-schema", type=Path, default=F001_REVIEWED_QUEUE_SCHEMA)
+    parser.add_argument("--f002-openapi", type=Path, default=F002_REVIEWED_OPENAPI)
+    parser.add_argument("--f002-queue-schema", type=Path, default=F002_REVIEWED_QUEUE_SCHEMA)
     return parser
 
 
@@ -478,12 +542,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         f001_report = verify_reviewed_f001_contracts(
             arguments.f001_openapi, arguments.f001_queue_schema
         )
+        f002_report = verify_reviewed_f002_contracts(
+            arguments.f002_openapi,
+            arguments.f002_queue_schema,
+            f001_openapi_path=arguments.f001_openapi,
+            f001_queue_schema_path=arguments.f001_queue_schema,
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
     print(
         json.dumps(
-            {"ok": True, **asdict(report), "f001_reviewed": asdict(f001_report)},
+            {
+                "ok": True,
+                **asdict(report),
+                "f001_reviewed": asdict(f001_report),
+                "f002_reviewed": asdict(f002_report),
+            },
             sort_keys=True,
         )
     )

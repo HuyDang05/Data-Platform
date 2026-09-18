@@ -32,7 +32,10 @@ test-results/
 .secrets/
 
 # Generated evidence and local runtime state
-artifacts/
+artifacts/*
+!artifacts/f002/
+artifacts/f002/*
+!artifacts/f002/acceptance-report.md
 .compose/
 compose.override.yml
 compose.override.yaml

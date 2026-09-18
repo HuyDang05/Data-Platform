@@ -61,12 +61,10 @@ def test_fingerprint_excludes_path_and_volatile_source_properties() -> None:
         display_name="copy.pdf",
     )
 
-    original_candidate = canonicalize_file_observations(
-        "tenant-a", SOURCE_ID, [original]
-    )[0]
-    provenance_candidate = canonicalize_file_observations(
-        "tenant-a", SOURCE_ID, [provenance_only]
-    )[0]
+    original_candidate = canonicalize_file_observations("tenant-a", SOURCE_ID, [original])[0]
+    provenance_candidate = canonicalize_file_observations("tenant-a", SOURCE_ID, [provenance_only])[
+        0
+    ]
     duplicate = canonicalize_file_observations("tenant-a", SOURCE_ID, [duplicate_path])[0]
 
     assert original_candidate.fingerprint == provenance_candidate.fingerprint
@@ -117,9 +115,9 @@ def test_diff_rejects_different_paths_and_ignores_provenance_only_change() -> No
             )
         ],
     )[0]
-    other_path = canonicalize_file_observations(
-        "tenant-a", SOURCE_ID, [_observation("other.pdf")]
-    )[0]
+    other_path = canonicalize_file_observations("tenant-a", SOURCE_ID, [_observation("other.pdf")])[
+        0
+    ]
 
     assert before.fingerprint == mtime_only.fingerprint
     assert diff_canonical_file_metadata(before.metadata, mtime_only.metadata) == ()

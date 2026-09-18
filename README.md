@@ -19,3 +19,23 @@ Swagger UI is available at `http://127.0.0.1:8000/docs`.
 Pinned and tested dependencies are recorded in the [version matrix](docs/version-matrix.md).
 The longer [F000 acceptance guide](specs/001-project-bootstrap/quickstart.md) remains the
 source for complete acceptance scenarios and independent walkthrough evidence.
+
+## Layer 1 discovery features
+
+- F001 registers PostgreSQL sources and discovers relational metadata through `/api/v1`.
+- F002 registers S3-compatible PDF collections and discovers technical metadata through
+  `/api/v2`: path, size, checksum, validation status, safe PDF properties, provenance,
+  versions, issues, and missing/reactivation lifecycle state. It deliberately does **not**
+  extract PDF body text, create chunks or embeddings, or invoke an LLM.
+
+Run the pinned F002 acceptance path without a pre-existing local environment:
+
+```bash
+uv run --frozen python scripts/dev.py pdf-fixture --version v1
+uv run --frozen python scripts/dev.py pdf-demo --profile integration
+```
+
+The first command verifies the synthetic fixture against its gold manifest. The second runs
+the register -> access -> discover -> query -> lifecycle E2E scenarios. See the
+[F002 acceptance guide](specs/003-discover-pdf-collection/quickstart.md) for focused and
+regression commands.

@@ -107,9 +107,7 @@ def _is_file_missing_eligible(
         or not scope.includes(asset.external_identity.relative_path, CandidateType.PDF)
     ):
         return False
-    observed_identities = (
-        present_identity_fingerprints | inconclusive_identity_fingerprints
-    )
+    observed_identities = present_identity_fingerprints | inconclusive_identity_fingerprints
     return asset.external_identity_fingerprint not in observed_identities
 
 
@@ -1506,9 +1504,7 @@ class SqlCatalogUnitOfWork:
                         existing_asset.current_metadata_version_id
                     )
                     continue
-                was_missing = (
-                    existing_asset.observation_status is ObservationStatus.NOT_OBSERVED
-                )
+                was_missing = existing_asset.observation_status is ObservationStatus.NOT_OBSERVED
                 if existing_asset.current_fingerprint == candidate.fingerprint:
                     observed = replace(
                         existing_asset,
@@ -1542,8 +1538,7 @@ class SqlCatalogUnitOfWork:
                         MetadataVersionModel.tenant_id == tenant_id,
                         MetadataVersionModel.source_id == run.source_id,
                         MetadataVersionModel.asset_id == existing_asset.id,
-                        MetadataVersionModel.id
-                        == existing_asset.current_metadata_version_id,
+                        MetadataVersionModel.id == existing_asset.current_metadata_version_id,
                     )
                 )
                 if previous_row is None:
@@ -1648,8 +1643,7 @@ class SqlCatalogUnitOfWork:
             and row.observation_status == ObservationStatus.ACTIVE.value
             and row.external_identity_fingerprint
             not in (
-                snapshot.present_identity_fingerprints
-                | snapshot.inconclusive_identity_fingerprints
+                snapshot.present_identity_fingerprints | snapshot.inconclusive_identity_fingerprints
             )
         )
         if potentially_missing:

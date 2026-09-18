@@ -76,9 +76,10 @@ def test_disappearance_missing_reactivation_and_false_missing_guards_match_fixtu
         now=NOW + timedelta(minutes=3),
     )
     assert failed_session.scalar.return_value.state == OperationState.FAILED.value
-    assert asset_row.observation_status == expectations["failed-or-incomplete-scan"][
-        "observation_status"
-    ]
+    assert (
+        asset_row.observation_status
+        == expectations["failed-or-incomplete-scan"]["observation_status"]
+    )
 
     missing_id = UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
     missing_run = _run(missing_id)
@@ -124,14 +125,10 @@ def test_disappearance_missing_reactivation_and_false_missing_guards_match_fixtu
     restored_expected = expectations["restore-same-content"]
     summary = asset_summary_v2(mapping._asset_from_model(asset_row))
     assert restored is not None and restored.result_summary is not None
-    assert restored.result_summary["reactivated_count"] == restored_expected[
-        "reactivated_count"
-    ]
+    assert restored.result_summary["reactivated_count"] == restored_expected["reactivated_count"]
     assert summary.asset_id == asset_id
     assert summary.observation_status == restored_expected["observation_status"]
     assert summary.last_observed_at == NOW + timedelta(minutes=5)
     assert summary.last_observed_run_id == restored_id
-    assert cast(FileIdentityV2, summary.external_identity).relative_path == fixture[
-        "identity_path"
-    ]
+    assert cast(FileIdentityV2, summary.external_identity).relative_path == fixture["identity_path"]
     assert summary.observation_status == ObservationStatus.ACTIVE.value

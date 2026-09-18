@@ -103,6 +103,18 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
         "tests/security/test_f001_connector_security.py",
     ),
     "f001-e2e": ("tests/integration/layer1/test_f001_end_to_end.py",),
+    "f002-e2e": (
+        "tests/e2e/test_f002_discovery_happy_path.py",
+        "tests/e2e/test_f002_missing_reactivation.py",
+    ),
+    "f002-incomplete-scan": (
+        "tests/unit/layer1/test_f002_snapshot_completeness.py",
+        "tests/integration/layer1/test_f002_failure_isolation.py",
+    ),
+    "f002-item-failures": (
+        "tests/unit/layer1/test_f002_file_failures.py",
+        "tests/integration/layer1/test_f002_object_store_discovery.py",
+    ),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -110,6 +122,9 @@ _VERIFY_SCENARIO_MARKERS = {
     "f001-registration": "integration or security",
     "f001-security": "security",
     "f001-e2e": "e2e",
+    "f002-e2e": "e2e",
+    "f002-incomplete-scan": None,
+    "f002-item-failures": None,
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1915,13 +1930,17 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         api_port=_free_local_port(),
         project_root=PROJECT_ROOT,
     )
-    artifact_root = PROJECT_ROOT / "artifacts" / "f000"
+    artifact_namespace = "f002" if resolved_scenario.startswith("f002-") else "f000"
+    artifact_root = PROJECT_ROOT / "artifacts" / artifact_namespace
     artifact_root.mkdir(parents=True, exist_ok=True)
     junit = artifact_root / f"junit-verify-{resolved_scenario}.xml"
     environment = {
         "RUN_F000_DOCKER_TESTS": "1",
         "DATA_PLATFORM_VERIFY_RUN_ID": run_id,
         "DATA_PLATFORM_VERIFY_COMPOSE_PROJECT": profile.compose_project,
+        "UV_CACHE_DIR": os.environ.get(
+            "UV_CACHE_DIR", str(PROJECT_ROOT / "artifacts" / "uv-cache")
+        ),
     }
     marker = _VERIFY_SCENARIO_MARKERS.get(resolved_scenario, "integration")
     marker_arguments: tuple[str, ...] = () if marker is None else ("-m", marker)
@@ -1959,6 +1978,78 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         duration_seconds=round(time.monotonic() - started_at, 3),
         junit_path=junit.relative_to(PROJECT_ROOT).as_posix(),
     )
+
+
+def inspect_pdf_fixture(version: str) -> dict[str, object]:
+    """Validate a pinned synthetic PDF fixture without exposing document bytes."""
+    if version not in {"v1", "v2"}:
+        raise ValueError("pdf-fixture requires --version v1 or --version v2")
+    fixture_root = PROJECT_ROOT / "infra" / "fixtures" / "pdf"
+    manifest_path = fixture_root / f"gold-metadata-{version}.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    objects = manifest.get("objects")
+    if version == "v2" and not isinstance(objects, list):
+        base = json.loads((fixture_root / "gold-metadata-v1.json").read_text(encoding="utf-8"))
+        objects = [dict(item) for item in base.get("objects", ())]
+        transition = manifest.get("transition", {})
+        changes = transition.get("changed_assets", []) if isinstance(transition, dict) else []
+        by_path = {item.get("relative_path"): item for item in objects}
+        for change in changes:
+            if not isinstance(change, dict) or change.get("relative_path") not in by_path:
+                raise ValueError("PDF v2 manifest contains an invalid changed asset")
+            after = change.get("after")
+            if not isinstance(after, dict):
+                raise ValueError("PDF v2 manifest changed asset has no after state")
+            target = by_path[change["relative_path"]]
+            target["size_bytes"] = after.get("size_bytes")
+            target["sha256"] = after.get("sha256")
+    if not isinstance(objects, list):
+        raise ValueError(f"PDF {version} manifest has no object inventory")
+
+    verified = 0
+    expected_paths: set[str] = set()
+    for entry in objects:
+        if not isinstance(entry, dict):
+            raise ValueError(f"PDF {version} manifest contains an invalid object")
+        relative_path = entry.get("relative_path")
+        checksum = entry.get("sha256")
+        size_bytes = entry.get("size_bytes")
+        if not isinstance(relative_path, str) or not isinstance(checksum, str):
+            raise ValueError(f"PDF {version} manifest object identity is invalid")
+        path = fixture_root / version / Path(relative_path)
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != checksum or len(content) != size_bytes:
+            raise ValueError(f"PDF {version} fixture differs from manifest: {relative_path}")
+        expected_paths.add(relative_path)
+        verified += 1
+
+    actual_paths = {
+        path.relative_to(fixture_root / version).as_posix()
+        for path in (fixture_root / version).rglob("*")
+        if path.is_file()
+    }
+    if actual_paths != expected_paths:
+        raise ValueError(f"PDF {version} fixture inventory differs from manifest")
+    return {
+        "fixture_version": manifest.get("fixture_version"),
+        "synthetic": manifest.get("synthetic") is True,
+        "verified_objects": verified,
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "content_extraction": False,
+    }
+
+
+def run_f002_demo(*, ci: bool = False) -> dict[str, object]:
+    """Run the pinned F002 register-to-lifecycle E2E acceptance scenario."""
+    fixture = inspect_pdf_fixture("v1")
+    verification = run_verify(scenario="f002-e2e", ci=ci)
+    return {
+        "feature": "F002",
+        "fixture": fixture,
+        "stages": ("register", "access", "discover", "query", "lifecycle"),
+        "verification": verification.as_dict(),
+        "content_extraction": False,
+    }
 
 
 def _http_json_document(
@@ -2602,8 +2693,15 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         raise ValueError(f"unsupported evidence scenario: {scenario}")
     if command == "smoke" and (arguments.nonce is None or arguments.idempotency_key is None):
         raise ValueError("smoke requires --nonce and --idempotency-key")
-    if command == "crm-fixture" and (arguments.version is None) == (arguments.drift is None):
-        raise ValueError("crm-fixture requires exactly one of --version or --drift")
+    if command == "crm-fixture":
+        if (arguments.version is None) == (arguments.drift is None):
+            raise ValueError("crm-fixture requires exactly one of --version or --drift")
+        if arguments.version not in {None, "v1"}:
+            raise ValueError("crm-fixture supports only --version v1")
+    if command == "pdf-fixture" and (
+        arguments.version not in {"v1", "v2"} or arguments.drift is not None
+    ):
+        raise ValueError("pdf-fixture requires --version v1 or --version v2")
     if command == "source-register":
         required = {
             "--name": arguments.name,
@@ -2657,6 +2755,8 @@ def _parser() -> argparse.ArgumentParser:
             "asset-show",
             "asset-versions",
             "f001-demo",
+            "pdf-fixture",
+            "pdf-demo",
         ),
     )
     parser.add_argument(
@@ -2672,7 +2772,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--nonce", type=UUID)
     parser.add_argument("--idempotency-key")
     parser.add_argument("--wait", action="store_true")
-    parser.add_argument("--version", choices=("v1",))
+    parser.add_argument("--version", choices=("v1", "v2"))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -2731,6 +2831,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 1
         print(json.dumps({"ok": True, **verify_report.as_dict()}, indent=2))
+        return 0
+    if command == "pdf-fixture":
+        print(
+            json.dumps(
+                {"ok": True, **inspect_pdf_fixture(cast(str, arguments.version))},
+                indent=2,
+            )
+        )
+        return 0
+    if command == "pdf-demo":
+        try:
+            demo_result = run_f002_demo(
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true"
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps({"ok": False, "command": "pdf-demo", "error_type": type(error).__name__})
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
         return 0
     if command == "evidence" and arguments.scenario in {None, "documentation"}:
         path = write_documentation_evidence()

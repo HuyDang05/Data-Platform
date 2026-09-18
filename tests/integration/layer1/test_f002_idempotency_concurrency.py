@@ -152,9 +152,7 @@ def test_duplicate_and_out_of_order_pdf_deliveries_do_not_execute_or_publish_aga
 
     first = handler.execute(message, execution_token=running.id)
     duplicate = handler.execute(message, execution_token=running.id)
-    stale = handler.execute(
-        {**message, "request_checksum": "e" * 64}, execution_token=running.id
-    )
+    stale = handler.execute({**message, "request_checksum": "e" * 64}, execution_token=running.id)
 
     assert first.status == "succeeded" and first.effective_result
     assert duplicate.status == "terminal" and not duplicate.effective_result

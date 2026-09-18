@@ -86,9 +86,7 @@ def test_gold_collection_matches_reviewed_manifest() -> None:
         if path.is_file()
     }
     client = _FixtureS3(objects)
-    connector = DirectObjectStoreConnector(
-        FixedClock(NOW), client_factory=lambda *_, **__: client
-    )
+    connector = DirectObjectStoreConnector(FixedClock(NOW), client_factory=lambda *_, **__: client)
 
     scan = connector.collect_metadata(
         configuration,

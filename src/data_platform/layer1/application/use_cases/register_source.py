@@ -68,9 +68,7 @@ class RegisterSource:
     ) -> SourceRegistration: ...
 
     @overload
-    def execute(
-        self, request: SourceCreateV2, context: AccessContext
-    ) -> SourceRegistrationV2: ...
+    def execute(self, request: SourceCreateV2, context: AccessContext) -> SourceRegistrationV2: ...
 
     def execute(
         self,

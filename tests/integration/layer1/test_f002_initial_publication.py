@@ -46,9 +46,7 @@ def test_initial_snapshot_is_published_atomically_with_exact_provenance() -> Non
         pdf=PdfProperties("1.7", 2, False, False, "Annual", "Data Team"),
         source_properties=FileSourceProperties(last_modified=NOW, etag='"etag"'),
     )
-    candidate = canonicalize_file_observations(
-        "synthetic-tenant", SOURCE_ID, [observation]
-    )[0]
+    candidate = canonicalize_file_observations("synthetic-tenant", SOURCE_ID, [observation])[0]
     queued = OperationRun.queued(
         tenant_id="synthetic-tenant",
         source_id=SOURCE_ID,

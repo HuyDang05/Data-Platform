@@ -145,8 +145,10 @@ def _snapshot(
     scope_version: int = 1,
 ) -> CompleteDiscoverySnapshot:
     candidates = () if candidate is None else (candidate,)
-    present = present if present is not None else frozenset(
-        item.external_identity_fingerprint for item in candidates
+    present = (
+        present
+        if present is not None
+        else frozenset(item.external_identity_fingerprint for item in candidates)
     )
     return CompleteDiscoverySnapshot(
         source_type=SourceType.PDF_COLLECTION,
@@ -157,8 +159,19 @@ def _snapshot(
         present_identity_fingerprints=present,
         inconclusive_identity_fingerprints=inconclusive,
         scan_counters=ScanCounters(
-            len(present), len(present), len(candidates) + len(inconclusive),
-            len(candidates), 0, 0, 0, len(inconclusive), 0, 0, 0, 0, 0,
+            len(present),
+            len(present),
+            len(candidates) + len(inconclusive),
+            len(candidates),
+            0,
+            0,
+            0,
+            len(inconclusive),
+            0,
+            0,
+            0,
+            0,
+            0,
         ),
         completed_at=run_time,
     )
@@ -173,15 +186,19 @@ def test_complete_snapshot_marks_missing_and_same_content_reactivation_reuses_id
     missing_run = _run(missing_id)
     missing_session = MagicMock()
     missing_session.scalar.side_effect = [
-        mapping._run_model(missing_run), mapping._source_model(_source()),
+        mapping._run_model(missing_run),
+        mapping._source_model(_source()),
         mapping._scope_model(_scope()),
     ]
     missing_session.scalars.return_value = (asset_row,)
 
     missing = SqlCatalogUnitOfWork(cast(Session, missing_session)).publish_file_discovery(
-        "tenant-a", missing_id, execution_token=missing_id,
+        "tenant-a",
+        missing_id,
+        execution_token=missing_id,
         expected_row_version=missing_run.row_version,
-        snapshot=_snapshot(NOW + timedelta(minutes=2)), now=NOW + timedelta(minutes=2),
+        snapshot=_snapshot(NOW + timedelta(minutes=2)),
+        now=NOW + timedelta(minutes=2),
     )
 
     assert missing is not None and missing.result_summary is not None
@@ -195,11 +212,14 @@ def test_complete_snapshot_marks_missing_and_same_content_reactivation_reuses_id
     restored_run = _run(restored_id)
     restored_session = MagicMock()
     restored_session.scalar.side_effect = [
-        mapping._run_model(restored_run), mapping._source_model(_source()),
+        mapping._run_model(restored_run),
+        mapping._source_model(_source()),
     ]
     restored_session.scalars.return_value = (asset_row,)
     restored = SqlCatalogUnitOfWork(cast(Session, restored_session)).publish_file_discovery(
-        "tenant-a", restored_id, execution_token=restored_id,
+        "tenant-a",
+        restored_id,
+        execution_token=restored_id,
         expected_row_version=restored_run.row_version,
         snapshot=_snapshot(NOW + timedelta(minutes=3), _candidate()),
         now=NOW + timedelta(minutes=3),
@@ -223,12 +243,17 @@ def test_changed_content_reactivation_reuses_asset_and_adds_one_version() -> Non
     run = _run(run_id)
     session = MagicMock()
     session.scalar.side_effect = [
-        mapping._run_model(run), mapping._source_model(_source()), current_version_row,
+        mapping._run_model(run),
+        mapping._source_model(_source()),
+        current_version_row,
     ]
     session.scalars.return_value = (asset_row,)
 
     terminal = SqlCatalogUnitOfWork(cast(Session, session)).publish_file_discovery(
-        "tenant-a", run_id, execution_token=run_id, expected_row_version=run.row_version,
+        "tenant-a",
+        run_id,
+        execution_token=run_id,
+        expected_row_version=run.row_version,
         snapshot=_snapshot(NOW + timedelta(minutes=2), changed),
         now=NOW + timedelta(minutes=2),
     )
@@ -253,16 +278,21 @@ def test_inconclusive_scope_change_and_failed_run_do_not_create_false_missing() 
     inconclusive_run = _run(inconclusive_id)
     inconclusive_session = MagicMock()
     inconclusive_session.scalar.side_effect = [
-        mapping._run_model(inconclusive_run), mapping._source_model(_source()),
+        mapping._run_model(inconclusive_run),
+        mapping._source_model(_source()),
     ]
     inconclusive_session.scalars.return_value = (asset_row,)
     terminal = SqlCatalogUnitOfWork(cast(Session, inconclusive_session)).publish_file_discovery(
-        "tenant-a", inconclusive_id, execution_token=inconclusive_id,
+        "tenant-a",
+        inconclusive_id,
+        execution_token=inconclusive_id,
         expected_row_version=inconclusive_run.row_version,
         snapshot=_snapshot(
-            NOW + timedelta(minutes=2), present=frozenset({identity}),
+            NOW + timedelta(minutes=2),
+            present=frozenset({identity}),
             inconclusive=frozenset({identity}),
-        ), now=NOW + timedelta(minutes=2),
+        ),
+        now=NOW + timedelta(minutes=2),
     )
     assert terminal is not None and terminal.result_summary is not None
     assert terminal.result_summary["missing_count"] == 0
@@ -276,12 +306,15 @@ def test_inconclusive_scope_change_and_failed_run_do_not_create_false_missing() 
     excluded_run = _run(excluded_id, scope_version=2)
     excluded_session = MagicMock()
     excluded_session.scalar.side_effect = [
-        mapping._run_model(excluded_run), mapping._source_model(_source()),
+        mapping._run_model(excluded_run),
+        mapping._source_model(_source()),
         mapping._scope_model(_scope(2, deny_reports=True)),
     ]
     excluded_session.scalars.return_value = (asset_row,)
     excluded = SqlCatalogUnitOfWork(cast(Session, excluded_session)).publish_file_discovery(
-        "tenant-a", excluded_id, execution_token=excluded_id,
+        "tenant-a",
+        excluded_id,
+        execution_token=excluded_id,
         expected_row_version=excluded_run.row_version,
         snapshot=_snapshot(NOW + timedelta(minutes=3), scope_version=2),
         now=NOW + timedelta(minutes=3),
@@ -299,9 +332,13 @@ def test_inconclusive_scope_change_and_failed_run_do_not_create_false_missing() 
     failed_session = MagicMock()
     failed_session.scalar.return_value = mapping._run_model(failed_run)
     assert SqlCatalogUnitOfWork(cast(Session, failed_session)).complete_discovery_failure(
-        "tenant-a", failed_id, execution_token=failed_id,
-        expected_row_version=failed_run.row_version, code="METADATA_COLLECTION_ERROR",
-        message="Collection scan incomplete", retryable=False,
+        "tenant-a",
+        failed_id,
+        execution_token=failed_id,
+        expected_row_version=failed_run.row_version,
+        code="METADATA_COLLECTION_ERROR",
+        message="Collection scan incomplete",
+        retryable=False,
         now=NOW + timedelta(minutes=4),
     )
     assert failed_session.scalar.return_value.state == OperationState.FAILED.value

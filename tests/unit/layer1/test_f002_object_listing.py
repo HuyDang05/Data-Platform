@@ -117,9 +117,7 @@ def test_listing_preserves_exact_identity_deduplicates_and_hashes_stream() -> No
         objects,
     )
     configuration, scope = _inputs()
-    connector = DirectObjectStoreConnector(
-        FixedClock(NOW), client_factory=lambda *_, **__: client
-    )
+    connector = DirectObjectStoreConnector(FixedClock(NOW), client_factory=lambda *_, **__: client)
 
     scan = connector.collect_metadata(
         configuration,
@@ -151,14 +149,10 @@ def test_listing_rejects_missing_or_repeated_pagination_tokens(
         {"Contents": [], "IsTruncated": True, "NextContinuationToken": continuation}
     ]
     if continuation == "same":
-        pages.append(
-            {"Contents": [], "IsTruncated": True, "NextContinuationToken": "same"}
-        )
+        pages.append({"Contents": [], "IsTruncated": True, "NextContinuationToken": "same"})
     client = _Client(pages, {})
     configuration, scope = _inputs()
-    connector = DirectObjectStoreConnector(
-        FixedClock(NOW), client_factory=lambda *_, **__: client
-    )
+    connector = DirectObjectStoreConnector(FixedClock(NOW), client_factory=lambda *_, **__: client)
 
     with pytest.raises(MetadataCollectionError):
         connector.collect_metadata(

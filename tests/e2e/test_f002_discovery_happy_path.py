@@ -204,8 +204,6 @@ def test_pdf_collection_vertical_happy_path_matches_gold_manifest() -> None:
     versions = [metadata_version_v2(mapping._metadata_from_model(row)) for row in version_rows]
     assert {item.last_observed_run_id for item in summaries} == {RUN_ID}
     assert {item.creating_run_id for item in versions} == {RUN_ID}
-    assert {
-        cast(FileIdentityV2, item.external_identity).relative_path for item in summaries
-    } == {
+    assert {cast(FileIdentityV2, item.external_identity).relative_path for item in summaries} == {
         entry["relative_path"] for entry in manifest["objects"] if entry["candidate"]
     }

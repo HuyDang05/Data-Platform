@@ -152,9 +152,7 @@ def test_file_fingerprint_excludes_identity_and_storage_provenance() -> None:
     original_candidate = canonicalize_file_observations(
         "synthetic-tenant", SOURCE_ID, [observation]
     )[0]
-    moved_candidate = canonicalize_file_observations(
-        "synthetic-tenant", SOURCE_ID, [moved]
-    )[0]
+    moved_candidate = canonicalize_file_observations("synthetic-tenant", SOURCE_ID, [moved])[0]
 
     assert original_candidate.asset_id != moved_candidate.asset_id
     assert original_candidate.external_identity_fingerprint != (

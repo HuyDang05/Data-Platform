@@ -185,13 +185,13 @@
 
 **Purpose**: Khóa compatibility, hợp đồng, traceability và demo path; không mở rộng thêm nghiệp vụ ngoài F002.
 
-- [ ] T073 [P] Mở rộng architecture boundary tests cho object-store adapter, pypdf isolation và source-type registry trong `tests/architecture/test_boundaries.py` (FR-041, FR-046)
-- [ ] T074 [P] Thêm security-invariant tests tối thiểu cho tenant isolation, secret redaction, read-only S3 calls và no-content-extraction trong `tests/security/test_f002_security_invariants.py` (FR-039–FR-041, SC-012–SC-014)
-- [ ] T075 [P] Mở rộng contract validator để kiểm tra OpenAPI v2 local refs, operation-task schema v1.0 và compatibility assertions trong `scripts/verify_contracts.py` và `tests/contract/test_f002_contract_artifacts.py` (FR-037, FR-045)
-- [ ] T076 Bổ sung `pdf-fixture`, `pdf-demo` và F002 verify scenario vào `scripts/dev.py` để chạy register → access → discover → query → lifecycle bằng fixture đã pin (SC-001–SC-011)
-- [ ] T077 [P] Cập nhật hướng dẫn chạy/nghiệm thu và giới hạn no-content-extraction trong `README.md` và `specs/003-discover-pdf-collection/quickstart.md` (FR-041, SC-015, SC-016)
-- [ ] T078 Chạy toàn bộ F001+F002 unit/contract/integration/security/architecture suites và sửa regression tại `tests/` cho tới khi compatibility gate xanh (FR-045, SC-001–SC-014)
-- [ ] T079 Chạy lại quickstart bằng môi trường sạch, lưu acceptance evidence và expected-vs-actual summary tại `artifacts/f002/acceptance-report.md` (SC-001–SC-016)
+- [X] T073 [P] Mở rộng architecture boundary tests cho object-store adapter, pypdf isolation và source-type registry trong `tests/architecture/test_boundaries.py` (FR-041, FR-046)
+- [X] T074 [P] Thêm security-invariant tests tối thiểu cho tenant isolation, secret redaction, read-only S3 calls và no-content-extraction trong `tests/security/test_f002_security_invariants.py` (FR-039–FR-041, SC-012–SC-014)
+- [X] T075 [P] Mở rộng contract validator để kiểm tra OpenAPI v2 local refs, operation-task schema v1.0 và compatibility assertions trong `scripts/verify_contracts.py` và `tests/contract/test_f002_contract_artifacts.py` (FR-037, FR-045)
+- [X] T076 Bổ sung `pdf-fixture`, `pdf-demo` và F002 verify scenario vào `scripts/dev.py` để chạy register → access → discover → query → lifecycle bằng fixture đã pin (SC-001–SC-011)
+- [X] T077 [P] Cập nhật hướng dẫn chạy/nghiệm thu và giới hạn no-content-extraction trong `README.md` và `specs/003-discover-pdf-collection/quickstart.md` (FR-041, SC-015, SC-016)
+- [X] T078 Chạy toàn bộ F001+F002 unit/contract/integration/security/architecture suites và sửa regression tại `tests/` cho tới khi compatibility gate xanh (FR-045, SC-001–SC-014)
+- [X] T079 Chạy lại quickstart bằng môi trường sạch, lưu acceptance evidence và expected-vs-actual summary tại `artifacts/f002/acceptance-report.md` (SC-001–SC-016)
 
 ---
 

@@ -39,9 +39,10 @@ def test_reviewed_discovery_and_asset_paths_expose_filters() -> None:
     app.include_router(router)
     schema = app.openapi()
 
-    assert schema["paths"]["/api/v2/sources/{source_id}/discoveries"]["post"][
-        "operationId"
-    ] == "startDiscoveryV2"
+    assert (
+        schema["paths"]["/api/v2/sources/{source_id}/discoveries"]["post"]["operationId"]
+        == "startDiscoveryV2"
+    )
     parameters = schema["paths"]["/api/v2/assets"]["get"]["parameters"]
     assert {item["name"] for item in parameters} >= {
         "source_id",
