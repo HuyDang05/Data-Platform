@@ -235,7 +235,22 @@ class CatalogUnitOfWork(Protocol):
         version: DocumentVersion,
         snapshot: IndexSnapshot,
         chunks: Sequence[DocumentChunk],
+        previous_snapshot_id: UUID | None = None,
     ) -> None: ...
+
+    def load_document_version_by_identity(
+        self,
+        tenant_id: str,
+        document_asset_id: UUID,
+        content_checksum: str,
+        indexing_policy_version: str,
+    ) -> DocumentVersion | None: ...
+
+    def load_index_snapshot(self, tenant_id: str, snapshot_id: UUID) -> IndexSnapshot | None: ...
+
+    def find_active_index_run(
+        self, tenant_id: str, request_fingerprint: str
+    ) -> OperationRun | None: ...
 
     def upsert_document_index(self, index: DocumentIndex) -> None: ...
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -171,3 +172,28 @@ def mark_indexed(index: DocumentIndex, snapshot: IndexSnapshot) -> DocumentIndex
         current_document_version_id=snapshot.document_version_id,
         current_index_snapshot_id=snapshot.id,
     )
+
+
+def index_artifacts_reusable(
+    existing: DocumentVersion | None,
+    *,
+    content_checksum: str,
+    indexing_policy_version: str,
+) -> bool:
+    return (
+        existing is not None
+        and existing.content_checksum == content_checksum
+        and existing.indexing_policy_version == indexing_policy_version
+    )
+
+
+def retain_published_search_target(index: DocumentIndex | None) -> bool:
+    return (
+        index is not None
+        and index.current_index_snapshot_id is not None
+        and index.current_document_version_id is not None
+    )
+
+
+def mark_chunks_superseded(chunks: Sequence[DocumentChunk]) -> tuple[DocumentChunk, ...]:
+    return tuple(replace(chunk, state=ChunkLifecycleState.SUPERSEDED) for chunk in chunks)

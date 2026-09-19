@@ -24,7 +24,9 @@ from data_platform.layer1.domain.document_index import (
     DocumentVersion,
     IndexSnapshot,
     IndexSnapshotState,
+    index_artifacts_reusable,
     mark_indexed,
+    retain_published_search_target,
 )
 from data_platform.layer1.domain.metadata import CanonicalFileMetadata, DataAsset, ValidationStatus
 from data_platform.layer1.domain.operation import OperationRun
@@ -112,6 +114,17 @@ class ExecuteIndexDocument:
             asset = unit.get_asset(run.tenant_id, message.document_asset_id)
             versions = unit.list_versions(run.tenant_id, message.document_asset_id) if asset else ()
             index = unit.load_document_index(run.tenant_id, message.document_asset_id)
+            reusable = unit.load_document_version_by_identity(
+                run.tenant_id,
+                message.document_asset_id,
+                message.content_checksum,
+                message.indexing_policy_version,
+            )
+            published = (
+                unit.load_index_snapshot(run.tenant_id, index.current_index_snapshot_id)
+                if index is not None and index.current_index_snapshot_id is not None
+                else None
+            )
         if asset is None:
             raise DocumentationContextError(
                 Layer1V4ErrorCode.DOCUMENT_NOT_FOUND, "Document asset not found"
@@ -137,6 +150,30 @@ class ExecuteIndexDocument:
             raise DocumentationContextError(
                 Layer1V4ErrorCode.DOCUMENT_TOO_LARGE, "Document exceeds indexing budget"
             )
+        if (
+            index_artifacts_reusable(
+                reusable,
+                content_checksum=message.content_checksum,
+                indexing_policy_version=message.indexing_policy_version,
+            )
+            and reusable is not None
+            and published is not None
+            and published.document_version_id == reusable.id
+            and published.state is IndexSnapshotState.PUBLISHED
+            and retain_published_search_target(index)
+        ):
+            return {
+                "result_type": "INDEX_DOCUMENT",
+                "complete": True,
+                "document_version_id": str(reusable.id),
+                "index_snapshot_id": str(published.id),
+                "chunk_count": published.chunk_count,
+                "warning_count": published.warning_count,
+                "reused_artifacts": True,
+                "parser_profile": reusable.parser_profile,
+                "lexical_profile": published.lexical_profile,
+                "semantic_profile": published.semantic_profile,
+            }
         content = self._loader.load(
             asset,
             tenant_id=run.tenant_id,
@@ -220,6 +257,11 @@ class ExecuteIndexDocument:
                 version=version,
                 snapshot=snapshot,
                 chunks=chunks,
+                previous_snapshot_id=(
+                    base_index.current_index_snapshot_id
+                    if retain_published_search_target(base_index)
+                    else None
+                ),
             )
         return {
             "result_type": "INDEX_DOCUMENT",

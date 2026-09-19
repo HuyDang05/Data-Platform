@@ -27,4 +27,5 @@ class DocumentIndexStore(Protocol):
         version: DocumentVersion,
         snapshot: IndexSnapshot,
         chunks: Sequence[DocumentChunk],
+        previous_snapshot_id: UUID | None = None,
     ) -> None: ...

@@ -28,6 +28,8 @@ from data_platform.layer1.domain.document_index import (
     DocumentIndex,
     DocumentIndexState,
     DocumentRole,
+    index_artifacts_reusable,
+    retain_published_search_target,
 )
 from data_platform.layer1.domain.metadata import (
     AssetType,
@@ -133,6 +135,40 @@ class StartIndexDocument:
                         "Idempotency key was used for different index input",
                     )
                 return IndexRunAccepted(run_id=existing_request.run_id, reused=True)
+            active = unit.find_active_index_run(context.tenant_id, fingerprint)
+            if active is not None:
+                alias = OperationRequest(
+                    tenant_id=context.tenant_id,
+                    source_id=source.id,
+                    operation_type=OperationType.INDEX_DOCUMENT,
+                    idempotency_key=idempotency_key,
+                    request_fingerprint=fingerprint,
+                    run_id=active.id,
+                    created_at=now,
+                )
+                unit.add_operation_request(alias)
+                return IndexRunAccepted(run_id=active.id, reused=True)
+            reusable = unit.load_document_version_by_identity(
+                context.tenant_id,
+                asset.id,
+                metadata.checksum.value,
+                policy,
+            )
+            existing_index = unit.load_document_index(context.tenant_id, asset.id)
+            if (
+                index_artifacts_reusable(
+                    reusable,
+                    content_checksum=metadata.checksum.value,
+                    indexing_policy_version=policy,
+                )
+                and retain_published_search_target(existing_index)
+                and existing_index is not None
+                and existing_index.last_index_run_id is not None
+            ):
+                return IndexRunAccepted(
+                    run_id=existing_index.last_index_run_id,
+                    reused=True,
+                )
             run = OperationRun.queued(
                 tenant_id=context.tenant_id,
                 source_id=source.id,
@@ -154,22 +190,30 @@ class StartIndexDocument:
                 created_at=now,
             )
             unit.add_operation(request, run)
-            existing_index = unit.load_document_index(context.tenant_id, asset.id)
             role = body.document_role or (
                 existing_index.document_role if existing_index else DocumentRole.UNKNOWN
             )
+            keep_current = retain_published_search_target(existing_index)
             unit.upsert_document_index(
                 DocumentIndex(
                     tenant_id=context.tenant_id,
                     source_id=source.id,
                     document_asset_id=asset.id,
                     document_role=role,
-                    state=DocumentIndexState.INDEXING,
+                    state=(
+                        DocumentIndexState.INDEXED
+                        if keep_current
+                        else DocumentIndexState.INDEXING
+                    ),
                     current_document_version_id=(
-                        existing_index.current_document_version_id if existing_index else None
+                        existing_index.current_document_version_id
+                        if keep_current and existing_index is not None
+                        else None
                     ),
                     current_index_snapshot_id=(
-                        existing_index.current_index_snapshot_id if existing_index else None
+                        existing_index.current_index_snapshot_id
+                        if keep_current and existing_index is not None
+                        else None
                     ),
                     last_index_run_id=run.id,
                     updated_at=now,

@@ -115,6 +115,20 @@ class _Unit:
         del tenant_id, asset_id
         return None
 
+    def load_document_version_by_identity(
+        self,
+        tenant_id: str,
+        document_asset_id: UUID,
+        content_checksum: str,
+        indexing_policy_version: str,
+    ) -> None:
+        del tenant_id, document_asset_id, content_checksum, indexing_policy_version
+        return None
+
+    def load_index_snapshot(self, tenant_id: str, snapshot_id: UUID) -> None:
+        del tenant_id, snapshot_id
+        return None
+
     def persist_document_index_artifacts(self, **kwargs: object) -> None:
         self.persisted.append(kwargs)
 

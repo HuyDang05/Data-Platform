@@ -141,11 +141,11 @@ không classification.
 
 **Independent Test**: Index A hai lần; đổi bytes rồi index; fail lần 3; so version/chunk/snapshot.
 
-- [ ] T052 [P] [US5] Viết unit tests fingerprint reuse và filename-change-same-checksum trong `tests/unit/layer1/test_f004_index_idempotency.py` (AC-027, AC-033, FR-CHUNK-003, FR-INDEX-004)
-- [ ] T053 [US5] Viết integration concurrent index, atomic publish, superseded-after-publish, failed reindex giữ current trong `tests/integration/layer1/test_f004_index_versioning.py` (AC-028–AC-032, FR-INDEX-005)
-- [ ] T054 [US5] Hiện thực artifact reuse và one-effective-run trong `src/data_platform/layer1/application/use_cases/start_index_document.py` và `src/data_platform/layer1/infrastructure/db/repository.py` (AC-027–AC-028)
-- [ ] T055 [US5] Hiện thực publish transaction + SUPERSEDED chỉ sau commit trong `src/data_platform/layer1/application/use_cases/execute_index_document.py` (AC-030–AC-032)
-- [ ] T056 [US5] Viết E2E rerun/version/fail-reindex trong `tests/e2e/test_f004_index_versioning.py` (SC-001, SC-006)
+- [X] T052 [P] [US5] Viết unit tests fingerprint reuse và filename-change-same-checksum trong `tests/unit/layer1/test_f004_index_idempotency.py` (AC-027, AC-033, FR-CHUNK-003, FR-INDEX-004)
+- [X] T053 [US5] Viết integration concurrent index, atomic publish, superseded-after-publish, failed reindex giữ current trong `tests/integration/layer1/test_f004_index_versioning.py` (AC-028–AC-032, FR-INDEX-005)
+- [X] T054 [US5] Hiện thực artifact reuse và one-effective-run trong `src/data_platform/layer1/application/use_cases/start_index_document.py` và `src/data_platform/layer1/infrastructure/db/repository.py` (AC-027–AC-028)
+- [X] T055 [US5] Hiện thực publish transaction + SUPERSEDED chỉ sau commit trong `src/data_platform/layer1/application/use_cases/execute_index_document.py` (AC-030–AC-032)
+- [X] T056 [US5] Viết E2E rerun/version/fail-reindex trong `tests/e2e/test_f004_index_versioning.py` (SC-001, SC-006)
 
 **Checkpoint**: P2 versioning đủ cho catalog bền; demo P1 một version vẫn đứng nếu chưa làm phase này.
 

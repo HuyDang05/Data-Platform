@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -24,6 +24,7 @@ from data_platform.layer1.domain.document_index import (
     DocumentRole,
     DocumentVersion,
     IndexSnapshot,
+    IndexSnapshotState,
 )
 from data_platform.layer1.domain.metadata import (
     ApiOperationIdentity,
@@ -1031,6 +1032,36 @@ def _document_version_model(version: DocumentVersion) -> DocumentVersionModel:
         indexing_policy_version=version.indexing_policy_version,
         parser_profile=version.parser_profile,
         created_at=version.created_at,
+    )
+
+
+def _index_snapshot_from_model(row: IndexSnapshotModel) -> IndexSnapshot:
+    return IndexSnapshot(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        document_version_id=row.document_version_id,
+        state=IndexSnapshotState(row.state),
+        chunk_count=row.chunk_count,
+        warning_count=row.warning_count,
+        lexical_profile=row.lexical_profile,
+        semantic_profile=row.semantic_profile,
+        published_at=row.published_at,
+        created_at=row.created_at,
+    )
+
+
+def _document_version_from_model(row: DocumentVersionModel) -> DocumentVersion:
+    return DocumentVersion(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        document_asset_id=row.document_asset_id,
+        source_id=row.source_id,
+        asset_version_number=row.asset_version_number,
+        content_checksum=row.content_checksum,
+        mime_type=row.mime_type,
+        indexing_policy_version=row.indexing_policy_version,
+        parser_profile=row.parser_profile,
+        created_at=row.created_at,
     )
 
 
@@ -2771,6 +2802,7 @@ class SqlCatalogUnitOfWork:
         version: DocumentVersion,
         snapshot: IndexSnapshot,
         chunks: Sequence[DocumentChunk],
+        previous_snapshot_id: UUID | None = None,
     ) -> None:
         self.session.merge(_document_version_model(version))
         self.session.merge(_index_snapshot_model(snapshot))
@@ -2778,6 +2810,16 @@ class SqlCatalogUnitOfWork:
             model = _document_chunk_model(chunk)
             merged = self.session.merge(model)
             merged.search_vector = func.to_tsvector("simple", chunk.text)
+        if previous_snapshot_id is not None and previous_snapshot_id != snapshot.id:
+            self.session.execute(
+                update(DocumentChunkModel)
+                .where(
+                    DocumentChunkModel.tenant_id == index.tenant_id,
+                    DocumentChunkModel.snapshot_id == previous_snapshot_id,
+                    DocumentChunkModel.state == ChunkLifecycleState.ACTIVE.value,
+                )
+                .values(state=ChunkLifecycleState.SUPERSEDED.value)
+            )
         existing = self.session.scalar(
             select(DocumentIndexModel).where(
                 DocumentIndexModel.tenant_id == index.tenant_id,
@@ -2794,6 +2836,45 @@ class SqlCatalogUnitOfWork:
         existing.current_index_snapshot_id = index.current_index_snapshot_id
         existing.last_index_run_id = index.last_index_run_id
         existing.updated_at = index.updated_at
+
+    def load_document_version_by_identity(
+        self,
+        tenant_id: str,
+        document_asset_id: UUID,
+        content_checksum: str,
+        indexing_policy_version: str,
+    ) -> DocumentVersion | None:
+        row = self.session.scalar(
+            select(DocumentVersionModel).where(
+                DocumentVersionModel.tenant_id == tenant_id,
+                DocumentVersionModel.document_asset_id == document_asset_id,
+                DocumentVersionModel.content_checksum == content_checksum,
+                DocumentVersionModel.indexing_policy_version == indexing_policy_version,
+            )
+        )
+        return _document_version_from_model(row) if row is not None else None
+
+    def load_index_snapshot(self, tenant_id: str, snapshot_id: UUID) -> IndexSnapshot | None:
+        row = self.session.scalar(
+            select(IndexSnapshotModel).where(
+                IndexSnapshotModel.tenant_id == tenant_id,
+                IndexSnapshotModel.id == snapshot_id,
+            )
+        )
+        return _index_snapshot_from_model(row) if row is not None else None
+
+    def find_active_index_run(
+        self, tenant_id: str, request_fingerprint: str
+    ) -> OperationRun | None:
+        row = self.session.scalar(
+            select(OperationRunModel).where(
+                OperationRunModel.tenant_id == tenant_id,
+                OperationRunModel.operation_type == OperationType.INDEX_DOCUMENT.value,
+                OperationRunModel.request_fingerprint == request_fingerprint,
+                OperationRunModel.state.in_(("queued", "starting", "running", "cancel_requested")),
+            )
+        )
+        return _run_from_model(row) if row is not None else None
 
     def upsert_document_index(self, index: DocumentIndex) -> None:
         existing = self.session.scalar(
