@@ -126,10 +126,10 @@ không classification.
 
 **Independent Test**: Query `warehouse_temperature_quantum_code` trên corpus đã index.
 
-- [ ] T048 [P] [US4] Viết unit tests không hạ threshold, không fill top-k bằng chunk yếu, score = 0.45 vẫn pass trong `tests/unit/layer1/test_f004_no_result.py` (AC-025–AC-026, FR-RETRIEVE-006)
-- [ ] T049 [US4] Viết contract/integration no-result package (empty evidence, no generated text) trong `tests/contract/test_f004_no_result_api.py` và `tests/integration/layer1/test_f004_no_result.py` (AC-025, FR-CITE-004)
-- [ ] T050 [US4] Hiện thực `NO_RESULT` mapping trong `src/data_platform/layer1/domain/retrieval.py` và `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-STATE-002)
-- [ ] T051 [US4] Thêm gold query 5 vào `tests/e2e/test_f004_retrieve_context.py` (SC-007)
+- [X] T048 [P] [US4] Viết unit tests không hạ threshold, không fill top-k bằng chunk yếu, score = 0.45 vẫn pass trong `tests/unit/layer1/test_f004_no_result.py` (AC-025–AC-026, FR-RETRIEVE-006)
+- [X] T049 [US4] Viết contract/integration no-result package (empty evidence, no generated text) trong `tests/contract/test_f004_no_result_api.py` và `tests/integration/layer1/test_f004_no_result.py` (AC-025, FR-CITE-004)
+- [X] T050 [US4] Hiện thực `NO_RESULT` mapping trong `src/data_platform/layer1/domain/retrieval.py` và `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-STATE-002)
+- [X] T051 [US4] Thêm gold query 5 vào `tests/e2e/test_f004_retrieve_context.py` (SC-007)
 
 **Checkpoint**: No-result không bao giờ bịa citation.
 

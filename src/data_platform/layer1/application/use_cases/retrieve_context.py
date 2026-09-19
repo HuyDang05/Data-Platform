@@ -31,11 +31,12 @@ from data_platform.layer1.domain.document_index import DocumentChunk
 from data_platform.layer1.domain.retrieval import (
     DEFAULT_TOP_K,
     MIN_SCORE,
+    NO_RESULT_CODE,
     LexicalHit,
     RetrievalMethod,
     RetrievalStatus,
     build_retrieval_query,
-    rank_hits,
+    decide_retrieval,
     score_chunk,
 )
 from data_platform.shared.contracts.access import AccessContext
@@ -92,7 +93,8 @@ class RetrieveContext:
             for chunk, role, title in raw_hits
         ]
         top_k = body.top_k or DEFAULT_TOP_K
-        ranked = rank_hits(scored, top_k=top_k, min_score=MIN_SCORE)
+        decision = decide_retrieval(scored, top_k=top_k, min_score=MIN_SCORE)
+        ranked = decision.hits
         method = (
             RetrievalMethod.HYBRID
             if self._embeddings.is_enabled()
@@ -103,10 +105,19 @@ class RetrieveContext:
             if method is RetrievalMethod.LEXICAL_ONLY
             else ()
         )
-        status = RetrievalStatus.SUCCEEDED if ranked else RetrievalStatus.NO_RESULT
+        status = decision.status
+        if status is RetrievalStatus.NO_RESULT and decision.error_code != NO_RESULT_CODE:
+            raise RuntimeError("NO_RESULT must map to CONTEXT_NOT_FOUND")
         retrieval_id = uuid4()
         package_id = uuid4()
         evidence = tuple(_evidence(hit, retrieval_id, method) for hit in ranked)
+        scores = None
+        if ranked:
+            scores = RetrievalScores(
+                fused=ranked[0].fused_score,
+                lexical=ranked[0].lexical_score,
+                semantic=None,
+            )
         package = ContextPackage(
             context_package_id=package_id,
             retrieval_id=retrieval_id,
@@ -124,11 +135,7 @@ class RetrieveContext:
             retrieval_method=method.value,  # type: ignore[arg-type]
             result_status=status.value,  # type: ignore[arg-type]
             evidence=evidence,
-            scores=RetrievalScores(
-                fused=ranked[0].fused_score if ranked else 0.0,
-                lexical=ranked[0].lexical_score if ranked else 0.0,
-                semantic=None,
-            ),
+            scores=scores,
             access_filtered_count=0,
             warnings=warnings,  # type: ignore[arg-type]
             created_at=now,

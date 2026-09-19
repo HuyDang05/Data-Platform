@@ -218,12 +218,31 @@ def rank_hits(
     return tuple(selected)
 
 
+@dataclass(frozen=True, slots=True)
+class RetrievalDecision:
+    status: RetrievalStatus
+    error_code: str | None
+    hits: tuple[LexicalHit, ...]
+
+
+NO_RESULT_CODE = "CONTEXT_NOT_FOUND"
+
+
+def decide_retrieval(
+    hits: Sequence[LexicalHit],
+    *,
+    top_k: int = DEFAULT_TOP_K,
+    min_score: float = MIN_SCORE,
+) -> RetrievalDecision:
+    ranked = rank_hits(hits, top_k=top_k, min_score=min_score)
+    if not ranked:
+        return RetrievalDecision(RetrievalStatus.NO_RESULT, NO_RESULT_CODE, ())
+    return RetrievalDecision(RetrievalStatus.SUCCEEDED, None, ranked)
+
+
 def _has_exact_match(chunk: DocumentChunk, query: RetrievalQuery) -> bool:
-    identifiers = [
-        term
-        for term in (*query.original_terms, *query.derived_terms)
-        if is_exact_identifier(term)
-    ]
+    primary = query.original_terms or query.derived_terms
+    identifiers = [term for term in primary if is_exact_identifier(term)]
     haystack = {term.casefold() for term in chunk.exact_terms}
     haystack.update(token.casefold() for token in chunk.text.split())
     return any(term.casefold() in haystack for term in identifiers)

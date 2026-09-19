@@ -9,6 +9,7 @@ import pytest
 from data_platform.layer1.application.ports.embedding_index import DisabledEmbeddingIndex
 from data_platform.layer1.application.use_cases.retrieve_context import RetrieveContext
 from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
+from data_platform.layer1.domain.retrieval import NO_RESULT_CODE
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import FixedClock
 from integration.layer1.test_f004_citations import _resolve
@@ -74,3 +75,16 @@ def test_retrieve_gold_queries_1_2_4_are_lexical_only() -> None:
     assert heading.location.location_kind == "HEADING_BLOCK"
     assert heading.location.heading_path
     assert query_4.retrieval_method == "LEXICAL_ONLY"
+
+    query_5 = retrieve.execute(
+        RetrieveContextRequest(
+            target_asset_id=table.id,
+            target_asset_version=1,
+            query="warehouse_temperature_quantum_code",
+        ),
+        context=context,
+    )
+    assert query_5.result_status == "NO_RESULT"
+    assert query_5.evidence == ()
+    assert NO_RESULT_CODE == "CONTEXT_NOT_FOUND"
+    assert query_5.scores is None
