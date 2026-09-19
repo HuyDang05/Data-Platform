@@ -22,10 +22,10 @@ và traceability. Trong mỗi user story, test được đặt trước implemen
 
 **Purpose**: Pin parser dependency và gold fixtures P1; không rebuild environment.
 
-- [ ] T001 Pin runtime `python-docx==1.2.0` trong `pyproject.toml` và `uv.lock` (FR-DOC-004)
-- [ ] T002 [P] Ghi parser/chunker/index/retrieval profile IDs, `python-docx==1.2.0` và API schema `4.0` trong `docs/version-matrix.md` (FR-INDEX-002, FR-RETRIEVE-007)
-- [ ] T003 [P] Tạo gold P1 documents, roles và expected locations trong `infra/fixtures/docs/README.md`, `infra/fixtures/docs/data-dictionary-payroll.docx`, `infra/fixtures/docs/return-policy-sop.pdf`, `infra/fixtures/docs/customer-360-srs.md` và `infra/fixtures/docs/gold-queries.json` (AC-001–AC-003, AC-010–AC-012)
-- [ ] T004 [P] Tạo negative fixtures encrypted PDF, prompt-injection markdown và restricted-document notes trong `infra/fixtures/docs/encrypted.pdf`, `infra/fixtures/docs/prompt-injection.md` và `infra/fixtures/docs/restricted.md` (AC-006, AC-009, AC-034)
+- [X] T001 Pin runtime `python-docx==1.2.0` trong `pyproject.toml` và `uv.lock` (FR-DOC-004)
+- [X] T002 [P] Ghi parser/chunker/index/retrieval profile IDs, `python-docx==1.2.0` và API schema `4.0` trong `docs/version-matrix.md` (FR-INDEX-002, FR-RETRIEVE-007)
+- [X] T003 [P] Tạo gold P1 documents, roles và expected locations trong `infra/fixtures/docs/README.md`, `infra/fixtures/docs/data-dictionary-payroll.docx`, `infra/fixtures/docs/return-policy-sop.pdf`, `infra/fixtures/docs/customer-360-srs.md` và `infra/fixtures/docs/gold-queries.json` (AC-001–AC-003, AC-010–AC-012)
+- [X] T004 [P] Tạo negative fixtures encrypted PDF, prompt-injection markdown và restricted-document notes trong `infra/fixtures/docs/encrypted.pdf`, `infra/fixtures/docs/prompt-injection.md` và `infra/fixtures/docs/restricted.md` (AC-006, AC-009, AC-034)
 
 ---
 

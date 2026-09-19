@@ -1,4 +1,4 @@
-# F000–F003 version and platform matrix
+# F000–F004 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -17,6 +17,7 @@ floating GitHub Actions are not accepted.
 | Celery / Redis Python client | 5.6.3 / 6.4.0 | frozen project dependencies |
 | boto3 / botocore / s3transfer | 1.43.93 / 1.43.94 / 0.19.2 | frozen F002 project dependencies |
 | pypdf | 6.18.1 | frozen F002 project dependencies |
+| python-docx | 1.2.0 | frozen F004 P1 DOCX parser dependency |
 | HTTPX / PyYAML | 0.28.1 / 6.0.3 | frozen F003 metadata acquisition/parsing dependencies |
 | OpenAPI Spec Validator / referencing | 0.8.5 / 0.37.0 | frozen F003 OpenAPI validation/reference dependencies |
 | MCP Python SDK | 1.29.0, no CLI extras | frozen F003 dependency aligned to MCP 2025-11-25 |
@@ -40,6 +41,25 @@ uv and resolve Python 3.12.11.
 F001/F002 fingerprint algorithms and identifiers are not migrated or recomputed. F003 does not
 support REST business invocation, MCP resource content reading, prompt expansion or MCP tool
 invocation.
+
+## F004 Parser, Index and Retrieval Profiles
+
+| Capability | Pinned profile | F004 boundary |
+| --- | --- | --- |
+| HTTP API | schema `4.0` (`/api/v4`) | Index Document and Retrieve Context only; v1–v3 unchanged |
+| Queue task | `Layer1OperationTaskV2` schema `2.0` | `index_document` references only; task v1 unchanged |
+| ContextPackage | schema `4.0` | Evidence handoff; no classification fields |
+| PDF text parser | `parser.pdf-text-pypdf.v1` | `pypdf==6.18.1`; extractable text; no OCR |
+| DOCX parser | `parser.docx-python-docx.v1` | `python-docx==1.2.0` |
+| Markdown/TXT parser | `parser.markdown-txt.v1` | first-party walker; no extra library |
+| Chunker | `chunker.structure-f004.v1` | 400–800 tokens target, ~80 overlap; structure-aware |
+| Lexical index | `lexical.postgres-fts-simple.v1` | PostgreSQL `simple` FTS plus exact-term table |
+| Semantic index | `embedding.disabled.v1` | P1 default; retrieval_method `LEXICAL_ONLY` |
+| Indexing policy | `indexing-policy-f004-v1` | P1 formats; lexical-only |
+| Retrieval policy | `retrieval-policy-f004-v1` | top_k 8, min_score 0.45, max 3 chunks/doc, max 20 expansion terms |
+| Fusion | `retrieval.fusion-f004-v1` | Ready for a later embedding adapter; unused in P1 |
+
+F004 does not pin an embedding model, vector database, OCR engine, or Docling/Tika stack.
 
 ## OCI manifest digests
 
