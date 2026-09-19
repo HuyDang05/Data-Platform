@@ -1,0 +1,650 @@
+openapi: 3.1.1
+info:
+  title: Data Platform Layer 1 Documentation Context API
+  version: 4.0.0
+  description: >
+    v4 contract for F004 Index Document and Retrieve Context. Source registry and
+    metadata discovery remain on /api/v1–/api/v3. This API does not classify
+    assets, answer questions, or register files.
+servers:
+  - url: http://127.0.0.1:8000
+security:
+  - LocalBearer: []
+paths:
+  /api/v4/documents/{asset_id}/index:
+    post:
+      operationId: startDocumentIndexV4
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: asset_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexDocumentRequest'
+      responses:
+        '202':
+          description: Index run accepted or reused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexRunAccepted'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /api/v4/index-runs/{run_id}:
+    get:
+      operationId: getIndexRunV4
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexRun'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/v4/documents/{asset_id}/index-state:
+    get:
+      operationId: getDocumentIndexStateV4
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: asset_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentIndexState'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/v4/context/retrieve:
+    post:
+      operationId: retrieveContextV4
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetrieveContextRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPackage'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /api/v4/context-packages/{context_package_id}:
+    get:
+      operationId: getContextPackageV4
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: context_package_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPackage'
+        '404':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    LocalBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    EnvironmentId:
+      name: X-Environment-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 64
+        pattern: '^[a-z0-9][a-z0-9-]*$'
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 64
+        pattern: '^[a-z0-9][a-z0-9-]*$'
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+  responses:
+    Error:
+      description: Safe normalized error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, code, message, retryable]
+      properties:
+        schema_version:
+          const: '4.0'
+        producer:
+          const: data-platform-api
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]+$'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        retryable:
+          type: boolean
+        details:
+          type: object
+          additionalProperties: true
+    DocumentRole:
+      type: string
+      enum:
+        - DATA_DICTIONARY
+        - ERD
+        - SRS
+        - SYSTEM_DESIGN
+        - API_SPEC
+        - SOP
+        - GLOSSARY
+        - OTHER
+        - UNKNOWN
+    IndexDocumentRequest:
+      type: object
+      additionalProperties: false
+      required: [schema_version, document_asset_version]
+      properties:
+        schema_version:
+          const: '4.0'
+        document_asset_version:
+          type: integer
+          minimum: 1
+        document_role:
+          $ref: '#/components/schemas/DocumentRole'
+        indexing_policy_version:
+          type: string
+          default: indexing-policy-f004-v1
+    IndexRunAccepted:
+      type: object
+      additionalProperties: false
+      required: [schema_version, producer, run_id, reused]
+      properties:
+        schema_version:
+          const: '4.0'
+        producer:
+          const: data-platform-api
+        run_id:
+          type: string
+          format: uuid
+        reused:
+          type: boolean
+    IndexRun:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - run_id
+        - source_id
+        - document_asset_id
+        - document_asset_version
+        - operation
+        - state
+        - correlation_id
+        - created_at
+      properties:
+        schema_version:
+          const: '4.0'
+        producer:
+          const: data-platform-api
+        run_id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        document_asset_id:
+          type: string
+          format: uuid
+        document_asset_version:
+          type: integer
+          minimum: 1
+        operation:
+          const: index_document
+        state:
+          type: string
+          enum:
+            - queued
+            - starting
+            - running
+            - succeeded
+            - partial_success
+            - failed
+            - cancel_requested
+            - cancelled
+            - timed_out
+        indexing_policy_version:
+          type: string
+        correlation_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        result:
+          $ref: '#/components/schemas/IndexDocumentResult'
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+    IndexDocumentResult:
+      type: object
+      additionalProperties: false
+      required: [result_type, complete, document_version_id, index_snapshot_id, chunk_count]
+      properties:
+        result_type:
+          const: INDEX_DOCUMENT
+        complete:
+          type: boolean
+        document_version_id:
+          type: string
+          format: uuid
+        index_snapshot_id:
+          type: string
+          format: uuid
+        chunk_count:
+          type: integer
+          minimum: 0
+        warning_count:
+          type: integer
+          minimum: 0
+        reused_artifacts:
+          type: boolean
+        parser_profile:
+          type: string
+        lexical_profile:
+          type: string
+        semantic_profile:
+          type: string
+    DocumentIndexState:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - document_asset_id
+        - state
+      properties:
+        schema_version:
+          const: '4.0'
+        producer:
+          const: data-platform-api
+        document_asset_id:
+          type: string
+          format: uuid
+        document_role:
+          $ref: '#/components/schemas/DocumentRole'
+        state:
+          type: string
+          enum:
+            - REGISTERED
+            - PARSING
+            - INDEXING
+            - INDEXED
+            - PARTIAL
+            - FAILED
+            - SUPERSEDED
+            - ARCHIVED
+        current_document_version_id:
+          type: string
+          format: uuid
+        current_index_snapshot_id:
+          type: string
+          format: uuid
+        last_index_run_id:
+          type: string
+          format: uuid
+        parser_warnings:
+          type: array
+          items:
+            type: string
+    RetrieveContextRequest:
+      type: object
+      additionalProperties: false
+      required: [schema_version, target_asset_id, target_asset_version]
+      properties:
+        schema_version:
+          const: '4.0'
+        target_asset_id:
+          type: string
+          format: uuid
+        target_asset_version:
+          type: integer
+          minimum: 1
+        query:
+          type: string
+          maxLength: 512
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 20
+        retrieval_policy_version:
+          type: string
+          default: retrieval-policy-f004-v1
+    ExpandedTerm:
+      type: object
+      additionalProperties: false
+      required: [term, origin]
+      properties:
+        term:
+          type: string
+          minLength: 1
+          maxLength: 256
+        origin:
+          type: string
+          enum:
+            - USER
+            - ASSET_NAME
+            - FQN
+            - FIELD
+            - PATH
+            - OPERATION_ID
+            - ALIAS
+            - GLOSSARY
+            - NORMALIZED
+            - PARENT_ASSET
+    PdfLocation:
+      type: object
+      additionalProperties: false
+      required: [location_kind, page_start]
+      properties:
+        location_kind:
+          const: PDF_PAGE
+        page_start:
+          type: integer
+          minimum: 1
+        page_end:
+          type: integer
+          minimum: 1
+    HeadingBlockLocation:
+      type: object
+      additionalProperties: false
+      required: [location_kind, heading_path, block_ordinal]
+      properties:
+        location_kind:
+          const: HEADING_BLOCK
+        heading_path:
+          type: array
+          items:
+            type: string
+        block_ordinal:
+          type: integer
+          minimum: 0
+        table_id:
+          type: string
+        row_start:
+          type: integer
+          minimum: 0
+        row_end:
+          type: integer
+          minimum: 0
+    TextRangeLocation:
+      type: object
+      additionalProperties: false
+      required: [location_kind, line_start]
+      properties:
+        location_kind:
+          const: TEXT_RANGE
+        line_start:
+          type: integer
+          minimum: 1
+        line_end:
+          type: integer
+          minimum: 1
+    StructuredPathLocation:
+      type: object
+      additionalProperties: false
+      required: [location_kind, structured_path]
+      properties:
+        location_kind:
+          const: STRUCTURED_PATH
+        structured_path:
+          type: string
+          minLength: 1
+          maxLength: 2048
+    EvidenceLocation:
+      oneOf:
+        - $ref: '#/components/schemas/PdfLocation'
+        - $ref: '#/components/schemas/HeadingBlockLocation'
+        - $ref: '#/components/schemas/TextRangeLocation'
+        - $ref: '#/components/schemas/StructuredPathLocation'
+    EvidenceReference:
+      type: object
+      additionalProperties: false
+      required:
+        - evidence_id
+        - chunk_id
+        - document_asset_id
+        - document_version_id
+        - source_asset_id
+        - source_asset_version
+        - document_title
+        - document_role
+        - location
+        - content_checksum
+        - excerpt
+        - retrieval_score
+        - retrieval_method
+        - evidence_quality
+        - index_snapshot_id
+        - retrieval_id
+      properties:
+        evidence_id:
+          type: string
+          format: uuid
+        chunk_id:
+          type: string
+          format: uuid
+        document_asset_id:
+          type: string
+          format: uuid
+        document_version_id:
+          type: string
+          format: uuid
+        source_asset_id:
+          type: string
+          format: uuid
+        source_asset_version:
+          type: integer
+          minimum: 1
+        document_title:
+          type: string
+        document_role:
+          $ref: '#/components/schemas/DocumentRole'
+        location:
+          $ref: '#/components/schemas/EvidenceLocation'
+        content_checksum:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        excerpt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        retrieval_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        retrieval_method:
+          type: string
+          enum: [HYBRID, LEXICAL_ONLY]
+        evidence_quality:
+          type: string
+          enum: [NATIVE_TEXT, OCR, OCR_LOW_CONFIDENCE]
+        index_snapshot_id:
+          type: string
+          format: uuid
+        retrieval_id:
+          type: string
+          format: uuid
+    ContextPackage:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - producer
+        - context_package_id
+        - retrieval_id
+        - tenant_id
+        - target_asset_id
+        - target_asset_version
+        - query_fingerprint
+        - original_terms
+        - derived_terms
+        - expanded_terms
+        - retrieval_policy_version
+        - retrieval_method
+        - result_status
+        - evidence
+        - access_filtered_count
+        - warnings
+        - created_at
+      properties:
+        schema_version:
+          const: '4.0'
+        producer:
+          const: data-platform-api
+        context_package_id:
+          type: string
+          format: uuid
+        retrieval_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+        target_asset_id:
+          type: string
+          format: uuid
+        target_asset_version:
+          type: integer
+          minimum: 1
+        query_fingerprint:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        original_terms:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+        derived_terms:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+        expanded_terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpandedTerm'
+          maxItems: 20
+        retrieval_policy_version:
+          type: string
+        retrieval_method:
+          type: string
+          enum: [HYBRID, LEXICAL_ONLY]
+        result_status:
+          type: string
+          enum: [SUCCEEDED, NO_RESULT, PARTIAL, ACCESS_FILTERED, FAILED]
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceReference'
+          maxItems: 20
+        scores:
+          type: object
+          additionalProperties: false
+          properties:
+            fused:
+              type: number
+            lexical:
+              type: number
+            semantic:
+              type: number
+              nullable: true
+        access_filtered_count:
+          type: integer
+          minimum: 0
+        warnings:
+          type: array
+          items:
+            type: string
+            enum:
+              - SEMANTIC_INDEX_UNAVAILABLE
+              - EMBEDDING_BLOCKED_BY_POLICY
+              - PARSER_PARTIAL
+              - LOW_EVIDENCE_QUALITY
+        created_at:
+          type: string
+          format: date-time
+      description: MUST NOT include classification, domain, purpose or sensitivity proposals.
