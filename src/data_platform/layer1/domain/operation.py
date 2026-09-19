@@ -24,6 +24,7 @@ def _aware(value: datetime, field: str) -> datetime:
 class OperationType(StrEnum):
     CONNECTION_TEST = "connection_test"
     DISCOVERY = "discovery"
+    INDEX_DOCUMENT = "index_document"
 
 
 class OperationState(StrEnum):
@@ -54,6 +55,28 @@ def operation_request_fingerprint(
             "configuration_version": configuration_version,
             "operation": operation_type.value,
             "scope_version": scope_version,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def index_document_request_fingerprint(
+    document_asset_id: UUID,
+    document_asset_version: int,
+    content_checksum: str,
+    indexing_policy_version: str,
+) -> str:
+    if _SHA256.fullmatch(content_checksum) is None:
+        raise ValueError("content checksum must be SHA-256")
+    canonical = json.dumps(
+        {
+            "content_checksum": content_checksum,
+            "document_asset_id": str(document_asset_id),
+            "document_asset_version": document_asset_version,
+            "indexing_policy_version": indexing_policy_version,
+            "operation": OperationType.INDEX_DOCUMENT.value,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -122,8 +145,9 @@ class OperationRun:
             self.scope_version is None or self.scope_version < 1
         ):
             raise ValueError("discovery requires a positive scope version")
-        if self.operation_type is OperationType.CONNECTION_TEST and self.scope_version is not None:
-            raise ValueError("connection test must not pin a scope version")
+        unscoped = {OperationType.CONNECTION_TEST, OperationType.INDEX_DOCUMENT}
+        if self.operation_type in unscoped and self.scope_version is not None:
+            raise ValueError("connection test and index document must not pin a scope version")
         if _SHA256.fullmatch(self.request_fingerprint) is None:
             raise ValueError("request fingerprint must be SHA-256")
         if self.deadline_at <= self.created_at:

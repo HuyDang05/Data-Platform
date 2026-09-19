@@ -16,10 +16,11 @@ from sqlalchemy import (
     Integer,
     PrimaryKeyConstraint,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -195,7 +196,7 @@ class OperationRunModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "operation_type IN ('connection_test','discovery') "
+            "operation_type IN ('connection_test','discovery','index_document') "
             "AND state IN ('queued','starting','running','succeeded','partial_success','failed',"
             "'cancel_requested','cancelled','timed_out') "
             "AND dispatch_state IN ('pending','published','unconfirmed')",
@@ -203,7 +204,7 @@ class OperationRunModel(Base):
         ),
         CheckConstraint(
             "(operation_type = 'discovery' AND scope_version IS NOT NULL) OR "
-            "(operation_type = 'connection_test' AND scope_version IS NULL)",
+            "(operation_type IN ('connection_test','index_document') AND scope_version IS NULL)",
             name="ck_operation_runs_scope_version",
         ),
         CheckConstraint(
@@ -294,7 +295,7 @@ class OperationRequestModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "operation_type IN ('connection_test','discovery')",
+            "operation_type IN ('connection_test','discovery','index_document')",
             name="ck_operation_requests_type",
         ),
     )
@@ -575,3 +576,229 @@ class AssetIssueModel(Base):
     safe_message: Mapped[str] = mapped_column(String(256), nullable=False)
     retryable: Mapped[bool | None] = mapped_column(Boolean)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DocumentIndexModel(Base):
+    __tablename__ = "document_indexes"
+    __table_args__ = (
+        PrimaryKeyConstraint("tenant_id", "document_asset_id", name="pk_document_indexes"),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_document_indexes_asset",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_id"],
+            ["layer1_catalog.registered_sources.tenant_id", "layer1_catalog.registered_sources.id"],
+            name="fk_document_indexes_source",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "document_role IN ('DATA_DICTIONARY','ERD','SRS','SYSTEM_DESIGN','API_SPEC',"
+            "'SOP','GLOSSARY','OTHER','UNKNOWN') AND state IN "
+            "('REGISTERED','PARSING','INDEXING','INDEXED','PARTIAL','FAILED',"
+            "'SUPERSEDED','ARCHIVED')",
+            name="ck_document_indexes_state",
+        ),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    document_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    current_document_version_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    current_index_snapshot_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    last_index_run_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DocumentVersionModel(Base):
+    __tablename__ = "document_versions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_document_versions_tenant_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "document_asset_id",
+            "content_checksum",
+            "indexing_policy_version",
+            name="uq_document_versions_logical",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_document_versions_asset",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("asset_version_number > 0", name="ck_document_versions_asset_version"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    indexing_policy_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    parser_profile: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class IndexSnapshotModel(Base):
+    __tablename__ = "index_snapshots"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_index_snapshots_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_version_id"],
+            ["layer1_catalog.document_versions.tenant_id", "layer1_catalog.document_versions.id"],
+            name="fk_index_snapshots_version",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "state IN ('BUILDING','PUBLISHED','ABANDONED') AND chunk_count >= 0 "
+            "AND warning_count >= 0 AND ((state = 'PUBLISHED' AND published_at IS NOT NULL) "
+            "OR (state <> 'PUBLISHED' AND published_at IS NULL))",
+            name="ck_index_snapshots_state",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_version_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    warning_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    lexical_profile: Mapped[str] = mapped_column(String(128), nullable=False)
+    semantic_profile: Mapped[str] = mapped_column(String(128), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ParsedBlockModel(Base):
+    __tablename__ = "parsed_blocks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_parsed_blocks_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_version_id"],
+            ["layer1_catalog.document_versions.tenant_id", "layer1_catalog.document_versions.id"],
+            name="fk_parsed_blocks_version",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("ordinal >= 0", name="ck_parsed_blocks_ordinal"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_version_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    heading_path: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    location: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class DocumentChunkModel(Base):
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_document_chunks_tenant_id"),
+        UniqueConstraint(
+            "document_version_id",
+            "fingerprint",
+            "snapshot_id",
+            name="uq_document_chunks_fingerprint",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_version_id"],
+            ["layer1_catalog.document_versions.tenant_id", "layer1_catalog.document_versions.id"],
+            name="fk_document_chunks_version",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "snapshot_id"],
+            ["layer1_catalog.index_snapshots.tenant_id", "layer1_catalog.index_snapshots.id"],
+            name="fk_document_chunks_snapshot",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "position >= 0 AND source_asset_version > 0 AND "
+            "state IN ('ACTIVE','SUPERSEDED','TOMBSTONED')",
+            name="ck_document_chunks_state",
+        ),
+        Index(
+            "ix_document_chunks_search_vector",
+            "search_vector",
+            postgresql_using="gin",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_version_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    snapshot_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    heading_path: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    location: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    content_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    parser_profile: Mapped[str] = mapped_column(String(128), nullable=False)
+    chunker_profile: Mapped[str] = mapped_column(String(128), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    exact_terms: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    search_vector: Mapped[Any | None] = mapped_column(TSVECTOR)
+
+
+class RetrievalRunModel(Base):
+    __tablename__ = "retrieval_runs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_retrieval_runs_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "target_asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_retrieval_runs_target",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "target_asset_version > 0 AND access_filtered_count >= 0 AND "
+            "retrieval_method IN ('HYBRID','LEXICAL_ONLY') AND status IN "
+            "('SUCCEEDED','NO_RESULT','PARTIAL','ACCESS_FILTERED','FAILED')",
+            name="ck_retrieval_runs_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    principal_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    target_asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    target_asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    retrieval_policy_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    query_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    retrieval_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    access_filtered_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    context_package_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ContextPackageModel(Base):
+    __tablename__ = "context_packages"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_context_packages_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "retrieval_id"],
+            ["layer1_catalog.retrieval_runs.tenant_id", "layer1_catalog.retrieval_runs.id"],
+            name="fk_context_packages_retrieval",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    retrieval_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

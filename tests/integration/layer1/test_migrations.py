@@ -22,12 +22,19 @@ from integration.smoke_support import service_database_lines
 
 EXPECTED_TABLES = {
     "asset_issues",
+    "context_packages",
     "data_assets",
     "discovery_scopes",
+    "document_chunks",
+    "document_indexes",
+    "document_versions",
+    "index_snapshots",
     "metadata_versions",
     "operation_requests",
     "operation_runs",
+    "parsed_blocks",
     "registered_sources",
+    "retrieval_runs",
     "source_configurations",
 }
 
@@ -45,7 +52,7 @@ def _config(*, output_buffer: StringIO | None = None) -> Config:
 def test_layer1_metadata_and_migration_expose_one_independent_head() -> None:
     scripts = ScriptDirectory.from_config(_config())
 
-    assert scripts.get_heads() == ["f003_0003"]
+    assert scripts.get_heads() == ["f004_0004"]
     assert scripts.get_base() == "f001_0001"
     assert set(Base.metadata.tables) == {f"{LAYER1_SCHEMA}.{table}" for table in EXPECTED_TABLES}
     assert all(table.schema == LAYER1_SCHEMA for table in Base.metadata.tables.values())
@@ -123,7 +130,7 @@ def test_repeated_upgrade_reaches_layer1_head_without_touching_crm() -> None:
             config.operational_database,
             config.operational_user,
             "SELECT version_num FROM public.alembic_version_layer1",
-        ) == ["f003_0003"]
+        ) == ["f004_0004"]
         assert (
             set(
                 service_database_lines(

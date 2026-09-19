@@ -9,6 +9,8 @@ from data_platform.layer1.application.ports.operation_publisher import (
     OperationPublication,
 )
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
+from data_platform.layer1.contracts.v4.index import Layer1OperationTaskV2
+from data_platform.layer1.domain.operation import OperationType
 from data_platform.shared.kernel.clock import Clock
 
 OPERATION_TASK_NAME = "data_platform.layer1.operation"
@@ -21,22 +23,50 @@ class CeleryOperationPublisher:
 
     def publish(self, publication: OperationPublication) -> DispatchOutcome:
         run = publication.run
-        message = Layer1OperationTaskV1(
-            schema_version="1.0",
-            producer="data-platform-api",
-            operation=run.operation_type.value,
-            run_id=run.id,
-            source_id=run.source_id,
-            configuration_version=run.configuration_version,
-            scope_version=run.scope_version,
-            environment_id=publication.environment_id,
-            tenant_id=run.tenant_id,
-            correlation_id=run.correlation_id,
-            idempotency_key=publication.idempotency_key,
-            request_checksum=run.request_fingerprint,
-            published_at=self._clock.now(),
-            deadline_at=run.deadline_at,
-        )
+        if run.operation_type is OperationType.INDEX_DOCUMENT:
+            if (
+                publication.document_asset_id is None
+                or publication.document_asset_version is None
+                or publication.content_checksum is None
+                or publication.indexing_policy_version is None
+            ):
+                raise ValueError("index_document publication requires asset, checksum, and policy")
+            message: Layer1OperationTaskV1 | Layer1OperationTaskV2 = Layer1OperationTaskV2(
+                schema_version="2.0",
+                producer="data-platform-api",
+                operation="index_document",
+                run_id=run.id,
+                source_id=run.source_id,
+                document_asset_id=publication.document_asset_id,
+                document_asset_version=publication.document_asset_version,
+                content_checksum=publication.content_checksum,
+                indexing_policy_version=publication.indexing_policy_version,
+                configuration_version=run.configuration_version,
+                environment_id=publication.environment_id,
+                tenant_id=run.tenant_id,
+                correlation_id=run.correlation_id,
+                idempotency_key=publication.idempotency_key,
+                request_checksum=run.request_fingerprint,
+                published_at=self._clock.now(),
+                deadline_at=run.deadline_at,
+            )
+        else:
+            message = Layer1OperationTaskV1(
+                schema_version="1.0",
+                producer="data-platform-api",
+                operation=run.operation_type.value,
+                run_id=run.id,
+                source_id=run.source_id,
+                configuration_version=run.configuration_version,
+                scope_version=run.scope_version,
+                environment_id=publication.environment_id,
+                tenant_id=run.tenant_id,
+                correlation_id=run.correlation_id,
+                idempotency_key=publication.idempotency_key,
+                request_checksum=run.request_fingerprint,
+                published_at=self._clock.now(),
+                deadline_at=run.deadline_at,
+            )
         try:
             self._app.send_task(
                 OPERATION_TASK_NAME,

@@ -36,21 +36,21 @@ chung cho F004A/F004B. Không tạo source/asset catalog mới.
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T005 Viết migration tests nâng từ populated F003 schema, kiểm tra `index_document` operation check, M06 tables, FTS `simple` và guarded downgrade trong `tests/integration/layer1/test_f004_migrations.py` (FR-CORE-002, FR-STATE-001)
-- [ ] T006 [P] Viết compatibility tests khóa `/api/v1`, `/api/v2`, `/api/v3` và task-v1 wire shape unchanged trong `tests/contract/test_f004_legacy_compatibility.py` (FR-CORE-002)
-- [ ] T007 [P] Viết domain tests cho DocumentIndex/DocumentVersion/chunk/snapshot states và `INDEXED` chỉ sau publish trong `tests/unit/layer1/test_f004_index_states.py` (FR-STATE-001, FR-CHUNK-004, FR-INDEX-005)
-- [ ] T008 [P] Viết contract artifact tests cho reviewed `/api/v4`, task-v2 reference-only, ContextPackage schema `4.0` và cấm classification fields trong `tests/contract/test_f004_contract_artifacts.py` (FR-CORE-003, FR-RETRIEVE-007, FR-CITE-001)
-- [ ] T009 Tạo migration `f004_0004_documentation_context` cho operation_type `index_document`, document_index, document_version, parsed_block, document_chunk, tsvector, index_snapshot, retrieval_run và context_package trong `migrations/layer1/versions/f004_0004_documentation_context.py` (FR-CORE-002)
-- [ ] T010 Thêm `OperationType.INDEX_DOCUMENT`, request fingerprint gồm asset/version/checksum/policy và F004 error catalog trong `src/data_platform/layer1/domain/operation.py` và `src/data_platform/layer1/contracts/errors.py` (FR-DOC-003, FR-STATE-003)
-- [ ] T011 Hiện thực DocumentIndex, DocumentVersion, IndexSnapshot, DocumentChunk identity/fingerprint và lifecycle enums trong `src/data_platform/layer1/domain/document_index.py` (FR-CHUNK-002–FR-CHUNK-004, FR-INDEX-005)
-- [ ] T012 Định nghĩa ports `document_content.py`, `document_parser.py`, `document_index_store.py` và `embedding_index.py` (disabled P1) trong `src/data_platform/layer1/application/ports/` (FR-DOC-001, FR-INDEX-002–FR-INDEX-003)
-- [ ] T013 Mở rộng ORM mappings M06 + GIN FTS trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py` (FR-INDEX-001)
-- [ ] T014 Hiện thực index-store repository stubs: load document asset by tenant, persist version/chunks/snapshot pointers, không copy file bytes vào queue trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-DOC-001, FR-ACCESS-003)
-- [ ] T015 Tạo v4 contract primitives trong `src/data_platform/layer1/contracts/v4/common.py`, `src/data_platform/layer1/contracts/v4/index.py`, `src/data_platform/layer1/contracts/v4/context.py` và `src/data_platform/layer1/contracts/v4/__init__.py` (FR-RETRIEVE-007, FR-CITE-001)
-- [ ] T016 Tạo `/api/v4` router shell, mount song song v1–v3, không thay route cũ trong `src/data_platform/layer1/api/v4/router.py`, `src/data_platform/layer1/api/v4/__init__.py`, `src/data_platform/layer1/api/router.py` và `src/data_platform/bootstrap.py` (FR-CORE-002)
-- [ ] T017 Thêm worker `index_document_task.py` và dispatch `INDEX_DOCUMENT` mà không đổi `Layer1OperationTaskV1` trong `src/data_platform/layer1/workers/index_document_task.py`, `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/infrastructure/queue/publisher.py` (FR-CORE-001)
-- [ ] T018 Wire disabled embedding adapter `embedding.disabled.v1` tại `src/data_platform/bootstrap.py` (FR-INDEX-003, AC-017)
-- [ ] T019 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v4, task-v2 và `contracts/context-package.schema.json` đồng thời giữ regression v1–v3/task-v1 (FR-CORE-003)
+- [X] T005 Viết migration tests nâng từ populated F003 schema, kiểm tra `index_document` operation check, M06 tables, FTS `simple` và guarded downgrade trong `tests/integration/layer1/test_f004_migrations.py` (FR-CORE-002, FR-STATE-001)
+- [X] T006 [P] Viết compatibility tests khóa `/api/v1`, `/api/v2`, `/api/v3` và task-v1 wire shape unchanged trong `tests/contract/test_f004_legacy_compatibility.py` (FR-CORE-002)
+- [X] T007 [P] Viết domain tests cho DocumentIndex/DocumentVersion/chunk/snapshot states và `INDEXED` chỉ sau publish trong `tests/unit/layer1/test_f004_index_states.py` (FR-STATE-001, FR-CHUNK-004, FR-INDEX-005)
+- [X] T008 [P] Viết contract artifact tests cho reviewed `/api/v4`, task-v2 reference-only, ContextPackage schema `4.0` và cấm classification fields trong `tests/contract/test_f004_contract_artifacts.py` (FR-CORE-003, FR-RETRIEVE-007, FR-CITE-001)
+- [X] T009 Tạo migration `f004_0004_documentation_context` cho operation_type `index_document`, document_index, document_version, parsed_block, document_chunk, tsvector, index_snapshot, retrieval_run và context_package trong `migrations/layer1/versions/f004_0004_documentation_context.py` (FR-CORE-002)
+- [X] T010 Thêm `OperationType.INDEX_DOCUMENT`, request fingerprint gồm asset/version/checksum/policy và F004 error catalog trong `src/data_platform/layer1/domain/operation.py` và `src/data_platform/layer1/contracts/errors.py` (FR-DOC-003, FR-STATE-003)
+- [X] T011 Hiện thực DocumentIndex, DocumentVersion, IndexSnapshot, DocumentChunk identity/fingerprint và lifecycle enums trong `src/data_platform/layer1/domain/document_index.py` (FR-CHUNK-002–FR-CHUNK-004, FR-INDEX-005)
+- [X] T012 Định nghĩa ports `document_content.py`, `document_parser.py`, `document_index_store.py` và `embedding_index.py` (disabled P1) trong `src/data_platform/layer1/application/ports/` (FR-DOC-001, FR-INDEX-002–FR-INDEX-003)
+- [X] T013 Mở rộng ORM mappings M06 + GIN FTS trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py` (FR-INDEX-001)
+- [X] T014 Hiện thực index-store repository stubs: load document asset by tenant, persist version/chunks/snapshot pointers, không copy file bytes vào queue trong `src/data_platform/layer1/infrastructure/db/repository.py` (FR-DOC-001, FR-ACCESS-003)
+- [X] T015 Tạo v4 contract primitives trong `src/data_platform/layer1/contracts/v4/common.py`, `src/data_platform/layer1/contracts/v4/index.py`, `src/data_platform/layer1/contracts/v4/context.py` và `src/data_platform/layer1/contracts/v4/__init__.py` (FR-RETRIEVE-007, FR-CITE-001)
+- [X] T016 Tạo `/api/v4` router shell, mount song song v1–v3, không thay route cũ trong `src/data_platform/layer1/api/v4/router.py`, `src/data_platform/layer1/api/v4/__init__.py`, `src/data_platform/layer1/api/router.py` và `src/data_platform/bootstrap.py` (FR-CORE-002)
+- [X] T017 Thêm worker `index_document_task.py` và dispatch `INDEX_DOCUMENT` mà không đổi `Layer1OperationTaskV1` trong `src/data_platform/layer1/workers/index_document_task.py`, `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/infrastructure/queue/publisher.py` (FR-CORE-001)
+- [X] T018 Wire disabled embedding adapter `embedding.disabled.v1` tại `src/data_platform/bootstrap.py` (FR-INDEX-003, AC-017)
+- [X] T019 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v4, task-v2 và `contracts/context-package.schema.json` đồng thời giữ regression v1–v3/task-v1 (FR-CORE-003)
 
 **Checkpoint**: Schema/domain/v4 shell sẵn sàng; F000–F003 compatibility tests xanh.
 

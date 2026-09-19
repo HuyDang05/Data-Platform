@@ -52,8 +52,13 @@ from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, regist
 from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
 from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
+from data_platform.layer1.api.v4.router import mount_layer1_v4_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
+from data_platform.layer1.application.ports.embedding_index import (
+    DisabledEmbeddingIndex,
+    EmbeddingIndex,
+)
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteCapabilityDiscovery,
@@ -112,6 +117,7 @@ from data_platform.layer1.infrastructure.queue.publisher import (
     OPERATION_TASK_NAME,
     CeleryOperationPublisher,
 )
+from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.layer1.workers.operation_task import (
     Layer1OperationTaskHandler,
     register_operation_task,
@@ -167,6 +173,7 @@ class RuntimeContainer:
     list_asset_versions_v3: ListAssetVersionsV3
     compare_asset_versions_v3: CompareAssetVersionsV3
     list_asset_issues_v3: ListAssetIssuesV3
+    embedding_index: EmbeddingIndex
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -313,6 +320,7 @@ def build_runtime(
             SourceType.REST_API: rest_discovery,
             SourceType.MCP: mcp_discovery,
         },
+        index_document_executor=IndexDocumentTaskHandler(),
     )
     register_operation_task(
         celery,
@@ -376,6 +384,7 @@ def build_runtime(
         list_asset_versions_v3=ListAssetVersionsV3(source_repository),
         compare_asset_versions_v3=CompareAssetVersionsV3(source_repository),
         list_asset_issues_v3=ListAssetIssuesV3(source_repository),
+        embedding_index=DisabledEmbeddingIndex(),
     )
 
 
@@ -448,6 +457,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         compare_asset_versions=runtime.compare_asset_versions_v3,
         list_asset_issues=runtime.list_asset_issues_v3,
     )
+    mount_layer1_v4_routes(app)
     return app
 
 

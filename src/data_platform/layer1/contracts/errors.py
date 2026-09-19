@@ -44,13 +44,33 @@ class Layer1V3ErrorCode(StrEnum):
     DISCOVERY_INCOMPLETE = "DISCOVERY_INCOMPLETE"
 
 
+class Layer1V4ErrorCode(StrEnum):
+    DOCUMENT_NOT_FOUND = "DOCUMENT_NOT_FOUND"
+    DOCUMENT_VERSION_NOT_FOUND = "DOCUMENT_VERSION_NOT_FOUND"
+    DOCUMENT_FORMAT_UNSUPPORTED = "DOCUMENT_FORMAT_UNSUPPORTED"
+    DOCUMENT_TOO_LARGE = "DOCUMENT_TOO_LARGE"
+    CONTENT_REFERENCE_UNAVAILABLE = "CONTENT_REFERENCE_UNAVAILABLE"
+    CHECKSUM_MISMATCH = "CHECKSUM_MISMATCH"
+    PARSE_FAILED = "PARSE_FAILED"
+    PARSE_BLOCKED = "PARSE_BLOCKED"
+    NO_EXTRACTABLE_TEXT = "NO_EXTRACTABLE_TEXT"
+    CHUNKING_FAILED = "CHUNKING_FAILED"
+    EMBEDDING_BLOCKED_BY_POLICY = "EMBEDDING_BLOCKED_BY_POLICY"
+    EMBEDDING_FAILED = "EMBEDDING_FAILED"
+    INDEX_BUILD_FAILED = "INDEX_BUILD_FAILED"
+    INDEX_VERSION_CONFLICT = "INDEX_VERSION_CONFLICT"
+    CONTEXT_NOT_FOUND = "CONTEXT_NOT_FOUND"
+    ACCESS_FILTERED = "ACCESS_FILTERED"
+    CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
     def __init__(
         self,
         *,
-        code: Layer1ErrorCode | Layer1V2ErrorCode | Layer1V3ErrorCode,
+        code: Layer1ErrorCode | Layer1V2ErrorCode | Layer1V3ErrorCode | Layer1V4ErrorCode,
         message: str,
         retryable: bool = False,
         details: Mapping[str, ErrorDetail] | None = None,
@@ -123,6 +143,23 @@ class ConnectorNotRegisteredError(Layer1Error):
             code=Layer1V2ErrorCode.CONNECTOR_NOT_REGISTERED,
             message="Source connector is not available",
             details={"source_type": source_type},
+        )
+
+
+class DocumentationContextError(Layer1Error):
+    def __init__(
+        self,
+        code: Layer1V4ErrorCode,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            retryable=retryable,
+            details=details,
         )
 
 

@@ -16,6 +16,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.contracts.errors import ConflictError
+from data_platform.layer1.domain.document_index import (
+    DocumentChunk,
+    DocumentIndex,
+    DocumentIndexState,
+    DocumentRole,
+    DocumentVersion,
+    IndexSnapshot,
+)
 from data_platform.layer1.domain.metadata import (
     ApiOperationIdentity,
     AssetIssue,
@@ -96,6 +104,10 @@ from data_platform.layer1.infrastructure.db.models import (
     AssetIssueModel,
     DataAssetModel,
     DiscoveryScopeModel,
+    DocumentChunkModel,
+    DocumentIndexModel,
+    DocumentVersionModel,
+    IndexSnapshotModel,
     MetadataVersionModel,
     OperationRequestModel,
     OperationRunModel,
@@ -973,6 +985,86 @@ def _issue_model(issue: AssetIssue) -> AssetIssueModel:
         safe_message=issue.safe_message,
         retryable=issue.retryable,
         occurred_at=issue.occurred_at,
+    )
+
+
+def _document_index_model(index: DocumentIndex) -> DocumentIndexModel:
+    return DocumentIndexModel(
+        tenant_id=index.tenant_id,
+        document_asset_id=index.document_asset_id,
+        source_id=index.source_id,
+        document_role=index.document_role.value,
+        state=index.state.value,
+        current_document_version_id=index.current_document_version_id,
+        current_index_snapshot_id=index.current_index_snapshot_id,
+        last_index_run_id=index.last_index_run_id,
+        updated_at=index.updated_at,
+    )
+
+
+def _document_index_from_model(row: DocumentIndexModel) -> DocumentIndex:
+    return DocumentIndex(
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        document_asset_id=row.document_asset_id,
+        document_role=DocumentRole(row.document_role),
+        state=DocumentIndexState(row.state),
+        current_document_version_id=row.current_document_version_id,
+        current_index_snapshot_id=row.current_index_snapshot_id,
+        last_index_run_id=row.last_index_run_id,
+        updated_at=row.updated_at,
+    )
+
+
+def _document_version_model(version: DocumentVersion) -> DocumentVersionModel:
+    return DocumentVersionModel(
+        id=version.id,
+        tenant_id=version.tenant_id,
+        document_asset_id=version.document_asset_id,
+        source_id=version.source_id,
+        asset_version_number=version.asset_version_number,
+        content_checksum=version.content_checksum,
+        mime_type=version.mime_type,
+        indexing_policy_version=version.indexing_policy_version,
+        parser_profile=version.parser_profile,
+        created_at=version.created_at,
+    )
+
+
+def _index_snapshot_model(snapshot: IndexSnapshot) -> IndexSnapshotModel:
+    return IndexSnapshotModel(
+        id=snapshot.id,
+        tenant_id=snapshot.tenant_id,
+        document_version_id=snapshot.document_version_id,
+        state=snapshot.state.value,
+        chunk_count=snapshot.chunk_count,
+        warning_count=snapshot.warning_count,
+        lexical_profile=snapshot.lexical_profile,
+        semantic_profile=snapshot.semantic_profile,
+        published_at=snapshot.published_at,
+        created_at=snapshot.created_at,
+    )
+
+
+def _document_chunk_model(chunk: DocumentChunk) -> DocumentChunkModel:
+    return DocumentChunkModel(
+        id=chunk.id,
+        tenant_id=chunk.tenant_id,
+        document_version_id=chunk.document_version_id,
+        source_asset_id=chunk.source_asset_id,
+        source_asset_version=chunk.source_asset_version,
+        snapshot_id=chunk.snapshot_id,
+        fingerprint=chunk.fingerprint,
+        position=chunk.position,
+        heading_path=list(chunk.heading_path),
+        location=dict(chunk.location),
+        text=chunk.text,
+        content_checksum=chunk.content_checksum,
+        parser_profile=chunk.parser_profile,
+        chunker_profile=chunk.chunker_profile,
+        state=chunk.state.value,
+        exact_terms=list(chunk.exact_terms),
+        search_vector=None,
     )
 
 
@@ -2556,6 +2648,47 @@ class SqlCatalogUnitOfWork:
         self.session.add(_asset_model(asset))
         self.session.flush()
         self.session.add(_metadata_model(version))
+
+    def load_document_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
+        return self.get_asset(tenant_id, asset_id)
+
+    def load_document_index(self, tenant_id: str, asset_id: UUID) -> DocumentIndex | None:
+        row = self.session.scalar(
+            select(DocumentIndexModel).where(
+                DocumentIndexModel.tenant_id == tenant_id,
+                DocumentIndexModel.document_asset_id == asset_id,
+            )
+        )
+        return _document_index_from_model(row) if row is not None else None
+
+    def persist_document_index_artifacts(
+        self,
+        *,
+        index: DocumentIndex,
+        version: DocumentVersion,
+        snapshot: IndexSnapshot,
+        chunks: Sequence[DocumentChunk],
+    ) -> None:
+        self.session.merge(_document_version_model(version))
+        self.session.merge(_index_snapshot_model(snapshot))
+        for chunk in chunks:
+            self.session.merge(_document_chunk_model(chunk))
+        existing = self.session.scalar(
+            select(DocumentIndexModel).where(
+                DocumentIndexModel.tenant_id == index.tenant_id,
+                DocumentIndexModel.document_asset_id == index.document_asset_id,
+            )
+        )
+        if existing is None:
+            self.session.add(_document_index_model(index))
+            return
+        existing.source_id = index.source_id
+        existing.document_role = index.document_role.value
+        existing.state = index.state.value
+        existing.current_document_version_id = index.current_document_version_id
+        existing.current_index_snapshot_id = index.current_index_snapshot_id
+        existing.last_index_run_id = index.last_index_run_id
+        existing.updated_at = index.updated_at
 
 
 class SqlCatalogRepository:

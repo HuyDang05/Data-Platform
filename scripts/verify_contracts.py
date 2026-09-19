@@ -29,6 +29,10 @@ F002_REVIEWED_QUEUE_SCHEMA = F002_CONTRACT_ROOT / "operation-task.schema.json"
 F003_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "004-discover-rest-mcp-capabilities" / "contracts"
 F003_REVIEWED_OPENAPI = F003_CONTRACT_ROOT / "openapi.yaml"
 F003_REVIEWED_QUEUE_SCHEMA = F003_CONTRACT_ROOT / "operation-task.schema.json"
+F004_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "005-retrieve-documentation-context" / "contracts"
+F004_REVIEWED_OPENAPI = F004_CONTRACT_ROOT / "openapi.yaml"
+F004_REVIEWED_QUEUE_SCHEMA = F004_CONTRACT_ROOT / "operation-task-v2.schema.json"
+F004_CONTEXT_PACKAGE_SCHEMA = F004_CONTRACT_ROOT / "context-package.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -326,6 +330,84 @@ def verify_reviewed_f003_contracts(
     )
 
 
+F004ReviewedContractReport = F002ReviewedContractReport
+_F004_FORBIDDEN_CONTEXT_FIELDS = ("classification", "domain", "purpose", "sensitivity")
+
+
+def verify_reviewed_f004_contracts(
+    openapi_path: Path = F004_REVIEWED_OPENAPI,
+    queue_schema_path: Path = F004_REVIEWED_QUEUE_SCHEMA,
+    context_package_path: Path = F004_CONTEXT_PACKAGE_SCHEMA,
+    *,
+    f001_openapi_path: Path = F001_REVIEWED_OPENAPI,
+    f002_openapi_path: Path = F002_REVIEWED_OPENAPI,
+    f003_openapi_path: Path = F003_REVIEWED_OPENAPI,
+    f001_queue_schema_path: Path = F001_REVIEWED_QUEUE_SCHEMA,
+    f003_queue_schema_path: Path = F003_REVIEWED_QUEUE_SCHEMA,
+) -> F004ReviewedContractReport:
+    """Validate F004 v4/task-v2/context-package and prove frozen v1-v3 stay isolated."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+    examples = verify_reviewed_queue_schema(queue_schema_path)
+
+    f001_queue = load_json_schema(f001_queue_schema_path)
+    f003_queue = load_json_schema(f003_queue_schema_path)
+    f004_queue = load_json_schema(queue_schema_path)
+    _require_expected(
+        _schema_projection(f001_queue, f001_queue),
+        _schema_projection(f003_queue, f003_queue),
+        "f004.operation-task-v1-regression",
+    )
+    if _schema_projection(f004_queue, f004_queue) == _schema_projection(f003_queue, f003_queue):
+        raise ContractViolation("F004 operation-task v2 must be distinct from task v1")
+    if f004_queue.get("properties", {}).get("schema_version", {}).get("const") != "2.0":
+        raise ContractViolation("F004 operation-task schema_version must be 2.0")
+    if "content" in f004_queue.get("properties", {}):
+        raise ContractViolation("F004 operation-task v2 must not carry file bytes")
+
+    context_schema = load_json_schema(context_package_path)
+    try:
+        Draft202012Validator.check_schema(context_schema)
+    except SchemaError as error:
+        raise ContractViolation(f"invalid ContextPackage schema: {context_package_path}") from error
+    context_properties = _mapping(context_schema.get("properties"), "ContextPackage properties")
+    if any(field in context_properties for field in _F004_FORBIDDEN_CONTEXT_FIELDS):
+        raise ContractViolation("ContextPackage must not declare classification fields")
+    if context_schema.get("additionalProperties") is not False:
+        raise ContractViolation("ContextPackage must forbid additional properties")
+
+    f001_paths = _mapping(load_openapi(f001_openapi_path).get("paths"), "F001 paths")
+    f002_paths = _mapping(load_openapi(f002_openapi_path).get("paths"), "F002 paths")
+    f003_paths = _mapping(load_openapi(f003_openapi_path).get("paths"), "F003 paths")
+    f004_paths = _mapping(load_openapi(openapi_path).get("paths"), "F004 paths")
+    if not f001_paths or not all(path.startswith("/api/v1/") for path in f001_paths):
+        raise ContractViolation("F001 HTTP contract must remain exclusively under /api/v1")
+    if not f002_paths or not all(path.startswith("/api/v2/") for path in f002_paths):
+        raise ContractViolation("F002 HTTP contract must remain exclusively under /api/v2")
+    if not f003_paths or not all(path.startswith("/api/v3/") for path in f003_paths):
+        raise ContractViolation("F003 HTTP contract must remain exclusively under /api/v3")
+    if not f004_paths or not all(path.startswith("/api/v4/") for path in f004_paths):
+        raise ContractViolation("F004 HTTP contract must remain exclusively under /api/v4")
+    overlapping_paths = (
+        set(f001_paths) & set(f002_paths)
+        or set(f001_paths) & set(f003_paths)
+        or set(f001_paths) & set(f004_paths)
+        or set(f002_paths) & set(f003_paths)
+        or set(f002_paths) & set(f004_paths)
+        or set(f003_paths) & set(f004_paths)
+    )
+    if overlapping_paths:
+        raise ContractViolation("versioned HTTP paths must not overlap")
+
+    return F004ReviewedContractReport(
+        operations,
+        schemas,
+        references,
+        examples,
+        queue_v1_compatible=True,
+        versioned_http_surfaces=True,
+    )
+
+
 def _resolve(document: Mapping[str, Any], value: Mapping[str, Any]) -> dict[str, Any]:
     reference = value.get("$ref")
     if not isinstance(reference, str):
@@ -605,6 +687,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--f002-queue-schema", type=Path, default=F002_REVIEWED_QUEUE_SCHEMA)
     parser.add_argument("--f003-openapi", type=Path, default=F003_REVIEWED_OPENAPI)
     parser.add_argument("--f003-queue-schema", type=Path, default=F003_REVIEWED_QUEUE_SCHEMA)
+    parser.add_argument("--f004-openapi", type=Path, default=F004_REVIEWED_OPENAPI)
+    parser.add_argument("--f004-queue-schema", type=Path, default=F004_REVIEWED_QUEUE_SCHEMA)
+    parser.add_argument("--f004-context-package", type=Path, default=F004_CONTEXT_PACKAGE_SCHEMA)
     return parser
 
 
@@ -629,6 +714,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             f001_queue_schema_path=arguments.f001_queue_schema,
             f002_queue_schema_path=arguments.f002_queue_schema,
         )
+        f004_report = verify_reviewed_f004_contracts(
+            arguments.f004_openapi,
+            arguments.f004_queue_schema,
+            arguments.f004_context_package,
+            f001_openapi_path=arguments.f001_openapi,
+            f002_openapi_path=arguments.f002_openapi,
+            f003_openapi_path=arguments.f003_openapi,
+            f001_queue_schema_path=arguments.f001_queue_schema,
+            f003_queue_schema_path=arguments.f003_queue_schema,
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
@@ -640,6 +735,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "f001_reviewed": asdict(f001_report),
                 "f002_reviewed": asdict(f002_report),
                 "f003_reviewed": asdict(f003_report),
+                "f004_reviewed": asdict(f004_report),
             },
             sort_keys=True,
         )

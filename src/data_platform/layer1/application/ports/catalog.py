@@ -10,6 +10,12 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
+from data_platform.layer1.domain.document_index import (
+    DocumentChunk,
+    DocumentIndex,
+    DocumentVersion,
+    IndexSnapshot,
+)
 from data_platform.layer1.domain.metadata import (
     AssetIssue,
     AssetType,
@@ -216,6 +222,19 @@ class CatalogUnitOfWork(Protocol):
     ) -> MetadataVersion | None: ...
 
     def list_versions(self, tenant_id: str, asset_id: UUID) -> Sequence[MetadataVersion]: ...
+
+    def load_document_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None: ...
+
+    def load_document_index(self, tenant_id: str, asset_id: UUID) -> DocumentIndex | None: ...
+
+    def persist_document_index_artifacts(
+        self,
+        *,
+        index: DocumentIndex,
+        version: DocumentVersion,
+        snapshot: IndexSnapshot,
+        chunks: Sequence[DocumentChunk],
+    ) -> None: ...
 
 
 class CatalogRepository(Protocol):

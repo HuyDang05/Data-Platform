@@ -33,7 +33,7 @@ def _config(*, output_buffer: StringIO | None = None) -> Config:
 def test_f003_is_single_head_and_orm_exposes_shared_capability_columns() -> None:
     scripts = ScriptDirectory.from_config(_config())
 
-    assert scripts.get_heads() == ["f003_0003"]
+    assert scripts.get_heads() == ["f004_0004"]
     assert cast(Table, SourceConfigurationModel.__table__).c.credential_ref.nullable is True
     assets = cast(Table, DataAssetModel.__table__)
     assert assets.c.consecutive_missing_count.nullable is False
