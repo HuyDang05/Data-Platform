@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from data_platform.layer1.application.ports.document_content import DocumentContent
 from data_platform.layer1.infrastructure.parsers.docx import DOCX_PARSER_PROFILE, DocxParser
 
@@ -30,3 +32,18 @@ def test_docx_preserves_heading_and_table_header_with_field_rows() -> None:
     assert "field" in table.text
     assert "ma_nv" in table.text
     assert "ERP_DB.public.tbl_24" in "\n".join(block.text for block in blocks)
+
+
+def test_invalid_docx_bytes_are_parse_failed() -> None:
+    from data_platform.layer1.contracts.errors import DocumentationContextError, Layer1V4ErrorCode
+
+    with pytest.raises(DocumentationContextError) as raised:
+        DocxParser().parse(
+            DocumentContent(
+                "bad.docx",
+                "c" * 64,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                b"not-a-docx",
+            )
+        )
+    assert raised.value.code == Layer1V4ErrorCode.PARSE_FAILED.value

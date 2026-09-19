@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID, uuid4
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]+$")
@@ -25,6 +26,14 @@ class OperationType(StrEnum):
     CONNECTION_TEST = "connection_test"
     DISCOVERY = "discovery"
     INDEX_DOCUMENT = "index_document"
+
+
+def as_legacy_operation(operation_type: OperationType) -> Literal["connection_test", "discovery"]:
+    if operation_type is OperationType.INDEX_DOCUMENT:
+        raise ValueError("index_document is not a v1/v2/v3 operation")
+    if operation_type is OperationType.DISCOVERY:
+        return "discovery"
+    return "connection_test"
 
 
 class OperationState(StrEnum):

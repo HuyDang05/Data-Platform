@@ -55,3 +55,11 @@ def test_pdf_does_not_invent_a_page_when_the_file_has_no_pages() -> None:
     with pytest.raises(DocumentationContextError) as raised:
         PdfTextParser().parse(empty)
     assert raised.value.code == Layer1V4ErrorCode.NO_EXTRACTABLE_TEXT.value
+
+
+def test_corrupt_pdf_bytes_are_parse_failed() -> None:
+    with pytest.raises(DocumentationContextError) as raised:
+        PdfTextParser().parse(
+            DocumentContent("broken.pdf", "a" * 64, "application/pdf", b"%PDF-not-valid")
+        )
+    assert raised.value.code == Layer1V4ErrorCode.PARSE_FAILED.value

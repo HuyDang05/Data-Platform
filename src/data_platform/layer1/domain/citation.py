@@ -107,15 +107,15 @@ def parse_chunk_location(
         page_end = payload.get("page_end")
         return CitationLocation(
             kind=LocationKind.PDF_PAGE,
-            page_start=int(payload["page_start"]),
-            page_end=int(page_end) if page_end is not None else None,
+            page_start=_citation_int(payload["page_start"]) or 0,
+            page_end=_citation_int(page_end, required=False),
         )
     if kind_raw == LocationKind.TEXT_RANGE:
         line_end = payload.get("line_end")
         return CitationLocation(
             kind=LocationKind.TEXT_RANGE,
-            line_start=int(payload["line_start"]),
-            line_end=int(line_end) if line_end is not None else None,
+            line_start=_citation_int(payload["line_start"]) or 0,
+            line_end=_citation_int(line_end, required=False),
         )
     if kind_raw == LocationKind.STRUCTURED_PATH:
         return CitationLocation(
@@ -130,10 +130,10 @@ def parse_chunk_location(
     return CitationLocation(
         kind=LocationKind.HEADING_BLOCK,
         heading_path=path,
-        block_ordinal=int(payload.get("block_ordinal") or 0),
+        block_ordinal=_citation_int(payload.get("block_ordinal") or 0) or 0,
         table_id=str(table_id) if table_id is not None else None,
-        row_start=int(row_start) if row_start is not None else None,
-        row_end=int(row_end) if row_end is not None else None,
+        row_start=_citation_int(row_start, required=False),
+        row_end=_citation_int(row_end, required=False),
     )
 
 
@@ -190,6 +190,16 @@ def provenance_key(
             location.structured_path,
         ),
     )
+
+
+def _citation_int(value: object, *, required: bool = True) -> int | None:
+    if value is None:
+        if required:
+            raise ValueError("citation coordinate is required")
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        raise ValueError("citation coordinate must be an integer")
+    return int(value)
 
 
 def _is_non_pdf_profile(profile: str) -> bool:

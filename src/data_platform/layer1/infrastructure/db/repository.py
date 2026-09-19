@@ -2894,9 +2894,7 @@ class SqlCatalogUnitOfWork:
         existing.last_index_run_id = index.last_index_run_id
         existing.updated_at = index.updated_at
 
-    def find_document_index_by_run(
-        self, tenant_id: str, run_id: UUID
-    ) -> DocumentIndex | None:
+    def find_document_index_by_run(self, tenant_id: str, run_id: UUID) -> DocumentIndex | None:
         row = self.session.scalar(
             select(DocumentIndexModel).where(
                 DocumentIndexModel.tenant_id == tenant_id,
@@ -2953,9 +2951,7 @@ class SqlCatalogUnitOfWork:
         cleaned = [term for term in terms if term]
         if cleaned:
             tsquery = func.plainto_tsquery("simple", " ".join(cleaned))
-            exact_match = [
-                DocumentChunkModel.exact_terms.contains([term]) for term in cleaned
-            ]
+            exact_match = [DocumentChunkModel.exact_terms.contains([term]) for term in cleaned]
             statement = statement.where(
                 or_(DocumentChunkModel.search_vector.op("@@")(tsquery), *exact_match)
             )
@@ -3022,6 +3018,9 @@ class SqlCatalogUnitOfWork:
             )
         )
         return dict(row.payload) if row is not None else None
+
+
+class SqlCatalogRepository:
     """Create short-lived sessions and commit or roll back exactly once."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:

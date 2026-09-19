@@ -87,7 +87,7 @@ from data_platform.layer1.domain.metadata import (
     diff_canonical_capability_metadata,
     diff_canonical_file_metadata,
 )
-from data_platform.layer1.domain.operation import OperationRun, OperationType
+from data_platform.layer1.domain.operation import OperationRun, OperationType, as_legacy_operation
 from data_platform.layer1.domain.scope import DiscoveryScope
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfiguration, SourceType
 from data_platform.shared.contracts.access import AccessContext
@@ -163,7 +163,7 @@ def operation_run_contract(run: OperationRun) -> OperationRunContract:
     return OperationRunContract(
         run_id=run.id,
         source_id=run.source_id,
-        operation=run.operation_type.value,
+        operation=as_legacy_operation(run.operation_type),
         state=cast(Literal["queued", "running", "succeeded", "failed"], run.state.value),
         configuration_version=run.configuration_version,
         scope_version=run.scope_version,

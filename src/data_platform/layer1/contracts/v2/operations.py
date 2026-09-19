@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import Field, field_validator, model_validator
 
 from data_platform.layer1.contracts.v2.common import StrictLayer1V2Contract
-from data_platform.layer1.domain.operation import OperationRun, OperationType
+from data_platform.layer1.domain.operation import OperationRun, OperationType, as_legacy_operation
 
 
 class OperationFailure(StrictLayer1V2Contract):
@@ -149,7 +149,7 @@ class OperationRunV2(StrictLayer1V2Contract):
         return cls(
             run_id=run.id,
             source_id=run.source_id,
-            operation=run.operation_type.value,
+            operation=as_legacy_operation(run.operation_type),
             state=cast(
                 Literal["queued", "running", "succeeded", "failed"],
                 run.state.value

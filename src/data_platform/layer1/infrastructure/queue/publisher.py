@@ -10,7 +10,7 @@ from data_platform.layer1.application.ports.operation_publisher import (
 )
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
 from data_platform.layer1.contracts.v4.index import Layer1OperationTaskV2
-from data_platform.layer1.domain.operation import OperationType
+from data_platform.layer1.domain.operation import OperationType, as_legacy_operation
 from data_platform.shared.kernel.clock import Clock
 
 OPERATION_TASK_NAME = "data_platform.layer1.operation"
@@ -54,7 +54,7 @@ class CeleryOperationPublisher:
             message = Layer1OperationTaskV1(
                 schema_version="1.0",
                 producer="data-platform-api",
-                operation=run.operation_type.value,
+                operation=as_legacy_operation(run.operation_type),
                 run_id=run.id,
                 source_id=run.source_id,
                 configuration_version=run.configuration_version,

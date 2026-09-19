@@ -138,7 +138,8 @@ def test_f002_object_store_adapter_stays_behind_infrastructure_boundary() -> Non
             imports.append(path)
 
     assert set(imports) == {
-        Path("src/data_platform/layer1/infrastructure/object_store/connector.py")
+        Path("src/data_platform/layer1/infrastructure/object_store/connector.py"),
+        Path("src/data_platform/layer1/infrastructure/object_store/content.py"),
     }
 
 
@@ -160,7 +161,10 @@ def test_f002_pypdf_dependency_is_isolated_to_pdf_infrastructure_adapter() -> No
         ):
             importers.append(path)
 
-    assert importers == [Path("src/data_platform/layer1/infrastructure/object_store/pdf.py")]
+    assert set(importers) == {
+        Path("src/data_platform/layer1/infrastructure/object_store/pdf.py"),
+        Path("src/data_platform/layer1/infrastructure/parsers/pdf.py"),
+    }
 
 
 @pytest.mark.architecture
@@ -246,3 +250,65 @@ def test_f003_application_has_no_invocation_or_resource_read_port() -> None:
     ):
         text = path.read_text(encoding="utf-8")
         assert all(token not in text for token in _FORBIDDEN_INVOCATION)
+
+
+_F004_PARSER_SDKS = frozenset({"pypdf", "docx"})
+_F004_PARSER_PREFIXES = (Path("src/data_platform/layer1/infrastructure/parsers"),)
+_F004_LLM_CLIENTS = frozenset(
+    {
+        "openai",
+        "anthropic",
+        "langchain",
+        "llama_index",
+        "litellm",
+        "cohere",
+        "huggingface_hub",
+        "vertexai",
+    }
+)
+_F004_CLASSIFICATION_TOKENS = (
+    "ClassificationPort",
+    "ClassificationProposal",
+    "proposed_domain",
+    "proposed_purpose",
+    "semantic_classification",
+)
+
+
+@pytest.mark.architecture
+def test_f004_parser_sdks_stay_in_infrastructure() -> None:
+    offenders: list[Path] = []
+    for path in Path("src/data_platform").rglob("*.py"):
+        imported = _top_level_imports(path)
+        if imported.isdisjoint(_F004_PARSER_SDKS):
+            continue
+        if any(path.is_relative_to(prefix) for prefix in _F004_PARSER_PREFIXES):
+            continue
+        if path == Path("src/data_platform/layer1/infrastructure/object_store/pdf.py"):
+            continue
+        offenders.append(path)
+    assert offenders == []
+
+
+@pytest.mark.architecture
+def test_f004_domain_has_no_parser_sdk_or_llm_client() -> None:
+    for path in (
+        *Path("src/data_platform/layer1/domain").rglob("*.py"),
+        *Path("src/data_platform/layer1/application").rglob("*.py"),
+        *Path("src/data_platform/layer1/contracts").rglob("*.py"),
+    ):
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F004_PARSER_SDKS | _F004_LLM_CLIENTS)
+        text = path.read_text(encoding="utf-8")
+        assert all(token not in text for token in _F004_CLASSIFICATION_TOKENS)
+
+
+@pytest.mark.architecture
+def test_f004_fts_write_stays_in_infrastructure() -> None:
+    offenders = [
+        path
+        for path in Path("src/data_platform/layer1").rglob("*.py")
+        if "to_tsvector" in path.read_text(encoding="utf-8")
+        and path != Path("src/data_platform/layer1/infrastructure/db/repository.py")
+    ]
+    assert offenders == []

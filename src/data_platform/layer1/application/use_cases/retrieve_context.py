@@ -107,11 +107,7 @@ class RetrieveContext:
             if self._embeddings.is_enabled()
             else RetrievalMethod.LEXICAL_ONLY
         )
-        warnings = (
-            ("SEMANTIC_INDEX_UNAVAILABLE",)
-            if method is RetrievalMethod.LEXICAL_ONLY
-            else ()
-        )
+        warnings = ("SEMANTIC_INDEX_UNAVAILABLE",) if method is RetrievalMethod.LEXICAL_ONLY else ()
         status = decision.status
         if not ranked and access.all_relevant_denied:
             status = RetrievalStatus.ACCESS_FILTERED
@@ -137,12 +133,12 @@ class RetrieveContext:
             original_terms=query.original_terms,
             derived_terms=query.derived_terms,
             expanded_terms=tuple(
-                WireExpandedTerm(term=item.term, origin=item.origin.value)  # type: ignore[arg-type]
+                WireExpandedTerm(term=item.term, origin=item.origin.value)
                 for item in query.expanded_terms
             ),
             retrieval_policy_version=query.retrieval_policy_version,
-            retrieval_method=method.value,  # type: ignore[arg-type]
-            result_status=status.value,  # type: ignore[arg-type]
+            retrieval_method=method.value,
+            result_status=status.value,
             evidence=evidence,
             scores=scores,
             access_filtered_count=access.filtered_count,
@@ -204,7 +200,7 @@ def _evidence(
         content_checksum=chunk.content_checksum,
         excerpt=excerpt,
         retrieval_score=hit.fused_score,
-        retrieval_method=method.value,  # type: ignore[arg-type]
+        retrieval_method=method.value,
         evidence_quality="NATIVE_TEXT",
         index_snapshot_id=chunk.snapshot_id,
         retrieval_id=retrieval_id,

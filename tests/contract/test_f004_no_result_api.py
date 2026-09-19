@@ -66,9 +66,7 @@ def _package() -> ContextPackage:
         query_fingerprint="a" * 64,
         original_terms=("warehouse_temperature_quantum_code",),
         derived_terms=("tbl_24",),
-        expanded_terms=(
-            {"term": "warehouse_temperature_quantum_code", "origin": "USER"},
-        ),
+        expanded_terms=({"term": "warehouse_temperature_quantum_code", "origin": "USER"},),
         retrieval_policy_version="retrieval-policy-f004-v1",
         retrieval_method="LEXICAL_ONLY",
         result_status="NO_RESULT",

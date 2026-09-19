@@ -69,9 +69,7 @@ class StructureAwareChunker:
         position = 0
         for block in blocks:
             pieces = (
-                self._split_table(block)
-                if block.kind == "table"
-                else self._split_text(block.text)
+                self._split_table(block) if block.kind == "table" else self._split_text(block.text)
             )
             for piece in pieces:
                 checksum = sha256(piece.encode()).hexdigest()

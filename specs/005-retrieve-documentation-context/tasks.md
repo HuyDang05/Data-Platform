@@ -172,12 +172,12 @@ không classification.
 **Purpose**: Architecture, eval gold, demo commands, acceptance report. Không thêm hardening/
 environment/support ngoài invariant trực tiếp.
 
-- [ ] T062 [P] Mở rộng architecture tests: parsers/FTS ở infrastructure, domain không import `pypdf`/`docx`, không embedding/LLM client, không classification port trong `tests/architecture/test_boundaries.py` (FR-CORE-003, FR-PARSE-008)
-- [ ] T063 [P] Focused invariants: untrusted prompt-injection không đổi policy, logs không chứa raw chunk/secret trong `tests/security/test_f004_core_invariants.py` (AC-009, FR-PARSE-008)
-- [ ] T064 Thêm `f004-fixtures`, `f004-demo --flow index|retrieve` và `f004-eval --gold p1` vào `scripts/dev.py` theo `specs/005-retrieve-documentation-context/quickstart.md` (SC-003–SC-004, SC-009)
-- [ ] T065 [P] Cập nhật boundary F004 (evidence only, P1 formats) trong `README.md` (SC-010)
-- [ ] T066 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/` (DoD)
-- [ ] T067 Chạy quickstart F004A rồi F004B và ghi Hit@3/Precision@k + requirement trace tại `artifacts/f004/acceptance-report.md` (SC-001–SC-010)
+- [X] T062 [P] Mở rộng architecture tests: parsers/FTS ở infrastructure, domain không import `pypdf`/`docx`, không embedding/LLM client, không classification port trong `tests/architecture/test_boundaries.py` (FR-CORE-003, FR-PARSE-008)
+- [X] T063 [P] Focused invariants: untrusted prompt-injection không đổi policy, logs không chứa raw chunk/secret trong `tests/security/test_f004_core_invariants.py` (AC-009, FR-PARSE-008)
+- [X] T064 Thêm `f004-fixtures`, `f004-demo --flow index|retrieve` và `f004-eval --gold p1` vào `scripts/dev.py` theo `specs/005-retrieve-documentation-context/quickstart.md` (SC-003–SC-004, SC-009)
+- [X] T065 [P] Cập nhật boundary F004 (evidence only, P1 formats) trong `README.md` (SC-010)
+- [X] T066 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/` (DoD)
+- [X] T067 Chạy quickstart F004A rồi F004B và ghi Hit@3/Precision@k + requirement trace tại `artifacts/f004/acceptance-report.md` (SC-001–SC-010)
 
 ---
 

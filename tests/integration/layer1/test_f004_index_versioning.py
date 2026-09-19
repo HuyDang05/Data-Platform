@@ -267,9 +267,7 @@ def test_atomic_publish_supersedes_only_after_commit() -> None:
 
     mutated_payload = content.payload + b"\n"
     new_checksum = sha256(mutated_payload).hexdigest()
-    unit.versions[asset_id] = (
-        _Version(1, _metadata(PAYROLL.name, PAYROLL_MIME, new_checksum)),
-    )
+    unit.versions[asset_id] = (_Version(1, _metadata(PAYROLL.name, PAYROLL_MIME, new_checksum)),)
     started = _starter(unit, _Publisher()).execute(
         asset_id,
         IndexDocumentRequest(document_asset_version=1),

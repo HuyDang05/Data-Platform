@@ -133,6 +133,11 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "f003-mcp-unsupported-profile": (
         "tests/integration/layer1/test_f003_mcp_discovery.py::test_unsupported_profile_is_protocol_error",
     ),
+    "f004-index-e2e": (
+        "tests/e2e/test_f004_index_documents.py",
+        "tests/e2e/test_f004_index_versioning.py",
+    ),
+    "f004-retrieve-e2e": ("tests/e2e/test_f004_retrieve_context.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -151,6 +156,8 @@ _VERIFY_SCENARIO_MARKERS = {
     "f003-mcp-malformed-capability": "integration",
     "f003-run-cancel-timeout": None,
     "f003-mcp-unsupported-profile": "integration",
+    "f004-index-e2e": "e2e",
+    "f004-retrieve-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1962,7 +1969,9 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         project_root=PROJECT_ROOT,
     )
     artifact_namespace = (
-        "f003"
+        "f004"
+        if resolved_scenario.startswith("f004-")
+        else "f003"
         if resolved_scenario.startswith("f003-")
         else "f002"
         if resolved_scenario.startswith("f002-")
@@ -2017,8 +2026,12 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
     )
 
 
-def inspect_f004_fixtures() -> dict[str, object]:
+def inspect_f004_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
     """Verify gold F004 documents and describe attachment to existing F002 assets."""
+    if action != "verify":
+        raise ValueError("f004-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f004-fixtures --set must be p1")
     root = PROJECT_ROOT / "infra" / "fixtures" / "docs"
     manifest = json.loads((root / "gold-queries.json").read_text(encoding="utf-8"))
     checksums = manifest.get("checksums_sha256")
@@ -2038,12 +2051,166 @@ def inspect_f004_fixtures() -> dict[str, object]:
             }
         )
     return {
+        "action": action,
+        "fixture_set": fixture_set,
         "fixture_id": manifest.get("fixture_id"),
         "documents": verified,
         "note": (
             "Copy these objects into the existing PDF collection prefix, "
             "then POST /api/v4/documents/{id}/index"
         ),
+    }
+
+
+def run_f004_demo(*, flow: str, ci: bool = False) -> dict[str, object]:
+    """Run independent F004A index or F004B retrieve gold acceptance tests."""
+    if flow not in {"index", "retrieve"}:
+        raise ValueError("f004-demo requires --flow index or --flow retrieve")
+    fixture = inspect_f004_fixtures(action="verify", fixture_set="p1")
+    scenario = "f004-index-e2e" if flow == "index" else "f004-retrieve-e2e"
+    verification = run_verify(scenario=scenario, ci=ci)
+    return {
+        "feature": "F004",
+        "flow": flow,
+        "fixture": fixture,
+        "stages": ("index",) if flow == "index" else ("retrieve",),
+        "verification": verification.as_dict(),
+        "classification_proposals": 0,
+    }
+
+
+def run_f004_eval(*, gold: str) -> dict[str, object]:
+    """Score gold P1 queries in-process: Hit@3, Precision@8, no-result, ACL."""
+    if gold != "p1":
+        raise ValueError("f004-eval requires --gold p1")
+    inspect_f004_fixtures(action="verify", fixture_set="p1")
+    tests_root = str(PROJECT_ROOT / "tests")
+    src_root = str(PROJECT_ROOT / "src")
+    if tests_root not in sys.path:
+        sys.path.insert(0, tests_root)
+    if src_root not in sys.path:
+        sys.path.insert(0, src_root)
+    from data_platform.layer1.application.ports.embedding_index import DisabledEmbeddingIndex
+    from data_platform.layer1.application.use_cases.retrieve_context import RetrieveContext
+    from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
+    from data_platform.shared.contracts.access import AccessContext
+    from data_platform.shared.kernel.clock import FixedClock
+    from integration.layer1.test_f004_indexing import (
+        FIXTURES,
+        NOW,
+        TENANT,
+        _content,
+        _executor,
+        _metadata,
+        _Repo,
+        _running,
+        _Version,
+    )
+    from integration.layer1.test_f004_retrieval import _index_corpus, _RetrieveUnit, _table
+
+    table, metadata = _table("tbl_24", "public", "ERP_DB", "ma_nv")
+    unit = _RetrieveUnit({table.id: table}, {table.id: (_Version(1, metadata),)})  # type: ignore[arg-type]
+    _index_corpus(unit)
+    retrieve = RetrieveContext(
+        _Repo(unit),  # type: ignore[arg-type]
+        DisabledEmbeddingIndex(),
+        FixedClock(NOW),
+    )
+    context = AccessContext("f001-test", TENANT, "local-developer", uuid4())
+    query_1 = retrieve.execute(
+        RetrieveContextRequest(target_asset_id=table.id, target_asset_version=1, query="ma_nv"),
+        context=context,
+    )
+    hit_at_3 = any("ma_nv" in item.excerpt for item in query_1.evidence[:3])
+    returns_asset, returns_meta = _table("returns", "public", "ERP_DB", "return_id")
+    unit.assets[returns_asset.id] = returns_asset
+    unit.versions[returns_asset.id] = (_Version(1, returns_meta),)  # type: ignore[arg-type]
+    query_2 = retrieve.execute(
+        RetrieveContextRequest(
+            target_asset_id=returns_asset.id,
+            target_asset_version=1,
+            query="điều kiện đổi trả",
+        ),
+        context=context,
+    )
+    relevant_2 = any(
+        "Dieu kien doi tra" in item.excerpt or "doi tra" in item.excerpt.casefold()
+        for item in query_2.evidence[:8]
+    )
+    customers, customers_meta = _table("customers", "public", "ERP_DB", "customer_id")
+    unit.assets[customers.id] = customers
+    unit.versions[customers.id] = (_Version(1, customers_meta),)  # type: ignore[arg-type]
+    query_4 = retrieve.execute(
+        RetrieveContextRequest(
+            target_asset_id=customers.id,
+            target_asset_version=1,
+            query="Customer 360",
+        ),
+        context=context,
+    )
+    relevant_4 = any("Customer 360" in item.excerpt for item in query_4.evidence[:8])
+    query_5 = retrieve.execute(
+        RetrieveContextRequest(
+            target_asset_id=table.id,
+            target_asset_version=1,
+            query="warehouse_temperature_quantum_code",
+        ),
+        context=context,
+    )
+    restricted_unit = _RetrieveUnit(
+        {table.id: table},
+        {table.id: (_Version(1, metadata),)},  # type: ignore[arg-type]
+    )
+    restricted_path = FIXTURES / "restricted.md"
+    restricted_id = uuid4()
+    restricted_asset, restricted_content, restricted_sum = _content(
+        restricted_id, restricted_path, "text/markdown"
+    )
+    restricted_unit.assets[restricted_id] = restricted_asset
+    restricted_unit.versions[restricted_id] = (
+        _Version(1, _metadata(restricted_path.name, "text/markdown", restricted_sum)),
+    )
+    run, message = _running(restricted_id, restricted_sum)
+    _executor(restricted_unit, {restricted_id: restricted_content}).execute(run, message)
+    query_6 = RetrieveContext(
+        _Repo(restricted_unit),  # type: ignore[arg-type]
+        DisabledEmbeddingIndex(),
+        FixedClock(NOW),
+    ).execute(
+        RetrieveContextRequest(target_asset_id=table.id, target_asset_version=1, query="ma_nv"),
+        context=context,
+    )
+    precision_2 = 1.0 if relevant_2 else 0.0
+    precision_4 = 1.0 if relevant_4 else 0.0
+    labeled_precision = (precision_2 + precision_4) / 2
+    report = {
+        "gold": gold,
+        "hit_at_3_exact_identifier": 1.0 if hit_at_3 else 0.0,
+        "precision_at_8_dieu_kien_doi_tra": round(precision_2, 4),
+        "precision_at_8_customer_360": round(precision_4, 4),
+        "precision_at_8_labeled_mean": round(labeled_precision, 4),
+        "query_5_status": query_5.result_status,
+        "query_6_status": query_6.result_status,
+        "lexical_only": query_1.retrieval_method == "LEXICAL_ONLY",
+        "classification_fields": 0,
+        "target_asset_version_present": query_1.target_asset_version == 1,
+    }
+    artifact_root = PROJECT_ROOT / "artifacts" / "f004"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    eval_path = artifact_root / "eval-p1.json"
+    eval_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if not hit_at_3:
+        raise RuntimeError("F004 gold Hit@3 for ma_nv is below 1.0")
+    if labeled_precision < 0.75:
+        raise RuntimeError("F004 gold Precision@8 labeled mean is below 0.75")
+    if query_5.result_status != "NO_RESULT" or query_5.evidence:
+        raise RuntimeError("F004 gold no-result query did not return empty evidence")
+    if query_6.result_status != "ACCESS_FILTERED":
+        raise RuntimeError("F004 gold restricted query was not ACCESS_FILTERED")
+    return {
+        "feature": "F004",
+        "artifact": eval_path.relative_to(PROJECT_ROOT).as_posix(),
+        **report,
     }
 
 
@@ -2875,6 +3042,19 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         return
     if command == "f003-demo" and arguments.flow not in {"rest", "mcp"}:
         raise ValueError("f003-demo requires --flow rest or --flow mcp")
+    if command == "f004-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f004-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f004-fixtures --set must be p1 when set")
+        return
+    if command == "f004-demo" and arguments.flow not in {"index", "retrieve"}:
+        raise ValueError("f004-demo requires --flow index or --flow retrieve")
+    if command == "f004-eval" and arguments.gold != "p1":
+        raise ValueError("f004-eval requires --gold p1")
+    if command in {"f004-demo", "f004-eval"}:
+        return
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -2952,6 +3132,8 @@ def _parser() -> argparse.ArgumentParser:
             "f003-fixtures",
             "f003-demo",
             "f004-fixtures",
+            "f004-demo",
+            "f004-eval",
         ),
     )
     parser.add_argument(
@@ -2968,7 +3150,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--idempotency-key")
     parser.add_argument("--wait", action="store_true")
     parser.add_argument("--version", choices=("v1", "v2"))
-    parser.add_argument("--flow", choices=("rest", "mcp"))
+    parser.add_argument("--flow", choices=("rest", "mcp", "index", "retrieve"))
+    parser.add_argument("--set", dest="fixture_set", choices=("p1",))
+    parser.add_argument("--gold", choices=("p1",))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -3049,7 +3233,47 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
         return 0
     if command == "f004-fixtures":
-        print(json.dumps({"ok": True, **inspect_f004_fixtures()}, indent=2, default=str))
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f004_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+                default=str,
+            )
+        )
+        return 0
+    if command == "f004-demo":
+        try:
+            demo_result = run_f004_demo(
+                flow=cast(str, arguments.flow),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f004-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f004-eval":
+        try:
+            eval_result = run_f004_eval(gold=cast(str, arguments.gold))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f004-eval", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **eval_result}), indent=2, default=str))
         return 0
     if command == "f003-fixtures":
         action = (cast(list[str], arguments.services) or ["verify"])[0]

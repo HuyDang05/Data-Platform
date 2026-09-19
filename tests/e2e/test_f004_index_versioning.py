@@ -49,9 +49,7 @@ def test_index_rerun_version_and_failed_reindex() -> None:
 
     mutated_payload = content.payload + b"\n"
     new_checksum = sha256(mutated_payload).hexdigest()
-    unit.versions[asset_id] = (
-        _Version(1, _metadata(PAYROLL.name, PAYROLL_MIME, new_checksum)),
-    )
+    unit.versions[asset_id] = (_Version(1, _metadata(PAYROLL.name, PAYROLL_MIME, new_checksum)),)
     mutated = DocumentContent(
         content.canonical_reference,
         new_checksum,

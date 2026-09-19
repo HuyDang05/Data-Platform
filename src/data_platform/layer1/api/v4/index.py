@@ -46,9 +46,7 @@ def start_document_index(
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> IndexRunAccepted:
     start = cast(StartIndexDocument, request.app.state.start_index_document)
-    accepted = start.execute(
-        asset_id, body, idempotency_key=idempotency_key, context=context
-    )
+    accepted = start.execute(asset_id, body, idempotency_key=idempotency_key, context=context)
     response.status_code = status.HTTP_200_OK if accepted.reused else status.HTTP_202_ACCEPTED
     return accepted
 

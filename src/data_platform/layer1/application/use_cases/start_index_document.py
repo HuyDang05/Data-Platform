@@ -201,9 +201,7 @@ class StartIndexDocument:
                     document_asset_id=asset.id,
                     document_role=role,
                     state=(
-                        DocumentIndexState.INDEXED
-                        if keep_current
-                        else DocumentIndexState.INDEXING
+                        DocumentIndexState.INDEXED if keep_current else DocumentIndexState.INDEXING
                     ),
                     current_document_version_id=(
                         existing_index.current_document_version_id
@@ -280,7 +278,7 @@ class GetIndexRunV4:
             source_id=run.source_id,
             document_asset_id=asset_id,
             document_asset_version=version,
-            state=run.state.value,  # type: ignore[arg-type]
+            state=run.state.value,
             indexing_policy_version=INDEXING_POLICY_VERSION,
             correlation_id=run.correlation_id,
             created_at=run.created_at,

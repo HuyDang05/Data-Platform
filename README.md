@@ -55,3 +55,21 @@ The first command checksums the synthetic REST and MCP gold fixtures. The demo c
 the independent register -> test -> discover -> query E2E scenarios for each subflow. See the
 [F003 acceptance guide](specs/004-discover-rest-mcp-capabilities/quickstart.md) for focused
 failure, drift, and query commands.
+
+- F004 indexes existing F002 document assets (PDF text, DOCX, Markdown/TXT) and retrieves
+  **evidence-only** ContextPackages through `/api/v4`. It does **not** classify documents,
+  invent summaries, run OCR, or enable embeddings in P1 (`LEXICAL_ONLY` with
+  `SEMANTIC_INDEX_UNAVAILABLE`).
+
+Run the pinned F004 acceptance path without registering a new source:
+
+```bash
+uv run --frozen python scripts/dev.py f004-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f004-demo --flow index
+uv run --frozen python scripts/dev.py f004-demo --flow retrieve
+uv run --frozen python scripts/dev.py f004-eval --gold p1
+```
+
+The fixture command checksums gold documents A–C and negatives. Index demo is F004A; retrieve
+demo is F004B gold queries. Eval reports Hit@3 / Precision@8 on the labeled P1 set. See the
+[F004 acceptance guide](specs/005-retrieve-documentation-context/quickstart.md).

@@ -130,6 +130,5 @@ def test_lexical_fusion_is_deterministic_and_has_no_semantic_score() -> None:
     right = rank_hits((second, first))
     assert [hit.chunk.id for hit in left] == [hit.chunk.id for hit in right]
     assert all(
-        hit.fused_score == hit.lexical_score or hit.fused_score >= hit.lexical_score
-        for hit in left
+        hit.fused_score == hit.lexical_score or hit.fused_score >= hit.lexical_score for hit in left
     )

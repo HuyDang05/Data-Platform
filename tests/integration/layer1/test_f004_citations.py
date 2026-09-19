@@ -132,9 +132,7 @@ def test_citations_resolve_pdf_docx_markdown_and_duplicates() -> None:
         asset_id = uuid4()
         asset = _asset(asset_id, name)
         unit.assets[asset_id] = asset
-        unit.versions[asset_id] = (
-            _Version(1, _metadata(name, "text/markdown", checksum)),
-        )
+        unit.versions[asset_id] = (_Version(1, _metadata(name, "text/markdown", checksum)),)
         contents[asset_id] = DocumentContent(name, checksum, "text/markdown", payload)
         run, message = _running(asset_id, checksum)
         outcome = _executor(unit, contents).execute(run, message)

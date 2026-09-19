@@ -207,9 +207,7 @@ def rank_hits(
         document = hit.chunk.source_asset_id
         used = counts.get(document, 0)
         allow_extra = hit.exact_match
-        diversity_cap = (
-            MAX_CHUNKS_PER_DOCUMENT if len(unique_docs) > 1 else bounded
-        )
+        diversity_cap = MAX_CHUNKS_PER_DOCUMENT if len(unique_docs) > 1 else bounded
         if used < diversity_cap or allow_extra:
             selected.append(hit)
             counts[document] = used + 1
@@ -295,9 +293,9 @@ def _derived_terms(
         add(metadata.identity.relative_path)
     elif isinstance(metadata, CanonicalCapabilityMetadata):
         add(metadata.display_name)
-        identity = metadata.identity
-        path = getattr(identity, "path", None)
-        method = getattr(identity, "method", None)
+        cap_identity = metadata.identity
+        path = getattr(cap_identity, "path", None)
+        method = getattr(cap_identity, "method", None)
         if isinstance(path, str):
             add(path)
         if isinstance(method, str) and isinstance(path, str):
@@ -305,7 +303,7 @@ def _derived_terms(
         operation_id = metadata.metadata.get("operationId")
         if isinstance(operation_id, str):
             add(operation_id)
-        tool_name = getattr(identity, "canonical_name", None)
+        tool_name = getattr(cap_identity, "canonical_name", None)
         if isinstance(tool_name, str):
             add(tool_name)
     return tuple(found)
