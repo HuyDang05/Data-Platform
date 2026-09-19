@@ -104,8 +104,10 @@ class _Unit:
     successes: list[object] = field(default_factory=list)
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
-        del tenant_id
-        return self.assets.get(asset_id)
+        asset = self.assets.get(asset_id)
+        if asset is None or asset.tenant_id != tenant_id:
+            return None
+        return asset
 
     def list_versions(self, tenant_id: str, asset_id: UUID) -> tuple[_Version, ...]:
         del tenant_id

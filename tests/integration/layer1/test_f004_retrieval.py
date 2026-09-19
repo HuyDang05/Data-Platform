@@ -69,9 +69,8 @@ class _RetrieveUnit(_Unit):
     def get_context_package_payload(
         self, tenant_id: str, package_id: UUID
     ) -> dict[str, object] | None:
-        del tenant_id
         for item in self.packages:
-            if item["package_id"] == package_id:
+            if item["package_id"] == package_id and item["tenant_id"] == tenant_id:
                 payload = item["payload"]
                 return dict(payload) if isinstance(payload, dict) else None
         return None

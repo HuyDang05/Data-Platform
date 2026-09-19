@@ -20,6 +20,7 @@ from data_platform.layer1.contracts.v4.context import (
 from data_platform.layer1.contracts.v4.context import (
     ExpandedTerm as WireExpandedTerm,
 )
+from data_platform.layer1.domain.access import apply_access_filter
 from data_platform.layer1.domain.citation import (
     EXCERPT_LIMIT,
     CitationLocation,
@@ -92,8 +93,14 @@ class RetrieveContext:
             score_chunk(chunk, query, document_role=role, document_title=title)
             for chunk, role, title in raw_hits
         ]
+        access = apply_access_filter(
+            scored,
+            tenant_id=context.tenant_id,
+            principal_id=context.actor_id,
+            min_score=MIN_SCORE,
+        )
         top_k = body.top_k or DEFAULT_TOP_K
-        decision = decide_retrieval(scored, top_k=top_k, min_score=MIN_SCORE)
+        decision = decide_retrieval(access.allowed, top_k=top_k, min_score=MIN_SCORE)
         ranked = decision.hits
         method = (
             RetrievalMethod.HYBRID
@@ -106,6 +113,8 @@ class RetrieveContext:
             else ()
         )
         status = decision.status
+        if not ranked and access.all_relevant_denied:
+            status = RetrievalStatus.ACCESS_FILTERED
         if status is RetrievalStatus.NO_RESULT and decision.error_code != NO_RESULT_CODE:
             raise RuntimeError("NO_RESULT must map to CONTEXT_NOT_FOUND")
         retrieval_id = uuid4()
@@ -136,7 +145,7 @@ class RetrieveContext:
             result_status=status.value,  # type: ignore[arg-type]
             evidence=evidence,
             scores=scores,
-            access_filtered_count=0,
+            access_filtered_count=access.filtered_count,
             warnings=warnings,  # type: ignore[arg-type]
             created_at=now,
         )
@@ -151,7 +160,7 @@ class RetrieveContext:
                 query_fingerprint=query.fingerprint,
                 retrieval_method=method.value,
                 status=status.value,
-                access_filtered_count=0,
+                access_filtered_count=access.filtered_count,
                 package_id=package_id,
                 payload=package.model_dump(mode="json"),
                 now=now,

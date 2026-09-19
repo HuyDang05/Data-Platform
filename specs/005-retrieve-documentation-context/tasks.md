@@ -157,11 +157,11 @@ không classification.
 
 **Independent Test**: Restricted fixture + unauthorized principal; tenant B ID.
 
-- [ ] T057 [P] [US6] Viết unit tests filter-before-return và ACCESS_FILTERED vs FAILED trong `tests/unit/layer1/test_f004_access_filter.py` (AC-034–AC-035, FR-ACCESS-001–FR-ACCESS-002)
-- [ ] T058 [US6] Viết tenant concealment tests (index/retrieve/get package) trong `tests/security/test_f004_tenant_isolation.py` (AC-036, FR-ACCESS-003)
-- [ ] T059 [US6] Hiện thực AccessDecision trước assemble ContextPackage trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-ACCESS-002)
-- [ ] T060 [US6] Đảm bảo index/get endpoints dùng tenant scope hiện có, không lộ existence chéo tenant trong `src/data_platform/layer1/api/v4/index.py` và `src/data_platform/layer1/api/v4/context.py` (AC-036)
-- [ ] T061 [US6] Thêm gold query 6 (restricted) vào `tests/e2e/test_f004_retrieve_context.py` (SC-005)
+- [X] T057 [P] [US6] Viết unit tests filter-before-return và ACCESS_FILTERED vs FAILED trong `tests/unit/layer1/test_f004_access_filter.py` (AC-034–AC-035, FR-ACCESS-001–FR-ACCESS-002)
+- [X] T058 [US6] Viết tenant concealment tests (index/retrieve/get package) trong `tests/security/test_f004_tenant_isolation.py` (AC-036, FR-ACCESS-003)
+- [X] T059 [US6] Hiện thực AccessDecision trước assemble ContextPackage trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-ACCESS-002)
+- [X] T060 [US6] Đảm bảo index/get endpoints dùng tenant scope hiện có, không lộ existence chéo tenant trong `src/data_platform/layer1/api/v4/index.py` và `src/data_platform/layer1/api/v4/context.py` (AC-036)
+- [X] T061 [US6] Thêm gold query 6 (restricted) vào `tests/e2e/test_f004_retrieve_context.py` (SC-005)
 
 **Checkpoint**: 0 unauthorized chunk trong ContextPackage.
 

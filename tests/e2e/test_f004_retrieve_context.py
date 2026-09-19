@@ -13,7 +13,17 @@ from data_platform.layer1.domain.retrieval import NO_RESULT_CODE
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import FixedClock
 from integration.layer1.test_f004_citations import _resolve
-from integration.layer1.test_f004_indexing import NOW, TENANT, _Repo, _Version
+from integration.layer1.test_f004_indexing import (
+    FIXTURES,
+    NOW,
+    TENANT,
+    _content,
+    _executor,
+    _metadata,
+    _Repo,
+    _running,
+    _Version,
+)
 from integration.layer1.test_f004_retrieval import _index_corpus, _RetrieveUnit, _table
 
 
@@ -88,3 +98,29 @@ def test_retrieve_gold_queries_1_2_4_are_lexical_only() -> None:
     assert query_5.evidence == ()
     assert NO_RESULT_CODE == "CONTEXT_NOT_FOUND"
     assert query_5.scores is None
+
+
+@pytest.mark.e2e
+def test_retrieve_gold_query_6_restricted_is_access_filtered() -> None:
+    table, metadata = _table("tbl_24", "public", "ERP_DB", "ma_nv")
+    unit = _RetrieveUnit({table.id: table}, {table.id: (_Version(1, metadata),)})
+    path = FIXTURES / "restricted.md"
+    asset_id = uuid4()
+    asset, content, checksum = _content(asset_id, path, "text/markdown")
+    unit.assets[asset_id] = asset
+    unit.versions[asset_id] = (_Version(1, _metadata(path.name, "text/markdown", checksum)),)
+    run, message = _running(asset_id, checksum)
+    assert _executor(unit, {asset_id: content}).execute(run, message).status == "succeeded"
+    retrieve = RetrieveContext(_Repo(unit), DisabledEmbeddingIndex(), FixedClock(NOW))
+    context = AccessContext("f001-test", TENANT, "local-developer", uuid4())
+    query_6 = retrieve.execute(
+        RetrieveContextRequest(target_asset_id=table.id, target_asset_version=1, query="ma_nv"),
+        context=context,
+    )
+    assert query_6.result_status == "ACCESS_FILTERED"
+    assert query_6.evidence == ()
+    assert query_6.scores is None
+    assert query_6.access_filtered_count >= 1
+    dumped = str(query_6.model_dump(mode="json")).casefold()
+    assert "restricted" not in dumped
+    assert query_6.result_status != "FAILED"
