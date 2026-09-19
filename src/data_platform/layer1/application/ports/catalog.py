@@ -13,6 +13,7 @@ from data_platform.layer1.application.ports.connector import CompleteDiscoverySn
 from data_platform.layer1.domain.document_index import (
     DocumentChunk,
     DocumentIndex,
+    DocumentRole,
     DocumentVersion,
     IndexSnapshot,
 )
@@ -235,6 +236,66 @@ class CatalogUnitOfWork(Protocol):
         snapshot: IndexSnapshot,
         chunks: Sequence[DocumentChunk],
     ) -> None: ...
+
+    def upsert_document_index(self, index: DocumentIndex) -> None: ...
+
+    def find_document_index_by_run(
+        self, tenant_id: str, run_id: UUID
+    ) -> DocumentIndex | None: ...
+
+    def list_current_index_snapshot_ids(self, tenant_id: str) -> Sequence[UUID]: ...
+
+    def list_published_index_chunks(
+        self,
+        tenant_id: str,
+        terms: Sequence[str],
+    ) -> Sequence[tuple[DocumentChunk, DocumentRole, str]]: ...
+
+    def persist_retrieval_package(
+        self,
+        *,
+        retrieval_id: UUID,
+        tenant_id: str,
+        principal_id: str,
+        target_asset_id: UUID,
+        target_asset_version: int,
+        retrieval_policy_version: str,
+        query_fingerprint: str,
+        retrieval_method: str,
+        status: str,
+        access_filtered_count: int,
+        package_id: UUID,
+        payload: Mapping[str, object],
+        now: datetime,
+    ) -> None: ...
+
+    def get_context_package_payload(
+        self, tenant_id: str, package_id: UUID
+    ) -> Mapping[str, object] | None: ...
+
+    def complete_index_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool: ...
+
+    def complete_index_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool: ...
 
 
 class CatalogRepository(Protocol):

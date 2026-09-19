@@ -226,8 +226,9 @@ class OperationRun:
         created_at: datetime,
         deadline_at: datetime,
         run_id: UUID | None = None,
+        request_fingerprint: str | None = None,
     ) -> OperationRun:
-        fingerprint = operation_request_fingerprint(
+        fingerprint = request_fingerprint or operation_request_fingerprint(
             operation_type, configuration_version, scope_version
         )
         return cls(

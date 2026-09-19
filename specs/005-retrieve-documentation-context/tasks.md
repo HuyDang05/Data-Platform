@@ -64,20 +64,20 @@ chunk có cấu trúc và vị trí đúng định dạng.
 **Independent Test**: Catalog/seeding Fixture A hoặc B rồi `POST /api/v4/documents/{id}/index`;
 document `INDEXED`, có chunk, không cần F005 hay retrieve.
 
-- [ ] T020 [P] [US1] Viết PDF page-text, encrypted `PARSE_BLOCKED` và no-fake-page tests trong `tests/unit/layer1/test_f004_pdf_parser.py` (AC-002, AC-006, FR-PARSE-002, FR-PARSE-006)
-- [ ] T021 [P] [US1] Viết DOCX heading/table/header-preservation tests trong `tests/unit/layer1/test_f004_docx_parser.py` (AC-001, AC-004, FR-PARSE-003, FR-PARSE-005)
-- [ ] T022 [P] [US1] Viết Markdown heading hierarchy tests trong `tests/unit/layer1/test_f004_markdown_parser.py` (AC-003, FR-PARSE-003)
-- [ ] T023 [P] [US1] Viết structure-aware chunker tests (section/table split, overlap policy, stable fingerprint) trong `tests/unit/layer1/test_f004_chunking.py` (AC-004, FR-CHUNK-001, FR-CHUNK-003)
-- [ ] T024 [P] [US1] Viết v4 contract tests cho index start/poll/index-state và task-v2 no-payload trong `tests/contract/test_f004_index_api.py` (AC-001, FR-DOC-001)
-- [ ] T025 [US1] Viết parser/index integration tests cho fixtures A–C, invalid MIME/checksum, budget stop và prompt-injection stored as data trong `tests/integration/layer1/test_f004_indexing.py` (AC-001–AC-009, FR-DOC-003, FR-PARSE-008)
-- [ ] T026 [US1] Hiện thực PDF/DOCX/Markdown adapters trong `src/data_platform/layer1/infrastructure/parsers/pdf.py`, `src/data_platform/layer1/infrastructure/parsers/docx.py`, `src/data_platform/layer1/infrastructure/parsers/markdown.py` và `src/data_platform/layer1/infrastructure/parsers/__init__.py` (FR-PARSE-001–FR-PARSE-006)
-- [ ] T027 [US1] Hiện thực content loader qua object-store reference + checksum verify trong `src/data_platform/layer1/application/ports/document_content.py` và adapter infrastructure tương ứng (FR-DOC-001, FR-DOC-003)
-- [ ] T028 [US1] Hiện thực `StructureAwareChunker` trong `src/data_platform/layer1/domain/chunking.py` (FR-CHUNK-001–FR-CHUNK-003)
-- [ ] T029 [US1] Hiện thực start-index use case (validate asset/MIME/ACL, idempotency key, enqueue task-v2) trong `src/data_platform/layer1/application/use_cases/start_index_document.py` (FR-DOC-001–FR-DOC-003)
-- [ ] T030 [US1] Hiện thực execute-index: parse → chunk → FTS write → atomic publish hoặc fail cụ thể trong `src/data_platform/layer1/application/use_cases/execute_index_document.py` và `src/data_platform/layer1/workers/index_document_task.py` (FR-INDEX-001, FR-INDEX-005, AC-005–AC-008)
-- [ ] T031 [US1] Hiện thực v4 index endpoints trong `src/data_platform/layer1/api/v4/index.py` (AC-001, FR-STATE-001)
-- [ ] T032 [US1] Seeder gắn fixtures A–C vào Document Assets F002 hiện có (không register source mới) trong `scripts/dev.py` (FR-DOC-001)
-- [ ] T033 [US1] Viết E2E F004A index A/B/C → `INDEXED` trong `tests/e2e/test_f004_index_documents.py` (AC-001–AC-003, SC-009)
+- [X] T020 [P] [US1] Viết PDF page-text, encrypted `PARSE_BLOCKED` và no-fake-page tests trong `tests/unit/layer1/test_f004_pdf_parser.py` (AC-002, AC-006, FR-PARSE-002, FR-PARSE-006)
+- [X] T021 [P] [US1] Viết DOCX heading/table/header-preservation tests trong `tests/unit/layer1/test_f004_docx_parser.py` (AC-001, AC-004, FR-PARSE-003, FR-PARSE-005)
+- [X] T022 [P] [US1] Viết Markdown heading hierarchy tests trong `tests/unit/layer1/test_f004_markdown_parser.py` (AC-003, FR-PARSE-003)
+- [X] T023 [P] [US1] Viết structure-aware chunker tests (section/table split, overlap policy, stable fingerprint) trong `tests/unit/layer1/test_f004_chunking.py` (AC-004, FR-CHUNK-001, FR-CHUNK-003)
+- [X] T024 [P] [US1] Viết v4 contract tests cho index start/poll/index-state và task-v2 no-payload trong `tests/contract/test_f004_index_api.py` (AC-001, FR-DOC-001)
+- [X] T025 [US1] Viết parser/index integration tests cho fixtures A–C, invalid MIME/checksum, budget stop và prompt-injection stored as data trong `tests/integration/layer1/test_f004_indexing.py` (AC-001–AC-009, FR-DOC-003, FR-PARSE-008)
+- [X] T026 [US1] Hiện thực PDF/DOCX/Markdown adapters trong `src/data_platform/layer1/infrastructure/parsers/pdf.py`, `src/data_platform/layer1/infrastructure/parsers/docx.py`, `src/data_platform/layer1/infrastructure/parsers/markdown.py` và `src/data_platform/layer1/infrastructure/parsers/__init__.py` (FR-PARSE-001–FR-PARSE-006)
+- [X] T027 [US1] Hiện thực content loader qua object-store reference + checksum verify trong `src/data_platform/layer1/application/ports/document_content.py` và adapter infrastructure tương ứng (FR-DOC-001, FR-DOC-003)
+- [X] T028 [US1] Hiện thực `StructureAwareChunker` trong `src/data_platform/layer1/domain/chunking.py` (FR-CHUNK-001–FR-CHUNK-003)
+- [X] T029 [US1] Hiện thực start-index use case (validate asset/MIME/ACL, idempotency key, enqueue task-v2) trong `src/data_platform/layer1/application/use_cases/start_index_document.py` (FR-DOC-001–FR-DOC-003)
+- [X] T030 [US1] Hiện thực execute-index: parse → chunk → FTS write → atomic publish hoặc fail cụ thể trong `src/data_platform/layer1/application/use_cases/execute_index_document.py` và `src/data_platform/layer1/workers/index_document_task.py` (FR-INDEX-001, FR-INDEX-005, AC-005–AC-008)
+- [X] T031 [US1] Hiện thực v4 index endpoints trong `src/data_platform/layer1/api/v4/index.py` (AC-001, FR-STATE-001)
+- [X] T032 [US1] Seeder gắn fixtures A–C vào Document Assets F002 hiện có (không register source mới) trong `scripts/dev.py` (FR-DOC-001)
+- [X] T033 [US1] Viết E2E F004A index A/B/C → `INDEXED` trong `tests/e2e/test_f004_index_documents.py` (AC-001–AC-003, SC-009)
 
 **Checkpoint**: F004A demo được độc lập; Fixture A heading/table và Fixture B page citation raw chunks có mặt.
 
@@ -90,15 +90,15 @@ không classification.
 
 **Independent Test**: Corpus A–C đã index; retrieve `ma_nv` trên `tbl_24`; không cần F005.
 
-- [ ] T034 [P] [US2] Viết query-derivation/expansion tests (≤20 terms, keep exact identifiers, no secrets) trong `tests/unit/layer1/test_f004_query_expansion.py` (AC-014, FR-RETRIEVE-002–FR-RETRIEVE-003)
-- [ ] T035 [P] [US2] Viết ranking/diversity/min_score/fusion-lexical tests trong `tests/unit/layer1/test_f004_ranking.py` (AC-015–AC-018, FR-RETRIEVE-004–FR-RETRIEVE-006)
-- [ ] T036 [P] [US2] Viết v4 retrieve/get-package contract tests, cấm classification fields trong `tests/contract/test_f004_retrieve_api.py` (AC-016, FR-CORE-003, FR-RETRIEVE-007)
-- [ ] T037 [US2] Viết FTS retrieval integration cho `ma_nv`, FQN, “điều kiện đổi trả”, lexical-only warning trong `tests/integration/layer1/test_f004_retrieval.py` (AC-010–AC-012, AC-017)
-- [ ] T038 [US2] Hiện thực RetrievalQuery/expansion/fingerprint trong `src/data_platform/layer1/domain/retrieval.py` (FR-RETRIEVE-001–FR-RETRIEVE-003)
-- [ ] T039 [US2] Hiện thực lexical search + exact-term match + diversity/top-k trong repository/index reader `src/data_platform/layer1/infrastructure/db/repository.py` (FR-INDEX-001, FR-RETRIEVE-005)
-- [ ] T040 [US2] Hiện thực `retrieve_context` use case (sync persist RetrievalRun + ContextPackage) trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-RETRIEVE-007, AC-016–AC-018)
-- [ ] T041 [US2] Hiện thực `POST /api/v4/context/retrieve` và get package trong `src/data_platform/layer1/api/v4/context.py` (FR-RETRIEVE-001)
-- [ ] T042 [US2] Viết E2E F004B gold queries 1–2, 4 và lexical-only warning trong `tests/e2e/test_f004_retrieve_context.py` (AC-010–AC-012, AC-017, SC-003–SC-004)
+- [X] T034 [P] [US2] Viết query-derivation/expansion tests (≤20 terms, keep exact identifiers, no secrets) trong `tests/unit/layer1/test_f004_query_expansion.py` (AC-014, FR-RETRIEVE-002–FR-RETRIEVE-003)
+- [X] T035 [P] [US2] Viết ranking/diversity/min_score/fusion-lexical tests trong `tests/unit/layer1/test_f004_ranking.py` (AC-015–AC-018, FR-RETRIEVE-004–FR-RETRIEVE-006)
+- [X] T036 [P] [US2] Viết v4 retrieve/get-package contract tests, cấm classification fields trong `tests/contract/test_f004_retrieve_api.py` (AC-016, FR-CORE-003, FR-RETRIEVE-007)
+- [X] T037 [US2] Viết FTS retrieval integration cho `ma_nv`, FQN, “điều kiện đổi trả”, lexical-only warning trong `tests/integration/layer1/test_f004_retrieval.py` (AC-010–AC-012, AC-017)
+- [X] T038 [US2] Hiện thực RetrievalQuery/expansion/fingerprint trong `src/data_platform/layer1/domain/retrieval.py` (FR-RETRIEVE-001–FR-RETRIEVE-003)
+- [X] T039 [US2] Hiện thực lexical search + exact-term match + diversity/top-k trong repository/index reader `src/data_platform/layer1/infrastructure/db/repository.py` (FR-INDEX-001, FR-RETRIEVE-005)
+- [X] T040 [US2] Hiện thực `retrieve_context` use case (sync persist RetrievalRun + ContextPackage) trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-RETRIEVE-007, AC-016–AC-018)
+- [X] T041 [US2] Hiện thực `POST /api/v4/context/retrieve` và get package trong `src/data_platform/layer1/api/v4/context.py` (FR-RETRIEVE-001)
+- [X] T042 [US2] Viết E2E F004B gold queries 1–2, 4 và lexical-only warning trong `tests/e2e/test_f004_retrieve_context.py` (AC-010–AC-012, AC-017, SC-003–SC-004)
 
 **Checkpoint**: Demo retrieve `ma_nv` trả evidence; `retrieval_method=LEXICAL_ONLY`.
 
@@ -110,11 +110,11 @@ không classification.
 
 **Independent Test**: Lấy ContextPackage gold rồi verify citation checksum/location; không cần classifier.
 
-- [ ] T043 [P] [US3] Viết citation resolve/invalid-checksum/no-fake-page tests trong `tests/unit/layer1/test_f004_citation.py` (AC-019–AC-024, FR-CITE-002–FR-CITE-004)
-- [ ] T044 [US3] Viết integration resolve PDF page, DOCX heading/table, Markdown heading, duplicate-text dual provenance trong `tests/integration/layer1/test_f004_citations.py` (AC-019–AC-023)
-- [ ] T045 [US3] Hiện thực location discriminators và checksum verify trong `src/data_platform/layer1/domain/citation.py` (FR-CITE-001–FR-CITE-003)
-- [ ] T046 [US3] Gắn EvidenceReference builder vào retrieve use case, excerpt bounded, không rewrite nguồn trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-CITE-004)
-- [ ] T047 [US3] Mở rộng E2E citation assertions trong `tests/e2e/test_f004_retrieve_context.py` (SC-002)
+- [X] T043 [P] [US3] Viết citation resolve/invalid-checksum/no-fake-page tests trong `tests/unit/layer1/test_f004_citation.py` (AC-019–AC-024, FR-CITE-002–FR-CITE-004)
+- [X] T044 [US3] Viết integration resolve PDF page, DOCX heading/table, Markdown heading, duplicate-text dual provenance trong `tests/integration/layer1/test_f004_citations.py` (AC-019–AC-023)
+- [X] T045 [US3] Hiện thực location discriminators và checksum verify trong `src/data_platform/layer1/domain/citation.py` (FR-CITE-001–FR-CITE-003)
+- [X] T046 [US3] Gắn EvidenceReference builder vào retrieve use case, excerpt bounded, không rewrite nguồn trong `src/data_platform/layer1/application/use_cases/retrieve_context.py` (FR-CITE-004)
+- [X] T047 [US3] Mở rộng E2E citation assertions trong `tests/e2e/test_f004_retrieve_context.py` (SC-002)
 
 **Checkpoint**: 100% gold P1 citations resolve được.
 

@@ -60,6 +60,7 @@ from data_platform.layer1.application.ports.embedding_index import (
     EmbeddingIndex,
 )
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
+from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteCapabilityDiscovery,
     ExecuteDiscovery,
@@ -89,6 +90,15 @@ from data_platform.layer1.application.use_cases.queries import (
     ListSourcesV3,
 )
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
+from data_platform.layer1.application.use_cases.retrieve_context import (
+    GetContextPackage,
+    RetrieveContext,
+)
+from data_platform.layer1.application.use_cases.start_index_document import (
+    GetDocumentIndexStateV4,
+    GetIndexRunV4,
+    StartIndexDocument,
+)
 from data_platform.layer1.application.use_cases.start_operation import (
     StartConnectionTest,
     StartDiscovery,
@@ -97,6 +107,7 @@ from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
 )
+from data_platform.layer1.domain.chunking import StructureAwareChunker
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
 from data_platform.layer1.infrastructure.mcp.connector import DirectMcpConnector
@@ -105,12 +116,21 @@ from data_platform.layer1.infrastructure.mcp.server_definitions import (
     LocalServerDefinitionResolver,
 )
 from data_platform.layer1.infrastructure.object_store.connector import DirectObjectStoreConnector
+from data_platform.layer1.infrastructure.object_store.content import (
+    ObjectStoreDocumentContentLoader,
+)
 from data_platform.layer1.infrastructure.object_store.credentials import (
     LocalObjectStoreCredentialResolver,
 )
 from data_platform.layer1.infrastructure.openapi.connector import DirectOpenApiConnector
 from data_platform.layer1.infrastructure.openapi.credentials import LocalHttpCredentialResolver
 from data_platform.layer1.infrastructure.openapi.fetcher import CountingMetadataDocumentFetcher
+from data_platform.layer1.infrastructure.parsers import (
+    DocumentParserRegistry,
+    DocxParser,
+    MarkdownParser,
+    PdfTextParser,
+)
 from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
 from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
 from data_platform.layer1.infrastructure.queue.publisher import (
@@ -174,6 +194,11 @@ class RuntimeContainer:
     compare_asset_versions_v3: CompareAssetVersionsV3
     list_asset_issues_v3: ListAssetIssuesV3
     embedding_index: EmbeddingIndex
+    start_index_document: StartIndexDocument
+    get_index_run_v4: GetIndexRunV4
+    get_document_index_state_v4: GetDocumentIndexStateV4
+    retrieve_context: RetrieveContext
+    get_context_package: GetContextPackage
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -308,6 +333,25 @@ def build_runtime(
         runtime_clock,
         max_attempts=2,
     )
+    parsers = DocumentParserRegistry((PdfTextParser(), DocxParser(), MarkdownParser()))
+    document_loader = ObjectStoreDocumentContentLoader(
+        source_repository,
+        credential_registry,
+        object_store_connector,
+    )
+    execute_index = ExecuteIndexDocument(
+        source_repository,
+        document_loader,
+        parsers,
+        StructureAwareChunker(),
+        runtime_clock,
+    )
+    start_index_document = StartIndexDocument(
+        source_repository,
+        operation_publisher,
+        parsers,
+        runtime_clock,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -320,7 +364,7 @@ def build_runtime(
             SourceType.REST_API: rest_discovery,
             SourceType.MCP: mcp_discovery,
         },
-        index_document_executor=IndexDocumentTaskHandler(),
+        index_document_executor=IndexDocumentTaskHandler(execute_index),
     )
     register_operation_task(
         celery,
@@ -385,6 +429,15 @@ def build_runtime(
         compare_asset_versions_v3=CompareAssetVersionsV3(source_repository),
         list_asset_issues_v3=ListAssetIssuesV3(source_repository),
         embedding_index=DisabledEmbeddingIndex(),
+        start_index_document=start_index_document,
+        get_index_run_v4=GetIndexRunV4(source_repository),
+        get_document_index_state_v4=GetDocumentIndexStateV4(source_repository),
+        retrieve_context=RetrieveContext(
+            source_repository,
+            DisabledEmbeddingIndex(),
+            runtime_clock,
+        ),
+        get_context_package=GetContextPackage(source_repository),
     )
 
 
@@ -457,7 +510,14 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         compare_asset_versions=runtime.compare_asset_versions_v3,
         list_asset_issues=runtime.list_asset_issues_v3,
     )
-    mount_layer1_v4_routes(app)
+    mount_layer1_v4_routes(
+        app,
+        start_index_document=runtime.start_index_document,
+        get_index_run=runtime.get_index_run_v4,
+        get_document_index_state=runtime.get_document_index_state_v4,
+        retrieve_context=runtime.retrieve_context,
+        get_context_package=runtime.get_context_package,
+    )
     return app
 
 

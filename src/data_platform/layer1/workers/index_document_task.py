@@ -1,9 +1,10 @@
-"""INDEX_DOCUMENT worker dispatch. Parse/index execution lands in US1."""
+"""INDEX_DOCUMENT worker dispatch into execute-index."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.contracts.v4.index import Layer1OperationTaskV2
 from data_platform.layer1.domain.operation import OperationRun
 
@@ -12,7 +13,8 @@ if TYPE_CHECKING:
 
 
 class IndexDocumentTaskHandler:
-    """Claimed INDEX_DOCUMENT runs wait here until execute-index is implemented."""
+    def __init__(self, executor: ExecuteIndexDocument | None = None) -> None:
+        self._executor = executor
 
     def execute(
         self,
@@ -21,10 +23,12 @@ class IndexDocumentTaskHandler:
     ) -> OperationWorkerOutcome:
         from data_platform.layer1.workers.operation_task import OperationWorkerOutcome
 
-        del message
+        if self._executor is None:
+            return OperationWorkerOutcome("claimed", run.id, run.execution_attempt_count, True)
+        outcome = self._executor.execute(run, message)
         return OperationWorkerOutcome(
-            "claimed",
-            run.id,
-            run.execution_attempt_count,
-            True,
+            outcome.status,
+            outcome.run_id,
+            outcome.attempt,
+            outcome.effective_result,
         )

@@ -2017,6 +2017,36 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
     )
 
 
+def inspect_f004_fixtures() -> dict[str, object]:
+    """Verify gold F004 documents and describe attachment to existing F002 assets."""
+    root = PROJECT_ROOT / "infra" / "fixtures" / "docs"
+    manifest = json.loads((root / "gold-queries.json").read_text(encoding="utf-8"))
+    checksums = manifest.get("checksums_sha256")
+    if not isinstance(checksums, dict):
+        raise ValueError("F004 gold-queries.json is missing checksums")
+    verified: list[dict[str, object]] = []
+    for relative, expected in checksums.items():
+        path = root / str(relative)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != expected:
+            raise ValueError(f"F004 fixture checksum mismatch: {relative}")
+        verified.append(
+            {
+                "path": path.relative_to(PROJECT_ROOT).as_posix(),
+                "sha256": digest,
+                "attach_to": "existing F002 PDF_DOCUMENT assets; do not register a new source",
+            }
+        )
+    return {
+        "fixture_id": manifest.get("fixture_id"),
+        "documents": verified,
+        "note": (
+            "Copy these objects into the existing PDF collection prefix, "
+            "then POST /api/v4/documents/{id}/index"
+        ),
+    }
+
+
 def inspect_pdf_fixture(version: str) -> dict[str, object]:
     """Validate a pinned synthetic PDF fixture without exposing document bytes."""
     if version not in {"v1", "v2"}:
@@ -2921,6 +2951,7 @@ def _parser() -> argparse.ArgumentParser:
             "pdf-demo",
             "f003-fixtures",
             "f003-demo",
+            "f004-fixtures",
         ),
     )
     parser.add_argument(
@@ -3016,6 +3047,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 1
         print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f004-fixtures":
+        print(json.dumps({"ok": True, **inspect_f004_fixtures()}, indent=2, default=str))
         return 0
     if command == "f003-fixtures":
         action = (cast(list[str], arguments.services) or ["verify"])[0]

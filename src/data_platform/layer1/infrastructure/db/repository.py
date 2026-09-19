@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,6 +17,7 @@ from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.domain.document_index import (
+    ChunkLifecycleState,
     DocumentChunk,
     DocumentIndex,
     DocumentIndexState,
@@ -102,6 +103,7 @@ from data_platform.layer1.domain.source import (
 )
 from data_platform.layer1.infrastructure.db.models import (
     AssetIssueModel,
+    ContextPackageModel,
     DataAssetModel,
     DiscoveryScopeModel,
     DocumentChunkModel,
@@ -112,6 +114,7 @@ from data_platform.layer1.infrastructure.db.models import (
     OperationRequestModel,
     OperationRunModel,
     RegisteredSourceModel,
+    RetrievalRunModel,
     SourceConfigurationModel,
 )
 
@@ -1068,6 +1071,27 @@ def _document_chunk_model(chunk: DocumentChunk) -> DocumentChunkModel:
     )
 
 
+def _document_chunk_from_model(row: DocumentChunkModel) -> DocumentChunk:
+    return DocumentChunk(
+        id=row.id,
+        fingerprint=row.fingerprint,
+        tenant_id=row.tenant_id,
+        document_version_id=row.document_version_id,
+        source_asset_id=row.source_asset_id,
+        source_asset_version=row.source_asset_version,
+        snapshot_id=row.snapshot_id,
+        position=row.position,
+        heading_path=tuple(row.heading_path),
+        location=dict(row.location),
+        text=row.text,
+        content_checksum=row.content_checksum,
+        parser_profile=row.parser_profile,
+        chunker_profile=row.chunker_profile,
+        state=ChunkLifecycleState(row.state),
+        exact_terms=tuple(row.exact_terms),
+    )
+
+
 @dataclass(slots=True)
 class SqlCatalogUnitOfWork:
     """Concrete operations scoped to one SQLAlchemy transaction."""
@@ -1506,6 +1530,85 @@ class SqlCatalogUnitOfWork:
             retryable=retryable,
             now=now,
         )
+
+    def complete_index_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool:
+        return self._complete_index_run(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=result,
+            code=None,
+            message=None,
+            retryable=None,
+            now=now,
+        )
+
+    def complete_index_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool:
+        return self._complete_index_run(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=None,
+            code=code,
+            message=message,
+            retryable=retryable,
+            now=now,
+        )
+
+    def _complete_index_run(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object] | None,
+        code: str | None,
+        message: str | None,
+        retryable: bool | None,
+        now: datetime,
+    ) -> bool:
+        run_row = self._locked_run(tenant_id, run_id)
+        if run_row is None:
+            return False
+        run = _run_from_model(run_row)
+        if (
+            run.operation_type is not OperationType.INDEX_DOCUMENT
+            or run.state is not OperationState.RUNNING
+            or run.execution_token != execution_token
+            or run.row_version != expected_row_version
+        ):
+            return False
+        if result is not None:
+            terminal = run.succeed(result, now=now)
+        else:
+            if code is None or message is None or retryable is None:
+                raise ValueError("index failure output is incomplete")
+            terminal = run.fail(code=code, message=message, retryable=retryable, now=now)
+        _apply_run(run_row, terminal)
+        return True
 
     def publish_discovery(
         self,
@@ -2672,7 +2775,9 @@ class SqlCatalogUnitOfWork:
         self.session.merge(_document_version_model(version))
         self.session.merge(_index_snapshot_model(snapshot))
         for chunk in chunks:
-            self.session.merge(_document_chunk_model(chunk))
+            model = _document_chunk_model(chunk)
+            merged = self.session.merge(model)
+            merged.search_vector = func.to_tsvector("simple", chunk.text)
         existing = self.session.scalar(
             select(DocumentIndexModel).where(
                 DocumentIndexModel.tenant_id == index.tenant_id,
@@ -2690,8 +2795,152 @@ class SqlCatalogUnitOfWork:
         existing.last_index_run_id = index.last_index_run_id
         existing.updated_at = index.updated_at
 
+    def upsert_document_index(self, index: DocumentIndex) -> None:
+        existing = self.session.scalar(
+            select(DocumentIndexModel).where(
+                DocumentIndexModel.tenant_id == index.tenant_id,
+                DocumentIndexModel.document_asset_id == index.document_asset_id,
+            )
+        )
+        if existing is None:
+            self.session.add(_document_index_model(index))
+            return
+        existing.source_id = index.source_id
+        existing.document_role = index.document_role.value
+        existing.state = index.state.value
+        existing.current_document_version_id = index.current_document_version_id
+        existing.current_index_snapshot_id = index.current_index_snapshot_id
+        existing.last_index_run_id = index.last_index_run_id
+        existing.updated_at = index.updated_at
 
-class SqlCatalogRepository:
+    def find_document_index_by_run(
+        self, tenant_id: str, run_id: UUID
+    ) -> DocumentIndex | None:
+        row = self.session.scalar(
+            select(DocumentIndexModel).where(
+                DocumentIndexModel.tenant_id == tenant_id,
+                DocumentIndexModel.last_index_run_id == run_id,
+            )
+        )
+        return _document_index_from_model(row) if row is not None else None
+
+    def list_current_index_snapshot_ids(self, tenant_id: str) -> tuple[UUID, ...]:
+        rows = self.session.scalars(
+            select(DocumentIndexModel.current_index_snapshot_id).where(
+                DocumentIndexModel.tenant_id == tenant_id,
+                DocumentIndexModel.state == DocumentIndexState.INDEXED.value,
+                DocumentIndexModel.current_index_snapshot_id.is_not(None),
+            )
+        )
+        return tuple(item for item in rows if item is not None)
+
+    def list_published_index_chunks(
+        self,
+        tenant_id: str,
+        terms: Sequence[str],
+    ) -> tuple[tuple[DocumentChunk, DocumentRole, str], ...]:
+        statement = (
+            select(DocumentChunkModel, DocumentIndexModel, DataAssetModel)
+            .join(
+                IndexSnapshotModel,
+                and_(
+                    IndexSnapshotModel.tenant_id == DocumentChunkModel.tenant_id,
+                    IndexSnapshotModel.id == DocumentChunkModel.snapshot_id,
+                ),
+            )
+            .join(
+                DocumentIndexModel,
+                and_(
+                    DocumentIndexModel.tenant_id == DocumentChunkModel.tenant_id,
+                    DocumentIndexModel.current_index_snapshot_id == DocumentChunkModel.snapshot_id,
+                ),
+            )
+            .join(
+                DataAssetModel,
+                and_(
+                    DataAssetModel.tenant_id == DocumentIndexModel.tenant_id,
+                    DataAssetModel.id == DocumentIndexModel.document_asset_id,
+                ),
+            )
+            .where(
+                DocumentChunkModel.tenant_id == tenant_id,
+                DocumentChunkModel.state == ChunkLifecycleState.ACTIVE.value,
+                IndexSnapshotModel.state == "PUBLISHED",
+                DocumentIndexModel.state == DocumentIndexState.INDEXED.value,
+            )
+        )
+        cleaned = [term for term in terms if term]
+        if cleaned:
+            tsquery = func.plainto_tsquery("simple", " ".join(cleaned))
+            exact_match = [
+                DocumentChunkModel.exact_terms.contains([term]) for term in cleaned
+            ]
+            statement = statement.where(
+                or_(DocumentChunkModel.search_vector.op("@@")(tsquery), *exact_match)
+            )
+        rows = self.session.execute(statement).all()
+        return tuple(
+            (
+                _document_chunk_from_model(chunk),
+                DocumentRole(index.document_role),
+                asset.display_name,
+            )
+            for chunk, index, asset in rows
+        )
+
+    def persist_retrieval_package(
+        self,
+        *,
+        retrieval_id: UUID,
+        tenant_id: str,
+        principal_id: str,
+        target_asset_id: UUID,
+        target_asset_version: int,
+        retrieval_policy_version: str,
+        query_fingerprint: str,
+        retrieval_method: str,
+        status: str,
+        access_filtered_count: int,
+        package_id: UUID,
+        payload: Mapping[str, object],
+        now: datetime,
+    ) -> None:
+        self.session.add(
+            RetrievalRunModel(
+                id=retrieval_id,
+                tenant_id=tenant_id,
+                principal_id=principal_id,
+                target_asset_id=target_asset_id,
+                target_asset_version=target_asset_version,
+                retrieval_policy_version=retrieval_policy_version,
+                query_fingerprint=query_fingerprint,
+                retrieval_method=retrieval_method,
+                status=status,
+                access_filtered_count=access_filtered_count,
+                context_package_id=package_id,
+                created_at=now,
+            )
+        )
+        self.session.add(
+            ContextPackageModel(
+                id=package_id,
+                tenant_id=tenant_id,
+                retrieval_id=retrieval_id,
+                payload=dict(payload),
+                created_at=now,
+            )
+        )
+
+    def get_context_package_payload(
+        self, tenant_id: str, package_id: UUID
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(ContextPackageModel).where(
+                ContextPackageModel.tenant_id == tenant_id,
+                ContextPackageModel.id == package_id,
+            )
+        )
+        return dict(row.payload) if row is not None else None
     """Create short-lived sessions and commit or roll back exactly once."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:

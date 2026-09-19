@@ -28,7 +28,9 @@ from data_platform.layer1.application.ports.credentials import ResolvedObjectSto
 from data_platform.layer1.contracts.errors import (
     ConfigurationError,
     DependencyUnavailableError,
+    DocumentationContextError,
     Layer1Error,
+    Layer1V4ErrorCode,
     MetadataCollectionError,
     SourceAuthenticationError,
     SourcePermissionError,
@@ -447,6 +449,28 @@ class DirectObjectStoreConnector:
         except ValueError:
             return None
         return value
+
+    def get_object_bytes(
+        self,
+        configuration: FileCollectionConfiguration,
+        credential: ResolvedObjectStoreCredential,
+        object_key: str,
+    ) -> bytes:
+        client = self._create_client(configuration, credential, float(self._max_connect_seconds))
+        try:
+            response = self._item_request(
+                client.get_object,
+                Bucket=configuration.bucket,
+                Key=object_key,
+            )
+        except _PerFileFailure as error:
+            raise DocumentationContextError(
+                Layer1V4ErrorCode.CONTENT_REFERENCE_UNAVAILABLE,
+                "Document content reference is unavailable",
+            ) from error
+        body = response["Body"]
+        payload = body.read() if hasattr(body, "read") else bytes(body)
+        return payload
 
     def _ensure_before_deadline(self, deadline_at: datetime) -> None:
         if self._clock.now() >= deadline_at:
