@@ -15,11 +15,15 @@ from data_platform.layer1.contracts.errors import ClassificationContractError, L
 from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
 from data_platform.layer1.contracts.v5.classification import Layer1OperationTaskV3
 from data_platform.layer1.domain.classification import (
+    LLM_FALLBACK_ERROR_CODES,
     ClaimVerificationStatus,
     ClassificationMode,
     ClassificationRun,
     ClassificationStage,
     LlmStageStatus,
+    apply_llm_fallback_methods,
+    llm_fallback_effective_mode,
+    llm_fallback_required,
 )
 from data_platform.layer1.domain.confidence import finalize_claims, summary_confidence
 from data_platform.layer1.domain.conflict import apply_conflict_severity, detect_conflicts
@@ -33,7 +37,7 @@ from data_platform.layer1.domain.glossary import GlossaryCandidate, match_query
 from data_platform.layer1.domain.llm_gate import llm_gate_allows
 from data_platform.layer1.domain.llm_output import complete_with_repair, llm_claim_record
 from data_platform.layer1.domain.metadata import CanonicalMetadata, CanonicalMetadataLike
-from data_platform.layer1.domain.operation import OperationRun
+from data_platform.layer1.domain.operation import OperationRun, OperationState
 from data_platform.layer1.domain.rules import RULE_VERSION, RuleSignal, evaluate_rules
 from data_platform.layer1.domain.safety import FieldObservation, detect_credential_like
 from data_platform.layer1.infrastructure.llm.prompt_classify_f005_v1 import assemble_classify_prompt
@@ -187,6 +191,7 @@ class ExecuteClassification:
         now: datetime,
     ) -> None:
         with self._repository.transaction() as unit:
+            self._raise_if_cancelled(unit, run, now)
             classification = unit.load_classification_run(run.tenant_id, run.id)
             if classification is None:
                 raise ClassificationContractError(
@@ -258,8 +263,16 @@ class ExecuteClassification:
                     candidates,
                     now=now,
                 )
+                self._raise_if_cancelled(unit, run, now)
                 claims.extend(extra_llm)
                 evidence.extend(extra_llm_evidence)
+                if llm_fallback_required(running.mode, llm_stage):
+                    apply_llm_fallback_methods(claims)
+                    running = running.mark_degraded(
+                        now=now,
+                        effective_mode=llm_fallback_effective_mode(running.effective_mode),
+                        error_code=LLM_FALLBACK_ERROR_CODES[llm_stage],
+                    )
                 running = running.with_stage(ClassificationStage.VALIDATING, now=now)
                 unit.persist_classification_run(running)
             verified = unit.list_verified_annotations(
@@ -296,6 +309,8 @@ class ExecuteClassification:
                 )
             else:
                 stage = ClassificationStage.SUCCEEDED
+                if running.degraded_execution and running.mode is ClassificationMode.FULL:
+                    stage = ClassificationStage.PARTIAL_SUCCESS
                 route = "PENDING_REVIEW"
                 reason = "BELOW_PROVISIONAL" if claims else "NO_RULE_EVIDENCE"
                 if running.error_code in {
@@ -323,6 +338,7 @@ class ExecuteClassification:
                     "created_at": now,
                 }
             )
+            self._raise_if_cancelled(unit, run, now)
             terminal = running.with_stage(
                 stage,
                 now=now,
@@ -343,6 +359,32 @@ class ExecuteClassification:
                 now=now,
             )
         del message
+
+    def _raise_if_cancelled(
+        self, unit: CatalogUnitOfWork, run: OperationRun, now: datetime
+    ) -> None:
+        operation = unit.get_operation(run.tenant_id, run.id)
+        if operation is None:
+            return
+        if operation.state not in {OperationState.CANCEL_REQUESTED, OperationState.CANCELLED}:
+            return
+        classification = unit.load_classification_run(run.tenant_id, run.id)
+        if classification is not None and classification.stage not in {
+            ClassificationStage.CANCELLED,
+            ClassificationStage.CANCEL_REQUESTED,
+        }:
+            try:
+                requested = classification.with_stage(
+                    ClassificationStage.CANCEL_REQUESTED, now=now
+                )
+                cancelled = requested.with_stage(ClassificationStage.CANCELLED, now=now)
+                unit.persist_classification_run(cancelled)
+            except ValueError:
+                pass
+        raise ClassificationContractError(
+            Layer1V5ErrorCode.CANCELLED,
+            "Classification was cancelled",
+        )
 
     def _apply_llm(
         self,

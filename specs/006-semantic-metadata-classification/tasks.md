@@ -151,11 +151,11 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: Cắt LLM giữa FULL Fixture A; proposal rules+glossary còn; `degraded_execution=true`.
 
-- [ ] T052 [P] [US6] Viết unit tests skip LLM, invalid after repair, method NON_LLM/ENSEMBLE không ghi LLM trong `tests/unit/layer1/test_f005_llm_fallback.py`
-- [ ] T053 [US6] Viết integration FULL+disabled LLM → partial/degraded, OperationRun không failed nếu deterministic có trong `tests/integration/layer1/test_f005_llm_fallback.py`
-- [ ] T054 [US6] Hiện thực fallback + `llm_stage_status` trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và `src/data_platform/layer1/domain/classification.py`
-- [ ] T055 [US6] Cancelled run + late LLM callback không SUCCEEDED trong `src/data_platform/layer1/workers/classify_asset_task.py` và `tests/integration/layer1/test_f005_cancel.py`
-- [ ] T056 [US6] Viết E2E FULL disabled AC-023–AC-024, AC-042–AC-043 trong `tests/e2e/test_f005_fallback.py`
+- [X] T052 [P] [US6] Viết unit tests skip LLM, invalid after repair, method NON_LLM/ENSEMBLE không ghi LLM trong `tests/unit/layer1/test_f005_llm_fallback.py`
+- [X] T053 [US6] Viết integration FULL+disabled LLM → partial/degraded, OperationRun không failed nếu deterministic có trong `tests/integration/layer1/test_f005_llm_fallback.py`
+- [X] T054 [US6] Hiện thực fallback + `llm_stage_status` trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và `src/data_platform/layer1/domain/classification.py`
+- [X] T055 [US6] Cancelled run + late LLM callback không SUCCEEDED trong `src/data_platform/layer1/workers/classify_asset_task.py` và `tests/integration/layer1/test_f005_cancel.py`
+- [X] T056 [US6] Viết E2E FULL disabled AC-023–AC-024, AC-042–AC-043 trong `tests/e2e/test_f005_fallback.py`
 
 **Checkpoint**: Demo không LLM vẫn ra proposal.
 

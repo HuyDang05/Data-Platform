@@ -301,6 +301,16 @@ class _Unit:
             return None
         return run
 
+    def request_cancel_operation(
+        self, tenant_id: str, run_id: UUID, *, now: object
+    ) -> OperationRun | None:
+        run = self.get_operation(tenant_id, run_id)
+        if run is None:
+            return None
+        updated = run.request_cancel(now=now)  # type: ignore[arg-type]
+        self.operations[run_id] = updated
+        return updated
+
 
 class _Repo:
     def __init__(self, unit: _Unit) -> None:

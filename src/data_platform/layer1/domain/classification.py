@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -56,6 +57,55 @@ class LlmStageStatus(StrEnum):
     INVALID = "INVALID"
     UNAVAILABLE = "UNAVAILABLE"
     TIMEOUT = "TIMEOUT"
+
+
+LLM_FALLBACK_ERROR_CODES: dict[LlmStageStatus, str] = {
+    LlmStageStatus.SKIPPED_POLICY: "LLM_BLOCKED_BY_POLICY",
+    LlmStageStatus.INVALID: "LLM_OUTPUT_INVALID",
+    LlmStageStatus.UNAVAILABLE: "LLM_UNAVAILABLE",
+    LlmStageStatus.TIMEOUT: "LLM_TIMEOUT",
+}
+
+
+def llm_fallback_required(mode: ClassificationMode, status: LlmStageStatus) -> bool:
+    return mode is ClassificationMode.FULL and status not in {
+        LlmStageStatus.NOT_REQUESTED,
+        LlmStageStatus.SUCCEEDED,
+    }
+
+
+def llm_fallback_effective_mode(current: ClassificationMode) -> ClassificationMode:
+    if current is ClassificationMode.RULE_ONLY:
+        return ClassificationMode.RULE_ONLY
+    if current is ClassificationMode.RULE_GLOSSARY:
+        return ClassificationMode.RULE_GLOSSARY
+    return ClassificationMode.RULE_GLOSSARY_CONTEXT
+
+
+def non_llm_method(claim: Mapping[str, object]) -> str:
+    method = str(claim.get("method") or "NON_LLM")
+    if method != "LLM":
+        return method
+    breakdown = claim.get("confidence_breakdown") or {}
+    parts = [
+        name
+        for name in ("rule", "glossary", "document")
+        if float((breakdown.get(name) if isinstance(breakdown, Mapping) else 0) or 0) > 0
+    ]
+    if len(parts) >= 2:
+        return "ENSEMBLE"
+    if parts == ["glossary"]:
+        return "GLOSSARY"
+    if parts == ["rule"]:
+        return "RULE"
+    if parts == ["document"]:
+        return "DOCUMENT_CONTEXT"
+    return "NON_LLM"
+
+
+def apply_llm_fallback_methods(claims: list[dict[str, object]]) -> None:
+    for claim in claims:
+        claim["method"] = non_llm_method(claim)
 
 
 @dataclass(frozen=True, slots=True)
