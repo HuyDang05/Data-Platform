@@ -186,6 +186,7 @@ _F003_SDK_ROOTS = frozenset({"httpx", "mcp", "yaml", "openapi_spec_validator"})
 _F003_INFRA_PREFIXES = (
     Path("src/data_platform/layer1/infrastructure/openapi"),
     Path("src/data_platform/layer1/infrastructure/mcp"),
+    Path("src/data_platform/layer1/infrastructure/llm"),
 )
 _FORBIDDEN_INVOCATION = (
     "tools/call",
@@ -268,7 +269,6 @@ _F004_LLM_CLIENTS = frozenset(
 )
 _F004_CLASSIFICATION_TOKENS = (
     "ClassificationPort",
-    "ClassificationProposal",
     "proposed_domain",
     "proposed_purpose",
     "semantic_classification",
@@ -312,3 +312,81 @@ def test_f004_fts_write_stays_in_infrastructure() -> None:
         and path != Path("src/data_platform/layer1/infrastructure/db/repository.py")
     ]
     assert offenders == []
+
+
+_F005_FRAMEWORKS = frozenset({"httpx", "fastapi", "sqlalchemy", "langchain", "langgraph", "openai"})
+_F005_LLM_ADAPTERS = frozenset(
+    {
+        Path("src/data_platform/layer1/infrastructure/llm/openai_compatible.py"),
+        Path("src/data_platform/layer1/infrastructure/llm/fake.py"),
+        Path("src/data_platform/layer1/infrastructure/llm/disabled.py"),
+    }
+)
+_F005_TOOL_TOKENS = (
+    "tools/call",
+    "tool_choice",
+    "langchain",
+    "langgraph",
+    "read_only_allowlist",
+)
+_F005_CLASSIFICATION_PATHS = (
+    Path("src/data_platform/layer1/domain"),
+    Path("src/data_platform/layer1/application/use_cases"),
+    Path("src/data_platform/layer1/application/ports"),
+    Path("src/data_platform/layer1/contracts/v5"),
+    Path("src/data_platform/layer1/infrastructure/llm"),
+    Path("src/data_platform/layer1/workers/classify_asset_task.py"),
+)
+
+
+def _f005_python_files() -> tuple[Path, ...]:
+    files: list[Path] = []
+    for root in _F005_CLASSIFICATION_PATHS:
+        if root.is_file():
+            files.append(root)
+            continue
+        files.extend(root.rglob("*.py"))
+    return tuple(files)
+
+
+@pytest.mark.architecture
+def test_f005_domain_stays_free_of_httpx_fastapi_sqlalchemy_and_langchain() -> None:
+    for path in Path("src/data_platform/layer1/domain").rglob("*.py"):
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F005_FRAMEWORKS), path
+
+
+@pytest.mark.architecture
+def test_f005_application_does_not_import_llm_http_clients() -> None:
+    for path in Path("src/data_platform/layer1/application").rglob("*.py"):
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint({"httpx", "openai", "langchain", "langgraph"}), path
+        text = path.read_text(encoding="utf-8")
+        assert "OpenAiCompatibleLlmClassifier" not in text
+        assert "FakeStructuredLlmClassifier" not in text
+
+
+@pytest.mark.architecture
+def test_f005_httpx_llm_adapter_is_behind_the_classifier_port() -> None:
+    httpx_importers = [
+        path
+        for path in Path("src/data_platform").rglob("*.py")
+        if "httpx" in _top_level_imports(path) and "llm" in path.as_posix()
+    ]
+    assert httpx_importers == [
+        Path("src/data_platform/layer1/infrastructure/llm/openai_compatible.py")
+    ]
+    bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
+    assert "LlmClassifier" in bootstrap
+    assert "FakeStructuredLlmClassifier" in bootstrap
+
+
+@pytest.mark.architecture
+def test_f005_classification_path_has_no_tool_allowlist() -> None:
+    for path in _f005_python_files():
+        if path.name == "tool_policy.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert all(token not in text for token in _F005_TOOL_TOKENS), path
+    llm_dir = {path for path in Path("src/data_platform/layer1/infrastructure/llm").glob("*.py")}
+    assert llm_dir >= _F005_LLM_ADAPTERS

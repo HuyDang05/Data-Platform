@@ -45,6 +45,9 @@ artifacts/f003/*
 !artifacts/f004/
 artifacts/f004/*
 !artifacts/f004/acceptance-report.md
+!artifacts/f005/
+artifacts/f005/*
+!artifacts/f005/acceptance-report.md
 .compose/
 compose.override.yml
 compose.override.yaml

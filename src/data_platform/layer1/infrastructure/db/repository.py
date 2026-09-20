@@ -1640,8 +1640,7 @@ class SqlCatalogUnitOfWork:
             return False
         run = _run_from_model(run_row)
         if (
-            run.operation_type
-            not in {OperationType.INDEX_DOCUMENT, OperationType.CLASSIFY_ASSET}
+            run.operation_type not in {OperationType.INDEX_DOCUMENT, OperationType.CLASSIFY_ASSET}
             or run.state is not OperationState.RUNNING
             or run.execution_token != execution_token
             or run.row_version != expected_row_version
@@ -3200,9 +3199,7 @@ class SqlCatalogUnitOfWork:
         del tenant_id, asset_id, asset_version
         return ()
 
-    def list_conflict_reports(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[Mapping[str, object]]:
+    def list_conflict_reports(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         rows = self.session.scalars(
             select(ConflictReportModel).where(
                 ConflictReportModel.tenant_id == tenant_id,
@@ -3223,9 +3220,7 @@ class SqlCatalogUnitOfWork:
             for row in rows
         )
 
-    def load_annotation_proposal(
-        self, tenant_id: str, run_id: UUID
-    ) -> Mapping[str, object] | None:
+    def load_annotation_proposal(self, tenant_id: str, run_id: UUID) -> Mapping[str, object] | None:
         row = self.session.scalar(
             select(AnnotationProposalModel).where(
                 AnnotationProposalModel.tenant_id == tenant_id,
@@ -3248,9 +3243,7 @@ class SqlCatalogUnitOfWork:
             "created_at": row.created_at,
         }
 
-    def load_safety_decision(
-        self, tenant_id: str, run_id: UUID
-    ) -> Mapping[str, object] | None:
+    def load_safety_decision(self, tenant_id: str, run_id: UUID) -> Mapping[str, object] | None:
         row = self.session.scalar(
             select(SafetyDecisionModel).where(
                 SafetyDecisionModel.tenant_id == tenant_id,
@@ -3266,9 +3259,7 @@ class SqlCatalogUnitOfWork:
             "cloud_llm_called": row.cloud_llm_called,
         }
 
-    def list_semantic_claims(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[Mapping[str, object]]:
+    def list_semantic_claims(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         rows = self.session.scalars(
             select(SemanticClaimModel).where(
                 SemanticClaimModel.tenant_id == tenant_id,
@@ -3294,9 +3285,7 @@ class SqlCatalogUnitOfWork:
             for row in rows
         )
 
-    def list_evidence_links(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[Mapping[str, object]]:
+    def list_evidence_links(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         claims = {
             row.claim_id
             for row in self.session.scalars(

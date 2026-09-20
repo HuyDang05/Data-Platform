@@ -42,9 +42,10 @@ def _severity(item: object) -> str:
 
 def _blocks_provisional(claims: Sequence[Mapping[str, object]]) -> bool:
     for claim in claims:
-        if str(claim.get("claim_type")) == "SENSITIVITY" and str(
-            claim.get("proposed_value") or ""
-        ).upper() == "RESTRICTED":
+        if (
+            str(claim.get("claim_type")) == "SENSITIVITY"
+            and str(claim.get("proposed_value") or "").upper() == "RESTRICTED"
+        ):
             return True
         if str(claim.get("claim_type")) != "PII":
             continue

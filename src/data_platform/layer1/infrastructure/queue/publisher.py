@@ -36,28 +36,28 @@ class CeleryOperationPublisher:
                 raise ValueError(
                     "classify_asset publication requires asset, mode, policy, fingerprint"
                 )
-            message: (
-                Layer1OperationTaskV1 | Layer1OperationTaskV2 | Layer1OperationTaskV3
-            ) = Layer1OperationTaskV3(
-                schema_version="3.0",
-                producer="data-platform-api",
-                operation="classify_asset",
-                run_id=run.id,
-                source_id=run.source_id,
-                asset_id=publication.asset_id,
-                asset_version=publication.asset_version,
-                classification_mode=ClassificationMode(publication.classification_mode),
-                classification_policy_version=publication.classification_policy_version,
-                context_package_id=publication.context_package_id,
-                input_fingerprint=publication.input_fingerprint,
-                configuration_version=run.configuration_version,
-                environment_id=publication.environment_id,
-                tenant_id=run.tenant_id,
-                correlation_id=run.correlation_id,
-                idempotency_key=publication.idempotency_key,
-                request_checksum=run.request_fingerprint,
-                published_at=self._clock.now(),
-                deadline_at=run.deadline_at,
+            message: Layer1OperationTaskV1 | Layer1OperationTaskV2 | Layer1OperationTaskV3 = (
+                Layer1OperationTaskV3(
+                    schema_version="3.0",
+                    producer="data-platform-api",
+                    operation="classify_asset",
+                    run_id=run.id,
+                    source_id=run.source_id,
+                    asset_id=publication.asset_id,
+                    asset_version=publication.asset_version,
+                    classification_mode=ClassificationMode(publication.classification_mode),
+                    classification_policy_version=publication.classification_policy_version,
+                    context_package_id=publication.context_package_id,
+                    input_fingerprint=publication.input_fingerprint,
+                    configuration_version=run.configuration_version,
+                    environment_id=publication.environment_id,
+                    tenant_id=run.tenant_id,
+                    correlation_id=run.correlation_id,
+                    idempotency_key=publication.idempotency_key,
+                    request_checksum=run.request_fingerprint,
+                    published_at=self._clock.now(),
+                    deadline_at=run.deadline_at,
+                )
             )
         elif run.operation_type is OperationType.INDEX_DOCUMENT:
             if (

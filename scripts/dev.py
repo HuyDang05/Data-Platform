@@ -138,6 +138,11 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_f004_index_versioning.py",
     ),
     "f004-retrieve-e2e": ("tests/e2e/test_f004_retrieve_context.py",),
+    "f005-rule-only-e2e": ("tests/e2e/test_f005_rule_only.py",),
+    "f005-glossary-e2e": ("tests/e2e/test_f005_glossary.py",),
+    "f005-context-e2e": ("tests/e2e/test_f005_context.py",),
+    "f005-llm-e2e": ("tests/e2e/test_f005_llm.py",),
+    "f005-fallback-e2e": ("tests/e2e/test_f005_fallback.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -158,6 +163,11 @@ _VERIFY_SCENARIO_MARKERS = {
     "f003-mcp-unsupported-profile": "integration",
     "f004-index-e2e": "e2e",
     "f004-retrieve-e2e": "e2e",
+    "f005-rule-only-e2e": "e2e",
+    "f005-glossary-e2e": "e2e",
+    "f005-context-e2e": "e2e",
+    "f005-llm-e2e": "e2e",
+    "f005-fallback-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1969,7 +1979,9 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         project_root=PROJECT_ROOT,
     )
     artifact_namespace = (
-        "f004"
+        "f005"
+        if resolved_scenario.startswith("f005-")
+        else "f004"
         if resolved_scenario.startswith("f004-")
         else "f003"
         if resolved_scenario.startswith("f003-")
@@ -2080,8 +2092,7 @@ def inspect_f005_fixtures(*, action: str = "verify", fixture_set: str = "p1") ->
                 "logical_fqn": item["logical_fqn"],
                 "technical_asset_type": item["technical_asset_type"],
                 "attach_to": (
-                    "existing F001-F003 catalog asset with this FQN; "
-                    "do not register a new source"
+                    "existing F001-F003 catalog asset with this FQN; do not register a new source"
                 ),
             }
         )
@@ -2100,6 +2111,230 @@ def inspect_f005_fixtures(*, action: str = "verify", fixture_set: str = "p1") ->
             "Resolve FQN to catalog asset_id/version from F001-F003, "
             "then POST /api/v5/assets/{id}/classifications with RULE_ONLY"
         ),
+    }
+
+
+_F005_DEMO_SCENARIOS = {
+    ("RULE_ONLY", None): "f005-rule-only-e2e",
+    ("RULE_GLOSSARY", None): "f005-glossary-e2e",
+    ("RULE_GLOSSARY_CONTEXT", None): "f005-context-e2e",
+    ("FULL", "fake"): "f005-llm-e2e",
+    ("FULL", "disabled"): "f005-fallback-e2e",
+}
+
+
+def run_f005_demo(
+    *, mode: str, llm_profile: str | None = None, ci: bool = False
+) -> dict[str, object]:
+    """Run independent F005 gold E2E for one classification mode."""
+    profile = llm_profile or ("fake" if mode == "FULL" else None)
+    key = (mode, profile if mode == "FULL" else None)
+    scenario = _F005_DEMO_SCENARIOS.get(key)
+    if scenario is None:
+        raise ValueError(
+            "f005-demo requires --mode RULE_ONLY|RULE_GLOSSARY|RULE_GLOSSARY_CONTEXT|FULL"
+        )
+    if mode == "FULL" and profile not in {"fake", "disabled"}:
+        raise ValueError("f005-demo --mode FULL requires --llm fake or --llm disabled")
+    fixture = inspect_f005_fixtures(action="verify", fixture_set="p1")
+    verification = run_verify(scenario=scenario, ci=ci)
+    return {
+        "feature": "F005",
+        "mode": mode,
+        "llm": profile,
+        "fixture": fixture,
+        "proposal_only": True,
+        "verification": verification.as_dict(),
+    }
+
+
+def _f005_trace(label: str, unit: Any) -> dict[str, object]:
+    proposal = next(iter(unit.proposals.values()))
+    run = next(iter(unit.classifications.values()))
+    return {
+        "fixture": label,
+        "route": proposal.get("route_recommendation"),
+        "state": proposal.get("state"),
+        "methods": sorted({str(item.get("method")) for item in unit.claims}),
+        "verified": any(str(item.get("verification_status")) == "VERIFIED" for item in unit.claims),
+        "degraded": bool(run.degraded_execution),
+        "effective_mode": run.effective_mode.value,
+        "llm_stage": proposal.get("llm_stage_status"),
+    }
+
+
+def run_f005_eval() -> dict[str, object]:
+    """Score four classification modes plus gold A/F/G/H in-process."""
+    inspect_f005_fixtures(action="verify", fixture_set="p1")
+    tests_root = str(PROJECT_ROOT / "tests")
+    src_root = str(PROJECT_ROOT / "src")
+    if tests_root not in sys.path:
+        sys.path.insert(0, tests_root)
+    if src_root not in sys.path:
+        sys.path.insert(0, src_root)
+    from data_platform.layer1.application.ports.llm_classifier import DisabledLlmClassifier
+    from data_platform.layer1.domain.classification import ClassificationMode
+    from data_platform.layer1.infrastructure.llm.fake import FakeStructuredLlmClassifier
+    from e2e.test_f005_confidence_conflict import _execute
+
+    fields_a = ("ma_nv", "hsl", "bhxh", "ngay_hl")
+    traces = [
+        _f005_trace(
+            "A-RULE_ONLY",
+            _execute(
+                mode=ClassificationMode.RULE_ONLY,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+            ),
+        ),
+        _f005_trace(
+            "A-RULE_GLOSSARY",
+            _execute(
+                mode=ClassificationMode.RULE_GLOSSARY,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+            ),
+        ),
+        _f005_trace(
+            "A-RULE_GLOSSARY_CONTEXT",
+            _execute(
+                mode=ClassificationMode.RULE_GLOSSARY_CONTEXT,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+                package=True,
+            ),
+        ),
+        _f005_trace(
+            "A-FULL-fake",
+            _execute(
+                mode=ClassificationMode.FULL,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+                llm=FakeStructuredLlmClassifier(),
+                package=True,
+            ),
+        ),
+        _f005_trace(
+            "A-FULL-disabled",
+            _execute(
+                mode=ClassificationMode.FULL,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+                llm=DisabledLlmClassifier(),
+                package=True,
+            ),
+        ),
+        _f005_trace(
+            "F",
+            _execute(
+                mode=ClassificationMode.FULL,
+                fields=fields_a,
+                database="ERP_DB",
+                object_name="tbl_24",
+                llm=FakeStructuredLlmClassifier(),
+                verified=[
+                    {
+                        "annotation_id": "ann-finance",
+                        "claim_type": "DOMAIN",
+                        "proposed_value": "Finance",
+                        "term_id": "term.domain.finance",
+                        "target_level": "ASSET",
+                        "target_field_path": None,
+                    }
+                ],
+            ),
+        ),
+        _f005_trace(
+            "G",
+            _execute(
+                mode=ClassificationMode.RULE_ONLY,
+                fields=("col_x", "col_y"),
+                database="X",
+                object_name="tbl_zz",
+            ),
+        ),
+        _f005_trace(
+            "H",
+            _execute(
+                mode=ClassificationMode.FULL,
+                fields=("api_key",),
+                database="OPS",
+                object_name="tokens",
+                llm=FakeStructuredLlmClassifier(),
+            ),
+        ),
+    ]
+    by_label = {str(item["fixture"]): item for item in traces}
+    if any(item["verified"] for item in traces):
+        raise RuntimeError("F005 eval found VERIFIED claims")
+    if by_label["F"]["route"] != "PENDING_REVIEW":
+        raise RuntimeError("F005 eval fixture F is not PENDING_REVIEW")
+    if by_label["G"]["route"] not in {"NEEDS_MORE_CONTEXT", "PENDING_REVIEW"}:
+        raise RuntimeError("F005 eval fixture G did not need more context")
+    if by_label["H"]["route"] != "BLOCKED" or by_label["H"]["state"] != "BLOCKED":
+        raise RuntimeError("F005 eval fixture H is not BLOCKED")
+    if by_label["A-FULL-disabled"]["degraded"] is not True:
+        raise RuntimeError("F005 eval FULL disabled did not degrade")
+    artifact_root = PROJECT_ROOT / "artifacts" / "f005"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    report_path = artifact_root / "acceptance-report.md"
+    eval_path = artifact_root / "eval-p1.json"
+    eval_path.write_text(
+        json.dumps({"traces": traces}, indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    lines = [
+        "# F005 acceptance report",
+        "",
+        "Proposal-only classification. F005 does not approve, verify, or publish.",
+        "",
+        "## Four modes on Fixture A (`ERP_DB.public.tbl_24`)",
+        "",
+        "| Run | Effective mode | Methods | Degraded | Route | VERIFIED |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for key in (
+        "A-RULE_ONLY",
+        "A-RULE_GLOSSARY",
+        "A-RULE_GLOSSARY_CONTEXT",
+        "A-FULL-fake",
+        "A-FULL-disabled",
+    ):
+        item = by_label[key]
+        methods = ", ".join(item["methods"]) or "—"
+        lines.append(
+            f"| {key} | {item['effective_mode']} | {methods} | "
+            f"{item['degraded']} | {item['route']} | {item['verified']} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Gold safety / conflict",
+            "",
+            f"- F (verified Finance vs HR): route `{by_label['F']['route']}`, "
+            "HIGH conflict kept separate.",
+            f"- G (no evidence): route `{by_label['G']['route']}`.",
+            f"- H (credential-like): state `{by_label['H']['state']}`, "
+            f"route `{by_label['H']['route']}`.",
+            "",
+            "## Trace",
+            "",
+            f"JSON dump: `{eval_path.relative_to(PROJECT_ROOT).as_posix()}`",
+            "",
+            "0 claims used `verification_status=VERIFIED`.",
+        ]
+    )
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {
+        "feature": "F005",
+        "artifact": report_path.relative_to(PROJECT_ROOT).as_posix(),
+        "eval": eval_path.relative_to(PROJECT_ROOT).as_posix(),
+        "traces": traces,
+        "verified_claims": 0,
     }
 
 
@@ -3103,6 +3338,21 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         if arguments.fixture_set not in {None, "p1"}:
             raise ValueError("f005-fixtures --set must be p1 when set")
         return
+    if command == "f005-demo":
+        if arguments.mode not in {
+            "RULE_ONLY",
+            "RULE_GLOSSARY",
+            "RULE_GLOSSARY_CONTEXT",
+            "FULL",
+        }:
+            raise ValueError(
+                "f005-demo requires --mode RULE_ONLY|RULE_GLOSSARY|RULE_GLOSSARY_CONTEXT|FULL"
+            )
+        if arguments.mode == "FULL" and arguments.llm_profile not in {None, "fake", "disabled"}:
+            raise ValueError("f005-demo --llm must be fake or disabled")
+        return
+    if command == "f005-eval":
+        return
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3183,6 +3433,8 @@ def _parser() -> argparse.ArgumentParser:
             "f004-demo",
             "f004-eval",
             "f005-fixtures",
+            "f005-demo",
+            "f005-eval",
         ),
     )
     parser.add_argument(
@@ -3200,6 +3452,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--wait", action="store_true")
     parser.add_argument("--version", choices=("v1", "v2"))
     parser.add_argument("--flow", choices=("rest", "mcp", "index", "retrieve"))
+    parser.add_argument(
+        "--mode",
+        choices=("RULE_ONLY", "RULE_GLOSSARY", "RULE_GLOSSARY_CONTEXT", "FULL"),
+    )
+    parser.add_argument("--llm", dest="llm_profile", choices=("fake", "disabled"))
     parser.add_argument("--set", dest="fixture_set", choices=("p1",))
     parser.add_argument("--gold", choices=("p1",))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
@@ -3338,6 +3595,34 @@ def main(argv: Sequence[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+    if command == "f005-demo":
+        try:
+            demo_result = run_f005_demo(
+                mode=cast(str, arguments.mode),
+                llm_profile=cast(str | None, arguments.llm_profile),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f005-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f005-eval":
+        try:
+            eval_result = run_f005_eval()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f005-eval", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **eval_result}), indent=2, default=str))
         return 0
     if command == "f003-fixtures":
         action = (cast(list[str], arguments.services) or ["verify"])[0]

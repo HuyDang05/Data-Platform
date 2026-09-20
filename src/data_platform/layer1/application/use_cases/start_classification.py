@@ -59,9 +59,7 @@ def schema_fingerprint_for(metadata: CanonicalMetadataLike) -> str:
     ).hexdigest()
 
 
-def default_component_versions(
-    *, context_package_id: UUID | None = None
-) -> ComponentVersionSet:
+def default_component_versions(*, context_package_id: UUID | None = None) -> ComponentVersionSet:
     return ComponentVersionSet(
         rule_version=RULE_VERSION,
         glossary_version=GLOSSARY_VERSION,

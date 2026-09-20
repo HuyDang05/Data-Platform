@@ -110,9 +110,7 @@ def _claim_from_signal(
     now: datetime,
 ) -> dict[str, object]:
     claim_id = uuid5(_CLAIM_NAMESPACE, str(signal.signal_id))
-    verification = (
-        ClaimVerificationStatus.BLOCKED if blocked else ClaimVerificationStatus.PROPOSED
-    )
+    verification = ClaimVerificationStatus.BLOCKED if blocked else ClaimVerificationStatus.PROPOSED
     rule_score = round(0.30 * signal.score, 4)
     return {
         "claim_id": claim_id,
@@ -370,9 +368,7 @@ class ExecuteClassification:
             ClassificationStage.CANCEL_REQUESTED,
         }:
             try:
-                requested = classification.with_stage(
-                    ClassificationStage.CANCEL_REQUESTED, now=now
-                )
+                requested = classification.with_stage(ClassificationStage.CANCEL_REQUESTED, now=now)
                 cancelled = requested.with_stage(ClassificationStage.CANCELLED, now=now)
                 unit.persist_classification_run(cancelled)
             except ValueError:
@@ -506,20 +502,21 @@ class ExecuteClassification:
             asset_version=running.asset_version,
         )
         already = running.expanded_retrieval_id is not None
-        if needs_expanded_retrieval(
-            already_expanded=already,
-            context_usable=validated.outcome == "OK",
-            claims=claims,
-        ) and self._retriever is not None:
+        if (
+            needs_expanded_retrieval(
+                already_expanded=already,
+                context_usable=validated.outcome == "OK",
+                claims=claims,
+            )
+            and self._retriever is not None
+        ):
             access = AccessContext(
                 environment_id=message.environment_id,
                 tenant_id=running.tenant_id,
                 actor_id=running.initiated_by,
                 correlation_id=message.correlation_id,
             )
-            query = " ".join(
-                str(claim.get("proposed_value") or "") for claim in claims[:8]
-            )
+            query = " ".join(str(claim.get("proposed_value") or "") for claim in claims[:8])
             package = self._retriever.execute(
                 RetrieveContextRequest(
                     target_asset_id=running.asset_id,

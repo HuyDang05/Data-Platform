@@ -39,8 +39,7 @@ def has_valid_evidence(
 ) -> bool:
     key = str(claim_id)
     return any(
-        str(item.get("claim_id")) == key
-        and str(item.get("evidence_kind")) in VALID_EVIDENCE_KINDS
+        str(item.get("claim_id")) == key and str(item.get("evidence_kind")) in VALID_EVIDENCE_KINDS
         for item in evidence
     )
 

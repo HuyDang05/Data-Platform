@@ -73,3 +73,25 @@ uv run --frozen python scripts/dev.py f004-eval --gold p1
 The fixture command checksums gold documents A–C and negatives. Index demo is F004A; retrieve
 demo is F004B gold queries. Eval reports Hit@3 / Precision@8 on the labeled P1 set. See the
 [F004 acceptance guide](specs/005-retrieve-documentation-context/quickstart.md).
+
+- F005 classifies existing catalog assets through `/api/v5` into **proposal-only**
+  AnnotationProposals (`PROPOSED` or `BLOCKED`). Four modes:
+  `RULE_ONLY` → `RULE_GLOSSARY` → `RULE_GLOSSARY_CONTEXT` → `FULL` (optional structured LLM).
+  It does **not** set `VERIFIED`, create ReviewTask, overwrite verified annotations, or publish
+  to OpenMetadata.
+
+Run the pinned F005 acceptance path against F001–F003 assets (no new source):
+
+```bash
+uv run --frozen python scripts/dev.py f005-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f005-demo --mode RULE_ONLY
+uv run --frozen python scripts/dev.py f005-demo --mode RULE_GLOSSARY
+uv run --frozen python scripts/dev.py f005-demo --mode RULE_GLOSSARY_CONTEXT
+uv run --frozen python scripts/dev.py f005-demo --mode FULL --llm fake
+uv run --frozen python scripts/dev.py f005-eval
+```
+
+The fixture command maps gold A–H onto existing catalog FQNs. Demos run independent E2E per
+mode. Eval writes four-mode traces plus gold F/G/H routes to
+`artifacts/f005/acceptance-report.md`. See the
+[F005 acceptance guide](specs/006-semantic-metadata-classification/quickstart.md).

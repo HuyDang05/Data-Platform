@@ -109,15 +109,11 @@ def _best_label_match(query: str, term: GlossaryTermRecord) -> tuple[str, float]
             ranked.append((_METHOD_RANK[method], 1.0, method))
             continue
         if _fold(label) == folded_query:
-            method = (
-                MatchMethod.NORMALIZED.value if family == MatchMethod.EXACT.value else family
-            )
+            method = MatchMethod.NORMALIZED.value if family == MatchMethod.EXACT.value else family
             ranked.append((_METHOD_RANK[method], 0.98, method))
             continue
         if _compact(label) == compact_query:
-            method = (
-                MatchMethod.NORMALIZED.value if family == MatchMethod.EXACT.value else family
-            )
+            method = MatchMethod.NORMALIZED.value if family == MatchMethod.EXACT.value else family
             ranked.append((_METHOD_RANK[method], 0.96, method))
             continue
         ratio = SequenceMatcher(None, compact_query, _compact(label)).ratio()

@@ -181,13 +181,13 @@ ports. Không tạo asset/context/run engine mới.
 **Purpose**: Architecture, eval bốn mode, demo commands, acceptance report. Không harden
 timeout/IAM/TLS/dashboard.
 
-- [ ] T061 [P] Mở rộng architecture tests: domain không import httpx/FastAPI/SQLAlchemy; không LangChain; LLM chỉ sau port; 0 tool allowlist trong `tests/architecture/test_boundaries.py`
-- [ ] T062 [P] Focused invariants: secret không vào log/proposal/task payload; prompt-injection không đổi schema; tenant concealment trong `tests/security/test_f005_core_invariants.py`
-- [ ] T063 [P] Idempotency concurrent cùng key → one effective run trong `tests/integration/layer1/test_f005_idempotency.py`
-- [ ] T064 Thêm `f005-fixtures`, `f005-demo --mode …` và `f005-eval` vào `scripts/dev.py` theo `specs/006-semantic-metadata-classification/quickstart.md`
-- [ ] T065 [P] Cập nhật boundary F005 (proposal only, bốn mode) trong `README.md`
-- [ ] T066 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
-- [ ] T067 Chạy quickstart bốn mode + gold A/F/G/H và ghi eval/trace tại `artifacts/f005/acceptance-report.md`
+- [X] T061 [P] Mở rộng architecture tests: domain không import httpx/FastAPI/SQLAlchemy; không LangChain; LLM chỉ sau port; 0 tool allowlist trong `tests/architecture/test_boundaries.py`
+- [X] T062 [P] Focused invariants: secret không vào log/proposal/task payload; prompt-injection không đổi schema; tenant concealment trong `tests/security/test_f005_core_invariants.py`
+- [X] T063 [P] Idempotency concurrent cùng key → one effective run trong `tests/integration/layer1/test_f005_idempotency.py`
+- [X] T064 Thêm `f005-fixtures`, `f005-demo --mode …` và `f005-eval` vào `scripts/dev.py` theo `specs/006-semantic-metadata-classification/quickstart.md`
+- [X] T065 [P] Cập nhật boundary F005 (proposal only, bốn mode) trong `README.md`
+- [X] T066 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
+- [X] T067 Chạy quickstart bốn mode + gold A/F/G/H và ghi eval/trace tại `artifacts/f005/acceptance-report.md`
 
 ---
 
