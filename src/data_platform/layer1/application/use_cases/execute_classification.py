@@ -9,6 +9,7 @@ from uuid import UUID, uuid5
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository, CatalogUnitOfWork
 from data_platform.layer1.application.ports.glossary_snapshot import GlossarySnapshot
+from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.retrieve_context import RetrieveContext
 from data_platform.layer1.contracts.errors import ClassificationContractError, Layer1V5ErrorCode
 from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
@@ -27,16 +28,20 @@ from data_platform.layer1.domain.context_evidence import (
     validate_context_package,
 )
 from data_platform.layer1.domain.glossary import GlossaryCandidate, match_query
+from data_platform.layer1.domain.llm_gate import llm_gate_allows
+from data_platform.layer1.domain.llm_output import complete_with_repair, llm_claim_record
 from data_platform.layer1.domain.metadata import CanonicalMetadata, CanonicalMetadataLike
 from data_platform.layer1.domain.operation import OperationRun
 from data_platform.layer1.domain.rules import RULE_VERSION, RuleSignal, evaluate_rules
 from data_platform.layer1.domain.safety import FieldObservation, detect_credential_like
+from data_platform.layer1.infrastructure.llm.prompt_classify_f005_v1 import assemble_classify_prompt
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import Clock
 
 _CLAIM_NAMESPACE = UUID("c1a00500-0000-4000-8000-000000000005")
 _PROPOSAL_NAMESPACE = UUID("b5a00500-0000-4000-8000-000000000005")
 _GLOSSARY_NAMESPACE = UUID("a1050000-0000-4000-8000-000000000005")
+_LLM_NAMESPACE = UUID("e1a00500-0000-4000-8000-000000000005")
 _GLOSSARY_MODES = frozenset(
     {
         ClassificationMode.RULE_GLOSSARY,
@@ -50,6 +55,7 @@ _CONTEXT_MODES = frozenset(
         ClassificationMode.FULL,
     }
 )
+_LLM_MODES = frozenset({ClassificationMode.FULL})
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,11 +141,13 @@ class ExecuteClassification:
         clock: Clock,
         glossary: GlossarySnapshot | None = None,
         retriever: RetrieveContext | None = None,
+        llm: LlmClassifier | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock
         self._glossary = glossary
         self._retriever = retriever
+        self._llm = llm
 
     def execute(
         self, run: OperationRun, message: Layer1OperationTaskV3
@@ -213,6 +221,7 @@ class ExecuteClassification:
                 }
                 for claim, signal in zip(claims, signals, strict=True)
             ]
+            candidates: list[dict[str, object]] = []
             if running.mode in _GLOSSARY_MODES and not blocked:
                 running = running.with_stage(ClassificationStage.GLOSSARY_RUNNING, now=now)
                 unit.persist_classification_run(running)
@@ -234,6 +243,22 @@ class ExecuteClassification:
                     running, claims, unit, message, now=now
                 )
                 evidence.extend(context_links)
+                unit.persist_classification_run(running)
+            llm_stage = LlmStageStatus.NOT_REQUESTED
+            if running.mode in _LLM_MODES and not blocked:
+                running = running.with_stage(ClassificationStage.LLM_RUNNING, now=now)
+                unit.persist_classification_run(running)
+                extra_llm, extra_llm_evidence, llm_stage = self._apply_llm(
+                    running,
+                    fields,
+                    claims,
+                    evidence,
+                    candidates,
+                    now=now,
+                )
+                claims.extend(extra_llm)
+                evidence.extend(extra_llm_evidence)
+                running = running.with_stage(ClassificationStage.VALIDATING, now=now)
                 unit.persist_classification_run(running)
             unit.persist_semantic_claims(run.tenant_id, run.id, claims)
             unit.persist_evidence_links(run.tenant_id, evidence)
@@ -273,7 +298,7 @@ class ExecuteClassification:
                     "asset_version": classification.asset_version,
                     "state": proposal_state,
                     "summary_confidence": None,
-                    "llm_stage_status": LlmStageStatus.NOT_REQUESTED.value,
+                    "llm_stage_status": llm_stage.value,
                     "route_recommendation": route,
                     "route_reason_code": reason,
                     "created_at": now,
@@ -299,6 +324,109 @@ class ExecuteClassification:
                 now=now,
             )
         del message
+
+    def _apply_llm(
+        self,
+        running: ClassificationRun,
+        fields: tuple[FieldObservation, ...],
+        claims: list[dict[str, object]],
+        evidence: list[dict[str, object]],
+        candidates: list[dict[str, object]],
+        *,
+        now: datetime,
+    ) -> tuple[list[dict[str, object]], list[dict[str, object]], LlmStageStatus]:
+        extra_claims: list[dict[str, object]] = []
+        extra_evidence: list[dict[str, object]] = []
+        if self._llm is None or not self._llm.is_enabled():
+            return extra_claims, extra_evidence, LlmStageStatus.SKIPPED_POLICY
+        allowed, _reason = llm_gate_allows(fields)
+        if not allowed:
+            return extra_claims, extra_evidence, LlmStageStatus.SKIPPED_POLICY
+        known_term_ids: list[str] = []
+        if self._glossary is not None:
+            try:
+                known_term_ids = [term.term_id for term in self._glossary.load().terms]
+            except (OSError, ValueError, KeyError, TypeError):
+                known_term_ids = []
+        known_fields = [field.name for field in fields]
+        excerpts = [
+            {
+                "evidence_id": str(item.get("evidence_id") or ""),
+                "excerpt": str(item.get("support_note") or ""),
+            }
+            for item in evidence
+        ]
+        prompt = assemble_classify_prompt(
+            fields=fields,
+            glossary_candidates=candidates,
+            evidence_excerpts=excerpts,
+            known_term_ids=known_term_ids,
+            known_field_paths=known_fields,
+        )
+        try:
+            parsed, _calls = complete_with_repair(
+                self._llm,
+                prompt,
+                known_term_ids=known_term_ids,
+                known_field_paths=known_fields,
+            )
+        except ClassificationContractError as error:
+            if error.code in {
+                Layer1V5ErrorCode.LLM_UNAVAILABLE,
+                Layer1V5ErrorCode.LLM_TIMEOUT,
+                Layer1V5ErrorCode.LLM_BLOCKED_BY_POLICY,
+                Layer1V5ErrorCode.LLM_RATE_LIMITED,
+            }:
+                if error.code == Layer1V5ErrorCode.LLM_TIMEOUT:
+                    return extra_claims, extra_evidence, LlmStageStatus.TIMEOUT
+                return extra_claims, extra_evidence, LlmStageStatus.UNAVAILABLE
+            raise
+        if not parsed.ok:
+            return extra_claims, extra_evidence, LlmStageStatus.INVALID
+        for item in parsed.accepted:
+            claim_id = uuid5(
+                _LLM_NAMESPACE,
+                f"{running.id}:{item.claim_type}:{item.target_field_path or 'asset'}",
+            )
+            record = llm_claim_record(
+                item, claim_id=claim_id, running=running, now=now, blocked=False
+            )
+            existing = _existing_llm_target(
+                claims,
+                extra_claims,
+                item.claim_type,
+                item.target_field_path,
+            )
+            if existing is not None:
+                existing["method"] = "LLM"
+                existing["proposed_value"] = item.proposed_value
+                if item.term_id:
+                    existing["term_id"] = item.term_id
+                breakdown = dict(existing["confidence_breakdown"])  # type: ignore[arg-type]
+                llm_score = float(record["confidence"])
+                breakdown["llm_self"] = llm_score
+                existing["confidence_breakdown"] = breakdown
+                existing["confidence"] = round(float(existing["confidence"]) + llm_score, 4)
+                existing["explanation"] = item.explanation
+                extra_evidence.append(
+                    {
+                        "claim_id": existing["claim_id"],
+                        "evidence_id": item.evidence_ids[0] if item.evidence_ids else "llm",
+                        "evidence_kind": "LLM_PROPOSAL",
+                        "support_note": item.explanation,
+                    }
+                )
+                continue
+            extra_claims.append(record)
+            extra_evidence.append(
+                {
+                    "claim_id": claim_id,
+                    "evidence_id": item.evidence_ids[0] if item.evidence_ids else "llm",
+                    "evidence_kind": "LLM_PROPOSAL",
+                    "support_note": item.explanation,
+                }
+            )
+        return extra_claims, extra_evidence, LlmStageStatus.SUCCEEDED
 
     def _apply_context(
         self,
@@ -527,6 +655,20 @@ class ExecuteClassification:
                 }
             )
             seen_terms.add(candidate.term_id)
+
+
+def _existing_llm_target(
+    claims: list[dict[str, object]],
+    extra_claims: list[dict[str, object]],
+    claim_type: str,
+    field_path: str | None,
+) -> dict[str, object] | None:
+    for claim in (*claims, *extra_claims):
+        if claim["claim_type"] != claim_type:
+            continue
+        if str(claim.get("target_field_path") or "") == str(field_path or ""):
+            return claim
+    return None
 
 
 def _existing_claim(

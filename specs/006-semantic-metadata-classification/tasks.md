@@ -115,13 +115,13 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: `--llm fake` trên Fixture A; schema hợp lệ; 0 MCP/REST/DB call.
 
-- [ ] T038 [P] [US4] Viết LLM output schema/enum/range/term/field/VERIFIED-reject tests và repair-once trong `tests/unit/layer1/test_f005_llm_output.py`
-- [ ] T039 [P] [US4] Viết safety-gate tests: secret block LLM, restricted sample không vào prompt trong `tests/unit/layer1/test_f005_llm_gate.py`
-- [ ] T040 [US4] Viết contract: LLM metadata không có tool fields; `method=LLM` chỉ khi stage succeeded trong `tests/contract/test_f005_llm_contract.py`
-- [ ] T041 [US4] Hiện thực `llm.fake-structured.v1` và `llm.openai-compatible.v1` (httpx, JSON object, no SDK) trong `src/data_platform/layer1/infrastructure/llm/fake.py` và `src/data_platform/layer1/infrastructure/llm/openai_compatible.py`
-- [ ] T042 [US4] Hiện thực prompt assemble (masked refs only) + validate/repair trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và template version `prompt-classify-f005.v1` tại `src/data_platform/layer1/infrastructure/llm/prompt_classify_f005_v1.py`
-- [ ] T043 [US4] Wire fake adapter mặc định test/demo FULL trong `src/data_platform/bootstrap.py`
-- [ ] T044 [US4] Viết E2E FULL fake Fixture A AC-018–AC-022, AC-025–AC-027 trong `tests/e2e/test_f005_llm.py`
+- [X] T038 [P] [US4] Viết LLM output schema/enum/range/term/field/VERIFIED-reject tests và repair-once trong `tests/unit/layer1/test_f005_llm_output.py`
+- [X] T039 [P] [US4] Viết safety-gate tests: secret block LLM, restricted sample không vào prompt trong `tests/unit/layer1/test_f005_llm_gate.py`
+- [X] T040 [US4] Viết contract: LLM metadata không có tool fields; `method=LLM` chỉ khi stage succeeded trong `tests/contract/test_f005_llm_contract.py`
+- [X] T041 [US4] Hiện thực `llm.fake-structured.v1` và `llm.openai-compatible.v1` (httpx, JSON object, no SDK) trong `src/data_platform/layer1/infrastructure/llm/fake.py` và `src/data_platform/layer1/infrastructure/llm/openai_compatible.py`
+- [X] T042 [US4] Hiện thực prompt assemble (masked refs only) + validate/repair trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và template version `prompt-classify-f005.v1` tại `src/data_platform/layer1/infrastructure/llm/prompt_classify_f005_v1.py`
+- [X] T043 [US4] Wire fake adapter mặc định test/demo FULL trong `src/data_platform/bootstrap.py`
+- [X] T044 [US4] Viết E2E FULL fake Fixture A AC-018–AC-022, AC-025–AC-027 trong `tests/e2e/test_f005_llm.py`
 
 **Checkpoint**: Structured proposal; invalid không được lưu; LLM không tool.
 

@@ -120,7 +120,7 @@ from data_platform.layer1.domain.chunking import StructureAwareChunker
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
 from data_platform.layer1.infrastructure.glossary.file_snapshot import FileGlossarySnapshot
-from data_platform.layer1.infrastructure.llm.disabled import DisabledLlmClassifier
+from data_platform.layer1.infrastructure.llm.fake import FakeStructuredLlmClassifier
 from data_platform.layer1.infrastructure.mcp.connector import DirectMcpConnector
 from data_platform.layer1.infrastructure.mcp.credentials import LocalMcpCredentialResolver
 from data_platform.layer1.infrastructure.mcp.server_definitions import (
@@ -375,11 +375,13 @@ def build_runtime(
         DisabledEmbeddingIndex(),
         runtime_clock,
     )
+    llm_classifier: LlmClassifier = FakeStructuredLlmClassifier()
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
         FileGlossarySnapshot(),
         retrieve_context,
+        llm_classifier,
     )
     start_classification = StartClassification(
         source_repository, operation_publisher, runtime_clock
@@ -476,7 +478,7 @@ def build_runtime(
         retrieve_context=retrieve_context,
         get_context_package=GetContextPackage(source_repository),
         glossary_snapshot=FileGlossarySnapshot(),
-        llm_classifier=DisabledLlmClassifier(),
+        llm_classifier=llm_classifier,
         start_classification=start_classification,
         get_classification_run_v5=get_classification_run_v5,
         get_classification_proposal_v5=get_classification_proposal_v5,
