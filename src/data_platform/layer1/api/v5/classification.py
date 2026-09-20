@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Annotated, Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
+from data_platform.layer1.application.use_cases.get_classification import (
+    CancelClassification,
+    GetClassificationProposal,
+    GetClassificationRun,
+)
+from data_platform.layer1.application.use_cases.start_classification import StartClassification
 from data_platform.layer1.contracts.v5.classification import (
     ClassificationRunAccepted,
     ClassificationRunResponse,
@@ -20,22 +27,13 @@ router = APIRouter(tags=["Classification v5"])
 _ERROR_RESPONSE: dict[str, Any] = {"model": V5ErrorEnvelope}
 
 
-def _require_use_case(request: Request, name: str) -> object:
-    handler = getattr(request.app.state, name, None)
-    if handler is None:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="Classification use case is not wired",
-        )
-    return handler
-
-
 @router.post(
     "/assets/{asset_id}/classifications",
     operation_id="startClassificationV5",
     response_model=ClassificationRunAccepted,
     status_code=status.HTTP_202_ACCEPTED,
     responses={
+        status.HTTP_200_OK: {"model": ClassificationRunAccepted},
         status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
         status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
         status.HTTP_422_UNPROCESSABLE_CONTENT: _ERROR_RESPONSE,
@@ -45,12 +43,14 @@ def start_classification(
     asset_id: UUID,
     body: StartClassificationRequest,
     request: Request,
+    response: Response,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> ClassificationRunAccepted:
-    del asset_id, body, idempotency_key, context
-    _require_use_case(request, "start_classification")
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented")
+    start = cast(StartClassification, request.app.state.start_classification)
+    accepted = start.execute(asset_id, body, idempotency_key=idempotency_key, context=context)
+    response.status_code = status.HTTP_200_OK if accepted.reused else status.HTTP_202_ACCEPTED
+    return accepted
 
 
 @router.get(
@@ -64,9 +64,8 @@ def get_classification_run(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> ClassificationRunResponse:
-    del run_id, context
-    _require_use_case(request, "get_classification_run_v5")
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented")
+    query = cast(GetClassificationRun, request.app.state.get_classification_run_v5)
+    return query.execute(run_id, context)
 
 
 @router.get(
@@ -81,10 +80,9 @@ def get_classification_proposal(
     run_id: UUID,
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
-) -> dict[str, object]:
-    del run_id, context
-    _require_use_case(request, "get_classification_proposal_v5")
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented")
+) -> Mapping[str, object]:
+    query = cast(GetClassificationProposal, request.app.state.get_classification_proposal_v5)
+    return query.execute(run_id, context)
 
 
 @router.post(
@@ -101,7 +99,5 @@ def cancel_classification(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_access)] = None,  # type: ignore[assignment]
 ) -> ClassificationRunResponse:
-    del run_id, context
-    cancel = cast(object, request.app.state.cancel_operation)
-    del cancel
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Not implemented")
+    cancel = cast(CancelClassification, request.app.state.cancel_classification_v5)
+    return cancel.execute(run_id, context)

@@ -62,11 +62,17 @@ from data_platform.layer1.application.ports.embedding_index import (
 )
 from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
+from data_platform.layer1.application.use_cases.execute_classification import ExecuteClassification
 from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteCapabilityDiscovery,
     ExecuteDiscovery,
     ExecuteFileDiscovery,
+)
+from data_platform.layer1.application.use_cases.get_classification import (
+    CancelClassification,
+    GetClassificationProposal,
+    GetClassificationRun,
 )
 from data_platform.layer1.application.use_cases.queries import (
     CompareAssetVersionsV3,
@@ -96,6 +102,7 @@ from data_platform.layer1.application.use_cases.retrieve_context import (
     GetContextPackage,
     RetrieveContext,
 )
+from data_platform.layer1.application.use_cases.start_classification import StartClassification
 from data_platform.layer1.application.use_cases.start_index_document import (
     GetDocumentIndexStateV4,
     GetIndexRunV4,
@@ -141,6 +148,7 @@ from data_platform.layer1.infrastructure.queue.publisher import (
     OPERATION_TASK_NAME,
     CeleryOperationPublisher,
 )
+from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.layer1.workers.operation_task import (
     Layer1OperationTaskHandler,
@@ -205,6 +213,10 @@ class RuntimeContainer:
     get_context_package: GetContextPackage
     glossary_snapshot: FileGlossarySnapshot
     llm_classifier: LlmClassifier
+    start_classification: StartClassification
+    get_classification_run_v5: GetClassificationRun
+    get_classification_proposal_v5: GetClassificationProposal
+    cancel_classification_v5: CancelClassification
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -358,6 +370,18 @@ def build_runtime(
         parsers,
         runtime_clock,
     )
+    execute_classification = ExecuteClassification(source_repository, runtime_clock)
+    start_classification = StartClassification(
+        source_repository, operation_publisher, runtime_clock
+    )
+    get_classification_run_v5 = GetClassificationRun(source_repository)
+    get_classification_proposal_v5 = GetClassificationProposal(source_repository)
+    cancel_operation = CancelOperation(source_repository, runtime_clock)
+    cancel_classification_v5 = CancelClassification(
+        cancel_operation,
+        source_repository,
+        runtime_clock,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -371,6 +395,7 @@ def build_runtime(
             SourceType.MCP: mcp_discovery,
         },
         index_document_executor=IndexDocumentTaskHandler(execute_index),
+        classify_asset_executor=ClassifyAssetTaskHandler(execute_classification),
     )
     register_operation_task(
         celery,
@@ -428,7 +453,7 @@ def build_runtime(
         list_sources_v3=ListSourcesV3(source_repository),
         get_source_v3=GetSourceV3(source_repository),
         get_operation_run_v3=GetOperationRunV3(source_repository),
-        cancel_operation=CancelOperation(source_repository, runtime_clock),
+        cancel_operation=cancel_operation,
         list_assets_v3=ListDataAssetsV3(source_repository),
         get_asset_v3=GetDataAssetV3(source_repository),
         list_asset_versions_v3=ListAssetVersionsV3(source_repository),
@@ -446,6 +471,10 @@ def build_runtime(
         get_context_package=GetContextPackage(source_repository),
         glossary_snapshot=FileGlossarySnapshot(),
         llm_classifier=DisabledLlmClassifier(),
+        start_classification=start_classification,
+        get_classification_run_v5=get_classification_run_v5,
+        get_classification_proposal_v5=get_classification_proposal_v5,
+        cancel_classification_v5=cancel_classification_v5,
     )
 
 
@@ -526,7 +555,13 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         retrieve_context=runtime.retrieve_context,
         get_context_package=runtime.get_context_package,
     )
-    mount_layer1_v5_routes(app)
+    mount_layer1_v5_routes(
+        app,
+        start_classification=runtime.start_classification,
+        get_classification_run=runtime.get_classification_run_v5,
+        get_classification_proposal=runtime.get_classification_proposal_v5,
+        cancel_classification=runtime.cancel_classification_v5,
+    )
     return app
 
 

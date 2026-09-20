@@ -14,6 +14,7 @@ def mount_layer1_v5_routes(
     start_classification: object | None = None,
     get_classification_run: object | None = None,
     get_classification_proposal: object | None = None,
+    cancel_classification: object | None = None,
 ) -> None:
     """Mount the v5 surface independently of frozen v1-v4 routers."""
     if start_classification is not None:
@@ -22,5 +23,7 @@ def mount_layer1_v5_routes(
         app.state.get_classification_run_v5 = get_classification_run
     if get_classification_proposal is not None:
         app.state.get_classification_proposal_v5 = get_classification_proposal
+    if cancel_classification is not None:
+        app.state.cancel_classification_v5 = cancel_classification
     app.include_router(router)
     app.openapi_schema = None

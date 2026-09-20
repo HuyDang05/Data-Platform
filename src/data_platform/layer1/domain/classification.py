@@ -109,12 +109,20 @@ class ClassificationRun:
         ):
             raise ValueError("FULL mode with a reduced effective mode must mark degraded execution")
 
-    def with_stage(self, stage: ClassificationStage, *, now: datetime) -> ClassificationRun:
+    def with_stage(
+        self,
+        stage: ClassificationStage,
+        *,
+        now: datetime,
+        error_code: str | None = None,
+    ) -> ClassificationRun:
         _aware(now, "updated_at")
         allowed = _TRANSITIONS.get(self.stage, frozenset())
         if stage not in allowed:
             raise ValueError(f"invalid classification stage transition {self.stage} -> {stage}")
-        return replace(self, stage=stage, updated_at=now)
+        if error_code is None:
+            return replace(self, stage=stage, updated_at=now)
+        return replace(self, stage=stage, updated_at=now, error_code=error_code)
 
 
 _TRANSITIONS: dict[ClassificationStage, frozenset[ClassificationStage]] = {

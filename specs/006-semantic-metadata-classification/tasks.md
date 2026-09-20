@@ -63,15 +63,15 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: Fixture B hoặc A không ContextPackage; `POST /api/v5/assets/{id}/classifications` mode `RULE_ONLY`; có PII/HR signals; method không ghi `LLM`.
 
-- [ ] T019 [P] [US1] Viết rule tests email/phone PII, `ma_nv`/`hsl`/`bhxh` HR-Payroll, credential-like safety, determinism cùng fingerprint trong `tests/unit/layer1/test_f005_rules.py`
-- [ ] T020 [P] [US1] Viết v5 contract tests start/poll/get-proposal và task-v3 no-payload trong `tests/contract/test_f005_classify_api.py`
-- [ ] T021 [US1] Viết integration `RULE_ONLY` persist signals, reject latest-without-version, tenant not-found trong `tests/integration/layer1/test_f005_rule_only.py`
-- [ ] T022 [US1] Hiện thực deterministic rule engine `rules-f005-v1` trong `src/data_platform/layer1/domain/rules.py` và secret/PII patterns trong `src/data_platform/layer1/domain/safety.py`
-- [ ] T023 [US1] Hiện thực start-classification (resolve asset version, idempotency, enqueue task-v3) trong `src/data_platform/layer1/application/use_cases/start_classification.py`
-- [ ] T024 [US1] Hiện thực execute pipeline skeleton: validate input → rules → persist proposal `PROPOSED` trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và `src/data_platform/layer1/workers/classify_asset_task.py`
-- [ ] T025 [US1] Hiện thực GET run/proposal/cancel trên shared cancel trong `src/data_platform/layer1/application/use_cases/get_classification.py` và `src/data_platform/layer1/api/v5/classification.py`
-- [ ] T026 [US1] Seeder map gold assets F001–F003 vào classify demo (không register source mới) trong `scripts/dev.py`
-- [ ] T027 [US1] Viết E2E `RULE_ONLY` Fixture B PII + AC-001–AC-004 trong `tests/e2e/test_f005_rule_only.py`
+- [X] T019 [P] [US1] Viết rule tests email/phone PII, `ma_nv`/`hsl`/`bhxh` HR-Payroll, credential-like safety, determinism cùng fingerprint trong `tests/unit/layer1/test_f005_rules.py`
+- [X] T020 [P] [US1] Viết v5 contract tests start/poll/get-proposal và task-v3 no-payload trong `tests/contract/test_f005_classify_api.py`
+- [X] T021 [US1] Viết integration `RULE_ONLY` persist signals, reject latest-without-version, tenant not-found trong `tests/integration/layer1/test_f005_rule_only.py`
+- [X] T022 [US1] Hiện thực deterministic rule engine `rules-f005-v1` trong `src/data_platform/layer1/domain/rules.py` và secret/PII patterns trong `src/data_platform/layer1/domain/safety.py`
+- [X] T023 [US1] Hiện thực start-classification (resolve asset version, idempotency, enqueue task-v3) trong `src/data_platform/layer1/application/use_cases/start_classification.py`
+- [X] T024 [US1] Hiện thực execute pipeline skeleton: validate input → rules → persist proposal `PROPOSED` trong `src/data_platform/layer1/application/use_cases/execute_classification.py` và `src/data_platform/layer1/workers/classify_asset_task.py`
+- [X] T025 [US1] Hiện thực GET run/proposal/cancel trên shared cancel trong `src/data_platform/layer1/application/use_cases/get_classification.py` và `src/data_platform/layer1/api/v5/classification.py`
+- [X] T026 [US1] Seeder map gold assets F001–F003 vào classify demo (không register source mới) trong `scripts/dev.py`
+- [X] T027 [US1] Viết E2E `RULE_ONLY` Fixture B PII + AC-001–AC-004 trong `tests/e2e/test_f005_rule_only.py`
 
 **Checkpoint**: Demo rule-only độc lập; không cần glossary/LLM.
 

@@ -109,6 +109,7 @@ from data_platform.layer1.domain.source import (
     SslMode,
 )
 from data_platform.layer1.infrastructure.db.models import (
+    AnnotationProposalModel,
     AssetIssueModel,
     ClassificationRunModel,
     ContextPackageModel,
@@ -117,6 +118,7 @@ from data_platform.layer1.infrastructure.db.models import (
     DocumentChunkModel,
     DocumentIndexModel,
     DocumentVersionModel,
+    EvidenceLinkModel,
     IndexSnapshotModel,
     MetadataVersionModel,
     OperationRequestModel,
@@ -124,6 +126,7 @@ from data_platform.layer1.infrastructure.db.models import (
     RegisteredSourceModel,
     RetrievalRunModel,
     RuleSignalModel,
+    SafetyDecisionModel,
     SemanticClaimModel,
     SourceConfigurationModel,
 )
@@ -1635,7 +1638,8 @@ class SqlCatalogUnitOfWork:
             return False
         run = _run_from_model(run_row)
         if (
-            run.operation_type is not OperationType.INDEX_DOCUMENT
+            run.operation_type
+            not in {OperationType.INDEX_DOCUMENT, OperationType.CLASSIFY_ASSET}
             or run.state is not OperationState.RUNNING
             or run.execution_token != execution_token
             or run.row_version != expected_row_version
@@ -1645,7 +1649,7 @@ class SqlCatalogUnitOfWork:
             terminal = run.succeed(result, now=now)
         else:
             if code is None or message is None or retryable is None:
-                raise ValueError("index failure output is incomplete")
+                raise ValueError("unscoped operation failure output is incomplete")
             terminal = run.fail(code=code, message=message, retryable=retryable, now=now)
         _apply_run(run_row, terminal)
         return True
@@ -3051,6 +3055,197 @@ class SqlCatalogUnitOfWork:
 
     def persist_classification_run(self, run: ClassificationRun) -> None:
         self.session.merge(_classification_run_model(run))
+
+    def complete_classify_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool:
+        return self._complete_index_run(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=result,
+            code=None,
+            message=None,
+            retryable=None,
+            now=now,
+        )
+
+    def complete_classify_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool:
+        return self._complete_index_run(
+            tenant_id,
+            run_id,
+            execution_token=execution_token,
+            expected_row_version=expected_row_version,
+            result=None,
+            code=code,
+            message=message,
+            retryable=retryable,
+            now=now,
+        )
+
+    def persist_evidence_links(
+        self,
+        tenant_id: str,
+        links: Sequence[Mapping[str, object]],
+    ) -> None:
+        for raw in links:
+            self.session.add(
+                EvidenceLinkModel(
+                    claim_id=UUID(str(raw["claim_id"])),
+                    evidence_id=str(raw["evidence_id"]),
+                    tenant_id=tenant_id,
+                    evidence_kind=str(raw["evidence_kind"]),
+                    support_note=raw.get("support_note"),  # type: ignore[arg-type]
+                )
+            )
+
+    def persist_annotation_proposal(self, proposal: Mapping[str, object]) -> None:
+        self.session.merge(
+            AnnotationProposalModel(
+                proposal_id=UUID(str(proposal["proposal_id"])),
+                tenant_id=str(proposal["tenant_id"]),
+                run_id=UUID(str(proposal["run_id"])),
+                asset_id=UUID(str(proposal["asset_id"])),
+                asset_version=int(proposal["asset_version"]),
+                state=str(proposal["state"]),
+                summary_confidence=proposal.get("summary_confidence"),  # type: ignore[arg-type]
+                llm_stage_status=str(proposal["llm_stage_status"]),
+                route_recommendation=str(proposal["route_recommendation"]),
+                route_reason_code=str(proposal["route_reason_code"]),
+                created_at=cast(datetime, proposal["created_at"]),
+            )
+        )
+
+    def persist_safety_decision(self, decision: Mapping[str, object]) -> None:
+        self.session.merge(
+            SafetyDecisionModel(
+                run_id=UUID(str(decision["run_id"])),
+                tenant_id=str(decision["tenant_id"]),
+                decision=str(decision["decision"]),
+                detector=str(decision["detector"]),
+                reason_code=str(decision["reason_code"]),
+                cloud_llm_called=bool(decision["cloud_llm_called"]),
+            )
+        )
+
+    def load_annotation_proposal(
+        self, tenant_id: str, run_id: UUID
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(AnnotationProposalModel).where(
+                AnnotationProposalModel.tenant_id == tenant_id,
+                AnnotationProposalModel.run_id == run_id,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "proposal_id": row.proposal_id,
+            "tenant_id": row.tenant_id,
+            "run_id": row.run_id,
+            "asset_id": row.asset_id,
+            "asset_version": row.asset_version,
+            "state": row.state,
+            "summary_confidence": row.summary_confidence,
+            "llm_stage_status": row.llm_stage_status,
+            "route_recommendation": row.route_recommendation,
+            "route_reason_code": row.route_reason_code,
+            "created_at": row.created_at,
+        }
+
+    def load_safety_decision(
+        self, tenant_id: str, run_id: UUID
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(SafetyDecisionModel).where(
+                SafetyDecisionModel.tenant_id == tenant_id,
+                SafetyDecisionModel.run_id == run_id,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "decision": row.decision,
+            "reason_code": row.reason_code,
+            "detector": row.detector,
+            "cloud_llm_called": row.cloud_llm_called,
+        }
+
+    def list_semantic_claims(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]:
+        rows = self.session.scalars(
+            select(SemanticClaimModel).where(
+                SemanticClaimModel.tenant_id == tenant_id,
+                SemanticClaimModel.run_id == run_id,
+            )
+        )
+        return tuple(
+            {
+                "claim_id": row.claim_id,
+                "target_level": row.target_level,
+                "target_field_path": row.target_field_path,
+                "claim_type": row.claim_type,
+                "proposed_value": row.proposed_value,
+                "term_id": row.term_id,
+                "term_version": row.term_version,
+                "method": row.method,
+                "confidence": row.confidence,
+                "confidence_breakdown": dict(row.confidence_breakdown),
+                "conflict_severity": row.conflict_severity,
+                "verification_status": row.verification_status,
+                "explanation": row.explanation,
+            }
+            for row in rows
+        )
+
+    def list_evidence_links(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]:
+        claims = {
+            row.claim_id
+            for row in self.session.scalars(
+                select(SemanticClaimModel).where(
+                    SemanticClaimModel.tenant_id == tenant_id,
+                    SemanticClaimModel.run_id == run_id,
+                )
+            )
+        }
+        if not claims:
+            return ()
+        rows = self.session.scalars(
+            select(EvidenceLinkModel).where(
+                EvidenceLinkModel.tenant_id == tenant_id,
+                EvidenceLinkModel.claim_id.in_(claims),
+            )
+        )
+        return tuple(
+            {
+                "claim_id": row.claim_id,
+                "evidence_id": row.evidence_id,
+                "evidence_kind": row.evidence_kind,
+            }
+            for row in rows
+        )
 
     def persist_rule_signals(
         self,

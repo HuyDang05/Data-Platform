@@ -2062,6 +2062,47 @@ def inspect_f004_fixtures(*, action: str = "verify", fixture_set: str = "p1") ->
     }
 
 
+def inspect_f005_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
+    """Verify gold classification fixtures and map them onto existing F001-F003 assets."""
+    if action != "verify":
+        raise ValueError("f005-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f005-fixtures --set must be p1")
+    root = PROJECT_ROOT / "infra" / "fixtures" / "classification"
+    assets = json.loads((root / "gold-assets.json").read_text(encoding="utf-8"))
+    expectations = json.loads((root / "gold-expectations.json").read_text(encoding="utf-8"))
+    glossary = json.loads((root / "glossary-f005-v1.json").read_text(encoding="utf-8"))
+    mapped: list[dict[str, object]] = []
+    for item in assets["assets"]:
+        mapped.append(
+            {
+                "gold_id": item["id"],
+                "logical_fqn": item["logical_fqn"],
+                "technical_asset_type": item["technical_asset_type"],
+                "attach_to": (
+                    "existing F001-F003 catalog asset with this FQN; "
+                    "do not register a new source"
+                ),
+            }
+        )
+    if not mapped:
+        raise ValueError("F005 gold-assets.json has no assets")
+    if expectations.get("verification_status_forbidden") != ["VERIFIED"]:
+        raise ValueError("F005 gold expectations must forbid VERIFIED")
+    if glossary.get("snapshot_version") != "glossary-f005-v1":
+        raise ValueError("F005 glossary snapshot_version mismatch")
+    return {
+        "action": action,
+        "fixture_set": fixture_set,
+        "fixture_id": assets.get("fixture_id"),
+        "assets": mapped,
+        "note": (
+            "Resolve FQN to catalog asset_id/version from F001-F003, "
+            "then POST /api/v5/assets/{id}/classifications with RULE_ONLY"
+        ),
+    }
+
+
 def run_f004_demo(*, flow: str, ci: bool = False) -> dict[str, object]:
     """Run independent F004A index or F004B retrieve gold acceptance tests."""
     if flow not in {"index", "retrieve"}:
@@ -3055,6 +3096,13 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         raise ValueError("f004-eval requires --gold p1")
     if command in {"f004-demo", "f004-eval"}:
         return
+    if command == "f005-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f005-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f005-fixtures --set must be p1 when set")
+        return
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3134,6 +3182,7 @@ def _parser() -> argparse.ArgumentParser:
             "f004-fixtures",
             "f004-demo",
             "f004-eval",
+            "f005-fixtures",
         ),
     )
     parser.add_argument(
@@ -3274,6 +3323,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 1
         print(json.dumps(redact({"ok": True, **eval_result}), indent=2, default=str))
+        return 0
+    if command == "f005-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f005_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+            )
+        )
         return 0
     if command == "f003-fixtures":
         action = (cast(list[str], arguments.services) or ["verify"])[0]

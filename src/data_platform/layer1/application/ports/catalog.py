@@ -311,6 +311,56 @@ class CatalogUnitOfWork(Protocol):
         claims: Sequence[Mapping[str, object]],
     ) -> None: ...
 
+    def persist_evidence_links(
+        self,
+        tenant_id: str,
+        links: Sequence[Mapping[str, object]],
+    ) -> None: ...
+
+    def persist_annotation_proposal(self, proposal: Mapping[str, object]) -> None: ...
+
+    def persist_safety_decision(self, decision: Mapping[str, object]) -> None: ...
+
+    def load_annotation_proposal(
+        self, tenant_id: str, run_id: UUID
+    ) -> Mapping[str, object] | None: ...
+
+    def load_safety_decision(
+        self, tenant_id: str, run_id: UUID
+    ) -> Mapping[str, object] | None: ...
+
+    def list_semantic_claims(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]: ...
+
+    def list_evidence_links(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]: ...
+
+    def complete_classify_success(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        result: Mapping[str, object],
+        now: datetime,
+    ) -> bool: ...
+
+    def complete_classify_failure(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        execution_token: UUID,
+        expected_row_version: int,
+        code: str,
+        message: str,
+        retryable: bool,
+        now: datetime,
+    ) -> bool: ...
+
     def complete_index_success(
         self,
         tenant_id: str,
