@@ -64,13 +64,43 @@ class Layer1V4ErrorCode(StrEnum):
     CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
 
 
+class Layer1V5ErrorCode(StrEnum):
+    ASSET_NOT_FOUND = "ASSET_NOT_FOUND"
+    ASSET_VERSION_NOT_FOUND = "ASSET_VERSION_NOT_FOUND"
+    CLASSIFICATION_INPUT_INVALID = "CLASSIFICATION_INPUT_INVALID"
+    CLASSIFICATION_INPUT_VERSION_CONFLICT = "CLASSIFICATION_INPUT_VERSION_CONFLICT"
+    CONTEXT_PACKAGE_INVALID = "CONTEXT_PACKAGE_INVALID"
+    EVIDENCE_INVALID = "EVIDENCE_INVALID"
+    GLOSSARY_UNAVAILABLE = "GLOSSARY_UNAVAILABLE"
+    GLOSSARY_VERSION_UNSUPPORTED = "GLOSSARY_VERSION_UNSUPPORTED"
+    RULE_EVALUATION_FAILED = "RULE_EVALUATION_FAILED"
+    SAFETY_CHECK_FAILED = "SAFETY_CHECK_FAILED"
+    LLM_BLOCKED_BY_POLICY = "LLM_BLOCKED_BY_POLICY"
+    LLM_UNAVAILABLE = "LLM_UNAVAILABLE"
+    LLM_RATE_LIMITED = "LLM_RATE_LIMITED"
+    LLM_TIMEOUT = "LLM_TIMEOUT"
+    LLM_OUTPUT_INVALID = "LLM_OUTPUT_INVALID"
+    UNMAPPED_TERM = "UNMAPPED_TERM"
+    CLASSIFICATION_CONFLICT = "CLASSIFICATION_CONFLICT"
+    CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
+    UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
+    CANCELLED = "CANCELLED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
     def __init__(
         self,
         *,
-        code: Layer1ErrorCode | Layer1V2ErrorCode | Layer1V3ErrorCode | Layer1V4ErrorCode,
+        code: (
+            Layer1ErrorCode
+            | Layer1V2ErrorCode
+            | Layer1V3ErrorCode
+            | Layer1V4ErrorCode
+            | Layer1V5ErrorCode
+        ),
         message: str,
         retryable: bool = False,
         details: Mapping[str, ErrorDetail] | None = None,
@@ -150,6 +180,23 @@ class DocumentationContextError(Layer1Error):
     def __init__(
         self,
         code: Layer1V4ErrorCode,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            retryable=retryable,
+            details=details,
+        )
+
+
+class ClassificationContractError(Layer1Error):
+    def __init__(
+        self,
+        code: Layer1V5ErrorCode,
         message: str,
         *,
         retryable: bool = False,

@@ -16,6 +16,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
 from data_platform.layer1.contracts.errors import ConflictError
+from data_platform.layer1.domain.classification import (
+    ClassificationMode,
+    ClassificationRun,
+    ClassificationStage,
+    ComponentVersionSet,
+)
 from data_platform.layer1.domain.document_index import (
     ChunkLifecycleState,
     DocumentChunk,
@@ -104,6 +110,7 @@ from data_platform.layer1.domain.source import (
 )
 from data_platform.layer1.infrastructure.db.models import (
     AssetIssueModel,
+    ClassificationRunModel,
     ContextPackageModel,
     DataAssetModel,
     DiscoveryScopeModel,
@@ -116,6 +123,8 @@ from data_platform.layer1.infrastructure.db.models import (
     OperationRunModel,
     RegisteredSourceModel,
     RetrievalRunModel,
+    RuleSignalModel,
+    SemanticClaimModel,
     SourceConfigurationModel,
 )
 
@@ -3018,6 +3027,149 @@ class SqlCatalogUnitOfWork:
             )
         )
         return dict(row.payload) if row is not None else None
+
+    def load_asset_version_number(
+        self, tenant_id: str, asset_id: UUID, version_number: int
+    ) -> MetadataVersion | None:
+        row = self.session.scalar(
+            select(MetadataVersionModel).where(
+                MetadataVersionModel.tenant_id == tenant_id,
+                MetadataVersionModel.asset_id == asset_id,
+                MetadataVersionModel.version_number == version_number,
+            )
+        )
+        return _metadata_from_model(row) if row is not None else None
+
+    def load_classification_run(self, tenant_id: str, run_id: UUID) -> ClassificationRun | None:
+        row = self.session.scalar(
+            select(ClassificationRunModel).where(
+                ClassificationRunModel.tenant_id == tenant_id,
+                ClassificationRunModel.id == run_id,
+            )
+        )
+        return _classification_run_from_model(row) if row is not None else None
+
+    def persist_classification_run(self, run: ClassificationRun) -> None:
+        self.session.merge(_classification_run_model(run))
+
+    def persist_rule_signals(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        signals: Sequence[Mapping[str, object]],
+    ) -> None:
+        for raw in signals:
+            self.session.add(
+                RuleSignalModel(
+                    signal_id=UUID(str(raw["signal_id"])),
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    rule_id=str(raw["rule_id"]),
+                    rule_version=str(raw["rule_version"]),
+                    claim_type=str(raw["claim_type"]),
+                    target_level=str(raw["target_level"]),
+                    target_field_path=raw.get("target_field_path"),  # type: ignore[arg-type]
+                    proposed_value=str(raw["proposed_value"]),
+                    score=float(raw["score"]),
+                    evidence_ref=str(raw["evidence_ref"]),
+                    explanation=str(raw["explanation"]),
+                    created_at=cast(datetime, raw["created_at"]),
+                )
+            )
+
+    def persist_semantic_claims(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        claims: Sequence[Mapping[str, object]],
+    ) -> None:
+        for raw in claims:
+            self.session.add(
+                SemanticClaimModel(
+                    claim_id=UUID(str(raw["claim_id"])),
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    asset_id=UUID(str(raw["asset_id"])),
+                    asset_version=int(raw["asset_version"]),
+                    target_level=str(raw["target_level"]),
+                    target_field_path=raw.get("target_field_path"),  # type: ignore[arg-type]
+                    claim_type=str(raw["claim_type"]),
+                    proposed_value=str(raw["proposed_value"]),
+                    term_id=raw.get("term_id"),  # type: ignore[arg-type]
+                    term_version=raw.get("term_version"),  # type: ignore[arg-type]
+                    method=str(raw["method"]),
+                    confidence=float(raw["confidence"]),
+                    confidence_breakdown=dict(
+                        cast(Mapping[str, object], raw["confidence_breakdown"])
+                    ),
+                    conflict_severity=str(raw["conflict_severity"]),
+                    verification_status=str(raw["verification_status"]),
+                    explanation=str(raw["explanation"]),
+                    input_fingerprint=str(raw["input_fingerprint"]),
+                    created_at=cast(datetime, raw["created_at"]),
+                )
+            )
+
+
+def _classification_run_from_model(row: ClassificationRunModel) -> ClassificationRun:
+    return ClassificationRun(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        source_id=row.source_id,
+        asset_id=row.asset_id,
+        asset_version=row.asset_version,
+        mode=ClassificationMode(row.mode),
+        effective_mode=ClassificationMode(row.effective_mode),
+        degraded_execution=row.degraded_execution,
+        stage=ClassificationStage(row.stage),
+        input_fingerprint=row.input_fingerprint,
+        policy_version=row.policy_version,
+        versions=ComponentVersionSet(
+            rule_version=row.rule_version,
+            glossary_version=row.glossary_version,
+            context_package_id=row.context_package_id,
+            context_fingerprint=row.context_fingerprint,
+            prompt_template_version=row.prompt_template_version,
+            output_schema_version=row.output_schema_version,
+            llm_provider_profile=row.llm_provider_profile,
+            llm_model_version=row.llm_model_version,
+        ),
+        idempotency_key=row.idempotency_key,
+        initiated_by=row.initiated_by,
+        error_code=row.error_code,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _classification_run_model(run: ClassificationRun) -> ClassificationRunModel:
+    return ClassificationRunModel(
+        id=run.id,
+        tenant_id=run.tenant_id,
+        source_id=run.source_id,
+        asset_id=run.asset_id,
+        asset_version=run.asset_version,
+        mode=run.mode.value,
+        effective_mode=run.effective_mode.value,
+        degraded_execution=run.degraded_execution,
+        stage=run.stage.value,
+        input_fingerprint=run.input_fingerprint,
+        policy_version=run.policy_version,
+        rule_version=run.versions.rule_version,
+        glossary_version=run.versions.glossary_version,
+        context_package_id=run.versions.context_package_id,
+        context_fingerprint=run.versions.context_fingerprint,
+        prompt_template_version=run.versions.prompt_template_version,
+        output_schema_version=run.versions.output_schema_version,
+        llm_provider_profile=run.versions.llm_provider_profile,
+        llm_model_version=run.versions.llm_model_version,
+        expanded_retrieval_id=None,
+        idempotency_key=run.idempotency_key,
+        initiated_by=run.initiated_by,
+        error_code=run.error_code,
+        created_at=run.created_at,
+        updated_at=run.updated_at,
+    )
 
 
 class SqlCatalogRepository:

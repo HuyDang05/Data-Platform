@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -196,7 +197,7 @@ class OperationRunModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "operation_type IN ('connection_test','discovery','index_document') "
+            "operation_type IN ('connection_test','discovery','index_document','classify_asset') "
             "AND state IN ('queued','starting','running','succeeded','partial_success','failed',"
             "'cancel_requested','cancelled','timed_out') "
             "AND dispatch_state IN ('pending','published','unconfirmed')",
@@ -204,7 +205,8 @@ class OperationRunModel(Base):
         ),
         CheckConstraint(
             "(operation_type = 'discovery' AND scope_version IS NOT NULL) OR "
-            "(operation_type IN ('connection_test','index_document') AND scope_version IS NULL)",
+            "(operation_type IN ('connection_test','index_document','classify_asset') "
+            "AND scope_version IS NULL)",
             name="ck_operation_runs_scope_version",
         ),
         CheckConstraint(
@@ -295,7 +297,7 @@ class OperationRequestModel(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "operation_type IN ('connection_test','discovery','index_document')",
+            "operation_type IN ('connection_test','discovery','index_document','classify_asset')",
             name="ck_operation_requests_type",
         ),
     )
@@ -801,4 +803,260 @@ class ContextPackageModel(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     retrieval_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ClassificationRunModel(Base):
+    __tablename__ = "classification_runs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_classification_runs_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "id"],
+            ["layer1_catalog.operation_runs.tenant_id", "layer1_catalog.operation_runs.id"],
+            name="fk_classification_runs_operation",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_classification_runs_asset",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("asset_version > 0", name="ck_classification_runs_asset_version"),
+        CheckConstraint(
+            "mode IN ('RULE_ONLY','RULE_GLOSSARY','RULE_GLOSSARY_CONTEXT','FULL') AND "
+            "effective_mode IN ('RULE_ONLY','RULE_GLOSSARY','RULE_GLOSSARY_CONTEXT','FULL')",
+            name="ck_classification_runs_mode",
+        ),
+        CheckConstraint(
+            "stage IN ('QUEUED','RULES_RUNNING','GLOSSARY_RUNNING','CONTEXT_READY','LLM_RUNNING',"
+            "'VALIDATING','SUCCEEDED','PARTIAL_SUCCESS','NEEDS_MORE_CONTEXT','BLOCKED',"
+            "'FAILED','CANCEL_REQUESTED','CANCELLED','TIMED_OUT')",
+            name="ck_classification_runs_stage",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    effective_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    degraded_execution: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    input_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    rule_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    glossary_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    context_package_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    context_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    prompt_template_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    output_schema_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    llm_provider_profile: Mapped[str | None] = mapped_column(String(128))
+    llm_model_version: Mapped[str | None] = mapped_column(String(128))
+    expanded_retrieval_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    initiated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RuleSignalModel(Base):
+    __tablename__ = "rule_signals"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_rule_signals_run",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("target_level IN ('ASSET','FIELD')", name="ck_rule_signals_target"),
+        CheckConstraint("score >= 0 AND score <= 1", name="ck_rule_signals_score"),
+    )
+
+    signal_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    rule_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    rule_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    claim_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_field_path: Mapped[str | None] = mapped_column(String(256))
+    proposed_value: Mapped[str] = mapped_column(String(1024), nullable=False)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    explanation: Mapped[str] = mapped_column(String(2000), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GlossaryCandidateModel(Base):
+    __tablename__ = "glossary_candidates"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_glossary_candidates_run",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    term_id: Mapped[str | None] = mapped_column(String(128))
+    term_name: Mapped[str | None] = mapped_column(String(256))
+    term_version: Mapped[str | None] = mapped_column(String(64))
+    match_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    match_score: Mapped[float] = mapped_column(Float, nullable=False)
+    constraint_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    snapshot_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    unmapped_text: Mapped[str | None] = mapped_column(String(256))
+
+
+class SemanticClaimModel(Base):
+    __tablename__ = "semantic_claims"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "claim_id", name="uq_semantic_claims_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_semantic_claims_run",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "verification_status IN ('UNVERIFIED','PROPOSED','BLOCKED')",
+            name="ck_semantic_claims_verification",
+        ),
+        CheckConstraint(
+            "confidence >= 0 AND confidence <= 1",
+            name="ck_semantic_claims_confidence",
+        ),
+        CheckConstraint("target_level IN ('ASSET','FIELD')", name="ck_semantic_claims_target"),
+    )
+
+    claim_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    target_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_field_path: Mapped[str | None] = mapped_column(String(256))
+    claim_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    proposed_value: Mapped[str] = mapped_column(String(1024), nullable=False)
+    term_id: Mapped[str | None] = mapped_column(String(128))
+    term_version: Mapped[str | None] = mapped_column(String(64))
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence_breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    conflict_severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    explanation: Mapped[str] = mapped_column(String(2000), nullable=False)
+    input_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EvidenceLinkModel(Base):
+    __tablename__ = "evidence_links"
+    __table_args__ = (
+        PrimaryKeyConstraint("claim_id", "evidence_id", name="pk_evidence_links"),
+        ForeignKeyConstraint(
+            ["tenant_id", "claim_id"],
+            ["layer1_catalog.semantic_claims.tenant_id", "layer1_catalog.semantic_claims.claim_id"],
+            name="fk_evidence_links_claim",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    claim_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    evidence_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    support_note: Mapped[str | None] = mapped_column(String(512))
+
+
+class ConflictReportModel(Base):
+    __tablename__ = "conflict_reports"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_conflict_reports_run",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    conflict_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    left_ref: Mapped[str] = mapped_column(String(256), nullable=False)
+    right_ref: Mapped[str] = mapped_column(String(256), nullable=False)
+    left_value: Mapped[str] = mapped_column(String(1024), nullable=False)
+    right_value: Mapped[str] = mapped_column(String(1024), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(String(256), nullable=False)
+    suggested_route: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
+class SafetyDecisionModel(Base):
+    __tablename__ = "safety_decisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_safety_decisions_run",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    detector: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    cloud_llm_called: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class AnnotationProposalModel(Base):
+    __tablename__ = "annotation_proposals"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "run_id", name="uq_annotation_proposals_run"),
+        ForeignKeyConstraint(
+            ["tenant_id", "run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_annotation_proposals_run",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("state IN ('PROPOSED','BLOCKED')", name="ck_annotation_proposals_state"),
+    )
+
+    proposal_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    summary_confidence: Mapped[float | None] = mapped_column(Float)
+    llm_stage_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    route_recommendation: Mapped[str] = mapped_column(String(32), nullable=False)
+    route_reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

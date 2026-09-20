@@ -24,6 +24,12 @@ class OperationPublication:
     document_asset_version: int | None = None
     content_checksum: str | None = None
     indexing_policy_version: str | None = None
+    asset_id: UUID | None = None
+    asset_version: int | None = None
+    classification_mode: str | None = None
+    classification_policy_version: str | None = None
+    context_package_id: UUID | None = None
+    input_fingerprint: str | None = None
 
 
 class OperationPublisher(Protocol):

@@ -26,11 +26,14 @@ class OperationType(StrEnum):
     CONNECTION_TEST = "connection_test"
     DISCOVERY = "discovery"
     INDEX_DOCUMENT = "index_document"
+    CLASSIFY_ASSET = "classify_asset"
 
 
 def as_legacy_operation(operation_type: OperationType) -> Literal["connection_test", "discovery"]:
     if operation_type is OperationType.INDEX_DOCUMENT:
         raise ValueError("index_document is not a v1/v2/v3 operation")
+    if operation_type is OperationType.CLASSIFY_ASSET:
+        raise ValueError("classify_asset is not a v1/v2/v3 operation")
     if operation_type is OperationType.DISCOVERY:
         return "discovery"
     return "connection_test"
@@ -86,6 +89,35 @@ def index_document_request_fingerprint(
             "document_asset_version": document_asset_version,
             "indexing_policy_version": indexing_policy_version,
             "operation": OperationType.INDEX_DOCUMENT.value,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def classify_asset_request_fingerprint(
+    *,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    classification_mode: str,
+    policy_version: str,
+    input_fingerprint: str,
+) -> str:
+    if _SHA256.fullmatch(input_fingerprint) is None:
+        raise ValueError("input fingerprint must be SHA-256")
+    if asset_version < 1:
+        raise ValueError("asset version must be positive")
+    canonical = json.dumps(
+        {
+            "asset_id": str(asset_id),
+            "asset_version": asset_version,
+            "classification_mode": classification_mode,
+            "input_fingerprint": input_fingerprint,
+            "operation": OperationType.CLASSIFY_ASSET.value,
+            "policy_version": policy_version,
+            "tenant_id": tenant_id,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -154,9 +186,13 @@ class OperationRun:
             self.scope_version is None or self.scope_version < 1
         ):
             raise ValueError("discovery requires a positive scope version")
-        unscoped = {OperationType.CONNECTION_TEST, OperationType.INDEX_DOCUMENT}
+        unscoped = {
+            OperationType.CONNECTION_TEST,
+            OperationType.INDEX_DOCUMENT,
+            OperationType.CLASSIFY_ASSET,
+        }
         if self.operation_type in unscoped and self.scope_version is not None:
-            raise ValueError("connection test and index document must not pin a scope version")
+            raise ValueError("connection test, index document, and classify must not pin a scope")
         if _SHA256.fullmatch(self.request_fingerprint) is None:
             raise ValueError("request fingerprint must be SHA-256")
         if self.deadline_at <= self.created_at:

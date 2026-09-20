@@ -53,12 +53,14 @@ from data_platform.layer1.api.router import mount_source_registry_routes
 from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
 from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.api.v4.router import mount_layer1_v4_routes
+from data_platform.layer1.api.v5.router import mount_layer1_v5_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.ports.embedding_index import (
     DisabledEmbeddingIndex,
     EmbeddingIndex,
 )
+from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.application.use_cases.execute_operation import (
@@ -110,6 +112,8 @@ from data_platform.layer1.application.use_cases.update_source import (
 from data_platform.layer1.domain.chunking import StructureAwareChunker
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
+from data_platform.layer1.infrastructure.glossary.file_snapshot import FileGlossarySnapshot
+from data_platform.layer1.infrastructure.llm.disabled import DisabledLlmClassifier
 from data_platform.layer1.infrastructure.mcp.connector import DirectMcpConnector
 from data_platform.layer1.infrastructure.mcp.credentials import LocalMcpCredentialResolver
 from data_platform.layer1.infrastructure.mcp.server_definitions import (
@@ -199,6 +203,8 @@ class RuntimeContainer:
     get_document_index_state_v4: GetDocumentIndexStateV4
     retrieve_context: RetrieveContext
     get_context_package: GetContextPackage
+    glossary_snapshot: FileGlossarySnapshot
+    llm_classifier: LlmClassifier
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -438,6 +444,8 @@ def build_runtime(
             runtime_clock,
         ),
         get_context_package=GetContextPackage(source_repository),
+        glossary_snapshot=FileGlossarySnapshot(),
+        llm_classifier=DisabledLlmClassifier(),
     )
 
 
@@ -518,6 +526,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         retrieve_context=runtime.retrieve_context,
         get_context_package=runtime.get_context_package,
     )
+    mount_layer1_v5_routes(app)
     return app
 
 

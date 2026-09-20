@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
+from data_platform.layer1.domain.classification import ClassificationRun
 from data_platform.layer1.domain.document_index import (
     DocumentChunk,
     DocumentIndex,
@@ -285,6 +286,30 @@ class CatalogUnitOfWork(Protocol):
     def get_context_package_payload(
         self, tenant_id: str, package_id: UUID
     ) -> Mapping[str, object] | None: ...
+
+    def load_asset_version_number(
+        self, tenant_id: str, asset_id: UUID, version_number: int
+    ) -> MetadataVersion | None: ...
+
+    def load_classification_run(
+        self, tenant_id: str, run_id: UUID
+    ) -> ClassificationRun | None: ...
+
+    def persist_classification_run(self, run: ClassificationRun) -> None: ...
+
+    def persist_rule_signals(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        signals: Sequence[Mapping[str, object]],
+    ) -> None: ...
+
+    def persist_semantic_claims(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        claims: Sequence[Mapping[str, object]],
+    ) -> None: ...
 
     def complete_index_success(
         self,

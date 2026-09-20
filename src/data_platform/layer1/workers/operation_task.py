@@ -31,8 +31,10 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
 from data_platform.layer1.contracts.v4.index import Layer1OperationTaskV2
+from data_platform.layer1.contracts.v5.classification import Layer1OperationTaskV3
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.source import SourceType
+from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.shared.kernel.clock import Clock
 
@@ -71,6 +73,7 @@ class Layer1OperationTaskHandler:
         | None = None,
         connection_test_executor: ExecuteConnectionTest | None = None,
         index_document_executor: IndexDocumentTaskHandler | None = None,
+        classify_asset_executor: ClassifyAssetTaskHandler | None = None,
     ) -> None:
         if max_attempts != 2:
             raise ValueError("connection tests allow exactly two execution attempts")
@@ -98,21 +101,28 @@ class Layer1OperationTaskHandler:
             max_attempts=max_attempts,
         )
         self._index_document_executor = index_document_executor or IndexDocumentTaskHandler()
+        self._classify_asset_executor = classify_asset_executor or ClassifyAssetTaskHandler()
 
     def execute(
         self, raw_message: Mapping[str, object], *, execution_token: UUID
     ) -> OperationWorkerOutcome:
         try:
-            message: Layer1OperationTaskV1 | Layer1OperationTaskV2 = (
+            message: Layer1OperationTaskV1 | Layer1OperationTaskV2 | Layer1OperationTaskV3 = (
                 Layer1OperationTaskV1.model_validate(raw_message)
             )
         except ValidationError:
             try:
                 message = Layer1OperationTaskV2.model_validate(raw_message)
             except ValidationError:
-                return OperationWorkerOutcome("rejected", None, 0)
+                try:
+                    message = Layer1OperationTaskV3.model_validate(raw_message)
+                except ValidationError:
+                    return OperationWorkerOutcome("rejected", None, 0)
         if message.run_id != execution_token:
             return OperationWorkerOutcome("rejected", message.run_id, 0)
+
+        if isinstance(message, Layer1OperationTaskV3):
+            return self._execute_classify_asset(message, execution_token=execution_token)
 
         if isinstance(message, Layer1OperationTaskV2):
             return self._execute_index_document(message, execution_token=execution_token)
@@ -204,6 +214,25 @@ class Layer1OperationTaskHandler:
             attempt = claim.run.execution_attempt_count if claim.run is not None else 0
             return OperationWorkerOutcome(claim.outcome, message.run_id, attempt)
         return self._index_document_executor.execute(claim.run, message)
+
+    def _execute_classify_asset(
+        self, message: Layer1OperationTaskV3, *, execution_token: UUID
+    ) -> OperationWorkerOutcome:
+        with self._repository.transaction() as unit:
+            claim = unit.claim_operation(
+                message.tenant_id,
+                message.run_id,
+                source_id=message.source_id,
+                operation_type=OperationType.CLASSIFY_ASSET,
+                request_fingerprint=message.request_checksum,
+                execution_token=execution_token,
+                now=self._clock.now(),
+                max_attempts=self._max_attempts,
+            )
+        if claim.outcome != "claimed" or claim.run is None:
+            attempt = claim.run.execution_attempt_count if claim.run is not None else 0
+            return OperationWorkerOutcome(claim.outcome, message.run_id, attempt)
+        return self._classify_asset_executor.execute(claim.run, message)
 
     def _complete_failure(
         self, run: OperationRun, execution_token: UUID, error: Layer1Error

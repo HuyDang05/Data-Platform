@@ -37,21 +37,21 @@ ports. Không tạo asset/context/run engine mới.
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T004 Viết migration tests nâng từ populated F004 schema, `classify_asset` operation check, M07 tables và guarded downgrade trong `tests/integration/layer1/test_f005_migrations.py`
-- [ ] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v4` và task-v1/task-v2 unchanged trong `tests/contract/test_f005_legacy_compatibility.py`
-- [ ] T006 [P] Viết domain tests ClassificationRun stage, fingerprint, cấm `VERIFIED`, mode/degraded flags trong `tests/unit/layer1/test_f005_run_states.py`
-- [ ] T007 [P] Viết contract artifact tests cho OpenAPI v5, task-v3 reference-only, AnnotationProposal `5.0` và reject `verification_status=VERIFIED` trong `tests/contract/test_f005_contract_artifacts.py`
-- [ ] T008 Tạo migration `f005_0005_semantic_classification` cho operation_type `classify_asset`, classification_run, rule_signal, glossary_candidate, semantic_claim, evidence_link, conflict_report, safety_decision, annotation_proposal trong `migrations/layer1/versions/f005_0005_semantic_classification.py`
-- [ ] T009 Thêm `OperationType.CLASSIFY_ASSET`, classify request fingerprint (tenant/asset/version/mode/policy) và F005 error catalog trong `src/data_platform/layer1/domain/operation.py` và `src/data_platform/layer1/contracts/errors.py`
-- [ ] T010 Hiện thực ClassificationRun, ClassificationMode, stage enum, InputFingerprint và ComponentVersionSet trong `src/data_platform/layer1/domain/classification.py`
-- [ ] T011 Định nghĩa ports `glossary_snapshot.py`, `llm_classifier.py` và `classification_store.py` trong `src/data_platform/layer1/application/ports/`
-- [ ] T012 Mở rộng ORM mappings M07 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
-- [ ] T013 Hiện thực classification-store repository stubs: load asset version by tenant, persist run/signals/claims by reference (không raw sample) trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T014 Tạo v5 contract primitives trong `src/data_platform/layer1/contracts/v5/common.py`, `src/data_platform/layer1/contracts/v5/classification.py` và `src/data_platform/layer1/contracts/v5/__init__.py`
-- [ ] T015 Tạo `/api/v5` router shell, mount song song v1–v4, không thay route cũ trong `src/data_platform/layer1/api/v5/router.py`, `src/data_platform/layer1/api/v5/__init__.py`, `src/data_platform/layer1/api/v5/classification.py` và `src/data_platform/bootstrap.py`
-- [ ] T016 Thêm worker `classify_asset_task.py` và dispatch `CLASSIFY_ASSET` mà không đổi task v1/v2 trong `src/data_platform/layer1/workers/classify_asset_task.py`, `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/infrastructure/queue/publisher.py`
-- [ ] T017 Wire `llm.disabled.v1` và file glossary snapshot adapter tại `src/data_platform/layer1/infrastructure/llm/disabled.py`, `src/data_platform/layer1/infrastructure/glossary/file_snapshot.py` và `src/data_platform/bootstrap.py`
-- [ ] T018 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v5, task-v3 và `contracts/annotation-proposal.schema.json` đồng thời giữ regression v1–v4/task-v1/v2
+- [X] T004 Viết migration tests nâng từ populated F004 schema, `classify_asset` operation check, M07 tables và guarded downgrade trong `tests/integration/layer1/test_f005_migrations.py`
+- [X] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v4` và task-v1/task-v2 unchanged trong `tests/contract/test_f005_legacy_compatibility.py`
+- [X] T006 [P] Viết domain tests ClassificationRun stage, fingerprint, cấm `VERIFIED`, mode/degraded flags trong `tests/unit/layer1/test_f005_run_states.py`
+- [X] T007 [P] Viết contract artifact tests cho OpenAPI v5, task-v3 reference-only, AnnotationProposal `5.0` và reject `verification_status=VERIFIED` trong `tests/contract/test_f005_contract_artifacts.py`
+- [X] T008 Tạo migration `f005_0005_semantic_classification` cho operation_type `classify_asset`, classification_run, rule_signal, glossary_candidate, semantic_claim, evidence_link, conflict_report, safety_decision, annotation_proposal trong `migrations/layer1/versions/f005_0005_semantic_classification.py`
+- [X] T009 Thêm `OperationType.CLASSIFY_ASSET`, classify request fingerprint (tenant/asset/version/mode/policy) và F005 error catalog trong `src/data_platform/layer1/domain/operation.py` và `src/data_platform/layer1/contracts/errors.py`
+- [X] T010 Hiện thực ClassificationRun, ClassificationMode, stage enum, InputFingerprint và ComponentVersionSet trong `src/data_platform/layer1/domain/classification.py`
+- [X] T011 Định nghĩa ports `glossary_snapshot.py`, `llm_classifier.py` và `classification_store.py` trong `src/data_platform/layer1/application/ports/`
+- [X] T012 Mở rộng ORM mappings M07 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
+- [X] T013 Hiện thực classification-store repository stubs: load asset version by tenant, persist run/signals/claims by reference (không raw sample) trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T014 Tạo v5 contract primitives trong `src/data_platform/layer1/contracts/v5/common.py`, `src/data_platform/layer1/contracts/v5/classification.py` và `src/data_platform/layer1/contracts/v5/__init__.py`
+- [X] T015 Tạo `/api/v5` router shell, mount song song v1–v4, không thay route cũ trong `src/data_platform/layer1/api/v5/router.py`, `src/data_platform/layer1/api/v5/__init__.py`, `src/data_platform/layer1/api/v5/classification.py` và `src/data_platform/bootstrap.py`
+- [X] T016 Thêm worker `classify_asset_task.py` và dispatch `CLASSIFY_ASSET` mà không đổi task v1/v2 trong `src/data_platform/layer1/workers/classify_asset_task.py`, `src/data_platform/layer1/workers/operation_task.py` và `src/data_platform/layer1/infrastructure/queue/publisher.py`
+- [X] T017 Wire `llm.disabled.v1` và file glossary snapshot adapter tại `src/data_platform/layer1/infrastructure/llm/disabled.py`, `src/data_platform/layer1/infrastructure/glossary/file_snapshot.py` và `src/data_platform/bootstrap.py`
+- [X] T018 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v5, task-v3 và `contracts/annotation-proposal.schema.json` đồng thời giữ regression v1–v4/task-v1/v2
 
 **Checkpoint**: Schema/domain/v5 shell sẵn sàng; F000–F004 compatibility tests xanh.
 
