@@ -1,4 +1,4 @@
-"""Execute a claimed CLASSIFY_ASSET run: rules, safety, persist proposal."""
+"""Execute a claimed CLASSIFY_ASSET run: rules, glossary, safety, persist proposal."""
 
 from __future__ import annotations
 
@@ -8,22 +8,33 @@ from typing import Literal
 from uuid import UUID, uuid5
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.application.ports.glossary_snapshot import GlossarySnapshot
 from data_platform.layer1.contracts.errors import ClassificationContractError, Layer1V5ErrorCode
 from data_platform.layer1.contracts.v5.classification import Layer1OperationTaskV3
 from data_platform.layer1.domain.classification import (
     ClaimVerificationStatus,
     ClassificationMode,
+    ClassificationRun,
     ClassificationStage,
     LlmStageStatus,
 )
+from data_platform.layer1.domain.glossary import GlossaryCandidate, match_query
 from data_platform.layer1.domain.metadata import CanonicalMetadata, CanonicalMetadataLike
 from data_platform.layer1.domain.operation import OperationRun
-from data_platform.layer1.domain.rules import RULE_VERSION, evaluate_rules
+from data_platform.layer1.domain.rules import RULE_VERSION, RuleSignal, evaluate_rules
 from data_platform.layer1.domain.safety import FieldObservation, detect_credential_like
 from data_platform.shared.kernel.clock import Clock
 
 _CLAIM_NAMESPACE = UUID("c1a00500-0000-4000-8000-000000000005")
 _PROPOSAL_NAMESPACE = UUID("b5a00500-0000-4000-8000-000000000005")
+_GLOSSARY_NAMESPACE = UUID("a1050000-0000-4000-8000-000000000005")
+_GLOSSARY_MODES = frozenset(
+    {
+        ClassificationMode.RULE_GLOSSARY,
+        ClassificationMode.RULE_GLOSSARY_CONTEXT,
+        ClassificationMode.FULL,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +58,71 @@ def fields_from_metadata(metadata: CanonicalMetadataLike) -> tuple[FieldObservat
     return ()
 
 
+def _asset_type_name(metadata: CanonicalMetadataLike) -> str | None:
+    if isinstance(metadata, CanonicalMetadata):
+        return metadata.asset_type.value
+    return None
+
+
+def _identity_texts(metadata: CanonicalMetadataLike) -> tuple[str, ...]:
+    if not isinstance(metadata, CanonicalMetadata):
+        return ()
+    identity = metadata.identity
+    texts = [identity.database_name, identity.schema_name, identity.object_name]
+    if metadata.object_comment:
+        texts.append(metadata.object_comment)
+    return tuple(texts)
+
+
+def _claim_from_signal(
+    signal: RuleSignal,
+    *,
+    classification: ClassificationRun,
+    blocked: bool,
+    now: datetime,
+) -> dict[str, object]:
+    claim_id = uuid5(_CLAIM_NAMESPACE, str(signal.signal_id))
+    verification = (
+        ClaimVerificationStatus.BLOCKED if blocked else ClaimVerificationStatus.PROPOSED
+    )
+    rule_score = round(0.30 * signal.score, 4)
+    return {
+        "claim_id": claim_id,
+        "asset_id": classification.asset_id,
+        "asset_version": classification.asset_version,
+        "target_level": signal.target_level,
+        "target_field_path": signal.target_field_path,
+        "claim_type": signal.claim_type,
+        "proposed_value": signal.proposed_value,
+        "term_id": None,
+        "term_version": None,
+        "method": "RULE",
+        "confidence": rule_score,
+        "confidence_breakdown": {
+            "rule": rule_score,
+            "glossary": 0.0,
+            "document": 0.0,
+            "llm_self": 0.0,
+            "cap_applied": None,
+        },
+        "conflict_severity": "NONE",
+        "verification_status": verification.value,
+        "explanation": signal.explanation,
+        "input_fingerprint": classification.input_fingerprint,
+        "created_at": now,
+    }
+
+
 class ExecuteClassification:
-    def __init__(self, repository: CatalogRepository, clock: Clock) -> None:
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        clock: Clock,
+        glossary: GlossarySnapshot | None = None,
+    ) -> None:
         self._repository = repository
         self._clock = clock
+        self._glossary = glossary
 
     def execute(
         self, run: OperationRun, message: Layer1OperationTaskV3
@@ -111,51 +183,33 @@ class ExecuteClassification:
             unit.persist_rule_signals(
                 run.tenant_id, run.id, tuple(item.as_record(created_at=now) for item in signals)
             )
-            claims: list[dict[str, object]] = []
-            evidence: list[dict[str, object]] = []
-            for signal in signals:
-                claim_id = uuid5(_CLAIM_NAMESPACE, str(signal.signal_id))
-                verification = (
-                    ClaimVerificationStatus.BLOCKED
-                    if blocked
-                    else ClaimVerificationStatus.PROPOSED
+            claims = [
+                _claim_from_signal(signal, classification=running, blocked=blocked, now=now)
+                for signal in signals
+            ]
+            evidence: list[dict[str, object]] = [
+                {
+                    "claim_id": claim["claim_id"],
+                    "evidence_id": signal.evidence_ref,
+                    "evidence_kind": "RULE_SIGNAL",
+                    "support_note": signal.explanation,
+                }
+                for claim, signal in zip(claims, signals, strict=True)
+            ]
+            if running.mode in _GLOSSARY_MODES and not blocked:
+                running = running.with_stage(ClassificationStage.GLOSSARY_RUNNING, now=now)
+                unit.persist_classification_run(running)
+                running, extra_claims, extra_evidence, candidates = self._apply_glossary(
+                    running,
+                    version.canonical_metadata,
+                    claims,
+                    now=now,
                 )
-                rule_score = round(0.30 * signal.score, 4)
-                claims.append(
-                    {
-                        "claim_id": claim_id,
-                        "asset_id": classification.asset_id,
-                        "asset_version": classification.asset_version,
-                        "target_level": signal.target_level,
-                        "target_field_path": signal.target_field_path,
-                        "claim_type": signal.claim_type,
-                        "proposed_value": signal.proposed_value,
-                        "term_id": None,
-                        "term_version": None,
-                        "method": "RULE",
-                        "confidence": rule_score,
-                        "confidence_breakdown": {
-                            "rule": rule_score,
-                            "glossary": 0.0,
-                            "document": 0.0,
-                            "llm_self": 0.0,
-                            "cap_applied": None,
-                        },
-                        "conflict_severity": "NONE",
-                        "verification_status": verification.value,
-                        "explanation": signal.explanation,
-                        "input_fingerprint": classification.input_fingerprint,
-                        "created_at": now,
-                    }
-                )
-                evidence.append(
-                    {
-                        "claim_id": claim_id,
-                        "evidence_id": signal.evidence_ref,
-                        "evidence_kind": "RULE",
-                        "support_note": signal.explanation,
-                    }
-                )
+                claims.extend(extra_claims)
+                evidence.extend(extra_evidence)
+                if candidates:
+                    unit.persist_glossary_candidates(run.tenant_id, run.id, candidates)
+                unit.persist_classification_run(running)
             unit.persist_semantic_claims(run.tenant_id, run.id, claims)
             unit.persist_evidence_links(run.tenant_id, evidence)
             proposal_id = uuid5(_PROPOSAL_NAMESPACE, str(run.id))
@@ -207,10 +261,229 @@ class ExecuteClassification:
                 expected_row_version=run.row_version,
                 result={
                     "result_type": "CLASSIFICATION",
-                    "mode": ClassificationMode.RULE_ONLY.value,
+                    "mode": terminal.effective_mode.value,
                     "proposal_id": str(proposal_id),
                     "signal_count": len(signals),
                 },
                 now=now,
             )
         del message
+
+    def _apply_glossary(
+        self,
+        running: ClassificationRun,
+        metadata: CanonicalMetadataLike,
+        claims: list[dict[str, object]],
+        *,
+        now: datetime,
+    ) -> tuple[
+        ClassificationRun,
+        list[dict[str, object]],
+        list[dict[str, object]],
+        list[dict[str, object]],
+    ]:
+        extra_claims: list[dict[str, object]] = []
+        extra_evidence: list[dict[str, object]] = []
+        records: list[dict[str, object]] = []
+        try:
+            if self._glossary is None:
+                raise OSError("glossary snapshot is not configured")
+            snapshot = self._glossary.load()
+        except (OSError, ValueError, KeyError, TypeError):
+            degraded = running.mark_degraded(
+                now=now,
+                effective_mode=ClassificationMode.RULE_ONLY,
+                error_code=Layer1V5ErrorCode.GLOSSARY_UNAVAILABLE.value,
+            )
+            return degraded, extra_claims, extra_evidence, records
+        asset_type = _asset_type_name(metadata)
+        typed_queries: list[tuple[str, tuple[str, ...] | None]] = [
+            (str(claim["proposed_value"]), None) for claim in claims
+        ]
+        typed_queries.extend(
+            (field.name, ("PII_CATEGORY",)) for field in fields_from_metadata(metadata)
+        )
+        identity_values = _identity_texts(metadata)
+        if identity_values:
+            typed_queries.append((identity_values[0], ("DOMAIN",)))
+            if len(identity_values) >= 3:
+                typed_queries.append((identity_values[2], ("ENTITY", "CONCEPT")))
+        accepted_domains: list[str] = []
+        seen_terms: set[str] = set()
+        for query, kinds in typed_queries:
+            candidate = match_query(query, snapshot, asset_type=asset_type, kinds=kinds)
+            records.append(_candidate_record(running.id, candidate, index=len(records)))
+            if not candidate.mapped or candidate.term_id is None:
+                continue
+            if candidate.kind == "DOMAIN":
+                accepted_domains.append(candidate.term_id)
+            self._attach_or_add(
+                claims,
+                extra_claims,
+                extra_evidence,
+                candidate,
+                running=running,
+                blocked=False,
+                now=now,
+                seen_terms=seen_terms,
+            )
+        for query, kinds in _inferred_queries(accepted_domains, claims):
+            candidate = match_query(query, snapshot, asset_type=asset_type, kinds=kinds)
+            records.append(_candidate_record(running.id, candidate, index=len(records)))
+            if candidate.mapped:
+                self._attach_or_add(
+                    claims,
+                    extra_claims,
+                    extra_evidence,
+                    candidate,
+                    running=running,
+                    blocked=False,
+                    now=now,
+                    seen_terms=seen_terms,
+                )
+        return running, extra_claims, extra_evidence, records
+
+    def _attach_or_add(
+        self,
+        claims: list[dict[str, object]],
+        extra_claims: list[dict[str, object]],
+        extra_evidence: list[dict[str, object]],
+        candidate: GlossaryCandidate,
+        *,
+        running: ClassificationRun,
+        blocked: bool,
+        now: datetime,
+        seen_terms: set[str],
+    ) -> None:
+        if candidate.term_id is None or candidate.term_id in seen_terms:
+            return
+        glossary_score = round(0.25 * candidate.match_score, 4)
+        existing = _existing_claim(claims, extra_claims, candidate)
+        if existing is not None:
+            existing["term_id"] = candidate.term_id
+            existing["term_version"] = candidate.term_version
+            existing["method"] = "GLOSSARY"
+            existing["proposed_value"] = candidate.term_name
+            breakdown = dict(existing["confidence_breakdown"])  # type: ignore[arg-type]
+            breakdown["glossary"] = glossary_score
+            existing["confidence_breakdown"] = breakdown
+            existing["confidence"] = round(float(existing["confidence"]) + glossary_score, 4)
+            extra_evidence.append(
+                {
+                    "claim_id": existing["claim_id"],
+                    "evidence_id": candidate.term_id,
+                    "evidence_kind": "GLOSSARY_TERM",
+                    "support_note": candidate.explanation,
+                }
+            )
+            seen_terms.add(candidate.term_id)
+            return
+        if candidate.claim_type in {"DOMAIN", "BUSINESS_CONCEPT", "BUSINESS_ENTITY", "SENSITIVITY"}:
+            claim_id = uuid5(_GLOSSARY_NAMESPACE, f"{running.id}:{candidate.term_id}")
+            extra_claims.append(
+                {
+                    "claim_id": claim_id,
+                    "asset_id": running.asset_id,
+                    "asset_version": running.asset_version,
+                    "target_level": "ASSET",
+                    "target_field_path": None,
+                    "claim_type": candidate.claim_type,
+                    "proposed_value": candidate.term_name,
+                    "term_id": candidate.term_id,
+                    "term_version": candidate.term_version,
+                    "method": "GLOSSARY",
+                    "confidence": glossary_score,
+                    "confidence_breakdown": {
+                        "rule": 0.0,
+                        "glossary": glossary_score,
+                        "document": 0.0,
+                        "llm_self": 0.0,
+                        "cap_applied": None,
+                    },
+                    "conflict_severity": "NONE",
+                    "verification_status": (
+                        ClaimVerificationStatus.BLOCKED.value
+                        if blocked
+                        else ClaimVerificationStatus.PROPOSED.value
+                    ),
+                    "explanation": candidate.explanation,
+                    "input_fingerprint": running.input_fingerprint,
+                    "created_at": now,
+                }
+            )
+            extra_evidence.append(
+                {
+                    "claim_id": claim_id,
+                    "evidence_id": candidate.term_id,
+                    "evidence_kind": "GLOSSARY_TERM",
+                    "support_note": candidate.explanation,
+                }
+            )
+            seen_terms.add(candidate.term_id)
+
+
+def _existing_claim(
+    claims: list[dict[str, object]],
+    extra_claims: list[dict[str, object]],
+    candidate: GlossaryCandidate,
+) -> dict[str, object] | None:
+    pool = (*claims, *extra_claims)
+    if candidate.claim_type == "PII":
+        for claim in pool:
+            if claim["claim_type"] != "PII":
+                continue
+            proposed = str(claim.get("proposed_value")).casefold()
+            if proposed == str(candidate.term_name or "").casefold():
+                return claim
+            if str(claim.get("target_field_path")) == candidate.query_text:
+                return claim
+        return None
+    for claim in pool:
+        if claim["claim_type"] == candidate.claim_type and claim["target_level"] == "ASSET":
+            return claim
+    return None
+
+
+def _candidate_record(
+    run_id: UUID, candidate: GlossaryCandidate, *, index: int
+) -> dict[str, object]:
+    return {
+        "id": uuid5(_GLOSSARY_NAMESPACE, f"{run_id}:{index}:{candidate.query_text}"),
+        "term_id": candidate.term_id,
+        "term_name": candidate.term_name,
+        "term_version": candidate.term_version,
+        "match_method": candidate.match_method,
+        "match_score": candidate.match_score,
+        "constraint_status": candidate.constraint_status,
+        "snapshot_version": candidate.snapshot_version,
+        "unmapped_text": candidate.unmapped_text,
+    }
+
+
+def _inferred_queries(
+    accepted_domains: list[str], claims: list[dict[str, object]]
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    queries: list[tuple[str, tuple[str, ...]]] = []
+    if "term.domain.hr" in accepted_domains or any(
+        str(claim.get("proposed_value")) in {"employee identifier", "payroll salary scale"}
+        or str(claim.get("target_field_path")) in {"ma_nv", "hsl", "bhxh"}
+        for claim in claims
+    ):
+        queries.extend(
+            (
+                ("HR", ("DOMAIN",)),
+                ("Payroll", ("CONCEPT",)),
+                ("Employee Compensation Record", ("ENTITY",)),
+            )
+        )
+    if "term.domain.customer" in accepted_domains or any(
+        str(claim.get("proposed_value")) in {"customer identifier", "personal name"}
+        for claim in claims
+    ):
+        queries.extend(
+            (
+                ("Customer", ("DOMAIN",)),
+                ("Customer Profile", ("CONCEPT",)),
+            )
+        )
+    return tuple(queries)

@@ -119,6 +119,7 @@ from data_platform.layer1.infrastructure.db.models import (
     DocumentIndexModel,
     DocumentVersionModel,
     EvidenceLinkModel,
+    GlossaryCandidateModel,
     IndexSnapshotModel,
     MetadataVersionModel,
     OperationRequestModel,
@@ -3115,6 +3116,29 @@ class SqlCatalogUnitOfWork:
                     tenant_id=tenant_id,
                     evidence_kind=str(raw["evidence_kind"]),
                     support_note=raw.get("support_note"),  # type: ignore[arg-type]
+                )
+            )
+
+    def persist_glossary_candidates(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        candidates: Sequence[Mapping[str, object]],
+    ) -> None:
+        for raw in candidates:
+            self.session.add(
+                GlossaryCandidateModel(
+                    id=UUID(str(raw["id"])),
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    term_id=raw.get("term_id"),  # type: ignore[arg-type]
+                    term_name=raw.get("term_name"),  # type: ignore[arg-type]
+                    term_version=raw.get("term_version"),  # type: ignore[arg-type]
+                    match_method=str(raw["match_method"]),
+                    match_score=float(raw["match_score"]),
+                    constraint_status=str(raw["constraint_status"]),
+                    snapshot_version=str(raw["snapshot_version"]),
+                    unmapped_text=raw.get("unmapped_text"),  # type: ignore[arg-type]
                 )
             )
 

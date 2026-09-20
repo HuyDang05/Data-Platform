@@ -78,10 +78,16 @@ def _asset(asset_id: UUID, tenant_id: str = TENANT) -> DataAsset:
     )
 
 
-def _version(asset_id: UUID, fields: tuple[str, ...]) -> MetadataVersion:
+def _version(
+    asset_id: UUID,
+    fields: tuple[str, ...],
+    *,
+    database: str = "CRM",
+    object_name: str = "customers",
+) -> MetadataVersion:
     metadata = CanonicalMetadata(
         asset_type=AssetType.TABLE,
-        identity=ExternalIdentity("CRM", "public", "customers"),
+        identity=ExternalIdentity(database, "public", object_name),
         object_comment=None,
         fields=tuple(_field(name, index) for index, name in enumerate(fields, start=1)),
         relationships=(),
@@ -127,6 +133,7 @@ class _Unit:
     signals: list[Mapping[str, object]] = field(default_factory=list)
     claims: list[Mapping[str, object]] = field(default_factory=list)
     proposals: dict[UUID, dict[str, object]] = field(default_factory=dict)
+    glossary: list[Mapping[str, object]] = field(default_factory=list)
     requests: dict[str, object] = field(default_factory=dict)
     completed: list[object] = field(default_factory=list)
 
@@ -198,6 +205,15 @@ class _Unit:
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None:
         del decision
+
+    def persist_glossary_candidates(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        candidates: Sequence[Mapping[str, object]],
+    ) -> None:
+        del tenant_id, run_id
+        self.glossary.extend(candidates)
 
     def load_annotation_proposal(
         self, tenant_id: str, run_id: UUID
@@ -295,7 +311,7 @@ def _running(
         source_id=SOURCE_ID,
         asset_id=asset_id,
         asset_version=1,
-        classification_mode=ClassificationMode.RULE_ONLY,
+        classification_mode=classification.mode,
         classification_policy_version="classification-policy-f005-v1",
         input_fingerprint=classification.input_fingerprint,
         configuration_version=1,

@@ -124,6 +124,22 @@ class ClassificationRun:
             return replace(self, stage=stage, updated_at=now)
         return replace(self, stage=stage, updated_at=now, error_code=error_code)
 
+    def mark_degraded(
+        self,
+        *,
+        now: datetime,
+        effective_mode: ClassificationMode,
+        error_code: str | None = None,
+    ) -> ClassificationRun:
+        _aware(now, "updated_at")
+        return replace(
+            self,
+            degraded_execution=True,
+            effective_mode=effective_mode,
+            updated_at=now,
+            error_code=error_code if error_code is not None else self.error_code,
+        )
+
 
 _TRANSITIONS: dict[ClassificationStage, frozenset[ClassificationStage]] = {
     ClassificationStage.QUEUED: frozenset(

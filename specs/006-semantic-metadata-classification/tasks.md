@@ -83,11 +83,11 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: Cùng asset US1 với snapshot `glossary-f005-v1.json`; không LLM.
 
-- [ ] T028 [P] [US2] Viết matching tests exact/normalized/synonym/abbrev/fuzzy-threshold, constraint reject, unmapped trong `tests/unit/layer1/test_f005_glossary.py`
-- [ ] T029 [US2] Viết integration glossary unavailable → rules vẫn chạy + degraded; last-known-good snapshot trong `tests/integration/layer1/test_f005_glossary.py`
-- [ ] T030 [US2] Hiện thực closed-taxonomy matcher trong `src/data_platform/layer1/domain/glossary.py`
-- [ ] T031 [US2] Load snapshot file + persist GlossaryCandidate trong `src/data_platform/layer1/infrastructure/glossary/file_snapshot.py` và `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T032 [US2] Viết E2E `RULE_GLOSSARY` Fixture A/B term IDs, AC-005–AC-009 trong `tests/e2e/test_f005_glossary.py`
+- [X] T028 [P] [US2] Viết matching tests exact/normalized/synonym/abbrev/fuzzy-threshold, constraint reject, unmapped trong `tests/unit/layer1/test_f005_glossary.py`
+- [X] T029 [US2] Viết integration glossary unavailable → rules vẫn chạy + degraded; last-known-good snapshot trong `tests/integration/layer1/test_f005_glossary.py`
+- [X] T030 [US2] Hiện thực closed-taxonomy matcher trong `src/data_platform/layer1/domain/glossary.py`
+- [X] T031 [US2] Load snapshot file + persist GlossaryCandidate trong `src/data_platform/layer1/infrastructure/glossary/file_snapshot.py` và `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T032 [US2] Viết E2E `RULE_GLOSSARY` Fixture A/B term IDs, AC-005–AC-009 trong `tests/e2e/test_f005_glossary.py`
 
 **Checkpoint**: Closed taxonomy; 0 glossary term mới.
 

@@ -370,7 +370,11 @@ def build_runtime(
         parsers,
         runtime_clock,
     )
-    execute_classification = ExecuteClassification(source_repository, runtime_clock)
+    execute_classification = ExecuteClassification(
+        source_repository,
+        runtime_clock,
+        FileGlossarySnapshot(),
+    )
     start_classification = StartClassification(
         source_repository, operation_publisher, runtime_clock
     )

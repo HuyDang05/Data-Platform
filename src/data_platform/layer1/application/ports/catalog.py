@@ -317,6 +317,13 @@ class CatalogUnitOfWork(Protocol):
         links: Sequence[Mapping[str, object]],
     ) -> None: ...
 
+    def persist_glossary_candidates(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        candidates: Sequence[Mapping[str, object]],
+    ) -> None: ...
+
     def persist_annotation_proposal(self, proposal: Mapping[str, object]) -> None: ...
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None: ...
