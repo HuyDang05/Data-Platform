@@ -3358,6 +3358,7 @@ def _classification_run_from_model(row: ClassificationRunModel) -> Classificatio
         error_code=row.error_code,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        expanded_retrieval_id=row.expanded_retrieval_id,
     )
 
 
@@ -3382,7 +3383,7 @@ def _classification_run_model(run: ClassificationRun) -> ClassificationRunModel:
         output_schema_version=run.versions.output_schema_version,
         llm_provider_profile=run.versions.llm_provider_profile,
         llm_model_version=run.versions.llm_model_version,
-        expanded_retrieval_id=None,
+        expanded_retrieval_id=run.expanded_retrieval_id,
         idempotency_key=run.idempotency_key,
         initiated_by=run.initiated_by,
         error_code=run.error_code,

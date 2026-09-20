@@ -132,8 +132,10 @@ class _Unit:
     classifications: dict[UUID, ClassificationRun] = field(default_factory=dict)
     signals: list[Mapping[str, object]] = field(default_factory=list)
     claims: list[Mapping[str, object]] = field(default_factory=list)
+    evidence: list[Mapping[str, object]] = field(default_factory=list)
     proposals: dict[UUID, dict[str, object]] = field(default_factory=dict)
     glossary: list[Mapping[str, object]] = field(default_factory=list)
+    packages: dict[UUID, Mapping[str, object]] = field(default_factory=dict)
     requests: dict[str, object] = field(default_factory=dict)
     completed: list[object] = field(default_factory=list)
 
@@ -196,9 +198,10 @@ class _Unit:
         self.claims.extend(claims)
 
     def persist_evidence_links(
-        self, tenant_id: str, links: Sequence[object]
+        self, tenant_id: str, links: Sequence[Mapping[str, object]]
     ) -> None:
-        del tenant_id, links
+        del tenant_id
+        self.evidence.extend(links)
 
     def persist_annotation_proposal(self, proposal: Mapping[str, object]) -> None:
         self.proposals[UUID(str(proposal["run_id"]))] = dict(proposal)
@@ -214,6 +217,12 @@ class _Unit:
     ) -> None:
         del tenant_id, run_id
         self.glossary.extend(candidates)
+
+    def get_context_package_payload(
+        self, tenant_id: str, package_id: UUID
+    ) -> Mapping[str, object] | None:
+        del tenant_id
+        return self.packages.get(package_id)
 
     def load_annotation_proposal(
         self, tenant_id: str, run_id: UUID

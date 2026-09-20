@@ -99,11 +99,11 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: So `RULE_GLOSSARY` vs `RULE_GLOSSARY_CONTEXT` trên Fixture A.
 
-- [ ] T033 [P] [US3] Viết tests package sai version/tenant, superseded, CONTEXT_NOT_FOUND, injection-as-data, một expanded retrieval trong `tests/unit/layer1/test_f005_context.py`
-- [ ] T034 [US3] Viết integration Fixture A evidence IDs per claim, không dump evidence chung trong `tests/integration/layer1/test_f005_context.py`
-- [ ] T035 [US3] Hiện thực ContextPackage validation + EvidenceLink builder trong `src/data_platform/layer1/domain/classification.py` (hoặc module context helper cùng package) và `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T036 [US3] Gọi tối đa một `retrieve_context` F004 khi confidence < 0.60 vì thiếu context; lưu expanded retrieval id trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T037 [US3] Viết E2E Fixture A `RULE_GLOSSARY_CONTEXT` AC-010–AC-017 trong `tests/e2e/test_f005_context.py`
+- [X] T033 [P] [US3] Viết tests package sai version/tenant, superseded, CONTEXT_NOT_FOUND, injection-as-data, một expanded retrieval trong `tests/unit/layer1/test_f005_context.py`
+- [X] T034 [US3] Viết integration Fixture A evidence IDs per claim, không dump evidence chung trong `tests/integration/layer1/test_f005_context.py`
+- [X] T035 [US3] Hiện thực ContextPackage validation + EvidenceLink builder trong `src/data_platform/layer1/domain/classification.py` (hoặc module context helper cùng package) và `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T036 [US3] Gọi tối đa một `retrieve_context` F004 khi confidence < 0.60 vì thiếu context; lưu expanded retrieval id trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T037 [US3] Viết E2E Fixture A `RULE_GLOSSARY_CONTEXT` AC-010–AC-017 trong `tests/e2e/test_f005_context.py`
 
 **Checkpoint**: `tbl_24` có evidence HR/Payroll; F005 không parse tài liệu.
 

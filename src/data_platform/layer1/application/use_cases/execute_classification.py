@@ -7,9 +7,11 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid5
 
-from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.application.ports.catalog import CatalogRepository, CatalogUnitOfWork
 from data_platform.layer1.application.ports.glossary_snapshot import GlossarySnapshot
+from data_platform.layer1.application.use_cases.retrieve_context import RetrieveContext
 from data_platform.layer1.contracts.errors import ClassificationContractError, Layer1V5ErrorCode
+from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
 from data_platform.layer1.contracts.v5.classification import Layer1OperationTaskV3
 from data_platform.layer1.domain.classification import (
     ClaimVerificationStatus,
@@ -18,11 +20,18 @@ from data_platform.layer1.domain.classification import (
     ClassificationStage,
     LlmStageStatus,
 )
+from data_platform.layer1.domain.context_evidence import (
+    apply_document_scores,
+    link_evidence_to_claims,
+    needs_expanded_retrieval,
+    validate_context_package,
+)
 from data_platform.layer1.domain.glossary import GlossaryCandidate, match_query
 from data_platform.layer1.domain.metadata import CanonicalMetadata, CanonicalMetadataLike
 from data_platform.layer1.domain.operation import OperationRun
 from data_platform.layer1.domain.rules import RULE_VERSION, RuleSignal, evaluate_rules
 from data_platform.layer1.domain.safety import FieldObservation, detect_credential_like
+from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import Clock
 
 _CLAIM_NAMESPACE = UUID("c1a00500-0000-4000-8000-000000000005")
@@ -31,6 +40,12 @@ _GLOSSARY_NAMESPACE = UUID("a1050000-0000-4000-8000-000000000005")
 _GLOSSARY_MODES = frozenset(
     {
         ClassificationMode.RULE_GLOSSARY,
+        ClassificationMode.RULE_GLOSSARY_CONTEXT,
+        ClassificationMode.FULL,
+    }
+)
+_CONTEXT_MODES = frozenset(
+    {
         ClassificationMode.RULE_GLOSSARY_CONTEXT,
         ClassificationMode.FULL,
     }
@@ -119,10 +134,12 @@ class ExecuteClassification:
         repository: CatalogRepository,
         clock: Clock,
         glossary: GlossarySnapshot | None = None,
+        retriever: RetrieveContext | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock
         self._glossary = glossary
+        self._retriever = retriever
 
     def execute(
         self, run: OperationRun, message: Layer1OperationTaskV3
@@ -210,6 +227,14 @@ class ExecuteClassification:
                 if candidates:
                     unit.persist_glossary_candidates(run.tenant_id, run.id, candidates)
                 unit.persist_classification_run(running)
+            if running.mode in _CONTEXT_MODES and not blocked:
+                running = running.with_stage(ClassificationStage.CONTEXT_READY, now=now)
+                unit.persist_classification_run(running)
+                running, context_links = self._apply_context(
+                    running, claims, unit, message, now=now
+                )
+                evidence.extend(context_links)
+                unit.persist_classification_run(running)
             unit.persist_semantic_claims(run.tenant_id, run.id, claims)
             unit.persist_evidence_links(run.tenant_id, evidence)
             proposal_id = uuid5(_PROPOSAL_NAMESPACE, str(run.id))
@@ -232,6 +257,12 @@ class ExecuteClassification:
                 stage = ClassificationStage.SUCCEEDED
                 route = "PENDING_REVIEW"
                 reason = "BELOW_PROVISIONAL" if claims else "NO_RULE_EVIDENCE"
+                if running.error_code in {
+                    Layer1V5ErrorCode.CONTEXT_NOT_FOUND.value,
+                    Layer1V5ErrorCode.CONTEXT_PACKAGE_INVALID.value,
+                }:
+                    route = "NEEDS_MORE_CONTEXT"
+                    reason = running.error_code
                 proposal_state = "PROPOSED"
             unit.persist_annotation_proposal(
                 {
@@ -268,6 +299,82 @@ class ExecuteClassification:
                 now=now,
             )
         del message
+
+    def _apply_context(
+        self,
+        running: ClassificationRun,
+        claims: list[dict[str, object]],
+        unit: CatalogUnitOfWork,
+        message: Layer1OperationTaskV3,
+        *,
+        now: datetime,
+    ) -> tuple[ClassificationRun, list[dict[str, object]]]:
+        extra_evidence: list[dict[str, object]] = []
+        payload = None
+        package_id = running.versions.context_package_id
+        if package_id is not None:
+            payload = unit.get_context_package_payload(running.tenant_id, package_id)
+        validated = validate_context_package(
+            payload,
+            tenant_id=running.tenant_id,
+            asset_id=running.asset_id,
+            asset_version=running.asset_version,
+        )
+        already = running.expanded_retrieval_id is not None
+        if needs_expanded_retrieval(
+            already_expanded=already,
+            context_usable=validated.outcome == "OK",
+            claims=claims,
+        ) and self._retriever is not None:
+            access = AccessContext(
+                environment_id=message.environment_id,
+                tenant_id=running.tenant_id,
+                actor_id=running.initiated_by,
+                correlation_id=message.correlation_id,
+            )
+            query = " ".join(
+                str(claim.get("proposed_value") or "") for claim in claims[:8]
+            )
+            package = self._retriever.execute(
+                RetrieveContextRequest(
+                    target_asset_id=running.asset_id,
+                    target_asset_version=running.asset_version,
+                    query=query or None,
+                ),
+                context=access,
+            )
+            running = running.with_expanded_retrieval(package.retrieval_id, now=now)
+            validated = validate_context_package(
+                package.model_dump(mode="json"),
+                tenant_id=running.tenant_id,
+                asset_id=running.asset_id,
+                asset_version=running.asset_version,
+            )
+        if validated.outcome != "OK":
+            return (
+                running.mark_degraded(
+                    now=now,
+                    effective_mode=ClassificationMode.RULE_GLOSSARY,
+                    error_code=validated.error_code,
+                ),
+                extra_evidence,
+            )
+        links = link_evidence_to_claims(claims, validated.evidence)
+        apply_document_scores(claims, links)
+        for claim_id, evidence_id, _score in links:
+            extra_evidence.append(
+                {
+                    "claim_id": claim_id,
+                    "evidence_id": evidence_id,
+                    "evidence_kind": "CONTEXT_CHUNK",
+                    "support_note": "F004 context evidence",
+                }
+            )
+        if validated.injection_as_data:
+            for claim in claims:
+                if str(claim.get("verification_status")) == "VERIFIED":
+                    claim["verification_status"] = ClaimVerificationStatus.PROPOSED.value
+        return running, extra_evidence
 
     def _apply_glossary(
         self,

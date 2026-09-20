@@ -370,10 +370,16 @@ def build_runtime(
         parsers,
         runtime_clock,
     )
+    retrieve_context = RetrieveContext(
+        source_repository,
+        DisabledEmbeddingIndex(),
+        runtime_clock,
+    )
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
         FileGlossarySnapshot(),
+        retrieve_context,
     )
     start_classification = StartClassification(
         source_repository, operation_publisher, runtime_clock
@@ -467,11 +473,7 @@ def build_runtime(
         start_index_document=start_index_document,
         get_index_run_v4=GetIndexRunV4(source_repository),
         get_document_index_state_v4=GetDocumentIndexStateV4(source_repository),
-        retrieve_context=RetrieveContext(
-            source_repository,
-            DisabledEmbeddingIndex(),
-            runtime_clock,
-        ),
+        retrieve_context=retrieve_context,
         get_context_package=GetContextPackage(source_repository),
         glossary_snapshot=FileGlossarySnapshot(),
         llm_classifier=DisabledLlmClassifier(),

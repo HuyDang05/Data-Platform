@@ -96,6 +96,7 @@ class ClassificationRun:
     error_code: str | None
     created_at: datetime
     updated_at: datetime
+    expanded_retrieval_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if self.asset_version < 1:
@@ -139,6 +140,10 @@ class ClassificationRun:
             updated_at=now,
             error_code=error_code if error_code is not None else self.error_code,
         )
+
+    def with_expanded_retrieval(self, retrieval_id: UUID, *, now: datetime) -> ClassificationRun:
+        _aware(now, "updated_at")
+        return replace(self, expanded_retrieval_id=retrieval_id, updated_at=now)
 
 
 _TRANSITIONS: dict[ClassificationStage, frozenset[ClassificationStage]] = {
