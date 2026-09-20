@@ -1,4 +1,4 @@
-# F000–F004 version and platform matrix
+# F000–F005 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -60,6 +60,26 @@ invocation.
 | Fusion | `retrieval.fusion-f004-v1` | Ready for a later embedding adapter; unused in P1 |
 
 F004 does not pin an embedding model, vector database, OCR engine, or Docling/Tika stack.
+
+## F005 Classification Profiles
+
+| Capability | Pinned profile | F005 boundary |
+| --- | --- | --- |
+| HTTP API | schema `5.0` (`/api/v5`) | Semantic classification only; v1–v4 unchanged |
+| Queue task | `Layer1OperationTaskV3` schema `3.0` | `classify_asset` references only; task v1/v2 unchanged |
+| AnnotationProposal | schema `5.0` | Proposal handoff to F006; no `VERIFIED` |
+| Rule engine | `rules-f005-v1` | Deterministic RuleSignals; no LLM in rule stage |
+| Glossary snapshot | `glossary-f005-v1` | Read-only closed taxonomy file; no term CRUD |
+| Classification policy | `classification-policy-f005-v1` | Weights 0.30/0.25/0.25/0.20; no-evidence cap 0.49 |
+| Prompt template | `prompt-classify-f005.v1` | Versioned assemble; wording not pinned as a model |
+| Output schema | `classification-output-f005.v1` | Structured claims matching proposal contract |
+| LLM default | `llm.disabled.v1` | P1 default; RULE_* modes and missing credential |
+| LLM tests/demo | `llm.fake-structured.v1` | No network; gold FULL path |
+| LLM optional cloud | `llm.openai-compatible.v1` | Existing HTTPX only; model ID must be pinned in settings, never `latest` |
+| Fuzzy match | `difflib.SequenceMatcher` threshold 0.88 | No RapidFuzz; exact match still wins |
+
+F005 does not pin a cloud model in this matrix until FULL cloud is enabled in settings. It does
+not add LangChain, LangGraph, an OpenAI SDK, instructor, RapidFuzz, or a glossary service.
 
 ## OCI manifest digests
 

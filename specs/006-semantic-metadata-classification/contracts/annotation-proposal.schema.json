@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer1/annotation-proposal-v5.schema.json",
+  "title": "AnnotationProposalV5",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "producer",
+    "proposal_id",
+    "run_id",
+    "tenant_id",
+    "asset_id",
+    "asset_version",
+    "state",
+    "classification_mode",
+    "effective_mode",
+    "degraded_execution",
+    "input_fingerprint",
+    "policy_version",
+    "claims",
+    "conflicts",
+    "route",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {"const": "5.0"},
+    "producer": {"const": "data-platform-api"},
+    "proposal_id": {"type": "string", "format": "uuid"},
+    "run_id": {"type": "string", "format": "uuid"},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "asset_id": {"type": "string", "format": "uuid"},
+    "asset_version": {"type": "integer", "minimum": 1},
+    "state": {"type": "string", "enum": ["PROPOSED", "BLOCKED"]},
+    "classification_mode": {
+      "type": "string",
+      "enum": ["RULE_ONLY", "RULE_GLOSSARY", "RULE_GLOSSARY_CONTEXT", "FULL"]
+    },
+    "effective_mode": {
+      "type": "string",
+      "enum": ["RULE_ONLY", "RULE_GLOSSARY", "RULE_GLOSSARY_CONTEXT", "FULL"]
+    },
+    "degraded_execution": {"type": "boolean"},
+    "input_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "policy_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "summary_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "llm_stage_status": {
+      "type": "string",
+      "enum": ["NOT_REQUESTED", "SKIPPED_POLICY", "SUCCEEDED", "INVALID", "UNAVAILABLE", "TIMEOUT"]
+    },
+    "safety": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["decision", "reason_code", "cloud_llm_called"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": ["ALLOW_LLM", "REDACT_AND_CONTINUE", "NON_LLM_ONLY", "BLOCKED"]
+        },
+        "reason_code": {"type": "string", "minLength": 1, "maxLength": 64},
+        "cloud_llm_called": {"type": "boolean"}
+      }
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/semanticClaim"}
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/conflictReport"}
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recommendation", "reason_code"],
+      "properties": {
+        "recommendation": {
+          "type": "string",
+          "enum": [
+            "PROVISIONAL_CANDIDATE",
+            "PENDING_REVIEW",
+            "NEEDS_MORE_CONTEXT",
+            "BLOCKED"
+          ]
+        },
+        "reason_code": {"type": "string", "minLength": 1, "maxLength": 64}
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "semanticClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "target_level",
+        "claim_type",
+        "proposed_value",
+        "method",
+        "confidence",
+        "confidence_breakdown",
+        "evidence_ids",
+        "conflict_severity",
+        "verification_status",
+        "explanation"
+      ],
+      "properties": {
+        "claim_id": {"type": "string", "format": "uuid"},
+        "target_level": {"type": "string", "enum": ["ASSET", "FIELD"]},
+        "target_field_path": {"type": ["string", "null"], "maxLength": 256},
+        "claim_type": {
+          "type": "string",
+          "enum": [
+            "DOMAIN",
+            "BUSINESS_CONCEPT",
+            "BUSINESS_ENTITY",
+            "DESCRIPTION",
+            "PURPOSE",
+            "SENSITIVITY",
+            "PII"
+          ]
+        },
+        "proposed_value": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "term_id": {"type": ["string", "null"], "maxLength": 128},
+        "term_version": {"type": ["string", "null"], "maxLength": 64},
+        "method": {
+          "type": "string",
+          "enum": ["RULE", "GLOSSARY", "DOCUMENT_CONTEXT", "LLM", "ENSEMBLE", "NON_LLM"]
+        },
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "confidence_breakdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule", "glossary", "document", "llm_self", "cap_applied"],
+          "properties": {
+            "rule": {"type": "number", "minimum": 0, "maximum": 1},
+            "glossary": {"type": "number", "minimum": 0, "maximum": 1},
+            "document": {"type": "number", "minimum": 0, "maximum": 1},
+            "llm_self": {"type": "number", "minimum": 0, "maximum": 1},
+            "cap_applied": {
+              "type": ["string", "null"],
+              "enum": [null, "NO_EVIDENCE_0_49"]
+            }
+          }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 128}
+        },
+        "conflict_severity": {
+          "type": "string",
+          "enum": ["NONE", "LOW", "MEDIUM", "HIGH"]
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": ["UNVERIFIED", "PROPOSED", "BLOCKED"]
+        },
+        "explanation": {"type": "string", "minLength": 1, "maxLength": 2000}
+      }
+    },
+    "conflictReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conflict_id",
+        "severity",
+        "reason",
+        "left_value",
+        "right_value",
+        "suggested_route"
+      ],
+      "properties": {
+        "conflict_id": {"type": "string", "format": "uuid"},
+        "severity": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH"]},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 256},
+        "left_value": {"type": "string", "maxLength": 1024},
+        "right_value": {"type": "string", "maxLength": 1024},
+        "suggested_route": {
+          "type": "string",
+          "enum": ["PENDING_REVIEW", "BLOCKED", "NEEDS_MORE_CONTEXT"]
+        }
+      }
+    }
+  }
+}

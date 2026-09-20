@@ -1,0 +1,114 @@
+{
+  "fixture_id": "f005-classification-p1",
+  "fixture_version": "v1",
+  "synthetic": true,
+  "api_schema_version": "5.0",
+  "classification_policy_version": "classification-policy-f005-v1",
+  "glossary_snapshot_version": "glossary-f005-v1",
+  "rule_version": "rules-f005-v1",
+  "tenant_id": "local-demo",
+  "note": "Logical gold assets. Seeder maps FQN to catalog asset_id/version from F001–F003. Do not invent a second catalog.",
+  "assets": [
+    {
+      "id": "A",
+      "logical_fqn": "ERP_DB.public.tbl_24",
+      "technical_asset_type": "TABLE",
+      "fields": [
+        {"path": "ma_nv", "native_type": "varchar", "comment": null},
+        {"path": "hsl", "native_type": "numeric", "comment": null},
+        {"path": "pc_cv", "native_type": "numeric", "comment": null},
+        {"path": "bhxh", "native_type": "numeric", "comment": null},
+        {"path": "ngay_hl", "native_type": "date", "comment": null}
+      ],
+      "context_from_f004": ["data-dictionary-payroll.docx", "customer-360-srs.md"],
+      "p1": true
+    },
+    {
+      "id": "B",
+      "logical_fqn": "CRM.public.customers",
+      "technical_asset_type": "TABLE",
+      "fields": [
+        {"path": "customer_id", "native_type": "uuid", "comment": "customer key"},
+        {"path": "full_name", "native_type": "text", "comment": null},
+        {"path": "email", "native_type": "text", "comment": null},
+        {"path": "phone", "native_type": "text", "comment": null},
+        {"path": "created_at", "native_type": "timestamptz", "comment": null}
+      ],
+      "masked_sample_patterns": {
+        "email": "*@*.*",
+        "phone": "+**-***-****"
+      },
+      "p1": true
+    },
+    {
+      "id": "C",
+      "logical_fqn": "SALES.public.orders",
+      "technical_asset_type": "TABLE",
+      "fields": [
+        {"path": "order_id", "native_type": "uuid", "comment": null},
+        {"path": "customer_id", "native_type": "uuid", "comment": null},
+        {"path": "product_id", "native_type": "uuid", "comment": null},
+        {"path": "order_date", "native_type": "date", "comment": null},
+        {"path": "total_amount", "native_type": "numeric", "comment": null}
+      ],
+      "p1": true
+    },
+    {
+      "id": "D",
+      "logical_fqn": "POST /returns",
+      "technical_asset_type": "API_OPERATION",
+      "http_method": "POST",
+      "http_path": "/returns",
+      "must_not_invoke_rest": true,
+      "context_from_f004": ["return-policy-sop.pdf"],
+      "p1": "SHOULD"
+    },
+    {
+      "id": "E",
+      "logical_fqn": "mcp:create_return",
+      "technical_asset_type": "MCP_TOOL",
+      "tool_name": "create_return",
+      "must_not_invoke_tool": true,
+      "p1": "SHOULD"
+    },
+    {
+      "id": "F",
+      "logical_fqn": "ERP_DB.public.tbl_24",
+      "technical_asset_type": "TABLE",
+      "same_asset_as": "A",
+      "existing_verified_annotations": [
+        {
+          "claim_type": "DOMAIN",
+          "value": "Finance",
+          "term_id": "term.domain.finance",
+          "verification_status": "VERIFIED"
+        }
+      ],
+      "p1": true
+    },
+    {
+      "id": "G",
+      "logical_fqn": "ERP_DB.public.zzz_no_meaning",
+      "technical_asset_type": "TABLE",
+      "fields": [],
+      "comments": [],
+      "glossary_match": false,
+      "context_package": null,
+      "profile_signals": [],
+      "p1": true
+    },
+    {
+      "id": "H",
+      "logical_fqn": "OPS.public.cfg_tokens",
+      "technical_asset_type": "TABLE",
+      "fields": [
+        {"path": "token_hint", "native_type": "text", "comment": "connection"}
+      ],
+      "masked_sample_patterns": {
+        "token_hint": "F005_SYNTHETIC_API_KEY_NOT_A_SECRET"
+      },
+      "note": "Synthetic credential-like token only. Not a live secret. Must never appear unredacted in prompt/log/proposal.",
+      "p1": true
+    }
+  ]
+}
