@@ -167,10 +167,10 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: Đọc route trên A (provisional hoặc review), F (PENDING_REVIEW), G (NEEDS_MORE_CONTEXT), H (BLOCKED).
 
-- [ ] T057 [P] [US7] Viết routing threshold/HIGH-conflict/Restricted tests trong `tests/unit/layer1/test_f005_routing.py`
-- [ ] T058 [US7] Hiện thực router trong `src/data_platform/layer1/domain/routing.py` và persist trên AnnotationProposal trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T059 [US7] Contract: proposal `state` chỉ `PROPOSED`|`BLOCKED`; route enum đóng; không human-decision fields trong `tests/contract/test_f005_routing_contract.py`
-- [ ] T060 [US7] Viết E2E route fixtures A/F/G/H AC-031–AC-035, AC-049–AC-054 trong `tests/e2e/test_f005_routing.py`
+- [X] T057 [P] [US7] Viết routing threshold/HIGH-conflict/Restricted tests trong `tests/unit/layer1/test_f005_routing.py`
+- [X] T058 [US7] Hiện thực router trong `src/data_platform/layer1/domain/routing.py` và persist trên AnnotationProposal trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T059 [US7] Contract: proposal `state` chỉ `PROPOSED`|`BLOCKED`; route enum đóng; không human-decision fields trong `tests/contract/test_f005_routing_contract.py`
+- [X] T060 [US7] Viết E2E route fixtures A/F/G/H AC-031–AC-035, AC-049–AC-054 trong `tests/e2e/test_f005_routing.py`
 
 **Checkpoint**: F006 có thể consume route; F005 không approve.
 

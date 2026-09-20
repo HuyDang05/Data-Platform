@@ -38,6 +38,7 @@ from data_platform.layer1.domain.llm_gate import llm_gate_allows
 from data_platform.layer1.domain.llm_output import complete_with_repair, llm_claim_record
 from data_platform.layer1.domain.metadata import CanonicalMetadata, CanonicalMetadataLike
 from data_platform.layer1.domain.operation import OperationRun, OperationState
+from data_platform.layer1.domain.routing import recommend_route
 from data_platform.layer1.domain.rules import RULE_VERSION, RuleSignal, evaluate_rules
 from data_platform.layer1.domain.safety import FieldObservation, detect_credential_like
 from data_platform.layer1.infrastructure.llm.prompt_classify_f005_v1 import assemble_classify_prompt
@@ -292,10 +293,16 @@ class ExecuteClassification:
             unit.persist_semantic_claims(run.tenant_id, run.id, claims)
             unit.persist_evidence_links(run.tenant_id, evidence)
             proposal_id = uuid5(_PROPOSAL_NAMESPACE, str(run.id))
+            routed = recommend_route(
+                blocked=blocked,
+                blocked_reason=safety[0].reason_code if blocked else None,
+                claims=claims,
+                conflicts=conflicts,
+                evidence=evidence,
+                already_expanded=running.expanded_retrieval_id is not None,
+            )
             if blocked:
                 stage = ClassificationStage.BLOCKED
-                route = "BLOCKED"
-                reason = safety[0].reason_code
                 proposal_state = "BLOCKED"
                 unit.persist_safety_decision(
                     {
@@ -303,7 +310,7 @@ class ExecuteClassification:
                         "tenant_id": run.tenant_id,
                         "decision": "BLOCKED",
                         "detector": safety[0].detector,
-                        "reason_code": reason,
+                        "reason_code": safety[0].reason_code,
                         "cloud_llm_called": False,
                     }
                 )
@@ -311,17 +318,6 @@ class ExecuteClassification:
                 stage = ClassificationStage.SUCCEEDED
                 if running.degraded_execution and running.mode is ClassificationMode.FULL:
                     stage = ClassificationStage.PARTIAL_SUCCESS
-                route = "PENDING_REVIEW"
-                reason = "BELOW_PROVISIONAL" if claims else "NO_RULE_EVIDENCE"
-                if running.error_code in {
-                    Layer1V5ErrorCode.CONTEXT_NOT_FOUND.value,
-                    Layer1V5ErrorCode.CONTEXT_PACKAGE_INVALID.value,
-                }:
-                    route = "NEEDS_MORE_CONTEXT"
-                    reason = running.error_code
-                if any(item.severity == "HIGH" for item in conflicts):
-                    route = "PENDING_REVIEW"
-                    reason = "HIGH_CONFLICT"
                 proposal_state = "PROPOSED"
             unit.persist_annotation_proposal(
                 {
@@ -333,8 +329,8 @@ class ExecuteClassification:
                     "state": proposal_state,
                     "summary_confidence": summary_confidence(claims),
                     "llm_stage_status": llm_stage.value,
-                    "route_recommendation": route,
-                    "route_reason_code": reason,
+                    "route_recommendation": routed.recommendation,
+                    "route_reason_code": routed.reason_code,
                     "created_at": now,
                 }
             )
