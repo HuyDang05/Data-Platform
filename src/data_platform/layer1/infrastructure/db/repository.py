@@ -112,6 +112,7 @@ from data_platform.layer1.infrastructure.db.models import (
     AnnotationProposalModel,
     AssetIssueModel,
     ClassificationRunModel,
+    ConflictReportModel,
     ContextPackageModel,
     DataAssetModel,
     DiscoveryScopeModel,
@@ -3169,6 +3170,57 @@ class SqlCatalogUnitOfWork:
                 reason_code=str(decision["reason_code"]),
                 cloud_llm_called=bool(decision["cloud_llm_called"]),
             )
+        )
+
+    def persist_conflict_reports(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        reports: Sequence[Mapping[str, object]],
+    ) -> None:
+        for raw in reports:
+            self.session.add(
+                ConflictReportModel(
+                    conflict_id=UUID(str(raw["conflict_id"])),
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    left_ref=str(raw["left_ref"]),
+                    right_ref=str(raw["right_ref"]),
+                    left_value=str(raw["left_value"]),
+                    right_value=str(raw["right_value"]),
+                    severity=str(raw["severity"]),
+                    reason=str(raw["reason"]),
+                    suggested_route=str(raw["suggested_route"]),
+                )
+            )
+
+    def list_verified_annotations(
+        self, tenant_id: str, asset_id: UUID, asset_version: int
+    ) -> Sequence[Mapping[str, object]]:
+        del tenant_id, asset_id, asset_version
+        return ()
+
+    def list_conflict_reports(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]:
+        rows = self.session.scalars(
+            select(ConflictReportModel).where(
+                ConflictReportModel.tenant_id == tenant_id,
+                ConflictReportModel.run_id == run_id,
+            )
+        )
+        return tuple(
+            {
+                "conflict_id": row.conflict_id,
+                "left_ref": row.left_ref,
+                "right_ref": row.right_ref,
+                "left_value": row.left_value,
+                "right_value": row.right_value,
+                "severity": row.severity,
+                "reason": row.reason,
+                "suggested_route": row.suggested_route,
+            }
+            for row in rows
         )
 
     def load_annotation_proposal(

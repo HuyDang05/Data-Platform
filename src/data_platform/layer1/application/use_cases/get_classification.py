@@ -71,6 +71,7 @@ class GetClassificationProposal:
             claims = unit.list_semantic_claims(context.tenant_id, run_id)
             evidence = unit.list_evidence_links(context.tenant_id, run_id)
             safety = unit.load_safety_decision(context.tenant_id, run_id)
+            conflicts = unit.list_conflict_reports(context.tenant_id, run_id)
         if classification is None:
             raise ResourceNotFoundError("Classification run not found")
         if classification.stage in {
@@ -133,7 +134,19 @@ class GetClassificationProposal:
             "summary_confidence": proposal.get("summary_confidence"),
             "llm_stage_status": proposal.get("llm_stage_status", "NOT_REQUESTED"),
             "claims": public_claims,
-            "conflicts": [],
+            "conflicts": [
+                {
+                    "conflict_id": str(item["conflict_id"]),
+                    "left_ref": item["left_ref"],
+                    "right_ref": item["right_ref"],
+                    "left_value": item["left_value"],
+                    "right_value": item["right_value"],
+                    "severity": item["severity"],
+                    "reason": item["reason"],
+                    "suggested_route": item["suggested_route"],
+                }
+                for item in conflicts
+            ],
             "route": {
                 "recommendation": proposal["route_recommendation"],
                 "reason_code": proposal["route_reason_code"],

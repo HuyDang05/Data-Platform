@@ -133,13 +133,13 @@ ports. Không tạo asset/context/run engine mới.
 
 **Independent Test**: Fixture A đồng thuận vs F vs G vs H; không cần F006.
 
-- [ ] T045 [P] [US5] Viết confidence formula, missing-component=0, no-evidence cap, boundary 0.60/0.85 trong `tests/unit/layer1/test_f005_confidence.py`
-- [ ] T046 [P] [US5] Viết conflict tests verified Finance vs HR, asset vs field sensitivity, two-docs trong `tests/unit/layer1/test_f005_conflict.py`
-- [ ] T047 [US5] Viết integration Fixture F không overwrite verified; Fixture H BLOCKED trong `tests/integration/layer1/test_f005_conflict_safety.py`
-- [ ] T048 [US5] Hiện thực confidence + cap trong `src/data_platform/layer1/domain/confidence.py`
-- [ ] T049 [US5] Hiện thực ConflictReport + verified-immutable trong `src/data_platform/layer1/domain/conflict.py`
-- [ ] T050 [US5] Gắn ensemble claims vào execute pipeline trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T051 [US5] Viết E2E A/F/G/H AC-015, AC-028–AC-030, AC-036 trong `tests/e2e/test_f005_confidence_conflict.py`
+- [X] T045 [P] [US5] Viết confidence formula, missing-component=0, no-evidence cap, boundary 0.60/0.85 trong `tests/unit/layer1/test_f005_confidence.py`
+- [X] T046 [P] [US5] Viết conflict tests verified Finance vs HR, asset vs field sensitivity, two-docs trong `tests/unit/layer1/test_f005_conflict.py`
+- [X] T047 [US5] Viết integration Fixture F không overwrite verified; Fixture H BLOCKED trong `tests/integration/layer1/test_f005_conflict_safety.py`
+- [X] T048 [US5] Hiện thực confidence + cap trong `src/data_platform/layer1/domain/confidence.py`
+- [X] T049 [US5] Hiện thực ConflictReport + verified-immutable trong `src/data_platform/layer1/domain/conflict.py`
+- [X] T050 [US5] Gắn ensemble claims vào execute pipeline trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T051 [US5] Viết E2E A/F/G/H AC-015, AC-028–AC-030, AC-036 trong `tests/e2e/test_f005_confidence_conflict.py`
 
 **Checkpoint**: Claim-level explainable; verified không bị ghi đè.
 

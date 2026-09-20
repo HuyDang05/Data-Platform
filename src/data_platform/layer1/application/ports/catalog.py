@@ -328,6 +328,21 @@ class CatalogUnitOfWork(Protocol):
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None: ...
 
+    def persist_conflict_reports(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        reports: Sequence[Mapping[str, object]],
+    ) -> None: ...
+
+    def list_verified_annotations(
+        self, tenant_id: str, asset_id: UUID, asset_version: int
+    ) -> Sequence[Mapping[str, object]]: ...
+
+    def list_conflict_reports(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]: ...
+
     def load_annotation_proposal(
         self, tenant_id: str, run_id: UUID
     ) -> Mapping[str, object] | None: ...

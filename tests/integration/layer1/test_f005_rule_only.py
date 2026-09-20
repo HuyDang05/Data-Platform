@@ -138,6 +138,9 @@ class _Unit:
     packages: dict[UUID, Mapping[str, object]] = field(default_factory=dict)
     requests: dict[str, object] = field(default_factory=dict)
     completed: list[object] = field(default_factory=list)
+    conflicts: list[Mapping[str, object]] = field(default_factory=list)
+    verified: list[Mapping[str, object]] = field(default_factory=list)
+    safety: Mapping[str, object] | None = None
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
         asset = self.assets.get(asset_id)
@@ -207,7 +210,28 @@ class _Unit:
         self.proposals[UUID(str(proposal["run_id"]))] = dict(proposal)
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None:
-        del decision
+        self.safety = dict(decision)
+
+    def persist_conflict_reports(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        reports: Sequence[Mapping[str, object]],
+    ) -> None:
+        del tenant_id, run_id
+        self.conflicts.extend(reports)
+
+    def list_verified_annotations(
+        self, tenant_id: str, asset_id: UUID, asset_version: int
+    ) -> Sequence[Mapping[str, object]]:
+        del tenant_id, asset_id, asset_version
+        return tuple(self.verified)
+
+    def list_conflict_reports(
+        self, tenant_id: str, run_id: UUID
+    ) -> Sequence[Mapping[str, object]]:
+        del tenant_id, run_id
+        return tuple(self.conflicts)
 
     def persist_glossary_candidates(
         self,
@@ -234,7 +258,7 @@ class _Unit:
         self, tenant_id: str, run_id: UUID
     ) -> Mapping[str, object] | None:
         del tenant_id, run_id
-        return None
+        return self.safety
 
     def list_semantic_claims(
         self, tenant_id: str, run_id: UUID

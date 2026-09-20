@@ -21,6 +21,8 @@ from data_platform.layer1.domain.classification import (
     ClassificationStage,
     LlmStageStatus,
 )
+from data_platform.layer1.domain.confidence import finalize_claims, summary_confidence
+from data_platform.layer1.domain.conflict import apply_conflict_severity, detect_conflicts
 from data_platform.layer1.domain.context_evidence import (
     apply_document_scores,
     link_evidence_to_claims,
@@ -260,6 +262,20 @@ class ExecuteClassification:
                 evidence.extend(extra_llm_evidence)
                 running = running.with_stage(ClassificationStage.VALIDATING, now=now)
                 unit.persist_classification_run(running)
+            verified = unit.list_verified_annotations(
+                run.tenant_id, classification.asset_id, classification.asset_version
+            )
+            finalize_claims(claims, evidence)
+            conflicts = detect_conflicts(claims, verified=verified, blocked=blocked)
+            apply_conflict_severity(claims, conflicts)
+            if conflicts:
+                unit.persist_conflict_reports(
+                    run.tenant_id,
+                    run.id,
+                    tuple(
+                        item.as_record(tenant_id=run.tenant_id, run_id=run.id) for item in conflicts
+                    ),
+                )
             unit.persist_semantic_claims(run.tenant_id, run.id, claims)
             unit.persist_evidence_links(run.tenant_id, evidence)
             proposal_id = uuid5(_PROPOSAL_NAMESPACE, str(run.id))
@@ -288,6 +304,9 @@ class ExecuteClassification:
                 }:
                     route = "NEEDS_MORE_CONTEXT"
                     reason = running.error_code
+                if any(item.severity == "HIGH" for item in conflicts):
+                    route = "PENDING_REVIEW"
+                    reason = "HIGH_CONFLICT"
                 proposal_state = "PROPOSED"
             unit.persist_annotation_proposal(
                 {
@@ -297,7 +316,7 @@ class ExecuteClassification:
                     "asset_id": classification.asset_id,
                     "asset_version": classification.asset_version,
                     "state": proposal_state,
-                    "summary_confidence": None,
+                    "summary_confidence": summary_confidence(claims),
                     "llm_stage_status": llm_stage.value,
                     "route_recommendation": route,
                     "route_reason_code": reason,
