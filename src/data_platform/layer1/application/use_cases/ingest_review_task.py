@@ -25,7 +25,7 @@ from data_platform.layer1.domain.review_policy import (
     plan_review_intake,
     restricted_or_pii_from_claims,
 )
-from data_platform.layer1.domain.review_states import ReviewTaskStatus
+from data_platform.layer1.domain.review_states import ReviewTaskStatus, is_terminal
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.shared.kernel.clock import Clock
 
@@ -166,6 +166,8 @@ class IngestReviewTask:
             primary_reason_code=reason_code,
         )
         if existing is not None:
+            if is_terminal(existing.status):
+                _record_late_intake(unit, existing, classification.id, now)
             return IngestReviewTaskResult(task=existing, created=False)
         task = build_review_task(
             policy=self._policy,
@@ -234,6 +236,18 @@ def _existing_task(
     by_key = unit.find_review_task_by_idempotency(tenant_id, idempotency_key)  # type: ignore[attr-defined]
     if by_key is not None:
         return by_key
+    finder = getattr(unit, "find_review_bundle", None)
+    if callable(finder):
+        bundled = finder(
+            tenant_id,
+            asset_id=asset_id,
+            asset_version=asset_version,
+            input_fingerprint=input_fingerprint,
+            policy_version=policy_version,
+            primary_reason_code=primary_reason_code,
+        )
+        if bundled is not None:
+            return bundled
     return unit.find_active_review_bundle(  # type: ignore[attr-defined]
         tenant_id,
         asset_id=asset_id,
@@ -241,6 +255,46 @@ def _existing_task(
         input_fingerprint=input_fingerprint,
         policy_version=policy_version,
         primary_reason_code=primary_reason_code,
+    )
+
+
+def _record_late_intake(
+    unit: object, task: ReviewTask, classification_run_id: UUID, now: datetime
+) -> None:
+    recorder = getattr(unit, "record_review_audit", None)
+    if callable(recorder):
+        recorder(
+            {
+                "action": "review.intake_late",
+                "target_type": "review_task",
+                "target_id": task.id,
+                "result": "ignored",
+                "actor_id": "classification-callback",
+                "occurred_at": now,
+                "classification_run_id": classification_run_id,
+            }
+        )
+    unit.append_review_outbox(  # type: ignore[attr-defined]
+        event_type="review.intake_ignored",
+        tenant_id=task.tenant_id,
+        review_task_id=task.id,
+        task_version=task.version,
+        payload={
+            "schema_version": "6.0",
+            "producer": "data-platform-api",
+            "event_id": str(uuid4()),
+            "event_type": "review.intake_ignored",
+            "tenant_id": task.tenant_id,
+            "review_task_id": str(task.id),
+            "task_version": task.version,
+            "occurred_at": now.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            "correlation_id": str(task.correlation_id),
+            "classification_run_id": str(classification_run_id),
+            "reason": "late_callback_after_terminal",
+        },
+        correlation_id=task.correlation_id,
+        causation_id=task.id,
+        occurred_at=now,
     )
 
 

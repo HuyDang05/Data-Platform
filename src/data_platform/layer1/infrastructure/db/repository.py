@@ -3476,6 +3476,30 @@ class SqlCatalogUnitOfWork:
         )
         return _review_task_from_model(row) if row is not None else None
 
+    def find_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None:
+        row = self.session.scalar(
+            select(ReviewTaskModel)
+            .where(
+                ReviewTaskModel.tenant_id == tenant_id,
+                ReviewTaskModel.asset_id == asset_id,
+                ReviewTaskModel.asset_version == asset_version,
+                ReviewTaskModel.input_fingerprint == input_fingerprint,
+                ReviewTaskModel.policy_version == policy_version,
+                ReviewTaskModel.primary_reason_code == primary_reason_code,
+            )
+            .order_by(ReviewTaskModel.created_at.desc())
+        )
+        return _review_task_from_model(row) if row is not None else None
+
     def append_review_outbox(
         self,
         *,

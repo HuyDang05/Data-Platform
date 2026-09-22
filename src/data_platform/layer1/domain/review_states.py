@@ -95,6 +95,11 @@ def assert_claim_before_decide(status: ReviewTaskStatus) -> None:
         raise ValueError("review decision requires CLAIMED status")
 
 
+def assert_expected_version(actual: int, expected: int) -> None:
+    if actual != expected:
+        raise ValueError("REVIEW_VERSION_CONFLICT: Review task version does not match")
+
+
 def bump_version(version: int) -> int:
     if version < 1:
         raise ValueError("task version must be >= 1")

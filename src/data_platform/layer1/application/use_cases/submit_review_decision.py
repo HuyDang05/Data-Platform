@@ -31,7 +31,11 @@ from data_platform.layer1.domain.review_decision import (
     create_more_context_decision,
     create_reject_decision,
 )
-from data_platform.layer1.domain.review_states import QuorumStatus, is_terminal
+from data_platform.layer1.domain.review_states import (
+    QuorumStatus,
+    assert_expected_version,
+    is_terminal,
+)
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import Clock
@@ -84,6 +88,13 @@ class SubmitReviewDecision:
             task = unit.load_review_task(context.tenant_id, task_id)
             if task is None:
                 raise ResourceNotFoundError("Review task was not found")
+            try:
+                assert_expected_version(task.version, expected_version)
+            except ValueError as error:
+                raise ReviewContractError(
+                    Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
+                    "Review task version does not match",
+                ) from error
             if is_terminal(task.status):
                 raise ReviewContractError(
                     Layer1V6ErrorCode.REVIEW_ALREADY_DECIDED,
@@ -107,11 +118,6 @@ class SubmitReviewDecision:
                 raise ReviewContractError(
                     Layer1V6ErrorCode.INVALID_REVIEW_ACTION,
                     "Review action is not supported",
-                )
-            if task.version != expected_version:
-                raise ReviewContractError(
-                    Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
-                    "Review task version does not match",
                 )
             claims = tuple(unit.list_semantic_claims(task.tenant_id, task.classification_run_id))
             links = tuple(unit.list_evidence_links(task.tenant_id, task.classification_run_id))

@@ -16,6 +16,7 @@ from data_platform.layer1.contracts.errors import (
 )
 from data_platform.layer1.contracts.v6.review import ReassignRequest
 from data_platform.layer1.domain.eligibility import EligibilityError, assert_can_reassign
+from data_platform.layer1.domain.review_states import assert_expected_version, is_terminal
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.clock import Clock
@@ -57,10 +58,17 @@ class ReassignReviewTask:
                 )
             except EligibilityError as error:
                 raise_eligibility(error)
-            if task.version != expected_version:
+            try:
+                assert_expected_version(task.version, expected_version)
+            except ValueError as error:
                 raise ReviewContractError(
                     Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
                     "Review task version does not match",
+                ) from error
+            if is_terminal(task.status):
+                raise ReviewContractError(
+                    Layer1V6ErrorCode.REVIEW_TASK_NOT_DECIDABLE,
+                    "Review task is not decidable",
                 )
             reassigned = task.apply_reassign(body.to_actor_id, now=now)
             stored = unit.persist_review_task(reassigned, expected_version=expected_version)

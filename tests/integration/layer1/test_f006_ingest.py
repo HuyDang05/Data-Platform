@@ -109,6 +109,30 @@ class _ReviewUnit(_Unit):
                 return task
         return None
 
+    def find_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None:
+        matches = [
+            task
+            for task in self.review_tasks.values()
+            if task.tenant_id == tenant_id
+            and task.asset_id == asset_id
+            and task.asset_version == asset_version
+            and task.input_fingerprint == input_fingerprint
+            and task.policy_version == policy_version
+            and task.primary_reason_code == primary_reason_code
+        ]
+        if not matches:
+            return None
+        return max(matches, key=lambda task: task.created_at)
+
     def append_review_outbox(self, **payload: object) -> None:
         self.outbox.append(dict(payload))
 

@@ -346,6 +346,17 @@ class CatalogUnitOfWork(Protocol):
         primary_reason_code: str,
     ) -> ReviewTask | None: ...
 
+    def find_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None: ...
+
     def append_review_outbox(
         self,
         *,

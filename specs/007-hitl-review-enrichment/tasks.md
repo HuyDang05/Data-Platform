@@ -173,11 +173,11 @@ cùng key không duplicate.
 
 **Independent Test**: Fixture G hai reviewer version 3.
 
-- [ ] T057 [P] [US7] Viết concurrency unit tests (stale If-Match, duplicate idempotency key, terminal reject) trong `tests/unit/layer1/test_f006_concurrency.py`
-- [ ] T058 [US7] Viết integration two-decision race + late classification callback trong `tests/integration/layer1/test_f006_concurrency.py`
-- [ ] T059 [US7] Enforce expected version trên claim/reassign/decide trong `src/data_platform/layer1/infrastructure/db/repository.py` và use cases claim/submit
-- [ ] T060 [US7] Ignore/mark late intake after terminal task trong `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
-- [ ] T061 [US7] Viết E2E Fixture G AC-035–AC-039 trong `tests/e2e/test_f006_concurrency.py`
+- [X] T057 [P] [US7] Viết concurrency unit tests (stale If-Match, duplicate idempotency key, terminal reject) trong `tests/unit/layer1/test_f006_concurrency.py`
+- [X] T058 [US7] Viết integration two-decision race + late classification callback trong `tests/integration/layer1/test_f006_concurrency.py`
+- [X] T059 [US7] Enforce expected version trên claim/reassign/decide trong `src/data_platform/layer1/infrastructure/db/repository.py` và use cases claim/submit
+- [X] T060 [US7] Ignore/mark late intake after terminal task trong `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
+- [X] T061 [US7] Viết E2E Fixture G AC-035–AC-039 trong `tests/e2e/test_f006_concurrency.py`
 
 **Checkpoint**: Không hai final decisions; retry cùng key cùng decision_id.
 
