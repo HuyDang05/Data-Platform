@@ -5,13 +5,22 @@ from __future__ import annotations
 from typing import Annotated, Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
+from data_platform.layer1.application.use_cases.claim_review_task import ClaimReviewTask
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
+from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
+from data_platform.layer1.application.use_cases.reassign_review_task import ReassignReviewTask
 from data_platform.layer1.contracts.errors import Layer1V6ErrorCode, ReviewContractError
 from data_platform.layer1.contracts.v6.common import V6ErrorEnvelope
-from data_platform.layer1.contracts.v6.review import ReviewTaskSummary, review_task_summary
+from data_platform.layer1.contracts.v6.review import (
+    ReassignRequest,
+    ReviewTaskSummary,
+    review_task_summary,
+)
+from data_platform.layer1.domain.review_states import ReviewTaskStatus
+from data_platform.layer1.domain.review_task import ReviewPriority, ReviewType
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.errors import PlatformError
 
@@ -45,9 +54,67 @@ def require_layer1_review_access(
 def list_review_tasks(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
+    domain: str | None = None,
+    priority: ReviewPriority | None = None,
+    status_filter: Annotated[ReviewTaskStatus | None, Query(alias="status")] = None,
+    review_type: ReviewType | None = None,
 ) -> tuple[ReviewTaskSummary, ...]:
-    del request, context
-    return ()
+    listing = cast(ListReviewQueue, request.app.state.list_review_queue)
+    tasks = listing.execute(
+        context,
+        domain=domain,
+        priority=priority,
+        status=status_filter,
+        review_type=review_type,
+    )
+    return tuple(review_task_summary(task) for task in tasks)
+
+
+@router.post(
+    "/review-tasks/{task_id}/claim",
+    operation_id="claimReviewTaskV6",
+    response_model=ReviewTaskSummary,
+    responses={
+        status.HTTP_403_FORBIDDEN: _ERROR_RESPONSE,
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+        status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: _ERROR_RESPONSE,
+    },
+)
+def claim_review_task(
+    task_id: UUID,
+    request: Request,
+    if_match: Annotated[int, Header(alias="If-Match", ge=1)],
+    context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
+) -> ReviewTaskSummary:
+    claim = cast(ClaimReviewTask, request.app.state.claim_review_task)
+    return review_task_summary(
+        claim.execute(task_id, expected_version=if_match, context=context)
+    )
+
+
+@router.post(
+    "/review-tasks/{task_id}/reassign",
+    operation_id="reassignReviewTaskV6",
+    response_model=ReviewTaskSummary,
+    responses={
+        status.HTTP_403_FORBIDDEN: _ERROR_RESPONSE,
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+        status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: _ERROR_RESPONSE,
+    },
+)
+def reassign_review_task(
+    task_id: UUID,
+    body: ReassignRequest,
+    request: Request,
+    if_match: Annotated[int, Header(alias="If-Match", ge=1)],
+    context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
+) -> ReviewTaskSummary:
+    reassign = cast(ReassignReviewTask, request.app.state.reassign_review_task)
+    return review_task_summary(
+        reassign.execute(task_id, body, expected_version=if_match, context=context)
+    )
 
 
 @router.get(

@@ -12,7 +12,12 @@ from data_platform.layer1.application.use_cases.ingest_review_task import Ingest
 from data_platform.layer1.application.use_cases.start_classification import (
     default_component_versions,
 )
-from data_platform.layer1.contracts.errors import ConflictError
+from data_platform.layer1.contracts.errors import (
+    ConflictError,
+    Layer1V6ErrorCode,
+    ResourceNotFoundError,
+    ReviewContractError,
+)
 from data_platform.layer1.domain.classification import ClassificationMode, create_classification_run
 from data_platform.layer1.domain.review_states import ReviewTaskStatus
 from data_platform.layer1.domain.review_task import ReviewPriority, ReviewTask, ReviewType
@@ -35,6 +40,7 @@ from integration.layer1.test_f005_rule_only import (
 class _ReviewUnit(_Unit):
     review_tasks: dict[UUID, ReviewTask] = field(default_factory=dict)
     outbox: list[dict[str, object]] = field(default_factory=list)
+    assignments: list[dict[str, object]] = field(default_factory=list)
 
     def insert_review_task(self, task: ReviewTask) -> None:
         for existing in self.review_tasks.values():
@@ -98,6 +104,36 @@ class _ReviewUnit(_Unit):
 
     def append_review_outbox(self, **payload: object) -> None:
         self.outbox.append(dict(payload))
+
+    def load_review_task(self, tenant_id: str, task_id: UUID) -> ReviewTask | None:
+        task = self.review_tasks.get(task_id)
+        if task is None or task.tenant_id != tenant_id:
+            return None
+        return task
+
+    def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask:
+        existing = self.load_review_task(task.tenant_id, task.id)
+        if existing is None:
+            raise ResourceNotFoundError("Review task was not found")
+        if existing.version != expected_version:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
+                "Review task version does not match",
+            )
+        self.review_tasks[task.id] = task
+        return task
+
+    def insert_review_assignment(self, **payload: object) -> None:
+        self.assignments.append(dict(payload))
+
+    def list_review_tasks(self, tenant_id: str) -> tuple[ReviewTask, ...]:
+        return tuple(task for task in self.review_tasks.values() if task.tenant_id == tenant_id)
+
+    def list_review_assignments(
+        self, tenant_id: str, task_id: UUID
+    ) -> tuple[dict[str, object], ...]:
+        del tenant_id
+        return tuple(item for item in self.assignments if item.get("task_id") == task_id)
 
 
 def _policy() -> FileReviewPolicy:

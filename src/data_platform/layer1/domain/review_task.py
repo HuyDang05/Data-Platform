@@ -12,6 +12,7 @@ from data_platform.layer1.domain.review_states import (
     QuorumStatus,
     ReviewTaskStatus,
     SlaStatus,
+    apply_transition,
     assert_claim_before_decide,
     bump_version,
     is_decidable,
@@ -92,6 +93,41 @@ class ReviewTask:
 
     def with_bumped_version(self) -> ReviewTask:
         return replace(self, version=bump_version(self.version))
+
+    def apply_claim(self, actor_id: str, *, now: datetime) -> ReviewTask:
+        if self.status is ReviewTaskStatus.CLAIMED and self.claimed_by == actor_id:
+            return self
+        apply_transition(self.status, ReviewTaskStatus.CLAIMED)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.CLAIMED,
+            assignment_status=AssignmentStatus.CLAIMED,
+            claimed_by=actor_id,
+            claimed_at=_aware(now, "claimed_at"),
+        )
+
+    def apply_reassign(self, to_actor_id: str, *, now: datetime) -> ReviewTask:
+        if is_terminal(self.status):
+            raise ValueError("cannot reassign a terminal review task")
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.CLAIMED,
+            assignment_status=AssignmentStatus.CLAIMED,
+            claimed_by=to_actor_id,
+            claimed_at=_aware(now, "claimed_at"),
+        )
+
+    def apply_release(self) -> ReviewTask:
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.PENDING,
+            assignment_status=AssignmentStatus.RELEASED,
+            claimed_by=None,
+            claimed_at=None,
+        )
 
 
 def create_review_task(

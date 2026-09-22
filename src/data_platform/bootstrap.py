@@ -63,6 +63,7 @@ from data_platform.layer1.application.ports.embedding_index import (
 )
 from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
+from data_platform.layer1.application.use_cases.claim_review_task import ClaimReviewTask
 from data_platform.layer1.application.use_cases.execute_classification import ExecuteClassification
 from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.application.use_cases.execute_operation import (
@@ -76,6 +77,7 @@ from data_platform.layer1.application.use_cases.get_classification import (
     GetClassificationRun,
 )
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
+from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
 from data_platform.layer1.application.use_cases.queries import (
     CompareAssetVersionsV3,
     GetDataAsset,
@@ -99,6 +101,7 @@ from data_platform.layer1.application.use_cases.queries import (
     ListSourcesV2,
     ListSourcesV3,
 )
+from data_platform.layer1.application.use_cases.reassign_review_task import ReassignReviewTask
 from data_platform.layer1.application.use_cases.register_source import RegisterSource
 from data_platform.layer1.application.use_cases.retrieve_context import (
     GetContextPackage,
@@ -224,6 +227,9 @@ class RuntimeContainer:
     review_policy: FileReviewPolicy
     reviewer_directory: FileReviewerDirectory
     ingest_review_task: IngestReviewTask
+    list_review_queue: ListReviewQueue
+    claim_review_task: ClaimReviewTask
+    reassign_review_task: ReassignReviewTask
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -388,6 +394,13 @@ def build_runtime(
     ingest_review_task = IngestReviewTask(
         source_repository, review_policy.load(), runtime_clock
     )
+    list_review_queue = ListReviewQueue(source_repository, reviewer_directory)
+    claim_review_task = ClaimReviewTask(
+        source_repository, reviewer_directory, runtime_clock
+    )
+    reassign_review_task = ReassignReviewTask(
+        source_repository, reviewer_directory, runtime_clock
+    )
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
@@ -499,6 +512,9 @@ def build_runtime(
         review_policy=review_policy,
         reviewer_directory=reviewer_directory,
         ingest_review_task=ingest_review_task,
+        list_review_queue=list_review_queue,
+        claim_review_task=claim_review_task,
+        reassign_review_task=reassign_review_task,
     )
 
 
@@ -586,7 +602,13 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_classification_proposal=runtime.get_classification_proposal_v5,
         cancel_classification=runtime.cancel_classification_v5,
     )
-    mount_layer1_v6_routes(app, ingest_review_task=runtime.ingest_review_task)
+    mount_layer1_v6_routes(
+        app,
+        ingest_review_task=runtime.ingest_review_task,
+        list_review_queue=runtime.list_review_queue,
+        claim_review_task=runtime.claim_review_task,
+        reassign_review_task=runtime.reassign_review_task,
+    )
     return app
 
 

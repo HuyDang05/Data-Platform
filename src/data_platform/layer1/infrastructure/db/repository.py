@@ -143,6 +143,7 @@ from data_platform.layer1.infrastructure.db.models import (
     OperationRunModel,
     RegisteredSourceModel,
     RetrievalRunModel,
+    ReviewAssignmentModel,
     ReviewOutboxEventModel,
     ReviewTaskModel,
     RuleSignalModel,
@@ -3165,6 +3166,85 @@ class SqlCatalogUnitOfWork:
             .order_by(ReviewTaskModel.created_at, ReviewTaskModel.id)
         )
         return tuple(_review_task_from_model(row) for row in rows)
+
+    def persist_review_task(
+        self, task: ReviewTask, *, expected_version: int
+    ) -> ReviewTask:
+        row = self.session.scalar(
+            select(ReviewTaskModel)
+            .where(ReviewTaskModel.tenant_id == task.tenant_id, ReviewTaskModel.id == task.id)
+            .with_for_update()
+        )
+        if row is None:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.REVIEW_TASK_NOT_FOUND, "Review task was not found"
+            )
+        if row.version != expected_version:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
+                "Review task version does not match",
+            )
+        mapped = _review_task_model(task)
+        row.version = mapped.version
+        row.status = mapped.status
+        row.assignment_status = mapped.assignment_status
+        row.claimed_by = mapped.claimed_by
+        row.claimed_at = mapped.claimed_at
+        row.sla_status = mapped.sla_status
+        row.quorum_status = mapped.quorum_status
+        self.session.flush()
+        return _review_task_from_model(row)
+
+    def insert_review_assignment(
+        self,
+        *,
+        tenant_id: str,
+        task_id: UUID,
+        actor_id: str,
+        from_actor_id: str | None,
+        to_actor_id: str | None,
+        action: str,
+        reason: str | None,
+        task_version_after: int,
+        occurred_at: datetime,
+    ) -> None:
+        self.session.add(
+            ReviewAssignmentModel(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                task_id=task_id,
+                actor_id=actor_id,
+                from_actor_id=from_actor_id,
+                to_actor_id=to_actor_id,
+                action=action,
+                reason=reason,
+                task_version_after=task_version_after,
+                occurred_at=occurred_at,
+            )
+        )
+
+    def list_review_assignments(
+        self, tenant_id: str, task_id: UUID
+    ) -> Sequence[Mapping[str, object]]:
+        rows = self.session.scalars(
+            select(ReviewAssignmentModel)
+            .where(
+                ReviewAssignmentModel.tenant_id == tenant_id,
+                ReviewAssignmentModel.task_id == task_id,
+            )
+            .order_by(ReviewAssignmentModel.occurred_at, ReviewAssignmentModel.id)
+        )
+        return tuple(
+            {
+                "actor_id": row.actor_id,
+                "from_actor_id": row.from_actor_id,
+                "to_actor_id": row.to_actor_id,
+                "action": row.action,
+                "reason": row.reason,
+                "task_version_after": row.task_version_after,
+            }
+            for row in rows
+        )
 
     def find_review_task_by_idempotency(
         self, tenant_id: str, idempotency_key: str

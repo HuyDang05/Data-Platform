@@ -88,14 +88,14 @@ cùng key không duplicate.
 
 **Independent Test**: Hai actor claim cùng version → một thành công; ngoài domain bị từ chối.
 
-- [ ] T027 [P] [US2] Viết eligibility tests (tenant, domain, role, GOVERNANCE_DEFAULT, mất quyền) trong `tests/unit/layer1/test_f006_eligibility.py`
-- [ ] T028 [P] [US2] Viết contract tests list/claim/reassign + If-Match trong `tests/contract/test_f006_queue_api.py`
-- [ ] T029 [US2] Viết integration two-actor claim race và reassign thiếu reason trong `tests/integration/layer1/test_f006_claim.py`
-- [ ] T030 [US2] Hiện thực ReviewerEligibility trong `src/data_platform/layer1/domain/eligibility.py`
-- [ ] T031 [US2] Hiện thực list queue (filter domain/priority/status/type) trong `src/data_platform/layer1/application/use_cases/list_review_queue.py`
-- [ ] T032 [US2] Hiện thực claim + reassign (version bump, assignment history, audit, `review.claimed`/`review.reassigned`) trong `src/data_platform/layer1/application/use_cases/claim_review_task.py` và `src/data_platform/layer1/application/use_cases/reassign_review_task.py`
-- [ ] T033 [US2] Wire GET list, POST claim/reassign trong `src/data_platform/layer1/api/v6/review.py`
-- [ ] T034 [US2] Viết E2E AC-007–AC-013 trong `tests/e2e/test_f006_queue_claim.py`
+- [x] T027 [P] [US2] Viết eligibility tests (tenant, domain, role, GOVERNANCE_DEFAULT, mất quyền) trong `tests/unit/layer1/test_f006_eligibility.py`
+- [x] T028 [P] [US2] Viết contract tests list/claim/reassign + If-Match trong `tests/contract/test_f006_queue_api.py`
+- [x] T029 [US2] Viết integration two-actor claim race và reassign thiếu reason trong `tests/integration/layer1/test_f006_claim.py`
+- [x] T030 [US2] Hiện thực ReviewerEligibility trong `src/data_platform/layer1/domain/eligibility.py`
+- [x] T031 [US2] Hiện thực list queue (filter domain/priority/status/type) trong `src/data_platform/layer1/application/use_cases/list_review_queue.py`
+- [x] T032 [US2] Hiện thực claim + reassign (version bump, assignment history, audit, `review.claimed`/`review.reassigned`) trong `src/data_platform/layer1/application/use_cases/claim_review_task.py` và `src/data_platform/layer1/application/use_cases/reassign_review_task.py`
+- [x] T033 [US2] Wire GET list, POST claim/reassign trong `src/data_platform/layer1/api/v6/review.py`
+- [x] T034 [US2] Viết E2E AC-007–AC-013 trong `tests/e2e/test_f006_queue_claim.py`
 
 **Checkpoint**: Steward HR claim được task HR; steward khác domain 403/404; một winner.
 

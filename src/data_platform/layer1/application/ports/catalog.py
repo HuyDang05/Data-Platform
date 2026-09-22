@@ -327,6 +327,10 @@ class CatalogUnitOfWork(Protocol):
 
     def insert_review_task(self, task: ReviewTask) -> None: ...
 
+    def load_review_task(self, tenant_id: str, task_id: UUID) -> ReviewTask | None: ...
+
+    def list_review_tasks(self, tenant_id: str) -> Sequence[ReviewTask]: ...
+
     def find_review_task_by_idempotency(
         self, tenant_id: str, idempotency_key: str
     ) -> ReviewTask | None: ...
@@ -354,6 +358,28 @@ class CatalogUnitOfWork(Protocol):
         causation_id: UUID | None,
         occurred_at: datetime,
     ) -> None: ...
+
+    def persist_review_task(
+        self, task: ReviewTask, *, expected_version: int
+    ) -> ReviewTask: ...
+
+    def insert_review_assignment(
+        self,
+        *,
+        tenant_id: str,
+        task_id: UUID,
+        actor_id: str,
+        from_actor_id: str | None,
+        to_actor_id: str | None,
+        action: str,
+        reason: str | None,
+        task_version_after: int,
+        occurred_at: datetime,
+    ) -> None: ...
+
+    def list_review_assignments(
+        self, tenant_id: str, task_id: UUID
+    ) -> Sequence[Mapping[str, object]]: ...
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None: ...
 
