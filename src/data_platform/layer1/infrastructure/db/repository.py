@@ -3414,6 +3414,30 @@ class SqlCatalogUnitOfWork:
                 )
             )
 
+    def mark_verified_annotations_stale(
+        self,
+        tenant_id: str,
+        asset_id: UUID,
+        asset_version: int,
+        field_paths: Sequence[str],
+    ) -> None:
+        if not field_paths:
+            return
+        rows = self.session.scalars(
+            select(VerifiedAnnotationModel).where(
+                VerifiedAnnotationModel.tenant_id == tenant_id,
+                VerifiedAnnotationModel.asset_id == asset_id,
+                VerifiedAnnotationModel.asset_version == asset_version,
+                VerifiedAnnotationModel.status == "VERIFIED",
+            )
+        )
+        wanted = set(field_paths)
+        for row in rows:
+            path = row.field_name or ""
+            if path in wanted:
+                row.status = "STALE"
+        self.session.flush()
+
     def insert_publish_eligibility(self, payload: Mapping[str, object]) -> None:
         created = payload.get("occurred_at")
         if created is None:

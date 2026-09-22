@@ -165,6 +165,16 @@ class ReviewTask:
             quorum_status=QuorumStatus.PENDING,
         )
 
+    def apply_stale(self) -> ReviewTask:
+        if self.status is ReviewTaskStatus.STALE:
+            return self
+        apply_transition(self.status, ReviewTaskStatus.STALE)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.STALE,
+        )
+
 
 def create_review_task(
     *,

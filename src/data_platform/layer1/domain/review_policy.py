@@ -40,7 +40,9 @@ class ReviewIntakePlan:
 
 
 def load_review_policy(payload: dict[str, object]) -> ReviewPolicy:
-    return ReviewPolicy(
+    if bool(payload["no_auto_approve"]) is False:
+        raise ValueError("P1 review policy must keep no_auto_approve")
+    policy = ReviewPolicy(
         policy_version=str(payload["policy_version"]),
         first_time_verification=bool(payload["first_time_verification"]),
         standard_required_approval_count=int(payload["standard_required_approval_count"]),
@@ -49,8 +51,15 @@ def load_review_policy(payload: dict[str, object]) -> ReviewPolicy:
         default_sla_hours=int(payload["default_sla_hours"]),
         due_soon_hours=int(payload["due_soon_hours"]),
         unmapped_domain_queue=str(payload["unmapped_domain_queue"]),
-        no_auto_approve=bool(payload["no_auto_approve"]),
+        no_auto_approve=True,
     )
+    assert_no_auto_approve(policy)
+    return policy
+
+
+def assert_no_auto_approve(policy: ReviewPolicy) -> None:
+    if policy.no_auto_approve is False:
+        raise ValueError("P1 review policy must keep no_auto_approve")
 
 
 def plan_review_intake(

@@ -10,6 +10,10 @@ from uuid import UUID, uuid4
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.reviewer_directory import ReviewerDirectory
 from data_platform.layer1.application.use_cases.claim_review_task import raise_eligibility
+from data_platform.layer1.application.use_cases.inspect_review_freshness import (
+    inspect_task_freshness,
+    persist_stale_if_needed,
+)
 from data_platform.layer1.application.use_cases.list_review_queue import reviewer_profile
 from data_platform.layer1.contracts.errors import (
     Layer1V6ErrorCode,
@@ -95,6 +99,14 @@ class SubmitReviewDecision:
                     Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
                     "Review task version does not match",
                 ) from error
+            freshness = inspect_task_freshness(unit, task)
+            if freshness.stale:
+                if not is_terminal(task.status):
+                    persist_stale_if_needed(unit, task)
+                raise ReviewContractError(
+                    Layer1V6ErrorCode(freshness.code.value),
+                    "Review inputs are stale and cannot be approved",
+                )
             if is_terminal(task.status):
                 raise ReviewContractError(
                     Layer1V6ErrorCode.REVIEW_ALREADY_DECIDED,

@@ -189,11 +189,11 @@ cùng key không duplicate.
 
 **Independent Test**: Fixture F chặn evidence superseded; unit test không có hàm auto-approve.
 
-- [ ] T062 [P] [US8] Viết stale impact tests (evidence/asset/proposal fingerprint; unrelated field không stale all) trong `tests/unit/layer1/test_f006_stale.py`
-- [ ] T063 [US8] Viết integration Fixture F submit → STALE/`EVIDENCE_STALE` trong `tests/integration/layer1/test_f006_stale.py`
-- [ ] T064 [US8] Freshness check trên GET package và submit decide trong `src/data_platform/layer1/application/use_cases/get_decision_package.py` và `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
-- [ ] T065 [US8] Domain invariant `no_auto_approve` (không Celery overdue job) trong `src/data_platform/layer1/domain/review_policy.py` và `tests/unit/layer1/test_f006_no_auto_approve.py`
-- [ ] T066 [US8] Viết E2E Fixture F (+ C stale/conflict) AC-018, AC-043–AC-045 trong `tests/e2e/test_f006_stale.py`
+- [X] T062 [P] [US8] Viết stale impact tests (evidence/asset/proposal fingerprint; unrelated field không stale all) trong `tests/unit/layer1/test_f006_stale.py`
+- [X] T063 [US8] Viết integration Fixture F submit → STALE/`EVIDENCE_STALE` trong `tests/integration/layer1/test_f006_stale.py`
+- [X] T064 [US8] Freshness check trên GET package và submit decide trong `src/data_platform/layer1/application/use_cases/get_decision_package.py` và `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
+- [X] T065 [US8] Domain invariant `no_auto_approve` (không Celery overdue job) trong `src/data_platform/layer1/domain/review_policy.py` và `tests/unit/layer1/test_f006_no_auto_approve.py`
+- [X] T066 [US8] Viết E2E Fixture F (+ C stale/conflict) AC-018, AC-043–AC-045 trong `tests/e2e/test_f006_stale.py`
 
 **Checkpoint**: Stale không approve; không job auto-approve. Fixture H overdue event **không** làm ở P1.
 

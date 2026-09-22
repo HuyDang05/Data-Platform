@@ -134,11 +134,14 @@ class IngestReviewTask:
         )
         recommendation = str(proposal["route_recommendation"])
         reason_code = str(proposal["route_reason_code"])
+        high_conflict = high_conflict_from_reports(conflicts) or reason_code == "HIGH_CONFLICT"
+        if verified and not high_conflict:
+            reason_code = "STALE_VERIFIED"
         plan = plan_review_intake(
             self._policy,
             recommendation=recommendation,
             reason_code=reason_code,
-            high_conflict=high_conflict_from_reports(conflicts) or reason_code == "HIGH_CONFLICT",
+            high_conflict=high_conflict,
             restricted_or_pii=restricted_or_pii_from_claims(claims)
             or reason_code in {"RESTRICTED_OR_HIGH_RISK_PII", "SAFETY_CHECK_FAILED"},
             first_time=not verified,
@@ -193,6 +196,15 @@ class IngestReviewTask:
             asset_version=classification.asset_version,
             new_run_id=classification.id,
         )
+        _stale_active_siblings(
+            unit,
+            tenant_id=tenant_id,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            new_run_id=classification.id,
+        )
+        if verified:
+            _mark_impacted_verified(unit, verified, claims)
         if prior is not None:
             previous_decision = _latest_decision(unit, tenant_id, prior.id)
             unit.insert_reverification_link(  # type: ignore[attr-defined]
@@ -330,6 +342,67 @@ _CHAINABLE = frozenset(
         ReviewTaskStatus.APPROVED_WITH_EDITS,
     }
 )
+_ACTIVE = frozenset(
+    {
+        ReviewTaskStatus.PENDING,
+        ReviewTaskStatus.CLAIMED,
+        ReviewTaskStatus.MORE_CONTEXT,
+    }
+)
+
+
+def _stale_active_siblings(
+    unit: object,
+    *,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    new_run_id: UUID,
+) -> None:
+    listing = getattr(unit, "list_review_tasks", None)
+    persist = getattr(unit, "persist_review_task", None)
+    if not callable(listing) or not callable(persist):
+        return
+    for prior in listing(tenant_id):
+        if (
+            prior.asset_id == asset_id
+            and prior.asset_version == asset_version
+            and prior.classification_run_id != new_run_id
+            and prior.status in _ACTIVE
+        ):
+            persist(prior.apply_stale(), expected_version=prior.version)
+
+
+def _mark_impacted_verified(
+    unit: object,
+    verified: tuple[object, ...],
+    claims: tuple[object, ...],
+) -> None:
+    marker = getattr(unit, "mark_verified_annotations_stale", None)
+    if not callable(marker) or not verified:
+        return
+    claim_paths = {
+        str(
+            item.get("target_field_path")  # type: ignore[union-attr]
+            or item.get("field_path")
+            or item.get("field_name")
+            or ""
+        )
+        for item in claims
+        if isinstance(item, dict)
+    }
+    claim_paths.discard("")
+    if not claim_paths:
+        return
+    first = verified[0]
+    if not isinstance(first, dict):
+        return
+    marker(
+        str(first["tenant_id"]),
+        first["asset_id"],
+        int(first["asset_version"]),
+        tuple(sorted(claim_paths)),
+    )
 
 
 def _prior_review_task(

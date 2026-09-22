@@ -404,6 +404,14 @@ class CatalogUnitOfWork(Protocol):
         self, annotations: Sequence[Mapping[str, object]]
     ) -> None: ...
 
+    def mark_verified_annotations_stale(
+        self,
+        tenant_id: str,
+        asset_id: UUID,
+        asset_version: int,
+        field_paths: Sequence[str],
+    ) -> None: ...
+
     def insert_field_correction(self, payload: Mapping[str, object]) -> None: ...
 
     def insert_reverification_link(self, payload: Mapping[str, object]) -> None: ...

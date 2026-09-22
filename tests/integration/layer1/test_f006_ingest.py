@@ -192,6 +192,30 @@ class _ReviewUnit(_Unit):
         for item in annotations:  # type: ignore[union-attr]
             self.verified.append(dict(item))  # type: ignore[arg-type]
 
+    def mark_verified_annotations_stale(
+        self,
+        tenant_id: str,
+        asset_id: UUID,
+        asset_version: int,
+        field_paths: tuple[str, ...],
+    ) -> None:
+        paths = set(field_paths)
+        for item in self.verified:
+            path = str(
+                item.get("field_name")
+                or item.get("field_path")
+                or item.get("target_field_path")
+                or ""
+            )
+            same_asset = item.get("asset_id") == asset_id or item.get("asset_id") is None
+            if (
+                item.get("tenant_id") in {tenant_id, None}
+                and same_asset
+                and int(item.get("asset_version") or asset_version) == asset_version
+                and path in paths
+            ):
+                item["status"] = "STALE"
+
     def insert_field_correction(self, payload: dict[str, object] | object) -> None:
         self.corrections.append(dict(payload))  # type: ignore[arg-type]
 

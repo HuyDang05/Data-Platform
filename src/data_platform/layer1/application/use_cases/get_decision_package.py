@@ -6,6 +6,10 @@ from uuid import UUID
 
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.reviewer_directory import ReviewerDirectory
+from data_platform.layer1.application.use_cases.inspect_review_freshness import (
+    inspect_task_freshness,
+    persist_stale_if_needed,
+)
 from data_platform.layer1.application.use_cases.list_review_queue import reviewer_profile
 from data_platform.layer1.contracts.errors import ResourceNotFoundError
 from data_platform.layer1.domain.decision_package import (
@@ -15,6 +19,7 @@ from data_platform.layer1.domain.decision_package import (
 )
 from data_platform.layer1.domain.eligibility import can_see_task
 from data_platform.layer1.domain.metadata import DataAsset
+from data_platform.layer1.domain.review_states import is_terminal
 from data_platform.shared.contracts.access import AccessContext
 
 
@@ -77,6 +82,9 @@ class GetDecisionPackage:
             package_id = None if run is None else run.versions.context_package_id
             if package_id is not None:
                 context_payload = unit.get_context_package_payload(task.tenant_id, package_id)
+            freshness = inspect_task_freshness(unit, task)
+            if freshness.stale and not is_terminal(task.status):
+                task = persist_stale_if_needed(unit, task)
         return assemble_decision_package(
             task,
             asset=PackageAsset(
