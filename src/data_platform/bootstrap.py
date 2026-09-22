@@ -75,6 +75,7 @@ from data_platform.layer1.application.use_cases.get_classification import (
     GetClassificationProposal,
     GetClassificationRun,
 )
+from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.queries import (
     CompareAssetVersionsV3,
     GetDataAsset,
@@ -222,6 +223,7 @@ class RuntimeContainer:
     cancel_classification_v5: CancelClassification
     review_policy: FileReviewPolicy
     reviewer_directory: FileReviewerDirectory
+    ingest_review_task: IngestReviewTask
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -381,12 +383,18 @@ def build_runtime(
         runtime_clock,
     )
     llm_classifier: LlmClassifier = FakeStructuredLlmClassifier()
+    review_policy = FileReviewPolicy()
+    reviewer_directory = FileReviewerDirectory()
+    ingest_review_task = IngestReviewTask(
+        source_repository, review_policy.load(), runtime_clock
+    )
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
         FileGlossarySnapshot(),
         retrieve_context,
         llm_classifier,
+        ingest_review_task,
     )
     start_classification = StartClassification(
         source_repository, operation_publisher, runtime_clock
@@ -488,8 +496,9 @@ def build_runtime(
         get_classification_run_v5=get_classification_run_v5,
         get_classification_proposal_v5=get_classification_proposal_v5,
         cancel_classification_v5=cancel_classification_v5,
-        review_policy=FileReviewPolicy(),
-        reviewer_directory=FileReviewerDirectory(),
+        review_policy=review_policy,
+        reviewer_directory=reviewer_directory,
+        ingest_review_task=ingest_review_task,
     )
 
 
@@ -577,7 +586,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_classification_proposal=runtime.get_classification_proposal_v5,
         cancel_classification=runtime.cancel_classification_v5,
     )
-    mount_layer1_v6_routes(app)
+    mount_layer1_v6_routes(app, ingest_review_task=runtime.ingest_review_task)
     return app
 
 

@@ -69,14 +69,14 @@ review. Không tạo OperationRun/task v4, không OpenMetadata SDK.
 `POST /api/v6/classification-runs/{run_id}/review-tasks` tạo đúng một active task; replay
 cùng key không duplicate.
 
-- [ ] T019 [P] [US1] Viết routing-to-task tests (PENDING_REVIEW, first-time, HIGH conflict → HIGH, Restricted → CRITICAL, unmapped → GOVERNANCE_DEFAULT, duplicate fingerprint) trong `tests/unit/layer1/test_f006_task_routing.py`
-- [ ] T020 [P] [US1] Viết contract tests ingest 201/200 idempotent trong `tests/contract/test_f006_ingest_api.py`
-- [ ] T021 [US1] Viết integration ingest + replay + ReviewIntake sau classify terminal trong `tests/integration/layer1/test_f006_ingest.py`
-- [ ] T022 [US1] Hiện thực eligibility-agnostic task factory từ proposal/route trong `src/data_platform/layer1/domain/review_policy.py` và `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
-- [ ] T023 [US1] Hook `ReviewIntake` cuối `execute_classification` (không đổi proposal schema 5.0) trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
-- [ ] T024 [US1] Persist ReviewTask + outbox `review.created` cùng transaction trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
-- [ ] T025 [US1] Hiện thực POST ingest trên v6 trong `src/data_platform/layer1/api/v6/review.py`
-- [ ] T026 [US1] Viết E2E AC-001–AC-006 (duplicate event, default queue) trong `tests/e2e/test_f006_ingest.py`
+- [X] T019 [P] [US1] Viết routing-to-task tests (PENDING_REVIEW, first-time, HIGH conflict → HIGH, Restricted → CRITICAL, unmapped → GOVERNANCE_DEFAULT, duplicate fingerprint) trong `tests/unit/layer1/test_f006_task_routing.py`
+- [X] T020 [P] [US1] Viết contract tests ingest 201/200 idempotent trong `tests/contract/test_f006_ingest_api.py`
+- [X] T021 [US1] Viết integration ingest + replay + ReviewIntake sau classify terminal trong `tests/integration/layer1/test_f006_ingest.py`
+- [X] T022 [US1] Hiện thực eligibility-agnostic task factory từ proposal/route trong `src/data_platform/layer1/domain/review_policy.py` và `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
+- [X] T023 [US1] Hook `ReviewIntake` cuối `execute_classification` (không đổi proposal schema 5.0) trong `src/data_platform/layer1/application/use_cases/execute_classification.py`
+- [X] T024 [US1] Persist ReviewTask + outbox `review.created` cùng transaction trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
+- [X] T025 [US1] Hiện thực POST ingest trên v6 trong `src/data_platform/layer1/api/v6/review.py`
+- [X] T026 [US1] Viết E2E AC-001–AC-006 (duplicate event, default queue) trong `tests/e2e/test_f006_ingest.py`
 
 **Checkpoint**: Có ReviewTask từ F005; 0 OpenMetadata; 0 duplicate active task.
 

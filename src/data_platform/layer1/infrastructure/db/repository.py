@@ -143,6 +143,7 @@ from data_platform.layer1.infrastructure.db.models import (
     OperationRunModel,
     RegisteredSourceModel,
     RetrievalRunModel,
+    ReviewOutboxEventModel,
     ReviewTaskModel,
     RuleSignalModel,
     SafetyDecisionModel,
@@ -3122,6 +3123,10 @@ class SqlCatalogUnitOfWork:
 
     def insert_review_task(self, task: ReviewTask) -> None:
         self.session.add(_review_task_model(task))
+        try:
+            self.session.flush()
+        except IntegrityError as error:
+            raise ConflictError("Catalog state conflicts with existing data") from error
 
     def load_review_task(self, tenant_id: str, task_id: UUID) -> ReviewTask | None:
         row = self.session.scalar(
@@ -3160,6 +3165,74 @@ class SqlCatalogUnitOfWork:
             .order_by(ReviewTaskModel.created_at, ReviewTaskModel.id)
         )
         return tuple(_review_task_from_model(row) for row in rows)
+
+    def find_review_task_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ReviewTask | None:
+        row = self.session.scalar(
+            select(ReviewTaskModel).where(
+                ReviewTaskModel.tenant_id == tenant_id,
+                ReviewTaskModel.idempotency_key == idempotency_key,
+            )
+        )
+        return _review_task_from_model(row) if row is not None else None
+
+    def find_active_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None:
+        row = self.session.scalar(
+            select(ReviewTaskModel).where(
+                ReviewTaskModel.tenant_id == tenant_id,
+                ReviewTaskModel.asset_id == asset_id,
+                ReviewTaskModel.asset_version == asset_version,
+                ReviewTaskModel.input_fingerprint == input_fingerprint,
+                ReviewTaskModel.policy_version == policy_version,
+                ReviewTaskModel.primary_reason_code == primary_reason_code,
+                ReviewTaskModel.status.in_(
+                    (
+                        ReviewTaskStatus.PENDING.value,
+                        ReviewTaskStatus.CLAIMED.value,
+                        ReviewTaskStatus.MORE_CONTEXT.value,
+                    )
+                ),
+            )
+        )
+        return _review_task_from_model(row) if row is not None else None
+
+    def append_review_outbox(
+        self,
+        *,
+        event_type: str,
+        tenant_id: str,
+        review_task_id: UUID,
+        task_version: int,
+        payload: Mapping[str, object],
+        correlation_id: UUID,
+        causation_id: UUID | None,
+        occurred_at: datetime,
+    ) -> None:
+        self.session.add(
+            ReviewOutboxEventModel(
+                event_id=uuid4(),
+                schema_version="6.0",
+                event_type=event_type,
+                tenant_id=tenant_id,
+                review_task_id=review_task_id,
+                task_version=task_version,
+                payload=dict(payload),
+                correlation_id=correlation_id,
+                causation_id=causation_id,
+                occurred_at=occurred_at,
+                state="pending",
+            )
+        )
 
     def persist_evidence_links(
         self,

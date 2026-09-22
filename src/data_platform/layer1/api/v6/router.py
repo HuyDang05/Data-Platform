@@ -8,7 +8,13 @@ router = APIRouter(prefix="/api/v6", tags=["Layer 1 v6"])
 router.include_router(review_router)
 
 
-def mount_layer1_v6_routes(app: FastAPI) -> None:
+def mount_layer1_v6_routes(
+    app: FastAPI,
+    *,
+    ingest_review_task: object | None = None,
+) -> None:
     """Mount the v6 surface independently of frozen v1-v5 routers."""
+    if ingest_review_task is not None:
+        app.state.ingest_review_task = ingest_review_task
     app.include_router(router)
     app.openapi_schema = None

@@ -1,0 +1,175 @@
+"""Ingest ReviewTask from terminal classification, replay, and ReviewIntake hook."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from uuid import UUID, uuid4
+
+import pytest
+
+from data_platform.layer1.application.use_cases.execute_classification import ExecuteClassification
+from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
+from data_platform.layer1.application.use_cases.start_classification import (
+    default_component_versions,
+)
+from data_platform.layer1.contracts.errors import ConflictError
+from data_platform.layer1.domain.classification import ClassificationMode, create_classification_run
+from data_platform.layer1.domain.review_states import ReviewTaskStatus
+from data_platform.layer1.domain.review_task import ReviewPriority, ReviewTask, ReviewType
+from data_platform.layer1.infrastructure.review.file_policy import FileReviewPolicy
+from data_platform.shared.kernel.clock import FixedClock
+from integration.layer1.test_f005_rule_only import (
+    NOW,
+    SOURCE_ID,
+    TENANT,
+    _asset,
+    _Repo,
+    _running,
+    _Source,
+    _Unit,
+    _version,
+)
+
+
+@dataclass
+class _ReviewUnit(_Unit):
+    review_tasks: dict[UUID, ReviewTask] = field(default_factory=dict)
+    outbox: list[dict[str, object]] = field(default_factory=list)
+
+    def insert_review_task(self, task: ReviewTask) -> None:
+        for existing in self.review_tasks.values():
+            same_key = (
+                existing.tenant_id == task.tenant_id
+                and existing.idempotency_key == task.idempotency_key
+            )
+            same_bundle = (
+                existing.tenant_id == task.tenant_id
+                and existing.asset_id == task.asset_id
+                and existing.asset_version == task.asset_version
+                and existing.input_fingerprint == task.input_fingerprint
+                and existing.policy_version == task.policy_version
+                and existing.primary_reason_code == task.primary_reason_code
+                and existing.status
+                in {
+                    ReviewTaskStatus.PENDING,
+                    ReviewTaskStatus.CLAIMED,
+                    ReviewTaskStatus.MORE_CONTEXT,
+                }
+            )
+            if same_key or same_bundle:
+                raise ConflictError("Review task already exists")
+        self.review_tasks[task.id] = task
+
+    def find_review_task_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ReviewTask | None:
+        for task in self.review_tasks.values():
+            if task.tenant_id == tenant_id and task.idempotency_key == idempotency_key:
+                return task
+        return None
+
+    def find_active_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None:
+        for task in self.review_tasks.values():
+            if (
+                task.tenant_id == tenant_id
+                and task.asset_id == asset_id
+                and task.asset_version == asset_version
+                and task.input_fingerprint == input_fingerprint
+                and task.policy_version == policy_version
+                and task.primary_reason_code == primary_reason_code
+                and task.status
+                in {
+                    ReviewTaskStatus.PENDING,
+                    ReviewTaskStatus.CLAIMED,
+                    ReviewTaskStatus.MORE_CONTEXT,
+                }
+            ):
+                return task
+        return None
+
+    def append_review_outbox(self, **payload: object) -> None:
+        self.outbox.append(dict(payload))
+
+
+def _policy() -> FileReviewPolicy:
+    return FileReviewPolicy()
+
+
+def _classify_pii() -> tuple[_ReviewUnit, UUID]:
+    asset_id = uuid4()
+    version = _version(asset_id, ("email", "phone", "full_name"))
+    classification = create_classification_run(
+        tenant_id=TENANT,
+        source_id=SOURCE_ID,
+        asset_id=asset_id,
+        asset_version=1,
+        mode=ClassificationMode.RULE_ONLY,
+        policy_version="classification-policy-f005-v1",
+        initiated_by="local-developer",
+        idempotency_key="f006-classify-int-0001",
+        versions=default_component_versions(),
+        now=NOW,
+        schema_fingerprint="e" * 64,
+    )
+    unit = _ReviewUnit(
+        {asset_id: _asset(asset_id)},
+        {(asset_id, 1): version},
+        _Source(SOURCE_ID),
+        classifications={classification.id: classification},
+    )
+    run, message = _running(asset_id, classification)
+    ingest = IngestReviewTask(_Repo(unit), _policy().load(), FixedClock(NOW))
+    outcome = ExecuteClassification(
+        _Repo(unit),
+        FixedClock(NOW),
+        review_intake=ingest,
+    ).execute(run, message)
+    assert outcome.status == "succeeded"
+    return unit, classification.id
+
+
+@pytest.mark.integration
+def test_review_intake_after_classify_creates_one_task() -> None:
+    unit, run_id = _classify_pii()
+    assert len(unit.review_tasks) == 1
+    task = next(iter(unit.review_tasks.values()))
+    assert task.classification_run_id == run_id
+    assert task.status is ReviewTaskStatus.PENDING
+    assert task.review_type in {
+        ReviewType.SEMANTIC_REVIEW,
+        ReviewType.SENSITIVITY_PII_REVIEW,
+        ReviewType.SECURITY_REVIEW,
+    }
+    assert unit.outbox
+    assert unit.outbox[0]["event_type"] == "review.created"
+
+
+@pytest.mark.integration
+def test_ingest_replay_does_not_duplicate_active_task() -> None:
+    unit, run_id = _classify_pii()
+    ingest = IngestReviewTask(_Repo(unit), _policy().load(), FixedClock(NOW))
+    first = ingest.execute(
+        TENANT, run_id, idempotency_key="f006-ingest-a-0001", correlation_id=None
+    )
+    second = ingest.execute(
+        TENANT, run_id, idempotency_key="f006-ingest-a-0001", correlation_id=None
+    )
+    assert first is not None and second is not None
+    assert first.created is False
+    assert second.created is False
+    assert first.task.id == second.task.id
+    assert len(unit.review_tasks) == 1
+    assert first.task.priority in {
+        ReviewPriority.NORMAL,
+        ReviewPriority.CRITICAL,
+        ReviewPriority.HIGH,
+    }

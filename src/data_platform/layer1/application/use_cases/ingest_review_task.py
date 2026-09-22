@@ -1,0 +1,243 @@
+"""Idempotent ReviewTask ingest from a terminal F005 classification run."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from data_platform.layer1.application.ports.catalog import CatalogRepository
+from data_platform.layer1.contracts.errors import (
+    ConflictError,
+    Layer1V6ErrorCode,
+    ResourceNotFoundError,
+    ReviewContractError,
+)
+from data_platform.layer1.domain.classification import ClassificationStage
+from data_platform.layer1.domain.review_policy import (
+    ReviewPolicy,
+    build_review_task,
+    domain_from_claims,
+    fingerprint_evidence,
+    high_conflict_from_reports,
+    natural_review_idempotency_key,
+    plan_review_intake,
+    restricted_or_pii_from_claims,
+)
+from data_platform.layer1.domain.review_task import ReviewTask
+from data_platform.shared.kernel.clock import Clock
+
+_TERMINAL = {
+    ClassificationStage.SUCCEEDED,
+    ClassificationStage.PARTIAL_SUCCESS,
+    ClassificationStage.BLOCKED,
+    ClassificationStage.NEEDS_MORE_CONTEXT,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class IngestReviewTaskResult:
+    task: ReviewTask
+    created: bool
+
+
+class IngestReviewTask:
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        policy: ReviewPolicy,
+        clock: Clock,
+    ) -> None:
+        self._repository = repository
+        self._policy = policy
+        self._clock = clock
+
+    def ingest_classification(self, tenant_id: str, run_id: UUID) -> UUID | None:
+        result = self.execute(tenant_id, run_id, idempotency_key=None, correlation_id=None)
+        return None if result is None else result.task.id
+
+    def execute(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        idempotency_key: str | None,
+        correlation_id: UUID | None,
+    ) -> IngestReviewTaskResult | None:
+        now = self._clock.now()
+        try:
+            with self._repository.transaction() as unit:
+                return self._ingest_in_unit(
+                    unit,
+                    tenant_id,
+                    run_id,
+                    idempotency_key=idempotency_key,
+                    correlation_id=correlation_id,
+                    now=now,
+                )
+        except ConflictError:
+            with self._repository.transaction() as unit:
+                classification = unit.load_classification_run(tenant_id, run_id)
+                proposal = unit.load_annotation_proposal(tenant_id, run_id)
+                if classification is None or proposal is None:
+                    raise ResourceNotFoundError("Classification run not found") from None
+                raced = _existing_task(
+                    unit,
+                    tenant_id=tenant_id,
+                    idempotency_key=idempotency_key
+                    or natural_review_idempotency_key(
+                        tenant_id=tenant_id,
+                        asset_id=classification.asset_id,
+                        asset_version=classification.asset_version,
+                        input_fingerprint=classification.input_fingerprint,
+                        policy_version=self._policy.policy_version,
+                        primary_reason_code=str(proposal["route_reason_code"]),
+                    ),
+                    asset_id=classification.asset_id,
+                    asset_version=classification.asset_version,
+                    input_fingerprint=classification.input_fingerprint,
+                    policy_version=self._policy.policy_version,
+                    primary_reason_code=str(proposal["route_reason_code"]),
+                )
+                if raced is None:
+                    raise
+                return IngestReviewTaskResult(task=raced, created=False)
+
+    def _ingest_in_unit(
+        self,
+        unit: object,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        idempotency_key: str | None,
+        correlation_id: UUID | None,
+        now: datetime,
+    ) -> IngestReviewTaskResult | None:
+        classification = unit.load_classification_run(tenant_id, run_id)  # type: ignore[attr-defined]
+        proposal = unit.load_annotation_proposal(tenant_id, run_id)  # type: ignore[attr-defined]
+        if classification is None or proposal is None:
+            raise ResourceNotFoundError("Classification run not found")
+        if classification.stage not in _TERMINAL:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.INVALID_REVIEW_ACTION,
+                "Classification run is not ready for review ingest",
+            )
+        claims = tuple(unit.list_semantic_claims(tenant_id, run_id))  # type: ignore[attr-defined]
+        conflicts = tuple(unit.list_conflict_reports(tenant_id, run_id))  # type: ignore[attr-defined]
+        evidence = tuple(unit.list_evidence_links(tenant_id, run_id))  # type: ignore[attr-defined]
+        verified = tuple(
+            unit.list_verified_annotations(  # type: ignore[attr-defined]
+                tenant_id, classification.asset_id, classification.asset_version
+            )
+        )
+        recommendation = str(proposal["route_recommendation"])
+        reason_code = str(proposal["route_reason_code"])
+        plan = plan_review_intake(
+            self._policy,
+            recommendation=recommendation,
+            reason_code=reason_code,
+            high_conflict=high_conflict_from_reports(conflicts) or reason_code == "HIGH_CONFLICT",
+            restricted_or_pii=restricted_or_pii_from_claims(claims)
+            or reason_code in {"RESTRICTED_OR_HIGH_RISK_PII", "SAFETY_CHECK_FAILED"},
+            first_time=not verified,
+            known_domain=domain_from_claims(claims),
+        )
+        if not plan.create_task:
+            return None
+        natural_key = natural_review_idempotency_key(
+            tenant_id=tenant_id,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            input_fingerprint=classification.input_fingerprint,
+            policy_version=self._policy.policy_version,
+            primary_reason_code=reason_code,
+        )
+        stored_key = idempotency_key or natural_key
+        existing = _existing_task(
+            unit,
+            tenant_id=tenant_id,
+            idempotency_key=stored_key,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            input_fingerprint=classification.input_fingerprint,
+            policy_version=self._policy.policy_version,
+            primary_reason_code=reason_code,
+        )
+        if existing is not None:
+            return IngestReviewTaskResult(task=existing, created=False)
+        task = build_review_task(
+            policy=self._policy,
+            plan=plan,
+            tenant_id=tenant_id,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            proposal_id=UUID(str(proposal["proposal_id"])),
+            classification_run_id=classification.id,
+            input_fingerprint=classification.input_fingerprint,
+            evidence_fingerprint=fingerprint_evidence(evidence),
+            reason_codes=(reason_code,),
+            correlation_id=correlation_id or classification.id,
+            idempotency_key=stored_key,
+            created_at=now,
+            causation_id=classification.id,
+        )
+        unit.insert_review_task(task)  # type: ignore[attr-defined]
+        unit.append_review_outbox(  # type: ignore[attr-defined]
+            event_type="review.created",
+            tenant_id=tenant_id,
+            review_task_id=task.id,
+            task_version=task.version,
+            payload=_created_payload(task, now),
+            correlation_id=task.correlation_id,
+            causation_id=task.causation_id,
+            occurred_at=now,
+        )
+        return IngestReviewTaskResult(task=task, created=True)
+
+
+def _existing_task(
+    unit: object,
+    *,
+    tenant_id: str,
+    idempotency_key: str,
+    asset_id: UUID,
+    asset_version: int,
+    input_fingerprint: str,
+    policy_version: str,
+    primary_reason_code: str,
+) -> ReviewTask | None:
+    by_key = unit.find_review_task_by_idempotency(tenant_id, idempotency_key)  # type: ignore[attr-defined]
+    if by_key is not None:
+        return by_key
+    return unit.find_active_review_bundle(  # type: ignore[attr-defined]
+        tenant_id,
+        asset_id=asset_id,
+        asset_version=asset_version,
+        input_fingerprint=input_fingerprint,
+        policy_version=policy_version,
+        primary_reason_code=primary_reason_code,
+    )
+
+
+def _created_payload(task: ReviewTask, occurred_at: datetime) -> dict[str, object]:
+    occurred = occurred_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    sla = task.sla_due_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return {
+        "schema_version": "6.0",
+        "producer": "data-platform-api",
+        "event_id": str(uuid4()),
+        "event_type": "review.created",
+        "tenant_id": task.tenant_id,
+        "review_task_id": str(task.id),
+        "task_version": task.version,
+        "occurred_at": occurred,
+        "correlation_id": str(task.correlation_id),
+        "causation_id": None if task.causation_id is None else str(task.causation_id),
+        "asset_id": str(task.asset_id),
+        "asset_version": task.asset_version,
+        "proposal_id": str(task.proposal_id),
+        "proposal_ids": [str(task.proposal_id)],
+        "review_type": task.review_type.value,
+        "priority": task.priority.value,
+        "sla_due_at": sla,
+    }

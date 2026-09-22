@@ -30,6 +30,7 @@ from data_platform.layer1.domain.metadata import (
     ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
+from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfigurationLike
 
@@ -323,6 +324,36 @@ class CatalogUnitOfWork(Protocol):
     ) -> None: ...
 
     def persist_annotation_proposal(self, proposal: Mapping[str, object]) -> None: ...
+
+    def insert_review_task(self, task: ReviewTask) -> None: ...
+
+    def find_review_task_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ReviewTask | None: ...
+
+    def find_active_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None: ...
+
+    def append_review_outbox(
+        self,
+        *,
+        event_type: str,
+        tenant_id: str,
+        review_task_id: UUID,
+        task_version: int,
+        payload: Mapping[str, object],
+        correlation_id: UUID,
+        causation_id: UUID | None,
+        occurred_at: datetime,
+    ) -> None: ...
 
     def persist_safety_decision(self, decision: Mapping[str, object]) -> None: ...
 

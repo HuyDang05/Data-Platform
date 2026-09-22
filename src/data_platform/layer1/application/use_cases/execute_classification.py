@@ -10,6 +10,7 @@ from uuid import UUID, uuid5
 from data_platform.layer1.application.ports.catalog import CatalogRepository, CatalogUnitOfWork
 from data_platform.layer1.application.ports.glossary_snapshot import GlossarySnapshot
 from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
+from data_platform.layer1.application.ports.review_intake import ReviewIntake
 from data_platform.layer1.application.use_cases.retrieve_context import RetrieveContext
 from data_platform.layer1.contracts.errors import ClassificationContractError, Layer1V5ErrorCode
 from data_platform.layer1.contracts.v4.context import RetrieveContextRequest
@@ -147,12 +148,14 @@ class ExecuteClassification:
         glossary: GlossarySnapshot | None = None,
         retriever: RetrieveContext | None = None,
         llm: LlmClassifier | None = None,
+        review_intake: ReviewIntake | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock
         self._glossary = glossary
         self._retriever = retriever
         self._llm = llm
+        self._review_intake = review_intake
 
     def execute(
         self, run: OperationRun, message: Layer1OperationTaskV3
@@ -178,6 +181,8 @@ class ExecuteClassification:
             return ClassificationExecutionOutcome(
                 "failed", run.id, run.execution_attempt_count, True
             )
+        if self._review_intake is not None:
+            self._review_intake.ingest_classification(run.tenant_id, run.id)
         return ClassificationExecutionOutcome(
             "succeeded", run.id, run.execution_attempt_count, True
         )

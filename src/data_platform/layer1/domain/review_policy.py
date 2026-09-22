@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from hashlib import sha256
+from uuid import UUID
 
-from data_platform.layer1.domain.review_task import ReviewPriority, ReviewType
+from data_platform.layer1.domain.review_task import (
+    ReviewerRole,
+    ReviewPriority,
+    ReviewTask,
+    ReviewType,
+    create_review_task,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,4 +99,104 @@ def plan_review_intake(
         required_approval_count=count,
         required_domain=domain,
         create_task=bool(create),
+    )
+
+
+def fingerprint_evidence(links: Sequence[Mapping[str, object]]) -> str:
+    joined = "|".join(sorted(str(item.get("evidence_id") or "") for item in links))
+    return sha256(joined.encode("utf-8")).hexdigest()
+
+
+def natural_review_idempotency_key(
+    *,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    input_fingerprint: str,
+    policy_version: str,
+    primary_reason_code: str,
+) -> str:
+    material = "|".join(
+        (
+            tenant_id,
+            str(asset_id),
+            str(asset_version),
+            input_fingerprint,
+            policy_version,
+            primary_reason_code,
+        )
+    )
+    return f"f006-{sha256(material.encode('utf-8')).hexdigest()}"
+
+
+def domain_from_claims(claims: Sequence[Mapping[str, object]]) -> str | None:
+    for claim in claims:
+        if str(claim.get("claim_type") or "") != "DOMAIN":
+            continue
+        value = str(claim.get("proposed_value") or "").strip()
+        if value:
+            return value
+    return None
+
+
+def restricted_or_pii_from_claims(claims: Sequence[Mapping[str, object]]) -> bool:
+    for claim in claims:
+        claim_type = str(claim.get("claim_type") or "")
+        proposed = str(claim.get("proposed_value") or "").upper()
+        if claim_type == "SENSITIVITY" and proposed == "RESTRICTED":
+            return True
+        if claim_type == "PII":
+            return True
+    return False
+
+
+def high_conflict_from_reports(reports: Sequence[Mapping[str, object]]) -> bool:
+    return any(str(item.get("severity") or "") == "HIGH" for item in reports)
+
+
+def required_role_for(review_type: ReviewType) -> ReviewerRole:
+    if review_type is ReviewType.SECURITY_REVIEW:
+        return ReviewerRole.SECURITY_REVIEWER
+    return ReviewerRole.DATA_STEWARD
+
+
+def build_review_task(
+    *,
+    policy: ReviewPolicy,
+    plan: ReviewIntakePlan,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    proposal_id: UUID,
+    classification_run_id: UUID,
+    input_fingerprint: str,
+    evidence_fingerprint: str,
+    reason_codes: tuple[str, ...],
+    correlation_id: UUID,
+    idempotency_key: str,
+    created_at: datetime,
+    causation_id: UUID | None = None,
+    task_id: UUID | None = None,
+) -> ReviewTask:
+    return create_review_task(
+        tenant_id=tenant_id,
+        asset_id=asset_id,
+        asset_version=asset_version,
+        proposal_id=proposal_id,
+        classification_run_id=classification_run_id,
+        input_fingerprint=input_fingerprint,
+        evidence_fingerprint=evidence_fingerprint,
+        review_type=plan.review_type,
+        reason_codes=reason_codes,
+        required_domain=plan.required_domain,
+        required_role=required_role_for(plan.review_type),
+        required_approval_count=plan.required_approval_count,
+        priority=plan.priority,
+        sla_due_at=created_at + timedelta(hours=policy.default_sla_hours),
+        policy_version=policy.policy_version,
+        correlation_id=correlation_id,
+        idempotency_key=idempotency_key,
+        created_at=created_at,
+        causation_id=causation_id,
+        task_id=task_id,
     )

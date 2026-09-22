@@ -19,3 +19,18 @@ class ReviewStore(Protocol):
     ) -> ReviewTask: ...
 
     def list_review_tasks(self, tenant_id: str) -> Sequence[ReviewTask]: ...
+
+    def find_review_task_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ReviewTask | None: ...
+
+    def find_active_review_bundle(
+        self,
+        tenant_id: str,
+        *,
+        asset_id: UUID,
+        asset_version: int,
+        input_fingerprint: str,
+        policy_version: str,
+        primary_reason_code: str,
+    ) -> ReviewTask | None: ...
