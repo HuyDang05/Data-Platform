@@ -76,6 +76,7 @@ from data_platform.layer1.application.use_cases.get_classification import (
     GetClassificationProposal,
     GetClassificationRun,
 )
+from data_platform.layer1.application.use_cases.get_decision_package import GetDecisionPackage
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
 from data_platform.layer1.application.use_cases.queries import (
@@ -230,6 +231,7 @@ class RuntimeContainer:
     list_review_queue: ListReviewQueue
     claim_review_task: ClaimReviewTask
     reassign_review_task: ReassignReviewTask
+    get_decision_package: GetDecisionPackage
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -401,6 +403,7 @@ def build_runtime(
     reassign_review_task = ReassignReviewTask(
         source_repository, reviewer_directory, runtime_clock
     )
+    get_decision_package = GetDecisionPackage(source_repository, reviewer_directory)
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
@@ -515,6 +518,7 @@ def build_runtime(
         list_review_queue=list_review_queue,
         claim_review_task=claim_review_task,
         reassign_review_task=reassign_review_task,
+        get_decision_package=get_decision_package,
     )
 
 
@@ -608,6 +612,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         list_review_queue=runtime.list_review_queue,
         claim_review_task=runtime.claim_review_task,
         reassign_review_task=runtime.reassign_review_task,
+        get_decision_package=runtime.get_decision_package,
     )
     return app
 

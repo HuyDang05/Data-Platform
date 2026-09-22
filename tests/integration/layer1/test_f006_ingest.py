@@ -129,6 +129,12 @@ class _ReviewUnit(_Unit):
     def list_review_tasks(self, tenant_id: str) -> tuple[ReviewTask, ...]:
         return tuple(task for task in self.review_tasks.values() if task.tenant_id == tenant_id)
 
+    def list_evidence_links(
+        self, tenant_id: str, run_id: UUID
+    ) -> tuple[dict[str, object], ...]:
+        del tenant_id, run_id
+        return tuple(dict(item) for item in self.evidence)
+
     def list_review_assignments(
         self, tenant_id: str, task_id: UUID
     ) -> tuple[dict[str, object], ...]:

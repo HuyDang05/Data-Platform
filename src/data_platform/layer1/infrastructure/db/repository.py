@@ -3519,6 +3519,7 @@ class SqlCatalogUnitOfWork:
                 "claim_id": row.claim_id,
                 "evidence_id": row.evidence_id,
                 "evidence_kind": row.evidence_kind,
+                "support_note": row.support_note,
             }
             for row in rows
         )

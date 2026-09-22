@@ -107,11 +107,11 @@ cùng key không duplicate.
 
 **Independent Test**: Fixture A/B/C package; unauthorized evidence `access_filtered`; HTML không execute.
 
-- [ ] T035 [P] [US3] Viết package assembly tests (per-claim evidence, ACL omit excerpt, diff verified vs proposal, untrusted flag) trong `tests/unit/layer1/test_f006_decision_package.py`
-- [ ] T036 [US3] Viết integration GET package ETag header + tenant concealment NOT_FOUND trong `tests/integration/layer1/test_f006_package.py`
-- [ ] T037 [US3] Hiện thực get DecisionPackage (reuse F004 access-filter, không retrieve mới) trong `src/data_platform/layer1/application/use_cases/get_decision_package.py`
-- [ ] T038 [US3] Wire GET `/api/v6/review-tasks/{task_id}` trong `src/data_platform/layer1/api/v6/review.py`
-- [ ] T039 [US3] Viết E2E AC-014–AC-019 Fixture A/B/C trong `tests/e2e/test_f006_package.py`
+- [x] T035 [P] [US3] Viết package assembly tests (per-claim evidence, ACL omit excerpt, diff verified vs proposal, untrusted flag) trong `tests/unit/layer1/test_f006_decision_package.py`
+- [x] T036 [US3] Viết integration GET package ETag header + tenant concealment NOT_FOUND trong `tests/integration/layer1/test_f006_package.py`
+- [x] T037 [US3] Hiện thực get DecisionPackage (reuse F004 access-filter, không retrieve mới) trong `src/data_platform/layer1/application/use_cases/get_decision_package.py`
+- [x] T038 [US3] Wire GET `/api/v6/review-tasks/{task_id}` trong `src/data_platform/layer1/api/v6/review.py`
+- [x] T039 [US3] Viết E2E AC-014–AC-019 Fixture A/B/C trong `tests/e2e/test_f006_package.py`
 
 **Checkpoint**: Steward xem đủ để quyết định; không lộ evidence ngoài quyền.
 

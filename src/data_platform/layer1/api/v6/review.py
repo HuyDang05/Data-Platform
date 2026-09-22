@@ -9,20 +9,22 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.claim_review_task import ClaimReviewTask
+from data_platform.layer1.application.use_cases.get_decision_package import GetDecisionPackage
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
 from data_platform.layer1.application.use_cases.reassign_review_task import ReassignReviewTask
 from data_platform.layer1.contracts.errors import Layer1V6ErrorCode, ReviewContractError
 from data_platform.layer1.contracts.v6.common import V6ErrorEnvelope
 from data_platform.layer1.contracts.v6.review import (
+    DecisionPackageView,
     ReassignRequest,
     ReviewTaskSummary,
+    decision_package_view,
     review_task_summary,
 )
 from data_platform.layer1.domain.review_states import ReviewTaskStatus
 from data_platform.layer1.domain.review_task import ReviewPriority, ReviewType
 from data_platform.shared.contracts.access import AccessContext
-from data_platform.shared.kernel.errors import PlatformError
 
 router = APIRouter(tags=["Review v6"])
 _ERROR_RESPONSE: dict[str, Any] = {"model": V6ErrorEnvelope}
@@ -120,15 +122,19 @@ def reassign_review_task(
 @router.get(
     "/review-tasks/{task_id}",
     operation_id="getReviewTaskPackageV6",
+    response_model=DecisionPackageView,
     responses={status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE},
 )
 def get_review_task(
     task_id: UUID,
     request: Request,
+    response: Response,
     context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
-) -> None:
-    del task_id, request, context
-    raise PlatformError(code="NOT_FOUND", message="Resource not found")
+) -> DecisionPackageView:
+    getter = cast(GetDecisionPackage, request.app.state.get_decision_package)
+    package = getter.execute(task_id, context=context)
+    response.headers["ETag"] = str(package.task.version)
+    return decision_package_view(package)
 
 
 @router.post(

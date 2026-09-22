@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator
 
 from data_platform.layer1.contracts.v6.common import StrictLayer1V6Contract
+from data_platform.layer1.domain.decision_package import DecisionPackage
 from data_platform.layer1.domain.review_states import (
     AssignmentStatus,
     QuorumStatus,
@@ -70,6 +71,100 @@ def review_task_summary(task: ReviewTask) -> ReviewTaskSummary:
         sla_due_at=task.sla_due_at,
         quorum_status=task.quorum_status,
         created_at=task.created_at,
+    )
+
+
+class EvidenceView(StrictLayer1V6Contract):
+    evidence_id: str
+    access_filtered: bool
+    safe_excerpt: str | None = None
+    citation: str | None = None
+    document_version: str | None = None
+    quality: str | None = None
+    retrieval_score: float | None = None
+
+
+class ClaimView(StrictLayer1V6Contract):
+    claim_id: UUID
+    claim_type: str
+    proposed_value: str
+    term_id: str | None = None
+    confidence: float = Field(ge=0, le=1)
+    confidence_breakdown: dict[str, Any] = Field(default_factory=dict)
+    method: str = ""
+    explanation: str = ""
+    verification_status: Literal["UNVERIFIED", "PROPOSED", "BLOCKED"]
+    routing_reason: str | None = None
+    evidence: tuple[EvidenceView, ...] = ()
+
+
+class AssetPackageView(StrictLayer1V6Contract):
+    asset_id: UUID
+    asset_version: int = Field(ge=1)
+    display_name: str
+    native_name: str
+    asset_type: str
+    schema_fingerprint: str
+    fqn: str | None = None
+
+
+class DecisionPackageView(StrictLayer1V6Contract):
+    schema_version: Literal["6.0"] = "6.0"
+    task: ReviewTaskSummary
+    asset: AssetPackageView
+    claims: tuple[ClaimView, ...]
+    conflicts: tuple[dict[str, Any], ...]
+    safety: dict[str, Any] | None
+    existing_verified: tuple[dict[str, Any], ...]
+    stale: bool = False
+    untrusted_content_note: str
+
+
+def decision_package_view(package: DecisionPackage) -> DecisionPackageView:
+    asset = package.asset
+    return DecisionPackageView(
+        task=review_task_summary(package.task),
+        asset=AssetPackageView(
+            asset_id=asset.asset_id,
+            asset_version=asset.asset_version,
+            display_name=asset.display_name,
+            native_name=asset.native_name,
+            asset_type=asset.asset_type,
+            schema_fingerprint=asset.schema_fingerprint,
+            fqn=asset.fqn,
+        ),
+        claims=tuple(
+            ClaimView(
+                claim_id=claim.claim_id,
+                claim_type=claim.claim_type,
+                proposed_value=claim.proposed_value,
+                term_id=claim.term_id,
+                confidence=min(1.0, max(0.0, claim.confidence)),
+                confidence_breakdown=claim.confidence_breakdown,
+                method=claim.method,
+                explanation=claim.explanation,
+                verification_status=claim.verification_status,  # type: ignore[arg-type]
+                routing_reason=claim.routing_reason,
+                evidence=tuple(
+                    EvidenceView(
+                        evidence_id=item.evidence_id,
+                        access_filtered=item.access_filtered,
+                        safe_excerpt=item.safe_excerpt,
+                        citation=item.citation,
+                        document_version=item.document_version,
+                        quality=item.quality,
+                        retrieval_score=item.retrieval_score,
+                    )
+                    for item in claim.evidence
+                ),
+            )
+            for claim in package.claims
+        ),
+        conflicts=tuple(dict(item) for item in package.conflicts),
+        safety=None if package.safety is None else dict(package.safety),
+        existing_verified=tuple(dict(item) for item in package.existing_verified),
+        stale=package.stale,
+        untrusted_content_note=package.untrusted_content_note,
     )
 
 

@@ -15,6 +15,7 @@ def mount_layer1_v6_routes(
     list_review_queue: object | None = None,
     claim_review_task: object | None = None,
     reassign_review_task: object | None = None,
+    get_decision_package: object | None = None,
 ) -> None:
     """Mount the v6 surface independently of frozen v1-v5 routers."""
     if ingest_review_task is not None:
@@ -25,5 +26,7 @@ def mount_layer1_v6_routes(
         app.state.claim_review_task = claim_review_task
     if reassign_review_task is not None:
         app.state.reassign_review_task = reassign_review_task
+    if get_decision_package is not None:
+        app.state.get_decision_package = get_decision_package
     app.include_router(router)
     app.openapi_schema = None
