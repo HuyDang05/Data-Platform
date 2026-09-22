@@ -47,6 +47,7 @@ class _ReviewUnit(_Unit):
     reverification_links: list[dict[str, object]] = field(default_factory=list)
     eligibility: list[dict[str, object]] = field(default_factory=list)
     audits: list[dict[str, object]] = field(default_factory=list)
+    feedback: list[dict[str, object]] = field(default_factory=list)
     fail_audit: bool = False
 
     def insert_review_task(self, task: ReviewTask) -> None:
@@ -218,6 +219,9 @@ class _ReviewUnit(_Unit):
 
     def insert_field_correction(self, payload: dict[str, object] | object) -> None:
         self.corrections.append(dict(payload))  # type: ignore[arg-type]
+
+    def insert_feedback_record(self, payload: dict[str, object] | object) -> None:
+        self.feedback.append(dict(payload))  # type: ignore[arg-type]
 
     def insert_reverification_link(self, payload: dict[str, object] | object) -> None:
         self.reverification_links.append(dict(payload))  # type: ignore[arg-type]

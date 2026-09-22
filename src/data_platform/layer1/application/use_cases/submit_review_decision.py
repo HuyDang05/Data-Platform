@@ -35,6 +35,7 @@ from data_platform.layer1.domain.review_decision import (
     create_more_context_decision,
     create_reject_decision,
 )
+from data_platform.layer1.domain.review_feedback import create_feedback_record
 from data_platform.layer1.domain.review_states import (
     QuorumStatus,
     assert_expected_version,
@@ -133,6 +134,9 @@ class SubmitReviewDecision:
                 )
             claims = tuple(unit.list_semantic_claims(task.tenant_id, task.classification_run_id))
             links = tuple(unit.list_evidence_links(task.tenant_id, task.classification_run_id))
+            conflicts = tuple(
+                unit.list_conflict_reports(task.tenant_id, task.classification_run_id)
+            )
             proposal = unit.load_annotation_proposal(task.tenant_id, task.classification_run_id)
             try:
                 decision = _build_decision(
@@ -158,6 +162,15 @@ class SubmitReviewDecision:
                 unit.insert_field_correction(_correction_row(decision, correction))
             unit.persist_verified_annotations(
                 tuple(item.as_record() for item in decision.annotations)
+            )
+            unit.insert_feedback_record(
+                create_feedback_record(
+                    stored,
+                    decision,
+                    claims=claims,
+                    evidence_links=links,
+                    conflicts=conflicts,
+                ).as_record()
             )
             if decision.publish_eligible:
                 unit.insert_publish_eligibility(

@@ -205,9 +205,9 @@ cùng key không duplicate.
 
 **Independent Test**: Sau Fixture A/D có row feedback; assert không chứa token/password.
 
-- [ ] T067 [P] [US9] Viết feedback redaction tests trong `tests/unit/layer1/test_f006_feedback.py`
-- [ ] T068 [US9] Persist FeedbackRecord sau decide (optional export API **không** làm) trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py` và `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T069 [US9] Viết integration AC-046–AC-047 trong `tests/integration/layer1/test_f006_feedback.py`
+- [X] T067 [P] [US9] Viết feedback redaction tests trong `tests/unit/layer1/test_f006_feedback.py`
+- [X] T068 [US9] Persist FeedbackRecord sau decide (optional export API **không** làm) trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py` và `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T069 [US9] Viết integration AC-046–AC-047 trong `tests/integration/layer1/test_f006_feedback.py`
 
 **Checkpoint**: Có feedback an toàn; không chặn demo nếu chỉ P1 A–G đã xanh — story này không blocking MVP.
 

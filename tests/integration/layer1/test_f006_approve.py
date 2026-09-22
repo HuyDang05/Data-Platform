@@ -46,6 +46,7 @@ class _SnapshotRepo:
         eligibility = list(self.unit.eligibility)
         audits = list(self.unit.audits)
         outbox = list(self.unit.outbox)
+        feedback = list(self.unit.feedback)
         try:
             yield self.unit
         except Exception:
@@ -56,6 +57,7 @@ class _SnapshotRepo:
             self.unit.eligibility = eligibility
             self.unit.audits = audits
             self.unit.outbox = outbox
+            self.unit.feedback = feedback
             raise
 
 

@@ -136,6 +136,7 @@ from data_platform.layer1.infrastructure.db.models import (
     DocumentIndexModel,
     DocumentVersionModel,
     EvidenceLinkModel,
+    FeedbackRecordModel,
     FieldCorrectionModel,
     GlossaryCandidateModel,
     IndexSnapshotModel,
@@ -3346,6 +3347,19 @@ class SqlCatalogUnitOfWork:
                 new_value=str(payload["new_value"]),
                 reason=str(payload["reason"]),
                 controlled_ref=payload.get("controlled_ref"),  # type: ignore[arg-type]
+            )
+        )
+
+    def insert_feedback_record(self, payload: Mapping[str, object]) -> None:
+        body = payload.get("payload")
+        self.session.add(
+            FeedbackRecordModel(
+                id=UUID(str(payload["id"])),
+                tenant_id=str(payload["tenant_id"]),
+                decision_id=UUID(str(payload["decision_id"])),
+                task_id=UUID(str(payload["task_id"])),
+                payload=dict(body) if isinstance(body, Mapping) else dict(payload),
+                created_at=cast(datetime, payload["created_at"]),
             )
         )
 
