@@ -28,9 +28,9 @@ traceability. Trong mỗi user story, test được đặt trước implementati
 **Purpose**: Pin profile IDs và gold review fixtures; không thêm runtime library, không
 rebuild environment.
 
-- [ ] T001 [P] Ghi F006 profile IDs (API `6.0`, `review-policy-f006-v1`, `reviewers-f006-v1`, outbox schema `6.0`) trong `docs/version-matrix.md`
-- [ ] T002 [P] Tạo reviewer seed (steward-hr, steward-crm, steward-gov, steward-b), roles/domains và review policy (approval_count=1, sla 48h, no_auto_approve) trong `infra/fixtures/review/reviewers-f006-v1.json` và `infra/fixtures/review/review-policy-f006-v1.json`
-- [ ] T003 [P] Tạo gold expectations A–G (edit purpose, PII masked, conflict Finance/HR, reject, more-context, stale, concurrency) và owner/retention refs trong `infra/fixtures/review/gold-expectations.json` và `infra/fixtures/review/owners-retention-f006-v1.json`
+- [X] T001 [P] Ghi F006 profile IDs (API `6.0`, `review-policy-f006-v1`, `reviewers-f006-v1`, outbox schema `6.0`) trong `docs/version-matrix.md`
+- [X] T002 [P] Tạo reviewer seed (steward-hr, steward-crm, steward-gov, steward-b), roles/domains và review policy (approval_count=1, sla 48h, no_auto_approve) trong `infra/fixtures/review/reviewers-f006-v1.json` và `infra/fixtures/review/review-policy-f006-v1.json`
+- [X] T003 [P] Tạo gold expectations A–G (edit purpose, PII masked, conflict Finance/HR, reject, more-context, stale, concurrency) và owner/retention refs trong `infra/fixtures/review/gold-expectations.json` và `infra/fixtures/review/owners-retention-f006-v1.json`
 
 ---
 

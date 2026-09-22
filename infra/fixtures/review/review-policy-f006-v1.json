@@ -1,0 +1,29 @@
+{
+  "policy_id": "review-policy-f006-v1",
+  "policy_version": "review-policy-f006-v1",
+  "schema_version": "6.0",
+  "synthetic": true,
+  "description": "P1 review policy. Quorum field exists; enforcement stays one reviewer.",
+  "first_time_verification": true,
+  "standard_required_approval_count": 1,
+  "restricted_required_approval_count": 1,
+  "claim_required_before_decide": true,
+  "default_sla_hours": 48,
+  "due_soon_hours": 4,
+  "unmapped_domain_queue": "GOVERNANCE_DEFAULT",
+  "no_auto_approve": true,
+  "priority_rules": {
+    "first_time_or_medium_confidence": "NORMAL",
+    "high_conflict": "HIGH",
+    "restricted_secret_or_policy": "CRITICAL",
+    "stale_verified": "HIGH"
+  },
+  "primary_type_rules": {
+    "PENDING_REVIEW": "SEMANTIC_REVIEW",
+    "HIGH_CONFLICT": "CONFLICT_REVIEW",
+    "RESTRICTED_OR_PII": "SENSITIVITY_PII_REVIEW",
+    "SECURITY": "SECURITY_REVIEW",
+    "STALE_VERIFIED": "STALE_REVERIFICATION",
+    "NEEDS_MORE_CONTEXT": "SEMANTIC_REVIEW"
+  }
+}

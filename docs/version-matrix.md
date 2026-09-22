@@ -1,4 +1,4 @@
-# F000–F005 version and platform matrix
+# F000–F006 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -80,6 +80,23 @@ F004 does not pin an embedding model, vector database, OCR engine, or Docling/Ti
 
 F005 does not pin a cloud model in this matrix until FULL cloud is enabled in settings. It does
 not add LangChain, LangGraph, an OpenAI SDK, instructor, RapidFuzz, or a glossary service.
+
+## F006 Review Profiles
+
+| Capability | Pinned profile | F006 boundary |
+| --- | --- | --- |
+| HTTP API | schema `6.0` (`/api/v6`) | HITL review only; v1–v5 unchanged |
+| Review policy | `review-policy-f006-v1` | First-time verification; approval count 1; 48h SLA due stored; `no_auto_approve` |
+| Reviewer directory | `reviewers-f006-v1` | Seed actors/roles/domains; not an IdP |
+| Owner/retention refs | `owners-retention-f006-v1` | Controlled IDs for edits; no glossary CRUD |
+| Outbox / events | schema `6.0` | `review.*` reference-only payloads |
+| Publish eligibility | schema `6.0` | Command for F007; not catalog publication |
+| Verified annotation | schema `6.0` | Human decision only; proposal F005 immutable |
+| Queue task | none | No task v4; claim/decide are sync HTTP |
+
+F006 does not pin OpenMetadata, a UI framework, an SLA worker, maker-checker dual approval, or
+notification channels. Restricted `required_approval_count` stays 1 in this profile so P2 quorum
+can raise it without a new HTTP version.
 
 ## OCI manifest digests
 

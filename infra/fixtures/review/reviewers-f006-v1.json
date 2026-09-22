@@ -1,0 +1,57 @@
+{
+  "snapshot_id": "reviewers-f006-v1",
+  "snapshot_version": "reviewers-f006-v1",
+  "schema_version": "6.0",
+  "synthetic": true,
+  "tenant_id": "local-demo",
+  "description": "Seed reviewer directory for F006 P1. Not an identity provider.",
+  "reviewers": [
+    {
+      "actor_id": "steward-hr",
+      "display_name": "HR Data Steward",
+      "roles": ["DATA_STEWARD", "DOMAIN_REVIEWER"],
+      "domains": ["HR"],
+      "domain_term_ids": ["term.domain.hr"],
+      "evidence_scopes": ["metadata", "masked_sample"],
+      "active": true
+    },
+    {
+      "actor_id": "steward-crm",
+      "display_name": "CRM Data Steward",
+      "roles": ["DATA_STEWARD", "DOMAIN_REVIEWER"],
+      "domains": ["Customer", "CRM"],
+      "domain_term_ids": ["term.domain.customer"],
+      "evidence_scopes": ["metadata", "masked_sample"],
+      "active": true
+    },
+    {
+      "actor_id": "steward-gov",
+      "display_name": "Default Governance Steward",
+      "roles": ["DATA_STEWARD", "SECURITY_REVIEWER"],
+      "domains": ["GOVERNANCE_DEFAULT"],
+      "domain_term_ids": [],
+      "evidence_scopes": ["metadata", "masked_sample"],
+      "queues": ["GOVERNANCE_DEFAULT"],
+      "active": true
+    },
+    {
+      "actor_id": "steward-b",
+      "display_name": "Second HR Steward (concurrency)",
+      "roles": ["DATA_STEWARD", "DOMAIN_REVIEWER"],
+      "domains": ["HR"],
+      "domain_term_ids": ["term.domain.hr"],
+      "evidence_scopes": ["metadata", "masked_sample"],
+      "active": true
+    },
+    {
+      "actor_id": "admin-platform",
+      "display_name": "Platform Administrator",
+      "roles": ["PLATFORM_ADMIN"],
+      "domains": ["HR", "Customer", "GOVERNANCE_DEFAULT"],
+      "domain_term_ids": ["term.domain.hr", "term.domain.customer"],
+      "can_reassign": true,
+      "cannot_skip_quorum": true,
+      "active": true
+    }
+  ]
+}
