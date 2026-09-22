@@ -370,9 +370,7 @@ class CatalogUnitOfWork(Protocol):
         occurred_at: datetime,
     ) -> None: ...
 
-    def persist_review_task(
-        self, task: ReviewTask, *, expected_version: int
-    ) -> ReviewTask: ...
+    def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask: ...
 
     def insert_review_assignment(
         self,
@@ -400,9 +398,7 @@ class CatalogUnitOfWork(Protocol):
 
     def insert_review_vote(self, payload: Mapping[str, object]) -> None: ...
 
-    def persist_verified_annotations(
-        self, annotations: Sequence[Mapping[str, object]]
-    ) -> None: ...
+    def persist_verified_annotations(self, annotations: Sequence[Mapping[str, object]]) -> None: ...
 
     def mark_verified_annotations_stale(
         self,

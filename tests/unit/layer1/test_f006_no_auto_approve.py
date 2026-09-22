@@ -19,13 +19,7 @@ from data_platform.layer1.domain.review_task import (
 )
 
 NOW = datetime(2026, 9, 22, tzinfo=UTC)
-_WORKERS = (
-    Path(__file__).resolve().parents[3]
-    / "src"
-    / "data_platform"
-    / "layer1"
-    / "workers"
-)
+_WORKERS = Path(__file__).resolve().parents[3] / "src" / "data_platform" / "layer1" / "workers"
 
 
 def _payload(**overrides: object) -> dict[str, object]:

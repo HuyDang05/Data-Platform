@@ -217,12 +217,12 @@ cùng key không duplicate.
 
 **Purpose**: Architecture, demo commands, acceptance. Không harden timeout/IAM/TLS/SLA/dashboard.
 
-- [ ] T070 [P] Mở rộng architecture tests: domain không import FastAPI/SQLAlchemy; F006 không import OpenMetadata/LLM SDK; decide path không gọi retrieve trong `tests/architecture/test_boundaries.py`
-- [ ] T071 [P] Invariants: tenant concealment, proposal rows immutable after decide, secret/raw restricted không trong outbox payload trong `tests/security/test_f006_core_invariants.py`
-- [ ] T072 Thêm `f006-fixtures` và `f006-demo --fixture A|G` vào `scripts/dev.py` theo `specs/007-hitl-review-enrichment/quickstart.md`
-- [ ] T073 [P] Cập nhật boundary F006 (HITL, publish-eligibility only) trong `README.md`
-- [ ] T074 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
-- [ ] T075 Chạy quickstart Fixture A + G và ghi `artifacts/f006/acceptance-report.md`
+- [X] T070 [P] Mở rộng architecture tests: domain không import FastAPI/SQLAlchemy; F006 không import OpenMetadata/LLM SDK; decide path không gọi retrieve trong `tests/architecture/test_boundaries.py`
+- [X] T071 [P] Invariants: tenant concealment, proposal rows immutable after decide, secret/raw restricted không trong outbox payload trong `tests/security/test_f006_core_invariants.py`
+- [X] T072 Thêm `f006-fixtures` và `f006-demo --fixture A|G` vào `scripts/dev.py` theo `specs/007-hitl-review-enrichment/quickstart.md`
+- [X] T073 [P] Cập nhật boundary F006 (HITL, publish-eligibility only) trong `README.md`
+- [X] T074 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
+- [X] T075 Chạy quickstart Fixture A + G và ghi `artifacts/f006/acceptance-report.md`
 
 ---
 

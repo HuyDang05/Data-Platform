@@ -533,9 +533,7 @@ def create_more_context_decision(
         )
     selected = tuple(claim_ids)
     if not selected:
-        selected = tuple(
-            UUID(str(claim["claim_id"])) for claim in claims if claim.get("claim_id")
-        )
+        selected = tuple(UUID(str(claim["claim_id"])) for claim in claims if claim.get("claim_id"))
     decision_id = uuid4()
     vote = ReviewVote(
         id=uuid4(),

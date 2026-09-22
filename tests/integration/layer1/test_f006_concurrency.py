@@ -175,9 +175,7 @@ def test_audit_failure_does_not_commit_verified() -> None:
     unit, task_id, version = _prepare()
     unit.fail_audit = True
     with pytest.raises(RuntimeError, match="audit failed"):
-        SubmitReviewDecision(
-            _SnapshotRepo(unit), FileReviewerDirectory(), FixedClock(NOW)
-        ).execute(
+        SubmitReviewDecision(_SnapshotRepo(unit), FileReviewerDirectory(), FixedClock(NOW)).execute(
             task_id,
             SubmitDecisionRequest(action="APPROVE"),
             expected_version=version,

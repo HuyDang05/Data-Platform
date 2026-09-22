@@ -148,6 +148,7 @@ def upgrade() -> None:
         sa.Column("publish_eligible", sa.Boolean(), nullable=False),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_review_decisions"),
+        sa.UniqueConstraint("tenant_id", "id", name="uq_review_decisions_tenant_id"),
         sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_review_decisions_idempotency"),
         sa.ForeignKeyConstraint(
             ["tenant_id", "task_id"],
@@ -169,8 +170,8 @@ def upgrade() -> None:
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_review_votes"),
         sa.ForeignKeyConstraint(
-            ["decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_review_votes_decision",
             ondelete="RESTRICT",
         ),
@@ -195,8 +196,8 @@ def upgrade() -> None:
         sa.Column("controlled_ref", sa.String(length=128), nullable=True),
         sa.PrimaryKeyConstraint("id", name="pk_field_corrections"),
         sa.ForeignKeyConstraint(
-            ["decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_field_corrections_decision",
             ondelete="RESTRICT",
         ),
@@ -224,8 +225,8 @@ def upgrade() -> None:
         sa.Column("effective", sa.Boolean(), nullable=False),
         sa.PrimaryKeyConstraint("id", "annotation_version", name="pk_verified_annotations"),
         sa.ForeignKeyConstraint(
-            ["decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_verified_annotations_decision",
             ondelete="RESTRICT",
         ),
@@ -276,8 +277,8 @@ def upgrade() -> None:
         sa.Column("correlation_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.PrimaryKeyConstraint("command_id", name="pk_publish_eligibility"),
         sa.ForeignKeyConstraint(
-            ["decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_publish_eligibility_decision",
             ondelete="RESTRICT",
         ),
@@ -294,8 +295,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_feedback_records"),
         sa.ForeignKeyConstraint(
-            ["decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_feedback_records_decision",
             ondelete="RESTRICT",
         ),
@@ -323,8 +324,8 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
-            ["previous_decision_id"],
-            [f"{SCHEMA}.review_decisions.id"],
+            ["tenant_id", "previous_decision_id"],
+            [f"{SCHEMA}.review_decisions.tenant_id", f"{SCHEMA}.review_decisions.id"],
             name="fk_reverification_previous_decision",
             ondelete="RESTRICT",
         ),

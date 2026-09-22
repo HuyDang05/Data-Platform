@@ -42,9 +42,7 @@ from integration.layer1.test_f005_rule_only import (
 from integration.layer1.test_f006_ingest import _ReviewUnit
 
 CORRELATION = UUID("33333333-3333-4333-8333-333333333333")
-REJECT_REASON = (
-    "Evidence không đủ và đề xuất Domain Sales không khớp ngữ cảnh reviewer."
-)
+REJECT_REASON = "Evidence không đủ và đề xuất Domain Sales không khớp ngữ cảnh reviewer."
 GAP = "ContextPackage rỗng; cần Data Dictionary hoặc SRS."
 
 

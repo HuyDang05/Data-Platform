@@ -219,9 +219,7 @@ def test_ac038_audit_failure_rolls_back_verified() -> None:
     unit, task_id = _fixture_g()
     unit.fail_audit = True
     with pytest.raises(RuntimeError, match="audit failed"):
-        SubmitReviewDecision(
-            _SnapshotRepo(unit), FileReviewerDirectory(), FixedClock(NOW)
-        ).execute(
+        SubmitReviewDecision(_SnapshotRepo(unit), FileReviewerDirectory(), FixedClock(NOW)).execute(
             task_id,
             SubmitDecisionRequest(action="APPROVE"),
             expected_version=3,

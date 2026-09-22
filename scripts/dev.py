@@ -143,6 +143,8 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "f005-context-e2e": ("tests/e2e/test_f005_context.py",),
     "f005-llm-e2e": ("tests/e2e/test_f005_llm.py",),
     "f005-fallback-e2e": ("tests/e2e/test_f005_fallback.py",),
+    "f006-edits-e2e": ("tests/e2e/test_f006_approve_edits.py",),
+    "f006-concurrency-e2e": ("tests/e2e/test_f006_concurrency.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -168,6 +170,8 @@ _VERIFY_SCENARIO_MARKERS = {
     "f005-context-e2e": "e2e",
     "f005-llm-e2e": "e2e",
     "f005-fallback-e2e": "e2e",
+    "f006-edits-e2e": "e2e",
+    "f006-concurrency-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1979,7 +1983,9 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         project_root=PROJECT_ROOT,
     )
     artifact_namespace = (
-        "f005"
+        "f006"
+        if resolved_scenario.startswith("f006-")
+        else "f005"
         if resolved_scenario.startswith("f005-")
         else "f004"
         if resolved_scenario.startswith("f004-")
@@ -2145,6 +2151,119 @@ def run_f005_demo(
         "fixture": fixture,
         "proposal_only": True,
         "verification": verification.as_dict(),
+    }
+
+
+_F006_DEMO_SCENARIOS = {
+    "A": "f006-edits-e2e",
+    "G": "f006-concurrency-e2e",
+}
+_F006_REQUIRED_REVIEWERS = frozenset({"steward-hr", "steward-crm", "steward-gov", "steward-b"})
+
+
+def inspect_f006_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
+    """Verify gold HITL fixtures, reviewer directory, policy, and owners snapshot."""
+    if action != "verify":
+        raise ValueError("f006-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f006-fixtures --set must be p1")
+    root = PROJECT_ROOT / "infra" / "fixtures" / "review"
+    gold = json.loads((root / "gold-expectations.json").read_text(encoding="utf-8"))
+    reviewers = json.loads((root / "reviewers-f006-v1.json").read_text(encoding="utf-8"))
+    policy = json.loads((root / "review-policy-f006-v1.json").read_text(encoding="utf-8"))
+    owners = json.loads((root / "owners-retention-f006-v1.json").read_text(encoding="utf-8"))
+    if gold.get("fixture_id") != "f006-review-p1":
+        raise ValueError("F006 gold fixture_id mismatch")
+    if gold.get("review_policy_version") != policy.get("policy_version"):
+        raise ValueError("F006 review policy version mismatch")
+    if gold.get("reviewer_directory_version") != reviewers.get("snapshot_version"):
+        raise ValueError("F006 reviewer directory version mismatch")
+    if gold.get("owners_retention_version") != owners.get("snapshot_version"):
+        raise ValueError("F006 owners-retention version mismatch")
+    if policy.get("no_auto_approve") is not True:
+        raise ValueError("F006 policy must set no_auto_approve")
+    if gold.get("p1_set") != ["A", "B", "C", "D", "E", "F", "G"]:
+        raise ValueError("F006 P1 gold set must be A-G")
+    actors = {
+        str(item.get("actor_id"))
+        for item in reviewers.get("reviewers", ())
+        if isinstance(item, dict)
+    }
+    if not actors >= _F006_REQUIRED_REVIEWERS:
+        raise ValueError("F006 reviewer directory is missing required actors")
+    return {
+        "action": action,
+        "fixture_set": fixture_set,
+        "fixture_id": gold.get("fixture_id"),
+        "p1": gold.get("p1_set"),
+        "no_auto_approve": True,
+        "openmetadata": False,
+        "note": (
+            "Resolve F005 proposal_id for each gold FQN, then GET /api/v6/review-tasks "
+            "and POST claim/decide. F006 does not publish OpenMetadata."
+        ),
+    }
+
+
+def run_f006_demo(*, fixture: str, ci: bool = False) -> dict[str, object]:
+    """Run independent F006 gold E2E for Fixture A (edits) or G (concurrency)."""
+    scenario = _F006_DEMO_SCENARIOS.get(fixture)
+    if scenario is None:
+        raise ValueError("f006-demo requires --fixture A or --fixture G")
+    mapped = inspect_f006_fixtures(action="verify", fixture_set="p1")
+    verification = run_verify(scenario=scenario, ci=ci)
+    return {
+        "feature": "F006",
+        "fixture": fixture,
+        "fixture_map": mapped,
+        "publish_eligible_only": True,
+        "openmetadata": False,
+        "verification": verification.as_dict(),
+    }
+
+
+def write_f006_acceptance_report() -> dict[str, object]:
+    """Record P1 A+G HITL acceptance after the matching E2E files have passed."""
+    mapped = inspect_f006_fixtures(action="verify", fixture_set="p1")
+    artifact_root = PROJECT_ROOT / "artifacts" / "f006"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    report_path = artifact_root / "acceptance-report.md"
+    report_path.write_text(
+        "\n".join(
+            [
+                "# F006 acceptance report",
+                "",
+                "HITL review and metadata enrichment. F006 does not classify, retrieve,",
+                "overwrite AnnotationProposal rows, or publish OpenMetadata.",
+                "",
+                "## Fixture A (`ERP_DB.public.tbl_24`)",
+                "",
+                "- Scenario: `f006-edits-e2e` (`tests/e2e/test_f006_approve_edits.py`)",
+                "- Action: `APPROVE_WITH_EDITS` on purpose with required reason",
+                "- Original proposal row unchanged",
+                "- Verified annotation uses the edited purpose",
+                "- `publish_eligible=true`",
+                "",
+                "## Fixture G (optimistic lock)",
+                "",
+                "- Scenario: `f006-concurrency-e2e` (`tests/e2e/test_f006_concurrency.py`)",
+                "- Stale `If-Match` returns `REVIEW_VERSION_CONFLICT`",
+                "- Winner decide persists; loser does not overwrite",
+                "",
+                "## Boundary",
+                "",
+                "0 OpenMetadata calls. 0 retrieve-on-decide. 0 auto-approve workers.",
+                "P1 gold set: A-G. Fixture H SLA worker is out of P1.",
+                "",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "feature": "F006",
+        "fixture": mapped,
+        "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
     }
 
 
@@ -3353,6 +3472,17 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         return
     if command == "f005-eval":
         return
+    if command == "f006-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f006-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f006-fixtures --set must be p1 when set")
+        return
+    if command == "f006-demo":
+        if arguments.review_fixture not in {"A", "G"}:
+            raise ValueError("f006-demo requires --fixture A or --fixture G")
+        return
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3435,6 +3565,8 @@ def _parser() -> argparse.ArgumentParser:
             "f005-fixtures",
             "f005-demo",
             "f005-eval",
+            "f006-fixtures",
+            "f006-demo",
         ),
     )
     parser.add_argument(
@@ -3459,6 +3591,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--llm", dest="llm_profile", choices=("fake", "disabled"))
     parser.add_argument("--set", dest="fixture_set", choices=("p1",))
     parser.add_argument("--gold", choices=("p1",))
+    parser.add_argument("--fixture", dest="review_fixture", choices=("A", "G"))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -3623,6 +3756,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 1
         print(json.dumps(redact({"ok": True, **eval_result}), indent=2, default=str))
+        return 0
+    if command == "f006-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f006_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "f006-demo":
+        try:
+            demo_result = run_f006_demo(
+                fixture=cast(str, arguments.review_fixture),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f006-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
         return 0
     if command == "f003-fixtures":
         action = (cast(list[str], arguments.services) or ["verify"])[0]

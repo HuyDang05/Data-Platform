@@ -66,9 +66,7 @@ _TRANSITIONS: dict[ReviewTaskStatus, frozenset[ReviewTaskStatus]] = {
             ReviewTaskStatus.CANCELLED,
         }
     ),
-    ReviewTaskStatus.MORE_CONTEXT: frozenset(
-        {ReviewTaskStatus.STALE, ReviewTaskStatus.CANCELLED}
-    ),
+    ReviewTaskStatus.MORE_CONTEXT: frozenset({ReviewTaskStatus.STALE, ReviewTaskStatus.CANCELLED}),
 }
 
 

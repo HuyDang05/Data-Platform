@@ -52,9 +52,7 @@ def assert_same_tenant(task: ReviewTask, tenant_id: str) -> None:
         raise EligibilityError("NOT_FOUND", "Review task was not found")
 
 
-def assert_can_claim(
-    task: ReviewTask, reviewer: ReviewerProfile | None, tenant_id: str
-) -> None:
+def assert_can_claim(task: ReviewTask, reviewer: ReviewerProfile | None, tenant_id: str) -> None:
     assert_same_tenant(task, tenant_id)
     if reviewer is None or not reviewer.active:
         raise EligibilityError("REVIEWER_NOT_ELIGIBLE", "Reviewer is not eligible")
@@ -84,9 +82,7 @@ def assert_can_reassign(
     assert_can_claim(task, target, tenant_id)
 
 
-def assert_can_decide(
-    task: ReviewTask, reviewer: ReviewerProfile | None, tenant_id: str
-) -> None:
+def assert_can_decide(task: ReviewTask, reviewer: ReviewerProfile | None, tenant_id: str) -> None:
     assert_can_claim(task, reviewer, tenant_id)
     if task.claimed_by is None or reviewer is None or task.claimed_by != reviewer.actor_id:
         raise EligibilityError("REVIEWER_NOT_ELIGIBLE", "Reviewer no longer holds the claim")

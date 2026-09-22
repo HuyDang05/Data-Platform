@@ -180,9 +180,7 @@ class _Unit:
     def persist_classification_run(self, run: ClassificationRun) -> None:
         self.classifications[run.id] = run
 
-    def load_classification_run(
-        self, tenant_id: str, run_id: UUID
-    ) -> ClassificationRun | None:
+    def load_classification_run(self, tenant_id: str, run_id: UUID) -> ClassificationRun | None:
         run = self.classifications.get(run_id)
         if run is None or run.tenant_id != tenant_id:
             return None
@@ -200,9 +198,7 @@ class _Unit:
         del tenant_id, run_id
         self.claims.extend(claims)
 
-    def persist_evidence_links(
-        self, tenant_id: str, links: Sequence[Mapping[str, object]]
-    ) -> None:
+    def persist_evidence_links(self, tenant_id: str, links: Sequence[Mapping[str, object]]) -> None:
         del tenant_id
         self.evidence.extend(links)
 
@@ -227,9 +223,7 @@ class _Unit:
         del tenant_id, asset_id, asset_version
         return tuple(self.verified)
 
-    def list_conflict_reports(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[Mapping[str, object]]:
+    def list_conflict_reports(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         del tenant_id, run_id
         return tuple(self.conflicts)
 
@@ -248,27 +242,19 @@ class _Unit:
         del tenant_id
         return self.packages.get(package_id)
 
-    def load_annotation_proposal(
-        self, tenant_id: str, run_id: UUID
-    ) -> Mapping[str, object] | None:
+    def load_annotation_proposal(self, tenant_id: str, run_id: UUID) -> Mapping[str, object] | None:
         del tenant_id
         return self.proposals.get(run_id)
 
-    def load_safety_decision(
-        self, tenant_id: str, run_id: UUID
-    ) -> Mapping[str, object] | None:
+    def load_safety_decision(self, tenant_id: str, run_id: UUID) -> Mapping[str, object] | None:
         del tenant_id, run_id
         return self.safety
 
-    def list_semantic_claims(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[Mapping[str, object]]:
+    def list_semantic_claims(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         del tenant_id, run_id
         return tuple(self.claims)
 
-    def list_evidence_links(
-        self, tenant_id: str, run_id: UUID
-    ) -> Sequence[object]:
+    def list_evidence_links(self, tenant_id: str, run_id: UUID) -> Sequence[object]:
         del tenant_id, run_id
         return ()
 

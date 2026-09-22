@@ -94,9 +94,7 @@ def claim_review_task(
     context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
 ) -> ReviewTaskSummary:
     claim = cast(ClaimReviewTask, request.app.state.claim_review_task)
-    return review_task_summary(
-        claim.execute(task_id, expected_version=if_match, context=context)
-    )
+    return review_task_summary(claim.execute(task_id, expected_version=if_match, context=context))
 
 
 @router.post(

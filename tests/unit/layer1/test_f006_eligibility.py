@@ -69,9 +69,7 @@ def _task(*, domain: str | None = "HR", tenant: str = "synthetic-tenant") -> Rev
 
 
 def _hr() -> ReviewerProfile:
-    return ReviewerProfile(
-        "steward-hr", ("DATA_STEWARD", "DOMAIN_REVIEWER"), ("HR",), True
-    )
+    return ReviewerProfile("steward-hr", ("DATA_STEWARD", "DOMAIN_REVIEWER"), ("HR",), True)
 
 
 def _crm() -> ReviewerProfile:
@@ -134,9 +132,7 @@ def test_reassign_requires_reason_and_admin() -> None:
 
 def test_lost_rights_release_and_block_decide() -> None:
     claimed = _task(domain="HR").apply_claim("steward-hr", now=NOW)
-    inactive = ReviewerProfile(
-        "steward-hr", ("DATA_STEWARD", "DOMAIN_REVIEWER"), ("HR",), False
-    )
+    inactive = ReviewerProfile("steward-hr", ("DATA_STEWARD", "DOMAIN_REVIEWER"), ("HR",), False)
     assert must_release_lost_rights(claimed, inactive, "synthetic-tenant")
     with pytest.raises(EligibilityError, match="REVIEWER_NOT_ELIGIBLE"):
         assert_can_decide(claimed, inactive, "synthetic-tenant")

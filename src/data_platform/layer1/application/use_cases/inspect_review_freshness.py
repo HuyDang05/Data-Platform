@@ -46,11 +46,7 @@ def persist_stale_if_needed(unit: object, task: ReviewTask) -> ReviewTask:
 def _latest_version(unit: object, task: ReviewTask) -> int:
     versions = getattr(unit, "versions", None)
     if isinstance(versions, Mapping):
-        numbers = [
-            number
-            for (asset_id, number) in versions
-            if asset_id == task.asset_id
-        ]
+        numbers = [number for (asset_id, number) in versions if asset_id == task.asset_id]
         if numbers:
             return max(int(number) for number in numbers)
     return task.asset_version

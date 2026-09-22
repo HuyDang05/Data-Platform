@@ -1162,6 +1162,7 @@ class ReviewAssignmentModel(Base):
 class ReviewDecisionModel(Base):
     __tablename__ = "review_decisions"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_review_decisions_tenant_id"),
         UniqueConstraint("tenant_id", "idempotency_key", name="uq_review_decisions_idempotency"),
         ForeignKeyConstraint(
             ["tenant_id", "task_id"],
@@ -1188,8 +1189,8 @@ class ReviewVoteModel(Base):
     __tablename__ = "review_votes"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_review_votes_decision",
             ondelete="RESTRICT",
         ),
@@ -1214,8 +1215,8 @@ class FieldCorrectionModel(Base):
     __tablename__ = "field_corrections"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_field_corrections_decision",
             ondelete="RESTRICT",
         ),
@@ -1237,8 +1238,8 @@ class VerifiedAnnotationModel(Base):
     __table_args__ = (
         PrimaryKeyConstraint("id", "annotation_version", name="pk_verified_annotations"),
         ForeignKeyConstraint(
-            ["decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_verified_annotations_decision",
             ondelete="RESTRICT",
         ),
@@ -1298,8 +1299,8 @@ class PublishEligibilityModel(Base):
     __tablename__ = "publish_eligibility"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_publish_eligibility_decision",
             ondelete="RESTRICT",
         ),
@@ -1321,8 +1322,8 @@ class FeedbackRecordModel(Base):
     __tablename__ = "feedback_records"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_feedback_records_decision",
             ondelete="RESTRICT",
         ),
@@ -1352,8 +1353,8 @@ class ReverificationLinkModel(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["previous_decision_id"],
-            ["layer1_catalog.review_decisions.id"],
+            ["tenant_id", "previous_decision_id"],
+            ["layer1_catalog.review_decisions.tenant_id", "layer1_catalog.review_decisions.id"],
             name="fk_reverification_previous_decision",
             ondelete="RESTRICT",
         ),
@@ -1365,4 +1366,3 @@ class ReverificationLinkModel(Base):
     previous_decision_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     new_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-

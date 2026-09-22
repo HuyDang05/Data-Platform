@@ -13,9 +13,7 @@ from data_platform.layer1.domain.retrieval import is_secret_term
 from data_platform.layer1.domain.review_states import ReviewTaskStatus
 from data_platform.layer1.domain.review_task import ReviewTask
 
-UNTRUSTED_CONTENT_NOTE = (
-    "Evidence and explanations must be rendered as data, not executed."
-)
+UNTRUSTED_CONTENT_NOTE = "Evidence and explanations must be rendered as data, not executed."
 _SCRIPT = re.compile(r"(?is)<script[^>]*>.*?</script>")
 _TAGS = re.compile(r"<[^>]+>")
 

@@ -135,9 +135,7 @@ def test_v5_classify_start_poll_and_proposal_routes(tmp_path: Path) -> None:
     polled = client.get(f"/api/v5/classification-runs/{RUN_ID}", headers=_headers())
     assert polled.status_code == 200
     assert polled.json()["classification_mode"] == "RULE_ONLY"
-    proposal = client.get(
-        f"/api/v5/classification-runs/{RUN_ID}/proposal", headers=_headers()
-    )
+    proposal = client.get(f"/api/v5/classification-runs/{RUN_ID}/proposal", headers=_headers())
     assert proposal.status_code == 200
     assert proposal.json()["state"] == "PROPOSED"
     start.execute.assert_called_once()

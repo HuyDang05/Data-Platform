@@ -44,9 +44,7 @@ def load_controlled_vocabulary(
     stewards = catalog.get("stewards") or ()
     policies = catalog.get("retention_policies") or ()
     return ControlledVocabulary(
-        glossary_term_ids=frozenset(
-            term.term_id for term in snapshot.terms if term.active
-        ),
+        glossary_term_ids=frozenset(term.term_id for term in snapshot.terms if term.active),
         owner_team_ids=frozenset(
             str(cast(dict[str, Any], item)["owner_team_id"])
             for item in teams

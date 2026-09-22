@@ -111,9 +111,11 @@ def test_late_llm_callback_does_not_succeed() -> None:
     )
     unit = _Unit(
         {asset_id: _asset(asset_id)},
-        {(asset_id, 1): _version(
-            asset_id, ("ma_nv", "hsl"), database="ERP_DB", object_name="tbl_24"
-        )},
+        {
+            (asset_id, 1): _version(
+                asset_id, ("ma_nv", "hsl"), database="ERP_DB", object_name="tbl_24"
+            )
+        },
         _Source(SOURCE_ID),
         classifications={classification.id: classification},
     )

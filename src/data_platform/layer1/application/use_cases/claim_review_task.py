@@ -93,9 +93,7 @@ class ClaimReviewTask:
                 )
             return stored
 
-    def release_if_ineligible(
-        self, task_id: UUID, *, context: AccessContext
-    ) -> ReviewTask:
+    def release_if_ineligible(self, task_id: UUID, *, context: AccessContext) -> ReviewTask:
         reviewer = reviewer_profile(self._directory, context.actor_id)
         now = self._clock.now()
         with self._repository.transaction() as unit:

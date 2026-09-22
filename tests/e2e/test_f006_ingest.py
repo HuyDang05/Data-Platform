@@ -111,9 +111,9 @@ def _run_rule_only(fields: tuple[str, ...]) -> tuple[_ReviewUnit, UUID]:
         classifications={classification.id: classification},
     )
     run, message = _running(asset_id, classification)
-    ExecuteClassification(
-        _Repo(unit), FixedClock(NOW), review_intake=_ingest(unit)
-    ).execute(run, message)
+    ExecuteClassification(_Repo(unit), FixedClock(NOW), review_intake=_ingest(unit)).execute(
+        run, message
+    )
     return unit, classification.id
 
 

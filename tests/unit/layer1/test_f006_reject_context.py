@@ -21,9 +21,7 @@ from data_platform.layer1.domain.review_states import QuorumStatus
 from data_platform.layer1.domain.review_task import ReviewTask
 
 NOW = datetime(2026, 9, 22, tzinfo=UTC)
-REJECT_REASON = (
-    "Evidence không đủ và đề xuất Domain Sales không khớp ngữ cảnh reviewer."
-)
+REJECT_REASON = "Evidence không đủ và đề xuất Domain Sales không khớp ngữ cảnh reviewer."
 GAP = "ContextPackage rỗng; cần Data Dictionary hoặc SRS."
 
 

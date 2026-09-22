@@ -78,9 +78,7 @@ class SubmitReviewDecision:
         reviewer = reviewer_profile(self._directory, context.actor_id)
         now = self._clock.now()
         with self._repository.transaction() as unit:
-            existing = unit.find_review_decision_by_idempotency(
-                context.tenant_id, idempotency_key
-            )
+            existing = unit.find_review_decision_by_idempotency(context.tenant_id, idempotency_key)
             if existing is not None:
                 task = unit.load_review_task(context.tenant_id, task_id)
                 if task is None:
@@ -186,9 +184,7 @@ class SubmitReviewDecision:
                 tenant_id=stored.tenant_id,
                 review_task_id=stored.id,
                 task_version=stored.version,
-                payload=_event_payload(
-                    decision, stored, now, context.correlation_id, event_type
-                ),
+                payload=_event_payload(decision, stored, now, context.correlation_id, event_type),
                 correlation_id=context.correlation_id,
                 causation_id=stored.id,
                 occurred_at=now,

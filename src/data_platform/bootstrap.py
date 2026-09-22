@@ -396,16 +396,10 @@ def build_runtime(
     llm_classifier: LlmClassifier = FakeStructuredLlmClassifier()
     review_policy = FileReviewPolicy()
     reviewer_directory = FileReviewerDirectory()
-    ingest_review_task = IngestReviewTask(
-        source_repository, review_policy.load(), runtime_clock
-    )
+    ingest_review_task = IngestReviewTask(source_repository, review_policy.load(), runtime_clock)
     list_review_queue = ListReviewQueue(source_repository, reviewer_directory)
-    claim_review_task = ClaimReviewTask(
-        source_repository, reviewer_directory, runtime_clock
-    )
-    reassign_review_task = ReassignReviewTask(
-        source_repository, reviewer_directory, runtime_clock
-    )
+    claim_review_task = ClaimReviewTask(source_repository, reviewer_directory, runtime_clock)
+    reassign_review_task = ReassignReviewTask(source_repository, reviewer_directory, runtime_clock)
     get_decision_package = GetDecisionPackage(source_repository, reviewer_directory)
     submit_review_decision = SubmitReviewDecision(
         source_repository,

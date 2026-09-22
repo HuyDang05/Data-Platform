@@ -390,3 +390,58 @@ def test_f005_classification_path_has_no_tool_allowlist() -> None:
         assert all(token not in text for token in _F005_TOOL_TOKENS), path
     llm_dir = {path for path in Path("src/data_platform/layer1/infrastructure/llm").glob("*.py")}
     assert llm_dir >= _F005_LLM_ADAPTERS
+
+
+_F006_FRAMEWORKS = frozenset({"fastapi", "sqlalchemy", "httpx"})
+_F006_LLM_SDKS = frozenset({"openai", "langchain", "langgraph", "anthropic", "httpx"})
+_F006_CATALOG_TOKENS = ("OpenMetadata", "openmetadata", "ProcessingPlan")
+_F006_RETRIEVE_TOKENS = ("RetrieveContext", "retrieve_context", "ExecuteClassification")
+_F006_DOMAIN_PATHS = (
+    Path("src/data_platform/layer1/domain/eligibility.py"),
+    *Path("src/data_platform/layer1/domain").glob("review_*.py"),
+)
+_F006_APPLICATION_PATHS = (
+    *Path("src/data_platform/layer1/application/use_cases").glob("*review*.py"),
+    Path("src/data_platform/layer1/application/use_cases/get_decision_package.py"),
+    Path("src/data_platform/layer1/application/use_cases/inspect_review_freshness.py"),
+    *Path("src/data_platform/layer1/application/ports").glob("review*.py"),
+)
+_F006_SURFACE_PATHS = (
+    Path("src/data_platform/layer1/api/v6"),
+    Path("src/data_platform/layer1/contracts/v6"),
+    Path("src/data_platform/layer1/infrastructure/review"),
+)
+_F006_DECIDE_PATHS = (
+    Path("src/data_platform/layer1/application/use_cases/submit_review_decision.py"),
+    Path("src/data_platform/layer1/application/use_cases/get_decision_package.py"),
+)
+
+
+def _f006_python_files() -> tuple[Path, ...]:
+    files: list[Path] = [*_F006_DOMAIN_PATHS, *_F006_APPLICATION_PATHS]
+    for root in _F006_SURFACE_PATHS:
+        files.extend(root.rglob("*.py"))
+    return tuple(path for path in files if path.is_file())
+
+
+@pytest.mark.architecture
+def test_f006_domain_stays_free_of_fastapi_sqlalchemy_and_http_clients() -> None:
+    for path in _F006_DOMAIN_PATHS:
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F006_FRAMEWORKS), path
+
+
+@pytest.mark.architecture
+def test_f006_does_not_import_openmetadata_or_llm_sdks() -> None:
+    for path in _f006_python_files():
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F006_LLM_SDKS), path
+        text = path.read_text(encoding="utf-8")
+        assert all(token not in text for token in _F006_CATALOG_TOKENS), path
+
+
+@pytest.mark.architecture
+def test_f006_decide_path_does_not_call_retrieve() -> None:
+    for path in _F006_DECIDE_PATHS:
+        text = path.read_text(encoding="utf-8")
+        assert all(token not in text for token in _F006_RETRIEVE_TOKENS), path

@@ -16,12 +16,15 @@ from data_platform.layer1.domain.confidence import (
 
 
 def test_full_components_sum_to_one() -> None:
-    assert weighted_confidence(
-        rule=RULE_WEIGHT,
-        glossary=GLOSSARY_WEIGHT,
-        document=DOCUMENT_WEIGHT,
-        llm_self=LLM_WEIGHT,
-    ) == 1.0
+    assert (
+        weighted_confidence(
+            rule=RULE_WEIGHT,
+            glossary=GLOSSARY_WEIGHT,
+            document=DOCUMENT_WEIGHT,
+            llm_self=LLM_WEIGHT,
+        )
+        == 1.0
+    )
 
 
 def test_missing_component_stays_zero_without_redistribution() -> None:

@@ -95,3 +95,21 @@ The fixture command maps gold A–H onto existing catalog FQNs. Demos run indepe
 mode. Eval writes four-mode traces plus gold F/G/H routes to
 `artifacts/f005/acceptance-report.md`. See the
 [F005 acceptance guide](specs/006-semantic-metadata-classification/quickstart.md).
+
+- F006 reviews F005 proposals through `/api/v6` into human decisions and
+  **publish-eligibility**. It does **not** classify, retrieve context, overwrite
+  AnnotationProposal rows, set verified metadata without a valid decision, or publish
+  to OpenMetadata.
+
+Run the pinned F006 HITL acceptance path against existing F005 proposals (no new source):
+
+```bash
+uv run --frozen python scripts/dev.py f006-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f006-demo --fixture A
+uv run --frozen python scripts/dev.py f006-demo --fixture G
+```
+
+The fixture command checksums reviewers, policy, owners/retention, and gold A–G. Demo A
+is APPROVE_WITH_EDITS; demo G is optimistic-lock conflict. Reports write to
+`artifacts/f006/acceptance-report.md`. See the
+[F006 acceptance guide](specs/007-hitl-review-enrichment/quickstart.md).

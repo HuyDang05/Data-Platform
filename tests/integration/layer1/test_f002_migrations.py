@@ -51,6 +51,7 @@ EXPECTED_TABLES = {
     "review_tasks",
     "review_votes",
     "verified_annotations",
+    "reverification_links",
 }
 
 

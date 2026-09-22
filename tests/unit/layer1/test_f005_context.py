@@ -81,9 +81,7 @@ def test_superseded_evidence_is_not_used() -> None:
 
 
 def test_context_not_found_has_no_citations() -> None:
-    missing = validate_context_package(
-        None, tenant_id=TENANT, asset_id=ASSET_ID, asset_version=1
-    )
+    missing = validate_context_package(None, tenant_id=TENANT, asset_id=ASSET_ID, asset_version=1)
     empty = validate_context_package(
         _payload(result_status="NO_RESULT", evidence=()),
         tenant_id=TENANT,
@@ -152,15 +150,9 @@ def test_links_are_per_claim_not_a_shared_bag() -> None:
 
 def test_expanded_retrieval_runs_once_when_confidence_below_review() -> None:
     weak = [{"confidence": 0.3, "claim_id": "c1"}]
-    assert needs_expanded_retrieval(
-        already_expanded=False, context_usable=False, claims=weak
-    )
-    assert not needs_expanded_retrieval(
-        already_expanded=False, context_usable=True, claims=weak
-    )
-    assert not needs_expanded_retrieval(
-        already_expanded=True, context_usable=False, claims=weak
-    )
+    assert needs_expanded_retrieval(already_expanded=False, context_usable=False, claims=weak)
+    assert not needs_expanded_retrieval(already_expanded=False, context_usable=True, claims=weak)
+    assert not needs_expanded_retrieval(already_expanded=True, context_usable=False, claims=weak)
 
 
 def test_document_score_is_zero_without_links() -> None:

@@ -57,9 +57,7 @@ def _final_value(decision: ReviewDecision, claim: Mapping[str, object]) -> str |
     return _safe_label(claim.get("proposed_value"))
 
 
-def _evidence_ids(
-    evidence_links: Sequence[Mapping[str, object]], claim_id: str
-) -> list[str]:
+def _evidence_ids(evidence_links: Sequence[Mapping[str, object]], claim_id: str) -> list[str]:
     return [
         str(item.get("evidence_id") or "")
         for item in evidence_links
@@ -138,9 +136,7 @@ def create_feedback_record(
             "decision_id": str(decision.id),
             "action": decision.action.value,
             "rejection": (
-                None
-                if decision.action is not ReviewAction.REJECT
-                else _safe_label(decision.reason)
+                None if decision.action is not ReviewAction.REJECT else _safe_label(decision.reason)
             ),
             "claims": claim_rows,
             "corrections": [

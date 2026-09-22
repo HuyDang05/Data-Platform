@@ -135,6 +135,18 @@ class IngestReviewTask:
         recommendation = str(proposal["route_recommendation"])
         reason_code = str(proposal["route_reason_code"])
         high_conflict = high_conflict_from_reports(conflicts) or reason_code == "HIGH_CONFLICT"
+        same_input = _task_for_input(
+            unit,
+            tenant_id=tenant_id,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            input_fingerprint=classification.input_fingerprint,
+            policy_version=self._policy.policy_version,
+        )
+        if same_input is not None:
+            if is_terminal(same_input.status):
+                _record_late_intake(unit, same_input, classification.id, now)
+            return IngestReviewTaskResult(task=same_input, created=False)
         if verified and not high_conflict:
             reason_code = "STALE_VERIFIED"
         plan = plan_review_intake(
@@ -213,9 +225,7 @@ class IngestReviewTask:
                     tenant_id=tenant_id,
                     previous_task_id=prior.id,
                     previous_decision_id=(
-                        None
-                        if previous_decision is None
-                        else UUID(str(previous_decision["id"]))
+                        None if previous_decision is None else UUID(str(previous_decision["id"]))
                     ),
                     new_task_id=task.id,
                     created_at=now,
@@ -232,6 +242,31 @@ class IngestReviewTask:
             occurred_at=now,
         )
         return IngestReviewTaskResult(task=task, created=True)
+
+
+def _task_for_input(
+    unit: object,
+    *,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    input_fingerprint: str,
+    policy_version: str,
+) -> ReviewTask | None:
+    listing = getattr(unit, "list_review_tasks", None)
+    if not callable(listing):
+        return None
+    matches = [
+        task
+        for task in listing(tenant_id)
+        if task.asset_id == asset_id
+        and task.asset_version == asset_version
+        and task.input_fingerprint == input_fingerprint
+        and task.policy_version == policy_version
+    ]
+    if not matches:
+        return None
+    return max(matches, key=lambda task: task.created_at)
 
 
 def _existing_task(
@@ -429,9 +464,7 @@ def _prior_review_task(
     return max(candidates, key=lambda task: task.created_at)
 
 
-def _latest_decision(
-    unit: object, tenant_id: str, task_id: UUID
-) -> dict[str, object] | None:
+def _latest_decision(unit: object, tenant_id: str, task_id: UUID) -> dict[str, object] | None:
     finder = getattr(unit, "find_latest_review_decision_for_task", None)
     if callable(finder):
         record = finder(tenant_id, task_id)

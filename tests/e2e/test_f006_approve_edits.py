@@ -116,17 +116,13 @@ def _prepare(
     return unit, task.id
 
 
-def _claimed_submit(
-    unit: _ReviewUnit, task_id: UUID
-) -> tuple[SubmitReviewDecision, int]:
+def _claimed_submit(unit: _ReviewUnit, task_id: UUID) -> tuple[SubmitReviewDecision, int]:
     clock = FixedClock(NOW)
     directory = FileReviewerDirectory()
     claimed = ClaimReviewTask(_Repo(unit), directory, clock).execute(
         task_id, expected_version=1, context=_context()
     )
-    submit = SubmitReviewDecision(
-        _Repo(unit), directory, clock, load_controlled_vocabulary()
-    )
+    submit = SubmitReviewDecision(_Repo(unit), directory, clock, load_controlled_vocabulary())
     return submit, claimed.version
 
 

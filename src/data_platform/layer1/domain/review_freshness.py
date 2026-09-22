@@ -43,11 +43,7 @@ def impacted_verified_paths(
     changed = {path for path in changed_field_paths if path}
     if not changed:
         return ()
-    return tuple(
-        path
-        for item in verified
-        if (path := _field_path(item)) and path in changed
-    )
+    return tuple(path for item in verified if (path := _field_path(item)) and path in changed)
 
 
 def evaluate_review_freshness(

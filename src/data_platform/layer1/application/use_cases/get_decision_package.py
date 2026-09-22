@@ -45,9 +45,7 @@ def _fqn(asset: DataAsset) -> str | None:
 
 
 class GetDecisionPackage:
-    def __init__(
-        self, repository: CatalogRepository, directory: ReviewerDirectory
-    ) -> None:
+    def __init__(self, repository: CatalogRepository, directory: ReviewerDirectory) -> None:
         self._repository = repository
         self._directory = directory
 
@@ -63,9 +61,7 @@ class GetDecisionPackage:
             version = unit.load_asset_version_number(
                 task.tenant_id, task.asset_id, task.asset_version
             )
-            fingerprint = (
-                version.fingerprint if version is not None else asset.current_fingerprint
-            )
+            fingerprint = version.fingerprint if version is not None else asset.current_fingerprint
             claims = tuple(unit.list_semantic_claims(task.tenant_id, task.classification_run_id))
             links = tuple(unit.list_evidence_links(task.tenant_id, task.classification_run_id))
             conflicts = tuple(
@@ -73,9 +69,7 @@ class GetDecisionPackage:
             )
             safety = unit.load_safety_decision(task.tenant_id, task.classification_run_id)
             verified = tuple(
-                unit.list_verified_annotations(
-                    task.tenant_id, task.asset_id, task.asset_version
-                )
+                unit.list_verified_annotations(task.tenant_id, task.asset_id, task.asset_version)
             )
             context_payload = None
             run = unit.load_classification_run(task.tenant_id, task.classification_run_id)

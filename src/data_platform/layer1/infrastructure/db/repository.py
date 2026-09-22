@@ -3183,9 +3183,7 @@ class SqlCatalogUnitOfWork:
         )
         return tuple(_review_task_from_model(row) for row in rows)
 
-    def persist_review_task(
-        self, task: ReviewTask, *, expected_version: int
-    ) -> ReviewTask:
+    def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask:
         row = self.session.scalar(
             select(ReviewTaskModel)
             .where(ReviewTaskModel.tenant_id == task.tenant_id, ReviewTaskModel.id == task.id)
@@ -3399,9 +3397,7 @@ class SqlCatalogUnitOfWork:
             "occurred_at": row.occurred_at,
         }
 
-    def persist_verified_annotations(
-        self, annotations: Sequence[Mapping[str, object]]
-    ) -> None:
+    def persist_verified_annotations(self, annotations: Sequence[Mapping[str, object]]) -> None:
         for raw in annotations:
             self.session.add(
                 VerifiedAnnotationModel(

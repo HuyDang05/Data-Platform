@@ -88,9 +88,7 @@ class ReassignReviewTask:
                 tenant_id=stored.tenant_id,
                 review_task_id=stored.id,
                 task_version=stored.version,
-                payload=_reassigned_payload(
-                    stored, context.actor_id, task.claimed_by, body, now
-                ),
+                payload=_reassigned_payload(stored, context.actor_id, task.claimed_by, body, now),
                 correlation_id=context.correlation_id,
                 causation_id=stored.id,
                 occurred_at=now,
