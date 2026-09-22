@@ -156,6 +156,7 @@ from data_platform.layer1.infrastructure.queue.publisher import (
     CeleryOperationPublisher,
 )
 from data_platform.layer1.infrastructure.review.file_directory import FileReviewerDirectory
+from data_platform.layer1.infrastructure.review.file_owners import load_controlled_vocabulary
 from data_platform.layer1.infrastructure.review.file_policy import FileReviewPolicy
 from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
@@ -407,7 +408,10 @@ def build_runtime(
     )
     get_decision_package = GetDecisionPackage(source_repository, reviewer_directory)
     submit_review_decision = SubmitReviewDecision(
-        source_repository, reviewer_directory, runtime_clock
+        source_repository,
+        reviewer_directory,
+        runtime_clock,
+        load_controlled_vocabulary(),
     )
     execute_classification = ExecuteClassification(
         source_repository,

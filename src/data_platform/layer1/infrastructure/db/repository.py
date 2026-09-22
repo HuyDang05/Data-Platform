@@ -136,6 +136,7 @@ from data_platform.layer1.infrastructure.db.models import (
     DocumentIndexModel,
     DocumentVersionModel,
     EvidenceLinkModel,
+    FieldCorrectionModel,
     GlossaryCandidateModel,
     IndexSnapshotModel,
     MetadataVersionModel,
@@ -3068,6 +3069,15 @@ class SqlCatalogUnitOfWork:
         )
         return _metadata_from_model(row) if row is not None else None
 
+    def list_asset_field_names(
+        self, tenant_id: str, asset_id: UUID, asset_version: int
+    ) -> tuple[str, ...]:
+        version = self.load_asset_version_number(tenant_id, asset_id, asset_version)
+        if version is None:
+            return ()
+        fields = getattr(version.canonical_metadata, "fields", ())
+        return tuple(str(item.name) for item in fields)
+
     def load_classification_run(self, tenant_id: str, run_id: UUID) -> ClassificationRun | None:
         row = self.session.scalar(
             select(ClassificationRunModel).where(
@@ -3320,6 +3330,21 @@ class SqlCatalogUnitOfWork:
                 reviewer_id=str(payload["reviewer_id"]),
                 action=str(payload["action"]),
                 occurred_at=cast(datetime, payload["occurred_at"]),
+            )
+        )
+
+    def insert_field_correction(self, payload: Mapping[str, object]) -> None:
+        self.session.add(
+            FieldCorrectionModel(
+                id=UUID(str(payload.get("id") or uuid4())),
+                tenant_id=str(payload["tenant_id"]),
+                decision_id=UUID(str(payload["decision_id"])),
+                claim_id=UUID(str(payload["claim_id"])),
+                field_path=str(payload["field_path"]),
+                old_value=str(payload["old_value"]),
+                new_value=str(payload["new_value"]),
+                reason=str(payload["reason"]),
+                controlled_ref=payload.get("controlled_ref"),  # type: ignore[arg-type]
             )
         )
 

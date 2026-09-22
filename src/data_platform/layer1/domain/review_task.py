@@ -138,6 +138,15 @@ class ReviewTask:
             quorum_status=QuorumStatus.SATISFIED,
         )
 
+    def apply_approve_with_edits(self) -> ReviewTask:
+        apply_transition(self.status, ReviewTaskStatus.APPROVED_WITH_EDITS)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.APPROVED_WITH_EDITS,
+            quorum_status=QuorumStatus.SATISFIED,
+        )
+
 
 def create_review_task(
     *,

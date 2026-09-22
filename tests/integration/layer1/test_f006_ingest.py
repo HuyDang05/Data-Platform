@@ -43,6 +43,7 @@ class _ReviewUnit(_Unit):
     assignments: list[dict[str, object]] = field(default_factory=list)
     decisions: list[dict[str, object]] = field(default_factory=list)
     votes: list[dict[str, object]] = field(default_factory=list)
+    corrections: list[dict[str, object]] = field(default_factory=list)
     eligibility: list[dict[str, object]] = field(default_factory=list)
     audits: list[dict[str, object]] = field(default_factory=list)
     fail_audit: bool = False
@@ -165,6 +166,20 @@ class _ReviewUnit(_Unit):
     def persist_verified_annotations(self, annotations: object) -> None:
         for item in annotations:  # type: ignore[union-attr]
             self.verified.append(dict(item))  # type: ignore[arg-type]
+
+    def insert_field_correction(self, payload: dict[str, object] | object) -> None:
+        self.corrections.append(dict(payload))  # type: ignore[arg-type]
+
+    def list_asset_field_names(
+        self, tenant_id: str, asset_id: UUID, asset_version: int
+    ) -> tuple[str, ...]:
+        del tenant_id
+        version = self.versions.get((asset_id, asset_version))
+        if version is None:
+            return ()
+        metadata = version.canonical_metadata
+        fields = getattr(metadata, "fields", ())
+        return tuple(str(item.name) for item in fields)
 
     def insert_publish_eligibility(self, payload: dict[str, object] | object) -> None:
         self.eligibility.append(dict(payload))  # type: ignore[arg-type]

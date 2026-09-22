@@ -33,11 +33,76 @@ _ALLOWED_TYPES = frozenset(
 )
 
 
+_ASSET_LEVEL_PATHS = frozenset(
+    {
+        "purpose",
+        "domain",
+        "concept",
+        "description",
+        "owner_team",
+        "data_steward",
+        "retention",
+        "criticality",
+        "sensitivity",
+    }
+)
+_PATH_BY_TYPE = {
+    "DOMAIN": "domain",
+    "CONCEPT": "concept",
+    "ENTITY": "concept",
+    "DESCRIPTION": "description",
+    "PURPOSE": "purpose",
+    "SENSITIVITY": "sensitivity",
+    "PII": "pii",
+    "OWNER_TEAM": "owner_team",
+    "DATA_STEWARD": "data_steward",
+    "RETENTION": "retention",
+    "CRITICALITY": "criticality",
+}
+
+
 class ReviewAction(StrEnum):
     APPROVE = "APPROVE"
     APPROVE_WITH_EDITS = "APPROVE_WITH_EDITS"
     REJECT = "REJECT"
     REQUEST_MORE_CONTEXT = "REQUEST_MORE_CONTEXT"
+
+
+class CorrectionError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True, slots=True)
+class ControlledVocabulary:
+    glossary_term_ids: frozenset[str]
+    owner_team_ids: frozenset[str]
+    steward_ids: frozenset[str]
+    retention_policy_ids: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class FieldCorrection:
+    id: UUID
+    claim_id: UUID
+    field_path: str
+    old_value: str
+    new_value: str
+    reason: str
+    controlled_ref: str | None
+
+    def as_record(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "claim_id": self.claim_id,
+            "field_path": self.field_path,
+            "old_value": self.old_value,
+            "new_value": self.new_value,
+            "reason": self.reason,
+            "controlled_ref": self.controlled_ref,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +179,7 @@ class ReviewDecision:
     occurred_at: datetime
     vote: ReviewVote
     annotations: tuple[VerifiedAnnotation, ...]
+    corrections: tuple[FieldCorrection, ...] = ()
     proposal_unchanged: bool = True
 
     @property
@@ -139,6 +205,7 @@ def verified_from_claims(
     claims: Sequence[Mapping[str, object]],
     evidence_links: Sequence[Mapping[str, object]],
     now: datetime,
+    value_overrides: Mapping[UUID, tuple[str, str | None]] | None = None,
 ) -> tuple[VerifiedAnnotation, ...]:
     by_claim: dict[str, list[str]] = {}
     for link in evidence_links:
@@ -146,10 +213,17 @@ def verified_from_claims(
         evidence_id = str(link.get("evidence_id") or "")
         if claim_id and evidence_id:
             by_claim.setdefault(claim_id, []).append(evidence_id)
+    overrides = value_overrides or {}
     rows: list[VerifiedAnnotation] = []
     for claim in claims:
         claim_id = UUID(str(claim["claim_id"]))
         field = str(claim.get("target_field_path") or "").strip() or None
+        override = overrides.get(claim_id)
+        if override is None:
+            verified_value = str(claim.get("proposed_value") or "")
+            controlled = None if claim.get("term_id") is None else str(claim.get("term_id"))
+        else:
+            verified_value, controlled = override
         rows.append(
             VerifiedAnnotation(
                 id=uuid5(_ANNOTATION_NAMESPACE, f"{task.id}:{claim_id}"),
@@ -160,8 +234,8 @@ def verified_from_claims(
                 target_level=_target_level(claim),
                 field_name=field,
                 annotation_type=_annotation_type(claim),
-                verified_value=str(claim.get("proposed_value") or ""),
-                controlled_ref=None if claim.get("term_id") is None else str(claim.get("term_id")),
+                verified_value=verified_value,
+                controlled_ref=controlled,
                 status="VERIFIED",
                 proposal_id=task.proposal_id,
                 claim_id=claim_id,
@@ -222,3 +296,162 @@ def create_approve_decision(
         vote=vote,
         annotations=annotations,
     )
+
+
+def validate_field_corrections(
+    raw: Sequence[Mapping[str, object]],
+    claims: Sequence[Mapping[str, object]],
+    vocabulary: ControlledVocabulary,
+    asset_fields: Sequence[str],
+) -> tuple[FieldCorrection, ...]:
+    if not raw:
+        raise CorrectionError(
+            "INVALID_CORRECTION",
+            "APPROVE_WITH_EDITS requires at least one field correction",
+        )
+    by_id = {UUID(str(claim["claim_id"])): claim for claim in claims}
+    known_fields = frozenset(asset_fields)
+    rows: list[FieldCorrection] = []
+    for item in raw:
+        reason = str(item.get("reason") or "").strip()
+        if not reason:
+            raise CorrectionError("REASON_REQUIRED", "Each field correction requires a reason")
+        claim_id = UUID(str(item["claim_id"]))
+        claim = by_id.get(claim_id)
+        if claim is None:
+            raise CorrectionError("INVALID_CORRECTION", "Correction claim is not on this proposal")
+        field_path = str(item.get("field_path") or "").strip()
+        if not field_path:
+            raise CorrectionError("INVALID_CORRECTION", "Correction field_path is required")
+        claim_type = _annotation_type(claim)
+        expected = str(claim.get("target_field_path") or "").strip()
+        allowed_paths = {
+            path
+            for path in (expected, claim_type.lower(), _PATH_BY_TYPE.get(claim_type, ""))
+            if path
+        }
+        if field_path not in allowed_paths:
+            raise CorrectionError("INVALID_CORRECTION", "Correction field is not in editable scope")
+        if field_path not in _ASSET_LEVEL_PATHS and field_path not in known_fields:
+            raise CorrectionError(
+                "INVALID_CORRECTION",
+                "Correction field is not on the asset version",
+            )
+        new_value = str(item.get("new_value") or "").strip()
+        if not new_value:
+            raise CorrectionError("INVALID_CORRECTION", "Correction new_value is required")
+        controlled = item.get("controlled_ref")
+        controlled_ref = None if controlled is None else str(controlled).strip() or None
+        _assert_controlled(claim_type, field_path, new_value, controlled_ref, vocabulary)
+        rows.append(
+            FieldCorrection(
+                id=uuid4(),
+                claim_id=claim_id,
+                field_path=field_path,
+                old_value=str(claim.get("proposed_value") or ""),
+                new_value=new_value,
+                reason=reason,
+                controlled_ref=controlled_ref,
+            )
+        )
+    return tuple(rows)
+
+
+def create_approve_with_edits_decision(
+    task: ReviewTask,
+    *,
+    reviewer_id: str,
+    claims: Sequence[Mapping[str, object]],
+    evidence_links: Sequence[Mapping[str, object]],
+    corrections: Sequence[Mapping[str, object]],
+    vocabulary: ControlledVocabulary,
+    asset_fields: Sequence[str],
+    idempotency_key: str,
+    now: datetime,
+    reason: str | None = None,
+) -> ReviewDecision:
+    if not reviewer_id.strip() or reviewer_id in {"system", "automation"}:
+        forbid_auto_approve()
+    if not is_decidable(task.status):
+        raise ValueError("review decision requires CLAIMED status")
+    if not (reason or "").strip():
+        raise CorrectionError("REASON_REQUIRED", "APPROVE_WITH_EDITS requires a reason")
+    applied = validate_field_corrections(corrections, claims, vocabulary, asset_fields)
+    decision_id = uuid4()
+    vote = ReviewVote(
+        id=uuid4(),
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        decision_id=decision_id,
+        reviewer_id=reviewer_id,
+        action=ReviewAction.APPROVE_WITH_EDITS,
+        occurred_at=now,
+    )
+    overrides = {item.claim_id: (item.new_value, item.controlled_ref) for item in applied}
+    annotations = verified_from_claims(
+        task,
+        decision_id=decision_id,
+        claims=claims,
+        evidence_links=evidence_links,
+        now=now,
+        value_overrides=overrides,
+    )
+    p1_satisfied = task.required_approval_count == 1
+    return ReviewDecision(
+        id=decision_id,
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        task_version_seen=task.version,
+        action=ReviewAction.APPROVE_WITH_EDITS,
+        reviewer_id=reviewer_id,
+        reason=reason,
+        idempotency_key=idempotency_key,
+        quorum_status_after=QuorumStatus.SATISFIED if p1_satisfied else QuorumStatus.PENDING,
+        publish_eligible=p1_satisfied and bool(annotations),
+        occurred_at=now,
+        vote=vote,
+        annotations=annotations,
+        corrections=applied,
+    )
+
+
+def _assert_controlled(
+    claim_type: str,
+    field_path: str,
+    new_value: str,
+    controlled_ref: str | None,
+    vocabulary: ControlledVocabulary,
+) -> None:
+    kind = claim_type if claim_type in _ALLOWED_TYPES else ""
+    path = field_path.lower()
+    if path in {"domain", "concept"} or kind in {"DOMAIN", "CONCEPT", "ENTITY"}:
+        ref = controlled_ref or new_value
+        if ref not in vocabulary.glossary_term_ids:
+            raise CorrectionError(
+                "GLOSSARY_TERM_INVALID",
+                "Glossary term is not in the closed snapshot",
+            )
+        return
+    if path == "owner_team" or kind == "OWNER_TEAM":
+        ref = controlled_ref or new_value
+        if ref not in vocabulary.owner_team_ids:
+            raise CorrectionError(
+                "OWNER_REFERENCE_INVALID",
+                "Owner team is not in the fixture catalog",
+            )
+        return
+    if path == "data_steward" or kind == "DATA_STEWARD":
+        ref = controlled_ref or new_value
+        if ref not in vocabulary.steward_ids:
+            raise CorrectionError(
+                "OWNER_REFERENCE_INVALID",
+                "Steward is not in the fixture catalog",
+            )
+        return
+    if path == "retention" or kind == "RETENTION":
+        ref = controlled_ref or new_value
+        if ref not in vocabulary.retention_policy_ids:
+            raise CorrectionError(
+                "RETENTION_POLICY_INVALID",
+                "Retention policy is not in the fixture catalog",
+            )

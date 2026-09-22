@@ -141,11 +141,11 @@ cùng key không duplicate.
 
 **Independent Test**: Fixture A sửa purpose; proposal cũ giữ; term ID invalid → 422.
 
-- [ ] T047 [P] [US5] Viết correction tests (reason required, glossary/owner/retention invalid, field not on asset) trong `tests/unit/layer1/test_f006_corrections.py`
-- [ ] T048 [US5] Viết integration Fixture A persist corrections + proposal row unchanged trong `tests/integration/layer1/test_f006_approve_edits.py`
-- [ ] T049 [US5] Hiện thực FieldCorrection validation (glossary snapshot + owners-retention fixture) trong `src/data_platform/layer1/domain/review_decision.py`
-- [ ] T050 [US5] Mở rộng `submit_review_decision.py` cho `APPROVE_WITH_EDITS` trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
-- [ ] T051 [US5] Viết E2E Fixture A AC-025–AC-029 trong `tests/e2e/test_f006_approve_edits.py`
+- [X] T047 [P] [US5] Viết correction tests (reason required, glossary/owner/retention invalid, field not on asset) trong `tests/unit/layer1/test_f006_corrections.py`
+- [X] T048 [US5] Viết integration Fixture A persist corrections + proposal row unchanged trong `tests/integration/layer1/test_f006_approve_edits.py`
+- [X] T049 [US5] Hiện thực FieldCorrection validation (glossary snapshot + owners-retention fixture) trong `src/data_platform/layer1/domain/review_decision.py`
+- [X] T050 [US5] Mở rộng `submit_review_decision.py` cho `APPROVE_WITH_EDITS` trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
+- [X] T051 [US5] Viết E2E Fixture A AC-025–AC-029 trong `tests/e2e/test_f006_approve_edits.py`
 
 **Checkpoint**: Purpose verified mới; proposal AI cũ còn; mỗi edit có reason.
 

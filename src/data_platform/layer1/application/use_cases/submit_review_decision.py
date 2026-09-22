@@ -1,8 +1,8 @@
-"""Submit a human APPROVE decision. Proposal rows stay immutable."""
+"""Submit a human APPROVE or APPROVE_WITH_EDITS decision. Proposal rows stay immutable."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -19,11 +19,15 @@ from data_platform.layer1.contracts.errors import (
 from data_platform.layer1.contracts.v6.review import SubmitDecisionRequest
 from data_platform.layer1.domain.eligibility import EligibilityError, assert_can_decide
 from data_platform.layer1.domain.review_decision import (
+    ControlledVocabulary,
+    CorrectionError,
+    FieldCorrection,
     ReviewAction,
     ReviewDecision,
     ReviewVote,
     VerifiedAnnotation,
     create_approve_decision,
+    create_approve_with_edits_decision,
 )
 from data_platform.layer1.domain.review_states import QuorumStatus, is_terminal
 from data_platform.layer1.domain.review_task import ReviewTask
@@ -44,10 +48,12 @@ class SubmitReviewDecision:
         repository: CatalogRepository,
         directory: ReviewerDirectory,
         clock: Clock,
+        vocabulary: ControlledVocabulary | None = None,
     ) -> None:
         self._repository = repository
         self._directory = directory
         self._clock = clock
+        self._vocabulary = vocabulary
 
     def execute(
         self,
@@ -90,10 +96,10 @@ class SubmitReviewDecision:
                 assert_can_decide(task, reviewer, context.tenant_id)
             except EligibilityError as error:
                 raise_eligibility(error)
-            if body.action != "APPROVE":
+            if body.action not in {"APPROVE", "APPROVE_WITH_EDITS"}:
                 raise ReviewContractError(
                     Layer1V6ErrorCode.INVALID_REVIEW_ACTION,
-                    "Only APPROVE is supported in this slice",
+                    "Only APPROVE and APPROVE_WITH_EDITS are supported in this slice",
                 )
             if task.version != expected_version:
                 raise ReviewContractError(
@@ -103,19 +109,28 @@ class SubmitReviewDecision:
             claims = tuple(unit.list_semantic_claims(task.tenant_id, task.classification_run_id))
             links = tuple(unit.list_evidence_links(task.tenant_id, task.classification_run_id))
             proposal = unit.load_annotation_proposal(task.tenant_id, task.classification_run_id)
-            decision = create_approve_decision(
-                task,
-                reviewer_id=context.actor_id,
-                claims=claims,
-                evidence_links=links,
-                idempotency_key=idempotency_key,
-                now=now,
-                reason=body.reason,
+            try:
+                decision = _build_decision(
+                    task,
+                    body,
+                    reviewer_id=context.actor_id,
+                    claims=claims,
+                    evidence_links=links,
+                    asset_fields=_asset_fields(unit, task),
+                    vocabulary=self._vocabulary,
+                    idempotency_key=idempotency_key,
+                    now=now,
+                )
+            except CorrectionError as error:
+                raise ReviewContractError(Layer1V6ErrorCode(error.code), error.message) from error
+            stored = unit.persist_review_task(
+                _apply_task(task, decision.action),
+                expected_version=expected_version,
             )
-            approved = task.apply_approve()
-            stored = unit.persist_review_task(approved, expected_version=expected_version)
             unit.insert_review_decision(_decision_row(decision, stored))
             unit.insert_review_vote(_vote_row(decision))
+            for correction in decision.corrections:
+                unit.insert_field_correction(_correction_row(decision, correction))
             unit.persist_verified_annotations(
                 tuple(item.as_record() for item in decision.annotations)
             )
@@ -135,7 +150,11 @@ class SubmitReviewDecision:
             )
             unit.record_review_audit(
                 {
-                    "action": "review.approve",
+                    "action": (
+                        "review.approve_with_edits"
+                        if decision.action is ReviewAction.APPROVE_WITH_EDITS
+                        else "review.approve"
+                    ),
                     "target_type": "review_task",
                     "target_id": stored.id,
                     "result": "succeeded",
@@ -147,6 +166,57 @@ class SubmitReviewDecision:
             )
             del proposal
             return SubmitDecisionResult(decision=decision, task=stored, created=True)
+
+
+def _build_decision(
+    task: ReviewTask,
+    body: SubmitDecisionRequest,
+    *,
+    reviewer_id: str,
+    claims: Sequence[Mapping[str, object]],
+    evidence_links: Sequence[Mapping[str, object]],
+    asset_fields: Sequence[str],
+    vocabulary: ControlledVocabulary | None,
+    idempotency_key: str,
+    now: datetime,
+) -> ReviewDecision:
+    if body.action == "APPROVE":
+        return create_approve_decision(
+            task,
+            reviewer_id=reviewer_id,
+            claims=claims,
+            evidence_links=evidence_links,
+            idempotency_key=idempotency_key,
+            now=now,
+            reason=body.reason,
+        )
+    return create_approve_with_edits_decision(
+        task,
+        reviewer_id=reviewer_id,
+        claims=claims,
+        evidence_links=evidence_links,
+        corrections=tuple(item.model_dump() for item in body.corrections),
+        vocabulary=vocabulary
+        or ControlledVocabulary(frozenset(), frozenset(), frozenset(), frozenset()),
+        asset_fields=asset_fields,
+        idempotency_key=idempotency_key,
+        now=now,
+        reason=body.reason,
+    )
+
+
+def _apply_task(task: ReviewTask, action: ReviewAction) -> ReviewTask:
+    if action is ReviewAction.APPROVE_WITH_EDITS:
+        return task.apply_approve_with_edits()
+    return task.apply_approve()
+
+
+def _asset_fields(unit: object, task: ReviewTask) -> tuple[str, ...]:
+    getter = getattr(unit, "list_asset_field_names", None)
+    if not callable(getter):
+        return ()
+    names = getter(task.tenant_id, task.asset_id, task.asset_version)
+    return tuple(str(name) for name in names)
 
 
 def _decision_row(decision: ReviewDecision, task: ReviewTask) -> dict[str, object]:
@@ -164,6 +234,7 @@ def _decision_row(decision: ReviewDecision, task: ReviewTask) -> dict[str, objec
         "publish_eligible": decision.publish_eligible,
         "occurred_at": decision.occurred_at,
         "annotations": tuple(item.as_record() for item in decision.annotations),
+        "corrections": tuple(item.as_record() for item in decision.corrections),
         "vote": {
             "id": decision.vote.id,
             "tenant_id": decision.vote.tenant_id,
@@ -186,6 +257,15 @@ def _vote_row(decision: ReviewDecision) -> dict[str, object]:
         "reviewer_id": vote.reviewer_id,
         "action": vote.action.value,
         "occurred_at": vote.occurred_at,
+    }
+
+
+def _correction_row(decision: ReviewDecision, correction: FieldCorrection) -> dict[str, object]:
+    return {
+        "id": correction.id,
+        "tenant_id": decision.tenant_id,
+        "decision_id": decision.id,
+        **correction.as_record(),
     }
 
 
@@ -276,65 +356,22 @@ def _decision_from_record(record: Mapping[str, object]) -> ReviewDecision:
                 effective=bool(item.get("effective", True)),
             )
         )
-    action = ReviewAction(str(record["action"]))
-    decision_id = UUID(str(record["id"]))
-    vote = ReviewVote(
-        id=UUID(str(vote_raw.get("id") or uuid4())),
-        tenant_id=str(record["tenant_id"]),
-        task_id=UUID(str(record["task_id"])),
-        decision_id=decision_id,
-        reviewer_id=str(record["reviewer_id"]),
-        action=action,
-        occurred_at=record["occurred_at"],  # type: ignore[arg-type]
-    )
-    return ReviewDecision(
-        id=decision_id,
-        tenant_id=str(record["tenant_id"]),
-        task_id=UUID(str(record["task_id"])),
-        task_version_seen=int(record["task_version_seen"]),
-        action=action,
-        reviewer_id=str(record["reviewer_id"]),
-        reason=None if record.get("reason") is None else str(record.get("reason")),
-        idempotency_key=str(record["idempotency_key"]),
-        quorum_status_after=QuorumStatus(str(record["quorum_status_after"])),
-        publish_eligible=bool(record["publish_eligible"]),
-        occurred_at=record["occurred_at"],  # type: ignore[arg-type]
-        vote=vote,
-        annotations=tuple(annotations),
-    )
-
-    vote_raw = record.get("vote") if isinstance(record.get("vote"), dict) else {}
-    vote_raw = vote_raw if isinstance(vote_raw, dict) else {}
-    annotations_raw = record.get("annotations") or ()
-    annotations: list[VerifiedAnnotation] = []
-    for item in annotations_raw:  # type: ignore[union-attr]
+    corrections_raw = record.get("corrections") or ()
+    corrections: list[FieldCorrection] = []
+    for item in corrections_raw:  # type: ignore[union-attr]
         if not isinstance(item, dict):
             continue
-        claim = item.get("claim_id")
-        annotations.append(
-            VerifiedAnnotation(
-                id=UUID(str(item.get("annotation_id") or item.get("id"))),
-                annotation_version=int(item.get("annotation_version") or 1),
-                tenant_id=str(item.get("tenant_id") or record["tenant_id"]),
-                asset_id=UUID(str(item.get("asset_id"))),
-                asset_version=int(item.get("asset_version") or 1),
-                target_level=str(item.get("target_level") or "ASSET"),
-                field_name=None if item.get("field_name") is None else str(item.get("field_name")),
-                annotation_type=str(
-                    item.get("annotation_type") or item.get("claim_type") or "DESCRIPTION"
-                ),
-                verified_value=str(item.get("verified_value") or ""),
+        corrections.append(
+            FieldCorrection(
+                id=UUID(str(item.get("id") or uuid4())),
+                claim_id=UUID(str(item["claim_id"])),
+                field_path=str(item["field_path"]),
+                old_value=str(item["old_value"]),
+                new_value=str(item["new_value"]),
+                reason=str(item["reason"]),
                 controlled_ref=(
                     None if item.get("controlled_ref") is None else str(item.get("controlled_ref"))
                 ),
-                status=str(item.get("status") or "VERIFIED"),
-                proposal_id=UUID(str(item.get("proposal_id"))),
-                claim_id=None if claim is None else UUID(str(claim)),
-                decision_id=UUID(str(record["id"])),
-                evidence_ids=tuple(str(value) for value in (item.get("evidence_ids") or ())),
-                verified_at=item.get("verified_at") or record["occurred_at"],  # type: ignore[arg-type]
-                policy_version=str(item.get("policy_version") or ""),
-                effective=bool(item.get("effective", True)),
             )
         )
     action = ReviewAction(str(record["action"]))
@@ -362,4 +399,5 @@ def _decision_from_record(record: Mapping[str, object]) -> ReviewDecision:
         occurred_at=record["occurred_at"],  # type: ignore[arg-type]
         vote=vote,
         annotations=tuple(annotations),
+        corrections=tuple(corrections),
     )

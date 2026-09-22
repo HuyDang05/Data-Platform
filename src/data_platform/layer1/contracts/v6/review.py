@@ -214,6 +214,16 @@ def review_decision_view(decision: ReviewDecision, task_version: int) -> ReviewD
         reviewer_id=decision.reviewer_id,
         reason=decision.reason,
         verified_annotation_ids=decision.annotation_ids,
+        corrections=tuple(
+            {
+                "claim_id": str(item.claim_id),
+                "field_path": item.field_path,
+                "old_value": item.old_value,
+                "new_value": item.new_value,
+                "reason": item.reason,
+            }
+            for item in decision.corrections
+        ),
         quorum_status=decision.quorum_status_after,
         publish_eligible=decision.publish_eligible,
         occurred_at=decision.occurred_at,
