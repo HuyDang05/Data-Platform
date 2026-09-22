@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer1/verified-annotation-v6.schema.json",
+  "title": "VerifiedAnnotationV6",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "annotation_id",
+    "annotation_version",
+    "tenant_id",
+    "asset_id",
+    "asset_version",
+    "target_level",
+    "annotation_type",
+    "verified_value",
+    "status",
+    "proposal_id",
+    "decision_id",
+    "verified_at",
+    "policy_version",
+    "effective"
+  ],
+  "properties": {
+    "schema_version": {"const": "6.0"},
+    "annotation_id": {"type": "string", "format": "uuid"},
+    "annotation_version": {"type": "integer", "minimum": 1},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "asset_id": {"type": "string", "format": "uuid"},
+    "asset_version": {"type": "integer", "minimum": 1},
+    "target_level": {"type": "string", "enum": ["ASSET", "FIELD"]},
+    "field_name": {"type": ["string", "null"]},
+    "annotation_type": {
+      "type": "string",
+      "enum": [
+        "DOMAIN",
+        "CONCEPT",
+        "ENTITY",
+        "DESCRIPTION",
+        "PURPOSE",
+        "SENSITIVITY",
+        "PII",
+        "OWNER_TEAM",
+        "DATA_STEWARD",
+        "RETENTION",
+        "CRITICALITY"
+      ]
+    },
+    "verified_value": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "controlled_ref": {"type": ["string", "null"]},
+    "status": {"type": "string", "enum": ["VERIFIED", "STALE"]},
+    "proposal_id": {"type": "string", "format": "uuid"},
+    "claim_id": {"type": ["string", "null"], "format": "uuid"},
+    "decision_id": {"type": "string", "format": "uuid"},
+    "evidence_ids": {
+      "type": "array",
+      "items": {"type": "string", "format": "uuid"}
+    },
+    "verified_at": {"type": "string", "format": "date-time"},
+    "policy_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "effective": {"type": "boolean"}
+  }
+}

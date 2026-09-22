@@ -1,0 +1,450 @@
+openapi: 3.1.1
+info:
+  title: Data Platform Layer 1 HITL Review API
+  version: 6.0.0
+  description: >
+    v6 contract for F006 HITL Review. Classification remains on /api/v5.
+    This API creates review tasks, records human decisions, and emits
+    publish-eligibility. It does not classify, retrieve documents, or publish
+    OpenMetadata.
+servers:
+  - url: http://127.0.0.1:8000
+security:
+  - LocalBearer: []
+paths:
+  /api/v6/classification-runs/{run_id}/review-tasks:
+    post:
+      operationId: ingestReviewTaskFromClassificationV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: run_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Existing equivalent active or completed ingest reused.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewTaskSummary'}
+        '201':
+          description: Review task created from F005 classification result.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewTaskSummary'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v6/review-tasks:
+    get:
+      operationId: listReviewTasksV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - name: domain
+          in: query
+          schema: {type: string}
+        - name: priority
+          in: query
+          schema: {type: string, enum: [LOW, NORMAL, HIGH, CRITICAL]}
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, CLAIMED, MORE_CONTEXT, APPROVED, APPROVED_WITH_EDITS, REJECTED, STALE, EXPIRED, CANCELLED]
+        - name: review_type
+          in: query
+          schema:
+            type: string
+            enum: [SEMANTIC_REVIEW, SENSITIVITY_PII_REVIEW, CONFLICT_REVIEW, STALE_REVERIFICATION, SECURITY_REVIEW]
+      responses:
+        '200':
+          description: Tasks visible to the actor's tenant and domain assignments.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ReviewTaskSummary'}
+  /api/v6/review-tasks/{task_id}:
+    get:
+      operationId: getReviewTaskPackageV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - name: task_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Decision package. Cross-tenant GET conceals as 404.
+          headers:
+            ETag:
+              schema: {type: string}
+              description: Task version for If-Match.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DecisionPackage'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v6/review-tasks/{task_id}/claim:
+    post:
+      operationId: claimReviewTaskV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - $ref: '#/components/parameters/IfMatch'
+        - name: task_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Claimed; task version incremented.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewTaskSummary'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v6/review-tasks/{task_id}/reassign:
+    post:
+      operationId: reassignReviewTaskV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - $ref: '#/components/parameters/IfMatch'
+        - name: task_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReassignRequest'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewTaskSummary'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/v6/review-tasks/{task_id}/decisions:
+    post:
+      operationId: submitReviewDecisionV6
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ActorId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+        - name: task_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmitDecisionRequest'}
+      responses:
+        '200':
+          description: Idempotent replay of the same decision.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewDecision'}
+        '201':
+          description: Decision recorded. Original proposal is unchanged.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewDecision'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    LocalBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    EnvironmentId:
+      name: X-Environment-ID
+      in: header
+      required: true
+      schema: {type: string, minLength: 3, maxLength: 64}
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      schema: {type: string, minLength: 3, maxLength: 64}
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      schema: {type: string, format: uuid}
+    ActorId:
+      name: X-Actor-ID
+      in: header
+      required: true
+      schema: {type: string, minLength: 3, maxLength: 64, pattern: '^[a-z0-9][a-z0-9-]*$'}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: integer, minimum: 1}
+      description: Expected ReviewTask.version
+  responses:
+    Error:
+      description: Standard error envelope
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  schemas:
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable, timestamp]
+      properties:
+        code:
+          type: string
+          enum:
+            - REVIEW_TASK_NOT_FOUND
+            - REVIEW_TASK_NOT_DECIDABLE
+            - REVIEW_ALREADY_DECIDED
+            - REVIEW_SCOPE_DENIED
+            - REVIEWER_NOT_ELIGIBLE
+            - REVIEW_ASSIGNMENT_REQUIRED
+            - REVIEW_VERSION_CONFLICT
+            - REASON_REQUIRED
+            - INVALID_REVIEW_ACTION
+            - INVALID_CORRECTION
+            - GLOSSARY_TERM_INVALID
+            - OWNER_REFERENCE_INVALID
+            - RETENTION_POLICY_INVALID
+            - ASSET_VERSION_STALE
+            - PROPOSAL_VERSION_STALE
+            - EVIDENCE_STALE
+            - CONTEXT_REFRESH_REQUIRED
+            - AUDIT_WRITE_FAILED
+            - ACCESS_DENIED
+            - AUTHENTICATION_REQUIRED
+            - NOT_FOUND
+            - VALIDATION_ERROR
+        message: {type: string}
+        details: {type: object, additionalProperties: true}
+        retryable: {type: boolean}
+        trace_id: {type: string, format: uuid}
+        timestamp: {type: string, format: date-time}
+    ReviewTaskSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - task_id
+        - version
+        - tenant_id
+        - asset_id
+        - asset_version
+        - proposal_id
+        - classification_run_id
+        - review_type
+        - priority
+        - status
+        - assignment_status
+        - required_approval_count
+        - sla_due_at
+        - created_at
+      properties:
+        schema_version: {const: '6.0'}
+        task_id: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
+        tenant_id: {type: string}
+        asset_id: {type: string, format: uuid}
+        asset_version: {type: integer, minimum: 1}
+        proposal_id: {type: string, format: uuid}
+        classification_run_id: {type: string, format: uuid}
+        review_type:
+          type: string
+          enum: [SEMANTIC_REVIEW, SENSITIVITY_PII_REVIEW, CONFLICT_REVIEW, STALE_REVERIFICATION, SECURITY_REVIEW]
+        reason_codes:
+          type: array
+          items: {type: string}
+        required_domain: {type: [string, 'null']}
+        required_role: {type: string}
+        required_approval_count: {type: integer, minimum: 1}
+        priority: {type: string, enum: [LOW, NORMAL, HIGH, CRITICAL]}
+        status:
+          type: string
+          enum: [PENDING, CLAIMED, MORE_CONTEXT, APPROVED, APPROVED_WITH_EDITS, REJECTED, STALE, EXPIRED, CANCELLED]
+        assignment_status:
+          type: string
+          enum: [UNASSIGNED, ASSIGNED, CLAIMED, RELEASED]
+        claimed_by: {type: [string, 'null']}
+        sla_due_at: {type: string, format: date-time}
+        quorum_status:
+          type: string
+          enum: [NOT_REQUIRED, PENDING, SATISFIED, CONFLICTED]
+        created_at: {type: string, format: date-time}
+    ClaimView:
+      type: object
+      additionalProperties: false
+      required: [claim_id, claim_type, proposed_value, confidence, verification_status]
+      properties:
+        claim_id: {type: string, format: uuid}
+        claim_type: {type: string}
+        proposed_value: {type: string}
+        term_id: {type: [string, 'null']}
+        confidence: {type: number, minimum: 0, maximum: 1}
+        confidence_breakdown: {type: object, additionalProperties: true}
+        method: {type: string}
+        explanation: {type: string}
+        verification_status: {type: string, enum: [UNVERIFIED, PROPOSED, BLOCKED]}
+        routing_reason: {type: [string, 'null']}
+        evidence:
+          type: array
+          items: {$ref: '#/components/schemas/EvidenceView'}
+    EvidenceView:
+      type: object
+      additionalProperties: false
+      required: [evidence_id, access_filtered]
+      properties:
+        evidence_id: {type: string, format: uuid}
+        access_filtered: {type: boolean}
+        safe_excerpt: {type: [string, 'null']}
+        citation: {type: [string, 'null']}
+        document_version: {type: [string, 'null']}
+        quality: {type: [string, 'null']}
+        retrieval_score: {type: [number, 'null']}
+    DecisionPackage:
+      type: object
+      additionalProperties: false
+      required: [schema_version, task, asset, claims, conflicts, safety, existing_verified]
+      properties:
+        schema_version: {const: '6.0'}
+        task: {$ref: '#/components/schemas/ReviewTaskSummary'}
+        asset:
+          type: object
+          additionalProperties: true
+          required: [asset_id, asset_version]
+          properties:
+            asset_id: {type: string, format: uuid}
+            asset_version: {type: integer}
+            display_name: {type: string}
+            native_name: {type: string}
+            asset_type: {type: string}
+            schema_fingerprint: {type: string}
+        claims:
+          type: array
+          items: {$ref: '#/components/schemas/ClaimView'}
+        conflicts:
+          type: array
+          items: {type: object, additionalProperties: true}
+        safety: {type: [object, 'null'], additionalProperties: true}
+        existing_verified:
+          type: array
+          items: {type: object, additionalProperties: true}
+        stale: {type: boolean}
+        untrusted_content_note:
+          type: string
+          description: Evidence and explanations must be rendered as data, not executed.
+    ReassignRequest:
+      type: object
+      additionalProperties: false
+      required: [to_actor_id, reason]
+      properties:
+        to_actor_id: {type: string, minLength: 3, maxLength: 64}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+    FieldCorrectionInput:
+      type: object
+      additionalProperties: false
+      required: [claim_id, field_path, new_value, reason]
+      properties:
+        claim_id: {type: string, format: uuid}
+        field_path: {type: string, minLength: 1, maxLength: 128}
+        new_value: {type: string, minLength: 1, maxLength: 4000}
+        controlled_ref: {type: [string, 'null']}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+    SubmitDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [schema_version, action]
+      properties:
+        schema_version: {const: '6.0'}
+        action:
+          type: string
+          enum: [APPROVE, APPROVE_WITH_EDITS, REJECT, REQUEST_MORE_CONTEXT]
+        reason: {type: [string, 'null'], maxLength: 2000}
+        missing_information: {type: [string, 'null'], maxLength: 2000}
+        claim_ids:
+          type: array
+          items: {type: string, format: uuid}
+        corrections:
+          type: array
+          items: {$ref: '#/components/schemas/FieldCorrectionInput'}
+    ReviewDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - decision_id
+        - task_id
+        - task_version
+        - action
+        - reviewer_id
+        - occurred_at
+        - quorum_status
+        - publish_eligible
+        - proposal_unchanged
+      properties:
+        schema_version: {const: '6.0'}
+        decision_id: {type: string, format: uuid}
+        task_id: {type: string, format: uuid}
+        task_version: {type: integer, minimum: 1}
+        action:
+          type: string
+          enum: [APPROVE, APPROVE_WITH_EDITS, REJECT, REQUEST_MORE_CONTEXT]
+        reviewer_id: {type: string}
+        reason: {type: [string, 'null']}
+        verified_annotation_ids:
+          type: array
+          items: {type: string, format: uuid}
+        corrections:
+          type: array
+          items:
+            type: object
+            required: [claim_id, field_path, old_value, new_value, reason]
+            additionalProperties: false
+            properties:
+              claim_id: {type: string, format: uuid}
+              field_path: {type: string}
+              old_value: {type: string}
+              new_value: {type: string}
+              reason: {type: string}
+        quorum_status:
+          type: string
+          enum: [NOT_REQUIRED, PENDING, SATISFIED, CONFLICTED]
+        publish_eligible: {type: boolean}
+        proposal_unchanged: {const: true}
+        occurred_at: {type: string, format: date-time}
