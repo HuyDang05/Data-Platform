@@ -118,6 +118,7 @@ from data_platform.layer1.application.use_cases.start_operation import (
     StartConnectionTest,
     StartDiscovery,
 )
+from data_platform.layer1.application.use_cases.submit_review_decision import SubmitReviewDecision
 from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
@@ -232,6 +233,7 @@ class RuntimeContainer:
     claim_review_task: ClaimReviewTask
     reassign_review_task: ReassignReviewTask
     get_decision_package: GetDecisionPackage
+    submit_review_decision: SubmitReviewDecision
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -404,6 +406,9 @@ def build_runtime(
         source_repository, reviewer_directory, runtime_clock
     )
     get_decision_package = GetDecisionPackage(source_repository, reviewer_directory)
+    submit_review_decision = SubmitReviewDecision(
+        source_repository, reviewer_directory, runtime_clock
+    )
     execute_classification = ExecuteClassification(
         source_repository,
         runtime_clock,
@@ -519,6 +524,7 @@ def build_runtime(
         claim_review_task=claim_review_task,
         reassign_review_task=reassign_review_task,
         get_decision_package=get_decision_package,
+        submit_review_decision=submit_review_decision,
     )
 
 
@@ -613,6 +619,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         claim_review_task=runtime.claim_review_task,
         reassign_review_task=runtime.reassign_review_task,
         get_decision_package=runtime.get_decision_package,
+        submit_review_decision=runtime.submit_review_decision,
     )
     return app
 

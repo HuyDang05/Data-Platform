@@ -41,6 +41,11 @@ class _ReviewUnit(_Unit):
     review_tasks: dict[UUID, ReviewTask] = field(default_factory=dict)
     outbox: list[dict[str, object]] = field(default_factory=list)
     assignments: list[dict[str, object]] = field(default_factory=list)
+    decisions: list[dict[str, object]] = field(default_factory=list)
+    votes: list[dict[str, object]] = field(default_factory=list)
+    eligibility: list[dict[str, object]] = field(default_factory=list)
+    audits: list[dict[str, object]] = field(default_factory=list)
+    fail_audit: bool = False
 
     def insert_review_task(self, task: ReviewTask) -> None:
         for existing in self.review_tasks.values():
@@ -140,6 +145,34 @@ class _ReviewUnit(_Unit):
     ) -> tuple[dict[str, object], ...]:
         del tenant_id
         return tuple(item for item in self.assignments if item.get("task_id") == task_id)
+
+    def find_review_decision_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> dict[str, object] | None:
+        for item in self.decisions:
+            same_actor = item.get("tenant_id") == tenant_id
+            same_key = item.get("idempotency_key") == idempotency_key
+            if same_actor and same_key:
+                return item
+        return None
+
+    def insert_review_decision(self, payload: dict[str, object] | object) -> None:
+        self.decisions.append(dict(payload))  # type: ignore[arg-type]
+
+    def insert_review_vote(self, payload: dict[str, object] | object) -> None:
+        self.votes.append(dict(payload))  # type: ignore[arg-type]
+
+    def persist_verified_annotations(self, annotations: object) -> None:
+        for item in annotations:  # type: ignore[union-attr]
+            self.verified.append(dict(item))  # type: ignore[arg-type]
+
+    def insert_publish_eligibility(self, payload: dict[str, object] | object) -> None:
+        self.eligibility.append(dict(payload))  # type: ignore[arg-type]
+
+    def record_review_audit(self, payload: dict[str, object] | object) -> None:
+        if self.fail_audit:
+            raise RuntimeError("audit failed")
+        self.audits.append(dict(payload))  # type: ignore[arg-type]
 
 
 def _policy() -> FileReviewPolicy:

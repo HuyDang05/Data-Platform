@@ -13,13 +13,17 @@ from data_platform.layer1.application.use_cases.get_decision_package import GetD
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
 from data_platform.layer1.application.use_cases.reassign_review_task import ReassignReviewTask
+from data_platform.layer1.application.use_cases.submit_review_decision import SubmitReviewDecision
 from data_platform.layer1.contracts.errors import Layer1V6ErrorCode, ReviewContractError
 from data_platform.layer1.contracts.v6.common import V6ErrorEnvelope
 from data_platform.layer1.contracts.v6.review import (
     DecisionPackageView,
     ReassignRequest,
+    ReviewDecisionView,
     ReviewTaskSummary,
+    SubmitDecisionRequest,
     decision_package_view,
+    review_decision_view,
     review_task_summary,
 )
 from data_platform.layer1.domain.review_states import ReviewTaskStatus
@@ -135,6 +139,39 @@ def get_review_task(
     package = getter.execute(task_id, context=context)
     response.headers["ETag"] = str(package.task.version)
     return decision_package_view(package)
+
+
+@router.post(
+    "/review-tasks/{task_id}/decisions",
+    operation_id="submitReviewDecisionV6",
+    response_model=ReviewDecisionView,
+    responses={
+        status.HTTP_200_OK: {"model": ReviewDecisionView},
+        status.HTTP_403_FORBIDDEN: _ERROR_RESPONSE,
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+        status.HTTP_409_CONFLICT: _ERROR_RESPONSE,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: _ERROR_RESPONSE,
+    },
+)
+def submit_review_decision(
+    task_id: UUID,
+    body: SubmitDecisionRequest,
+    request: Request,
+    response: Response,
+    if_match: Annotated[int, Header(alias="If-Match", ge=1)],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
+    context: Annotated[AccessContext, Depends(require_layer1_review_access)] = None,  # type: ignore[assignment]
+) -> ReviewDecisionView:
+    submit = cast(SubmitReviewDecision, request.app.state.submit_review_decision)
+    result = submit.execute(
+        task_id,
+        body,
+        expected_version=if_match,
+        idempotency_key=idempotency_key,
+        context=context,
+    )
+    response.status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
+    return review_decision_view(result.decision, result.task.version)
 
 
 @router.post(

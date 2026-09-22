@@ -129,6 +129,15 @@ class ReviewTask:
             claimed_at=None,
         )
 
+    def apply_approve(self) -> ReviewTask:
+        apply_transition(self.status, ReviewTaskStatus.APPROVED)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.APPROVED,
+            quorum_status=QuorumStatus.SATISFIED,
+        )
+
 
 def create_review_task(
     *,

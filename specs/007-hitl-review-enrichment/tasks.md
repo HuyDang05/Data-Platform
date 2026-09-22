@@ -123,13 +123,13 @@ cùng key không duplicate.
 
 **Independent Test**: Approve không edit vẫn đủ traceability; GET lại proposal F005 nguyên vẹn.
 
-- [ ] T040 [P] [US4] Viết domain tests APPROVE → VERIFIED links, proposal immutable, no auto-approve path trong `tests/unit/layer1/test_f006_approve.py`
-- [ ] T041 [US4] Viết integration approve atomic (decision+annotation+audit+outbox) và rollback khi audit fail trong `tests/integration/layer1/test_f006_approve.py`
-- [ ] T042 [US4] Hiện thực ReviewDecision/Vote P1 (count=1) trong `src/data_platform/layer1/domain/review_decision.py`
-- [ ] T043 [US4] Hiện thực submit APPROVE + persist verified + `list_verified_annotations` đọc bảng M08 trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py` và `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T044 [US4] Ghi outbox `review.decided` + PublishEligibilityCommand trong cùng UoW trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T045 [US4] Wire POST `/api/v6/review-tasks/{task_id}/decisions` (If-Match, Idempotency-Key) trong `src/data_platform/layer1/api/v6/review.py`
-- [ ] T046 [US4] Viết E2E AC-020–AC-024 trong `tests/e2e/test_f006_approve.py`
+- [x] T040 [P] [US4] Viết domain tests APPROVE → VERIFIED links, proposal immutable, no auto-approve path trong `tests/unit/layer1/test_f006_approve.py`
+- [x] T041 [US4] Viết integration approve atomic (decision+annotation+audit+outbox) và rollback khi audit fail trong `tests/integration/layer1/test_f006_approve.py`
+- [x] T042 [US4] Hiện thực ReviewDecision/Vote P1 (count=1) trong `src/data_platform/layer1/domain/review_decision.py`
+- [x] T043 [US4] Hiện thực submit APPROVE + persist verified + `list_verified_annotations` đọc bảng M08 trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py` và `src/data_platform/layer1/infrastructure/db/repository.py`
+- [x] T044 [US4] Ghi outbox `review.decided` + PublishEligibilityCommand trong cùng UoW trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [x] T045 [US4] Wire POST `/api/v6/review-tasks/{task_id}/decisions` (If-Match, Idempotency-Key) trong `src/data_platform/layer1/api/v6/review.py`
+- [x] T046 [US4] Viết E2E AC-020–AC-024 trong `tests/e2e/test_f006_approve.py`
 
 **Checkpoint**: Demo approve; F006 không gọi catalog; proposal F005 không UPDATE value.
 

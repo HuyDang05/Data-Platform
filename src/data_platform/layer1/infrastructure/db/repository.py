@@ -141,15 +141,19 @@ from data_platform.layer1.infrastructure.db.models import (
     MetadataVersionModel,
     OperationRequestModel,
     OperationRunModel,
+    PublishEligibilityModel,
     RegisteredSourceModel,
     RetrievalRunModel,
     ReviewAssignmentModel,
+    ReviewDecisionModel,
     ReviewOutboxEventModel,
     ReviewTaskModel,
+    ReviewVoteModel,
     RuleSignalModel,
     SafetyDecisionModel,
     SemanticClaimModel,
     SourceConfigurationModel,
+    VerifiedAnnotationModel,
 )
 
 _OPERATION_CLAIM_LEASE = timedelta(seconds=30)
@@ -3246,6 +3250,130 @@ class SqlCatalogUnitOfWork:
             for row in rows
         )
 
+    def find_review_decision_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(ReviewDecisionModel).where(
+                ReviewDecisionModel.tenant_id == tenant_id,
+                ReviewDecisionModel.idempotency_key == idempotency_key,
+            )
+        )
+        if row is None:
+            return None
+        annotations = self.session.scalars(
+            select(VerifiedAnnotationModel).where(VerifiedAnnotationModel.decision_id == row.id)
+        )
+        vote = self.session.scalar(
+            select(ReviewVoteModel).where(ReviewVoteModel.decision_id == row.id)
+        )
+        return {
+            "id": row.id,
+            "tenant_id": row.tenant_id,
+            "task_id": row.task_id,
+            "task_version_seen": row.task_version_seen,
+            "action": row.action,
+            "reviewer_id": row.reviewer_id,
+            "reason": row.reason,
+            "idempotency_key": row.idempotency_key,
+            "quorum_status_after": row.quorum_status_after,
+            "publish_eligible": row.publish_eligible,
+            "occurred_at": row.occurred_at,
+            "vote": None
+            if vote is None
+            else {
+                "id": vote.id,
+                "tenant_id": vote.tenant_id,
+                "task_id": vote.task_id,
+                "decision_id": vote.decision_id,
+                "reviewer_id": vote.reviewer_id,
+                "action": vote.action,
+                "occurred_at": vote.occurred_at,
+            },
+            "annotations": tuple(_verified_record(item) for item in annotations),
+        }
+
+    def insert_review_decision(self, payload: Mapping[str, object]) -> None:
+        self.session.add(
+            ReviewDecisionModel(
+                id=UUID(str(payload["id"])),
+                tenant_id=str(payload["tenant_id"]),
+                task_id=UUID(str(payload["task_id"])),
+                task_version_seen=int(payload["task_version_seen"]),
+                action=str(payload["action"]),
+                reviewer_id=str(payload["reviewer_id"]),
+                reason=payload.get("reason"),  # type: ignore[arg-type]
+                idempotency_key=str(payload["idempotency_key"]),
+                quorum_status_after=str(payload["quorum_status_after"]),
+                publish_eligible=bool(payload["publish_eligible"]),
+                occurred_at=cast(datetime, payload["occurred_at"]),
+            )
+        )
+
+    def insert_review_vote(self, payload: Mapping[str, object]) -> None:
+        self.session.add(
+            ReviewVoteModel(
+                id=UUID(str(payload["id"])),
+                tenant_id=str(payload["tenant_id"]),
+                task_id=UUID(str(payload["task_id"])),
+                decision_id=UUID(str(payload["decision_id"])),
+                reviewer_id=str(payload["reviewer_id"]),
+                action=str(payload["action"]),
+                occurred_at=cast(datetime, payload["occurred_at"]),
+            )
+        )
+
+    def persist_verified_annotations(
+        self, annotations: Sequence[Mapping[str, object]]
+    ) -> None:
+        for raw in annotations:
+            self.session.add(
+                VerifiedAnnotationModel(
+                    id=UUID(str(raw.get("annotation_id") or raw.get("id"))),
+                    annotation_version=int(raw.get("annotation_version") or 1),
+                    tenant_id=str(raw["tenant_id"]),
+                    asset_id=UUID(str(raw["asset_id"])),
+                    asset_version=int(raw["asset_version"]),
+                    target_level=str(raw["target_level"]),
+                    field_name=raw.get("field_name"),  # type: ignore[arg-type]
+                    annotation_type=str(raw.get("annotation_type") or raw.get("claim_type")),
+                    verified_value=str(raw["verified_value"]),
+                    controlled_ref=raw.get("controlled_ref"),  # type: ignore[arg-type]
+                    status=str(raw.get("status") or "VERIFIED"),
+                    proposal_id=UUID(str(raw["proposal_id"])),
+                    claim_id=(
+                        None if raw.get("claim_id") is None else UUID(str(raw.get("claim_id")))
+                    ),
+                    decision_id=UUID(str(raw["decision_id"])),
+                    evidence_ids=list(raw.get("evidence_ids") or ()),
+                    verified_at=cast(datetime, raw["verified_at"]),
+                    policy_version=str(raw["policy_version"]),
+                    effective=bool(raw.get("effective", True)),
+                )
+            )
+
+    def insert_publish_eligibility(self, payload: Mapping[str, object]) -> None:
+        created = payload.get("occurred_at")
+        if created is None:
+            created = payload["created_at"]
+        self.session.add(
+            PublishEligibilityModel(
+                command_id=UUID(str(payload["command_id"])),
+                tenant_id=str(payload["tenant_id"]),
+                asset_id=UUID(str(payload["asset_id"])),
+                asset_version=int(payload["asset_version"]),
+                review_task_id=UUID(str(payload["review_task_id"])),
+                decision_id=UUID(str(payload["decision_id"])),
+                verified_annotation_ids=list(payload.get("verified_annotation_ids") or ()),
+                eligible=True,
+                created_at=cast(datetime, created),
+                correlation_id=UUID(str(payload["correlation_id"])),
+            )
+        )
+
+    def record_review_audit(self, payload: Mapping[str, object]) -> None:
+        del payload
+
     def find_review_task_by_idempotency(
         self, tenant_id: str, idempotency_key: str
     ) -> ReviewTask | None:
@@ -3407,8 +3535,16 @@ class SqlCatalogUnitOfWork:
     def list_verified_annotations(
         self, tenant_id: str, asset_id: UUID, asset_version: int
     ) -> Sequence[Mapping[str, object]]:
-        del tenant_id, asset_id, asset_version
-        return ()
+        rows = self.session.scalars(
+            select(VerifiedAnnotationModel).where(
+                VerifiedAnnotationModel.tenant_id == tenant_id,
+                VerifiedAnnotationModel.asset_id == asset_id,
+                VerifiedAnnotationModel.asset_version == asset_version,
+                VerifiedAnnotationModel.effective.is_(True),
+                VerifiedAnnotationModel.status == "VERIFIED",
+            )
+        )
+        return tuple(_verified_record(row) for row in rows)
 
     def list_conflict_reports(self, tenant_id: str, run_id: UUID) -> Sequence[Mapping[str, object]]:
         rows = self.session.scalars(
@@ -3712,6 +3848,33 @@ def _review_task_model(task: ReviewTask) -> ReviewTaskModel:
         idempotency_key=task.idempotency_key,
         created_at=task.created_at,
     )
+
+
+def _verified_record(row: VerifiedAnnotationModel) -> dict[str, object]:
+    return {
+        "annotation_id": row.id,
+        "annotation_version": row.annotation_version,
+        "tenant_id": row.tenant_id,
+        "asset_id": row.asset_id,
+        "asset_version": row.asset_version,
+        "target_level": row.target_level,
+        "field_name": row.field_name,
+        "target_field_path": row.field_name or "",
+        "annotation_type": row.annotation_type,
+        "claim_type": row.annotation_type,
+        "verified_value": row.verified_value,
+        "proposed_value": row.verified_value,
+        "controlled_ref": row.controlled_ref,
+        "term_id": row.controlled_ref,
+        "status": row.status,
+        "proposal_id": row.proposal_id,
+        "claim_id": row.claim_id,
+        "decision_id": row.decision_id,
+        "evidence_ids": tuple(row.evidence_ids or ()),
+        "verified_at": row.verified_at,
+        "policy_version": row.policy_version,
+        "effective": row.effective,
+    }
 
 
 class SqlCatalogRepository:

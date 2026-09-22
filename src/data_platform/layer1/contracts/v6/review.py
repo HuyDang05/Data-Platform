@@ -10,6 +10,7 @@ from pydantic import Field, field_validator
 
 from data_platform.layer1.contracts.v6.common import StrictLayer1V6Contract
 from data_platform.layer1.domain.decision_package import DecisionPackage
+from data_platform.layer1.domain.review_decision import ReviewDecision
 from data_platform.layer1.domain.review_states import (
     AssignmentStatus,
     QuorumStatus,
@@ -179,6 +180,44 @@ class FieldCorrectionInput(StrictLayer1V6Contract):
     new_value: str = Field(min_length=1, max_length=4000)
     reason: str = Field(min_length=1, max_length=2000)
     controlled_ref: str | None = None
+
+
+class ReviewDecisionView(StrictLayer1V6Contract):
+    schema_version: Literal["6.0"] = "6.0"
+    decision_id: UUID
+    task_id: UUID
+    task_version: int = Field(ge=1)
+    action: Literal["APPROVE", "APPROVE_WITH_EDITS", "REJECT", "REQUEST_MORE_CONTEXT"]
+    reviewer_id: str
+    reason: str | None = None
+    verified_annotation_ids: tuple[UUID, ...] = ()
+    corrections: tuple[dict[str, str], ...] = ()
+    quorum_status: QuorumStatus
+    publish_eligible: bool
+    proposal_unchanged: Literal[True] = True
+    occurred_at: datetime
+
+    @field_validator("occurred_at")
+    @classmethod
+    def decision_timestamp_must_be_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("timestamp must be timezone-aware")
+        return value.astimezone(UTC)
+
+
+def review_decision_view(decision: ReviewDecision, task_version: int) -> ReviewDecisionView:
+    return ReviewDecisionView(
+        decision_id=decision.id,
+        task_id=decision.task_id,
+        task_version=task_version,
+        action=decision.action.value,  # type: ignore[arg-type]
+        reviewer_id=decision.reviewer_id,
+        reason=decision.reason,
+        verified_annotation_ids=decision.annotation_ids,
+        quorum_status=decision.quorum_status_after,
+        publish_eligible=decision.publish_eligible,
+        occurred_at=decision.occurred_at,
+    )
 
 
 class SubmitDecisionRequest(StrictLayer1V6Contract):
