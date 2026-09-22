@@ -54,6 +54,7 @@ from data_platform.layer1.api.v2.router import mount_layer1_v2_routes
 from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.api.v4.router import mount_layer1_v4_routes
 from data_platform.layer1.api.v5.router import mount_layer1_v5_routes
+from data_platform.layer1.api.v6.router import mount_layer1_v6_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.ports.embedding_index import (
@@ -148,6 +149,8 @@ from data_platform.layer1.infrastructure.queue.publisher import (
     OPERATION_TASK_NAME,
     CeleryOperationPublisher,
 )
+from data_platform.layer1.infrastructure.review.file_directory import FileReviewerDirectory
+from data_platform.layer1.infrastructure.review.file_policy import FileReviewPolicy
 from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.layer1.workers.operation_task import (
@@ -217,6 +220,8 @@ class RuntimeContainer:
     get_classification_run_v5: GetClassificationRun
     get_classification_proposal_v5: GetClassificationProposal
     cancel_classification_v5: CancelClassification
+    review_policy: FileReviewPolicy
+    reviewer_directory: FileReviewerDirectory
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -483,6 +488,8 @@ def build_runtime(
         get_classification_run_v5=get_classification_run_v5,
         get_classification_proposal_v5=get_classification_proposal_v5,
         cancel_classification_v5=cancel_classification_v5,
+        review_policy=FileReviewPolicy(),
+        reviewer_directory=FileReviewerDirectory(),
     )
 
 
@@ -570,6 +577,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_classification_proposal=runtime.get_classification_proposal_v5,
         cancel_classification=runtime.cancel_classification_v5,
     )
+    mount_layer1_v6_routes(app)
     return app
 
 

@@ -15,7 +15,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from data_platform.layer1.application.ports.catalog import OperationClaim
 from data_platform.layer1.application.ports.connector import CompleteDiscoverySnapshot
-from data_platform.layer1.contracts.errors import ConflictError
+from data_platform.layer1.contracts.errors import (
+    ConflictError,
+    Layer1V6ErrorCode,
+    ReviewContractError,
+)
 from data_platform.layer1.domain.classification import (
     ClassificationMode,
     ClassificationRun,
@@ -81,6 +85,18 @@ from data_platform.layer1.domain.operation import (
     OperationState,
     OperationType,
 )
+from data_platform.layer1.domain.review_states import (
+    AssignmentStatus,
+    QuorumStatus,
+    ReviewTaskStatus,
+    SlaStatus,
+)
+from data_platform.layer1.domain.review_task import (
+    ReviewerRole,
+    ReviewPriority,
+    ReviewTask,
+    ReviewType,
+)
 from data_platform.layer1.domain.scope import (
     CandidateType,
     CapabilityDiscoveryScope,
@@ -127,6 +143,7 @@ from data_platform.layer1.infrastructure.db.models import (
     OperationRunModel,
     RegisteredSourceModel,
     RetrievalRunModel,
+    ReviewTaskModel,
     RuleSignalModel,
     SafetyDecisionModel,
     SemanticClaimModel,
@@ -3103,6 +3120,47 @@ class SqlCatalogUnitOfWork:
             now=now,
         )
 
+    def insert_review_task(self, task: ReviewTask) -> None:
+        self.session.add(_review_task_model(task))
+
+    def load_review_task(self, tenant_id: str, task_id: UUID) -> ReviewTask | None:
+        row = self.session.scalar(
+            select(ReviewTaskModel).where(
+                ReviewTaskModel.tenant_id == tenant_id,
+                ReviewTaskModel.id == task_id,
+            )
+        )
+        return _review_task_from_model(row) if row is not None else None
+
+    def bump_review_task_version(
+        self, tenant_id: str, task_id: UUID, expected_version: int
+    ) -> ReviewTask:
+        row = self.session.scalar(
+            select(ReviewTaskModel)
+            .where(ReviewTaskModel.tenant_id == tenant_id, ReviewTaskModel.id == task_id)
+            .with_for_update()
+        )
+        if row is None:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.REVIEW_TASK_NOT_FOUND, "Review task was not found"
+            )
+        if row.version != expected_version:
+            raise ReviewContractError(
+                Layer1V6ErrorCode.REVIEW_VERSION_CONFLICT,
+                "Review task version does not match",
+            )
+        row.version = expected_version + 1
+        self.session.flush()
+        return _review_task_from_model(row)
+
+    def list_review_tasks(self, tenant_id: str) -> Sequence[ReviewTask]:
+        rows = self.session.scalars(
+            select(ReviewTaskModel)
+            .where(ReviewTaskModel.tenant_id == tenant_id)
+            .order_by(ReviewTaskModel.created_at, ReviewTaskModel.id)
+        )
+        return tuple(_review_task_from_model(row) for row in rows)
+
     def persist_evidence_links(
         self,
         tenant_id: str,
@@ -3430,6 +3488,75 @@ def _classification_run_model(run: ClassificationRun) -> ClassificationRunModel:
         error_code=run.error_code,
         created_at=run.created_at,
         updated_at=run.updated_at,
+    )
+
+
+def _review_task_from_model(row: ReviewTaskModel) -> ReviewTask:
+    reasons = row.reason_codes
+    if not isinstance(reasons, list):
+        reasons = []
+    return ReviewTask(
+        id=row.id,
+        version=row.version,
+        tenant_id=row.tenant_id,
+        asset_id=row.asset_id,
+        asset_version=row.asset_version,
+        proposal_id=row.proposal_id,
+        classification_run_id=row.classification_run_id,
+        input_fingerprint=row.input_fingerprint,
+        evidence_fingerprint=row.evidence_fingerprint,
+        review_type=ReviewType(row.review_type),
+        reason_codes=tuple(str(item) for item in reasons),
+        primary_reason_code=row.primary_reason_code,
+        required_domain=row.required_domain,
+        required_role=ReviewerRole(row.required_role),
+        required_approval_count=row.required_approval_count,
+        priority=ReviewPriority(row.priority),
+        status=ReviewTaskStatus(row.status),
+        assignment_status=AssignmentStatus(row.assignment_status),
+        claimed_by=row.claimed_by,
+        claimed_at=row.claimed_at,
+        sla_due_at=row.sla_due_at,
+        sla_status=SlaStatus(row.sla_status),
+        quorum_status=QuorumStatus(row.quorum_status),
+        policy_version=row.policy_version,
+        correlation_id=row.correlation_id,
+        causation_id=row.causation_id,
+        idempotency_key=row.idempotency_key,
+        created_at=row.created_at,
+    )
+
+
+def _review_task_model(task: ReviewTask) -> ReviewTaskModel:
+    return ReviewTaskModel(
+        id=task.id,
+        version=task.version,
+        tenant_id=task.tenant_id,
+        asset_id=task.asset_id,
+        asset_version=task.asset_version,
+        proposal_id=task.proposal_id,
+        classification_run_id=task.classification_run_id,
+        input_fingerprint=task.input_fingerprint,
+        evidence_fingerprint=task.evidence_fingerprint,
+        review_type=task.review_type.value,
+        reason_codes=list(task.reason_codes),
+        primary_reason_code=task.primary_reason_code,
+        required_domain=task.required_domain,
+        required_role=task.required_role.value,
+        required_approval_count=task.required_approval_count,
+        priority=task.priority.value,
+        status=task.status.value,
+        assignment_status=task.assignment_status.value,
+        claimed_by=task.claimed_by,
+        claimed_at=task.claimed_at,
+        sla_due_at=task.sla_due_at,
+        sla_status=task.sla_status.value,
+        quorum_status=task.quorum_status.value,
+        policy_version=task.policy_version,
+        correlation_id=task.correlation_id,
+        causation_id=task.causation_id,
+        idempotency_key=task.idempotency_key,
+        created_at=task.created_at,
     )
 
 

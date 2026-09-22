@@ -89,6 +89,29 @@ class Layer1V5ErrorCode(StrEnum):
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
+class Layer1V6ErrorCode(StrEnum):
+    REVIEW_TASK_NOT_FOUND = "REVIEW_TASK_NOT_FOUND"
+    REVIEW_TASK_NOT_DECIDABLE = "REVIEW_TASK_NOT_DECIDABLE"
+    REVIEW_ALREADY_DECIDED = "REVIEW_ALREADY_DECIDED"
+    REVIEW_SCOPE_DENIED = "REVIEW_SCOPE_DENIED"
+    REVIEWER_NOT_ELIGIBLE = "REVIEWER_NOT_ELIGIBLE"
+    REVIEW_ASSIGNMENT_REQUIRED = "REVIEW_ASSIGNMENT_REQUIRED"
+    REVIEW_VERSION_CONFLICT = "REVIEW_VERSION_CONFLICT"
+    REASON_REQUIRED = "REASON_REQUIRED"
+    INVALID_REVIEW_ACTION = "INVALID_REVIEW_ACTION"
+    INVALID_CORRECTION = "INVALID_CORRECTION"
+    GLOSSARY_TERM_INVALID = "GLOSSARY_TERM_INVALID"
+    OWNER_REFERENCE_INVALID = "OWNER_REFERENCE_INVALID"
+    RETENTION_POLICY_INVALID = "RETENTION_POLICY_INVALID"
+    ASSET_VERSION_STALE = "ASSET_VERSION_STALE"
+    PROPOSAL_VERSION_STALE = "PROPOSAL_VERSION_STALE"
+    EVIDENCE_STALE = "EVIDENCE_STALE"
+    CONTEXT_REFRESH_REQUIRED = "CONTEXT_REFRESH_REQUIRED"
+    AUDIT_WRITE_FAILED = "AUDIT_WRITE_FAILED"
+    CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
@@ -101,6 +124,7 @@ class Layer1Error(PlatformError):
             | Layer1V3ErrorCode
             | Layer1V4ErrorCode
             | Layer1V5ErrorCode
+            | Layer1V6ErrorCode
         ),
         message: str,
         retryable: bool = False,
@@ -181,6 +205,23 @@ class DocumentationContextError(Layer1Error):
     def __init__(
         self,
         code: Layer1V4ErrorCode,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            retryable=retryable,
+            details=details,
+        )
+
+
+class ReviewContractError(Layer1Error):
+    def __init__(
+        self,
+        code: Layer1V6ErrorCode,
         message: str,
         *,
         retryable: bool = False,

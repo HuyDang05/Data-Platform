@@ -1060,3 +1060,278 @@ class AnnotationProposalModel(Base):
     route_recommendation: Mapped[str] = mapped_column(String(32), nullable=False)
     route_reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReviewTaskModel(Base):
+    __tablename__ = "review_tasks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_review_tasks_tenant_id"),
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_review_tasks_idempotency"),
+        ForeignKeyConstraint(
+            ["tenant_id", "classification_run_id"],
+            [
+                "layer1_catalog.classification_runs.tenant_id",
+                "layer1_catalog.classification_runs.id",
+            ],
+            name="fk_review_tasks_run",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_review_tasks_asset",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("version >= 1", name="ck_review_tasks_version"),
+        CheckConstraint("asset_version > 0", name="ck_review_tasks_asset_version"),
+        CheckConstraint("required_approval_count >= 1", name="ck_review_tasks_approvals"),
+        CheckConstraint(
+            "status IN ('PENDING','CLAIMED','MORE_CONTEXT','APPROVED','APPROVED_WITH_EDITS',"
+            "'REJECTED','STALE','EXPIRED','CANCELLED')",
+            name="ck_review_tasks_status",
+        ),
+        Index(
+            "uq_review_tasks_active_bundle",
+            "tenant_id",
+            "asset_id",
+            "asset_version",
+            "input_fingerprint",
+            "policy_version",
+            "primary_reason_code",
+            unique=True,
+            postgresql_where=text("status IN ('PENDING','CLAIMED','MORE_CONTEXT')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    proposal_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    classification_run_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        nullable=False,
+    )
+    input_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    review_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason_codes: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    primary_reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    required_domain: Mapped[str | None] = mapped_column(String(128))
+    required_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    required_approval_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    assignment_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    claimed_by: Mapped[str | None] = mapped_column(String(64))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sla_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sla_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    quorum_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    causation_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReviewAssignmentModel(Base):
+    __tablename__ = "review_assignments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_review_assignments_task",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    from_actor_id: Mapped[str | None] = mapped_column(String(64))
+    to_actor_id: Mapped[str | None] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(2000))
+    task_version_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReviewDecisionModel(Base):
+    __tablename__ = "review_decisions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_review_decisions_idempotency"),
+        ForeignKeyConstraint(
+            ["tenant_id", "task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_review_decisions_task",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    task_version_seen: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    reviewer_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(2000))
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    quorum_status_after: Mapped[str] = mapped_column(String(16), nullable=False)
+    publish_eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReviewVoteModel(Base):
+    __tablename__ = "review_votes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_review_votes_decision",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_review_votes_task",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    decision_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    reviewer_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class FieldCorrectionModel(Base):
+    __tablename__ = "field_corrections"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_field_corrections_decision",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    claim_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    field_path: Mapped[str] = mapped_column(String(128), nullable=False)
+    old_value: Mapped[str] = mapped_column(String(4000), nullable=False)
+    new_value: Mapped[str] = mapped_column(String(4000), nullable=False)
+    reason: Mapped[str] = mapped_column(String(2000), nullable=False)
+    controlled_ref: Mapped[str | None] = mapped_column(String(128))
+
+
+class VerifiedAnnotationModel(Base):
+    __tablename__ = "verified_annotations"
+    __table_args__ = (
+        PrimaryKeyConstraint("id", "annotation_version", name="pk_verified_annotations"),
+        ForeignKeyConstraint(
+            ["decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_verified_annotations_decision",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_verified_annotations_asset",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    annotation_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    target_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    field_name: Mapped[str | None] = mapped_column(String(256))
+    annotation_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    verified_value: Mapped[str] = mapped_column(String(4000), nullable=False)
+    controlled_ref: Mapped[str | None] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    proposal_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    claim_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    decision_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    evidence_ids: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    effective: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class ReviewOutboxEventModel(Base):
+    __tablename__ = "review_outbox_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "review_task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_review_outbox_task",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    event_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    schema_version: Mapped[str] = mapped_column(String(8), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    review_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    task_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    causation_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class PublishEligibilityModel(Base):
+    __tablename__ = "publish_eligibility"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_publish_eligibility_decision",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    command_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    review_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    decision_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    verified_annotation_ids: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+
+
+class FeedbackRecordModel(Base):
+    __tablename__ = "feedback_records"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_feedback_records_decision",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+

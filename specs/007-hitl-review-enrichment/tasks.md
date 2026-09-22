@@ -41,21 +41,21 @@ review. Không tạo OperationRun/task v4, không OpenMetadata SDK.
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T004 Viết migration tests nâng từ populated F005 schema, M08 tables (review_task, assignment, decision, vote, field_correction, verified_annotation, outbox, publish_eligibility) và guarded downgrade trong `tests/integration/layer1/test_f006_migrations.py`
-- [ ] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v5` và task-v1/v2/v3 unchanged trong `tests/contract/test_f006_legacy_compatibility.py`
-- [ ] T006 [P] Viết domain tests ReviewTask status transitions, claim-before-decide, cấm auto-approve, REASSIGNED không terminal trong `tests/unit/layer1/test_f006_review_states.py`
-- [ ] T007 [P] Viết contract artifact tests OpenAPI v6, review-events, verified-annotation, publish-eligibility và reject proposal `VERIFIED` mutation trong `tests/contract/test_f006_contract_artifacts.py`
-- [ ] T008 Tạo migration `f006_0006_hitl_review` revises `f005_0005` trong `migrations/layer1/versions/f006_0006_hitl_review.py`
-- [ ] T009 Thêm F006 error catalog (`REVIEW_VERSION_CONFLICT`, `REASON_REQUIRED`, `REVIEWER_NOT_ELIGIBLE`, stale codes, …) trong `src/data_platform/layer1/contracts/errors.py`
-- [ ] T010 Hiện thực ReviewTask/status/priority/review-type enums, version/ETag rules trong `src/data_platform/layer1/domain/review_task.py` và `src/data_platform/layer1/domain/review_states.py`
-- [ ] T011 Hiện thực ReviewPolicy loader rules (routing type/priority, first-time, required_approval_count) trong `src/data_platform/layer1/domain/review_policy.py`
-- [ ] T012 Định nghĩa ports `review_store.py`, `reviewer_directory.py`, `review_outbox.py` và `review_intake.py` trong `src/data_platform/layer1/application/ports/`
-- [ ] T013 Mở rộng ORM mappings M08 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
-- [ ] T014 Hiện thực review-store repository stubs (insert task, load by tenant, bump version) trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T015 Tạo v6 contract primitives trong `src/data_platform/layer1/contracts/v6/common.py`, `src/data_platform/layer1/contracts/v6/review.py` và `src/data_platform/layer1/contracts/v6/__init__.py`
-- [ ] T016 Tạo `/api/v6` router shell, `X-Actor-ID` cho v6, mount song song v1–v5, không thay route cũ trong `src/data_platform/layer1/api/v6/router.py`, `src/data_platform/layer1/api/v6/review.py` và `src/data_platform/bootstrap.py`
-- [ ] T017 Wire file policy + reviewer directory adapters (no IAM) trong `src/data_platform/layer1/infrastructure/review/file_policy.py`, `src/data_platform/layer1/infrastructure/review/file_directory.py` và `src/data_platform/bootstrap.py`
-- [ ] T018 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v6 + events + eligibility + verified-annotation, giữ regression v1–v5/task-v1/v2/v3
+- [X] T004 Viết migration tests nâng từ populated F005 schema, M08 tables (review_task, assignment, decision, vote, field_correction, verified_annotation, outbox, publish_eligibility) và guarded downgrade trong `tests/integration/layer1/test_f006_migrations.py`
+- [X] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v5` và task-v1/v2/v3 unchanged trong `tests/contract/test_f006_legacy_compatibility.py`
+- [X] T006 [P] Viết domain tests ReviewTask status transitions, claim-before-decide, cấm auto-approve, REASSIGNED không terminal trong `tests/unit/layer1/test_f006_review_states.py`
+- [X] T007 [P] Viết contract artifact tests OpenAPI v6, review-events, verified-annotation, publish-eligibility và reject proposal `VERIFIED` mutation trong `tests/contract/test_f006_contract_artifacts.py`
+- [X] T008 Tạo migration `f006_0006_hitl_review` revises `f005_0005` trong `migrations/layer1/versions/f006_0006_hitl_review.py`
+- [X] T009 Thêm F006 error catalog (`REVIEW_VERSION_CONFLICT`, `REASON_REQUIRED`, `REVIEWER_NOT_ELIGIBLE`, stale codes, …) trong `src/data_platform/layer1/contracts/errors.py`
+- [X] T010 Hiện thực ReviewTask/status/priority/review-type enums, version/ETag rules trong `src/data_platform/layer1/domain/review_task.py` và `src/data_platform/layer1/domain/review_states.py`
+- [X] T011 Hiện thực ReviewPolicy loader rules (routing type/priority, first-time, required_approval_count) trong `src/data_platform/layer1/domain/review_policy.py`
+- [X] T012 Định nghĩa ports `review_store.py`, `reviewer_directory.py`, `review_outbox.py` và `review_intake.py` trong `src/data_platform/layer1/application/ports/`
+- [X] T013 Mở rộng ORM mappings M08 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
+- [X] T014 Hiện thực review-store repository stubs (insert task, load by tenant, bump version) trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T015 Tạo v6 contract primitives trong `src/data_platform/layer1/contracts/v6/common.py`, `src/data_platform/layer1/contracts/v6/review.py` và `src/data_platform/layer1/contracts/v6/__init__.py`
+- [X] T016 Tạo `/api/v6` router shell, `X-Actor-ID` cho v6, mount song song v1–v5, không thay route cũ trong `src/data_platform/layer1/api/v6/router.py`, `src/data_platform/layer1/api/v6/review.py` và `src/data_platform/bootstrap.py`
+- [X] T017 Wire file policy + reviewer directory adapters (no IAM) trong `src/data_platform/layer1/infrastructure/review/file_policy.py`, `src/data_platform/layer1/infrastructure/review/file_directory.py` và `src/data_platform/bootstrap.py`
+- [X] T018 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v6 + events + eligibility + verified-annotation, giữ regression v1–v5/task-v1/v2/v3
 
 **Checkpoint**: Schema/domain/v6 shell sẵn sàng; F000–F005 compatibility tests xanh.
 

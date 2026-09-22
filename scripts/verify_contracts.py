@@ -37,6 +37,11 @@ F005_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-semantic-metadata-classificat
 F005_REVIEWED_OPENAPI = F005_CONTRACT_ROOT / "openapi.yaml"
 F005_REVIEWED_QUEUE_SCHEMA = F005_CONTRACT_ROOT / "operation-task-v3.schema.json"
 F005_PROPOSAL_SCHEMA = F005_CONTRACT_ROOT / "annotation-proposal.schema.json"
+F006_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-hitl-review-enrichment" / "contracts"
+F006_REVIEWED_OPENAPI = F006_CONTRACT_ROOT / "openapi.yaml"
+F006_EVENTS_SCHEMA = F006_CONTRACT_ROOT / "review-events.schema.json"
+F006_PUBLISH_SCHEMA = F006_CONTRACT_ROOT / "publish-eligibility.schema.json"
+F006_VERIFIED_SCHEMA = F006_CONTRACT_ROOT / "verified-annotation.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -761,6 +766,77 @@ def verify_queue_schema(path: Path = REVIEWED_QUEUE_SCHEMA) -> int:
     return len(examples)
 
 
+F006ReviewedContractReport = F002ReviewedContractReport
+
+
+def verify_reviewed_f006_contracts(
+    openapi_path: Path = F006_REVIEWED_OPENAPI,
+    events_schema_path: Path = F006_EVENTS_SCHEMA,
+    publish_schema_path: Path = F006_PUBLISH_SCHEMA,
+    verified_schema_path: Path = F006_VERIFIED_SCHEMA,
+    proposal_schema_path: Path = F005_PROPOSAL_SCHEMA,
+    *,
+    f001_openapi_path: Path = F001_REVIEWED_OPENAPI,
+    f002_openapi_path: Path = F002_REVIEWED_OPENAPI,
+    f003_openapi_path: Path = F003_REVIEWED_OPENAPI,
+    f004_openapi_path: Path = F004_REVIEWED_OPENAPI,
+    f005_openapi_path: Path = F005_REVIEWED_OPENAPI,
+    f005_queue_schema_path: Path = F005_REVIEWED_QUEUE_SCHEMA,
+) -> F006ReviewedContractReport:
+    """Validate F006 v6/events/eligibility and prove frozen v1-v5 stay isolated."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+    for path in (events_schema_path, publish_schema_path, verified_schema_path):
+        schema = load_json_schema(path)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as error:
+            raise ContractViolation(f"invalid F006 schema: {path}") from error
+
+    proposal_schema = load_json_schema(proposal_schema_path)
+    claim_status = (
+        proposal_schema.get("$defs", {})
+        .get("semanticClaim", {})
+        .get("properties", {})
+        .get("verification_status", {})
+        .get("enum", [])
+    )
+    if "VERIFIED" in claim_status:
+        raise ContractViolation("F005 proposal claims must not allow VERIFIED")
+
+    f005_queue = load_json_schema(f005_queue_schema_path)
+    if f005_queue.get("properties", {}).get("operation", {}).get("const") != "classify_asset":
+        raise ContractViolation("F006 must not change task v3 operation")
+    if "review" in f005_queue.get("properties", {}):
+        raise ContractViolation("F006 must not add review fields to task v3")
+
+    f001_paths = _mapping(load_openapi(f001_openapi_path).get("paths"), "F001 paths")
+    f002_paths = _mapping(load_openapi(f002_openapi_path).get("paths"), "F002 paths")
+    f003_paths = _mapping(load_openapi(f003_openapi_path).get("paths"), "F003 paths")
+    f004_paths = _mapping(load_openapi(f004_openapi_path).get("paths"), "F004 paths")
+    f005_paths = _mapping(load_openapi(f005_openapi_path).get("paths"), "F005 paths")
+    f006_paths = _mapping(load_openapi(openapi_path).get("paths"), "F006 paths")
+    if not f006_paths or not all(path.startswith("/api/v6/") for path in f006_paths):
+        raise ContractViolation("F006 HTTP contract must remain exclusively under /api/v6")
+    overlapping_paths = (
+        set(f005_paths) & set(f006_paths)
+        or set(f004_paths) & set(f006_paths)
+        or set(f001_paths) & set(f006_paths)
+        or set(f002_paths) & set(f006_paths)
+        or set(f003_paths) & set(f006_paths)
+    )
+    if overlapping_paths:
+        raise ContractViolation("versioned HTTP paths must not overlap")
+    del f001_paths, f002_paths, f003_paths
+    return F006ReviewedContractReport(
+        operations,
+        schemas,
+        references,
+        0,
+        queue_v1_compatible=True,
+        versioned_http_surfaces=True,
+    )
+
+
 def verify_contracts(
     openapi_path: Path = REVIEWED_OPENAPI,
     queue_schema_path: Path = REVIEWED_QUEUE_SCHEMA,
@@ -786,6 +862,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--f005-openapi", type=Path, default=F005_REVIEWED_OPENAPI)
     parser.add_argument("--f005-queue-schema", type=Path, default=F005_REVIEWED_QUEUE_SCHEMA)
     parser.add_argument("--f005-proposal", type=Path, default=F005_PROPOSAL_SCHEMA)
+    parser.add_argument("--f006-openapi", type=Path, default=F006_REVIEWED_OPENAPI)
+    parser.add_argument("--f006-events", type=Path, default=F006_EVENTS_SCHEMA)
+    parser.add_argument("--f006-publish", type=Path, default=F006_PUBLISH_SCHEMA)
+    parser.add_argument("--f006-verified", type=Path, default=F006_VERIFIED_SCHEMA)
     return parser
 
 
@@ -831,6 +911,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             f001_queue_schema_path=arguments.f001_queue_schema,
             f004_queue_schema_path=arguments.f004_queue_schema,
         )
+        f006_report = verify_reviewed_f006_contracts(
+            arguments.f006_openapi,
+            arguments.f006_events,
+            arguments.f006_publish,
+            arguments.f006_verified,
+            arguments.f005_proposal,
+            f001_openapi_path=arguments.f001_openapi,
+            f002_openapi_path=arguments.f002_openapi,
+            f003_openapi_path=arguments.f003_openapi,
+            f004_openapi_path=arguments.f004_openapi,
+            f005_openapi_path=arguments.f005_openapi,
+            f005_queue_schema_path=arguments.f005_queue_schema,
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
@@ -844,6 +937,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "f003_reviewed": asdict(f003_report),
                 "f004_reviewed": asdict(f004_report),
                 "f005_reviewed": asdict(f005_report),
+                "f006_reviewed": asdict(f006_report),
             },
             sort_keys=True,
         )

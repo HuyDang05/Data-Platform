@@ -44,6 +44,15 @@ EXPECTED_TABLES = {
     "safety_decisions",
     "semantic_claims",
     "source_configurations",
+    "feedback_records",
+    "field_corrections",
+    "publish_eligibility",
+    "review_assignments",
+    "review_decisions",
+    "review_outbox_events",
+    "review_tasks",
+    "review_votes",
+    "verified_annotations",
 }
 
 
@@ -60,7 +69,7 @@ def _config(*, output_buffer: StringIO | None = None) -> Config:
 def test_layer1_metadata_and_migration_expose_one_independent_head() -> None:
     scripts = ScriptDirectory.from_config(_config())
 
-    assert scripts.get_heads() == ["f005_0005"]
+    assert scripts.get_heads() == ["f006_0006"]
     assert scripts.get_base() == "f001_0001"
     assert set(Base.metadata.tables) == {f"{LAYER1_SCHEMA}.{table}" for table in EXPECTED_TABLES}
     assert all(table.schema == LAYER1_SCHEMA for table in Base.metadata.tables.values())
@@ -138,7 +147,7 @@ def test_repeated_upgrade_reaches_layer1_head_without_touching_crm() -> None:
             config.operational_database,
             config.operational_user,
             "SELECT version_num FROM public.alembic_version_layer1",
-        ) == ["f005_0005"]
+        ) == ["f006_0006"]
         assert (
             set(
                 service_database_lines(
