@@ -147,6 +147,24 @@ class ReviewTask:
             quorum_status=QuorumStatus.SATISFIED,
         )
 
+    def apply_reject(self) -> ReviewTask:
+        apply_transition(self.status, ReviewTaskStatus.REJECTED)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.REJECTED,
+            quorum_status=QuorumStatus.SATISFIED,
+        )
+
+    def apply_more_context(self) -> ReviewTask:
+        apply_transition(self.status, ReviewTaskStatus.MORE_CONTEXT)
+        return replace(
+            self,
+            version=bump_version(self.version),
+            status=ReviewTaskStatus.MORE_CONTEXT,
+            quorum_status=QuorumStatus.PENDING,
+        )
+
 
 def create_review_task(
     *,

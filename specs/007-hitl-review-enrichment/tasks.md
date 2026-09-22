@@ -157,11 +157,11 @@ cùng key không duplicate.
 
 **Independent Test**: Fixture D/E; spy zero F004/F005 invoke từ decide path.
 
-- [ ] T052 [P] [US6] Viết action tests REJECT/REQUEST_MORE_CONTEXT reason bắt buộc, reject không insert verified trong `tests/unit/layer1/test_f006_reject_context.py`
-- [ ] T053 [US6] Viết integration more-context outbox + không gọi retrieve/classify trong `tests/integration/layer1/test_f006_more_context.py`
-- [ ] T054 [US6] Hiện thực REJECT và REQUEST_MORE_CONTEXT (task MORE_CONTEXT, `review.context_requested`) trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
-- [ ] T055 [US6] Re-review chain: ingest proposal mới + ReverificationLink, không overwrite decision cũ trong `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
-- [ ] T056 [US6] Viết E2E Fixture D/E AC-030–AC-034 trong `tests/e2e/test_f006_reject_context.py`
+- [X] T052 [P] [US6] Viết action tests REJECT/REQUEST_MORE_CONTEXT reason bắt buộc, reject không insert verified trong `tests/unit/layer1/test_f006_reject_context.py`
+- [X] T053 [US6] Viết integration more-context outbox + không gọi retrieve/classify trong `tests/integration/layer1/test_f006_more_context.py`
+- [X] T054 [US6] Hiện thực REJECT và REQUEST_MORE_CONTEXT (task MORE_CONTEXT, `review.context_requested`) trong `src/data_platform/layer1/application/use_cases/submit_review_decision.py`
+- [X] T055 [US6] Re-review chain: ingest proposal mới + ReverificationLink, không overwrite decision cũ trong `src/data_platform/layer1/application/use_cases/ingest_review_task.py`
+- [X] T056 [US6] Viết E2E Fixture D/E AC-030–AC-034 trong `tests/e2e/test_f006_reject_context.py`
 
 **Checkpoint**: Reject/audit xong; more-context chỉ là contract; không LLM trong F006.
 

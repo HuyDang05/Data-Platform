@@ -28,6 +28,8 @@ from data_platform.layer1.domain.review_decision import (
     VerifiedAnnotation,
     create_approve_decision,
     create_approve_with_edits_decision,
+    create_more_context_decision,
+    create_reject_decision,
 )
 from data_platform.layer1.domain.review_states import QuorumStatus, is_terminal
 from data_platform.layer1.domain.review_task import ReviewTask
@@ -96,10 +98,15 @@ class SubmitReviewDecision:
                 assert_can_decide(task, reviewer, context.tenant_id)
             except EligibilityError as error:
                 raise_eligibility(error)
-            if body.action not in {"APPROVE", "APPROVE_WITH_EDITS"}:
+            if body.action not in {
+                "APPROVE",
+                "APPROVE_WITH_EDITS",
+                "REJECT",
+                "REQUEST_MORE_CONTEXT",
+            }:
                 raise ReviewContractError(
                     Layer1V6ErrorCode.INVALID_REVIEW_ACTION,
-                    "Only APPROVE and APPROVE_WITH_EDITS are supported in this slice",
+                    "Review action is not supported",
                 )
             if task.version != expected_version:
                 raise ReviewContractError(
@@ -138,23 +145,26 @@ class SubmitReviewDecision:
                 unit.insert_publish_eligibility(
                     _eligibility_row(decision, stored, context.correlation_id, now)
                 )
+            event_type = (
+                "review.context_requested"
+                if decision.action is ReviewAction.REQUEST_MORE_CONTEXT
+                else "review.decided"
+            )
             unit.append_review_outbox(
-                event_type="review.decided",
+                event_type=event_type,
                 tenant_id=stored.tenant_id,
                 review_task_id=stored.id,
                 task_version=stored.version,
-                payload=_decided_payload(decision, stored, now, context.correlation_id),
+                payload=_event_payload(
+                    decision, stored, now, context.correlation_id, event_type
+                ),
                 correlation_id=context.correlation_id,
                 causation_id=stored.id,
                 occurred_at=now,
             )
             unit.record_review_audit(
                 {
-                    "action": (
-                        "review.approve_with_edits"
-                        if decision.action is ReviewAction.APPROVE_WITH_EDITS
-                        else "review.approve"
-                    ),
+                    "action": _audit_action(decision.action),
                     "target_type": "review_task",
                     "target_id": stored.id,
                     "result": "succeeded",
@@ -190,25 +200,59 @@ def _build_decision(
             now=now,
             reason=body.reason,
         )
-    return create_approve_with_edits_decision(
+    if body.action == "APPROVE_WITH_EDITS":
+        return create_approve_with_edits_decision(
+            task,
+            reviewer_id=reviewer_id,
+            claims=claims,
+            evidence_links=evidence_links,
+            corrections=tuple(item.model_dump() for item in body.corrections),
+            vocabulary=vocabulary
+            or ControlledVocabulary(frozenset(), frozenset(), frozenset(), frozenset()),
+            asset_fields=asset_fields,
+            idempotency_key=idempotency_key,
+            now=now,
+            reason=body.reason,
+        )
+    if body.action == "REJECT":
+        return create_reject_decision(
+            task,
+            reviewer_id=reviewer_id,
+            claims=claims,
+            idempotency_key=idempotency_key,
+            now=now,
+            reason=body.reason,
+        )
+    return create_more_context_decision(
         task,
         reviewer_id=reviewer_id,
         claims=claims,
-        evidence_links=evidence_links,
-        corrections=tuple(item.model_dump() for item in body.corrections),
-        vocabulary=vocabulary
-        or ControlledVocabulary(frozenset(), frozenset(), frozenset(), frozenset()),
-        asset_fields=asset_fields,
         idempotency_key=idempotency_key,
         now=now,
         reason=body.reason,
+        missing_information=body.missing_information,
+        claim_ids=body.claim_ids,
     )
 
 
 def _apply_task(task: ReviewTask, action: ReviewAction) -> ReviewTask:
     if action is ReviewAction.APPROVE_WITH_EDITS:
         return task.apply_approve_with_edits()
+    if action is ReviewAction.REJECT:
+        return task.apply_reject()
+    if action is ReviewAction.REQUEST_MORE_CONTEXT:
+        return task.apply_more_context()
     return task.apply_approve()
+
+
+def _audit_action(action: ReviewAction) -> str:
+    if action is ReviewAction.APPROVE_WITH_EDITS:
+        return "review.approve_with_edits"
+    if action is ReviewAction.REJECT:
+        return "review.reject"
+    if action is ReviewAction.REQUEST_MORE_CONTEXT:
+        return "review.request_more_context"
+    return "review.approve"
 
 
 def _asset_fields(unit: object, task: ReviewTask) -> tuple[str, ...]:
@@ -233,6 +277,8 @@ def _decision_row(decision: ReviewDecision, task: ReviewTask) -> dict[str, objec
         "quorum_status_after": decision.quorum_status_after.value,
         "publish_eligible": decision.publish_eligible,
         "occurred_at": decision.occurred_at,
+        "missing_information": decision.missing_information,
+        "rejected_claim_ids": tuple(str(item) for item in decision.rejected_claim_ids),
         "annotations": tuple(item.as_record() for item in decision.annotations),
         "corrections": tuple(item.as_record() for item in decision.corrections),
         "vote": {
@@ -292,30 +338,43 @@ def _eligibility_row(
     }
 
 
-def _decided_payload(
+def _event_payload(
     decision: ReviewDecision,
     task: ReviewTask,
     occurred_at: datetime,
     correlation_id: UUID,
+    event_type: str,
 ) -> dict[str, object]:
     occurred = occurred_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
-    return {
+    envelope = {
         "schema_version": "6.0",
         "producer": "data-platform-api",
         "event_id": str(uuid4()),
-        "event_type": "review.decided",
+        "event_type": event_type,
         "tenant_id": task.tenant_id,
         "review_task_id": str(task.id),
         "task_version": task.version,
         "occurred_at": occurred,
         "correlation_id": str(correlation_id),
         "causation_id": str(task.id),
-        "decision_id": str(decision.id),
-        "action": decision.action.value,
         "asset_id": str(task.asset_id),
         "asset_version": task.asset_version,
-        "verified_annotation_ids": [str(item) for item in decision.annotation_ids],
         "reviewer_id": decision.reviewer_id,
+    }
+    if event_type == "review.context_requested":
+        return {
+            **envelope,
+            "proposal_id": str(task.proposal_id),
+            "claim_ids": [str(item) for item in decision.rejected_claim_ids],
+            "reason": decision.reason or "",
+            "missing_information": decision.missing_information or "",
+        }
+    return {
+        **envelope,
+        "decision_id": str(decision.id),
+        "action": decision.action.value,
+        "verified_annotation_ids": [str(item) for item in decision.annotation_ids],
+        "rejected_claim_ids": [str(item) for item in decision.rejected_claim_ids],
         "quorum_status": decision.quorum_status_after.value,
         "publish_eligible": decision.publish_eligible,
     }
@@ -400,4 +459,12 @@ def _decision_from_record(record: Mapping[str, object]) -> ReviewDecision:
         vote=vote,
         annotations=tuple(annotations),
         corrections=tuple(corrections),
+        missing_information=(
+            None
+            if record.get("missing_information") is None
+            else str(record.get("missing_information"))
+        ),
+        rejected_claim_ids=tuple(
+            UUID(str(item)) for item in (record.get("rejected_claim_ids") or ())
+        ),
     )

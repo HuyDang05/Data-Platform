@@ -14,6 +14,7 @@ from data_platform.layer1.contracts.errors import (
     ReviewContractError,
 )
 from data_platform.layer1.domain.classification import ClassificationStage
+from data_platform.layer1.domain.review_decision import ReverificationLink
 from data_platform.layer1.domain.review_policy import (
     ReviewPolicy,
     build_review_task,
@@ -24,6 +25,7 @@ from data_platform.layer1.domain.review_policy import (
     plan_review_intake,
     restricted_or_pii_from_claims,
 )
+from data_platform.layer1.domain.review_states import ReviewTaskStatus
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.shared.kernel.clock import Clock
 
@@ -182,6 +184,29 @@ class IngestReviewTask:
             causation_id=classification.id,
         )
         unit.insert_review_task(task)  # type: ignore[attr-defined]
+        prior = _prior_review_task(
+            unit,
+            tenant_id=tenant_id,
+            asset_id=classification.asset_id,
+            asset_version=classification.asset_version,
+            new_run_id=classification.id,
+        )
+        if prior is not None:
+            previous_decision = _latest_decision(unit, tenant_id, prior.id)
+            unit.insert_reverification_link(  # type: ignore[attr-defined]
+                ReverificationLink(
+                    id=uuid4(),
+                    tenant_id=tenant_id,
+                    previous_task_id=prior.id,
+                    previous_decision_id=(
+                        None
+                        if previous_decision is None
+                        else UUID(str(previous_decision["id"]))
+                    ),
+                    new_task_id=task.id,
+                    created_at=now,
+                ).as_record()
+            )
         unit.append_review_outbox(  # type: ignore[attr-defined]
             event_type="review.created",
             tenant_id=tenant_id,
@@ -241,3 +266,55 @@ def _created_payload(task: ReviewTask, occurred_at: datetime) -> dict[str, objec
         "priority": task.priority.value,
         "sla_due_at": sla,
     }
+
+
+_CHAINABLE = frozenset(
+    {
+        ReviewTaskStatus.MORE_CONTEXT,
+        ReviewTaskStatus.REJECTED,
+        ReviewTaskStatus.APPROVED,
+        ReviewTaskStatus.APPROVED_WITH_EDITS,
+    }
+)
+
+
+def _prior_review_task(
+    unit: object,
+    *,
+    tenant_id: str,
+    asset_id: UUID,
+    asset_version: int,
+    new_run_id: UUID,
+) -> ReviewTask | None:
+    listing = getattr(unit, "list_review_tasks", None)
+    if not callable(listing):
+        return None
+    candidates = [
+        task
+        for task in listing(tenant_id)
+        if task.asset_id == asset_id
+        and task.asset_version == asset_version
+        and task.classification_run_id != new_run_id
+        and task.status in _CHAINABLE
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda task: task.created_at)
+
+
+def _latest_decision(
+    unit: object, tenant_id: str, task_id: UUID
+) -> dict[str, object] | None:
+    finder = getattr(unit, "find_latest_review_decision_for_task", None)
+    if callable(finder):
+        record = finder(tenant_id, task_id)
+        return None if record is None else dict(record)
+    decisions = getattr(unit, "decisions", ())
+    matches = [
+        dict(item)
+        for item in decisions
+        if item.get("tenant_id") == tenant_id and item.get("task_id") == task_id
+    ]
+    if not matches:
+        return None
+    return matches[-1]

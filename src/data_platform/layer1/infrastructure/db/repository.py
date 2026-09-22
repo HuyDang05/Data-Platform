@@ -145,6 +145,7 @@ from data_platform.layer1.infrastructure.db.models import (
     PublishEligibilityModel,
     RegisteredSourceModel,
     RetrievalRunModel,
+    ReverificationLinkModel,
     ReviewAssignmentModel,
     ReviewDecisionModel,
     ReviewOutboxEventModel,
@@ -3347,6 +3348,42 @@ class SqlCatalogUnitOfWork:
                 controlled_ref=payload.get("controlled_ref"),  # type: ignore[arg-type]
             )
         )
+
+    def insert_reverification_link(self, payload: Mapping[str, object]) -> None:
+        previous = payload.get("previous_decision_id")
+        self.session.add(
+            ReverificationLinkModel(
+                id=UUID(str(payload.get("id") or uuid4())),
+                tenant_id=str(payload["tenant_id"]),
+                previous_task_id=UUID(str(payload["previous_task_id"])),
+                previous_decision_id=None if previous is None else UUID(str(previous)),
+                new_task_id=UUID(str(payload["new_task_id"])),
+                created_at=cast(datetime, payload["created_at"]),
+            )
+        )
+
+    def find_latest_review_decision_for_task(
+        self, tenant_id: str, task_id: UUID
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(ReviewDecisionModel)
+            .where(
+                ReviewDecisionModel.tenant_id == tenant_id,
+                ReviewDecisionModel.task_id == task_id,
+            )
+            .order_by(ReviewDecisionModel.occurred_at.desc())
+        )
+        if row is None:
+            return None
+        return {
+            "id": row.id,
+            "tenant_id": row.tenant_id,
+            "task_id": row.task_id,
+            "action": row.action,
+            "reason": row.reason,
+            "idempotency_key": row.idempotency_key,
+            "occurred_at": row.occurred_at,
+        }
 
     def persist_verified_annotations(
         self, annotations: Sequence[Mapping[str, object]]

@@ -1335,3 +1335,34 @@ class FeedbackRecordModel(Base):
     payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+
+class ReverificationLinkModel(Base):
+    __tablename__ = "reverification_links"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "previous_task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_reverification_previous_task",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "new_task_id"],
+            ["layer1_catalog.review_tasks.tenant_id", "layer1_catalog.review_tasks.id"],
+            name="fk_reverification_new_task",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["previous_decision_id"],
+            ["layer1_catalog.review_decisions.id"],
+            name="fk_reverification_previous_decision",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    previous_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    previous_decision_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    new_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+

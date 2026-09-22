@@ -24,6 +24,7 @@ F006_TABLES = {
     "review_outbox_events",
     "publish_eligibility",
     "feedback_records",
+    "reverification_links",
 }
 
 

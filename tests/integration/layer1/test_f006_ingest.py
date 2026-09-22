@@ -44,6 +44,7 @@ class _ReviewUnit(_Unit):
     decisions: list[dict[str, object]] = field(default_factory=list)
     votes: list[dict[str, object]] = field(default_factory=list)
     corrections: list[dict[str, object]] = field(default_factory=list)
+    reverification_links: list[dict[str, object]] = field(default_factory=list)
     eligibility: list[dict[str, object]] = field(default_factory=list)
     audits: list[dict[str, object]] = field(default_factory=list)
     fail_audit: bool = False
@@ -169,6 +170,19 @@ class _ReviewUnit(_Unit):
 
     def insert_field_correction(self, payload: dict[str, object] | object) -> None:
         self.corrections.append(dict(payload))  # type: ignore[arg-type]
+
+    def insert_reverification_link(self, payload: dict[str, object] | object) -> None:
+        self.reverification_links.append(dict(payload))  # type: ignore[arg-type]
+
+    def find_latest_review_decision_for_task(
+        self, tenant_id: str, task_id: UUID
+    ) -> dict[str, object] | None:
+        matches = [
+            item
+            for item in self.decisions
+            if item.get("tenant_id") == tenant_id and item.get("task_id") == task_id
+        ]
+        return None if not matches else dict(matches[-1])
 
     def list_asset_field_names(
         self, tenant_id: str, asset_id: UUID, asset_version: int

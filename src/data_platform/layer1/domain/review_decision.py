@@ -180,6 +180,8 @@ class ReviewDecision:
     vote: ReviewVote
     annotations: tuple[VerifiedAnnotation, ...]
     corrections: tuple[FieldCorrection, ...] = ()
+    missing_information: str | None = None
+    rejected_claim_ids: tuple[UUID, ...] = ()
     proposal_unchanged: bool = True
 
     @property
@@ -455,3 +457,129 @@ def _assert_controlled(
                 "RETENTION_POLICY_INVALID",
                 "Retention policy is not in the fixture catalog",
             )
+
+
+def _require_human_reason(reason: str | None, *, action: str) -> str:
+    text = (reason or "").strip()
+    if not text:
+        raise CorrectionError("REASON_REQUIRED", f"{action} requires a reason")
+    return text
+
+
+def create_reject_decision(
+    task: ReviewTask,
+    *,
+    reviewer_id: str,
+    claims: Sequence[Mapping[str, object]],
+    idempotency_key: str,
+    now: datetime,
+    reason: str | None,
+) -> ReviewDecision:
+    if not reviewer_id.strip() or reviewer_id in {"system", "automation"}:
+        forbid_auto_approve()
+    if not is_decidable(task.status):
+        raise ValueError("review decision requires CLAIMED status")
+    stored_reason = _require_human_reason(reason, action="REJECT")
+    decision_id = uuid4()
+    vote = ReviewVote(
+        id=uuid4(),
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        decision_id=decision_id,
+        reviewer_id=reviewer_id,
+        action=ReviewAction.REJECT,
+        occurred_at=now,
+    )
+    rejected = tuple(UUID(str(claim["claim_id"])) for claim in claims if claim.get("claim_id"))
+    return ReviewDecision(
+        id=decision_id,
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        task_version_seen=task.version,
+        action=ReviewAction.REJECT,
+        reviewer_id=reviewer_id,
+        reason=stored_reason,
+        idempotency_key=idempotency_key,
+        quorum_status_after=QuorumStatus.SATISFIED,
+        publish_eligible=False,
+        occurred_at=now,
+        vote=vote,
+        annotations=(),
+        rejected_claim_ids=rejected,
+    )
+
+
+def create_more_context_decision(
+    task: ReviewTask,
+    *,
+    reviewer_id: str,
+    claims: Sequence[Mapping[str, object]],
+    idempotency_key: str,
+    now: datetime,
+    reason: str | None,
+    missing_information: str | None,
+    claim_ids: Sequence[UUID] = (),
+) -> ReviewDecision:
+    if not reviewer_id.strip() or reviewer_id in {"system", "automation"}:
+        forbid_auto_approve()
+    if not is_decidable(task.status):
+        raise ValueError("review decision requires CLAIMED status")
+    stored_reason = _require_human_reason(reason, action="REQUEST_MORE_CONTEXT")
+    gap = (missing_information or "").strip()
+    if not gap:
+        raise CorrectionError(
+            "REASON_REQUIRED",
+            "REQUEST_MORE_CONTEXT requires missing information",
+        )
+    selected = tuple(claim_ids)
+    if not selected:
+        selected = tuple(
+            UUID(str(claim["claim_id"])) for claim in claims if claim.get("claim_id")
+        )
+    decision_id = uuid4()
+    vote = ReviewVote(
+        id=uuid4(),
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        decision_id=decision_id,
+        reviewer_id=reviewer_id,
+        action=ReviewAction.REQUEST_MORE_CONTEXT,
+        occurred_at=now,
+    )
+    return ReviewDecision(
+        id=decision_id,
+        tenant_id=task.tenant_id,
+        task_id=task.id,
+        task_version_seen=task.version,
+        action=ReviewAction.REQUEST_MORE_CONTEXT,
+        reviewer_id=reviewer_id,
+        reason=stored_reason,
+        idempotency_key=idempotency_key,
+        quorum_status_after=QuorumStatus.PENDING,
+        publish_eligible=False,
+        occurred_at=now,
+        vote=vote,
+        annotations=(),
+        missing_information=gap,
+        rejected_claim_ids=selected,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ReverificationLink:
+    id: UUID
+    tenant_id: str
+    previous_task_id: UUID
+    previous_decision_id: UUID | None
+    new_task_id: UUID
+    created_at: datetime
+
+    def as_record(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "tenant_id": self.tenant_id,
+            "previous_task_id": self.previous_task_id,
+            "previous_decision_id": self.previous_decision_id,
+            "new_task_id": self.new_task_id,
+            "created_at": self.created_at,
+        }

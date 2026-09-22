@@ -301,6 +301,35 @@ def upgrade() -> None:
         ),
         schema=SCHEMA,
     )
+    op.create_table(
+        "reverification_links",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("tenant_id", sa.String(length=64), nullable=False),
+        sa.Column("previous_task_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("previous_decision_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("new_task_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name="pk_reverification_links"),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "previous_task_id"],
+            [f"{SCHEMA}.review_tasks.tenant_id", f"{SCHEMA}.review_tasks.id"],
+            name="fk_reverification_previous_task",
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["tenant_id", "new_task_id"],
+            [f"{SCHEMA}.review_tasks.tenant_id", f"{SCHEMA}.review_tasks.id"],
+            name="fk_reverification_new_task",
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
+            ["previous_decision_id"],
+            [f"{SCHEMA}.review_decisions.id"],
+            name="fk_reverification_previous_decision",
+            ondelete="RESTRICT",
+        ),
+        schema=SCHEMA,
+    )
 
 
 def downgrade() -> None:
@@ -310,6 +339,7 @@ def downgrade() -> None:
         "RAISE EXCEPTION 'remove F006 hitl-review rows before downgrade'; "
         "END IF; END $$"
     )
+    op.drop_table("reverification_links", schema=SCHEMA)
     op.drop_table("feedback_records", schema=SCHEMA)
     op.drop_table("publish_eligibility", schema=SCHEMA)
     op.drop_table("review_outbox_events", schema=SCHEMA)
