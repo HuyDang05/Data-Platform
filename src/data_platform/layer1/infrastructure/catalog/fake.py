@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from data_platform.layer1.application.ports.external_catalog import CatalogEntity
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
+from data_platform.layer1.domain.publication_states import CatalogTrustState
 
 
 class FakeCatalog:
@@ -126,3 +127,24 @@ class FakeCatalog:
                 retryable=True,
             )
         return entity
+
+    def mark_deprecated(self, tenant_id: str, catalog_fqn: str) -> CatalogEntity:
+        key = (tenant_id, catalog_fqn)
+        existing = self._entities.get(key)
+        if existing is None:
+            raise PublicationContractError(
+                Layer1V7ErrorCode.ASSET_VERSION_NOT_FOUND,
+                "Catalog entity was not found",
+            )
+        body = dict(existing.body)
+        body["trust_state"] = CatalogTrustState.DEPRECATED.value
+        body["lifecycle"] = "DEPRECATED"
+        bumped = str(int(existing.external_version) + 1)
+        updated = replace(
+            existing,
+            body=body,
+            external_version=bumped,
+            etag=f'W/"{bumped}"',
+        )
+        self._entities[key] = updated
+        return updated

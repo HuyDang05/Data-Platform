@@ -21,6 +21,7 @@ class PublicationPolicy:
     allow_provisional: bool
     etag_conflict_overwrite: bool
     require_approved_glossary: bool
+    missing_runs_before_deprecate: int = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,7 @@ class FilePublicationPolicy:
             allow_provisional=bool(raw.get("allow_provisional", False)),
             etag_conflict_overwrite=bool(raw.get("etag_conflict_overwrite", False)),
             require_approved_glossary=bool(raw.get("require_approved_glossary", True)),
+            missing_runs_before_deprecate=int(raw.get("missing_runs_before_deprecate", 3)),
         )
 
 

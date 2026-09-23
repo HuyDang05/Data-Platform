@@ -187,9 +187,9 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Policy 3 missing runs; fake entity `DEPRECATED`; GET publication history 200.
 
-- [ ] T062 [P] [US7] Viết deprecation tests (no hard delete) trong `tests/unit/layer1/test_f007_deprecation.py`
-- [ ] T063 [US7] Lifecycle mark deprecated trên fake catalog trong `src/data_platform/layer1/application/use_cases/deprecate_catalog_entity.py` và `src/data_platform/layer1/infrastructure/catalog/fake.py`
-- [ ] T064 [US7] Viết integration AC-005 trong `tests/integration/layer1/test_f007_deprecation.py`
+- [X] T062 [P] [US7] Viết deprecation tests (no hard delete) trong `tests/unit/layer1/test_f007_deprecation.py`
+- [X] T063 [US7] Lifecycle mark deprecated trên fake catalog trong `src/data_platform/layer1/application/use_cases/deprecate_catalog_entity.py` và `src/data_platform/layer1/infrastructure/catalog/fake.py`
+- [X] T064 [US7] Viết integration AC-005 trong `tests/integration/layer1/test_f007_deprecation.py`
 
 **Checkpoint**: Không hard-delete. Không blocking MVP.
 
