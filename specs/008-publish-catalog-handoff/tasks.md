@@ -90,11 +90,11 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Replay publish cùng key → 200 cùng `publication_id`; worker giao lại không tạo Table thứ hai.
 
-- [ ] T031 [P] [US2] Viết idempotency unit tests (same key, same desired version, duplicate worker delivery) trong `tests/unit/layer1/test_f007_idempotency.py`
-- [ ] T032 [US2] Viết integration replay HTTP + duplicate Celery delivery trong `tests/integration/layer1/test_f007_idempotency.py`
-- [ ] T033 [US2] Enforce unique (tenant, idempotency_key) và FQN upsert trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/infrastructure/catalog/fake.py`
-- [ ] T034 [US2] Worker skip catalog create khi publication đã SUCCEEDED trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
-- [ ] T035 [US2] Viết E2E replay AC-002 trong `tests/e2e/test_f007_idempotency.py`
+- [X] T031 [P] [US2] Viết idempotency unit tests (same key, same desired version, duplicate worker delivery) trong `tests/unit/layer1/test_f007_idempotency.py`
+- [X] T032 [US2] Viết integration replay HTTP + duplicate Celery delivery trong `tests/integration/layer1/test_f007_idempotency.py`
+- [X] T033 [US2] Enforce unique (tenant, idempotency_key) và FQN upsert trong `src/data_platform/layer1/infrastructure/db/repository.py` và `src/data_platform/layer1/infrastructure/catalog/fake.py`
+- [X] T034 [US2] Worker skip catalog create khi publication đã SUCCEEDED trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
+- [X] T035 [US2] Viết E2E replay AC-002 trong `tests/e2e/test_f007_idempotency.py`
 
 **Checkpoint**: Retry/replay exactly-once-effective trên entity và publication id.
 

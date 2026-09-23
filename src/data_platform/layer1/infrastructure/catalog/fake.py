@@ -12,9 +12,14 @@ class FakeCatalog:
     def __init__(self) -> None:
         self._entities: dict[tuple[str, str], CatalogEntity] = {}
         self.unavailable = False
+        self.upsert_count = 0
+        self.created_count = 0
 
     def inject_unavailable(self, unavailable: bool = True) -> None:
         self.unavailable = unavailable
+
+    def entity_count(self) -> int:
+        return len(self._entities)
 
     def get_by_fqn(self, tenant_id: str, catalog_fqn: str) -> CatalogEntity | None:
         return self._entities.get((tenant_id, catalog_fqn))
@@ -34,6 +39,7 @@ class FakeCatalog:
                 "Catalog is temporarily unavailable",
                 retryable=True,
             )
+        self.upsert_count += 1
         key = (tenant_id, catalog_fqn)
         existing = self._entities.get(key)
         if existing is not None and etag is not None and existing.etag != etag:
@@ -41,9 +47,15 @@ class FakeCatalog:
                 Layer1V7ErrorCode.CATALOG_ETAG_CONFLICT,
                 "Catalog entity was modified externally",
             )
-        version = "1" if existing is None else str(int(existing.external_version) + 1)
+        if existing is None:
+            self.created_count += 1
+            version = "1"
+            external_id = str(uuid4())
+        else:
+            version = str(int(existing.external_version) + 1)
+            external_id = existing.external_id
         entity = CatalogEntity(
-            external_id=existing.external_id if existing is not None else str(uuid4()),
+            external_id=external_id,
             catalog_fqn=catalog_fqn,
             catalog_kind=catalog_kind,
             external_version=version,

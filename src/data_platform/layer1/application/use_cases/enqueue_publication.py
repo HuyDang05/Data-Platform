@@ -74,6 +74,27 @@ def _annotation_values(
     return tuple(values)
 
 
+def _assert_idempotent_replay(
+    existing: Publication,
+    *,
+    asset_id: UUID,
+    asset_version: int,
+    expected_catalog_version: int | None,
+) -> None:
+    same_asset = existing.asset_id == asset_id
+    same_version = existing.asset_version == asset_version
+    same_desired = (
+        expected_catalog_version is None
+        or existing.desired_catalog_version == expected_catalog_version
+    )
+    if same_asset and same_version and same_desired:
+        return
+    raise PublicationContractError(
+        Layer1V7ErrorCode.PUBLICATION_VERSION_CONFLICT,
+        "Idempotency key was used for a different publication request",
+    )
+
+
 class EnqueuePublication:
     def __init__(
         self,
@@ -113,6 +134,12 @@ class EnqueuePublication:
                     context.tenant_id, idempotency_key
                 )
                 if existing is not None:
+                    _assert_idempotent_replay(
+                        existing,
+                        asset_id=asset_id,
+                        asset_version=asset_version,
+                        expected_catalog_version=expected_catalog_version,
+                    )
                     publication = existing
                 else:
                     publication = self._create(
@@ -131,6 +158,12 @@ class EnqueuePublication:
                 )
             if raced is None:
                 raise
+            _assert_idempotent_replay(
+                raced,
+                asset_id=asset_id,
+                asset_version=asset_version,
+                expected_catalog_version=expected_catalog_version,
+            )
             publication = raced
             created = False
         if not created:
@@ -236,15 +269,7 @@ class EnqueuePublication:
             desired_catalog_version=projection.desired_catalog_version,
             expected_asset_version=asset_version,
         )
-        try:
-            unit.insert_pending_publication(publication)  # type: ignore[attr-defined]
-        except ConflictError:
-            raced = unit.find_publication_by_idempotency(  # type: ignore[attr-defined]
-                context.tenant_id, idempotency_key
-            )
-            if raced is None:
-                raise
-            return raced
+        unit.insert_pending_publication(publication)  # type: ignore[attr-defined]
         unit.persist_catalog_projection(publication_id=publication.id, projection=projection)  # type: ignore[attr-defined]
         return publication
 

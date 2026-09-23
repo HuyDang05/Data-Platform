@@ -3570,6 +3570,11 @@ class SqlCatalogUnitOfWork:
         )
 
     def insert_pending_publication(self, publication: Publication) -> None:
+        duplicate = self.find_publication_by_idempotency(
+            publication.tenant_id, publication.idempotency_key
+        )
+        if duplicate is not None:
+            raise ConflictError("Publication already exists")
         self.session.add(_publication_model(publication))
 
     def get_publication(self, tenant_id: str, publication_id: UUID) -> Publication | None:
