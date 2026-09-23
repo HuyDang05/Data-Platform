@@ -28,9 +28,9 @@ traceability. Trong mỗi user story, test được đặt trước implementati
 **Purpose**: Pin profile IDs và gold publication fixtures; không thêm runtime library, không
 rebuild environment.
 
-- [ ] T001 [P] Ghi F007 profile IDs (API `7.0`, `publication-policy-f007-v1`, `catalog-mapping-f007-v1`, `catalog.fake.v1`, ProcessingPlan `1.0`) trong `docs/version-matrix.md`
-- [ ] T002 [P] Tạo publication policy (allow_verified, provisional off, no overwrite ETag) và SQL mapping TABLE/VIEW trong `infra/fixtures/publication/publication-policy-f007-v1.json` và `infra/fixtures/publication/catalog-mapping-f007-v1.json`
-- [ ] T003 [P] Tạo publisher seed (`steward-hr`, `steward-crm`, `platform-admin` + `catalog:publish`) và gold expectations A/B/F/G trong `infra/fixtures/publication/publishers-f007-v1.json` và `infra/fixtures/publication/gold-expectations.json`
+- [X] T001 [P] Ghi F007 profile IDs (API `7.0`, `publication-policy-f007-v1`, `catalog-mapping-f007-v1`, `catalog.fake.v1`, ProcessingPlan `1.0`) trong `docs/version-matrix.md`
+- [X] T002 [P] Tạo publication policy (allow_verified, provisional off, no overwrite ETag) và SQL mapping TABLE/VIEW trong `infra/fixtures/publication/publication-policy-f007-v1.json` và `infra/fixtures/publication/catalog-mapping-f007-v1.json`
+- [X] T003 [P] Tạo publisher seed (`steward-hr`, `steward-crm`, `platform-admin` + `catalog:publish`) và gold expectations A/B/F/G trong `infra/fixtures/publication/publishers-f007-v1.json` và `infra/fixtures/publication/gold-expectations.json`
 
 ---
 

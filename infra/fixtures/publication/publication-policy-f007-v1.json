@@ -1,0 +1,30 @@
+{
+  "policy_id": "publication-policy-f007-v1",
+  "policy_version": "publication-policy-f007-v1",
+  "schema_version": "7.0",
+  "synthetic": true,
+  "description": "P1 catalog publication policy. Provisional stays off; ETag conflict never overwrites.",
+  "allow_verified": true,
+  "allow_provisional": false,
+  "allow_stale_as_verified": false,
+  "require_approved_glossary": true,
+  "recheck_eligibility_before_write": true,
+  "etag_conflict_overwrite": false,
+  "bidirectional_fields": [],
+  "missing_runs_before_deprecate": 3,
+  "retryable_error_codes": [
+    "CATALOG_UNAVAILABLE",
+    "CATALOG_RATE_LIMITED",
+    "CATALOG_WRITE_AMBIGUOUS"
+  ],
+  "non_retryable_error_codes": [
+    "PUBLICATION_NOT_ELIGIBLE",
+    "CATALOG_MAPPING_UNSUPPORTED",
+    "CATALOG_PAYLOAD_INVALID",
+    "CATALOG_AUTH_ERROR",
+    "CATALOG_PERMISSION_ERROR",
+    "CATALOG_ETAG_CONFLICT",
+    "PROCESSING_PLAN_INVALID",
+    "CONTRACT_VERSION_UNSUPPORTED"
+  ]
+}

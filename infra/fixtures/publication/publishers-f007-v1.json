@@ -1,0 +1,37 @@
+{
+  "snapshot_id": "publishers-f007-v1",
+  "snapshot_version": "publishers-f007-v1",
+  "schema_version": "7.0",
+  "synthetic": true,
+  "tenant_id": "local-demo",
+  "description": "Seed publisher directory for F007 P1. Not an identity provider.",
+  "publishers": [
+    {
+      "actor_id": "steward-hr",
+      "display_name": "HR Data Steward",
+      "tenant_id": "local-demo",
+      "scopes": ["catalog:publish"],
+      "domains": ["HR"],
+      "can_retry_failed": false,
+      "active": true
+    },
+    {
+      "actor_id": "steward-crm",
+      "display_name": "CRM Data Steward",
+      "tenant_id": "local-demo",
+      "scopes": ["catalog:publish"],
+      "domains": ["Customer", "CRM"],
+      "can_retry_failed": false,
+      "active": true
+    },
+    {
+      "actor_id": "platform-admin",
+      "display_name": "Platform Administrator",
+      "tenant_id": "local-demo",
+      "scopes": ["catalog:publish"],
+      "domains": ["HR", "Customer", "GOVERNANCE_DEFAULT"],
+      "can_retry_failed": true,
+      "active": true
+    }
+  ]
+}

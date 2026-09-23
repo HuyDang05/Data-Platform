@@ -1,4 +1,4 @@
-# F000–F006 version and platform matrix
+# F000–F007 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -97,6 +97,24 @@ not add LangChain, LangGraph, an OpenAI SDK, instructor, RapidFuzz, or a glossar
 F006 does not pin OpenMetadata, a UI framework, an SLA worker, maker-checker dual approval, or
 notification channels. Restricted `required_approval_count` stays 1 in this profile so P2 quorum
 can raise it without a new HTTP version.
+
+## F007 Catalog Publication Profiles
+
+| Capability | Pinned profile | F007 boundary |
+| --- | --- | --- |
+| HTTP API | schema `7.0` (`/api/v7`) | Catalog publication and ProcessingPlan read; v1–v6 unchanged |
+| Queue task | `CatalogPublicationTaskV7` schema `7.0` | `catalog_publish` by `publication_id` only; task v1/v2/v3 unchanged |
+| Publication policy | `publication-policy-f007-v1` | VERIFIED allowed; provisional off; no ETag overwrite |
+| Catalog mapping | `catalog-mapping-f007-v1` | SQL TABLE/VIEW only; PDF/REST/MCP `supported: false` |
+| Catalog adapter default | `catalog.fake.v1` | In-process FQN/ETag/503/conflict; no OpenMetadata SDK |
+| Catalog adapter optional | `catalog.openmetadata-rest.v1` | Existing HTTPX only; not default in P1 |
+| Projection fingerprint | `sha256-jcs-f007-v1` | SHA-256 over RFC 8785/JCS desired catalog projection |
+| ProcessingPlan | schema `1.0` | READY after catalog success; Layer 2 contract; not executed |
+| Outbox / events | schema `7.0` (+ published `1.0`) | `catalog.publication_*`, `layer1.asset.published` |
+| Publisher directory | `publishers-f007-v1` | Seed `catalog:publish`; not an IdP |
+
+F007 does not pin an OpenMetadata server image, official OM client library, Kafka, or Layer 2
+runtime. P1 gold set is A, B, F, and G. Fixtures C–E remain P3 mapping keys in the mapping file.
 
 ## OCI manifest digests
 

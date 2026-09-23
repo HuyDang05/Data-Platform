@@ -1,0 +1,58 @@
+{
+  "mapping_id": "catalog-mapping-f007-v1",
+  "mapping_version": "catalog-mapping-f007-v1",
+  "schema_version": "7.0",
+  "synthetic": true,
+  "fingerprint_algorithm": "sha256-jcs-f007-v1",
+  "identity_pattern": "{tenant_id}.{source_id}.{schema_name}.{object_name}",
+  "identity_forbids_display_name_only": true,
+  "description": "P1 maps SQL TABLE/VIEW to catalog Table. Other types stay unsupported keys.",
+  "asset_types": {
+    "TABLE": {
+      "supported": true,
+      "catalog_kind": "TABLE",
+      "recommended_processors": ["STRUCTURED_EXTRACTION"],
+      "maps_fields_to_columns": true
+    },
+    "VIEW": {
+      "supported": true,
+      "catalog_kind": "TABLE",
+      "recommended_processors": ["STRUCTURED_EXTRACTION"],
+      "maps_fields_to_columns": true
+    },
+    "DOCUMENT": {
+      "supported": false,
+      "catalog_kind": "CONTAINER",
+      "recommended_processors": ["DOCUMENT_EXTRACTION"]
+    },
+    "PDF": {
+      "supported": false,
+      "catalog_kind": "CONTAINER",
+      "recommended_processors": ["DOCUMENT_EXTRACTION"]
+    },
+    "FILE": {
+      "supported": false,
+      "catalog_kind": "CONTAINER",
+      "recommended_processors": ["DOCUMENT_EXTRACTION"]
+    },
+    "REST_OPERATION": {
+      "supported": false,
+      "catalog_kind": "API",
+      "recommended_processors": ["API_EXTRACTION"]
+    },
+    "MCP_RESOURCE": {
+      "supported": false,
+      "catalog_kind": "CUSTOM",
+      "recommended_processors": ["MCP_RETRIEVAL"],
+      "auto_invoke": false
+    },
+    "MCP_TOOL": {
+      "supported": false,
+      "catalog_kind": "CUSTOM",
+      "recommended_processors": ["MCP_RETRIEVAL"],
+      "auto_invoke": false,
+      "safety_policy": "HUMAN_APPROVAL_REQUIRED"
+    }
+  },
+  "unsupported_error_code": "CATALOG_MAPPING_UNSUPPORTED"
+}
