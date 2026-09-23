@@ -89,6 +89,18 @@ class FileCatalogMapping:
     def mapping_version(self) -> str:
         return str(self.load()["mapping_version"])
 
+    def recommended_processors(self, asset_type: str) -> tuple[str, ...]:
+        types = self.load().get("asset_types")
+        if not isinstance(types, dict):
+            return ()
+        entry = types.get(self.mapping_key(asset_type))
+        if not isinstance(entry, dict):
+            return ()
+        raw = entry.get("recommended_processors") or ()
+        if not isinstance(raw, list):
+            return ()
+        return tuple(str(item) for item in raw)
+
 
 class FilePublisherDirectory:
     def __init__(self, path: Path | None = None) -> None:

@@ -86,8 +86,13 @@ from data_platform.layer1.domain.operation import (
     OperationState,
     OperationType,
 )
+from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
-from data_platform.layer1.domain.publication_states import PublicationStatus
+from data_platform.layer1.domain.publication_states import (
+    CatalogTrustState,
+    ProcessingPlanStatus,
+    PublicationStatus,
+)
 from data_platform.layer1.domain.review_states import (
     AssignmentStatus,
     QuorumStatus,
@@ -148,8 +153,10 @@ from data_platform.layer1.infrastructure.db.models import (
     MetadataVersionModel,
     OperationRequestModel,
     OperationRunModel,
+    ProcessingPlanModel,
     PublicationAttemptModel,
     PublicationModel,
+    PublicationOutboxEventModel,
     PublishEligibilityModel,
     RegisteredSourceModel,
     RetrievalRunModel,
@@ -3680,6 +3687,78 @@ class SqlCatalogUnitOfWork:
             )
         )
 
+    def persist_processing_plan(
+        self, plan: ProcessingPlan, *, publication_id: UUID
+    ) -> None:
+        stored_ref = dict(plan.catalog_ref or {})
+        stored_ref["pii_summary"] = list(plan.pii_summary)
+        stored_ref["quality_gates"] = [dict(item) for item in plan.quality_gates]
+        self.session.merge(
+            ProcessingPlanModel(
+                processing_plan_id=plan.processing_plan_id,
+                processing_plan_version=plan.processing_plan_version,
+                schema_version=plan.schema_version,
+                tenant_id=plan.tenant_id,
+                publication_id=publication_id,
+                asset_id=plan.asset_id,
+                asset_version=plan.asset_version,
+                asset_type=plan.asset_type,
+                trust_state=plan.trust_state.value,
+                catalog_ref=stored_ref,
+                created_at=plan.created_at,
+                correlation_id=plan.correlation_id,
+                plan_fingerprint=plan.plan_fingerprint,
+                status=plan.status.value,
+                source_id=plan.source_id,
+                source_type=plan.source_type,
+                raw_reference=plan.raw_reference,
+                recommended_processors=list(plan.recommended_processors),
+            )
+        )
+
+    def get_processing_plan(
+        self, tenant_id: str, plan_id: UUID
+    ) -> ProcessingPlan | None:
+        row = self.session.scalar(
+            select(ProcessingPlanModel)
+            .where(
+                ProcessingPlanModel.tenant_id == tenant_id,
+                ProcessingPlanModel.processing_plan_id == plan_id,
+            )
+            .order_by(ProcessingPlanModel.processing_plan_version.desc())
+        )
+        return _processing_plan_from_model(row) if row is not None else None
+
+    def append_publication_outbox(
+        self,
+        *,
+        event_type: str,
+        tenant_id: str,
+        publication_id: UUID,
+        payload: Mapping[str, object],
+        correlation_id: UUID,
+        occurred_at: datetime,
+    ) -> None:
+        raw_event_id = payload.get("event_id")
+        try:
+            event_id = UUID(str(raw_event_id)) if raw_event_id is not None else uuid4()
+        except ValueError:
+            event_id = uuid4()
+        schema_version = str(payload.get("schema_version") or "1.0")
+        self.session.add(
+            PublicationOutboxEventModel(
+                event_id=event_id,
+                schema_version=schema_version,
+                event_type=event_type,
+                tenant_id=tenant_id,
+                publication_id=publication_id,
+                payload=dict(payload),
+                correlation_id=correlation_id,
+                occurred_at=occurred_at,
+                state="PENDING",
+            )
+        )
+
     def persist_evidence_links(
         self,
         tenant_id: str,
@@ -4112,6 +4191,38 @@ def _publication_from_model(row: PublicationModel) -> Publication:
         actor_id=row.actor_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+def _processing_plan_from_model(row: ProcessingPlanModel) -> ProcessingPlan:
+    stored = dict(row.catalog_ref or {})
+    pii = tuple(str(item) for item in (stored.pop("pii_summary", None) or ()))
+    gates = tuple(
+        {str(key): str(value) for key, value in item.items()}
+        for item in (stored.pop("quality_gates", None) or ())
+        if isinstance(item, dict)
+    )
+    processors = row.recommended_processors or ()
+    return ProcessingPlan(
+        processing_plan_id=row.processing_plan_id,
+        processing_plan_version=row.processing_plan_version,
+        schema_version=row.schema_version,
+        tenant_id=row.tenant_id,
+        asset_id=row.asset_id,
+        asset_version=row.asset_version,
+        asset_type=row.asset_type,
+        trust_state=CatalogTrustState(row.trust_state),
+        catalog_ref=stored or None,
+        created_at=row.created_at,
+        correlation_id=row.correlation_id,
+        plan_fingerprint=row.plan_fingerprint,
+        status=ProcessingPlanStatus(row.status),
+        source_id=row.source_id,
+        source_type=row.source_type,
+        raw_reference=row.raw_reference,
+        recommended_processors=tuple(str(item) for item in processors),
+        pii_summary=pii,
+        quality_gates=gates,
     )
 
 

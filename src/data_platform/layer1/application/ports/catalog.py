@@ -30,6 +30,7 @@ from data_platform.layer1.domain.metadata import (
     ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
+from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
@@ -410,6 +411,25 @@ class CatalogUnitOfWork(Protocol):
         external_version: str,
         etag: str,
         published_at: datetime,
+    ) -> None: ...
+
+    def persist_processing_plan(
+        self, plan: ProcessingPlan, *, publication_id: UUID
+    ) -> None: ...
+
+    def get_processing_plan(
+        self, tenant_id: str, plan_id: UUID
+    ) -> ProcessingPlan | None: ...
+
+    def append_publication_outbox(
+        self,
+        *,
+        event_type: str,
+        tenant_id: str,
+        publication_id: UUID,
+        payload: Mapping[str, object],
+        correlation_id: UUID,
+        occurred_at: datetime,
     ) -> None: ...
 
     def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask: ...

@@ -80,6 +80,7 @@ from data_platform.layer1.application.use_cases.get_classification import (
     GetClassificationRun,
 )
 from data_platform.layer1.application.use_cases.get_decision_package import GetDecisionPackage
+from data_platform.layer1.application.use_cases.get_processing_plan import GetProcessingPlan
 from data_platform.layer1.application.use_cases.get_publication import GetPublication
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
@@ -251,6 +252,7 @@ class RuntimeContainer:
     submit_review_decision: SubmitReviewDecision
     enqueue_publication: EnqueuePublication
     get_publication: GetPublication
+    get_processing_plan: GetProcessingPlan
     execute_publication: ExecutePublication
     external_catalog: FakeCatalog
 
@@ -465,6 +467,7 @@ def build_runtime(
         runtime_clock,
     )
     get_publication = GetPublication(source_repository)
+    get_processing_plan = GetProcessingPlan(source_repository)
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -565,6 +568,7 @@ def build_runtime(
         submit_review_decision=submit_review_decision,
         enqueue_publication=enqueue_publication,
         get_publication=get_publication,
+        get_processing_plan=get_processing_plan,
         execute_publication=execute_publication,
         external_catalog=external_catalog,
     )
@@ -671,6 +675,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         app,
         enqueue_publication=runtime.enqueue_publication,
         get_publication=runtime.get_publication,
+        get_processing_plan=runtime.get_processing_plan,
     )
     return app
 

@@ -9,10 +9,14 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublication
+from data_platform.layer1.application.use_cases.get_processing_plan import GetProcessingPlan
 from data_platform.layer1.application.use_cases.get_publication import GetPublication
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.contracts.v7.common import V7ErrorEnvelope
-from data_platform.layer1.contracts.v7.processing_plan import ProcessingPlanView
+from data_platform.layer1.contracts.v7.processing_plan import (
+    ProcessingPlanView,
+    processing_plan_view,
+)
 from data_platform.layer1.contracts.v7.publication import (
     PublicationRef,
     PublicationStatusView,
@@ -176,6 +180,7 @@ def get_processing_plan(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_publish_access)] = None,  # type: ignore[assignment]
 ) -> ProcessingPlanView:
-    del plan_id, request, context
-    _not_configured()
-    raise AssertionError("unreachable")
+    reader = getattr(request.app.state, "get_processing_plan", None)
+    if reader is None:
+        _not_configured()
+    return processing_plan_view(cast(GetProcessingPlan, reader).execute(plan_id, context))

@@ -106,14 +106,14 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: GET plan schema `1.0` READY; event có asset/version/catalog_ref/plan id; secret scan pass; Fixture B không sample.
 
-- [ ] T036 [P] [US3] Viết ProcessingPlan validation tests (required fields, READY only after catalog, unsupported schema reject) trong `tests/unit/layer1/test_f007_processing_plan.py`
-- [ ] T037 [P] [US3] Viết secret-exclusion tests (password/token/api_key không trong projection/plan/event) trong `tests/unit/layer1/test_f007_secret_exclusion.py`
-- [ ] T038 [P] [US3] Viết contract tests GET plan + `layer1.asset.published` envelope trong `tests/contract/test_f007_handoff_contract.py`
-- [ ] T039 [US3] Viết integration Fixture B PII tags + quality gates + no sample description trong `tests/integration/layer1/test_f007_processing_plan.py`
-- [ ] T040 [US3] Build plan DRAFT→READY và chặn published event nếu plan invalid trong `src/data_platform/layer1/application/use_cases/execute_publication.py` và `src/data_platform/layer1/domain/processing_plan.py`
-- [ ] T041 [US3] Ghi outbox `catalog.publication_succeeded` rồi `layer1.asset.published` cùng UoW trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T042 [US3] Wire GET `/api/v7/processing-plans/{plan_id}` trong `src/data_platform/layer1/api/v7/publication.py` và `src/data_platform/layer1/application/use_cases/get_processing_plan.py`
-- [ ] T043 [US3] Viết E2E AC plan + event + Fixture B trong `tests/e2e/test_f007_handoff.py`
+- [X] T036 [P] [US3] Viết ProcessingPlan validation tests (required fields, READY only after catalog, unsupported schema reject) trong `tests/unit/layer1/test_f007_processing_plan.py`
+- [X] T037 [P] [US3] Viết secret-exclusion tests (password/token/api_key không trong projection/plan/event) trong `tests/unit/layer1/test_f007_secret_exclusion.py`
+- [X] T038 [P] [US3] Viết contract tests GET plan + `layer1.asset.published` envelope trong `tests/contract/test_f007_handoff_contract.py`
+- [X] T039 [US3] Viết integration Fixture B PII tags + quality gates + no sample description trong `tests/integration/layer1/test_f007_processing_plan.py`
+- [X] T040 [US3] Build plan DRAFT→READY và chặn published event nếu plan invalid trong `src/data_platform/layer1/application/use_cases/execute_publication.py` và `src/data_platform/layer1/domain/processing_plan.py`
+- [X] T041 [US3] Ghi outbox `catalog.publication_succeeded` rồi `layer1.asset.published` cùng UoW trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T042 [US3] Wire GET `/api/v7/processing-plans/{plan_id}` trong `src/data_platform/layer1/api/v7/publication.py` và `src/data_platform/layer1/application/use_cases/get_processing_plan.py`
+- [X] T043 [US3] Viết E2E AC plan + event + Fixture B trong `tests/e2e/test_f007_handoff.py`
 
 **Checkpoint**: Layer 2 consumer tests đọc được plan/event; 0 secret; 0 sample.
 

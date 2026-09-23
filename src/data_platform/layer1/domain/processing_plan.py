@@ -23,6 +23,7 @@ _SECRET_KEYS = frozenset(
         "bearer",
         "refresh_token",
         "private_key",
+        "secret_ref",
     }
 )
 
@@ -36,6 +37,10 @@ def _reject_secrets(payload: Mapping[str, Any]) -> None:
             )
         if isinstance(value, dict):
             _reject_secrets(value)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                if isinstance(item, dict):
+                    _reject_secrets(item)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +62,20 @@ class ProcessingPlan:
     source_type: str
     raw_reference: str
     recommended_processors: tuple[str, ...]
+    pii_summary: tuple[str, ...] = ()
+    quality_gates: tuple[Mapping[str, str], ...] = ()
 
     def mark_ready(self, catalog_ref: Mapping[str, object]) -> ProcessingPlan:
         if self.status is not ProcessingPlanStatus.DRAFT:
             raise PublicationContractError(
                 Layer1V7ErrorCode.PROCESSING_PLAN_NOT_READY,
                 "Only a DRAFT plan can become READY",
+            )
+        missing = {"external_id", "catalog_fqn", "catalog_kind"} - set(catalog_ref)
+        if missing:
+            raise PublicationContractError(
+                Layer1V7ErrorCode.PROCESSING_PLAN_INVALID,
+                "READY plan requires a catalog reference after catalog success",
             )
         _reject_secrets(catalog_ref)
         return replace(self, status=ProcessingPlanStatus.READY, catalog_ref=dict(catalog_ref))
@@ -83,9 +96,18 @@ def create_processing_plan(
     created_at: datetime,
     extra: Mapping[str, object] | None = None,
     plan_id: UUID | None = None,
+    schema_version: str = SCHEMA_VERSION,
+    pii_summary: Sequence[str] = (),
+    quality_gates: Sequence[Mapping[str, str]] = (),
 ) -> ProcessingPlan:
+    if schema_version != SCHEMA_VERSION:
+        raise PublicationContractError(
+            Layer1V7ErrorCode.CONTRACT_VERSION_UNSUPPORTED,
+            "Unsupported ProcessingPlan schema version",
+        )
     if extra:
         _reject_secrets(extra)
+    _reject_secrets({"pii_summary": list(pii_summary), "quality_gates": list(quality_gates)})
     processors = tuple(recommended_processors)
     if not processors:
         raise PublicationContractError(
@@ -100,6 +122,7 @@ def create_processing_plan(
         "source_id": str(source_id),
         "raw_reference": raw_reference,
         "recommended_processors": list(processors),
+        "pii_summary": list(pii_summary),
     }
     return ProcessingPlan(
         processing_plan_id=plan_id or uuid4(),
@@ -119,4 +142,6 @@ def create_processing_plan(
         source_type=source_type,
         raw_reference=raw_reference,
         recommended_processors=processors,
+        pii_summary=tuple(pii_summary),
+        quality_gates=tuple(dict(gate) for gate in quality_gates),
     )

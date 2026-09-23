@@ -58,12 +58,20 @@ def _reject_secrets(payload: Mapping[str, Any], *, path: str = "") -> None:
             )
         if isinstance(value, dict):
             _reject_secrets(value, path=nested)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                if isinstance(item, dict):
+                    _reject_secrets(item, path=nested)
 
 
 def fingerprint_projection(payload: Mapping[str, object]) -> CatalogFingerprint:
     _reject_secrets(payload)
     encoded = rfc8785.dumps({str(key): item for key, item in payload.items()})  # type: ignore[misc]
     return CatalogFingerprint(FINGERPRINT_ALGORITHM, hashlib.sha256(encoded).hexdigest())
+
+
+def assert_no_secret_keys(payload: Mapping[str, Any]) -> None:
+    _reject_secrets(payload)
 
 
 @dataclass(frozen=True, slots=True)

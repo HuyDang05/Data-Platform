@@ -16,6 +16,7 @@ from data_platform.layer1.application.use_cases.get_publication import GetPublic
 from data_platform.layer1.contracts.errors import ConflictError
 from data_platform.layer1.contracts.v7.publication import CatalogPublicationTaskV7
 from data_platform.layer1.domain.metadata import DataAsset, MetadataVersion
+from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
 from data_platform.layer1.domain.publication_states import PublicationStatus
 from data_platform.layer1.infrastructure.catalog.fake import FakeCatalog
@@ -57,6 +58,8 @@ class _PubUnit:
     attempts: list[PublicationAttempt] = field(default_factory=list)
     projections: list[object] = field(default_factory=list)
     references: list[dict[str, object]] = field(default_factory=list)
+    plans: dict[UUID, ProcessingPlan] = field(default_factory=dict)
+    outbox: list[dict[str, object]] = field(default_factory=list)
 
     def get_asset(self, tenant_id: str, asset_id: UUID) -> DataAsset | None:
         asset = self.assets.get(asset_id)
@@ -132,6 +135,37 @@ class _PubUnit:
     ) -> None:
         del tenant_id, publication_id
         self.attempts.append(attempt)
+
+    def persist_processing_plan(self, plan: ProcessingPlan, *, publication_id: UUID) -> None:
+        del publication_id
+        self.plans[plan.processing_plan_id] = plan
+
+    def get_processing_plan(self, tenant_id: str, plan_id: UUID) -> ProcessingPlan | None:
+        plan = self.plans.get(plan_id)
+        if plan is None or plan.tenant_id != tenant_id:
+            return None
+        return plan
+
+    def append_publication_outbox(
+        self,
+        *,
+        event_type: str,
+        tenant_id: str,
+        publication_id: UUID,
+        payload: Mapping[str, object],
+        correlation_id: UUID,
+        occurred_at: object,
+    ) -> None:
+        self.outbox.append(
+            {
+                "event_type": event_type,
+                "tenant_id": tenant_id,
+                "publication_id": publication_id,
+                "payload": dict(payload),
+                "correlation_id": correlation_id,
+                "occurred_at": occurred_at,
+            }
+        )
 
 
 class _Repo:
