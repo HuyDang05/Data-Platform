@@ -1567,4 +1567,3 @@ class ReconciliationReportModel(Base):
     etag_seen: Mapped[str | None] = mapped_column(String(128))
     field_diff: Mapped[Any] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-

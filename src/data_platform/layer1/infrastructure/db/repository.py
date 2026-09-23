@@ -3639,9 +3639,7 @@ class SqlCatalogUnitOfWork:
         )
         if asset_version is not None:
             statement = statement.where(PublicationModel.asset_version == asset_version)
-        rows = self.session.scalars(
-            statement.order_by(PublicationModel.updated_at.desc())
-        ).all()
+        rows = self.session.scalars(statement.order_by(PublicationModel.updated_at.desc())).all()
         return tuple(_publication_from_model(row) for row in rows)
 
     def persist_catalog_projection(
@@ -3712,9 +3710,7 @@ class SqlCatalogUnitOfWork:
             "published_at": row.published_at,
         }
 
-    def persist_processing_plan(
-        self, plan: ProcessingPlan, *, publication_id: UUID
-    ) -> None:
+    def persist_processing_plan(self, plan: ProcessingPlan, *, publication_id: UUID) -> None:
         stored_ref = dict(plan.catalog_ref or {})
         stored_ref["pii_summary"] = list(plan.pii_summary)
         stored_ref["quality_gates"] = [dict(item) for item in plan.quality_gates]
@@ -3741,9 +3737,7 @@ class SqlCatalogUnitOfWork:
             )
         )
 
-    def get_processing_plan(
-        self, tenant_id: str, plan_id: UUID
-    ) -> ProcessingPlan | None:
+    def get_processing_plan(self, tenant_id: str, plan_id: UUID) -> ProcessingPlan | None:
         row = self.session.scalar(
             select(ProcessingPlanModel)
             .where(

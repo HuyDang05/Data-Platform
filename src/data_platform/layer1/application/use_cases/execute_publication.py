@@ -44,9 +44,14 @@ from data_platform.shared.kernel.clock import Clock
 
 
 class _PublicationPolicy(Protocol):
-    allow_verified: bool
-    allow_provisional: bool
-    require_approved_glossary: bool
+    @property
+    def allow_verified(self) -> bool: ...
+
+    @property
+    def allow_provisional(self) -> bool: ...
+
+    @property
+    def require_approved_glossary(self) -> bool: ...
 
 
 class _CatalogMapping(Protocol):
@@ -195,9 +200,7 @@ class ExecutePublication:
                 raw_etag = stored.get("etag")
                 if_match = str(raw_etag) if raw_etag else None
             try:
-                entity = self._upsert(
-                    tenant_id, mapping_type, projection, if_match
-                )
+                entity = self._upsert(tenant_id, mapping_type, projection, if_match)
             except PublicationContractError as error:
                 status = publication_status_for_catalog_error(error)
                 failed = replace(

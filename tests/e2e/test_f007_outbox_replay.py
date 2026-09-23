@@ -69,9 +69,7 @@ def test_ac007_broker_fail_replays_outbox_without_catalog_duplicate() -> None:
     assert loaded.status is PublicationStatus.SUCCEEDED
     assert loaded.processing_plan_id is not None
     plan = GetProcessingPlan(repo).execute(loaded.processing_plan_id, _context())
-    published = next(
-        item for item in unit.outbox if item["event_type"] == "layer1.asset.published"
-    )
+    published = next(item for item in unit.outbox if item["event_type"] == "layer1.asset.published")
     published_event_id = str(published["payload"]["event_id"])
 
     DispatchPublicationOutbox(repo, _BrokerFailSink()).execute(

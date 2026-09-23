@@ -50,9 +50,7 @@ class DeprecateCatalogEntity:
                     Layer1V7ErrorCode.ASSET_VERSION_NOT_FOUND,
                     "Asset was not found",
                 )
-            publications = tuple(
-                unit.list_publications_for_asset(context.tenant_id, asset_id)
-            )
+            publications = tuple(unit.list_publications_for_asset(context.tenant_id, asset_id))
             catalog_fqn = next(
                 (
                     item.catalog_ref

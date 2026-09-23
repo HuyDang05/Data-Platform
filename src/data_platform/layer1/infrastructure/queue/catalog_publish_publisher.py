@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from celery import Celery
 
 from data_platform.layer1.application.ports.operation_publisher import DispatchOutcome
@@ -25,3 +27,6 @@ class CeleryCatalogPublishPublisher:
         except Exception:
             return DispatchOutcome(confirmed=False, attempts=1)
         return DispatchOutcome(confirmed=True, attempts=1)
+
+    def publish_id(self, publication_id: UUID) -> str:
+        return str(publication_id)

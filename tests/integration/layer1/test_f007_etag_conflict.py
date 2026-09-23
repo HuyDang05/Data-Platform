@@ -75,7 +75,8 @@ def test_fixture_f_conflict_persists_reconciliation_report() -> None:
     assert report["internal_version"] == 2
     assert report["etag_stored"] != report["etag_seen"]
     assert "owner" in report["field_diff"]["fields"]
-    assert catalog.get_by_fqn(succeeded.tenant_id, succeeded.catalog_ref or "").body[
-        "owner"
-    ] == "external-editor"
+    assert (
+        catalog.get_by_fqn(succeeded.tenant_id, succeeded.catalog_ref or "").body["owner"]
+        == "external-editor"
+    )
     assert catalog.created_count == 1

@@ -32,9 +32,14 @@ _RETRYABLE_STATUSES = frozenset({PublicationStatus.RETRYING, PublicationStatus.F
 
 
 class _PublicationPolicy(Protocol):
-    allow_verified: bool
-    allow_provisional: bool
-    require_approved_glossary: bool
+    @property
+    def allow_verified(self) -> bool: ...
+
+    @property
+    def allow_provisional(self) -> bool: ...
+
+    @property
+    def require_approved_glossary(self) -> bool: ...
 
 
 class _CatalogMapping(Protocol):

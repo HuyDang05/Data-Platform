@@ -145,6 +145,9 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "f005-fallback-e2e": ("tests/e2e/test_f005_fallback.py",),
     "f006-edits-e2e": ("tests/e2e/test_f006_approve_edits.py",),
     "f006-concurrency-e2e": ("tests/e2e/test_f006_concurrency.py",),
+    "f007-sql-e2e": ("tests/e2e/test_f007_publish_sql.py",),
+    "f007-etag-e2e": ("tests/e2e/test_f007_etag_conflict.py",),
+    "f007-outage-e2e": ("tests/e2e/test_f007_catalog_outage.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -172,6 +175,9 @@ _VERIFY_SCENARIO_MARKERS = {
     "f005-fallback-e2e": "e2e",
     "f006-edits-e2e": "e2e",
     "f006-concurrency-e2e": "e2e",
+    "f007-sql-e2e": "e2e",
+    "f007-etag-e2e": "e2e",
+    "f007-outage-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1983,7 +1989,9 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         project_root=PROJECT_ROOT,
     )
     artifact_namespace = (
-        "f006"
+        "f007"
+        if resolved_scenario.startswith("f007-")
+        else "f006"
         if resolved_scenario.startswith("f006-")
         else "f005"
         if resolved_scenario.startswith("f005-")
@@ -2262,6 +2270,132 @@ def write_f006_acceptance_report() -> dict[str, object]:
     )
     return {
         "feature": "F006",
+        "fixture": mapped,
+        "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
+    }
+
+
+_F007_DEMO_SCENARIOS = {
+    "A": "f007-sql-e2e",
+    "F": "f007-etag-e2e",
+    "G": "f007-outage-e2e",
+}
+_F007_REQUIRED_PUBLISHERS = frozenset({"steward-hr", "steward-crm", "platform-admin"})
+
+
+def inspect_f007_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
+    """Verify gold publication fixtures, mapping, policy, and publisher directory."""
+    if action != "verify":
+        raise ValueError("f007-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f007-fixtures --set must be p1")
+    root = PROJECT_ROOT / "infra" / "fixtures" / "publication"
+    gold = json.loads((root / "gold-expectations.json").read_text(encoding="utf-8"))
+    mapping = json.loads((root / "catalog-mapping-f007-v1.json").read_text(encoding="utf-8"))
+    policy = json.loads((root / "publication-policy-f007-v1.json").read_text(encoding="utf-8"))
+    publishers = json.loads((root / "publishers-f007-v1.json").read_text(encoding="utf-8"))
+    if gold.get("fixture_id") != "f007-publication-p1":
+        raise ValueError("F007 gold fixture_id mismatch")
+    if gold.get("publication_policy_version") != policy.get("policy_version"):
+        raise ValueError("F007 publication policy version mismatch")
+    if gold.get("catalog_mapping_version") != mapping.get("mapping_version"):
+        raise ValueError("F007 catalog mapping version mismatch")
+    if gold.get("publisher_directory_version") != publishers.get("snapshot_version"):
+        raise ValueError("F007 publisher directory version mismatch")
+    if gold.get("catalog_adapter") != "catalog.fake.v1":
+        raise ValueError("F007 P1 catalog adapter must be catalog.fake.v1")
+    if gold.get("p1_set") != ["A", "B", "F", "G"]:
+        raise ValueError("F007 P1 gold set must be A, B, F, G")
+    if gold.get("p3_set") != ["C", "D", "E"]:
+        raise ValueError("F007 P3 gold set must be C, D, E")
+    types = mapping.get("asset_types")
+    if not isinstance(types, dict) or types.get("TABLE", {}).get("supported") is not True:
+        raise ValueError("F007 mapping must support TABLE")
+    actors = {
+        str(item.get("actor_id"))
+        for item in publishers.get("publishers", ())
+        if isinstance(item, dict)
+    }
+    if not actors >= _F007_REQUIRED_PUBLISHERS:
+        raise ValueError("F007 publisher directory is missing required actors")
+    return {
+        "action": action,
+        "fixture_set": fixture_set,
+        "fixture_id": gold.get("fixture_id"),
+        "p1": gold.get("p1_set"),
+        "p3": gold.get("p3_set"),
+        "catalog_adapter": gold.get("catalog_adapter"),
+        "layer2_execute": False,
+        "note": (
+            "Enqueue /api/v7 publish for gold FQNs after F006 verified eligibility. "
+            "F007 projects catalog + ProcessingPlan and does not execute Layer 2."
+        ),
+    }
+
+
+def run_f007_demo(*, fixture: str, ci: bool = False) -> dict[str, object]:
+    """Run independent F007 gold E2E for Fixture A, F, or G."""
+    scenario = _F007_DEMO_SCENARIOS.get(fixture)
+    if scenario is None:
+        raise ValueError("f007-demo requires --fixture A, F, or G")
+    mapped = inspect_f007_fixtures(action="verify", fixture_set="p1")
+    verification = run_verify(scenario=scenario, ci=ci)
+    return {
+        "feature": "F007",
+        "fixture": fixture,
+        "fixture_map": mapped,
+        "layer2_execute": False,
+        "openmetadata_default": False,
+        "verification": verification.as_dict(),
+    }
+
+
+def write_f007_acceptance_report() -> dict[str, object]:
+    """Record P1 A+F+G catalog publication acceptance after matching E2E files pass."""
+    mapped = inspect_f007_fixtures(action="verify", fixture_set="p1")
+    artifact_root = PROJECT_ROOT / "artifacts" / "f007"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    report_path = artifact_root / "acceptance-report.md"
+    report_path.write_text(
+        "\n".join(
+            [
+                "# F007 acceptance report",
+                "",
+                "Publish metadata catalog and Layer 2 handoff. F007 does not execute Layer 2,",
+                "does not use OpenMetadata live as the default adapter, and does not embed",
+                "credentials in projection, ProcessingPlan, or outbox events.",
+                "",
+                "## Fixture A (`ERP_DB.public.tbl_24`)",
+                "",
+                "- Scenario: `f007-sql-e2e` (`tests/e2e/test_f007_publish_sql.py`)",
+                "- VERIFIED table enqueue → fake catalog Table + catalog_ref",
+                "- FQN uses tenant/source/schema/object, not display name",
+                "- ProcessingPlan READY with `STRUCTURED_EXTRACTION`",
+                "",
+                "## Fixture F (ETag conflict)",
+                "",
+                "- Scenario: `f007-etag-e2e` (`tests/e2e/test_f007_etag_conflict.py`)",
+                "- External ETag change → `CONFLICT` / `CATALOG_ETAG_CONFLICT`",
+                "- Catalog entity not overwritten; no `layer1.asset.published`",
+                "",
+                "## Fixture G (catalog unavailable)",
+                "",
+                "- Scenario: `f007-outage-e2e` (`tests/e2e/test_f007_catalog_outage.py`)",
+                "- Catalog 503 → `RETRYING` / `CATALOG_UNAVAILABLE`",
+                "- Verified annotations unchanged; no published event",
+                "",
+                "## Boundary",
+                "",
+                "Default catalog is `catalog.fake.v1`. 0 Layer 2 execute. P1 gold set: A, B, F, G.",
+                "Fixtures C-E (PDF/REST/MCP) remain P3 mapping-unsupported.",
+                "",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "feature": "F007",
         "fixture": mapped,
         "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
     }
@@ -3483,6 +3617,17 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         if arguments.review_fixture not in {"A", "G"}:
             raise ValueError("f006-demo requires --fixture A or --fixture G")
         return
+    if command == "f007-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f007-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f007-fixtures --set must be p1 when set")
+        return
+    if command == "f007-demo":
+        if arguments.review_fixture not in {"A", "F", "G"}:
+            raise ValueError("f007-demo requires --fixture A, F, or G")
+        return
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3567,6 +3712,8 @@ def _parser() -> argparse.ArgumentParser:
             "f005-eval",
             "f006-fixtures",
             "f006-demo",
+            "f007-fixtures",
+            "f007-demo",
         ),
     )
     parser.add_argument(
@@ -3591,7 +3738,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--llm", dest="llm_profile", choices=("fake", "disabled"))
     parser.add_argument("--set", dest="fixture_set", choices=("p1",))
     parser.add_argument("--gold", choices=("p1",))
-    parser.add_argument("--fixture", dest="review_fixture", choices=("A", "G"))
+    parser.add_argument("--fixture", dest="review_fixture", choices=("A", "F", "G"))
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -3782,6 +3929,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 json.dumps(
                     {"ok": False, "command": "f006-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f007-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f007_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "f007-demo":
+        try:
+            demo_result = run_f007_demo(
+                fixture=cast(str, arguments.review_fixture),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f007-demo", "error_type": type(error).__name__}
                 )
             )
             return 1

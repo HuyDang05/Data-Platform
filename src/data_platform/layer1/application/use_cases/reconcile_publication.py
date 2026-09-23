@@ -46,7 +46,8 @@ class _CatalogMapping(Protocol):
 
 
 class _ReconcilePolicy(Protocol):
-    bidirectional_fields: tuple[str, ...]
+    @property
+    def bidirectional_fields(self) -> tuple[str, ...]: ...
 
 
 def classify_catalog_reconciliation(
@@ -215,11 +216,7 @@ class ReconcilePublication:
                 unreachable=unreachable,
                 mapping_supported=mapping_ok,
             )
-            fields = (
-                field_diff_names(desired_body, seen.body)
-                if seen is not None
-                else ()
-            )
+            fields = field_diff_names(desired_body, seen.body) if seen is not None else ()
             unit.persist_reconciliation_report(
                 tenant_id=context.tenant_id,
                 publication_id=publication.id,

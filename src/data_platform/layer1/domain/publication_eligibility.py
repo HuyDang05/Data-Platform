@@ -123,15 +123,12 @@ def restricted_sensitivity(annotations: Sequence[Mapping[str, object]]) -> bool:
     return any(
         str(item.get("annotation_type") or item.get("claim_type") or "").upper()
         in {"SENSITIVITY", "CLASSIFICATION"}
-        and str(item.get("verified_value") or item.get("sensitivity") or "").upper()
-        == "RESTRICTED"
+        and str(item.get("verified_value") or item.get("sensitivity") or "").upper() == "RESTRICTED"
         for item in annotations
     )
 
 
-def glossary_terms_approved(
-    annotations: Sequence[Mapping[str, object]], *, required: bool
-) -> bool:
+def glossary_terms_approved(annotations: Sequence[Mapping[str, object]], *, required: bool) -> bool:
     if not required:
         return True
     for item in annotations:

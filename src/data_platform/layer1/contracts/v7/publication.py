@@ -72,9 +72,7 @@ def publication_status_view(publication: Publication) -> PublicationStatusView:
         attempt_count=publication.attempt_count,
         error_code=publication.error_code,
         reconciliation_state=(
-            "ETAG_CONFLICT"
-            if publication.status is PublicationStatus.CONFLICT
-            else None
+            "ETAG_CONFLICT" if publication.status is PublicationStatus.CONFLICT else None
         ),
         processing_plan_version=publication.processing_plan_version,
         correlation_id=publication.correlation_id,

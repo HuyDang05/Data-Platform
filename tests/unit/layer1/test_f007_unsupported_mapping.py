@@ -57,9 +57,7 @@ from integration.layer1.test_f007_publish_sql import (
     _tbl24,
 )
 
-_BOOTSTRAP = (
-    Path(__file__).resolve().parents[3] / "src" / "data_platform" / "bootstrap.py"
-)
+_BOOTSTRAP = Path(__file__).resolve().parents[3] / "src" / "data_platform" / "bootstrap.py"
 _VERIFIED = (
     {"status": "VERIFIED", "effective": True, "annotation_type": "OWNER", "verified_value": "hr"},
 )

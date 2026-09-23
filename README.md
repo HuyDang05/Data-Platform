@@ -113,3 +113,22 @@ The fixture command checksums reviewers, policy, owners/retention, and gold A–
 is APPROVE_WITH_EDITS; demo G is optimistic-lock conflict. Reports write to
 `artifacts/f006/acceptance-report.md`. See the
 [F006 acceptance guide](specs/007-hitl-review-enrichment/quickstart.md).
+
+- F007 publishes verified catalog metadata through `/api/v7` into a **desired catalog
+  projection**, fake OpenMetadata-compatible Table, **ProcessingPlan**, and
+  `layer1.asset.published` handoff. It does **not** execute Layer 2, overwrite on ETag
+  mismatch, or use a live OpenMetadata cluster by default.
+
+Run the pinned F007 publication acceptance path against existing F006-verified assets:
+
+```bash
+uv run --frozen python scripts/dev.py f007-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f007-demo --fixture A
+uv run --frozen python scripts/dev.py f007-demo --fixture F
+uv run --frozen python scripts/dev.py f007-demo --fixture G
+```
+
+The fixture command checks mapping, publication policy, publishers, and gold A/B/F/G.
+Demo A is SQL Table + READY plan; demo F is ETag CONFLICT; demo G is catalog 503 RETRYING.
+Reports write to `artifacts/f007/acceptance-report.md`. See the
+[F007 acceptance guide](specs/008-publish-catalog-handoff/quickstart.md).

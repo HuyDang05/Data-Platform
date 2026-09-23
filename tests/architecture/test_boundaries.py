@@ -445,3 +445,70 @@ def test_f006_decide_path_does_not_call_retrieve() -> None:
     for path in _F006_DECIDE_PATHS:
         text = path.read_text(encoding="utf-8")
         assert all(token not in text for token in _F006_RETRIEVE_TOKENS), path
+
+
+_F007_FRAMEWORKS = frozenset({"fastapi", "sqlalchemy", "httpx", "celery"})
+_F007_OM_SDK = frozenset(
+    {
+        "metadata",
+        "openmetadata",
+        "openmetadata_ingestion",
+        "collate_data",
+        "metadata_ingestion",
+    }
+)
+_F007_DOMAIN_PATHS = (
+    Path("src/data_platform/layer1/domain/catalog_projection.py"),
+    Path("src/data_platform/layer1/domain/catalog_errors.py"),
+    Path("src/data_platform/layer1/domain/processing_plan.py"),
+    Path("src/data_platform/layer1/domain/publication.py"),
+    Path("src/data_platform/layer1/domain/publication_eligibility.py"),
+    Path("src/data_platform/layer1/domain/publication_events.py"),
+    Path("src/data_platform/layer1/domain/publication_outbox.py"),
+    Path("src/data_platform/layer1/domain/publication_states.py"),
+)
+_F007_SURFACE_PATHS = (
+    Path("src/data_platform/layer1/application/use_cases"),
+    Path("src/data_platform/layer1/api/v7"),
+    Path("src/data_platform/layer1/contracts/v7"),
+    Path("src/data_platform/layer1/infrastructure/catalog"),
+    Path("src/data_platform/layer1/infrastructure/publication"),
+    Path("src/data_platform/layer1/workers"),
+)
+
+
+def _f007_python_files() -> tuple[Path, ...]:
+    files: list[Path] = [*_F007_DOMAIN_PATHS]
+    for root in _F007_SURFACE_PATHS:
+        if root.is_file():
+            files.append(root)
+            continue
+        files.extend(
+            path
+            for path in root.rglob("*.py")
+            if "publication" in path.name
+            or "processing_plan" in path.name
+            or "catalog" in path.as_posix()
+            or path.parent.name in {"v7", "catalog", "publication"}
+            or path.name in {"catalog_publish_task.py", "openmetadata_rest.py", "fake.py"}
+        )
+    return tuple(path for path in files if path.is_file())
+
+
+@pytest.mark.architecture
+def test_f007_domain_stays_free_of_fastapi_sqlalchemy_httpx_and_celery() -> None:
+    for path in Path("src/data_platform/layer1/domain").rglob("*.py"):
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F007_FRAMEWORKS), path
+
+
+@pytest.mark.architecture
+def test_f007_does_not_import_openmetadata_sdk_or_layer2() -> None:
+    assert not Path("src/data_platform/layer2").exists()
+    for path in _f007_python_files():
+        imported = _top_level_imports(path)
+        assert imported.isdisjoint(_F007_OM_SDK), path
+        text = path.read_text(encoding="utf-8")
+        assert "data_platform.layer2" not in text
+        assert "from data_platform.layer2" not in text
+        assert "import data_platform.layer2" not in text

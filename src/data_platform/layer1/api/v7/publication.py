@@ -94,9 +94,7 @@ def publish_asset(
         idempotency_key=idempotency_key,
         context=context,
     )
-    response.status_code = (
-        status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK
-    )
+    response.status_code = status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK
     return publication_ref(result.publication)
 
 
@@ -114,9 +112,7 @@ def get_publication(
     reader = getattr(request.app.state, "get_publication", None)
     if reader is None:
         _not_configured()
-    return publication_status_view(
-        cast(GetPublication, reader).execute(publication_id, context)
-    )
+    return publication_status_view(cast(GetPublication, reader).execute(publication_id, context))
 
 
 @router.get(

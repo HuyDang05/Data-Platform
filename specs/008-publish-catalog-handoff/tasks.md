@@ -238,12 +238,12 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Purpose**: Architecture, demo commands, acceptance. Không harden timeout/IAM/TLS/OM-live.
 
-- [ ] T073 [P] Mở rộng architecture tests: domain không import FastAPI/SQLAlchemy/HTTPX/Celery; F007 không import OpenMetadata SDK; không Layer 2 package trong `tests/architecture/test_boundaries.py`
-- [ ] T074 [P] Invariants: tenant FQN isolation, GET concealment, 0 secret trong projection/plan/outbox trong `tests/security/test_f007_core_invariants.py`
-- [ ] T075 Thêm `f007-fixtures` và `f007-demo --fixture A|F|G` vào `scripts/dev.py` theo `specs/008-publish-catalog-handoff/quickstart.md`
-- [ ] T076 [P] Cập nhật boundary F007 (catalog projection + ProcessingPlan, không Layer 2 execute) trong `README.md`
-- [ ] T077 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
-- [ ] T078 Chạy quickstart Fixture A + F + G và ghi `artifacts/f007/acceptance-report.md`
+- [X] T073 [P] Mở rộng architecture tests: domain không import FastAPI/SQLAlchemy/HTTPX/Celery; F007 không import OpenMetadata SDK; không Layer 2 package trong `tests/architecture/test_boundaries.py`
+- [X] T074 [P] Invariants: tenant FQN isolation, GET concealment, 0 secret trong projection/plan/outbox trong `tests/security/test_f007_core_invariants.py`
+- [X] T075 Thêm `f007-fixtures` và `f007-demo --fixture A|F|G` vào `scripts/dev.py` theo `specs/008-publish-catalog-handoff/quickstart.md`
+- [X] T076 [P] Cập nhật boundary F007 (catalog projection + ProcessingPlan, không Layer 2 execute) trong `README.md`
+- [X] T077 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
+- [X] T078 Chạy quickstart Fixture A + F + G và ghi `artifacts/f007/acceptance-report.md`
 
 ---
 

@@ -39,9 +39,14 @@ from data_platform.shared.kernel.clock import Clock
 
 
 class _PublicationPolicy(Protocol):
-    allow_verified: bool
-    allow_provisional: bool
-    require_approved_glossary: bool
+    @property
+    def allow_verified(self) -> bool: ...
+
+    @property
+    def allow_provisional(self) -> bool: ...
+
+    @property
+    def require_approved_glossary(self) -> bool: ...
 
 
 class _CatalogMapping(Protocol):
@@ -133,9 +138,7 @@ class EnqueuePublication:
         created = False
         try:
             with self._repository.transaction() as unit:
-                existing = unit.find_publication_by_idempotency(
-                    context.tenant_id, idempotency_key
-                )
+                existing = unit.find_publication_by_idempotency(context.tenant_id, idempotency_key)
                 if existing is not None:
                     _assert_idempotent_replay(
                         existing,
@@ -156,9 +159,7 @@ class EnqueuePublication:
                     created = True
         except ConflictError:
             with self._repository.transaction() as unit:
-                raced = unit.find_publication_by_idempotency(
-                    context.tenant_id, idempotency_key
-                )
+                raced = unit.find_publication_by_idempotency(context.tenant_id, idempotency_key)
             if raced is None:
                 raise
             _assert_idempotent_replay(

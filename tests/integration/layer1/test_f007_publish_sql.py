@@ -313,9 +313,7 @@ def test_enqueue_then_fake_table_upsert_for_fixture_a() -> None:
     policy = FilePublicationPolicy().load()
     dispatcher = _MemoryPublisher()
     catalog = FakeCatalog()
-    enqueue = EnqueuePublication(
-        repo, mapping, policy, _AllowPublishers(), dispatcher, clock
-    )
+    enqueue = EnqueuePublication(repo, mapping, policy, _AllowPublishers(), dispatcher, clock)
     result = enqueue.execute(
         asset_id,
         asset_version=1,
