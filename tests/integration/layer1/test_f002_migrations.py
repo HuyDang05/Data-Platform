@@ -52,6 +52,13 @@ EXPECTED_TABLES = {
     "review_votes",
     "verified_annotations",
     "reverification_links",
+    "publications",
+    "publication_attempts",
+    "catalog_projections",
+    "catalog_references",
+    "processing_plans",
+    "publication_outbox_events",
+    "reconciliation_reports",
 }
 
 

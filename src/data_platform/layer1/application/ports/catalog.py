@@ -32,6 +32,8 @@ from data_platform.layer1.domain.metadata import (
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
+from data_platform.layer1.domain.publication_outbox import PublicationOutboxEvent
+from data_platform.layer1.domain.publication_states import OutboxState
 from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfigurationLike
@@ -435,6 +437,20 @@ class CatalogUnitOfWork(Protocol):
         correlation_id: UUID,
         occurred_at: datetime,
     ) -> None: ...
+
+    def list_publication_outbox(
+        self,
+        tenant_id: str,
+        publication_id: UUID,
+        *,
+        states: Sequence[OutboxState] | None = None,
+    ) -> Sequence[PublicationOutboxEvent]: ...
+
+    def claim_publication_outbox(self, event_id: UUID) -> PublicationOutboxEvent: ...
+
+    def mark_publication_outbox_sent(self, event_id: UUID) -> PublicationOutboxEvent: ...
+
+    def mark_publication_outbox_failed(self, event_id: UUID) -> PublicationOutboxEvent: ...
 
     def persist_reconciliation_report(
         self,

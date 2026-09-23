@@ -88,8 +88,10 @@ from data_platform.layer1.domain.operation import (
 )
 from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
+from data_platform.layer1.domain.publication_outbox import PublicationOutboxEvent
 from data_platform.layer1.domain.publication_states import (
     CatalogTrustState,
+    OutboxState,
     ProcessingPlanStatus,
     PublicationStatus,
 )
@@ -3782,6 +3784,54 @@ class SqlCatalogUnitOfWork:
             )
         )
 
+    def list_publication_outbox(
+        self,
+        tenant_id: str,
+        publication_id: UUID,
+        *,
+        states: Sequence[OutboxState] | None = None,
+    ) -> Sequence[PublicationOutboxEvent]:
+        statement = select(PublicationOutboxEventModel).where(
+            PublicationOutboxEventModel.tenant_id == tenant_id,
+            PublicationOutboxEventModel.publication_id == publication_id,
+        )
+        if states is not None:
+            statement = statement.where(
+                PublicationOutboxEventModel.state.in_([item.value for item in states])
+            )
+        rows = self.session.scalars(
+            statement.order_by(
+                PublicationOutboxEventModel.occurred_at,
+                PublicationOutboxEventModel.event_type,
+            )
+        ).all()
+        return tuple(_publication_outbox_from_model(row) for row in rows)
+
+    def claim_publication_outbox(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_publication_outbox(event_id, OutboxState.CLAIMED)
+
+    def mark_publication_outbox_sent(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_publication_outbox(event_id, OutboxState.SENT)
+
+    def mark_publication_outbox_failed(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_publication_outbox(event_id, OutboxState.FAILED)
+
+    def _transition_publication_outbox(
+        self, event_id: UUID, target: OutboxState
+    ) -> PublicationOutboxEvent:
+        row = self.session.get(PublicationOutboxEventModel, event_id)
+        if row is None:
+            raise ConflictError("Publication outbox event was not found")
+        current = _publication_outbox_from_model(row)
+        if target is OutboxState.CLAIMED:
+            updated = current.claim()
+        elif target is OutboxState.SENT:
+            updated = current.mark_sent()
+        else:
+            updated = current.mark_failed()
+        row.state = updated.state.value
+        return updated
+
     def persist_reconciliation_report(
         self,
         *,
@@ -4242,6 +4292,20 @@ def _publication_from_model(row: PublicationModel) -> Publication:
         actor_id=row.actor_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+def _publication_outbox_from_model(row: PublicationOutboxEventModel) -> PublicationOutboxEvent:
+    return PublicationOutboxEvent(
+        event_id=row.event_id,
+        event_type=row.event_type,
+        tenant_id=row.tenant_id,
+        publication_id=row.publication_id,
+        payload=dict(row.payload or {}),
+        correlation_id=row.correlation_id,
+        occurred_at=row.occurred_at,
+        state=OutboxState(row.state),
+        schema_version=row.schema_version,
     )
 
 

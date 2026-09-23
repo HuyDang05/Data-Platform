@@ -18,7 +18,8 @@ from data_platform.layer1.contracts.v7.publication import CatalogPublicationTask
 from data_platform.layer1.domain.metadata import DataAsset, MetadataVersion
 from data_platform.layer1.domain.processing_plan import ProcessingPlan
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
-from data_platform.layer1.domain.publication_states import PublicationStatus
+from data_platform.layer1.domain.publication_outbox import PublicationOutboxEvent
+from data_platform.layer1.domain.publication_states import OutboxState, PublicationStatus
 from data_platform.layer1.infrastructure.catalog.fake import FakeCatalog
 from data_platform.layer1.infrastructure.publication.file_policy import (
     FileCatalogMapping,
@@ -31,6 +32,20 @@ from data_platform.shared.kernel.clock import FixedClock
 from integration.layer1.test_f005_rule_only import NOW, TENANT, _asset, _version
 
 CORRELATION = UUID("33333333-3333-4333-8333-333333333333")
+
+
+def _outbox_event(item: Mapping[str, object]) -> PublicationOutboxEvent:
+    return PublicationOutboxEvent(
+        event_id=UUID(str(item["event_id"])),
+        event_type=str(item["event_type"]),
+        tenant_id=str(item["tenant_id"]),
+        publication_id=UUID(str(item["publication_id"])),
+        payload=dict(item["payload"]),  # type: ignore[arg-type]
+        correlation_id=UUID(str(item["correlation_id"])),
+        occurred_at=item["occurred_at"],  # type: ignore[arg-type]
+        state=OutboxState(str(item["state"])),
+        schema_version=str(item["schema_version"]),
+    )
 
 
 @dataclass
@@ -172,16 +187,62 @@ class _PubUnit:
         correlation_id: UUID,
         occurred_at: object,
     ) -> None:
+        body = dict(payload)
+        raw_event_id = body.get("event_id")
+        event_id = UUID(str(raw_event_id)) if raw_event_id is not None else uuid4()
         self.outbox.append(
             {
+                "event_id": event_id,
                 "event_type": event_type,
                 "tenant_id": tenant_id,
                 "publication_id": publication_id,
-                "payload": dict(payload),
+                "payload": body,
                 "correlation_id": correlation_id,
                 "occurred_at": occurred_at,
+                "state": OutboxState.PENDING.value,
+                "schema_version": str(body.get("schema_version") or "1.0"),
             }
         )
+
+    def list_publication_outbox(
+        self,
+        tenant_id: str,
+        publication_id: UUID,
+        *,
+        states: Sequence[OutboxState] | None = None,
+    ) -> Sequence[PublicationOutboxEvent]:
+        allowed = {item.value for item in states} if states is not None else None
+        rows = [
+            item
+            for item in self.outbox
+            if item["tenant_id"] == tenant_id
+            and item["publication_id"] == publication_id
+            and (allowed is None or item["state"] in allowed)
+        ]
+        return tuple(_outbox_event(item) for item in rows)
+
+    def claim_publication_outbox(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_outbox(event_id, OutboxState.CLAIMED)
+
+    def mark_publication_outbox_sent(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_outbox(event_id, OutboxState.SENT)
+
+    def mark_publication_outbox_failed(self, event_id: UUID) -> PublicationOutboxEvent:
+        return self._transition_outbox(event_id, OutboxState.FAILED)
+
+    def _transition_outbox(self, event_id: UUID, target: OutboxState) -> PublicationOutboxEvent:
+        for item in self.outbox:
+            if item["event_id"] == event_id:
+                current = _outbox_event(item)
+                if target is OutboxState.CLAIMED:
+                    updated = current.claim()
+                elif target is OutboxState.SENT:
+                    updated = current.mark_sent()
+                else:
+                    updated = current.mark_failed()
+                item["state"] = updated.state.value
+                return updated
+        raise ConflictError("Publication outbox event was not found")
 
 
 class _Repo:

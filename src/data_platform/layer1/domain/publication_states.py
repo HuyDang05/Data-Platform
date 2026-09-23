@@ -60,6 +60,15 @@ _TRANSITIONS: dict[PublicationStatus, frozenset[PublicationStatus]] = {
 }
 
 
+_OUTBOX_TRANSITIONS: dict[OutboxState, frozenset[OutboxState]] = {
+    OutboxState.PENDING: frozenset({OutboxState.CLAIMED}),
+    OutboxState.CLAIMED: frozenset({OutboxState.SENT, OutboxState.FAILED}),
+    OutboxState.FAILED: frozenset({OutboxState.CLAIMED, OutboxState.DEAD_LETTER}),
+    OutboxState.SENT: frozenset(),
+    OutboxState.DEAD_LETTER: frozenset(),
+}
+
+
 def can_transition(current: PublicationStatus, target: PublicationStatus) -> bool:
     return target in _TRANSITIONS.get(current, frozenset())
 
@@ -67,6 +76,13 @@ def can_transition(current: PublicationStatus, target: PublicationStatus) -> boo
 def apply_transition(current: PublicationStatus, target: PublicationStatus) -> PublicationStatus:
     if not can_transition(current, target):
         raise ValueError(f"illegal publication transition {current} -> {target}")
+    return target
+
+
+def apply_outbox_transition(current: OutboxState, target: OutboxState) -> OutboxState:
+    allowed = _OUTBOX_TRANSITIONS.get(current, frozenset())
+    if target not in allowed:
+        raise ValueError(f"illegal outbox transition {current} -> {target}")
     return target
 
 

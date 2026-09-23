@@ -158,10 +158,10 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Mark outbox FAILED then dispatcher retry; catalog FQN count = 1; event_id ổn định.
 
-- [ ] T055 [P] [US2] Viết outbox state tests (PENDING→SENT, retry FAILED, no catalog recreate) trong `tests/unit/layer1/test_f007_outbox.py`
-- [ ] T056 [US2] Viết integration catalog success + outbox fail rồi replay trong `tests/integration/layer1/test_f007_outbox_replay.py`
-- [ ] T057 [US2] In-process outbox dispatcher P1 (không Kafka) trong `src/data_platform/layer1/application/use_cases/dispatch_publication_outbox.py`
-- [ ] T058 [US2] Viết E2E AC-007 broker fail trong `tests/e2e/test_f007_outbox_replay.py`
+- [X] T055 [P] [US2] Viết outbox state tests (PENDING→SENT, retry FAILED, no catalog recreate) trong `tests/unit/layer1/test_f007_outbox.py`
+- [X] T056 [US2] Viết integration catalog success + outbox fail rồi replay trong `tests/integration/layer1/test_f007_outbox_replay.py`
+- [X] T057 [US2] In-process outbox dispatcher P1 (không Kafka) trong `src/data_platform/layer1/application/use_cases/dispatch_publication_outbox.py`
+- [X] T058 [US2] Viết E2E AC-007 broker fail trong `tests/e2e/test_f007_outbox_replay.py`
 
 **Checkpoint**: CR-09: event không mất; catalog/plan không duplicate.
 
