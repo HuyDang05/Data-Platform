@@ -69,16 +69,16 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Fixture A `tbl_24` VERIFIED; `POST /api/v7/assets/{id}:publish` trả 202; worker → SUCCEEDED; GET status có catalog_ref; thiếu `asset_version` → 422.
 
-- [ ] T021 [P] [US1] Viết eligibility tests (VERIFIED ok, REJECTED/BLOCKED/no version fail, glossary unapproved fail, re-check before write) trong `tests/unit/layer1/test_f007_eligibility.py`
-- [ ] T022 [P] [US1] Viết SQL projection/mapping tests (columns, owner/domain/glossary/tags/trust, FQN không dùng display name) trong `tests/unit/layer1/test_f007_sql_projection.py`
-- [ ] T023 [P] [US1] Viết contract tests publish 202/422 và GET status trong `tests/contract/test_f007_publish_api.py`
-- [ ] T024 [US1] Viết integration enqueue + worker fake upsert Table cho Fixture A trong `tests/integration/layer1/test_f007_publish_sql.py`
-- [ ] T025 [US1] Hiện thực `enqueue_publication` (scope `catalog:publish`, eligibility, projection, PENDING, dispatch) trong `src/data_platform/layer1/application/use_cases/enqueue_publication.py`
-- [ ] T026 [US1] Hiện thực `execute_publication` upsert fake catalog + persist reference khi success trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
-- [ ] T027 [US1] Hiện thực worker `catalog_publish` (không đụng task v1–v3) trong `src/data_platform/layer1/workers/catalog_publish_task.py` và `src/data_platform/layer1/workers/operation_task.py`
-- [ ] T028 [US1] Wire POST `:publish`, GET publication, GET list-by-asset trong `src/data_platform/layer1/api/v7/publication.py`
-- [ ] T029 [US1] Hiện thực GET publication status use case trong `src/data_platform/layer1/application/use_cases/get_publication.py`
-- [ ] T030 [US1] Viết E2E Fixture A AC SQL mapping trong `tests/e2e/test_f007_publish_sql.py`
+- [X] T021 [P] [US1] Viết eligibility tests (VERIFIED ok, REJECTED/BLOCKED/no version fail, glossary unapproved fail, re-check before write) trong `tests/unit/layer1/test_f007_eligibility.py`
+- [X] T022 [P] [US1] Viết SQL projection/mapping tests (columns, owner/domain/glossary/tags/trust, FQN không dùng display name) trong `tests/unit/layer1/test_f007_sql_projection.py`
+- [X] T023 [P] [US1] Viết contract tests publish 202/422 và GET status trong `tests/contract/test_f007_publish_api.py`
+- [X] T024 [US1] Viết integration enqueue + worker fake upsert Table cho Fixture A trong `tests/integration/layer1/test_f007_publish_sql.py`
+- [X] T025 [US1] Hiện thực `enqueue_publication` (scope `catalog:publish`, eligibility, projection, PENDING, dispatch) trong `src/data_platform/layer1/application/use_cases/enqueue_publication.py`
+- [X] T026 [US1] Hiện thực `execute_publication` upsert fake catalog + persist reference khi success trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
+- [X] T027 [US1] Hiện thực worker `catalog_publish` (không đụng task v1–v3) trong `src/data_platform/layer1/workers/catalog_publish_task.py` và `src/data_platform/layer1/workers/operation_task.py`
+- [X] T028 [US1] Wire POST `:publish`, GET publication, GET list-by-asset trong `src/data_platform/layer1/api/v7/publication.py`
+- [X] T029 [US1] Hiện thực GET publication status use case trong `src/data_platform/layer1/application/use_cases/get_publication.py`
+- [X] T030 [US1] Viết E2E Fixture A AC SQL mapping trong `tests/e2e/test_f007_publish_sql.py`
 
 **Checkpoint**: Demo enqueue → fake Table cho `tbl_24`; HTTP không gọi catalog; 0 Layer 2 execute.
 

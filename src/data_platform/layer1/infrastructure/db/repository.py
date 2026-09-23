@@ -20,6 +20,7 @@ from data_platform.layer1.contracts.errors import (
     Layer1V6ErrorCode,
     ReviewContractError,
 )
+from data_platform.layer1.domain.catalog_projection import DesiredCatalogProjection
 from data_platform.layer1.domain.classification import (
     ClassificationMode,
     ClassificationRun,
@@ -129,6 +130,8 @@ from data_platform.layer1.domain.source import (
 from data_platform.layer1.infrastructure.db.models import (
     AnnotationProposalModel,
     AssetIssueModel,
+    CatalogProjectionModel,
+    CatalogReferenceModel,
     ClassificationRunModel,
     ConflictReportModel,
     ContextPackageModel,
@@ -3603,6 +3606,72 @@ class SqlCatalogUnitOfWork:
                 result=attempt.result,
                 error_code=attempt.error_code,
                 retryable=attempt.retryable,
+            )
+        )
+
+    def persist_publication(self, publication: Publication) -> None:
+        self.session.merge(_publication_model(publication))
+
+    def list_publications_for_asset(
+        self,
+        tenant_id: str,
+        asset_id: UUID,
+        asset_version: int | None = None,
+    ) -> Sequence[Publication]:
+        statement = select(PublicationModel).where(
+            PublicationModel.tenant_id == tenant_id,
+            PublicationModel.asset_id == asset_id,
+        )
+        if asset_version is not None:
+            statement = statement.where(PublicationModel.asset_version == asset_version)
+        rows = self.session.scalars(
+            statement.order_by(PublicationModel.updated_at.desc())
+        ).all()
+        return tuple(_publication_from_model(row) for row in rows)
+
+    def persist_catalog_projection(
+        self,
+        *,
+        publication_id: UUID,
+        projection: object,
+    ) -> None:
+        payload = cast(DesiredCatalogProjection, projection)
+        self.session.add(
+            CatalogProjectionModel(
+                id=uuid4(),
+                tenant_id=payload.tenant_id,
+                publication_id=publication_id,
+                desired_catalog_version=payload.desired_catalog_version,
+                catalog_fqn=payload.catalog_fqn,
+                mapping_version=payload.mapping_version,
+                fingerprint=payload.fingerprint.value,
+                body=dict(payload.body),
+            )
+        )
+
+    def persist_catalog_reference(
+        self,
+        *,
+        tenant_id: str,
+        publication_id: UUID,
+        external_id: str,
+        catalog_kind: str,
+        catalog_fqn: str,
+        external_version: str,
+        etag: str,
+        published_at: datetime,
+    ) -> None:
+        self.session.add(
+            CatalogReferenceModel(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                publication_id=publication_id,
+                external_id=external_id,
+                catalog_kind=catalog_kind,
+                catalog_fqn=catalog_fqn,
+                external_version=external_version,
+                etag=etag,
+                published_at=published_at,
             )
         )
 

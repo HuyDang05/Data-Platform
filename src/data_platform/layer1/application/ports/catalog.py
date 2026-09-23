@@ -30,8 +30,8 @@ from data_platform.layer1.domain.metadata import (
     ValidationStatus,
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
-from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.layer1.domain.publication import Publication, PublicationAttempt
+from data_platform.layer1.domain.review_task import ReviewTask
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfigurationLike
 
@@ -381,6 +381,35 @@ class CatalogUnitOfWork(Protocol):
 
     def append_publication_attempt(
         self, tenant_id: str, publication_id: UUID, attempt: PublicationAttempt
+    ) -> None: ...
+
+    def persist_publication(self, publication: Publication) -> None: ...
+
+    def list_publications_for_asset(
+        self,
+        tenant_id: str,
+        asset_id: UUID,
+        asset_version: int | None = None,
+    ) -> Sequence[Publication]: ...
+
+    def persist_catalog_projection(
+        self,
+        *,
+        publication_id: UUID,
+        projection: object,
+    ) -> None: ...
+
+    def persist_catalog_reference(
+        self,
+        *,
+        tenant_id: str,
+        publication_id: UUID,
+        external_id: str,
+        catalog_kind: str,
+        catalog_fqn: str,
+        external_version: str,
+        etag: str,
+        published_at: datetime,
     ) -> None: ...
 
     def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask: ...

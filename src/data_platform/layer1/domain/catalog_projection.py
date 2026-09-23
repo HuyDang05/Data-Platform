@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -11,6 +11,7 @@ from uuid import UUID
 import rfc8785
 
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
+from data_platform.layer1.domain.metadata import CanonicalMetadata, ExternalIdentity
 
 FINGERPRINT_ALGORITHM = "sha256-jcs-f007-v1"
 _SECRET_KEYS = frozenset(
@@ -123,3 +124,50 @@ def build_projection(
         body=dict(body),
         fingerprint=fingerprint_projection(document),
     )
+
+
+def mapping_key_for_asset_type(asset_type: str) -> str:
+    aliases = {
+        "PDF_DOCUMENT": "PDF",
+        "API_OPERATION": "REST_OPERATION",
+    }
+    return aliases.get(asset_type, asset_type)
+
+
+def map_sql_catalog_body(
+    *,
+    metadata: CanonicalMetadata,
+    display_name: str,
+    owner: str | None,
+    domain: str | None,
+    glossary_terms: Sequence[str],
+    tags: Sequence[str],
+    trust_state: str,
+) -> dict[str, object]:
+    identity = metadata.identity
+    if not isinstance(identity, ExternalIdentity):
+        raise PublicationContractError(
+            Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+            "SQL catalog mapping requires a relational identity",
+        )
+    return {
+        "catalog_kind": "TABLE",
+        "database_name": identity.database_name,
+        "schema_name": identity.schema_name,
+        "object_name": identity.object_name,
+        "display_name": display_name,
+        "owner": owner,
+        "domain": domain,
+        "glossary_terms": list(glossary_terms),
+        "tags": list(tags),
+        "trust_state": trust_state,
+        "columns": [
+            {
+                "name": field.name,
+                "ordinal_position": field.ordinal_position,
+                "canonical_datatype": field.canonical_datatype.value,
+                "nullable": field.nullable,
+            }
+            for field in metadata.fields
+        ],
+    }

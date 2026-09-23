@@ -65,6 +65,7 @@ from data_platform.layer1.application.ports.embedding_index import (
 from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.claim_review_task import ClaimReviewTask
+from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublication
 from data_platform.layer1.application.use_cases.execute_classification import ExecuteClassification
 from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
 from data_platform.layer1.application.use_cases.execute_operation import (
@@ -72,12 +73,14 @@ from data_platform.layer1.application.use_cases.execute_operation import (
     ExecuteDiscovery,
     ExecuteFileDiscovery,
 )
+from data_platform.layer1.application.use_cases.execute_publication import ExecutePublication
 from data_platform.layer1.application.use_cases.get_classification import (
     CancelClassification,
     GetClassificationProposal,
     GetClassificationRun,
 )
 from data_platform.layer1.application.use_cases.get_decision_package import GetDecisionPackage
+from data_platform.layer1.application.use_cases.get_publication import GetPublication
 from data_platform.layer1.application.use_cases.ingest_review_task import IngestReviewTask
 from data_platform.layer1.application.use_cases.list_review_queue import ListReviewQueue
 from data_platform.layer1.application.use_cases.queries import (
@@ -158,6 +161,9 @@ from data_platform.layer1.infrastructure.publication.file_policy import (
     FilePublicationPolicy,
     FilePublisherDirectory,
 )
+from data_platform.layer1.infrastructure.queue.catalog_publish_publisher import (
+    CeleryCatalogPublishPublisher,
+)
 from data_platform.layer1.infrastructure.queue.publisher import (
     OPERATION_TASK_NAME,
     CeleryOperationPublisher,
@@ -165,6 +171,7 @@ from data_platform.layer1.infrastructure.queue.publisher import (
 from data_platform.layer1.infrastructure.review.file_directory import FileReviewerDirectory
 from data_platform.layer1.infrastructure.review.file_owners import load_controlled_vocabulary
 from data_platform.layer1.infrastructure.review.file_policy import FileReviewPolicy
+from data_platform.layer1.workers.catalog_publish_task import CatalogPublishTaskHandler
 from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.layer1.workers.operation_task import (
@@ -242,6 +249,10 @@ class RuntimeContainer:
     reassign_review_task: ReassignReviewTask
     get_decision_package: GetDecisionPackage
     submit_review_decision: SubmitReviewDecision
+    enqueue_publication: EnqueuePublication
+    get_publication: GetPublication
+    execute_publication: ExecutePublication
+    external_catalog: FakeCatalog
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -433,6 +444,27 @@ def build_runtime(
         source_repository,
         runtime_clock,
     )
+    publication_policy = FilePublicationPolicy()
+    catalog_mapping = FileCatalogMapping()
+    publisher_directory = FilePublisherDirectory()
+    external_catalog = FakeCatalog()
+    catalog_publish_publisher = CeleryCatalogPublishPublisher(celery)
+    execute_publication = ExecutePublication(
+        source_repository,
+        external_catalog,
+        catalog_mapping,
+        publication_policy.load(),
+        runtime_clock,
+    )
+    enqueue_publication = EnqueuePublication(
+        source_repository,
+        catalog_mapping,
+        publication_policy.load(),
+        publisher_directory,
+        catalog_publish_publisher,
+        runtime_clock,
+    )
+    get_publication = GetPublication(source_repository)
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -447,6 +479,7 @@ def build_runtime(
         },
         index_document_executor=IndexDocumentTaskHandler(execute_index),
         classify_asset_executor=ClassifyAssetTaskHandler(execute_classification),
+        catalog_publish_executor=CatalogPublishTaskHandler(execute_publication),
     )
     register_operation_task(
         celery,
@@ -530,6 +563,10 @@ def build_runtime(
         reassign_review_task=reassign_review_task,
         get_decision_package=get_decision_package,
         submit_review_decision=submit_review_decision,
+        enqueue_publication=enqueue_publication,
+        get_publication=get_publication,
+        execute_publication=execute_publication,
+        external_catalog=external_catalog,
     )
 
 
@@ -556,7 +593,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         clock=runtime.clock,
     )
     app.state.container = runtime
-    app.state.external_catalog = FakeCatalog()
+    app.state.external_catalog = runtime.external_catalog
     app.state.publication_policy = FilePublicationPolicy()
     app.state.catalog_mapping = FileCatalogMapping()
     app.state.publisher_directory = FilePublisherDirectory()
@@ -630,7 +667,11 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_decision_package=runtime.get_decision_package,
         submit_review_decision=runtime.submit_review_decision,
     )
-    mount_layer1_v7_routes(app)
+    mount_layer1_v7_routes(
+        app,
+        enqueue_publication=runtime.enqueue_publication,
+        get_publication=runtime.get_publication,
+    )
     return app
 
 

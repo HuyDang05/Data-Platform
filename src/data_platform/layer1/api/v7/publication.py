@@ -1,13 +1,15 @@
-"""v7 catalog publication HTTP endpoints (shell)."""
+"""v7 catalog publication HTTP endpoints."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from data_platform.layer1.api.router import require_layer1_access
+from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublication
+from data_platform.layer1.application.use_cases.get_publication import GetPublication
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.contracts.v7.common import V7ErrorEnvelope
 from data_platform.layer1.contracts.v7.processing_plan import ProcessingPlanView
@@ -15,6 +17,8 @@ from data_platform.layer1.contracts.v7.publication import (
     PublicationRef,
     PublicationStatusView,
     PublishAssetRequest,
+    publication_ref,
+    publication_status_view,
 )
 from data_platform.shared.contracts.access import AccessContext
 
@@ -63,6 +67,7 @@ def publish_asset(
     asset_id: UUID,
     body: PublishAssetRequest,
     request: Request,
+    response: Response,
     idempotency_key: Annotated[
         str,
         Header(
@@ -74,9 +79,20 @@ def publish_asset(
     ],
     context: Annotated[AccessContext, Depends(require_layer1_publish_access)] = None,  # type: ignore[assignment]
 ) -> PublicationRef:
-    del asset_id, body, request, idempotency_key, context
-    _not_configured()
-    raise AssertionError("unreachable")
+    enqueue = getattr(request.app.state, "enqueue_publication", None)
+    if enqueue is None:
+        _not_configured()
+    result = cast(EnqueuePublication, enqueue).execute(
+        asset_id,
+        asset_version=body.asset_version,
+        expected_catalog_version=body.expected_catalog_version,
+        idempotency_key=idempotency_key,
+        context=context,
+    )
+    response.status_code = (
+        status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK
+    )
+    return publication_ref(result.publication)
 
 
 @router.get(
@@ -90,9 +106,12 @@ def get_publication(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer1_publish_access)] = None,  # type: ignore[assignment]
 ) -> PublicationStatusView:
-    del publication_id, request, context
-    _not_configured()
-    raise AssertionError("unreachable")
+    reader = getattr(request.app.state, "get_publication", None)
+    if reader is None:
+        _not_configured()
+    return publication_status_view(
+        cast(GetPublication, reader).execute(publication_id, context)
+    )
 
 
 @router.get(
@@ -107,9 +126,13 @@ def list_asset_publications(
     context: Annotated[AccessContext, Depends(require_layer1_publish_access)] = None,  # type: ignore[assignment]
     asset_version: Annotated[int | None, Query(ge=1)] = None,
 ) -> tuple[PublicationRef, ...]:
-    del asset_id, request, context, asset_version
-    _not_configured()
-    raise AssertionError("unreachable")
+    reader = getattr(request.app.state, "get_publication", None)
+    if reader is None:
+        _not_configured()
+    publications = cast(GetPublication, reader).list_for_asset(
+        asset_id, context, asset_version=asset_version
+    )
+    return tuple(publication_ref(item) for item in publications)
 
 
 @router.post(

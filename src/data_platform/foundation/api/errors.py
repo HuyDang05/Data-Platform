@@ -41,6 +41,15 @@ _STATUS_BY_CODE = {
     "NOT_FOUND": 404,
     "ASSET_NOT_FOUND": 404,
     "ASSET_VERSION_NOT_FOUND": 404,
+    "PUBLICATION_NOT_ELIGIBLE": 422,
+    "CATALOG_MAPPING_UNSUPPORTED": 422,
+    "CATALOG_PERMISSION_ERROR": 403,
+    "TENANT_SCOPE_VIOLATION": 403,
+    "ASSET_BLOCKED": 422,
+    "ASSET_STALE": 409,
+    "PUBLICATION_VERSION_CONFLICT": 409,
+    "CATALOG_PAYLOAD_INVALID": 422,
+    "CATALOG_UNAVAILABLE": 503,
     "CONFIG_ERROR": 422,
     "CONFLICT": 409,
     "IDEMPOTENCY_CONFLICT": 409,
@@ -150,6 +159,14 @@ def _safe_details(details: Mapping[str, object] | None) -> dict[str, ErrorDetail
 
 
 def _error_schema_version(request: Request) -> str:
+    if request.url.path.startswith("/api/v7/"):
+        return "7.0"
+    if request.url.path.startswith("/api/v6/"):
+        return "6.0"
+    if request.url.path.startswith("/api/v5/"):
+        return "5.0"
+    if request.url.path.startswith("/api/v4/"):
+        return "4.0"
     if request.url.path.startswith("/api/v3/"):
         return "3.0"
     if request.url.path.startswith("/api/v2/"):

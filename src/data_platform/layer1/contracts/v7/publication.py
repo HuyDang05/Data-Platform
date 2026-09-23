@@ -60,6 +60,24 @@ def publication_ref(publication: Publication) -> PublicationRef:
     )
 
 
+def publication_status_view(publication: Publication) -> PublicationStatusView:
+    return PublicationStatusView(
+        publication_id=publication.id,
+        asset_id=publication.asset_id,
+        asset_version=publication.asset_version,
+        status=publication.status,
+        desired_catalog_version=publication.desired_catalog_version,
+        catalog_ref=publication.catalog_ref,
+        processing_plan_id=publication.processing_plan_id,
+        attempt_count=publication.attempt_count,
+        error_code=publication.error_code,
+        reconciliation_state=None,
+        processing_plan_version=publication.processing_plan_version,
+        correlation_id=publication.correlation_id,
+        updated_at=publication.updated_at,
+    )
+
+
 class CatalogPublicationTaskV7(StrictLayer1V7Contract):
     schema_version: Literal["7.0"] = "7.0"
     producer: Literal["data-platform-api"] = "data-platform-api"

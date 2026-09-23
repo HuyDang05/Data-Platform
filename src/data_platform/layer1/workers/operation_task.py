@@ -32,8 +32,10 @@ from data_platform.layer1.contracts.errors import (
 from data_platform.layer1.contracts.operations import Layer1OperationTaskV1
 from data_platform.layer1.contracts.v4.index import Layer1OperationTaskV2
 from data_platform.layer1.contracts.v5.classification import Layer1OperationTaskV3
+from data_platform.layer1.contracts.v7.publication import CatalogPublicationTaskV7
 from data_platform.layer1.domain.operation import OperationRun, OperationType
 from data_platform.layer1.domain.source import SourceType
+from data_platform.layer1.workers.catalog_publish_task import CatalogPublishTaskHandler
 from data_platform.layer1.workers.classify_asset_task import ClassifyAssetTaskHandler
 from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHandler
 from data_platform.shared.kernel.clock import Clock
@@ -74,6 +76,7 @@ class Layer1OperationTaskHandler:
         connection_test_executor: ExecuteConnectionTest | None = None,
         index_document_executor: IndexDocumentTaskHandler | None = None,
         classify_asset_executor: ClassifyAssetTaskHandler | None = None,
+        catalog_publish_executor: CatalogPublishTaskHandler | None = None,
     ) -> None:
         if max_attempts != 2:
             raise ValueError("connection tests allow exactly two execution attempts")
@@ -102,10 +105,19 @@ class Layer1OperationTaskHandler:
         )
         self._index_document_executor = index_document_executor or IndexDocumentTaskHandler()
         self._classify_asset_executor = classify_asset_executor or ClassifyAssetTaskHandler()
+        self._catalog_publish_executor = catalog_publish_executor or CatalogPublishTaskHandler()
 
     def execute(
         self, raw_message: Mapping[str, object], *, execution_token: UUID
     ) -> OperationWorkerOutcome:
+        if str(raw_message.get("operation", "")) == "catalog_publish":
+            try:
+                catalog_message = CatalogPublicationTaskV7.model_validate(raw_message)
+            except ValidationError:
+                return OperationWorkerOutcome("rejected", None, 0)
+            if catalog_message.publication_id != execution_token:
+                return OperationWorkerOutcome("rejected", catalog_message.publication_id, 0)
+            return self._catalog_publish_executor.execute(catalog_message)
         try:
             message: Layer1OperationTaskV1 | Layer1OperationTaskV2 | Layer1OperationTaskV3 = (
                 Layer1OperationTaskV1.model_validate(raw_message)

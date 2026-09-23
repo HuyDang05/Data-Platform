@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
@@ -90,3 +91,41 @@ def assert_publication_eligible(payload: PublicationEligibilityInput) -> None:
             Layer1V7ErrorCode.PUBLICATION_NOT_ELIGIBLE,
             "Trust state is not eligible for publication",
         )
+
+
+def trust_state_from_annotations(annotations: Sequence[Mapping[str, object]]) -> str:
+    if not annotations:
+        return CatalogTrustState.PROVISIONAL.value
+    statuses = {str(item.get("status", "")).upper() for item in annotations}
+    if "REJECTED" in statuses:
+        return CatalogTrustState.REJECTED.value
+    if "STALE" in statuses or "BLOCKED" in statuses:
+        return CatalogTrustState.STALE.value
+    if any(item.get("effective", True) for item in annotations):
+        return CatalogTrustState.VERIFIED.value
+    return CatalogTrustState.STALE.value
+
+
+def glossary_terms_approved(
+    annotations: Sequence[Mapping[str, object]], *, required: bool
+) -> bool:
+    if not required:
+        return True
+    for item in annotations:
+        kind = str(item.get("annotation_type") or item.get("claim_type") or "").upper()
+        if kind not in {"GLOSSARY", "GLOSSARY_TERM"}:
+            continue
+        if item.get("approved") is False:
+            return False
+        status = str(item.get("glossary_status") or "APPROVED").upper()
+        if status not in {"APPROVED", ""}:
+            return False
+    return True
+
+
+def unresolved_security_conflict(annotations: Sequence[Mapping[str, object]]) -> bool:
+    return any(
+        str(item.get("annotation_type") or item.get("claim_type") or "").upper() == "SECURITY"
+        and str(item.get("status", "")).upper() in {"CONFLICT", "UNRESOLVED"}
+        for item in annotations
+    )

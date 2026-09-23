@@ -65,10 +65,26 @@ class FileCatalogMapping:
         types = self.load().get("asset_types")
         if not isinstance(types, dict):
             return False
-        entry = types.get(asset_type)
+        entry = types.get(self.mapping_key(asset_type))
         if not isinstance(entry, dict):
             return False
         return bool(entry.get("supported"))
+
+    def mapping_key(self, asset_type: str) -> str:
+        aliases = {
+            "PDF_DOCUMENT": "PDF",
+            "API_OPERATION": "REST_OPERATION",
+        }
+        return aliases.get(asset_type, asset_type)
+
+    def catalog_kind(self, asset_type: str) -> str:
+        types = self.load().get("asset_types")
+        if not isinstance(types, dict):
+            return "TABLE"
+        entry = types.get(self.mapping_key(asset_type))
+        if not isinstance(entry, dict):
+            return "TABLE"
+        return str(entry.get("catalog_kind") or "TABLE")
 
     def mapping_version(self) -> str:
         return str(self.load()["mapping_version"])

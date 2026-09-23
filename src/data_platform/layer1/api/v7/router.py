@@ -8,7 +8,16 @@ router = APIRouter(prefix="/api/v7", tags=["Layer 1 v7"])
 router.include_router(publication_router)
 
 
-def mount_layer1_v7_routes(app: FastAPI) -> None:
+def mount_layer1_v7_routes(
+    app: FastAPI,
+    *,
+    enqueue_publication: object | None = None,
+    get_publication: object | None = None,
+) -> None:
     """Mount the v7 surface independently of frozen v1-v6 routers."""
+    if enqueue_publication is not None:
+        app.state.enqueue_publication = enqueue_publication
+    if get_publication is not None:
+        app.state.get_publication = get_publication
     app.include_router(router)
     app.openapi_schema = None
