@@ -213,8 +213,8 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Goal**: Policy on → PROVISIONAL hiện rõ, không VERIFIED; P1 policy off từ chối.
 
-- [ ] T068 [P] [US9] Viết provisional policy tests trong `tests/unit/layer1/test_f007_provisional.py`
-- [ ] T069 [US9] Tôn trọng `allow_provisional` trong `src/data_platform/layer1/domain/publication_eligibility.py`
+- [X] T068 [P] [US9] Viết provisional policy tests trong `tests/unit/layer1/test_f007_provisional.py`
+- [X] T069 [US9] Tôn trọng `allow_provisional` trong `src/data_platform/layer1/domain/publication_eligibility.py`
 
 **Checkpoint**: Default P1 tắt. Không blocking MVP.
 

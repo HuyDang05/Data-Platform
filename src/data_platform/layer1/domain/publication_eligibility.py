@@ -24,6 +24,7 @@ class PublicationEligibilityInput:
     allow_verified: bool = True
     allow_provisional: bool = False
     existing_catalog_entity: bool = False
+    restricted: bool = False
 
 
 _BLOCKED_LIFECYCLES = frozenset({"ARCHIVED", "BLOCKED"})
@@ -84,6 +85,11 @@ def assert_publication_eligible(payload: PublicationEligibilityInput) -> None:
             Layer1V7ErrorCode.PUBLICATION_NOT_ELIGIBLE,
             "Provisional publication is disabled by policy",
         )
+    if trust == CatalogTrustState.PROVISIONAL.value and payload.restricted:
+        raise PublicationContractError(
+            Layer1V7ErrorCode.PUBLICATION_NOT_ELIGIBLE,
+            "Restricted assets must not be published as PROVISIONAL",
+        )
     if trust == CatalogTrustState.VERIFIED.value and not payload.allow_verified:
         raise PublicationContractError(
             Layer1V7ErrorCode.PUBLICATION_NOT_ELIGIBLE,
@@ -104,9 +110,22 @@ def trust_state_from_annotations(annotations: Sequence[Mapping[str, object]]) ->
         return CatalogTrustState.REJECTED.value
     if "STALE" in statuses or "BLOCKED" in statuses:
         return CatalogTrustState.STALE.value
-    if any(item.get("effective", True) for item in annotations):
+    if any(
+        str(item.get("status", "")).upper() == "VERIFIED" and item.get("effective", True)
+        for item in annotations
+    ):
         return CatalogTrustState.VERIFIED.value
-    return CatalogTrustState.STALE.value
+    return CatalogTrustState.PROVISIONAL.value
+
+
+def restricted_sensitivity(annotations: Sequence[Mapping[str, object]]) -> bool:
+    return any(
+        str(item.get("annotation_type") or item.get("claim_type") or "").upper()
+        in {"SENSITIVITY", "CLASSIFICATION"}
+        and str(item.get("verified_value") or item.get("sensitivity") or "").upper()
+        == "RESTRICTED"
+        for item in annotations
+    )
 
 
 def glossary_terms_approved(

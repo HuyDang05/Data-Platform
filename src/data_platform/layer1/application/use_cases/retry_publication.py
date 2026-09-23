@@ -16,6 +16,7 @@ from data_platform.layer1.domain.publication_eligibility import (
     PublicationEligibilityInput,
     assert_publication_eligible,
     glossary_terms_approved,
+    restricted_sensitivity,
     trust_state_from_annotations,
     unresolved_security_conflict,
 )
@@ -149,6 +150,7 @@ class RetryPublication:
                     allow_verified=self._policy.allow_verified,
                     allow_provisional=self._policy.allow_provisional,
                     existing_catalog_entity=stored is not None,
+                    restricted=restricted_sensitivity(annotations),
                 )
             )
         message = CatalogPublicationTaskV7(
