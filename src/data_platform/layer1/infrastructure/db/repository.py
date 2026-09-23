@@ -158,6 +158,7 @@ from data_platform.layer1.infrastructure.db.models import (
     PublicationModel,
     PublicationOutboxEventModel,
     PublishEligibilityModel,
+    ReconciliationReportModel,
     RegisteredSourceModel,
     RetrievalRunModel,
     ReverificationLinkModel,
@@ -3687,6 +3688,28 @@ class SqlCatalogUnitOfWork:
             )
         )
 
+    def get_catalog_reference_by_fqn(
+        self, tenant_id: str, catalog_fqn: str
+    ) -> Mapping[str, object] | None:
+        row = self.session.scalar(
+            select(CatalogReferenceModel).where(
+                CatalogReferenceModel.tenant_id == tenant_id,
+                CatalogReferenceModel.catalog_fqn == catalog_fqn,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "tenant_id": row.tenant_id,
+            "publication_id": row.publication_id,
+            "external_id": row.external_id,
+            "catalog_kind": row.catalog_kind,
+            "catalog_fqn": row.catalog_fqn,
+            "external_version": row.external_version,
+            "etag": row.etag,
+            "published_at": row.published_at,
+        }
+
     def persist_processing_plan(
         self, plan: ProcessingPlan, *, publication_id: UUID
     ) -> None:
@@ -3756,6 +3779,34 @@ class SqlCatalogUnitOfWork:
                 correlation_id=correlation_id,
                 occurred_at=occurred_at,
                 state="PENDING",
+            )
+        )
+
+    def persist_reconciliation_report(
+        self,
+        *,
+        tenant_id: str,
+        publication_id: UUID,
+        result: str,
+        internal_version: int,
+        external_version: str | None,
+        etag_stored: str | None,
+        etag_seen: str | None,
+        field_diff: Mapping[str, object],
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            ReconciliationReportModel(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                publication_id=publication_id,
+                result=result,
+                internal_version=internal_version,
+                external_version=external_version,
+                etag_stored=etag_stored,
+                etag_seen=etag_seen,
+                field_diff=dict(field_diff),
+                created_at=created_at,
             )
         )
 

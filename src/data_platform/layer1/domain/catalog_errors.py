@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.domain.publication_states import PublicationStatus
 
@@ -25,8 +27,24 @@ def publication_status_for_catalog_error(error: PublicationContractError) -> Pub
     code = str(error.code)
     if code == Layer1V7ErrorCode.CATALOG_ETAG_CONFLICT.value:
         return PublicationStatus.CONFLICT
+    if code == Layer1V7ErrorCode.CATALOG_WRITE_AMBIGUOUS.value:
+        return (
+            PublicationStatus.RETRYING
+            if error.retryable
+            else PublicationStatus.RECONCILIATION_REQUIRED
+        )
     if code in _PERMANENT_CODES:
         return PublicationStatus.FAILED
     if code in _RETRYABLE_CODES or error.retryable:
         return PublicationStatus.RETRYING
     return PublicationStatus.FAILED
+
+
+def field_diff_names(
+    desired: Mapping[str, object], observed: Mapping[str, object]
+) -> tuple[str, ...]:
+    names: list[str] = []
+    for key in sorted(set(desired) | set(observed)):
+        if desired.get(key) != observed.get(key):
+            names.append(str(key))
+    return tuple(names)

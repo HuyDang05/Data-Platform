@@ -9,7 +9,10 @@ from uuid import UUID
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.external_catalog import CatalogEntity, ExternalCatalog
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
-from data_platform.layer1.domain.catalog_errors import publication_status_for_catalog_error
+from data_platform.layer1.domain.catalog_errors import (
+    field_diff_names,
+    publication_status_for_catalog_error,
+)
 from data_platform.layer1.domain.catalog_projection import (
     build_projection,
     map_sql_catalog_body,
@@ -163,8 +166,15 @@ class ExecutePublication:
             )
             publishing = publication.transition(PublicationStatus.PUBLISHING, now=now)
             unit.persist_publication(publishing)
+            stored = unit.get_catalog_reference_by_fqn(tenant_id, projection.catalog_fqn)
+            if_match = publishing.etag
+            if if_match is None and stored is not None:
+                raw_etag = stored.get("etag")
+                if_match = str(raw_etag) if raw_etag else None
             try:
-                entity = self._upsert(tenant_id, mapping_type, projection, publishing.etag)
+                entity = self._upsert(
+                    tenant_id, mapping_type, projection, if_match
+                )
             except PublicationContractError as error:
                 status = publication_status_for_catalog_error(error)
                 failed = replace(
@@ -184,6 +194,26 @@ class ExecutePublication:
                         retryable=status is PublicationStatus.RETRYING,
                     ),
                 )
+                if status is PublicationStatus.CONFLICT:
+                    seen = self._catalog.get_by_fqn(tenant_id, projection.catalog_fqn)
+                    unit.persist_reconciliation_report(
+                        tenant_id=tenant_id,
+                        publication_id=failed.id,
+                        result="ETAG_CONFLICT",
+                        internal_version=failed.desired_catalog_version,
+                        external_version=None if seen is None else seen.external_version,
+                        etag_stored=if_match,
+                        etag_seen=None if seen is None else seen.etag,
+                        field_diff={
+                            "fields": list(
+                                field_diff_names(
+                                    dict(projection.body),
+                                    {} if seen is None else seen.body,
+                                )
+                            )
+                        },
+                        created_at=now,
+                    )
                 return failed
             succeeded = replace(
                 publishing.transition(PublicationStatus.SUCCEEDED, now=now),
@@ -315,10 +345,31 @@ class ExecutePublication:
         projection: object,
         etag: str | None,
     ) -> CatalogEntity:
-        return self._catalog.upsert(
-            tenant_id=tenant_id,
-            catalog_fqn=projection.catalog_fqn,  # type: ignore[attr-defined]
-            catalog_kind=self._mapping.catalog_kind(mapping_type),
-            body=dict(projection.body),  # type: ignore[attr-defined]
-            etag=etag,
-        )
+        catalog_fqn = projection.catalog_fqn  # type: ignore[attr-defined]
+        desired_body = dict(projection.body)  # type: ignore[attr-defined]
+        try:
+            return self._catalog.upsert(
+                tenant_id=tenant_id,
+                catalog_fqn=catalog_fqn,
+                catalog_kind=self._mapping.catalog_kind(mapping_type),
+                body=desired_body,
+                etag=etag,
+            )
+        except PublicationContractError as error:
+            if str(error.code) != Layer1V7ErrorCode.CATALOG_WRITE_AMBIGUOUS.value:
+                raise
+            seen = self._catalog.get_by_fqn(tenant_id, catalog_fqn)
+            if seen is None:
+                return self._catalog.upsert(
+                    tenant_id=tenant_id,
+                    catalog_fqn=catalog_fqn,
+                    catalog_kind=self._mapping.catalog_kind(mapping_type),
+                    body=desired_body,
+                    etag=None,
+                )
+            if field_diff_names(desired_body, seen.body):
+                raise PublicationContractError(
+                    Layer1V7ErrorCode.CATALOG_ETAG_CONFLICT,
+                    "Catalog entity was modified externally",
+                ) from error
+            return seen

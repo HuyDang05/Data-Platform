@@ -413,6 +413,10 @@ class CatalogUnitOfWork(Protocol):
         published_at: datetime,
     ) -> None: ...
 
+    def get_catalog_reference_by_fqn(
+        self, tenant_id: str, catalog_fqn: str
+    ) -> Mapping[str, object] | None: ...
+
     def persist_processing_plan(
         self, plan: ProcessingPlan, *, publication_id: UUID
     ) -> None: ...
@@ -430,6 +434,20 @@ class CatalogUnitOfWork(Protocol):
         payload: Mapping[str, object],
         correlation_id: UUID,
         occurred_at: datetime,
+    ) -> None: ...
+
+    def persist_reconciliation_report(
+        self,
+        *,
+        tenant_id: str,
+        publication_id: UUID,
+        result: str,
+        internal_version: int,
+        external_version: str | None,
+        etag_stored: str | None,
+        etag_seen: str | None,
+        field_diff: Mapping[str, object],
+        created_at: datetime,
     ) -> None: ...
 
     def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask: ...

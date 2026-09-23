@@ -142,11 +142,11 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Fixture F; fake entity etag đổi; publish update CONFLICT.
 
-- [ ] T050 [P] [US5] Viết ETag conflict unit tests (no overwrite, report fields) trong `tests/unit/layer1/test_f007_etag_conflict.py`
-- [ ] T051 [US5] Viết integration Fixture F conflict + reconciliation_report row trong `tests/integration/layer1/test_f007_etag_conflict.py`
-- [ ] T052 [US5] Enforce If-Match ETag trên fake upsert và `CATALOG_WRITE_AMBIGUOUS` GET-by-FQN trước retry create trong `src/data_platform/layer1/infrastructure/catalog/fake.py` và `src/data_platform/layer1/application/use_cases/execute_publication.py`
-- [ ] T053 [US5] Persist ReconciliationReport tối thiểu khi CONFLICT trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T054 [US5] Viết E2E Fixture F AC-004 trong `tests/e2e/test_f007_etag_conflict.py`
+- [X] T050 [P] [US5] Viết ETag conflict unit tests (no overwrite, report fields) trong `tests/unit/layer1/test_f007_etag_conflict.py`
+- [X] T051 [US5] Viết integration Fixture F conflict + reconciliation_report row trong `tests/integration/layer1/test_f007_etag_conflict.py`
+- [X] T052 [US5] Enforce If-Match ETag trên fake upsert và `CATALOG_WRITE_AMBIGUOUS` GET-by-FQN trước retry create trong `src/data_platform/layer1/infrastructure/catalog/fake.py` và `src/data_platform/layer1/application/use_cases/execute_publication.py`
+- [X] T053 [US5] Persist ReconciliationReport tối thiểu khi CONFLICT trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T054 [US5] Viết E2E Fixture F AC-004 trong `tests/e2e/test_f007_etag_conflict.py`
 
 **Checkpoint**: Silent overwrite = 0; steward thấy CONFLICT + diff.
 

@@ -62,6 +62,7 @@ class _PubUnit:
     attempts: list[PublicationAttempt] = field(default_factory=list)
     projections: list[object] = field(default_factory=list)
     references: list[dict[str, object]] = field(default_factory=list)
+    reports: list[dict[str, object]] = field(default_factory=list)
     plans: dict[UUID, ProcessingPlan] = field(default_factory=dict)
     outbox: list[dict[str, object]] = field(default_factory=list)
 
@@ -133,6 +134,17 @@ class _PubUnit:
 
     def persist_catalog_reference(self, **payload: object) -> None:
         self.references.append(dict(payload))
+
+    def get_catalog_reference_by_fqn(
+        self, tenant_id: str, catalog_fqn: str
+    ) -> Mapping[str, object] | None:
+        for item in reversed(self.references):
+            if item.get("tenant_id") == tenant_id and item.get("catalog_fqn") == catalog_fqn:
+                return item
+        return None
+
+    def persist_reconciliation_report(self, **payload: object) -> None:
+        self.reports.append(dict(payload))
 
     def append_publication_attempt(
         self, tenant_id: str, publication_id: UUID, attempt: PublicationAttempt
