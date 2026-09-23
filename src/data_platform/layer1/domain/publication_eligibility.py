@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
+from data_platform.layer1.domain.catalog_projection import p1_catalog_mapping_supported
 from data_platform.layer1.domain.publication_states import CatalogTrustState
 
 
@@ -62,7 +63,7 @@ def assert_publication_eligible(payload: PublicationEligibilityInput) -> None:
             Layer1V7ErrorCode.PUBLICATION_NOT_ELIGIBLE,
             "Referenced glossary terms are not approved",
         )
-    if not payload.mapping_supported:
+    if not payload.mapping_supported or not p1_catalog_mapping_supported(payload.asset_type):
         raise PublicationContractError(
             Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
             "Asset type has no supported catalog mapping",

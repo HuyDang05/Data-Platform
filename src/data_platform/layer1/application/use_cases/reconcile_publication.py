@@ -16,6 +16,7 @@ from data_platform.layer1.domain.catalog_projection import (
     build_projection,
     map_sql_catalog_body,
     mapping_key_for_asset_type,
+    p1_catalog_mapping_supported,
 )
 from data_platform.layer1.domain.metadata import CanonicalMetadata
 from data_platform.layer1.domain.publication import Publication
@@ -129,8 +130,10 @@ class ReconcilePublication:
             )
             mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
             metadata = version.canonical_metadata
-            mapping_ok = self._mapping.is_supported(mapping_type) and isinstance(
-                metadata, CanonicalMetadata
+            mapping_ok = (
+                self._mapping.is_supported(mapping_type)
+                and p1_catalog_mapping_supported(mapping_type)
+                and isinstance(metadata, CanonicalMetadata)
             )
             desired_body: dict[str, object] = {}
             catalog_fqn = publication.catalog_ref

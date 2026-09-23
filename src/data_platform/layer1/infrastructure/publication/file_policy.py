@@ -107,6 +107,25 @@ class FileCatalogMapping:
             return ()
         return tuple(str(item) for item in raw)
 
+    def auto_invoke(self, asset_type: str) -> bool:
+        types = self.load().get("asset_types")
+        if not isinstance(types, dict):
+            return False
+        entry = types.get(self.mapping_key(asset_type))
+        if not isinstance(entry, dict):
+            return False
+        return bool(entry.get("auto_invoke", False))
+
+    def safety_policy(self, asset_type: str) -> str | None:
+        types = self.load().get("asset_types")
+        if not isinstance(types, dict):
+            return None
+        entry = types.get(self.mapping_key(asset_type))
+        if not isinstance(entry, dict):
+            return None
+        raw = entry.get("safety_policy")
+        return None if raw is None else str(raw)
+
 
 class FilePublisherDirectory:
     def __init__(self, path: Path | None = None) -> None:

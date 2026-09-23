@@ -226,9 +226,9 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: PDF/REST/MCP publish → 422 mapping; 0 invoke tool/endpoint.
 
-- [ ] T070 [P] [US10] Viết unsupported mapping tests (no silent drop, no invoke) trong `tests/unit/layer1/test_f007_unsupported_mapping.py`
-- [ ] T071 [US10] Trả `CATALOG_MAPPING_UNSUPPORTED` từ eligibility/mapping trong `src/data_platform/layer1/domain/catalog_projection.py`
-- [ ] T072 [US10] Optional REST adapter stub (không bật default) trong `src/data_platform/layer1/infrastructure/catalog/openmetadata_rest.py`
+- [X] T070 [P] [US10] Viết unsupported mapping tests (no silent drop, no invoke) trong `tests/unit/layer1/test_f007_unsupported_mapping.py`
+- [X] T071 [US10] Trả `CATALOG_MAPPING_UNSUPPORTED` từ eligibility/mapping trong `src/data_platform/layer1/domain/catalog_projection.py`
+- [X] T072 [US10] Optional REST adapter stub (không bật default) trong `src/data_platform/layer1/infrastructure/catalog/openmetadata_rest.py`
 
 **Checkpoint**: SQL P1 không regress. Fixtures C–E không gate P1.
 

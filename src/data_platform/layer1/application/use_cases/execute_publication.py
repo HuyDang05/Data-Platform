@@ -18,6 +18,7 @@ from data_platform.layer1.domain.catalog_projection import (
     catalog_fqn,
     map_sql_catalog_body,
     mapping_key_for_asset_type,
+    p1_catalog_mapping_supported,
 )
 from data_platform.layer1.domain.metadata import CanonicalMetadata
 from data_platform.layer1.domain.processing_plan import create_processing_plan
@@ -97,22 +98,23 @@ class ExecutePublication:
                 tenant_id, publication.asset_id, publication.asset_version
             )
             mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
+            mapping_supported = self._mapping.is_supported(
+                mapping_type
+            ) and p1_catalog_mapping_supported(mapping_type)
             metadata = version.canonical_metadata
-            if not isinstance(metadata, CanonicalMetadata):
-                raise PublicationContractError(
-                    Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
-                    "Asset type has no supported catalog mapping",
+            stored = None
+            identity = None
+            if mapping_supported and isinstance(metadata, CanonicalMetadata):
+                identity = metadata.identity
+                stored = unit.get_catalog_reference_by_fqn(
+                    tenant_id,
+                    catalog_fqn(
+                        tenant_id=tenant_id,
+                        source_id=asset.source_id,
+                        schema_name=identity.schema_name,
+                        object_name=identity.object_name,
+                    ),
                 )
-            identity = metadata.identity
-            stored = unit.get_catalog_reference_by_fqn(
-                tenant_id,
-                catalog_fqn(
-                    tenant_id=tenant_id,
-                    source_id=asset.source_id,
-                    schema_name=identity.schema_name,
-                    object_name=identity.object_name,
-                ),
-            )
             assert_publication_eligible(
                 PublicationEligibilityInput(
                     caller_tenant_id=tenant_id,
@@ -126,13 +128,18 @@ class ExecutePublication:
                     ),
                     unresolved_security_conflict=unresolved_security_conflict(annotations),
                     asset_type=mapping_type,
-                    mapping_supported=self._mapping.is_supported(mapping_type),
+                    mapping_supported=mapping_supported,
                     allow_verified=self._policy.allow_verified,
                     allow_provisional=self._policy.allow_provisional,
                     existing_catalog_entity=stored is not None,
                     restricted=restricted_sensitivity(annotations),
                 )
             )
+            if not isinstance(metadata, CanonicalMetadata) or identity is None:
+                raise PublicationContractError(
+                    Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+                    "Asset type has no supported catalog mapping",
+                )
             body = map_sql_catalog_body(
                 metadata=metadata,
                 display_name=asset.display_name,

@@ -10,7 +10,11 @@ from data_platform.layer1.application.ports.catalog_publish_publisher import Cat
 from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublicationResult
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.contracts.v7.publication import CatalogPublicationTaskV7
-from data_platform.layer1.domain.catalog_projection import catalog_fqn, mapping_key_for_asset_type
+from data_platform.layer1.domain.catalog_projection import (
+    catalog_fqn,
+    mapping_key_for_asset_type,
+    p1_catalog_mapping_supported,
+)
 from data_platform.layer1.domain.metadata import CanonicalMetadata
 from data_platform.layer1.domain.publication_eligibility import (
     PublicationEligibilityInput,
@@ -121,9 +125,12 @@ class RetryPublication:
                 context.tenant_id, publication.asset_id, publication.asset_version
             )
             mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
+            mapping_supported = self._mapping.is_supported(
+                mapping_type
+            ) and p1_catalog_mapping_supported(mapping_type)
             metadata = version.canonical_metadata
             stored = None
-            if isinstance(metadata, CanonicalMetadata):
+            if mapping_supported and isinstance(metadata, CanonicalMetadata):
                 stored = unit.get_catalog_reference_by_fqn(
                     context.tenant_id,
                     catalog_fqn(
@@ -146,7 +153,7 @@ class RetryPublication:
                     ),
                     unresolved_security_conflict=unresolved_security_conflict(annotations),
                     asset_type=mapping_type,
-                    mapping_supported=self._mapping.is_supported(mapping_type),
+                    mapping_supported=mapping_supported,
                     allow_verified=self._policy.allow_verified,
                     allow_provisional=self._policy.allow_provisional,
                     existing_catalog_entity=stored is not None,

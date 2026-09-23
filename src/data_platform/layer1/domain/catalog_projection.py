@@ -153,12 +153,107 @@ def projected_trust_state(internal_trust: str) -> str:
     )
 
 
+P1_SUPPORTED_MAPPING_KEYS = frozenset({"TABLE", "VIEW"})
+P3_DECLARED_MAPPING_KEYS = frozenset(
+    {
+        "DOCUMENT",
+        "PDF",
+        "FILE",
+        "REST_OPERATION",
+        "MCP_RESOURCE",
+        "MCP_TOOL",
+    }
+)
+
+_DECLARED_MAPPING_INTENTS: dict[str, dict[str, object]] = {
+    "TABLE": {
+        "catalog_kind": "TABLE",
+        "supported": True,
+        "auto_invoke": False,
+        "recommended_processors": ("STRUCTURED_EXTRACTION",),
+    },
+    "VIEW": {
+        "catalog_kind": "TABLE",
+        "supported": True,
+        "auto_invoke": False,
+        "recommended_processors": ("STRUCTURED_EXTRACTION",),
+    },
+    "DOCUMENT": {
+        "catalog_kind": "CONTAINER",
+        "supported": False,
+        "embed_content": False,
+        "auto_invoke": False,
+        "recommended_processors": ("DOCUMENT_EXTRACTION",),
+    },
+    "PDF": {
+        "catalog_kind": "CONTAINER",
+        "supported": False,
+        "embed_content": False,
+        "auto_invoke": False,
+        "recommended_processors": ("DOCUMENT_EXTRACTION",),
+    },
+    "FILE": {
+        "catalog_kind": "CONTAINER",
+        "supported": False,
+        "embed_content": False,
+        "auto_invoke": False,
+        "recommended_processors": ("DOCUMENT_EXTRACTION",),
+    },
+    "REST_OPERATION": {
+        "catalog_kind": "API",
+        "supported": False,
+        "invoke_endpoint": False,
+        "auto_invoke": False,
+        "recommended_processors": ("API_EXTRACTION",),
+    },
+    "MCP_RESOURCE": {
+        "catalog_kind": "CUSTOM",
+        "supported": False,
+        "auto_invoke": False,
+        "recommended_processors": ("MCP_RETRIEVAL",),
+    },
+    "MCP_TOOL": {
+        "catalog_kind": "CUSTOM",
+        "supported": False,
+        "auto_invoke": False,
+        "safety_policy": "HUMAN_APPROVAL_REQUIRED",
+        "recommended_processors": ("MCP_RETRIEVAL",),
+    },
+}
+
+
 def mapping_key_for_asset_type(asset_type: str) -> str:
     aliases = {
         "PDF_DOCUMENT": "PDF",
         "API_OPERATION": "REST_OPERATION",
     }
     return aliases.get(asset_type, asset_type)
+
+
+def p1_catalog_mapping_supported(asset_type: str) -> bool:
+    return mapping_key_for_asset_type(asset_type) in P1_SUPPORTED_MAPPING_KEYS
+
+
+def require_p1_catalog_mapping(asset_type: str) -> str:
+    key = mapping_key_for_asset_type(asset_type)
+    if not p1_catalog_mapping_supported(key):
+        raise PublicationContractError(
+            Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+            "Asset type has no supported catalog mapping",
+        )
+    return key
+
+
+def declared_catalog_mapping_intent(asset_type: str) -> Mapping[str, object]:
+    """Declared P1/P3 mapping keys. P3 entries do not authorize publication."""
+    key = mapping_key_for_asset_type(asset_type)
+    intent = _DECLARED_MAPPING_INTENTS.get(key)
+    if intent is None:
+        raise PublicationContractError(
+            Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+            "Asset type has no catalog mapping key",
+        )
+    return intent
 
 
 def map_sql_catalog_body(
