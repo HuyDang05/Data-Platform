@@ -427,6 +427,10 @@ class CatalogUnitOfWork(Protocol):
         self, tenant_id: str, plan_id: UUID
     ) -> ProcessingPlan | None: ...
 
+    def list_processing_plans_for_asset(
+        self, tenant_id: str, asset_id: UUID
+    ) -> Sequence[ProcessingPlan]: ...
+
     def append_publication_outbox(
         self,
         *,

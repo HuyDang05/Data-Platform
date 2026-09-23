@@ -173,9 +173,9 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Annotation STALE → catalog trust STALE; plan cũ không READY hiện hành.
 
-- [ ] T059 [P] [US6] Viết trust-state/versioning tests trong `tests/unit/layer1/test_f007_trust_versioning.py`
-- [ ] T060 [US6] Cập nhật projection trust_state và supersede plan khi STALE trong `src/data_platform/layer1/domain/catalog_projection.py` và `src/data_platform/layer1/application/use_cases/execute_publication.py`
-- [ ] T061 [US6] Viết integration version mới cùng FQN trong `tests/integration/layer1/test_f007_trust_versioning.py`
+- [X] T059 [P] [US6] Viết trust-state/versioning tests trong `tests/unit/layer1/test_f007_trust_versioning.py`
+- [X] T060 [US6] Cập nhật projection trust_state và supersede plan khi STALE trong `src/data_platform/layer1/domain/catalog_projection.py` và `src/data_platform/layer1/application/use_cases/execute_publication.py`
+- [X] T061 [US6] Viết integration version mới cùng FQN trong `tests/integration/layer1/test_f007_trust_versioning.py`
 
 **Checkpoint**: Catalog không pretend VERIFIED khi nội bộ STALE. Không blocking MVP.
 

@@ -80,6 +80,30 @@ class ProcessingPlan:
         _reject_secrets(catalog_ref)
         return replace(self, status=ProcessingPlanStatus.READY, catalog_ref=dict(catalog_ref))
 
+    def supersede(self) -> ProcessingPlan:
+        if self.status is ProcessingPlanStatus.SUPERSEDED:
+            return self
+        if self.status not in {
+            ProcessingPlanStatus.READY,
+            ProcessingPlanStatus.STALE,
+            ProcessingPlanStatus.DRAFT,
+        }:
+            raise PublicationContractError(
+                Layer1V7ErrorCode.PROCESSING_PLAN_INVALID,
+                "Plan cannot be superseded from the current status",
+            )
+        return replace(self, status=ProcessingPlanStatus.SUPERSEDED)
+
+    def mark_stale(self) -> ProcessingPlan:
+        if self.status is ProcessingPlanStatus.STALE:
+            return self
+        if self.status not in {ProcessingPlanStatus.READY, ProcessingPlanStatus.DRAFT}:
+            raise PublicationContractError(
+                Layer1V7ErrorCode.PROCESSING_PLAN_INVALID,
+                "Plan cannot be marked STALE from the current status",
+            )
+        return replace(self, status=ProcessingPlanStatus.STALE)
+
 
 def create_processing_plan(
     *,

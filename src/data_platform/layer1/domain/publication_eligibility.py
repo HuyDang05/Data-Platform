@@ -23,6 +23,7 @@ class PublicationEligibilityInput:
     mapping_supported: bool
     allow_verified: bool = True
     allow_provisional: bool = False
+    existing_catalog_entity: bool = False
 
 
 _BLOCKED_LIFECYCLES = frozenset({"ARCHIVED", "BLOCKED"})
@@ -67,6 +68,8 @@ def assert_publication_eligible(payload: PublicationEligibilityInput) -> None:
         )
     trust = payload.trust_state
     if trust == CatalogTrustState.STALE.value:
+        if payload.existing_catalog_entity:
+            return
         raise PublicationContractError(
             Layer1V7ErrorCode.ASSET_STALE,
             "Stale metadata must not be published as VERIFIED",

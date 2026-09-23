@@ -15,6 +15,7 @@ from data_platform.layer1.domain.catalog_errors import (
 )
 from data_platform.layer1.domain.catalog_projection import (
     build_projection,
+    catalog_fqn,
     map_sql_catalog_body,
     mapping_key_for_asset_type,
 )
@@ -32,7 +33,11 @@ from data_platform.layer1.domain.publication_events import (
     asset_published_event,
     catalog_publication_succeeded_event,
 )
-from data_platform.layer1.domain.publication_states import CatalogTrustState, PublicationStatus
+from data_platform.layer1.domain.publication_states import (
+    CatalogTrustState,
+    ProcessingPlanStatus,
+    PublicationStatus,
+)
 from data_platform.shared.kernel.clock import Clock
 
 
@@ -91,6 +96,22 @@ class ExecutePublication:
                 tenant_id, publication.asset_id, publication.asset_version
             )
             mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
+            metadata = version.canonical_metadata
+            if not isinstance(metadata, CanonicalMetadata):
+                raise PublicationContractError(
+                    Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+                    "Asset type has no supported catalog mapping",
+                )
+            identity = metadata.identity
+            stored = unit.get_catalog_reference_by_fqn(
+                tenant_id,
+                catalog_fqn(
+                    tenant_id=tenant_id,
+                    source_id=asset.source_id,
+                    schema_name=identity.schema_name,
+                    object_name=identity.object_name,
+                ),
+            )
             assert_publication_eligible(
                 PublicationEligibilityInput(
                     caller_tenant_id=tenant_id,
@@ -107,14 +128,9 @@ class ExecutePublication:
                     mapping_supported=self._mapping.is_supported(mapping_type),
                     allow_verified=self._policy.allow_verified,
                     allow_provisional=self._policy.allow_provisional,
+                    existing_catalog_entity=stored is not None,
                 )
             )
-            metadata = version.canonical_metadata
-            if not isinstance(metadata, CanonicalMetadata):
-                raise PublicationContractError(
-                    Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
-                    "Asset type has no supported catalog mapping",
-                )
             body = map_sql_catalog_body(
                 metadata=metadata,
                 display_name=asset.display_name,
@@ -151,7 +167,6 @@ class ExecutePublication:
                 ),
                 trust_state=trust_state_from_annotations(annotations),
             )
-            identity = metadata.identity
             projection = build_projection(
                 tenant_id=tenant_id,
                 asset_id=asset.id,
@@ -166,7 +181,6 @@ class ExecutePublication:
             )
             publishing = publication.transition(PublicationStatus.PUBLISHING, now=now)
             unit.persist_publication(publishing)
-            stored = unit.get_catalog_reference_by_fqn(tenant_id, projection.catalog_fqn)
             if_match = publishing.etag
             if if_match is None and stored is not None:
                 raw_etag = stored.get("etag")
@@ -261,13 +275,14 @@ class ExecutePublication:
                 if str(item.get("annotation_type") or "").upper() == "QUALITY_GATE"
             )
             ready_plan = None
+            trust = CatalogTrustState(trust_state_from_annotations(annotations))
             try:
                 draft = create_processing_plan(
                     tenant_id=tenant_id,
                     asset_id=asset.id,
                     asset_version=publication.asset_version,
                     asset_type=mapping_type,
-                    trust_state=CatalogTrustState(trust_state_from_annotations(annotations)),
+                    trust_state=trust,
                     source_id=asset.source_id,
                     source_type="POSTGRESQL",
                     raw_reference=(
@@ -279,7 +294,7 @@ class ExecutePublication:
                     pii_summary=pii,
                     quality_gates=quality_gates,
                 )
-                ready_plan = draft.mark_ready(
+                catalogued = draft.mark_ready(
                     {
                         "external_id": entity.external_id,
                         "catalog_fqn": entity.catalog_fqn,
@@ -288,8 +303,21 @@ class ExecutePublication:
                         "etag": entity.etag,
                     }
                 )
+                if trust is CatalogTrustState.STALE:
+                    ready_plan = catalogued.mark_stale()
+                else:
+                    ready_plan = catalogued
             except PublicationContractError:
                 ready_plan = None
+            for existing_plan in unit.list_processing_plans_for_asset(tenant_id, asset.id):
+                if existing_plan.status is not ProcessingPlanStatus.READY:
+                    continue
+                retired = (
+                    existing_plan.mark_stale()
+                    if trust is CatalogTrustState.STALE
+                    else existing_plan.supersede()
+                )
+                unit.persist_processing_plan(retired, publication_id=succeeded.id)
             if ready_plan is not None:
                 unit.persist_processing_plan(ready_plan, publication_id=succeeded.id)
                 succeeded = replace(
@@ -317,7 +345,7 @@ class ExecutePublication:
                 correlation_id=succeeded.correlation_id,
                 occurred_at=now,
             )
-            if ready_plan is not None:
+            if ready_plan is not None and ready_plan.status is ProcessingPlanStatus.READY:
                 unit.append_publication_outbox(
                     event_type="layer1.asset.published",
                     tenant_id=tenant_id,

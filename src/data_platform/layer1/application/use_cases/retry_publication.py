@@ -10,7 +10,8 @@ from data_platform.layer1.application.ports.catalog_publish_publisher import Cat
 from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublicationResult
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.contracts.v7.publication import CatalogPublicationTaskV7
-from data_platform.layer1.domain.catalog_projection import mapping_key_for_asset_type
+from data_platform.layer1.domain.catalog_projection import catalog_fqn, mapping_key_for_asset_type
+from data_platform.layer1.domain.metadata import CanonicalMetadata
 from data_platform.layer1.domain.publication_eligibility import (
     PublicationEligibilityInput,
     assert_publication_eligible,
@@ -119,6 +120,18 @@ class RetryPublication:
                 context.tenant_id, publication.asset_id, publication.asset_version
             )
             mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
+            metadata = version.canonical_metadata
+            stored = None
+            if isinstance(metadata, CanonicalMetadata):
+                stored = unit.get_catalog_reference_by_fqn(
+                    context.tenant_id,
+                    catalog_fqn(
+                        tenant_id=context.tenant_id,
+                        source_id=asset.source_id,
+                        schema_name=metadata.identity.schema_name,
+                        object_name=metadata.identity.object_name,
+                    ),
+                )
             assert_publication_eligible(
                 PublicationEligibilityInput(
                     caller_tenant_id=context.tenant_id,
@@ -135,6 +148,7 @@ class RetryPublication:
                     mapping_supported=self._mapping.is_supported(mapping_type),
                     allow_verified=self._policy.allow_verified,
                     allow_provisional=self._policy.allow_provisional,
+                    existing_catalog_entity=stored is not None,
                 )
             )
         message = CatalogPublicationTaskV7(

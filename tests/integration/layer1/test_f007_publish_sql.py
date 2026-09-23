@@ -177,6 +177,15 @@ class _PubUnit:
             return None
         return plan
 
+    def list_processing_plans_for_asset(
+        self, tenant_id: str, asset_id: UUID
+    ) -> Sequence[ProcessingPlan]:
+        return tuple(
+            item
+            for item in self.plans.values()
+            if item.tenant_id == tenant_id and item.asset_id == asset_id
+        )
+
     def append_publication_outbox(
         self,
         *,

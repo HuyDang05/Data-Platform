@@ -3754,6 +3754,17 @@ class SqlCatalogUnitOfWork:
         )
         return _processing_plan_from_model(row) if row is not None else None
 
+    def list_processing_plans_for_asset(
+        self, tenant_id: str, asset_id: UUID
+    ) -> Sequence[ProcessingPlan]:
+        rows = self.session.scalars(
+            select(ProcessingPlanModel).where(
+                ProcessingPlanModel.tenant_id == tenant_id,
+                ProcessingPlanModel.asset_id == asset_id,
+            )
+        ).all()
+        return tuple(_processing_plan_from_model(row) for row in rows)
+
     def append_publication_outbox(
         self,
         *,

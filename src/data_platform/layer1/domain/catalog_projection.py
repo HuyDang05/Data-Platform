@@ -12,6 +12,7 @@ import rfc8785
 
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.domain.metadata import CanonicalMetadata, ExternalIdentity
+from data_platform.layer1.domain.publication_states import CatalogTrustState
 
 FINGERPRINT_ALGORITHM = "sha256-jcs-f007-v1"
 _SECRET_KEYS = frozenset(
@@ -134,6 +135,24 @@ def build_projection(
     )
 
 
+def projected_trust_state(internal_trust: str) -> str:
+    """Catalog must not present STALE/REJECTED as VERIFIED."""
+    if internal_trust == CatalogTrustState.VERIFIED.value:
+        return CatalogTrustState.VERIFIED.value
+    if internal_trust == CatalogTrustState.PROVISIONAL.value:
+        return CatalogTrustState.PROVISIONAL.value
+    if internal_trust == CatalogTrustState.STALE.value:
+        return CatalogTrustState.STALE.value
+    if internal_trust == CatalogTrustState.REJECTED.value:
+        return CatalogTrustState.REJECTED.value
+    if internal_trust == CatalogTrustState.DEPRECATED.value:
+        return CatalogTrustState.DEPRECATED.value
+    raise PublicationContractError(
+        Layer1V7ErrorCode.CATALOG_PAYLOAD_INVALID,
+        "Unsupported catalog trust state",
+    )
+
+
 def mapping_key_for_asset_type(asset_type: str) -> str:
     aliases = {
         "PDF_DOCUMENT": "PDF",
@@ -168,7 +187,7 @@ def map_sql_catalog_body(
         "domain": domain,
         "glossary_terms": list(glossary_terms),
         "tags": list(tags),
-        "trust_state": trust_state,
+        "trust_state": projected_trust_state(trust_state),
         "columns": [
             {
                 "name": field.name,

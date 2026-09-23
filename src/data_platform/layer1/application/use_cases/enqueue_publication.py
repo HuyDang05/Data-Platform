@@ -19,6 +19,7 @@ from data_platform.layer1.contracts.v7.publication import CatalogPublicationTask
 from data_platform.layer1.domain.catalog_projection import (
     DesiredCatalogProjection,
     build_projection,
+    catalog_fqn,
     map_sql_catalog_body,
     mapping_key_for_asset_type,
 )
@@ -211,6 +212,21 @@ class EnqueuePublication:
         )
         mapping_type = mapping_key_for_asset_type(asset.asset_type.value)
         metadata = version.canonical_metadata
+        if not isinstance(metadata, CanonicalMetadata):
+            raise PublicationContractError(
+                Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
+                "Asset type has no supported catalog mapping",
+            )
+        identity = metadata.identity
+        stored = unit.get_catalog_reference_by_fqn(  # type: ignore[attr-defined]
+            context.tenant_id,
+            catalog_fqn(
+                tenant_id=context.tenant_id,
+                source_id=asset.source_id,
+                schema_name=identity.schema_name,
+                object_name=identity.object_name,
+            ),
+        )
         assert_publication_eligible(
             PublicationEligibilityInput(
                 caller_tenant_id=context.tenant_id,
@@ -227,13 +243,9 @@ class EnqueuePublication:
                 mapping_supported=self._mapping.is_supported(mapping_type),
                 allow_verified=self._policy.allow_verified,
                 allow_provisional=self._policy.allow_provisional,
+                existing_catalog_entity=stored is not None,
             )
         )
-        if not isinstance(metadata, CanonicalMetadata):
-            raise PublicationContractError(
-                Layer1V7ErrorCode.CATALOG_MAPPING_UNSUPPORTED,
-                "Asset type has no supported catalog mapping",
-            )
         body = map_sql_catalog_body(
             metadata=metadata,
             display_name=asset.display_name,
@@ -243,7 +255,6 @@ class EnqueuePublication:
             tags=_annotation_values(annotations, {"TAG", "PII"}),
             trust_state=trust_state_from_annotations(annotations),
         )
-        identity = metadata.identity
         projection = build_projection(
             tenant_id=asset.tenant_id,
             asset_id=asset.id,
