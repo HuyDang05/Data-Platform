@@ -68,7 +68,7 @@ def _config(*, output_buffer: StringIO | None = None) -> Config:
 def test_f002_is_the_single_layer1_head_and_orm_matches_expanded_schema() -> None:
     scripts = ScriptDirectory.from_config(_config())
 
-    assert scripts.get_heads() == ["f006_0006"]
+    assert scripts.get_heads() == ["f007_0007"]
     assert scripts.get_revision("f002_0002") is not None
     assert scripts.get_base() == "f001_0001"
     assert set(Base.metadata.tables) == {f"{LAYER1_SCHEMA}.{name}" for name in EXPECTED_TABLES}

@@ -1366,3 +1366,205 @@ class ReverificationLinkModel(Base):
     previous_decision_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     new_task_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PublicationModel(Base):
+    __tablename__ = "publications"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_publications_tenant_id"),
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_publications_idempotency"),
+        ForeignKeyConstraint(
+            ["tenant_id", "asset_id"],
+            ["layer1_catalog.data_assets.tenant_id", "layer1_catalog.data_assets.id"],
+            name="fk_publications_asset",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("asset_version >= 1", name="ck_publications_asset_version"),
+        CheckConstraint("desired_catalog_version >= 1", name="ck_publications_desired"),
+        CheckConstraint("attempt_count >= 0", name="ck_publications_attempts"),
+        CheckConstraint(
+            "status IN ('PENDING','PUBLISHING','SUCCEEDED','RETRYING','FAILED',"
+            "'CONFLICT','RECONCILIATION_REQUIRED')",
+            name="ck_publications_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    desired_catalog_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    mapping_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    projection_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    catalog_ref: Mapped[str | None] = mapped_column(String(512))
+    external_id: Mapped[str | None] = mapped_column(String(256))
+    external_version: Mapped[str | None] = mapped_column(String(64))
+    etag: Mapped[str | None] = mapped_column(String(128))
+    processing_plan_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    processing_plan_version: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    expected_asset_version: Mapped[int | None] = mapped_column(Integer)
+    actor_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PublicationAttemptModel(Base):
+    __tablename__ = "publication_attempts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "publication_id"],
+            ["layer1_catalog.publications.tenant_id", "layer1_catalog.publications.id"],
+            name="fk_publication_attempts_publication",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("attempt_number >= 1", name="ck_publication_attempts_number"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[str | None] = mapped_column(String(32))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    retryable: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class CatalogProjectionModel(Base):
+    __tablename__ = "catalog_projections"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "publication_id",
+            "desired_catalog_version",
+            name="uq_catalog_projections_version",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "publication_id"],
+            ["layer1_catalog.publications.tenant_id", "layer1_catalog.publications.id"],
+            name="fk_catalog_projections_publication",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    desired_catalog_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    catalog_fqn: Mapped[str] = mapped_column(String(512), nullable=False)
+    mapping_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    body: Mapped[Any] = mapped_column(JSONB, nullable=False)
+
+
+class CatalogReferenceModel(Base):
+    __tablename__ = "catalog_references"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "catalog_fqn", name="uq_catalog_references_fqn"),
+        ForeignKeyConstraint(
+            ["tenant_id", "publication_id"],
+            ["layer1_catalog.publications.tenant_id", "layer1_catalog.publications.id"],
+            name="fk_catalog_references_publication",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    catalog_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    catalog_fqn: Mapped[str] = mapped_column(String(512), nullable=False)
+    external_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    etag: Mapped[str] = mapped_column(String(128), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ProcessingPlanModel(Base):
+    __tablename__ = "processing_plans"
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "processing_plan_id", "processing_plan_version", name="pk_processing_plans"
+        ),
+        CheckConstraint("processing_plan_version >= 1", name="ck_processing_plans_version"),
+        CheckConstraint("schema_version = '1.0'", name="ck_processing_plans_schema"),
+        CheckConstraint(
+            "status IN ('DRAFT','READY','SUPERSEDED','BLOCKED','STALE')",
+            name="ck_processing_plans_status",
+        ),
+    )
+
+    processing_plan_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    processing_plan_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(8), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    asset_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    asset_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    trust_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    catalog_ref: Mapped[Any] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    plan_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    raw_reference: Mapped[str] = mapped_column(String(1024), nullable=False)
+    recommended_processors: Mapped[Any] = mapped_column(JSONB, nullable=False)
+
+
+class PublicationOutboxEventModel(Base):
+    __tablename__ = "publication_outbox_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "publication_id"],
+            ["layer1_catalog.publications.tenant_id", "layer1_catalog.publications.id"],
+            name="fk_publication_outbox_publication",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "state IN ('PENDING','CLAIMED','SENT','FAILED','DEAD_LETTER')",
+            name="ck_publication_outbox_state",
+        ),
+    )
+
+    event_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    schema_version: Mapped[str] = mapped_column(String(8), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class ReconciliationReportModel(Base):
+    __tablename__ = "reconciliation_reports"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "publication_id"],
+            ["layer1_catalog.publications.tenant_id", "layer1_catalog.publications.id"],
+            name="fk_reconciliation_reports_publication",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    publication_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    result: Mapped[str] = mapped_column(String(32), nullable=False)
+    internal_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    external_version: Mapped[str | None] = mapped_column(String(64))
+    etag_stored: Mapped[str | None] = mapped_column(String(128))
+    etag_seen: Mapped[str | None] = mapped_column(String(128))
+    field_diff: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+

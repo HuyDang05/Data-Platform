@@ -55,6 +55,7 @@ from data_platform.layer1.api.v3.router import mount_layer1_v3_routes
 from data_platform.layer1.api.v4.router import mount_layer1_v4_routes
 from data_platform.layer1.api.v5.router import mount_layer1_v5_routes
 from data_platform.layer1.api.v6.router import mount_layer1_v6_routes
+from data_platform.layer1.api.v7.router import mount_layer1_v7_routes
 from data_platform.layer1.application.ports.connector import ConnectorRegistry
 from data_platform.layer1.application.ports.credentials import CredentialResolverRegistry
 from data_platform.layer1.application.ports.embedding_index import (
@@ -125,6 +126,7 @@ from data_platform.layer1.application.use_cases.update_source import (
 )
 from data_platform.layer1.domain.chunking import StructureAwareChunker
 from data_platform.layer1.domain.source import SourceType
+from data_platform.layer1.infrastructure.catalog.fake import FakeCatalog
 from data_platform.layer1.infrastructure.db.repository import SqlCatalogRepository
 from data_platform.layer1.infrastructure.glossary.file_snapshot import FileGlossarySnapshot
 from data_platform.layer1.infrastructure.llm.fake import FakeStructuredLlmClassifier
@@ -151,6 +153,11 @@ from data_platform.layer1.infrastructure.parsers import (
 )
 from data_platform.layer1.infrastructure.postgres.connector import DirectPostgresqlConnector
 from data_platform.layer1.infrastructure.postgres.credentials import LocalCredentialResolver
+from data_platform.layer1.infrastructure.publication.file_policy import (
+    FileCatalogMapping,
+    FilePublicationPolicy,
+    FilePublisherDirectory,
+)
 from data_platform.layer1.infrastructure.queue.publisher import (
     OPERATION_TASK_NAME,
     CeleryOperationPublisher,
@@ -549,6 +556,10 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         clock=runtime.clock,
     )
     app.state.container = runtime
+    app.state.external_catalog = FakeCatalog()
+    app.state.publication_policy = FilePublicationPolicy()
+    app.state.catalog_mapping = FileCatalogMapping()
+    app.state.publisher_directory = FilePublisherDirectory()
     mount_source_registry_routes(
         app,
         register_source=runtime.register_source,
@@ -619,6 +630,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         get_decision_package=runtime.get_decision_package,
         submit_review_decision=runtime.submit_review_decision,
     )
+    mount_layer1_v7_routes(app)
     return app
 
 

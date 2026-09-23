@@ -112,6 +112,29 @@ class Layer1V6ErrorCode(StrEnum):
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
+class Layer1V7ErrorCode(StrEnum):
+    PUBLICATION_NOT_ELIGIBLE = "PUBLICATION_NOT_ELIGIBLE"
+    PUBLICATION_VERSION_CONFLICT = "PUBLICATION_VERSION_CONFLICT"
+    ASSET_VERSION_NOT_FOUND = "ASSET_VERSION_NOT_FOUND"
+    ASSET_STALE = "ASSET_STALE"
+    ASSET_BLOCKED = "ASSET_BLOCKED"
+    TENANT_SCOPE_VIOLATION = "TENANT_SCOPE_VIOLATION"
+    CATALOG_MAPPING_UNSUPPORTED = "CATALOG_MAPPING_UNSUPPORTED"
+    CATALOG_PAYLOAD_INVALID = "CATALOG_PAYLOAD_INVALID"
+    CATALOG_AUTH_ERROR = "CATALOG_AUTH_ERROR"
+    CATALOG_PERMISSION_ERROR = "CATALOG_PERMISSION_ERROR"
+    CATALOG_RATE_LIMITED = "CATALOG_RATE_LIMITED"
+    CATALOG_UNAVAILABLE = "CATALOG_UNAVAILABLE"
+    CATALOG_ETAG_CONFLICT = "CATALOG_ETAG_CONFLICT"
+    CATALOG_WRITE_AMBIGUOUS = "CATALOG_WRITE_AMBIGUOUS"
+    OUTBOX_DELIVERY_FAILED = "OUTBOX_DELIVERY_FAILED"
+    PROCESSING_PLAN_INVALID = "PROCESSING_PLAN_INVALID"
+    PROCESSING_PLAN_NOT_READY = "PROCESSING_PLAN_NOT_READY"
+    CONTRACT_VERSION_UNSUPPORTED = "CONTRACT_VERSION_UNSUPPORTED"
+    RECONCILIATION_DRIFT_DETECTED = "RECONCILIATION_DRIFT_DETECTED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
 class Layer1Error(PlatformError):
     """Base error whose message and details are safe at a public boundary."""
 
@@ -125,6 +148,7 @@ class Layer1Error(PlatformError):
             | Layer1V4ErrorCode
             | Layer1V5ErrorCode
             | Layer1V6ErrorCode
+            | Layer1V7ErrorCode
         ),
         message: str,
         retryable: bool = False,
@@ -205,6 +229,23 @@ class DocumentationContextError(Layer1Error):
     def __init__(
         self,
         code: Layer1V4ErrorCode,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            retryable=retryable,
+            details=details,
+        )
+
+
+class PublicationContractError(Layer1Error):
+    def __init__(
+        self,
+        code: Layer1V7ErrorCode,
         message: str,
         *,
         retryable: bool = False,

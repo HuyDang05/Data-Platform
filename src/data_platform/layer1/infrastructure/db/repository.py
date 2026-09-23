@@ -85,6 +85,8 @@ from data_platform.layer1.domain.operation import (
     OperationState,
     OperationType,
 )
+from data_platform.layer1.domain.publication import Publication, PublicationAttempt
+from data_platform.layer1.domain.publication_states import PublicationStatus
 from data_platform.layer1.domain.review_states import (
     AssignmentStatus,
     QuorumStatus,
@@ -143,6 +145,8 @@ from data_platform.layer1.infrastructure.db.models import (
     MetadataVersionModel,
     OperationRequestModel,
     OperationRunModel,
+    PublicationAttemptModel,
+    PublicationModel,
     PublishEligibilityModel,
     RegisteredSourceModel,
     RetrievalRunModel,
@@ -3562,6 +3566,46 @@ class SqlCatalogUnitOfWork:
             )
         )
 
+    def insert_pending_publication(self, publication: Publication) -> None:
+        self.session.add(_publication_model(publication))
+
+    def get_publication(self, tenant_id: str, publication_id: UUID) -> Publication | None:
+        row = self.session.scalar(
+            select(PublicationModel).where(
+                PublicationModel.tenant_id == tenant_id,
+                PublicationModel.id == publication_id,
+            )
+        )
+        return _publication_from_model(row) if row is not None else None
+
+    def find_publication_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> Publication | None:
+        row = self.session.scalar(
+            select(PublicationModel).where(
+                PublicationModel.tenant_id == tenant_id,
+                PublicationModel.idempotency_key == idempotency_key,
+            )
+        )
+        return _publication_from_model(row) if row is not None else None
+
+    def append_publication_attempt(
+        self, tenant_id: str, publication_id: UUID, attempt: PublicationAttempt
+    ) -> None:
+        self.session.add(
+            PublicationAttemptModel(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                publication_id=publication_id,
+                attempt_number=attempt.attempt_number,
+                started_at=attempt.started_at,
+                finished_at=attempt.finished_at,
+                result=attempt.result,
+                error_code=attempt.error_code,
+                retryable=attempt.retryable,
+            )
+        )
+
     def persist_evidence_links(
         self,
         tenant_id: str,
@@ -3967,6 +4011,60 @@ def _review_task_model(task: ReviewTask) -> ReviewTaskModel:
         causation_id=task.causation_id,
         idempotency_key=task.idempotency_key,
         created_at=task.created_at,
+    )
+
+
+def _publication_from_model(row: PublicationModel) -> Publication:
+    return Publication(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        asset_id=row.asset_id,
+        asset_version=row.asset_version,
+        desired_catalog_version=row.desired_catalog_version,
+        mapping_version=row.mapping_version,
+        projection_fingerprint=row.projection_fingerprint,
+        status=PublicationStatus(row.status),
+        attempt_count=row.attempt_count,
+        catalog_ref=row.catalog_ref,
+        external_id=row.external_id,
+        external_version=row.external_version,
+        etag=row.etag,
+        processing_plan_id=row.processing_plan_id,
+        processing_plan_version=row.processing_plan_version,
+        error_code=row.error_code,
+        correlation_id=row.correlation_id,
+        idempotency_key=row.idempotency_key,
+        expected_asset_version=row.expected_asset_version,
+        actor_id=row.actor_id,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _publication_model(publication: Publication) -> PublicationModel:
+    return PublicationModel(
+        id=publication.id,
+        tenant_id=publication.tenant_id,
+        asset_id=publication.asset_id,
+        asset_version=publication.asset_version,
+        desired_catalog_version=publication.desired_catalog_version,
+        mapping_version=publication.mapping_version,
+        projection_fingerprint=publication.projection_fingerprint,
+        status=publication.status.value,
+        attempt_count=publication.attempt_count,
+        catalog_ref=publication.catalog_ref,
+        external_id=publication.external_id,
+        external_version=publication.external_version,
+        etag=publication.etag,
+        processing_plan_id=publication.processing_plan_id,
+        processing_plan_version=publication.processing_plan_version,
+        error_code=publication.error_code,
+        correlation_id=publication.correlation_id,
+        idempotency_key=publication.idempotency_key,
+        expected_asset_version=publication.expected_asset_version,
+        actor_id=publication.actor_id,
+        created_at=publication.created_at,
+        updated_at=publication.updated_at,
     )
 
 

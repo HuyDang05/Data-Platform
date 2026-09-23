@@ -42,6 +42,11 @@ F006_REVIEWED_OPENAPI = F006_CONTRACT_ROOT / "openapi.yaml"
 F006_EVENTS_SCHEMA = F006_CONTRACT_ROOT / "review-events.schema.json"
 F006_PUBLISH_SCHEMA = F006_CONTRACT_ROOT / "publish-eligibility.schema.json"
 F006_VERIFIED_SCHEMA = F006_CONTRACT_ROOT / "verified-annotation.schema.json"
+F007_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "008-publish-catalog-handoff" / "contracts"
+F007_REVIEWED_OPENAPI = F007_CONTRACT_ROOT / "openapi.yaml"
+F007_TASK_SCHEMA = F007_CONTRACT_ROOT / "catalog-publication-task.schema.json"
+F007_PLAN_SCHEMA = F007_CONTRACT_ROOT / "processing-plan.schema.json"
+F007_EVENTS_SCHEMA = F007_CONTRACT_ROOT / "publication-events.schema.json"
 
 _HTTP_SCHEMA_ALIASES = {
     "HealthResponse": "HealthObservation",
@@ -767,6 +772,7 @@ def verify_queue_schema(path: Path = REVIEWED_QUEUE_SCHEMA) -> int:
 
 
 F006ReviewedContractReport = F002ReviewedContractReport
+F007ReviewedContractReport = F002ReviewedContractReport
 
 
 def verify_reviewed_f006_contracts(
@@ -837,6 +843,64 @@ def verify_reviewed_f006_contracts(
     )
 
 
+def verify_reviewed_f007_contracts(
+    openapi_path: Path = F007_REVIEWED_OPENAPI,
+    task_schema_path: Path = F007_TASK_SCHEMA,
+    plan_schema_path: Path = F007_PLAN_SCHEMA,
+    events_schema_path: Path = F007_EVENTS_SCHEMA,
+    *,
+    f001_openapi_path: Path = F001_REVIEWED_OPENAPI,
+    f002_openapi_path: Path = F002_REVIEWED_OPENAPI,
+    f003_openapi_path: Path = F003_REVIEWED_OPENAPI,
+    f004_openapi_path: Path = F004_REVIEWED_OPENAPI,
+    f005_openapi_path: Path = F005_REVIEWED_OPENAPI,
+    f006_openapi_path: Path = F006_REVIEWED_OPENAPI,
+    f005_queue_schema_path: Path = F005_REVIEWED_QUEUE_SCHEMA,
+) -> F007ReviewedContractReport:
+    """Validate F007 v7/plan/events/task and prove frozen v1-v6 stay isolated."""
+    operations, schemas, references = verify_reviewed_openapi(openapi_path)
+    for path in (task_schema_path, plan_schema_path, events_schema_path):
+        schema = load_json_schema(path)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as error:
+            raise ContractViolation(f"invalid F007 schema: {path}") from error
+
+    task = load_json_schema(task_schema_path)
+    if task.get("properties", {}).get("operation", {}).get("const") != "catalog_publish":
+        raise ContractViolation("F007 task must be catalog_publish")
+    f005_queue = load_json_schema(f005_queue_schema_path)
+    if f005_queue.get("properties", {}).get("operation", {}).get("const") != "classify_asset":
+        raise ContractViolation("F007 must not change task v3 operation")
+    if "catalog_publish" in f005_queue.get("properties", {}):
+        raise ContractViolation("F007 must not add catalog_publish to task v3")
+
+    f007_paths = _mapping(load_openapi(openapi_path).get("paths"), "F007 paths")
+    if not f007_paths or not all(path.startswith("/api/v7/") for path in f007_paths):
+        raise ContractViolation("F007 HTTP contract must remain exclusively under /api/v7")
+    earlier = (
+        _mapping(load_openapi(f001_openapi_path).get("paths"), "F001 paths"),
+        _mapping(load_openapi(f002_openapi_path).get("paths"), "F002 paths"),
+        _mapping(load_openapi(f003_openapi_path).get("paths"), "F003 paths"),
+        _mapping(load_openapi(f004_openapi_path).get("paths"), "F004 paths"),
+        _mapping(load_openapi(f005_openapi_path).get("paths"), "F005 paths"),
+        _mapping(load_openapi(f006_openapi_path).get("paths"), "F006 paths"),
+    )
+    overlapping_paths = set()
+    for paths in earlier:
+        overlapping_paths |= set(paths) & set(f007_paths)
+    if overlapping_paths:
+        raise ContractViolation("versioned HTTP paths must not overlap")
+    return F007ReviewedContractReport(
+        operations,
+        schemas,
+        references,
+        0,
+        queue_v1_compatible=True,
+        versioned_http_surfaces=True,
+    )
+
+
 def verify_contracts(
     openapi_path: Path = REVIEWED_OPENAPI,
     queue_schema_path: Path = REVIEWED_QUEUE_SCHEMA,
@@ -866,6 +930,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--f006-events", type=Path, default=F006_EVENTS_SCHEMA)
     parser.add_argument("--f006-publish", type=Path, default=F006_PUBLISH_SCHEMA)
     parser.add_argument("--f006-verified", type=Path, default=F006_VERIFIED_SCHEMA)
+    parser.add_argument("--f007-openapi", type=Path, default=F007_REVIEWED_OPENAPI)
+    parser.add_argument("--f007-task", type=Path, default=F007_TASK_SCHEMA)
+    parser.add_argument("--f007-plan", type=Path, default=F007_PLAN_SCHEMA)
+    parser.add_argument("--f007-events", type=Path, default=F007_EVENTS_SCHEMA)
     return parser
 
 
@@ -924,6 +992,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             f005_openapi_path=arguments.f005_openapi,
             f005_queue_schema_path=arguments.f005_queue_schema,
         )
+        f007_report = verify_reviewed_f007_contracts(
+            arguments.f007_openapi,
+            arguments.f007_task,
+            arguments.f007_plan,
+            arguments.f007_events,
+            f001_openapi_path=arguments.f001_openapi,
+            f002_openapi_path=arguments.f002_openapi,
+            f003_openapi_path=arguments.f003_openapi,
+            f004_openapi_path=arguments.f004_openapi,
+            f005_openapi_path=arguments.f005_openapi,
+            f006_openapi_path=arguments.f006_openapi,
+            f005_queue_schema_path=arguments.f005_queue_schema,
+        )
     except ContractViolation as error:
         print(json.dumps({"ok": False, "error": str(error)}))
         return 1
@@ -938,6 +1019,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "f004_reviewed": asdict(f004_report),
                 "f005_reviewed": asdict(f005_report),
                 "f006_reviewed": asdict(f006_report),
+                "f007_reviewed": asdict(f007_report),
             },
             sort_keys=True,
         )

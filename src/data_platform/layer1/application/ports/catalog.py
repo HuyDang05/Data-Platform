@@ -31,6 +31,7 @@ from data_platform.layer1.domain.metadata import (
 )
 from data_platform.layer1.domain.operation import OperationRequest, OperationRun, OperationType
 from data_platform.layer1.domain.review_task import ReviewTask
+from data_platform.layer1.domain.publication import Publication, PublicationAttempt
 from data_platform.layer1.domain.scope import DiscoveryScopeLike
 from data_platform.layer1.domain.source import RegisteredSource, SourceConfigurationLike
 
@@ -368,6 +369,18 @@ class CatalogUnitOfWork(Protocol):
         correlation_id: UUID,
         causation_id: UUID | None,
         occurred_at: datetime,
+    ) -> None: ...
+
+    def insert_pending_publication(self, publication: Publication) -> None: ...
+
+    def get_publication(self, tenant_id: str, publication_id: UUID) -> Publication | None: ...
+
+    def find_publication_by_idempotency(
+        self, tenant_id: str, idempotency_key: str
+    ) -> Publication | None: ...
+
+    def append_publication_attempt(
+        self, tenant_id: str, publication_id: UUID, attempt: PublicationAttempt
     ) -> None: ...
 
     def persist_review_task(self, task: ReviewTask, *, expected_version: int) -> ReviewTask: ...

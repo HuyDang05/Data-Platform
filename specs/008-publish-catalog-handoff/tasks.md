@@ -41,23 +41,23 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T004 Viết migration tests nâng từ populated F006 schema, M09 tables (publication, attempt, projection, catalog_reference, processing_plan, publication_outbox, reconciliation_report) và guarded downgrade trong `tests/integration/layer1/test_f007_migrations.py`
-- [ ] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v6` và task-v1/v2/v3 unchanged trong `tests/contract/test_f007_legacy_compatibility.py`
-- [ ] T006 [P] Viết domain tests Publication status transitions (PENDING→PUBLISHING→SUCCEEDED, SUCCEEDED ↛ PUBLISHING, RETRYING/FAILED/CONFLICT) trong `tests/unit/layer1/test_f007_publication_states.py`
-- [ ] T007 [P] Viết contract artifact tests OpenAPI v7, catalog-publication-task, processing-plan v1, publication-events trong `tests/contract/test_f007_contract_artifacts.py`
-- [ ] T008 Tạo migration `f007_0007_catalog_publication` revises `f006_0006` trong `migrations/layer1/versions/f007_0007_catalog_publication.py`
-- [ ] T009 Thêm F007 error catalog (`PUBLICATION_NOT_ELIGIBLE`, `CATALOG_ETAG_CONFLICT`, `CATALOG_UNAVAILABLE`, `PROCESSING_PLAN_INVALID`, `CATALOG_MAPPING_UNSUPPORTED`, …) trong `src/data_platform/layer1/contracts/errors.py`
-- [ ] T010 Hiện thực Publication/status/attempt rules trong `src/data_platform/layer1/domain/publication.py` và `src/data_platform/layer1/domain/publication_states.py`
-- [ ] T011 Hiện thực PublicationEligibility (re-check tenant, version, VERIFIED, glossary, mapping, no latest) trong `src/data_platform/layer1/domain/publication_eligibility.py`
-- [ ] T012 Hiện thực DesiredCatalogProjection fingerprint `sha256-jcs-f007-v1` và FQN tenant-scoped trong `src/data_platform/layer1/domain/catalog_projection.py`
-- [ ] T013 Hiện thực ProcessingPlan v1 domain (DRAFT/READY, no credential fields) trong `src/data_platform/layer1/domain/processing_plan.py`
-- [ ] T014 Định nghĩa ports `external_catalog.py`, `publication_store.py`, `publication_outbox.py` trong `src/data_platform/layer1/application/ports/`
-- [ ] T015 Mở rộng ORM mappings M09 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
-- [ ] T016 Hiện thực publication-store repository stubs (insert PENDING, load by tenant/idempotency, append attempt) trong `src/data_platform/layer1/infrastructure/db/repository.py`
-- [ ] T017 Tạo v7 contract primitives trong `src/data_platform/layer1/contracts/v7/common.py`, `src/data_platform/layer1/contracts/v7/publication.py`, `src/data_platform/layer1/contracts/v7/processing_plan.py` và `src/data_platform/layer1/contracts/v7/__init__.py`
-- [ ] T018 Tạo `/api/v7` router shell, reuse LocalBearer + `X-Actor-ID`, mount song song v1–v6 trong `src/data_platform/layer1/api/v7/router.py`, `src/data_platform/layer1/api/v7/publication.py` và `src/data_platform/bootstrap.py`
-- [ ] T019 Wire file policy/mapping/publisher directory + `catalog.fake.v1` trong `src/data_platform/layer1/infrastructure/catalog/fake.py`, `src/data_platform/layer1/infrastructure/publication/file_policy.py` và `src/data_platform/bootstrap.py`
-- [ ] T020 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v7 + task + plan + events, giữ regression v1–v6/task-v1/v2/v3
+- [X] T004 Viết migration tests nâng từ populated F006 schema, M09 tables (publication, attempt, projection, catalog_reference, processing_plan, publication_outbox, reconciliation_report) và guarded downgrade trong `tests/integration/layer1/test_f007_migrations.py`
+- [X] T005 [P] Viết compatibility tests khóa `/api/v1`–`/api/v6` và task-v1/v2/v3 unchanged trong `tests/contract/test_f007_legacy_compatibility.py`
+- [X] T006 [P] Viết domain tests Publication status transitions (PENDING→PUBLISHING→SUCCEEDED, SUCCEEDED ↛ PUBLISHING, RETRYING/FAILED/CONFLICT) trong `tests/unit/layer1/test_f007_publication_states.py`
+- [X] T007 [P] Viết contract artifact tests OpenAPI v7, catalog-publication-task, processing-plan v1, publication-events trong `tests/contract/test_f007_contract_artifacts.py`
+- [X] T008 Tạo migration `f007_0007_catalog_publication` revises `f006_0006` trong `migrations/layer1/versions/f007_0007_catalog_publication.py`
+- [X] T009 Thêm F007 error catalog (`PUBLICATION_NOT_ELIGIBLE`, `CATALOG_ETAG_CONFLICT`, `CATALOG_UNAVAILABLE`, `PROCESSING_PLAN_INVALID`, `CATALOG_MAPPING_UNSUPPORTED`, …) trong `src/data_platform/layer1/contracts/errors.py`
+- [X] T010 Hiện thực Publication/status/attempt rules trong `src/data_platform/layer1/domain/publication.py` và `src/data_platform/layer1/domain/publication_states.py`
+- [X] T011 Hiện thực PublicationEligibility (re-check tenant, version, VERIFIED, glossary, mapping, no latest) trong `src/data_platform/layer1/domain/publication_eligibility.py`
+- [X] T012 Hiện thực DesiredCatalogProjection fingerprint `sha256-jcs-f007-v1` và FQN tenant-scoped trong `src/data_platform/layer1/domain/catalog_projection.py`
+- [X] T013 Hiện thực ProcessingPlan v1 domain (DRAFT/READY, no credential fields) trong `src/data_platform/layer1/domain/processing_plan.py`
+- [X] T014 Định nghĩa ports `external_catalog.py`, `publication_store.py`, `publication_outbox.py` trong `src/data_platform/layer1/application/ports/`
+- [X] T015 Mở rộng ORM mappings M09 trong `src/data_platform/layer1/infrastructure/db/models.py` và `src/data_platform/layer1/infrastructure/db/base.py`
+- [X] T016 Hiện thực publication-store repository stubs (insert PENDING, load by tenant/idempotency, append attempt) trong `src/data_platform/layer1/infrastructure/db/repository.py`
+- [X] T017 Tạo v7 contract primitives trong `src/data_platform/layer1/contracts/v7/common.py`, `src/data_platform/layer1/contracts/v7/publication.py`, `src/data_platform/layer1/contracts/v7/processing_plan.py` và `src/data_platform/layer1/contracts/v7/__init__.py`
+- [X] T018 Tạo `/api/v7` router shell, reuse LocalBearer + `X-Actor-ID`, mount song song v1–v6 trong `src/data_platform/layer1/api/v7/router.py`, `src/data_platform/layer1/api/v7/publication.py` và `src/data_platform/bootstrap.py`
+- [X] T019 Wire file policy/mapping/publisher directory + `catalog.fake.v1` trong `src/data_platform/layer1/infrastructure/catalog/fake.py`, `src/data_platform/layer1/infrastructure/publication/file_policy.py` và `src/data_platform/bootstrap.py`
+- [X] T020 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI v7 + task + plan + events, giữ regression v1–v6/task-v1/v2/v3
 
 **Checkpoint**: Schema/domain/v7 shell/fake catalog sẵn sàng; F000–F006 compatibility tests xanh.
 

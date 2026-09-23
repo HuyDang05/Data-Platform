@@ -42,7 +42,7 @@ def _config(*, output_buffer: StringIO | None = None) -> Config:
 def test_f004_is_single_head_and_orm_exposes_m06_and_index_document() -> None:
     scripts = ScriptDirectory.from_config(_config())
 
-    assert scripts.get_heads() == ["f006_0006"]
+    assert scripts.get_heads() == ["f007_0007"]
     assert scripts.get_revision("f004_0004") is not None
     assert scripts.get_revision("f003_0003") is not None
     names = {table.partition(".")[2] for table in Base.metadata.tables}
