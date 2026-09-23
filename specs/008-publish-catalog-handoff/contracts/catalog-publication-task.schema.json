@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer1/catalog-publication-task-v7.schema.json",
+  "title": "CatalogPublicationTaskV7",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "producer",
+    "operation",
+    "publication_id",
+    "tenant_id",
+    "asset_id",
+    "asset_version",
+    "environment_id",
+    "correlation_id",
+    "idempotency_key",
+    "published_at"
+  ],
+  "properties": {
+    "schema_version": {"const": "7.0"},
+    "producer": {"const": "data-platform-api"},
+    "operation": {"const": "catalog_publish"},
+    "publication_id": {"type": "string", "format": "uuid"},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "asset_id": {"type": "string", "format": "uuid"},
+    "asset_version": {"type": "integer", "minimum": 1},
+    "environment_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "published_at": {"type": "string", "format": "date-time"}
+  }
+}
