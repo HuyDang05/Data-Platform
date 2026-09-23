@@ -201,9 +201,9 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Drift fixture → report INTERNAL_NEWER/DRIFT/EXTERNAL_MISSING; verified annotation không đổi.
 
-- [ ] T065 [P] [US8] Viết reconciliation result tests trong `tests/unit/layer1/test_f007_reconciliation.py`
-- [ ] T066 [US8] Hiện thực compare fingerprint/ETag/fields trong `src/data_platform/layer1/application/use_cases/reconcile_publication.py`
-- [ ] T067 [US8] Viết integration AC-008 trong `tests/integration/layer1/test_f007_reconciliation.py`
+- [X] T065 [P] [US8] Viết reconciliation result tests trong `tests/unit/layer1/test_f007_reconciliation.py`
+- [X] T066 [US8] Hiện thực compare fingerprint/ETag/fields trong `src/data_platform/layer1/application/use_cases/reconcile_publication.py`
+- [X] T067 [US8] Viết integration AC-008 trong `tests/integration/layer1/test_f007_reconciliation.py`
 
 **Checkpoint**: Có report audit được. Không blocking MVP. Bidirectional fields vẫn rỗng.
 

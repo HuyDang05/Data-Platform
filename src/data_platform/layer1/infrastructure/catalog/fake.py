@@ -59,6 +59,12 @@ class FakeCatalog:
         return len(self._entities)
 
     def get_by_fqn(self, tenant_id: str, catalog_fqn: str) -> CatalogEntity | None:
+        if self.unavailable:
+            raise PublicationContractError(
+                Layer1V7ErrorCode.CATALOG_UNAVAILABLE,
+                "Catalog is temporarily unavailable",
+                retryable=True,
+            )
         return self._entities.get((tenant_id, catalog_fqn))
 
     def upsert(
@@ -148,3 +154,7 @@ class FakeCatalog:
         )
         self._entities[key] = updated
         return updated
+
+    def evict(self, tenant_id: str, catalog_fqn: str) -> None:
+        """Drop the external entity only. Layer 1 records stay."""
+        self._entities.pop((tenant_id, catalog_fqn), None)
