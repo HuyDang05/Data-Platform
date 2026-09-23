@@ -11,6 +11,7 @@ from data_platform.layer1.api.router import require_layer1_access
 from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublication
 from data_platform.layer1.application.use_cases.get_processing_plan import GetProcessingPlan
 from data_platform.layer1.application.use_cases.get_publication import GetPublication
+from data_platform.layer1.application.use_cases.retry_publication import RetryPublication
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
 from data_platform.layer1.contracts.v7.common import V7ErrorEnvelope
 from data_platform.layer1.contracts.v7.processing_plan import (
@@ -164,9 +165,15 @@ def retry_publication(
     ],
     context: Annotated[AccessContext, Depends(require_layer1_publish_access)] = None,  # type: ignore[assignment]
 ) -> PublicationRef:
-    del publication_id, request, idempotency_key, context
-    _not_configured()
-    raise AssertionError("unreachable")
+    retry = getattr(request.app.state, "retry_publication", None)
+    if retry is None:
+        _not_configured()
+    result = cast(RetryPublication, retry).execute(
+        publication_id,
+        idempotency_key=idempotency_key,
+        context=context,
+    )
+    return publication_ref(result.publication)
 
 
 @router.get(

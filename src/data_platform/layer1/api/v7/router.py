@@ -14,6 +14,7 @@ def mount_layer1_v7_routes(
     enqueue_publication: object | None = None,
     get_publication: object | None = None,
     get_processing_plan: object | None = None,
+    retry_publication: object | None = None,
 ) -> None:
     """Mount the v7 surface independently of frozen v1-v6 routers."""
     if enqueue_publication is not None:
@@ -22,5 +23,7 @@ def mount_layer1_v7_routes(
         app.state.get_publication = get_publication
     if get_processing_plan is not None:
         app.state.get_processing_plan = get_processing_plan
+    if retry_publication is not None:
+        app.state.retry_publication = retry_publication
     app.include_router(router)
     app.openapi_schema = None

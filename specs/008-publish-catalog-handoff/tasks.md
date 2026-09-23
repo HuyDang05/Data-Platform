@@ -125,12 +125,12 @@ Không thêm OperationType, không task v4, không OpenMetadata SDK.
 
 **Independent Test**: Fixture G fake inject 503; GET publication RETRYING; annotations VERIFIED còn.
 
-- [ ] T044 [P] [US4] Viết retryable vs permanent error tests (`CATALOG_UNAVAILABLE` retry, mapping/payload/auth không blind retry) trong `tests/unit/layer1/test_f007_catalog_errors.py`
-- [ ] T045 [US4] Viết integration Fixture G 503 + verified rows unchanged + no published event trong `tests/integration/layer1/test_f007_catalog_outage.py`
-- [ ] T046 [US4] Map adapter errors → RETRYING/FAILED, append PublicationAttempt, không xóa metadata nội bộ trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
-- [ ] T047 [US4] Fake catalog 503 inject hook trong `src/data_platform/layer1/infrastructure/catalog/fake.py`
-- [ ] T048 [US4] Wire POST `:retry` (giữ attempt history, re-check eligibility) trong `src/data_platform/layer1/application/use_cases/retry_publication.py` và `src/data_platform/layer1/api/v7/publication.py`
-- [ ] T049 [US4] Viết E2E Fixture G AC-003 trong `tests/e2e/test_f007_catalog_outage.py`
+- [X] T044 [P] [US4] Viết retryable vs permanent error tests (`CATALOG_UNAVAILABLE` retry, mapping/payload/auth không blind retry) trong `tests/unit/layer1/test_f007_catalog_errors.py`
+- [X] T045 [US4] Viết integration Fixture G 503 + verified rows unchanged + no published event trong `tests/integration/layer1/test_f007_catalog_outage.py`
+- [X] T046 [US4] Map adapter errors → RETRYING/FAILED, append PublicationAttempt, không xóa metadata nội bộ trong `src/data_platform/layer1/application/use_cases/execute_publication.py`
+- [X] T047 [US4] Fake catalog 503 inject hook trong `src/data_platform/layer1/infrastructure/catalog/fake.py`
+- [X] T048 [US4] Wire POST `:retry` (giữ attempt history, re-check eligibility) trong `src/data_platform/layer1/application/use_cases/retry_publication.py` và `src/data_platform/layer1/api/v7/publication.py`
+- [X] T049 [US4] Viết E2E Fixture G AC-003 trong `tests/e2e/test_f007_catalog_outage.py`
 
 **Checkpoint**: Outage không mất VERIFIED; không success event giả.
 

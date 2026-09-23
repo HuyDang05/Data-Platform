@@ -22,14 +22,11 @@ class CatalogPublishTaskHandler:
         if self._executor is None:
             return OperationWorkerOutcome("rejected", message.publication_id, 0)
         publication = self._executor.execute(message.tenant_id, message.publication_id)
-        status = (
-            "succeeded"
-            if publication.status is PublicationStatus.SUCCEEDED
-            else publication.status.value.lower()
-        )
+        succeeded = publication.status is PublicationStatus.SUCCEEDED
+        status = "succeeded" if succeeded else publication.status.value.lower()
         return OperationWorkerOutcome(
             status,
             publication.id,
             publication.attempt_count,
-            True,
+            succeeded,
         )

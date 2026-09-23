@@ -113,6 +113,7 @@ from data_platform.layer1.application.use_cases.retrieve_context import (
     GetContextPackage,
     RetrieveContext,
 )
+from data_platform.layer1.application.use_cases.retry_publication import RetryPublication
 from data_platform.layer1.application.use_cases.start_classification import StartClassification
 from data_platform.layer1.application.use_cases.start_index_document import (
     GetDocumentIndexStateV4,
@@ -253,6 +254,7 @@ class RuntimeContainer:
     enqueue_publication: EnqueuePublication
     get_publication: GetPublication
     get_processing_plan: GetProcessingPlan
+    retry_publication: RetryPublication
     execute_publication: ExecutePublication
     external_catalog: FakeCatalog
 
@@ -468,6 +470,14 @@ def build_runtime(
     )
     get_publication = GetPublication(source_repository)
     get_processing_plan = GetProcessingPlan(source_repository)
+    retry_publication = RetryPublication(
+        source_repository,
+        catalog_mapping,
+        publication_policy.load(),
+        publisher_directory,
+        catalog_publish_publisher,
+        runtime_clock,
+    )
     operation_handler = Layer1OperationTaskHandler(
         source_repository,
         credential_registry,
@@ -569,6 +579,7 @@ def build_runtime(
         enqueue_publication=enqueue_publication,
         get_publication=get_publication,
         get_processing_plan=get_processing_plan,
+        retry_publication=retry_publication,
         execute_publication=execute_publication,
         external_catalog=external_catalog,
     )
@@ -676,6 +687,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         enqueue_publication=runtime.enqueue_publication,
         get_publication=runtime.get_publication,
         get_processing_plan=runtime.get_processing_plan,
+        retry_publication=runtime.retry_publication,
     )
     return app
 

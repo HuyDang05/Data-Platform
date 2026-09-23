@@ -141,3 +141,9 @@ class FilePublisherDirectory:
             and publisher.tenant_id == tenant_id
             and "catalog:publish" in publisher.scopes
         )
+
+    def can_retry_failed(self, actor_id: str, tenant_id: str) -> bool:
+        publisher = self.get_publisher(actor_id)
+        return self.can_publish(actor_id, tenant_id) and bool(
+            publisher is not None and publisher.can_retry_failed
+        )

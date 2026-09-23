@@ -9,6 +9,7 @@ from uuid import UUID
 from data_platform.layer1.application.ports.catalog import CatalogRepository
 from data_platform.layer1.application.ports.external_catalog import CatalogEntity, ExternalCatalog
 from data_platform.layer1.contracts.errors import Layer1V7ErrorCode, PublicationContractError
+from data_platform.layer1.domain.catalog_errors import publication_status_for_catalog_error
 from data_platform.layer1.domain.catalog_projection import (
     build_projection,
     map_sql_catalog_body,
@@ -162,7 +163,28 @@ class ExecutePublication:
             )
             publishing = publication.transition(PublicationStatus.PUBLISHING, now=now)
             unit.persist_publication(publishing)
-            entity = self._upsert(tenant_id, mapping_type, projection, publishing.etag)
+            try:
+                entity = self._upsert(tenant_id, mapping_type, projection, publishing.etag)
+            except PublicationContractError as error:
+                status = publication_status_for_catalog_error(error)
+                failed = replace(
+                    publishing.transition(status, now=now),
+                    error_code=str(error.code),
+                )
+                unit.persist_publication(failed)
+                unit.append_publication_attempt(
+                    tenant_id,
+                    failed.id,
+                    PublicationAttempt(
+                        attempt_number=failed.attempt_count,
+                        started_at=now,
+                        finished_at=now,
+                        result=status.value,
+                        error_code=str(error.code),
+                        retryable=status is PublicationStatus.RETRYING,
+                    ),
+                )
+                return failed
             succeeded = replace(
                 publishing.transition(PublicationStatus.SUCCEEDED, now=now),
                 catalog_ref=entity.catalog_fqn,

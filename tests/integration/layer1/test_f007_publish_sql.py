@@ -39,6 +39,10 @@ class _AllowPublishers:
         del actor_id, tenant_id
         return True
 
+    def can_retry_failed(self, actor_id: str, tenant_id: str) -> bool:
+        del actor_id, tenant_id
+        return True
+
 
 @dataclass
 class _MemoryPublisher:
