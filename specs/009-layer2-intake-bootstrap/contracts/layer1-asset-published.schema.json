@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer2/layer1-asset-published-v1.schema.json",
+  "title": "Layer1AssetPublishedV1Consumer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "correlation_id",
+    "producer",
+    "tenant_id",
+    "asset_id",
+    "asset_version",
+    "trust_state",
+    "catalog_ref",
+    "processing_plan_id",
+    "processing_plan_version"
+  ],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "layer1.asset.published"},
+    "schema_version": {"const": "1.0"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "producer": {"const": "data-platform-api"},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "asset_id": {"type": "string", "format": "uuid"},
+    "asset_version": {"type": "integer", "minimum": 1},
+    "trust_state": {
+      "type": "string",
+      "enum": ["PROVISIONAL", "VERIFIED", "STALE", "REJECTED", "DEPRECATED"]
+    },
+    "catalog_ref": {"type": "string", "minLength": 1},
+    "processing_plan_id": {"type": "string", "format": "uuid"},
+    "processing_plan_version": {"type": "integer", "minimum": 1}
+  }
+}
