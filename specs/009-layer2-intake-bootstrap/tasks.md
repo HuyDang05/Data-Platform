@@ -28,9 +28,9 @@ migration). Trong mỗi user story, test đặt trước implementation tương 
 **Purpose**: Pin profile và gold intake fixtures; không thêm runtime library, không
 `specify init`.
 
-- [ ] T001 [P] Ghi F008 profile IDs (run status `1.0`, intake task `1.0`, `intake-policy-f008-v1`, queue `layer2.intake.v1`, hash `sha256-jcs-f008-event-v1`, migration head `f008_0001`) trong `docs/version-matrix.md`
-- [ ] T002 [P] Tạo intake policy (VERIFIED-only, READY-only, POSTGRESQL TABLE/VIEW, `STRUCTURED_EXTRACTION`) trong `infra/fixtures/intake/intake-policy-f008-v1.json`
-- [ ] T003 [P] Tạo reader seed (`engineer-hr` + `layer2:run:read`) và gold expectations 22 fixture IDs trong `infra/fixtures/intake/readers-f008-v1.json` và `infra/fixtures/intake/gold-expectations.json`
+- [X] T001 [P] Ghi F008 profile IDs (run status `1.0`, intake task `1.0`, `intake-policy-f008-v1`, queue `layer2.intake.v1`, hash `sha256-jcs-f008-event-v1`, migration head `f008_0001`) trong `docs/version-matrix.md`
+- [X] T002 [P] Tạo intake policy (VERIFIED-only, READY-only, POSTGRESQL TABLE/VIEW, `STRUCTURED_EXTRACTION`) trong `infra/fixtures/intake/intake-policy-f008-v1.json`
+- [X] T003 [P] Tạo reader seed (`engineer-hr` + `layer2:run:read`) và gold expectations 22 fixture IDs trong `infra/fixtures/intake/readers-f008-v1.json` và `infra/fixtures/intake/gold-expectations.json`
 
 ---
 

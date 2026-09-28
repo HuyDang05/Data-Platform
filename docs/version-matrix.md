@@ -1,4 +1,4 @@
-# F000–F007 version and platform matrix
+# F000–F008 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -114,7 +114,27 @@ can raise it without a new HTTP version.
 | Publisher directory | `publishers-f007-v1` | Seed `catalog:publish`; not an IdP |
 
 F007 does not pin an OpenMetadata server image, official OM client library, Kafka, or Layer 2
-runtime. P1 gold set is A, B, F, and G. Fixtures C–E remain P3 mapping keys in the mapping file.
+extraction. P1 gold set is A, B, F, and G. Fixtures C–E remain P3 mapping keys in the mapping
+file. Layer 2 intake begins in F008.
+
+## F008 Layer 2 Intake Profiles
+
+| Capability | Pinned profile | F008 boundary |
+| --- | --- | --- |
+| HTTP API | schema `1.0` (`GET /api/v1/layer2/runs/{run_id}`) | Status only; no POST create-run; Layer 1 `/api/v1` sources unchanged |
+| Queue task | `Layer2IntakeTaskV1` schema `1.0` | `intake_published_asset` embeds `layer1.asset.published` `1.0` only |
+| Queue name | `layer2.intake.v1` | Celery/Redis existing broker; no Kafka |
+| Intake policy | `intake-policy-f008-v1` | VERIFIED + READY; PostgreSQL TABLE/VIEW; `STRUCTURED_EXTRACTION` |
+| Reader directory | `readers-f008-v1` | Seed `layer2:run:read`; not an IdP |
+| Event hash | `sha256-jcs-f008-event-v1` | SHA-256 over RFC 8785/JCS public event JSON |
+| Workflow definition | `intake-workflow-f008-v1` | Snapshot version pin; no extractor |
+| ProcessingPlan consumer | runtime view schema `1.0` | Exact plan version; no extra event fields |
+| Inbound event | `layer1.asset.published` schema `1.0` | Strict; no `plan_fingerprint` on event |
+| Migration head | `f008_0001` | Schema `layer2_processing`; table `alembic_version_layer2` |
+
+F008 does not pin LangGraph, Polars, Pandera, Docling, OCR, embeddings, or a live OpenMetadata
+cluster. It does not execute SQL against the CRM source. P1 gold set is the 22 intake fixtures
+in `infra/fixtures/intake/gold-expectations.json`.
 
 ## OCI manifest digests
 
