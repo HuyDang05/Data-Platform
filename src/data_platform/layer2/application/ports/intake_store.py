@@ -41,6 +41,16 @@ class IntakeUnitOfWork(Protocol):
         snapshot: Mapping[str, Any],
         step: Mapping[str, Any] | None,
         outbox: Mapping[str, Any],
+    ) -> bool: ...
+
+    def attach_inbox(
+        self,
+        *,
+        tenant_id: str,
+        event_id: UUID,
+        run_id: UUID,
+        status: InboxStatus,
+        error_code: str | None = None,
     ) -> None: ...
 
 

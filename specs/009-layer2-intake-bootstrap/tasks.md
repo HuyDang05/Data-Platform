@@ -93,13 +93,13 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: Cùng event hai lần; concurrent; hai `event_id` cùng plan version; payload hash khác → `L2_IDEMPOTENCY_CONFLICT`.
 
-- [ ] T034 [P] [US2] Viết unit tests delivery/semantic/tamper hash trong `tests/unit/layer2/test_f008_idempotency.py`
-- [ ] T035 [US2] Viết integration sequential + concurrent unique conflict trong `tests/integration/layer2/test_f008_idempotency.py`
-- [ ] T036 [US2] Viết integration crash-after-commit-before-ack trong `tests/integration/layer2/test_f008_redelivery_after_commit.py`
-- [ ] T037 [US2] Enforce unique constraints + DEDUPLICATED path trong `src/data_platform/layer2/infrastructure/db/repository.py` và `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
-- [ ] T038 [US2] Unique Layer 2 outbox command `(tenant_id, run_id, command_type)` trong `src/data_platform/layer2/domain/outbox.py` và `src/data_platform/layer2/infrastructure/db/models.py`
-- [ ] T039 [US2] Security audit `L2_IDEMPOTENCY_CONFLICT` trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
-- [ ] T040 [US2] Viết E2E AC-002/AC-004/AC-005 trong `tests/e2e/test_f008_idempotency.py`
+- [X] T034 [P] [US2] Viết unit tests delivery/semantic/tamper hash trong `tests/unit/layer2/test_f008_idempotency.py`
+- [X] T035 [US2] Viết integration sequential + concurrent unique conflict trong `tests/integration/layer2/test_f008_idempotency.py`
+- [X] T036 [US2] Viết integration crash-after-commit-before-ack trong `tests/integration/layer2/test_f008_redelivery_after_commit.py`
+- [X] T037 [US2] Enforce unique constraints + DEDUPLICATED path trong `src/data_platform/layer2/infrastructure/db/repository.py` và `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
+- [X] T038 [US2] Unique Layer 2 outbox command `(tenant_id, run_id, command_type)` trong `src/data_platform/layer2/domain/outbox.py` và `src/data_platform/layer2/infrastructure/db/models.py`
+- [X] T039 [US2] Security audit `L2_IDEMPOTENCY_CONFLICT` trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
+- [X] T040 [US2] Viết E2E AC-002/AC-004/AC-005 trong `tests/e2e/test_f008_idempotency.py`
 
 **Checkpoint**: Exactly-once-effective trên run, snapshot, logical outbox.
 

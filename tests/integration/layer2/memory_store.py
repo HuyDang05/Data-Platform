@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
 
+from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
 from data_platform.layer2.domain.run_states import InboxStatus
 
 
@@ -73,6 +75,24 @@ class MemoryIntakeUnit:
         row = self._store.inbox.get((tenant_id, event_id))
         return dict(row) if row is not None else None
 
+    def attach_inbox(
+        self,
+        *,
+        tenant_id: str,
+        event_id: UUID,
+        run_id: UUID,
+        status: InboxStatus,
+        error_code: str | None = None,
+    ) -> None:
+        inbox = self._store.inbox.get((tenant_id, event_id))
+        if inbox is None:
+            return
+        inbox["status"] = status.value
+        inbox["run_id"] = run_id
+        if error_code is not None:
+            inbox["error_code"] = error_code
+        inbox["updated_at"] = datetime.now(tz=UTC)
+
     def persist_queued_intake(
         self,
         *,
@@ -81,18 +101,42 @@ class MemoryIntakeUnit:
         snapshot: Mapping[str, Any],
         step: Mapping[str, Any] | None,
         outbox: Mapping[str, Any],
-    ) -> None:
-        run_id = run["run_id"]
+    ) -> bool:
         tenant_id = str(run["tenant_id"])
+        existing = self.get_run_by_plan(
+            tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+        )
+        if existing is not None:
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(existing["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+            )
+            return False
+        run_id = run["run_id"]
         self._store.runs[run_id] = dict(run)
         self._store.snapshots[run_id] = dict(snapshot)
         if step is not None:
             self._store.steps.append(dict(step))
-        self._store.outbox.append(dict(outbox))
-        inbox = self._store.inbox[(tenant_id, inbox_event_id)]
-        inbox["status"] = InboxStatus.ACCEPTED.value
-        inbox["run_id"] = run_id
-        inbox["updated_at"] = datetime.now(tz=UTC)
+        command_type = str(outbox.get("command_type") or ENQUEUE_STRUCTURED_EXTRACTION)
+        key = logical_outbox_key(tenant_id, run_id, command_type)
+        already = any(
+            logical_outbox_key(
+                str(item["tenant_id"]), item["run_id"], str(item["command_type"])
+            )
+            == key
+            for item in self._store.outbox
+        )
+        if not already:
+            self._store.outbox.append(dict(outbox))
+        self.attach_inbox(
+            tenant_id=tenant_id,
+            event_id=inbox_event_id,
+            run_id=run_id,
+            status=InboxStatus.ACCEPTED,
+        )
+        return True
 
 
 class MemoryIntakeStore:
@@ -103,10 +147,12 @@ class MemoryIntakeStore:
         self.steps: list[dict[str, object]] = []
         self.outbox: list[dict[str, object]] = []
         self.source_adapter_calls = 0
+        self._lock = Lock()
 
     @contextmanager
     def transaction(self) -> Iterator[MemoryIntakeUnit]:
-        yield MemoryIntakeUnit(self)
+        with self._lock:
+            yield MemoryIntakeUnit(self)
 
 
 class FakePlanReader:

@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from data_platform.layer2.application.ports.intake_audit import IntakeSecurityRecorder
 from data_platform.layer2.application.ports.intake_store import IntakeStore
 from data_platform.layer2.application.ports.processing_plan_reader import ProcessingPlanReader
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.event_hash import event_payload_sha256
 from data_platform.layer2.domain.inbox import parse_published_event
+from data_platform.layer2.domain.outbox import enqueue_structured_extraction_command
 from data_platform.layer2.domain.processing_run import (
     ProcessingRun,
     create_queued_run,
@@ -38,6 +40,7 @@ class IntakeResult:
     snapshot_id: UUID
     correlation_id: UUID
     created: bool
+    inbox_status: InboxStatus
 
 
 class IngestPublishedAsset:
@@ -47,57 +50,70 @@ class IngestPublishedAsset:
         plan_reader: ProcessingPlanReader,
         policy: IntakePolicyLike,
         clock: Clock,
+        *,
+        audit: IntakeSecurityRecorder | None = None,
     ) -> None:
         self._store = store
         self._plan_reader = plan_reader
         self._policy = policy
         self._clock = clock
+        self._audit = audit
 
     def execute(self, event_payload: Mapping[str, object]) -> IntakeResult:
         event = parse_published_event(event_payload)
         digest = event_payload_sha256(event_payload)
         with self._store.transaction() as unit:
             existing = unit.get_inbox(event.tenant_id, event.event_id)
-            if existing is not None and existing.get("run_id") is not None:
-                run_row = unit.get_run(event.tenant_id, UUID(str(existing["run_id"])))
+            if existing is None:
+                unit.upsert_inbox(
+                    tenant_id=event.tenant_id,
+                    event_id=event.event_id,
+                    event_type=event.event_type,
+                    schema_version=event.schema_version,
+                    payload_sha256=digest,
+                    correlation_id=event.correlation_id,
+                    processing_plan_id=event.processing_plan_id,
+                    processing_plan_version=event.processing_plan_version,
+                    status=InboxStatus.RECEIVED,
+                )
+                existing = unit.get_inbox(event.tenant_id, event.event_id)
+            if existing is None:
+                raise Layer2Error(
+                    Layer2ErrorCode.L2_INTERNAL_ERROR,
+                    "Inbox row was not visible after upsert",
+                )
+            stored_hash = str(existing["payload_sha256"])
+            if stored_hash != digest:
+                run_id = existing.get("run_id")
+                linked = UUID(str(run_id)) if run_id is not None else None
+                self._record_conflict(
+                    tenant_id=event.tenant_id,
+                    correlation_id=event.correlation_id,
+                    event_id=event.event_id,
+                    run_id=linked,
+                )
+                raise Layer2Error(
+                    Layer2ErrorCode.L2_IDEMPOTENCY_CONFLICT,
+                    "Published event payload does not match the stored delivery hash",
+                )
+            run_id = existing.get("run_id")
+            if run_id is not None:
+                run_row = unit.get_run(event.tenant_id, UUID(str(run_id)))
                 if run_row is not None:
-                    return IntakeResult(
-                        run_id=UUID(str(run_row["run_id"])),
-                        status=ProcessingRunStatus(str(run_row["status"])),
-                        snapshot_id=UUID(str(run_row.get("workflow_snapshot_id") or uuid4())),
-                        correlation_id=UUID(str(run_row["correlation_id"])),
-                        created=False,
+                    unit.attach_inbox(
+                        tenant_id=event.tenant_id,
+                        event_id=event.event_id,
+                        run_id=UUID(str(run_id)),
+                        status=InboxStatus.DEDUPLICATED,
                     )
-            unit.upsert_inbox(
-                tenant_id=event.tenant_id,
-                event_id=event.event_id,
-                event_type=event.event_type,
-                schema_version=event.schema_version,
-                payload_sha256=digest,
-                correlation_id=event.correlation_id,
-                processing_plan_id=event.processing_plan_id,
-                processing_plan_version=event.processing_plan_version,
-                status=InboxStatus.RECEIVED,
-            )
-        try:
-            plan = self._plan_reader.read(
-                event.tenant_id,
-                event.processing_plan_id,
-                version=event.processing_plan_version,
-            )
-        except Layer2Error:
-            raise
-        except Exception as error:
-            raise Layer2Error(
-                Layer2ErrorCode.L2_PLAN_READ_UNAVAILABLE,
-                "ProcessingPlan could not be read",
-                retryable=True,
-            ) from error
-        if plan is None:
-            raise Layer2Error(
-                Layer2ErrorCode.L2_PLAN_NOT_FOUND,
-                "ProcessingPlan was not found for the published version",
-            )
+                    return _result_from_run(run_row, created=False)
+
+        plan = _read_plan(
+            self._plan_reader,
+            event.tenant_id,
+            event.processing_plan_id,
+            event.processing_plan_version,
+        )
         reconcile_handoff(event, plan)
         route = route_intake(plan, self._policy)
         now = self._clock.now()
@@ -120,36 +136,83 @@ class IngestPublishedAsset:
             "status": "QUEUED",
             "created_at": now,
         }
-        outbox = {
-            "command_id": uuid4(),
-            "tenant_id": run.tenant_id,
-            "run_id": run.run_id,
-            "command_type": "enqueue_structured_extraction",
-            "payload": {
-                "run_id": str(run.run_id),
-                "tenant_id": run.tenant_id,
-                "route": route,
-                "correlation_id": str(run.correlation_id),
-            },
-            "state": "PENDING",
-            "correlation_id": run.correlation_id,
-            "created_at": now,
-        }
+        outbox = enqueue_structured_extraction_command(
+            tenant_id=run.tenant_id,
+            run_id=run.run_id,
+            route=route,
+            correlation_id=run.correlation_id,
+            created_at=now,
+        )
         with self._store.transaction() as unit:
-            unit.persist_queued_intake(
+            created = unit.persist_queued_intake(
                 inbox_event_id=event.event_id,
                 run=_run_row(run),
                 snapshot=_snapshot_row(snapshot),
                 step=step,
                 outbox=outbox,
             )
-        return IntakeResult(
-            run_id=run.run_id,
-            status=run.status,
-            snapshot_id=snapshot.snapshot_id,
-            correlation_id=run.correlation_id,
-            created=True,
+            stored = unit.get_run_by_plan(
+                event.tenant_id, event.processing_plan_id, event.processing_plan_version
+            )
+            if stored is None:
+                raise Layer2Error(
+                    Layer2ErrorCode.L2_INTERNAL_ERROR,
+                    "ProcessingRun was not visible after persist",
+                )
+            return _result_from_run(stored, created=created)
+
+    def _record_conflict(
+        self,
+        *,
+        tenant_id: str,
+        correlation_id: UUID,
+        event_id: UUID,
+        run_id: UUID | None,
+    ) -> None:
+        if self._audit is None:
+            return
+        self._audit.record_idempotency_conflict(
+            tenant_id=tenant_id,
+            correlation_id=correlation_id,
+            event_id=event_id,
+            run_id=run_id,
         )
+
+
+def _read_plan(
+    reader: ProcessingPlanReader,
+    tenant_id: str,
+    plan_id: UUID,
+    version: int,
+) -> object:
+    try:
+        plan = reader.read(tenant_id, plan_id, version=version)
+    except Layer2Error:
+        raise
+    except Exception as error:
+        raise Layer2Error(
+            Layer2ErrorCode.L2_PLAN_READ_UNAVAILABLE,
+            "ProcessingPlan could not be read",
+            retryable=True,
+        ) from error
+    if plan is None:
+        raise Layer2Error(
+            Layer2ErrorCode.L2_PLAN_NOT_FOUND,
+            "ProcessingPlan was not found for the published version",
+        )
+    return plan
+
+
+def _result_from_run(run_row: Mapping[str, object], *, created: bool) -> IntakeResult:
+    snapshot = run_row.get("workflow_snapshot_id")
+    return IntakeResult(
+        run_id=UUID(str(run_row["run_id"])),
+        status=ProcessingRunStatus(str(run_row["status"])),
+        snapshot_id=UUID(str(snapshot or uuid4())),
+        correlation_id=UUID(str(run_row["correlation_id"])),
+        created=created,
+        inbox_status=InboxStatus.ACCEPTED if created else InboxStatus.DEDUPLICATED,
+    )
 
 
 def _run_row(run: ProcessingRun) -> dict[str, object]:

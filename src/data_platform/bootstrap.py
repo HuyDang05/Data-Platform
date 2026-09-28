@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.application.ports.smoke import SmokePublisher
-from data_platform.foundation.application.use_cases.audit import RecordAudit
+from data_platform.foundation.application.use_cases.audit import AuditCommand, RecordAudit
 from data_platform.foundation.application.use_cases.check_migration import CheckMigration
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.reconcile_smoke import ReconcileExpiredSmokeRuns
@@ -207,6 +207,37 @@ from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
+
+
+class Layer2IntakeAudit:
+    """Map Layer 2 integrity failures onto the platform audit log."""
+
+    def __init__(self, record_audit: RecordAudit, environment_id: str) -> None:
+        self._audit = record_audit
+        self._environment_id = environment_id
+
+    def record_idempotency_conflict(
+        self,
+        *,
+        tenant_id: str,
+        correlation_id: UUID,
+        event_id: UUID,
+        run_id: UUID | None,
+    ) -> None:
+        del run_id
+        self._audit.execute(
+            AuditCommand(
+                actor_id="layer2-intake",
+                action="layer2.intake.idempotency-conflict",
+                target_type="inbox-event",
+                environment_id=self._environment_id,
+                tenant_id=tenant_id,
+                correlation_id=correlation_id,
+                result="denied",
+                target_id=event_id,
+                error_code="L2_IDEMPOTENCY_CONFLICT",
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -549,6 +580,7 @@ def build_runtime(
                 ViewBackedProcessingPlanReader(fetch_plan_view),
                 FileIntakePolicy().load(),
                 runtime_clock,
+                audit=Layer2IntakeAudit(record_audit, runtime_settings.environment_id),
             )
         ),
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,

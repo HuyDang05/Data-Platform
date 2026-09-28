@@ -9,8 +9,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
 from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.infrastructure.db.models import (
     InboxEventModel,
@@ -18,6 +20,17 @@ from data_platform.layer2.infrastructure.db.models import (
     ProcessingRunModel,
     StepRunModel,
     WorkflowSnapshotModel,
+)
+
+_DELIVERY_CONSTRAINT = "uq_inbox_events_delivery"
+_RACE_CONSTRAINTS = frozenset(
+    {
+        "uq_processing_runs_semantic",
+        "uq_processing_runs_tenant_id",
+        "uq_workflow_snapshots_run",
+        "uq_step_runs_key",
+        "uq_outbox_commands_logical",
+    }
 )
 
 
@@ -43,26 +56,38 @@ class SqlIntakeUnitOfWork:
             return UUID(str(existing["inbox_id"]))
         now = datetime.now(tz=UTC)
         inbox_id = uuid4()
-        self.session.add(
-            InboxEventModel(
-                inbox_id=inbox_id,
-                tenant_id=tenant_id,
-                event_id=event_id,
-                event_type=event_type,
-                schema_version=schema_version,
-                payload_sha256=payload_sha256,
-                correlation_id=correlation_id,
-                processing_plan_id=processing_plan_id,
-                processing_plan_version=processing_plan_version,
-                status=status.value,
-                run_id=None,
-                error_code=None,
-                attempt_count=0,
-                received_at=now,
-                updated_at=now,
+        nested = self.session.begin_nested()
+        try:
+            self.session.add(
+                InboxEventModel(
+                    inbox_id=inbox_id,
+                    tenant_id=tenant_id,
+                    event_id=event_id,
+                    event_type=event_type,
+                    schema_version=schema_version,
+                    payload_sha256=payload_sha256,
+                    correlation_id=correlation_id,
+                    processing_plan_id=processing_plan_id,
+                    processing_plan_version=processing_plan_version,
+                    status=status.value,
+                    run_id=None,
+                    error_code=None,
+                    attempt_count=0,
+                    received_at=now,
+                    updated_at=now,
+                )
             )
-        )
-        return inbox_id
+            self.session.flush()
+            nested.commit()
+            return inbox_id
+        except IntegrityError as error:
+            nested.rollback()
+            if _constraint_name(error) not in {None, _DELIVERY_CONSTRAINT}:
+                raise
+            raced = self.get_inbox(tenant_id, event_id)
+            if raced is None:
+                raise
+            return UUID(str(raced["inbox_id"]))
 
     def get_run(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None:
         row = self.session.scalar(
@@ -104,10 +129,83 @@ class SqlIntakeUnitOfWork:
             "payload_sha256": row.payload_sha256,
         }
 
+    def attach_inbox(
+        self,
+        *,
+        tenant_id: str,
+        event_id: UUID,
+        run_id: UUID,
+        status: InboxStatus,
+        error_code: str | None = None,
+    ) -> None:
+        inbox = self.session.scalar(
+            select(InboxEventModel).where(
+                InboxEventModel.tenant_id == tenant_id,
+                InboxEventModel.event_id == event_id,
+            )
+        )
+        if inbox is None:
+            return
+        inbox.status = status.value
+        inbox.run_id = run_id
+        if error_code is not None:
+            inbox.error_code = error_code
+        inbox.updated_at = datetime.now(tz=UTC)
+
     def persist_queued_intake(
         self,
         *,
         inbox_event_id: UUID,
+        run: Mapping[str, Any],
+        snapshot: Mapping[str, Any],
+        step: Mapping[str, Any] | None,
+        outbox: Mapping[str, Any],
+    ) -> bool:
+        tenant_id = str(run["tenant_id"])
+        existing = self.get_run_by_plan(
+            tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+        )
+        if existing is not None:
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(existing["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+            )
+            return False
+        nested = self.session.begin_nested()
+        try:
+            self._insert_queued(run=run, snapshot=snapshot, step=step, outbox=outbox)
+            self.session.flush()
+            nested.commit()
+        except IntegrityError as error:
+            nested.rollback()
+            name = _constraint_name(error)
+            if name not in _RACE_CONSTRAINTS and name is not None:
+                raise
+            raced = self.get_run_by_plan(
+                tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+            )
+            if raced is None:
+                raise
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(raced["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+            )
+            return False
+        self.attach_inbox(
+            tenant_id=tenant_id,
+            event_id=inbox_event_id,
+            run_id=run["run_id"],
+            status=InboxStatus.ACCEPTED,
+        )
+        return True
+
+    def _insert_queued(
+        self,
+        *,
         run: Mapping[str, Any],
         snapshot: Mapping[str, Any],
         step: Mapping[str, Any] | None,
@@ -148,7 +246,7 @@ class SqlIntakeUnitOfWork:
                 asset_version=snapshot["asset_version"],
                 asset_type=snapshot["asset_type"],
                 route=snapshot["route"],
-                recommended_processors=snapshot["recommended_processors"],
+                recommended_processors=list(snapshot["recommended_processors"]),
                 workflow_definition_version=snapshot["workflow_definition_version"],
                 policy_version=snapshot["policy_version"],
                 correlation_id=snapshot["correlation_id"],
@@ -167,28 +265,26 @@ class SqlIntakeUnitOfWork:
                     created_at=step["created_at"],
                 )
             )
+        command_type = str(outbox.get("command_type") or ENQUEUE_STRUCTURED_EXTRACTION)
+        logical_outbox_key(str(run["tenant_id"]), run["run_id"], command_type)
         self.session.add(
             Layer2OutboxCommandModel(
                 command_id=outbox["command_id"],
                 tenant_id=outbox["tenant_id"],
                 run_id=outbox["run_id"],
-                command_type=outbox["command_type"],
+                command_type=command_type,
                 payload=dict(outbox["payload"]),
                 state=outbox["state"],
                 correlation_id=outbox["correlation_id"],
                 created_at=outbox["created_at"],
             )
         )
-        inbox = self.session.scalar(
-            select(InboxEventModel).where(
-                InboxEventModel.tenant_id == run["tenant_id"],
-                InboxEventModel.event_id == inbox_event_id,
-            )
-        )
-        if inbox is not None:
-            inbox.status = InboxStatus.ACCEPTED.value
-            inbox.run_id = run["run_id"]
-            inbox.updated_at = datetime.now(tz=UTC)
+
+
+def _constraint_name(error: IntegrityError) -> str | None:
+    diagnostic = getattr(error.orig, "diag", None)
+    name = getattr(diagnostic, "constraint_name", None)
+    return str(name) if name is not None else None
 
 
 def _run_mapping(row: ProcessingRunModel) -> dict[str, object]:
