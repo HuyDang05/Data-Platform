@@ -171,9 +171,13 @@ class _PubUnit:
         del publication_id
         self.plans[plan.processing_plan_id] = plan
 
-    def get_processing_plan(self, tenant_id: str, plan_id: UUID) -> ProcessingPlan | None:
+    def get_processing_plan(
+        self, tenant_id: str, plan_id: UUID, version: int | None = None
+    ) -> ProcessingPlan | None:
         plan = self.plans.get(plan_id)
         if plan is None or plan.tenant_id != tenant_id:
+            return None
+        if version is not None and plan.processing_plan_version != version:
             return None
         return plan
 

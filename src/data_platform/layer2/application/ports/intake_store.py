@@ -1,0 +1,33 @@
+"""Persistence port for Layer 2 intake."""
+
+from __future__ import annotations
+
+from contextlib import AbstractContextManager
+from typing import Protocol
+from uuid import UUID
+
+from data_platform.layer2.domain.run_states import InboxStatus
+
+
+class IntakeUnitOfWork(Protocol):
+    def upsert_inbox(
+        self,
+        *,
+        tenant_id: str,
+        event_id: UUID,
+        event_type: str,
+        schema_version: str,
+        payload_sha256: str,
+        correlation_id: UUID,
+        processing_plan_id: UUID | None,
+        processing_plan_version: int | None,
+        status: InboxStatus,
+    ) -> UUID: ...
+
+    def get_run(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None: ...
+
+    def get_inbox(self, tenant_id: str, event_id: UUID) -> dict[str, object] | None: ...
+
+
+class IntakeStore(Protocol):
+    def transaction(self) -> AbstractContextManager[IntakeUnitOfWork]: ...

@@ -55,6 +55,24 @@ FIXTURES = Path("tests/architecture/fixtures")
                 ),
             ),
         ),
+        (
+            "layers/forbidden_layer2_layer1_application.py",
+            (
+                (
+                    "ARCH005_CROSS_LAYER_PUBLIC_CONTRACT_ONLY",
+                    "data_platform.layer1.application.use_cases",
+                ),
+            ),
+        ),
+        (
+            "layers/forbidden_layer2_layer1_domain.py",
+            (
+                (
+                    "ARCH005_CROSS_LAYER_PUBLIC_CONTRACT_ONLY",
+                    "data_platform.layer1.domain.processing_plan",
+                ),
+            ),
+        ),
     ],
 )
 def test_boundary_fixture_reports_exact_rule_and_import(
@@ -72,12 +90,13 @@ def test_current_source_obeys_boundaries_without_unplanned_future_layer_placehol
     violations = check_paths((Path("src/data_platform"),))
     future_layers = tuple(
         path
-        for number in range(2, 6)
+        for number in range(3, 6)
         if (path := Path(f"src/data_platform/layer{number}")).exists()
     )
 
     assert violations == ()
     assert future_layers == ()
+    assert Path("src/data_platform/layer2").is_dir()
 
 
 @pytest.mark.architecture
@@ -504,7 +523,6 @@ def test_f007_domain_stays_free_of_fastapi_sqlalchemy_httpx_and_celery() -> None
 
 @pytest.mark.architecture
 def test_f007_does_not_import_openmetadata_sdk_or_layer2() -> None:
-    assert not Path("src/data_platform/layer2").exists()
     for path in _f007_python_files():
         imported = _top_level_imports(path)
         assert imported.isdisjoint(_F007_OM_SDK), path

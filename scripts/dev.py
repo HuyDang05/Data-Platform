@@ -3047,6 +3047,23 @@ def migrate_layer1(config: ProfileConfig) -> None:
     )
 
 
+def migrate_layer2(config: ProfileConfig) -> None:
+    """Apply the independently owned Layer 2 migration namespace."""
+    config.orchestrator._run(
+        "run",
+        "--rm",
+        "--no-deps",
+        "--entrypoint",
+        "alembic",
+        "api",
+        "-c",
+        "alembic-layer2.ini",
+        "upgrade",
+        "head",
+        timeout_seconds=90,
+    )
+
+
 def apply_crm_fixture(
     config: ProfileConfig,
     *,

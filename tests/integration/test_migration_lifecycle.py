@@ -77,6 +77,11 @@ def test_blank_and_repeated_upgrade_has_exact_head_and_never_touches_crm() -> No
             "current_heads": ["f000_0001"],
             "expected_heads": ["f000_0001"],
             "error_code": None,
+            "migration_namespaces": {
+                "foundation": "f000_0001",
+                "layer1": "f007_0007",
+                "layer2": "f008_0001",
+            },
         }
         assert _query(
             config,

@@ -41,26 +41,26 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T004 Viết migration tests (upgrade, repeat-upgrade, head `f008_0001`, không đụng `alembic_version_layer1` / `f007_0007`) trong `tests/integration/layer2/test_f008_migrations.py`
-- [ ] T005 [P] Viết compatibility tests khóa `/api/v1` sources, `/api/v2`–`/api/v7` và task v1–v3/v7 unchanged trong `tests/contract/test_f008_legacy_compatibility.py`
-- [ ] T006 [P] Viết contract artifact tests OpenAPI Layer 2, `layer1-asset-published.schema.json` khớp F007 `assetPublished`, `processing-plan-view.schema.json`, `layer2-intake-task.schema.json` (cấm `plan_fingerprint` trên event) trong `tests/contract/test_f008_contract_artifacts.py`
-- [ ] T007 [P] Cập nhật architecture tests: cho phép `src/data_platform/layer2`; vẫn cấm `layer3`–`layer5`; ARCH005 cấm Layer 2 import `layer1.domain`/`application`/`infrastructure` trong `tests/architecture/test_boundaries.py` và `tests/architecture/fixtures/layers/`
-- [ ] T008 Tạo `alembic-layer2.ini`, `migrations/layer2/env.py`, `migrations/layer2/script.py.mako` và revision `f008_0001_layer2_intake` (schema `layer2_processing`, version table `alembic_version_layer2`) trong `alembic-layer2.ini` và `migrations/layer2/`
-- [ ] T009 COPY `alembic-layer2.ini` vào image trong `Dockerfile`
-- [ ] T010 Thêm `migrate_layer2` + `migration_namespaces` (foundation `f000_0001`, layer1 `f007_0007`, layer2 `f008_0001`) không thay foundation heads trong `scripts/dev.py`, `src/data_platform/bootstrap.py` và `src/data_platform/foundation/contracts/health.py`
-- [ ] T011 Tạo package skeleton chỉ intake (`domain`, `application/ports`, `application/use_cases`, `contracts`, `infrastructure/db`, `infrastructure/layer1`, `infrastructure/messaging`, `api/v1`, `workers`) trong `src/data_platform/layer2/`
-- [ ] T012 Thêm error catalog Layer 2 (`L2_CONTRACT_INVALID` … `L2_INTERNAL_ERROR`) trong `src/data_platform/layer2/contracts/errors.py`
-- [ ] T013 Hiện thực run/inbox states (cấm `RUNNING` trong F008) trong `src/data_platform/layer2/domain/run_states.py`
-- [ ] T014 Định nghĩa ports `processing_plan_reader.py`, `intake_store.py`, `layer2_outbox.py` trong `src/data_platform/layer2/application/ports/`
-- [ ] T015 Tạo ORM mappings inbox/run/snapshot/step_run/outbox trong `src/data_platform/layer2/infrastructure/db/models.py` và `src/data_platform/layer2/infrastructure/db/base.py`
-- [ ] T016 Hiện thực repository stubs (upsert inbox, get run by tenant) trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T017 Tạo v1 contract primitives (`ProcessingRunStatus`, intake task) trong `src/data_platform/layer2/contracts/v1/common.py`, `src/data_platform/layer2/contracts/v1/run.py` và `src/data_platform/layer2/contracts/v1/__init__.py`
-- [ ] T018 Tạo `/api/v1/layer2` router shell, LocalBearer + `X-Actor-ID`, mount cạnh Layer 1 v1 trong `src/data_platform/layer2/api/v1/router.py`, `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/bootstrap.py`
-- [ ] T019 Thêm queue `layer2.intake.v1` và route task `data_platform.layer2.intake` trong `src/data_platform/foundation/infrastructure/queue/celery_app.py`
-- [ ] T020 Map `ProcessingPlanView` → Layer 2 plan document (không import Layer 1 domain) trong `src/data_platform/layer2/infrastructure/layer1/plan_mapper.py`
-- [ ] T021 Additive L1: `get_processing_plan(tenant_id, plan_id, version)` trong `src/data_platform/layer1/infrastructure/db/repository.py`, `src/data_platform/layer1/application/ports/catalog.py` và `src/data_platform/layer1/application/use_cases/get_processing_plan.py`
-- [ ] T022 Wire file policy + reader directory trong `src/data_platform/layer2/infrastructure/intake/file_policy.py` và `src/data_platform/bootstrap.py`
-- [ ] T023 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI F008 + event/plan-view/task; regression F007/v1–v7
+- [X] T004 Viết migration tests (upgrade, repeat-upgrade, head `f008_0001`, không đụng `alembic_version_layer1` / `f007_0007`) trong `tests/integration/layer2/test_f008_migrations.py`
+- [X] T005 [P] Viết compatibility tests khóa `/api/v1` sources, `/api/v2`–`/api/v7` và task v1–v3/v7 unchanged trong `tests/contract/test_f008_legacy_compatibility.py`
+- [X] T006 [P] Viết contract artifact tests OpenAPI Layer 2, `layer1-asset-published.schema.json` khớp F007 `assetPublished`, `processing-plan-view.schema.json`, `layer2-intake-task.schema.json` (cấm `plan_fingerprint` trên event) trong `tests/contract/test_f008_contract_artifacts.py`
+- [X] T007 [P] Cập nhật architecture tests: cho phép `src/data_platform/layer2`; vẫn cấm `layer3`–`layer5`; ARCH005 cấm Layer 2 import `layer1.domain`/`application`/`infrastructure` trong `tests/architecture/test_boundaries.py` và `tests/architecture/fixtures/layers/`
+- [X] T008 Tạo `alembic-layer2.ini`, `migrations/layer2/env.py`, `migrations/layer2/script.py.mako` và revision `f008_0001_layer2_intake` (schema `layer2_processing`, version table `alembic_version_layer2`) trong `alembic-layer2.ini` và `migrations/layer2/`
+- [X] T009 COPY `alembic-layer2.ini` vào image trong `Dockerfile`
+- [X] T010 Thêm `migrate_layer2` + `migration_namespaces` (foundation `f000_0001`, layer1 `f007_0007`, layer2 `f008_0001`) không thay foundation heads trong `scripts/dev.py`, `src/data_platform/bootstrap.py` và `src/data_platform/foundation/contracts/health.py`
+- [X] T011 Tạo package skeleton chỉ intake (`domain`, `application/ports`, `application/use_cases`, `contracts`, `infrastructure/db`, `infrastructure/layer1`, `infrastructure/messaging`, `api/v1`, `workers`) trong `src/data_platform/layer2/`
+- [X] T012 Thêm error catalog Layer 2 (`L2_CONTRACT_INVALID` … `L2_INTERNAL_ERROR`) trong `src/data_platform/layer2/contracts/errors.py`
+- [X] T013 Hiện thực run/inbox states (cấm `RUNNING` trong F008) trong `src/data_platform/layer2/domain/run_states.py`
+- [X] T014 Định nghĩa ports `processing_plan_reader.py`, `intake_store.py`, `layer2_outbox.py` trong `src/data_platform/layer2/application/ports/`
+- [X] T015 Tạo ORM mappings inbox/run/snapshot/step_run/outbox trong `src/data_platform/layer2/infrastructure/db/models.py` và `src/data_platform/layer2/infrastructure/db/base.py`
+- [X] T016 Hiện thực repository stubs (upsert inbox, get run by tenant) trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T017 Tạo v1 contract primitives (`ProcessingRunStatus`, intake task) trong `src/data_platform/layer2/contracts/v1/common.py`, `src/data_platform/layer2/contracts/v1/run.py` và `src/data_platform/layer2/contracts/v1/__init__.py`
+- [X] T018 Tạo `/api/v1/layer2` router shell, LocalBearer + `X-Actor-ID`, mount cạnh Layer 1 v1 trong `src/data_platform/layer2/api/v1/router.py`, `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/bootstrap.py`
+- [X] T019 Thêm queue `layer2.intake.v1` và route task `data_platform.layer2.intake` trong `src/data_platform/foundation/infrastructure/queue/celery_app.py`
+- [X] T020 Map `ProcessingPlanView` → Layer 2 plan document (không import Layer 1 domain) trong `src/data_platform/layer2/infrastructure/layer1/plan_mapper.py`
+- [X] T021 Additive L1: `get_processing_plan(tenant_id, plan_id, version)` trong `src/data_platform/layer1/infrastructure/db/repository.py`, `src/data_platform/layer1/application/ports/catalog.py` và `src/data_platform/layer1/application/use_cases/get_processing_plan.py`
+- [X] T022 Wire file policy + reader directory trong `src/data_platform/layer2/infrastructure/intake/file_policy.py` và `src/data_platform/bootstrap.py`
+- [X] T023 Mở rộng `scripts/verify_contracts.py` để validate OpenAPI F008 + event/plan-view/task; regression F007/v1–v7
 
 **Checkpoint**: Layer 2 schema/package/API shell/architecture xanh; F000–F007 HTTP không regress; migrate báo đủ ba namespace.
 

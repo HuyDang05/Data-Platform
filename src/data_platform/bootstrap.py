@@ -23,6 +23,7 @@ from data_platform.foundation.application.use_cases.check_migration import Check
 from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.reconcile_smoke import ReconcileExpiredSmokeRuns
 from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
+from data_platform.foundation.contracts.health import migration_namespace_matrix
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
@@ -179,6 +180,12 @@ from data_platform.layer1.workers.index_document_task import IndexDocumentTaskHa
 from data_platform.layer1.workers.operation_task import (
     Layer1OperationTaskHandler,
     register_operation_task,
+)
+from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
+from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
+from data_platform.layer2.infrastructure.intake.file_policy import (
+    FileIntakePolicy,
+    FileReaderDirectory,
 )
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
@@ -612,6 +619,12 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.publication_policy = FilePublicationPolicy()
     app.state.catalog_mapping = FileCatalogMapping()
     app.state.publisher_directory = FilePublisherDirectory()
+    app.state.intake_policy = FileIntakePolicy()
+    mount_layer2_v1_routes(
+        app,
+        intake_store=SqlIntakeStore(runtime.database.session_factory),
+        readers=FileReaderDirectory(),
+    )
     mount_source_registry_routes(
         app,
         register_source=runtime.register_source,
@@ -726,7 +739,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             runtime.database.close()
     if arguments.role == "migration-status":
         try:
-            print(json.dumps(runtime.migration.execute().as_dict(), sort_keys=True))
+            print(
+                json.dumps(
+                    {
+                        **runtime.migration.execute().as_dict(),
+                        "migration_namespaces": migration_namespace_matrix(),
+                    },
+                    sort_keys=True,
+                )
+            )
             return 0
         finally:
             runtime.database.close()

@@ -421,7 +421,9 @@ class CatalogUnitOfWork(Protocol):
 
     def persist_processing_plan(self, plan: ProcessingPlan, *, publication_id: UUID) -> None: ...
 
-    def get_processing_plan(self, tenant_id: str, plan_id: UUID) -> ProcessingPlan | None: ...
+    def get_processing_plan(
+        self, tenant_id: str, plan_id: UUID, version: int | None = None
+    ) -> ProcessingPlan | None: ...
 
     def list_processing_plans_for_asset(
         self, tenant_id: str, asset_id: UUID

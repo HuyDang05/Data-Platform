@@ -14,9 +14,11 @@ class GetProcessingPlan:
     def __init__(self, repository: CatalogRepository) -> None:
         self._repository = repository
 
-    def execute(self, plan_id: UUID, context: AccessContext) -> ProcessingPlan:
+    def execute(
+        self, plan_id: UUID, context: AccessContext, *, version: int | None = None
+    ) -> ProcessingPlan:
         with self._repository.transaction() as unit:
-            plan = unit.get_processing_plan(context.tenant_id, plan_id)
+            plan = unit.get_processing_plan(context.tenant_id, plan_id, version=version)
         if plan is None:
             raise ResourceNotFoundError("ProcessingPlan was not found")
         return plan

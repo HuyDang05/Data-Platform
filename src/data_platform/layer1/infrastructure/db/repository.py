@@ -3737,15 +3737,18 @@ class SqlCatalogUnitOfWork:
             )
         )
 
-    def get_processing_plan(self, tenant_id: str, plan_id: UUID) -> ProcessingPlan | None:
-        row = self.session.scalar(
-            select(ProcessingPlanModel)
-            .where(
-                ProcessingPlanModel.tenant_id == tenant_id,
-                ProcessingPlanModel.processing_plan_id == plan_id,
-            )
-            .order_by(ProcessingPlanModel.processing_plan_version.desc())
+    def get_processing_plan(
+        self, tenant_id: str, plan_id: UUID, version: int | None = None
+    ) -> ProcessingPlan | None:
+        statement = select(ProcessingPlanModel).where(
+            ProcessingPlanModel.tenant_id == tenant_id,
+            ProcessingPlanModel.processing_plan_id == plan_id,
         )
+        if version is None:
+            statement = statement.order_by(ProcessingPlanModel.processing_plan_version.desc())
+        else:
+            statement = statement.where(ProcessingPlanModel.processing_plan_version == version)
+        row = self.session.scalar(statement)
         return _processing_plan_from_model(row) if row is not None else None
 
     def list_processing_plans_for_asset(
