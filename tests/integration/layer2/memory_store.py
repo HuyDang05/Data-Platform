@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
 from data_platform.layer2.domain.run_states import InboxStatus
+from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 
 
 class MemoryIntakeUnit:
@@ -101,6 +102,10 @@ class MemoryIntakeUnit:
         inbox["attempt_count"] = int(inbox.get("attempt_count") or 0) + 1
         inbox["updated_at"] = datetime.now(tz=UTC)
         return int(inbox["attempt_count"])
+
+    def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
+        del snapshot_id, changes
+        reject_snapshot_mutation()
 
     def persist_queued_intake(
         self,

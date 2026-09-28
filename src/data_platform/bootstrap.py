@@ -47,6 +47,9 @@ from data_platform.foundation.infrastructure.queue.celery_app import (
     LAYER2_INTAKE_QUEUE,
     create_celery_app,
 )
+from data_platform.foundation.infrastructure.queue.published_asset_sink import (
+    CeleryPublishedAssetSink,
+)
 from data_platform.foundation.infrastructure.queue.smoke_publisher import (
     SMOKE_TASK_NAME,
     BoundedSmokePublisher,
@@ -68,6 +71,9 @@ from data_platform.layer1.application.ports.embedding_index import (
 from data_platform.layer1.application.ports.llm_classifier import LlmClassifier
 from data_platform.layer1.application.use_cases.cancel_operation import CancelOperation
 from data_platform.layer1.application.use_cases.claim_review_task import ClaimReviewTask
+from data_platform.layer1.application.use_cases.dispatch_publication_outbox import (
+    DispatchPublicationOutbox,
+)
 from data_platform.layer1.application.use_cases.enqueue_publication import EnqueuePublication
 from data_platform.layer1.application.use_cases.execute_classification import ExecuteClassification
 from data_platform.layer1.application.use_cases.execute_index_document import ExecuteIndexDocument
@@ -545,7 +551,12 @@ def build_runtime(
         },
         index_document_executor=IndexDocumentTaskHandler(execute_index),
         classify_asset_executor=ClassifyAssetTaskHandler(execute_classification),
-        catalog_publish_executor=CatalogPublishTaskHandler(execute_publication),
+        catalog_publish_executor=CatalogPublishTaskHandler(
+            execute_publication,
+            DispatchPublicationOutbox(
+                source_repository, CeleryPublishedAssetSink(celery)
+            ),
+        ),
     )
     register_operation_task(
         celery,

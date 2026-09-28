@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.inbox import PublishedAssetEvent
 from data_platform.layer2.domain.processing_run import PlanLike
 
@@ -66,3 +67,17 @@ def create_workflow_snapshot(
         raw_reference=plan.raw_reference,
         created_at=now,
     )
+
+
+def reject_snapshot_mutation() -> None:
+    raise Layer2Error(
+        Layer2ErrorCode.L2_INTERNAL_ERROR,
+        "Workflow snapshot cannot change after it is planned",
+    )
+
+
+def replace_workflow_snapshot(
+    snapshot: WorkflowSnapshot, **_changes: object
+) -> WorkflowSnapshot:
+    del snapshot
+    reject_snapshot_mutation()

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
 from data_platform.layer2.domain.run_states import InboxStatus
+from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 from data_platform.layer2.infrastructure.db.models import (
     InboxEventModel,
     Layer2OutboxCommandModel,
@@ -165,6 +166,10 @@ class SqlIntakeUnitOfWork:
         inbox.attempt_count = int(inbox.attempt_count) + 1
         inbox.updated_at = datetime.now(tz=UTC)
         return int(inbox.attempt_count)
+
+    def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
+        del snapshot_id, changes
+        reject_snapshot_mutation()
 
     def persist_queued_intake(
         self,

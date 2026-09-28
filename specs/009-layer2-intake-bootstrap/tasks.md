@@ -164,13 +164,13 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: `f007-demo --fixture A` rồi consumer public boundary; cùng `correlation_id`.
 
-- [ ] T061 [P] [US6] Viết architecture tests Layer 1 không import `data_platform.layer2`; Layer 2 không import Layer 1 non-contracts trong `tests/architecture/test_f008_cross_layer.py`
-- [ ] T062 [P] [US6] Viết unit tests snapshot immutable sau `PLANNED` trong `tests/unit/layer2/test_f008_snapshot_immutability.py`
-- [ ] T063 [US6] Wire `DispatchPublicationOutbox` sau `ExecutePublication` SUCCEEDED trong `src/data_platform/layer1/workers/catalog_publish_task.py`
-- [ ] T064 [US6] Celery `PublicationOutboxSink` chỉ `layer1.asset.published` → task intake (không import Layer 2 từ `layer1`) trong `src/data_platform/foundation/infrastructure/queue/published_asset_sink.py` và `src/data_platform/bootstrap.py`
-- [ ] T065 [US6] Viết integration dispatcher → fake broker → ingest trong `tests/integration/layer2/test_f008_handoff_bridge.py`
-- [ ] T066 [US6] Chặn snapshot UPDATE sau `PLANNED` trong `src/data_platform/layer2/infrastructure/db/repository.py` và `src/data_platform/layer2/domain/workflow_snapshot.py`
-- [ ] T067 [US6] Viết E2E AC-015 F007 gold SQL → F008 `QUEUED` trong `tests/e2e/test_f008_f007_handoff.py`
+- [X] T061 [P] [US6] Viết architecture tests Layer 1 không import `data_platform.layer2`; Layer 2 không import Layer 1 non-contracts trong `tests/architecture/test_f008_cross_layer.py`
+- [X] T062 [P] [US6] Viết unit tests snapshot immutable sau `PLANNED` trong `tests/unit/layer2/test_f008_snapshot_immutability.py`
+- [X] T063 [US6] Wire `DispatchPublicationOutbox` sau `ExecutePublication` SUCCEEDED trong `src/data_platform/layer1/workers/catalog_publish_task.py`
+- [X] T064 [US6] Celery `PublicationOutboxSink` chỉ `layer1.asset.published` → task intake (không import Layer 2 từ `layer1`) trong `src/data_platform/foundation/infrastructure/queue/published_asset_sink.py` và `src/data_platform/bootstrap.py`
+- [X] T065 [US6] Viết integration dispatcher → fake broker → ingest trong `tests/integration/layer2/test_f008_handoff_bridge.py`
+- [X] T066 [US6] Chặn snapshot UPDATE sau `PLANNED` trong `src/data_platform/layer2/infrastructure/db/repository.py` và `src/data_platform/layer2/domain/workflow_snapshot.py`
+- [X] T067 [US6] Viết E2E AC-015 F007 gold SQL → F008 `QUEUED` trong `tests/e2e/test_f008_f007_handoff.py`
 
 **Checkpoint**: Handoff public boundary hoàn tất; demo không chỉ gọi use case Layer 2.
 
