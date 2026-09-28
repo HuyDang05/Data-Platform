@@ -189,6 +189,7 @@ from data_platform.layer1.workers.operation_task import (
     register_operation_task,
 )
 from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
+from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
 from data_platform.layer2.infrastructure.intake.file_policy import (
@@ -698,10 +699,12 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.catalog_mapping = FileCatalogMapping()
     app.state.publisher_directory = FilePublisherDirectory()
     app.state.intake_policy = FileIntakePolicy()
+    layer2_store = SqlIntakeStore(runtime.database.session_factory)
     mount_layer2_v1_routes(
         app,
-        intake_store=SqlIntakeStore(runtime.database.session_factory),
+        intake_store=layer2_store,
         readers=FileReaderDirectory(),
+        get_run=GetRun(layer2_store),
     )
     mount_source_registry_routes(
         app,

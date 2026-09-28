@@ -147,12 +147,12 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: Tenant đúng 200; tenant khác 404; response không secret/raw event.
 
-- [ ] T055 [P] [US5] Viết contract tests GET 200/404 envelope trong `tests/contract/test_f008_run_status_api.py`
-- [ ] T056 [US5] Viết integration cross-tenant concealment trong `tests/integration/layer2/test_f008_run_status.py`
-- [ ] T057 [US5] Hiện thực `get_run` (tenant filter, 404 conceal) trong `src/data_platform/layer2/application/use_cases/get_run.py`
-- [ ] T058 [US5] Wire GET + scope `layer2:run:read` trong `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/bootstrap.py`
-- [ ] T059 [US5] Đảm bảo status DTO không gồm raw payload/`secret_ref` trong `src/data_platform/layer2/contracts/v1/run.py`
-- [ ] T060 [US5] Viết E2E AC-013 `cross-tenant-status` trong `tests/e2e/test_f008_run_status.py`
+- [X] T055 [P] [US5] Viết contract tests GET 200/404 envelope trong `tests/contract/test_f008_run_status_api.py`
+- [X] T056 [US5] Viết integration cross-tenant concealment trong `tests/integration/layer2/test_f008_run_status.py`
+- [X] T057 [US5] Hiện thực `get_run` (tenant filter, 404 conceal) trong `src/data_platform/layer2/application/use_cases/get_run.py`
+- [X] T058 [US5] Wire GET + scope `layer2:run:read` trong `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/bootstrap.py`
+- [X] T059 [US5] Đảm bảo status DTO không gồm raw payload/`secret_ref` trong `src/data_platform/layer2/contracts/v1/run.py`
+- [X] T060 [US5] Viết E2E AC-013 `cross-tenant-status` trong `tests/e2e/test_f008_run_status.py`
 
 **Checkpoint**: Data Engineer xem được QUEUED/BLOCKED; conceal cross-tenant.
 

@@ -8,10 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, status
 
 from data_platform.layer2.api.v1.access import require_layer2_access
-from data_platform.layer2.application.ports.intake_store import IntakeStore
+from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.contracts.v1.common import Layer2ErrorEnvelope
 from data_platform.layer2.contracts.v1.run import ProcessingRunStatusView
-from data_platform.layer2.domain.run_states import ProcessingRunStatus
 from data_platform.layer2.infrastructure.intake.file_policy import FileReaderDirectory
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.errors import PlatformError
@@ -56,16 +55,7 @@ def get_layer2_run(
     request: Request,
     context: Annotated[AccessContext, Depends(require_layer2_run_read)] = None,  # type: ignore[assignment]
 ) -> ProcessingRunStatusView:
-    store = getattr(request.app.state, "layer2_intake_store", None)
-    if store is None:
+    getter = getattr(request.app.state, "get_layer2_run", None)
+    if getter is None:
         raise PlatformError(code="NOT_FOUND", message="Resource not found")
-    with cast(IntakeStore, store).transaction() as unit:
-        row = unit.get_run(context.tenant_id, run_id)
-    if row is None:
-        raise PlatformError(code="NOT_FOUND", message="Resource not found")
-    return ProcessingRunStatusView.model_validate(
-        {
-            **row,
-            "status": ProcessingRunStatus(str(row["status"])),
-        }
-    )
+    return cast(GetRun, getter).execute(run_id, context)

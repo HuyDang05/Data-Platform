@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -11,8 +12,29 @@ from pydantic import Field, field_validator
 from data_platform.layer2.contracts.v1.common import StrictLayer2V1Contract
 from data_platform.layer2.domain.run_states import ProcessingRunStatus
 
+FORBIDDEN_RUN_STATUS_FIELDS = frozenset(
+    {
+        "payload",
+        "event",
+        "secret_ref",
+        "raw_reference",
+        "raw_event",
+        "credential",
+        "password",
+        "api_key",
+        "token",
+        "bearer",
+        "refresh_token",
+        "private_key",
+        "source_id",
+        "source_type",
+    }
+)
+
 
 class ProcessingRunStatusView(StrictLayer2V1Contract):
+    """Public run status. Omits raw event payload, secret_ref, and raw_reference."""
+
     schema_version: Literal["1.0"] = "1.0"
     run_id: UUID
     tenant_id: str
@@ -29,6 +51,17 @@ class ProcessingRunStatusView(StrictLayer2V1Contract):
     correlation_id: UUID
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_stored_run(cls, row: Mapping[str, object]) -> Self:
+        payload = {
+            key: row[key]
+            for key in cls.model_fields
+            if key in row and key != "schema_version"
+        }
+        if "status" in payload:
+            payload["status"] = ProcessingRunStatus(str(payload["status"]))
+        return cls.model_validate(payload)
 
     @field_validator("created_at", "updated_at")
     @classmethod
