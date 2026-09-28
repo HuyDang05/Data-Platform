@@ -62,9 +62,7 @@ def test_extra_event_field_rejects_without_source_access() -> None:
         ("SUPERSEDED", Layer2ErrorCode.L2_PLAN_NOT_READY),
     ],
 )
-def test_plan_lifecycle_does_not_queue_or_choose_newer(
-    status: str, code: Layer2ErrorCode
-) -> None:
+def test_plan_lifecycle_does_not_queue_or_choose_newer(status: str, code: Layer2ErrorCode) -> None:
     plan = valid_plan_document()
     object.__setattr__(plan, "status", status)
     event = valid_published_event()

@@ -553,9 +553,7 @@ def build_runtime(
         classify_asset_executor=ClassifyAssetTaskHandler(execute_classification),
         catalog_publish_executor=CatalogPublishTaskHandler(
             execute_publication,
-            DispatchPublicationOutbox(
-                source_repository, CeleryPublishedAssetSink(celery)
-            ),
+            DispatchPublicationOutbox(source_repository, CeleryPublishedAssetSink(celery)),
         ),
     )
     register_operation_task(
@@ -566,9 +564,7 @@ def build_runtime(
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
 
-    def fetch_plan_view(
-        tenant_id: str, plan_id: UUID, version: int
-    ) -> ProcessingPlanView | None:
+    def fetch_plan_view(tenant_id: str, plan_id: UUID, version: int) -> ProcessingPlanView | None:
         try:
             plan = get_processing_plan.execute(
                 plan_id,

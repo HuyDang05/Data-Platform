@@ -43,9 +43,9 @@ def parse_published_event(payload: Mapping[str, object]) -> PublishedAssetEvent:
         producer=REQUIRED_PRODUCER,
         tenant_id=str(payload["tenant_id"]),
         asset_id=UUID(str(payload["asset_id"])),
-        asset_version=int(payload["asset_version"]),
+        asset_version=int(str(payload["asset_version"])),
         trust_state=str(payload["trust_state"]),
         catalog_ref=str(payload["catalog_ref"]),
         processing_plan_id=UUID(str(payload["processing_plan_id"])),
-        processing_plan_version=int(payload["processing_plan_version"]),
+        processing_plan_version=int(str(payload["processing_plan_version"])),
     )

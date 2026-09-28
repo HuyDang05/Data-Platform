@@ -148,6 +148,8 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "f007-sql-e2e": ("tests/e2e/test_f007_publish_sql.py",),
     "f007-etag-e2e": ("tests/e2e/test_f007_etag_conflict.py",),
     "f007-outage-e2e": ("tests/e2e/test_f007_catalog_outage.py",),
+    "f008-valid-sql-e2e": ("tests/e2e/test_f008_valid_intake.py",),
+    "f008-f007-handoff-e2e": ("tests/e2e/test_f008_f007_handoff.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -178,6 +180,8 @@ _VERIFY_SCENARIO_MARKERS = {
     "f007-sql-e2e": "e2e",
     "f007-etag-e2e": "e2e",
     "f007-outage-e2e": "e2e",
+    "f008-valid-sql-e2e": "e2e",
+    "f008-f007-handoff-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1991,6 +1995,8 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
     artifact_namespace = (
         "f007"
         if resolved_scenario.startswith("f007-")
+        else "f008"
+        if resolved_scenario.startswith("f008-")
         else "f006"
         if resolved_scenario.startswith("f006-")
         else "f005"
@@ -2396,6 +2402,124 @@ def write_f007_acceptance_report() -> dict[str, object]:
     )
     return {
         "feature": "F007",
+        "fixture": mapped,
+        "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
+    }
+
+
+_F008_DEMO_SCENARIOS = {
+    "valid-sql-ready": "f008-valid-sql-e2e",
+    "e2e-from-f007": "f008-f007-handoff-e2e",
+}
+_F008_REQUIRED_READERS = frozenset({"engineer-hr", "engineer-other"})
+
+
+def inspect_f008_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
+    """Verify gold intake fixtures, policy, and reader directory."""
+    if action != "verify":
+        raise ValueError("f008-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f008-fixtures --set must be p1")
+    root = PROJECT_ROOT / "infra" / "fixtures" / "intake"
+    gold = json.loads((root / "gold-expectations.json").read_text(encoding="utf-8"))
+    policy = json.loads((root / "intake-policy-f008-v1.json").read_text(encoding="utf-8"))
+    readers = json.loads((root / "readers-f008-v1.json").read_text(encoding="utf-8"))
+    if gold.get("fixture_id") != "f008-intake-p1":
+        raise ValueError("F008 gold fixture_id mismatch")
+    if gold.get("intake_policy_version") != policy.get("policy_version"):
+        raise ValueError("F008 intake policy version mismatch")
+    if gold.get("reader_directory_version") != readers.get("snapshot_version"):
+        raise ValueError("F008 reader directory version mismatch")
+    if gold.get("queue_name") != "layer2.intake.v1":
+        raise ValueError("F008 queue_name must be layer2.intake.v1")
+    p1 = gold.get("p1_set")
+    if not isinstance(p1, list) or "valid-sql-ready" not in p1 or "cross-tenant-status" not in p1:
+        raise ValueError("F008 P1 gold set is incomplete")
+    if gold.get("event_hash_algorithm") != "sha256-jcs-f008-event-v1":
+        raise ValueError("F008 event hash algorithm mismatch")
+    actors = {
+        str(item.get("actor_id")) for item in readers.get("readers", ()) if isinstance(item, dict)
+    }
+    if not actors >= _F008_REQUIRED_READERS:
+        raise ValueError("F008 reader directory is missing required actors")
+    dumped_policy = json.dumps(policy)
+    if "STRUCTURED_EXTRACTION" not in dumped_policy:
+        raise ValueError("F008 policy must allow STRUCTURED_EXTRACTION")
+    return {
+        "action": action,
+        "fixture_set": fixture_set,
+        "fixture_id": gold.get("fixture_id"),
+        "p1": p1,
+        "queue_name": gold.get("queue_name"),
+        "extraction": False,
+        "crm_query": False,
+        "note": (
+            "Consume layer1.asset.published v1.0. Queue STRUCTURED_EXTRACTION only. "
+            "Do not POST create-run or execute extractors."
+        ),
+    }
+
+
+def run_f008_demo(
+    *, fixture: str | None = None, flow: str | None = None, ci: bool = False
+) -> dict[str, object]:
+    """Run F008 intake demo: valid-sql-ready or e2e-from-f007."""
+    key = flow if flow == "e2e-from-f007" else fixture
+    scenario = _F008_DEMO_SCENARIOS.get(str(key or ""))
+    if scenario is None:
+        raise ValueError("f008-demo requires --fixture valid-sql-ready or --flow e2e-from-f007")
+    mapped = inspect_f008_fixtures(action="verify", fixture_set="p1")
+    verification = run_verify(scenario=scenario, ci=ci)
+    report = write_f008_acceptance_report()
+    return {
+        "feature": "F008",
+        "fixture": key,
+        "fixture_map": mapped,
+        "extraction": False,
+        "source_adapter": False,
+        "verification": verification.as_dict(),
+        "report": report["report"],
+    }
+
+
+def write_f008_acceptance_report() -> dict[str, object]:
+    """Record F008 P1 intake acceptance after matching E2E files pass."""
+    mapped = inspect_f008_fixtures(action="verify", fixture_set="p1")
+    artifact_root = PROJECT_ROOT / "artifacts" / "f008"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    report_path = artifact_root / "acceptance-report.md"
+    report_path.write_text(
+        "\n".join(
+            [
+                "# F008 acceptance report",
+                "",
+                "Layer 2 intake bootstrap. Consume public `layer1.asset.published` v1.0,",
+                "validate ProcessingPlan READY/VERIFIED, queue `STRUCTURED_EXTRACTION`.",
+                "F008 does not extract data, query CRM, create runs via POST, or add Kafka.",
+                "",
+                "## `valid-sql-ready` (AC-001)",
+                "",
+                "- Scenario: `f008-valid-sql-e2e` (`tests/e2e/test_f008_valid_intake.py`)",
+                "- One QUEUED run, one snapshot, same correlation_id, 0 source adapters",
+                "",
+                "## `e2e-from-f007` (AC-015)",
+                "",
+                "- Scenario: `f008-f007-handoff-e2e` (`tests/e2e/test_f008_f007_handoff.py`)",
+                "- F007 gold SQL Fixture A outbox → Celery task name `data_platform.layer2.intake`",
+                "- Public event boundary only; Layer 1 does not import Layer 2",
+                "",
+                "## Boundary",
+                "",
+                "P1 gold set is listed in `infra/fixtures/intake/gold-expectations.json`.",
+                "Queue `layer2.intake.v1`. GET run status is tenant-scoped. No extraction.",
+                "",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "feature": "F008",
         "fixture": mapped,
         "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
     }
@@ -3645,6 +3769,19 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         if arguments.review_fixture not in {"A", "F", "G"}:
             raise ValueError("f007-demo requires --fixture A, F, or G")
         return
+    if command == "f008-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f008-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f008-fixtures --set must be p1 when set")
+        return
+    if command == "f008-demo":
+        if arguments.flow == "e2e-from-f007":
+            return
+        if arguments.review_fixture == "valid-sql-ready":
+            return
+        raise ValueError("f008-demo requires --fixture valid-sql-ready or --flow e2e-from-f007")
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3731,6 +3868,8 @@ def _parser() -> argparse.ArgumentParser:
             "f006-demo",
             "f007-fixtures",
             "f007-demo",
+            "f008-fixtures",
+            "f008-demo",
         ),
     )
     parser.add_argument(
@@ -3747,7 +3886,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--idempotency-key")
     parser.add_argument("--wait", action="store_true")
     parser.add_argument("--version", choices=("v1", "v2"))
-    parser.add_argument("--flow", choices=("rest", "mcp", "index", "retrieve"))
+    parser.add_argument("--flow", choices=("rest", "mcp", "index", "retrieve", "e2e-from-f007"))
     parser.add_argument(
         "--mode",
         choices=("RULE_ONLY", "RULE_GLOSSARY", "RULE_GLOSSARY_CONTEXT", "FULL"),
@@ -3755,7 +3894,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--llm", dest="llm_profile", choices=("fake", "disabled"))
     parser.add_argument("--set", dest="fixture_set", choices=("p1",))
     parser.add_argument("--gold", choices=("p1",))
-    parser.add_argument("--fixture", dest="review_fixture", choices=("A", "F", "G"))
+    parser.add_argument(
+        "--fixture", dest="review_fixture", choices=("A", "F", "G", "valid-sql-ready")
+    )
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
     parser.add_argument("--host")
@@ -3976,6 +4117,37 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 json.dumps(
                     {"ok": False, "command": "f007-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f008-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f008_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "f008-demo":
+        try:
+            demo_result = run_f008_demo(
+                fixture=cast(str | None, arguments.review_fixture),
+                flow=cast(str | None, arguments.flow),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f008-demo", "error_type": type(error).__name__}
                 )
             )
             return 1

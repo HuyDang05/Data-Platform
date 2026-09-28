@@ -180,12 +180,12 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Purpose**: Demo commands, docs, gates. Không LangGraph/Polars/OCR, không POST runs.
 
-- [ ] T068 [P] Invariants: 0 extractor/source adapter; correlation xuyên; metrics intake tối thiểu trong `tests/security/test_f008_core_invariants.py`
-- [ ] T069 Thêm `f008-fixtures verify` và `f008-demo` (`valid-sql-ready`, `e2e-from-f007`) trong `scripts/dev.py` theo `specs/009-layer2-intake-bootstrap/quickstart.md`
-- [ ] T070 [P] Cập nhật README Layer 2 intake (không extraction) trong `README.md`
-- [ ] T071 [P] Cập nhật runbook migrate ba namespace trong `docs/runbooks/local-development.md`
-- [ ] T072 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
-- [ ] T073 Chạy quickstart F008 và ghi `artifacts/f008/acceptance-report.md`
+- [X] T068 [P] Invariants: 0 extractor/source adapter; correlation xuyên; metrics intake tối thiểu trong `tests/security/test_f008_core_invariants.py`
+- [X] T069 Thêm `f008-fixtures verify` và `f008-demo` (`valid-sql-ready`, `e2e-from-f007`) trong `scripts/dev.py` theo `specs/009-layer2-intake-bootstrap/quickstart.md`
+- [X] T070 [P] Cập nhật README Layer 2 intake (không extraction) trong `README.md`
+- [X] T071 [P] Cập nhật runbook migrate ba namespace trong `docs/runbooks/local-development.md`
+- [X] T072 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
+- [X] T073 Chạy quickstart F008 và ghi `artifacts/f008/acceptance-report.md`
 
 ---
 

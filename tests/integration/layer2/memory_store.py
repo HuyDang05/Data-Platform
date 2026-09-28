@@ -136,9 +136,7 @@ class MemoryIntakeUnit:
         command_type = str(outbox.get("command_type") or ENQUEUE_STRUCTURED_EXTRACTION)
         key = logical_outbox_key(tenant_id, run_id, command_type)
         already = any(
-            logical_outbox_key(
-                str(item["tenant_id"]), item["run_id"], str(item["command_type"])
-            )
+            logical_outbox_key(str(item["tenant_id"]), item["run_id"], str(item["command_type"]))
             == key
             for item in self._store.outbox
         )

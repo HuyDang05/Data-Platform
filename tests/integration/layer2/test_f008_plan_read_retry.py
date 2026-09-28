@@ -19,9 +19,7 @@ class _ServiceUnavailable(Exception):
 @pytest.mark.integration
 def test_transient_503_then_success_creates_one_queued_run() -> None:
     store = MemoryIntakeStore()
-    reader = FlakyPlanReader(
-        valid_plan_document(), failures=1, error=_ServiceUnavailable()
-    )
+    reader = FlakyPlanReader(valid_plan_document(), failures=1, error=_ServiceUnavailable())
     use_case = IngestPublishedAsset(store, reader, intake_policy(), FixedClock(NOW))
     event = valid_published_event()
 

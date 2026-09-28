@@ -35,8 +35,7 @@ class ProcessingRunModel(Base):
         CheckConstraint("processing_plan_version >= 1", name="ck_processing_runs_plan_version"),
         CheckConstraint("asset_version >= 1", name="ck_processing_runs_asset_version"),
         CheckConstraint(
-            "status IN ('RECEIVED','VALIDATING','PLANNED','QUEUED','BLOCKED','FAILED',"
-            "'CANCELLED')",
+            "status IN ('RECEIVED','VALIDATING','PLANNED','QUEUED','BLOCKED','FAILED','CANCELLED')",
             name="ck_processing_runs_status",
         ),
         CheckConstraint("status <> 'RUNNING'", name="ck_processing_runs_no_running"),

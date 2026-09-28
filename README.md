@@ -132,3 +132,24 @@ The fixture command checks mapping, publication policy, publishers, and gold A/B
 Demo A is SQL Table + READY plan; demo F is ETag CONFLICT; demo G is catalog 503 RETRYING.
 Reports write to `artifacts/f007/acceptance-report.md`. See the
 [F007 acceptance guide](specs/008-publish-catalog-handoff/quickstart.md).
+
+- F008 consumes the public `layer1.asset.published` event into a Layer 2
+  **ProcessingRun** (`QUEUED`) and an immutable workflow snapshot. It does **not**
+  extract rows, query CRM, POST `/api/v1/layer2/runs`, or add Kafka. Status is
+  `GET /api/v1/layer2/runs/{run_id}` with tenant concealment.
+
+Run the pinned F008 intake acceptance path:
+
+```bash
+uv run --frozen python scripts/verify_contracts.py
+uv run --frozen python scripts/dev.py f008-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f008-demo --fixture valid-sql-ready
+uv run --frozen python scripts/dev.py f007-demo --fixture A
+uv run --frozen python scripts/dev.py f008-demo --flow e2e-from-f007
+```
+
+The fixture command checks intake policy, readers (`layer2:run:read`), and the 22-item
+P1 gold set. Demo `valid-sql-ready` queues one run; `e2e-from-f007` follows F007 Fixture A
+through the outbox/Celery public boundary. Reports write to
+`artifacts/f008/acceptance-report.md`. See the
+[F008 acceptance guide](specs/009-layer2-intake-bootstrap/quickstart.md).

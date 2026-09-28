@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, is_dataclass
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID, uuid4
 
+from data_platform.layer2.application.intake_metrics import IntakeMetrics
 from data_platform.layer2.application.ports.intake_audit import IntakeSecurityRecorder
 from data_platform.layer2.application.ports.intake_store import IntakeStore
 from data_platform.layer2.application.ports.processing_plan_reader import ProcessingPlanReader
@@ -15,6 +16,7 @@ from data_platform.layer2.domain.event_hash import event_payload_sha256
 from data_platform.layer2.domain.inbox import PublishedAssetEvent, parse_published_event
 from data_platform.layer2.domain.outbox import enqueue_structured_extraction_command
 from data_platform.layer2.domain.processing_run import (
+    PlanLike,
     ProcessingRun,
     create_blocked_run,
     create_queued_run,
@@ -70,12 +72,14 @@ class IngestPublishedAsset:
         clock: Clock,
         *,
         audit: IntakeSecurityRecorder | None = None,
+        metrics: IntakeMetrics | None = None,
     ) -> None:
         self._store = store
         self._plan_reader = plan_reader
         self._policy = policy
         self._clock = clock
         self._audit = audit
+        self.metrics = metrics or IntakeMetrics()
 
     def execute(self, event_payload: Mapping[str, object]) -> IntakeResult:
         attempts = 0
@@ -99,6 +103,7 @@ class IngestPublishedAsset:
                     processing_plan_version=event.processing_plan_version,
                     status=InboxStatus.RECEIVED,
                 )
+                self.metrics.received += 1
                 existing = unit.get_inbox(event.tenant_id, event.event_id)
             if existing is None:
                 raise Layer2Error(
@@ -137,6 +142,7 @@ class IngestPublishedAsset:
                         run_id=UUID(str(run_id)),
                         status=InboxStatus.DEDUPLICATED,
                     )
+                    self.metrics.deduplicated += 1
                     return _result_from_run(run_row, created=False)
             attempts = unit.record_plan_read_attempt(event.tenant_id, event.event_id)
 
@@ -200,6 +206,11 @@ class IngestPublishedAsset:
                     Layer2ErrorCode.L2_INTERNAL_ERROR,
                     "ProcessingRun was not visible after persist",
                 )
+            if created:
+                self.metrics.accepted += 1
+                self.metrics.queued_runs += 1
+            else:
+                self.metrics.deduplicated += 1
             return _result_from_run(stored, created=created)
 
     def _persist_blocked(self, event: object, plan: object, error: Layer2Error) -> None:
@@ -213,6 +224,7 @@ class IngestPublishedAsset:
         )
         with self._store.transaction() as unit:
             unit.persist_blocked_intake(inbox_event_id=event.event_id, run=_run_row(run))
+        self.metrics.blocked += 1
 
     def _plan_read_outcome(
         self, event: PublishedAssetEvent, error: Layer2Error, attempts: int
@@ -229,7 +241,9 @@ class IngestPublishedAsset:
                     status=InboxStatus.FAILED,
                     error_code=str(error.code),
                 )
+            self.metrics.failed += 1
         if exhausted:
+            self.metrics.retry_exhausted += 1
             return Layer2Error(
                 Layer2ErrorCode.L2_PLAN_READ_UNAVAILABLE,
                 "ProcessingPlan could not be read",
@@ -245,9 +259,7 @@ class IngestPublishedAsset:
             return
         try:
             event_id = UUID(str(raw_event_id))
-            correlation_id = (
-                UUID(str(raw_correlation)) if raw_correlation is not None else uuid4()
-            )
+            correlation_id = UUID(str(raw_correlation)) if raw_correlation is not None else uuid4()
             digest = event_payload_sha256(payload)
         except (TypeError, ValueError):
             return
@@ -257,7 +269,7 @@ class IngestPublishedAsset:
         parsed_version: int | None
         try:
             parsed_plan_id = UUID(str(plan_id)) if plan_id is not None else None
-            parsed_version = int(plan_version) if plan_version is not None else None
+            parsed_version = int(str(plan_version)) if plan_version is not None else None
         except (TypeError, ValueError):
             parsed_plan_id = None
             parsed_version = None
@@ -280,6 +292,8 @@ class IngestPublishedAsset:
                 status=InboxStatus.REJECTED,
                 error_code=str(error.code),
             )
+        self.metrics.received += 1
+        self.metrics.rejected += 1
 
     def _record_conflict(
         self,
@@ -304,7 +318,7 @@ def _read_plan(
     tenant_id: str,
     plan_id: UUID,
     version: int,
-) -> object:
+) -> PlanLike:
     try:
         plan = reader.read(tenant_id, plan_id, version=version)
     except Layer2Error:
@@ -320,7 +334,7 @@ def _read_plan(
             Layer2ErrorCode.L2_PLAN_NOT_FOUND,
             "ProcessingPlan was not found for the published version",
         )
-    return plan
+    return cast(PlanLike, plan)
 
 
 def _assert_plan_safe(plan: object) -> None:

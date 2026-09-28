@@ -19,9 +19,7 @@ def test_ac015_f007_gold_sql_handoff_queues_one_run() -> None:
     layer1_worker = Path("src/data_platform/layer1/workers/catalog_publish_task.py")
     tree = ast.parse(layer1_worker.read_text(encoding="utf-8"))
     imported = [
-        node.module
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module
+        node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module
     ]
     assert not any(
         module == "data_platform.layer2" or module.startswith("data_platform.layer2.")

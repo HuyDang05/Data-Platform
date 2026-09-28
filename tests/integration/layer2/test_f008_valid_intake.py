@@ -21,9 +21,9 @@ from unit.layer2.conftest_f008 import (
 def test_valid_sql_ready_creates_one_queued_run_and_snapshot() -> None:
     store = MemoryIntakeStore()
     reader = FakePlanReader(valid_plan_document())
-    result = IngestPublishedAsset(
-        store, reader, intake_policy(), FixedClock(NOW)
-    ).execute(valid_published_event())
+    result = IngestPublishedAsset(store, reader, intake_policy(), FixedClock(NOW)).execute(
+        valid_published_event()
+    )
 
     assert result.status is ProcessingRunStatus.QUEUED
     assert result.correlation_id == CORRELATION

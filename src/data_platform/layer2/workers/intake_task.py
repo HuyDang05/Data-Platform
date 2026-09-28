@@ -62,9 +62,7 @@ def register_intake_task(
         except Layer2Error as error:
             if error.retryable:
                 countdown = min(2 ** (attempt - 1), 8)
-                raise task.retry(
-                    countdown=countdown, max_retries=max_attempts - 1
-                ) from error
+                raise task.retry(countdown=countdown, max_retries=max_attempts - 1) from error
             status = "dead_letter" if error.code == "L2_PLAN_READ_UNAVAILABLE" else "rejected"
             return {
                 "status": status,

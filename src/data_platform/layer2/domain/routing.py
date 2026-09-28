@@ -16,9 +16,14 @@ class RouteablePlan(Protocol):
 
 
 class RoutePolicy(Protocol):
-    allowed_source_types: tuple[str, ...]
-    allowed_asset_types: tuple[str, ...]
-    allowed_processors: tuple[str, ...]
+    @property
+    def allowed_source_types(self) -> tuple[str, ...]: ...
+
+    @property
+    def allowed_asset_types(self) -> tuple[str, ...]: ...
+
+    @property
+    def allowed_processors(self) -> tuple[str, ...]: ...
 
 
 def route_intake(plan: RouteablePlan, policy: RoutePolicy) -> str:

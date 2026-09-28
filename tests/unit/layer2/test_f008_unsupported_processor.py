@@ -30,9 +30,7 @@ def test_ingest_unsupported_processor_queues_nothing() -> None:
     store = MemoryIntakeStore()
     plan = valid_plan_document()
     object.__setattr__(plan, "recommended_processors", ("DOCUMENT_EXTRACTION",))
-    use_case = IngestPublishedAsset(
-        store, FakePlanReader(plan), intake_policy(), FixedClock(NOW)
-    )
+    use_case = IngestPublishedAsset(store, FakePlanReader(plan), intake_policy(), FixedClock(NOW))
     with pytest.raises(Layer2Error) as error:
         use_case.execute(valid_published_event())
     assert error.value.code == Layer2ErrorCode.L2_PROCESSOR_UNSUPPORTED

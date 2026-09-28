@@ -41,9 +41,7 @@ def test_openapi_get_run_200_and_404_envelopes() -> None:
 def test_get_run_200_matches_status_view_without_secrets() -> None:
     store = MemoryIntakeStore()
     run_id = ingest_valid_run(store)
-    response = status_client(store).get(
-        f"/api/v1/layer2/runs/{run_id}", headers=status_headers()
-    )
+    response = status_client(store).get(f"/api/v1/layer2/runs/{run_id}", headers=status_headers())
     assert response.status_code == 200
     body = response.json()
     view = ProcessingRunStatusView.model_validate(body)
@@ -56,9 +54,7 @@ def test_get_run_200_matches_status_view_without_secrets() -> None:
 def test_get_run_404_uses_stable_not_found_envelope() -> None:
     store = MemoryIntakeStore()
     ingest_valid_run(store)
-    response = status_client(store).get(
-        f"/api/v1/layer2/runs/{uuid4()}", headers=status_headers()
-    )
+    response = status_client(store).get(f"/api/v1/layer2/runs/{uuid4()}", headers=status_headers())
     assert response.status_code == 404
     envelope = ErrorEnvelope.model_validate(response.json())
     assert envelope.code == "NOT_FOUND"

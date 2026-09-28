@@ -55,9 +55,7 @@ class ProcessingRunStatusView(StrictLayer2V1Contract):
     @classmethod
     def from_stored_run(cls, row: Mapping[str, object]) -> Self:
         payload = {
-            key: row[key]
-            for key in cls.model_fields
-            if key in row and key != "schema_version"
+            key: row[key] for key in cls.model_fields if key in row and key != "schema_version"
         }
         if "status" in payload:
             payload["status"] = ProcessingRunStatus(str(payload["status"]))

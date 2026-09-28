@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import NoReturn, Protocol
 from uuid import UUID
 
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
@@ -13,8 +13,11 @@ from data_platform.layer2.domain.processing_run import PlanLike
 
 
 class SnapshotPolicy(Protocol):
-    workflow_definition_version: str
-    policy_version: str
+    @property
+    def workflow_definition_version(self) -> str: ...
+
+    @property
+    def policy_version(self) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,15 +72,13 @@ def create_workflow_snapshot(
     )
 
 
-def reject_snapshot_mutation() -> None:
+def reject_snapshot_mutation() -> NoReturn:
     raise Layer2Error(
         Layer2ErrorCode.L2_INTERNAL_ERROR,
         "Workflow snapshot cannot change after it is planned",
     )
 
 
-def replace_workflow_snapshot(
-    snapshot: WorkflowSnapshot, **_changes: object
-) -> WorkflowSnapshot:
+def replace_workflow_snapshot(snapshot: WorkflowSnapshot, **_changes: object) -> NoReturn:
     del snapshot
     reject_snapshot_mutation()

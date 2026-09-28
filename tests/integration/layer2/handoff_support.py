@@ -63,9 +63,7 @@ def publish_fixture_a() -> tuple[_Repo, _PubUnit, object]:
     catalog = FakeCatalog()
     clock = FixedClock(NOW)
     dispatcher = _MemoryPublisher()
-    EnqueuePublication(
-        repo, mapping, policy, _AllowPublishers(), dispatcher, clock
-    ).execute(
+    EnqueuePublication(repo, mapping, policy, _AllowPublishers(), dispatcher, clock).execute(
         asset_id,
         asset_version=1,
         expected_catalog_version=1,

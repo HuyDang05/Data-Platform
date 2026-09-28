@@ -39,8 +39,29 @@ uv run --frozen python scripts/dev.py migrate --profile development
 uv run --frozen python scripts/dev.py migration-status --profile development
 ```
 
-`migrate` is safe to repeat and uses a bounded advisory lock. Status must report current and
-expected head `f000_0001`. A mismatch is a stop condition; never stamp, drop, or reset a volume.
+Foundation `migrate` is safe to repeat and uses a bounded advisory lock. Status must
+report current and expected head `f000_0001` in `alembic_version`. A mismatch is a stop
+condition; never stamp, drop, or reset a volume.
+
+Layer 1 and Layer 2 use **separate** Alembic namespaces (do not reuse the Foundation
+version table):
+
+| Namespace | Config | Version table | Expected head |
+|-----------|--------|---------------|---------------|
+| Foundation | `alembic.ini` via `scripts/dev.py migrate` | `alembic_version` | `f000_0001` |
+| Layer 1 | `alembic-layer1.ini` (`migrate_layer1`) | `alembic_version_layer1` | `f007_0007` |
+| Layer 2 | `alembic-layer2.ini` (`migrate_layer2`) | `alembic_version_layer2` | `f008_0001` |
+
+Health `migration_namespaces` reports all three heads. Do not collapse Layer 2 onto
+Foundation or Layer 1 version tables.
+
+F008 intake demo (no CRM query, no extractor):
+
+```bash
+uv run --frozen python scripts/dev.py f008-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f008-demo --fixture valid-sql-ready
+uv run --frozen python scripts/dev.py f008-demo --flow e2e-from-f007
+```
 
 ## 4. Health and API documentation
 

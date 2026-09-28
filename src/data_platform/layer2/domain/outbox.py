@@ -8,9 +8,7 @@ from uuid import UUID, uuid4
 ENQUEUE_STRUCTURED_EXTRACTION = "enqueue_structured_extraction"
 
 
-def logical_outbox_key(
-    tenant_id: str, run_id: UUID, command_type: str
-) -> tuple[str, UUID, str]:
+def logical_outbox_key(tenant_id: str, run_id: UUID, command_type: str) -> tuple[str, UUID, str]:
     return (tenant_id, run_id, command_type)
 
 
