@@ -72,16 +72,16 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: Fixture `valid-sql-ready`; intake use case/worker tạo đúng một run `QUEUED` và một snapshot; 0 extractor.
 
-- [ ] T024 [P] [US1] Viết domain tests reconcile identity + route SQL TABLE/VIEW trong `tests/unit/layer2/test_f008_routing.py` và `tests/unit/layer2/test_f008_reconciliation.py`
-- [ ] T025 [P] [US1] Viết event hash tests `sha256-jcs-f008-event-v1` trong `tests/unit/layer2/test_f008_event_hash.py`
-- [ ] T026 [P] [US1] Viết contract tests intake task envelope trong `tests/contract/test_f008_intake_task.py`
-- [ ] T027 [US1] Viết integration `valid-sql-ready` (plan reader fake, 0 connector) trong `tests/integration/layer2/test_f008_valid_intake.py`
-- [ ] T028 [US1] Hiện thực domain inbox/run/snapshot/route trong `src/data_platform/layer2/domain/inbox.py`, `src/data_platform/layer2/domain/processing_run.py`, `src/data_platform/layer2/domain/workflow_snapshot.py` và `src/data_platform/layer2/domain/routing.py`
-- [ ] T029 [US1] Hiện thực `ingest_published_asset` (txn A inbox → đọc plan ngoài txn → txn B run/snapshot/outbox `QUEUED`) trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
-- [ ] T030 [US1] Hiện thực worker `intake_published_asset` trong `src/data_platform/layer2/workers/intake_task.py` và đăng ký Celery trong `src/data_platform/bootstrap.py`
-- [ ] T031 [US1] Bootstrap `ProcessingPlanReader`: callable `GetProcessingPlan` + `processing_plan_view` + `plan_mapper` (không HTTP loopback) trong `src/data_platform/bootstrap.py` và `src/data_platform/layer2/infrastructure/layer1/plan_reader.py`
-- [ ] T032 [US1] Persist unique inbox `(tenant_id, event_id)` và run semantic key trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T033 [US1] Viết E2E AC-001 `valid-sql-ready` trong `tests/e2e/test_f008_valid_intake.py`
+- [X] T024 [P] [US1] Viết domain tests reconcile identity + route SQL TABLE/VIEW trong `tests/unit/layer2/test_f008_routing.py` và `tests/unit/layer2/test_f008_reconciliation.py`
+- [X] T025 [P] [US1] Viết event hash tests `sha256-jcs-f008-event-v1` trong `tests/unit/layer2/test_f008_event_hash.py`
+- [X] T026 [P] [US1] Viết contract tests intake task envelope trong `tests/contract/test_f008_intake_task.py`
+- [X] T027 [US1] Viết integration `valid-sql-ready` (plan reader fake, 0 connector) trong `tests/integration/layer2/test_f008_valid_intake.py`
+- [X] T028 [US1] Hiện thực domain inbox/run/snapshot/route trong `src/data_platform/layer2/domain/inbox.py`, `src/data_platform/layer2/domain/processing_run.py`, `src/data_platform/layer2/domain/workflow_snapshot.py` và `src/data_platform/layer2/domain/routing.py`
+- [X] T029 [US1] Hiện thực `ingest_published_asset` (txn A inbox → đọc plan ngoài txn → txn B run/snapshot/outbox `QUEUED`) trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
+- [X] T030 [US1] Hiện thực worker `intake_published_asset` trong `src/data_platform/layer2/workers/intake_task.py` và đăng ký Celery trong `src/data_platform/bootstrap.py`
+- [X] T031 [US1] Bootstrap `ProcessingPlanReader`: callable `GetProcessingPlan` + `processing_plan_view` + `plan_mapper` (không HTTP loopback) trong `src/data_platform/bootstrap.py` và `src/data_platform/layer2/infrastructure/layer1/plan_reader.py`
+- [X] T032 [US1] Persist unique inbox `(tenant_id, event_id)` và run semantic key trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T033 [US1] Viết E2E AC-001 `valid-sql-ready` trong `tests/e2e/test_f008_valid_intake.py`
 
 **Checkpoint**: Demo intake SQL VERIFIED → `QUEUED`; 0 CRM/extractor.
 

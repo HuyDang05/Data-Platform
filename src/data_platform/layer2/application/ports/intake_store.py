@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from data_platform.layer2.domain.run_states import InboxStatus
@@ -26,7 +27,21 @@ class IntakeUnitOfWork(Protocol):
 
     def get_run(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None: ...
 
+    def get_run_by_plan(
+        self, tenant_id: str, plan_id: UUID, version: int
+    ) -> dict[str, object] | None: ...
+
     def get_inbox(self, tenant_id: str, event_id: UUID) -> dict[str, object] | None: ...
+
+    def persist_queued_intake(
+        self,
+        *,
+        inbox_event_id: UUID,
+        run: Mapping[str, Any],
+        snapshot: Mapping[str, Any],
+        step: Mapping[str, Any] | None,
+        outbox: Mapping[str, Any],
+    ) -> None: ...
 
 
 class IntakeStore(Protocol):

@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID, uuid4
 
 import uvicorn
 from celery import Celery
@@ -43,6 +44,7 @@ from data_platform.foundation.infrastructure.health.probes import (
 from data_platform.foundation.infrastructure.queue.celery_app import (
     FOUNDATION_QUEUE,
     LAYER1_OPERATION_QUEUE,
+    LAYER2_INTAKE_QUEUE,
     create_celery_app,
 )
 from data_platform.foundation.infrastructure.queue.smoke_publisher import (
@@ -130,6 +132,11 @@ from data_platform.layer1.application.use_cases.update_source import (
     UpdateDiscoveryScope,
     UpdateSourceConfiguration,
 )
+from data_platform.layer1.contracts.errors import ResourceNotFoundError
+from data_platform.layer1.contracts.v7.processing_plan import (
+    ProcessingPlanView,
+    processing_plan_view,
+)
 from data_platform.layer1.domain.chunking import StructureAwareChunker
 from data_platform.layer1.domain.source import SourceType
 from data_platform.layer1.infrastructure.catalog.fake import FakeCatalog
@@ -182,11 +189,18 @@ from data_platform.layer1.workers.operation_task import (
     register_operation_task,
 )
 from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
+from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
 from data_platform.layer2.infrastructure.intake.file_policy import (
     FileIntakePolicy,
     FileReaderDirectory,
 )
+from data_platform.layer2.infrastructure.layer1.plan_reader import ViewBackedProcessingPlanReader
+from data_platform.layer2.workers.intake_task import (
+    IntakePublishedAssetHandler,
+    register_intake_task,
+)
+from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
@@ -508,6 +522,38 @@ def build_runtime(
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
+
+    def fetch_plan_view(
+        tenant_id: str, plan_id: UUID, version: int
+    ) -> ProcessingPlanView | None:
+        try:
+            plan = get_processing_plan.execute(
+                plan_id,
+                AccessContext(
+                    environment_id=runtime_settings.environment_id,
+                    tenant_id=tenant_id,
+                    actor_id="layer2-intake",
+                    correlation_id=uuid4(),
+                ),
+                version=version,
+            )
+        except ResourceNotFoundError:
+            return None
+        return processing_plan_view(plan)
+
+    register_intake_task(
+        celery,
+        IntakePublishedAssetHandler(
+            IngestPublishedAsset(
+                SqlIntakeStore(database.session_factory),
+                ViewBackedProcessingPlanReader(fetch_plan_view),
+                FileIntakePolicy().load(),
+                runtime_clock,
+            )
+        ),
+        soft_time_limit=runtime_settings.worker_soft_limit_seconds,
+        hard_time_limit=runtime_settings.worker_hard_limit_seconds,
+    )
     migration = CheckMigration(SqlMigrationHeadReader(database.engine), runtime_build)
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
@@ -786,7 +832,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             [
                 "worker",
                 "--loglevel=INFO",
-                f"--queues={FOUNDATION_QUEUE},{LAYER1_OPERATION_QUEUE}",
+                f"--queues={FOUNDATION_QUEUE},{LAYER1_OPERATION_QUEUE},{LAYER2_INTAKE_QUEUE}",
             ]
         )
         return 0
