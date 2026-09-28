@@ -134,7 +134,7 @@ class SqlIntakeUnitOfWork:
         *,
         tenant_id: str,
         event_id: UUID,
-        run_id: UUID,
+        run_id: UUID | None,
         status: InboxStatus,
         error_code: str | None = None,
     ) -> None:
@@ -200,6 +200,77 @@ class SqlIntakeUnitOfWork:
             event_id=inbox_event_id,
             run_id=run["run_id"],
             status=InboxStatus.ACCEPTED,
+        )
+        return True
+
+    def persist_blocked_intake(
+        self,
+        *,
+        inbox_event_id: UUID,
+        run: Mapping[str, Any],
+    ) -> bool:
+        tenant_id = str(run["tenant_id"])
+        existing = self.get_run_by_plan(
+            tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+        )
+        if existing is not None:
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(existing["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+                error_code=str(run.get("error_code") or existing.get("error_code")),
+            )
+            return False
+        nested = self.session.begin_nested()
+        try:
+            self.session.add(
+                ProcessingRunModel(
+                    run_id=run["run_id"],
+                    tenant_id=run["tenant_id"],
+                    origin_event_id=run["origin_event_id"],
+                    processing_plan_id=run["processing_plan_id"],
+                    processing_plan_version=run["processing_plan_version"],
+                    plan_fingerprint=run["plan_fingerprint"],
+                    asset_id=run["asset_id"],
+                    asset_version=run["asset_version"],
+                    asset_type=run["asset_type"],
+                    source_id=run["source_id"],
+                    source_type=run["source_type"],
+                    route=run["route"] or None,
+                    status=run["status"],
+                    correlation_id=run["correlation_id"],
+                    workflow_snapshot_id=run["workflow_snapshot_id"],
+                    error_code=run["error_code"],
+                    created_at=run["created_at"],
+                    updated_at=run["updated_at"],
+                )
+            )
+            self.session.flush()
+            nested.commit()
+        except IntegrityError as error:
+            nested.rollback()
+            name = _constraint_name(error)
+            if name not in _RACE_CONSTRAINTS and name is not None:
+                raise
+            raced = self.get_run_by_plan(
+                tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+            )
+            if raced is None:
+                raise
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(raced["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+            )
+            return False
+        self.attach_inbox(
+            tenant_id=tenant_id,
+            event_id=inbox_event_id,
+            run_id=run["run_id"],
+            status=InboxStatus.ACCEPTED,
+            error_code=str(run["error_code"]) if run.get("error_code") else None,
         )
         return True
 

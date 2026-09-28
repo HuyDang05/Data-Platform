@@ -111,14 +111,14 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: Fixtures mismatch 6–17 + `secret-canary`; 0 connector.
 
-- [ ] T041 [P] [US3] Viết unit tests error mapping (schema, tenant, asset, plan version, catalog FQN, trust, plan status, fingerprint) trong `tests/unit/layer2/test_f008_fail_closed.py`
-- [ ] T042 [P] [US3] Viết unit tests `L2_PROCESSOR_UNSUPPORTED` vs malformed trong `tests/unit/layer2/test_f008_unsupported_processor.py`
-- [ ] T043 [P] [US3] Viết security tests secret canary (event/plan/log/API) trong `tests/security/test_f008_secret_canary.py`
-- [ ] T044 [US3] Viết integration fail-closed fixtures trong `tests/integration/layer2/test_f008_fail_closed.py`
-- [ ] T045 [US3] Hiện thực strict event validation (extra properties, timezone, producer) trong `src/data_platform/layer2/domain/event_contract.py`
-- [ ] T046 [US3] Hiện thực forbidden-key recursion trong `src/data_platform/layer2/domain/safety.py`
-- [ ] T047 [US3] Map error codes + `BLOCKED`/`REJECTED` không queue trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
-- [ ] T048 [US3] Viết E2E fail-closed sample (tenant mismatch + unsupported processor) trong `tests/e2e/test_f008_fail_closed.py`
+- [X] T041 [P] [US3] Viết unit tests error mapping (schema, tenant, asset, plan version, catalog FQN, trust, plan status, fingerprint) trong `tests/unit/layer2/test_f008_fail_closed.py`
+- [X] T042 [P] [US3] Viết unit tests `L2_PROCESSOR_UNSUPPORTED` vs malformed trong `tests/unit/layer2/test_f008_unsupported_processor.py`
+- [X] T043 [P] [US3] Viết security tests secret canary (event/plan/log/API) trong `tests/security/test_f008_secret_canary.py`
+- [X] T044 [US3] Viết integration fail-closed fixtures trong `tests/integration/layer2/test_f008_fail_closed.py`
+- [X] T045 [US3] Hiện thực strict event validation (extra properties, timezone, producer) trong `src/data_platform/layer2/domain/event_contract.py`
+- [X] T046 [US3] Hiện thực forbidden-key recursion trong `src/data_platform/layer2/domain/safety.py`
+- [X] T047 [US3] Map error codes + `BLOCKED`/`REJECTED` không queue trong `src/data_platform/layer2/application/use_cases/ingest_published_asset.py`
+- [X] T048 [US3] Viết E2E fail-closed sample (tenant mismatch + unsupported processor) trong `tests/e2e/test_f008_fail_closed.py`
 
 **Checkpoint**: 100% policy/contract fixtures chặn trước source; AC-006–010, AC-014.
 

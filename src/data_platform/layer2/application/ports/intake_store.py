@@ -43,12 +43,19 @@ class IntakeUnitOfWork(Protocol):
         outbox: Mapping[str, Any],
     ) -> bool: ...
 
+    def persist_blocked_intake(
+        self,
+        *,
+        inbox_event_id: UUID,
+        run: Mapping[str, Any],
+    ) -> bool: ...
+
     def attach_inbox(
         self,
         *,
         tenant_id: str,
         event_id: UUID,
-        run_id: UUID,
+        run_id: UUID | None,
         status: InboxStatus,
         error_code: str | None = None,
     ) -> None: ...

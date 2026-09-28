@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -11,6 +12,9 @@ from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.inbox import PublishedAssetEvent
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
 from data_platform.layer2.domain.run_states import ProcessingRunStatus, assert_f008_run_status
+
+_FINGERPRINT = re.compile(r"^[a-f0-9]{64}$")
+_SUPPORTED_PLAN_SCHEMA = "1.0"
 
 
 class CatalogRefLike(Protocol):
@@ -32,6 +36,7 @@ class PlanLike(Protocol):
     raw_reference: str
     recommended_processors: tuple[str, ...]
     catalog_ref: CatalogRefLike
+    schema_version: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +72,11 @@ class ProcessingRun:
 
 
 def reconcile_handoff(event: PublishedAssetEvent, plan: PlanLike) -> ReconciledHandoff:
+    if getattr(plan, "schema_version", _SUPPORTED_PLAN_SCHEMA) != _SUPPORTED_PLAN_SCHEMA:
+        raise Layer2Error(
+            Layer2ErrorCode.L2_SCHEMA_VERSION_UNSUPPORTED,
+            "ProcessingPlan schema_version is not supported",
+        )
     if event.tenant_id != plan.tenant_id:
         raise Layer2Error(
             Layer2ErrorCode.L2_TENANT_MISMATCH,
@@ -111,7 +121,7 @@ def reconcile_handoff(event: PublishedAssetEvent, plan: PlanLike) -> ReconciledH
             Layer2ErrorCode.L2_PLAN_NOT_READY,
             "ProcessingPlan is not READY",
         )
-    if len(plan.plan_fingerprint) != 64:
+    if _FINGERPRINT.fullmatch(plan.plan_fingerprint) is None:
         raise Layer2Error(
             Layer2ErrorCode.L2_PLAN_FINGERPRINT_INVALID,
             "plan_fingerprint must be sha256 hex",
@@ -158,6 +168,41 @@ def create_queued_run(
         correlation_id=event.correlation_id,
         workflow_snapshot_id=snapshot_id,
         error_code=None,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def create_blocked_run(
+    event: PublishedAssetEvent,
+    plan: PlanLike,
+    *,
+    now: datetime,
+    error_code: str,
+    route: str | None = None,
+) -> ProcessingRun:
+    status = ProcessingRunStatus.BLOCKED
+    assert_f008_run_status(status.value)
+    fingerprint = plan.plan_fingerprint
+    if _FINGERPRINT.fullmatch(fingerprint) is None:
+        fingerprint = "0" * 64
+    return ProcessingRun(
+        run_id=uuid4(),
+        tenant_id=event.tenant_id,
+        origin_event_id=event.event_id,
+        processing_plan_id=plan.processing_plan_id,
+        processing_plan_version=plan.processing_plan_version,
+        plan_fingerprint=fingerprint,
+        asset_id=plan.asset_id,
+        asset_version=plan.asset_version,
+        asset_type=plan.asset_type,
+        source_id=plan.source_id,
+        source_type=plan.source_type,
+        route=route or "",
+        status=status,
+        correlation_id=event.correlation_id,
+        workflow_snapshot_id=None,
+        error_code=error_code,
         created_at=now,
         updated_at=now,
     )

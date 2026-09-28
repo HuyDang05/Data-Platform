@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -12,21 +12,39 @@ from data_platform.layer2.application.ports.intake_store import IntakeStore
 from data_platform.layer2.application.ports.processing_plan_reader import ProcessingPlanReader
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.event_hash import event_payload_sha256
-from data_platform.layer2.domain.inbox import parse_published_event
+from data_platform.layer2.domain.inbox import PublishedAssetEvent, parse_published_event
 from data_platform.layer2.domain.outbox import enqueue_structured_extraction_command
 from data_platform.layer2.domain.processing_run import (
     ProcessingRun,
+    create_blocked_run,
     create_queued_run,
     reconcile_handoff,
 )
 from data_platform.layer2.domain.routing import RoutePolicy, route_intake
 from data_platform.layer2.domain.run_states import InboxStatus, ProcessingRunStatus
+from data_platform.layer2.domain.safety import assert_no_forbidden_keys
 from data_platform.layer2.domain.workflow_snapshot import (
     SnapshotPolicy,
     WorkflowSnapshot,
     create_workflow_snapshot,
 )
 from data_platform.shared.kernel.clock import Clock
+
+_BLOCKED_CODES = frozenset(
+    {
+        Layer2ErrorCode.L2_TENANT_MISMATCH,
+        Layer2ErrorCode.L2_ASSET_ID_MISMATCH,
+        Layer2ErrorCode.L2_ASSET_VERSION_MISMATCH,
+        Layer2ErrorCode.L2_PLAN_VERSION_MISMATCH,
+        Layer2ErrorCode.L2_CATALOG_REFERENCE_MISMATCH,
+        Layer2ErrorCode.L2_PLAN_NOT_READY,
+        Layer2ErrorCode.L2_TRUST_STATE_BLOCKED,
+        Layer2ErrorCode.L2_PLAN_FINGERPRINT_INVALID,
+        Layer2ErrorCode.L2_PROCESSOR_UNSUPPORTED,
+        Layer2ErrorCode.L2_SCHEMA_VERSION_UNSUPPORTED,
+        Layer2ErrorCode.L2_CONTRACT_INVALID,
+    }
+)
 
 
 class IntakePolicyLike(RoutePolicy, SnapshotPolicy, Protocol):
@@ -60,7 +78,11 @@ class IngestPublishedAsset:
         self._audit = audit
 
     def execute(self, event_payload: Mapping[str, object]) -> IntakeResult:
-        event = parse_published_event(event_payload)
+        try:
+            event = parse_published_event(event_payload)
+        except Layer2Error as error:
+            self._reject_envelope(event_payload, error)
+            raise
         digest = event_payload_sha256(event_payload)
         with self._store.transaction() as unit:
             existing = unit.get_inbox(event.tenant_id, event.event_id)
@@ -96,6 +118,11 @@ class IngestPublishedAsset:
                     Layer2ErrorCode.L2_IDEMPOTENCY_CONFLICT,
                     "Published event payload does not match the stored delivery hash",
                 )
+            if str(existing.get("status")) == InboxStatus.REJECTED.value:
+                raise Layer2Error(
+                    str(existing.get("error_code") or Layer2ErrorCode.L2_CONTRACT_INVALID),
+                    "Published event was previously rejected",
+                )
             run_id = existing.get("run_id")
             if run_id is not None:
                 run_row = unit.get_run(event.tenant_id, UUID(str(run_id)))
@@ -114,8 +141,14 @@ class IngestPublishedAsset:
             event.processing_plan_id,
             event.processing_plan_version,
         )
-        reconcile_handoff(event, plan)
-        route = route_intake(plan, self._policy)
+        try:
+            _assert_plan_safe(plan)
+            reconcile_handoff(event, plan)
+            route = route_intake(plan, self._policy)
+        except Layer2Error as error:
+            if error.code in _BLOCKED_CODES:
+                self._persist_blocked(event, plan, error)
+            raise
         now = self._clock.now()
         snapshot_id = uuid4()
         run = create_queued_run(event, plan, route=route, now=now, snapshot_id=snapshot_id)
@@ -161,6 +194,62 @@ class IngestPublishedAsset:
                 )
             return _result_from_run(stored, created=created)
 
+    def _persist_blocked(self, event: object, plan: object, error: Layer2Error) -> None:
+        if not isinstance(event, PublishedAssetEvent):
+            return
+        run = create_blocked_run(
+            event,
+            plan,  # type: ignore[arg-type]
+            now=self._clock.now(),
+            error_code=str(error.code),
+        )
+        with self._store.transaction() as unit:
+            unit.persist_blocked_intake(inbox_event_id=event.event_id, run=_run_row(run))
+
+    def _reject_envelope(self, payload: Mapping[str, object], error: Layer2Error) -> None:
+        tenant = payload.get("tenant_id")
+        raw_event_id = payload.get("event_id")
+        raw_correlation = payload.get("correlation_id")
+        if not isinstance(tenant, str) or raw_event_id is None:
+            return
+        try:
+            event_id = UUID(str(raw_event_id))
+            correlation_id = (
+                UUID(str(raw_correlation)) if raw_correlation is not None else uuid4()
+            )
+            digest = event_payload_sha256(payload)
+        except (TypeError, ValueError):
+            return
+        plan_id = payload.get("processing_plan_id")
+        plan_version = payload.get("processing_plan_version")
+        parsed_plan_id: UUID | None
+        parsed_version: int | None
+        try:
+            parsed_plan_id = UUID(str(plan_id)) if plan_id is not None else None
+            parsed_version = int(plan_version) if plan_version is not None else None
+        except (TypeError, ValueError):
+            parsed_plan_id = None
+            parsed_version = None
+        with self._store.transaction() as unit:
+            unit.upsert_inbox(
+                tenant_id=tenant,
+                event_id=event_id,
+                event_type=str(payload.get("event_type") or "layer1.asset.published"),
+                schema_version=str(payload.get("schema_version") or ""),
+                payload_sha256=digest,
+                correlation_id=correlation_id,
+                processing_plan_id=parsed_plan_id,
+                processing_plan_version=parsed_version,
+                status=InboxStatus.RECEIVED,
+            )
+            unit.attach_inbox(
+                tenant_id=tenant,
+                event_id=event_id,
+                run_id=None,
+                status=InboxStatus.REJECTED,
+                error_code=str(error.code),
+            )
+
     def _record_conflict(
         self,
         *,
@@ -201,6 +290,14 @@ def _read_plan(
             "ProcessingPlan was not found for the published version",
         )
     return plan
+
+
+def _assert_plan_safe(plan: object) -> None:
+    if is_dataclass(plan) and not isinstance(plan, type):
+        assert_no_forbidden_keys(asdict(plan))
+        return
+    if isinstance(plan, Mapping):
+        assert_no_forbidden_keys(plan)
 
 
 def _result_from_run(run_row: Mapping[str, object], *, created: bool) -> IntakeResult:

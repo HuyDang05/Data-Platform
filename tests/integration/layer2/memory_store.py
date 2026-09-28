@@ -80,7 +80,7 @@ class MemoryIntakeUnit:
         *,
         tenant_id: str,
         event_id: UUID,
-        run_id: UUID,
+        run_id: UUID | None,
         status: InboxStatus,
         error_code: str | None = None,
     ) -> None:
@@ -138,6 +138,36 @@ class MemoryIntakeUnit:
         )
         return True
 
+    def persist_blocked_intake(
+        self,
+        *,
+        inbox_event_id: UUID,
+        run: Mapping[str, Any],
+    ) -> bool:
+        tenant_id = str(run["tenant_id"])
+        existing = self.get_run_by_plan(
+            tenant_id, run["processing_plan_id"], run["processing_plan_version"]
+        )
+        if existing is not None:
+            self.attach_inbox(
+                tenant_id=tenant_id,
+                event_id=inbox_event_id,
+                run_id=UUID(str(existing["run_id"])),
+                status=InboxStatus.DEDUPLICATED,
+                error_code=str(run.get("error_code") or existing.get("error_code")),
+            )
+            return False
+        run_id = run["run_id"]
+        self._store.runs[run_id] = dict(run)
+        self.attach_inbox(
+            tenant_id=tenant_id,
+            event_id=inbox_event_id,
+            run_id=run_id,
+            status=InboxStatus.ACCEPTED,
+            error_code=str(run["error_code"]) if run.get("error_code") else None,
+        )
+        return True
+
 
 class MemoryIntakeStore:
     def __init__(self) -> None:
@@ -159,8 +189,10 @@ class FakePlanReader:
     def __init__(self, document: object) -> None:
         self._document = document
         self.calls = 0
+        self.requested_version: int | None = None
 
     def read(self, tenant_id: str, plan_id: UUID, *, version: int) -> object | None:
-        del tenant_id, plan_id, version
+        del tenant_id, plan_id
         self.calls += 1
+        self.requested_version = version
         return self._document
