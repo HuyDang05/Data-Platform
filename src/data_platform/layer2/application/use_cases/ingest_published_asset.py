@@ -78,6 +78,7 @@ class IngestPublishedAsset:
         self._audit = audit
 
     def execute(self, event_payload: Mapping[str, object]) -> IntakeResult:
+        attempts = 0
         try:
             event = parse_published_event(event_payload)
         except Layer2Error as error:
@@ -118,7 +119,10 @@ class IngestPublishedAsset:
                     Layer2ErrorCode.L2_IDEMPOTENCY_CONFLICT,
                     "Published event payload does not match the stored delivery hash",
                 )
-            if str(existing.get("status")) == InboxStatus.REJECTED.value:
+            if str(existing.get("status")) in {
+                InboxStatus.REJECTED.value,
+                InboxStatus.FAILED.value,
+            }:
                 raise Layer2Error(
                     str(existing.get("error_code") or Layer2ErrorCode.L2_CONTRACT_INVALID),
                     "Published event was previously rejected",
@@ -134,13 +138,17 @@ class IngestPublishedAsset:
                         status=InboxStatus.DEDUPLICATED,
                     )
                     return _result_from_run(run_row, created=False)
+            attempts = unit.record_plan_read_attempt(event.tenant_id, event.event_id)
 
-        plan = _read_plan(
-            self._plan_reader,
-            event.tenant_id,
-            event.processing_plan_id,
-            event.processing_plan_version,
-        )
+        try:
+            plan = _read_plan(
+                self._plan_reader,
+                event.tenant_id,
+                event.processing_plan_id,
+                event.processing_plan_version,
+            )
+        except Layer2Error as error:
+            raise self._plan_read_outcome(event, error, attempts) from error
         try:
             _assert_plan_safe(plan)
             reconcile_handoff(event, plan)
@@ -205,6 +213,29 @@ class IngestPublishedAsset:
         )
         with self._store.transaction() as unit:
             unit.persist_blocked_intake(inbox_event_id=event.event_id, run=_run_row(run))
+
+    def _plan_read_outcome(
+        self, event: PublishedAssetEvent, error: Layer2Error, attempts: int
+    ) -> Layer2Error:
+        max_attempts = int(getattr(self._policy, "max_plan_read_attempts", 2) or 2)
+        exhausted = error.retryable and attempts >= max_attempts
+        terminal = (not error.retryable) or exhausted
+        if terminal:
+            with self._store.transaction() as unit:
+                unit.attach_inbox(
+                    tenant_id=event.tenant_id,
+                    event_id=event.event_id,
+                    run_id=None,
+                    status=InboxStatus.FAILED,
+                    error_code=str(error.code),
+                )
+        if exhausted:
+            return Layer2Error(
+                Layer2ErrorCode.L2_PLAN_READ_UNAVAILABLE,
+                "ProcessingPlan could not be read",
+                retryable=False,
+            )
+        return error
 
     def _reject_envelope(self, payload: Mapping[str, object], error: Layer2Error) -> None:
         tenant = payload.get("tenant_id")

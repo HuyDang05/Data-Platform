@@ -25,6 +25,7 @@ class IntakePolicy:
     unsupported_processors: tuple[str, ...]
     event_hash_algorithm: str
     workflow_definition_version: str
+    max_plan_read_attempts: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,7 @@ class FileIntakePolicy:
             ),
             event_hash_algorithm=str(raw.get("event_hash_algorithm") or ""),
             workflow_definition_version=str(raw.get("workflow_definition_version") or ""),
+            max_plan_read_attempts=int(raw["max_plan_read_attempts"] or 2),
         )
 
 

@@ -127,6 +127,7 @@ class SqlIntakeUnitOfWork:
             "run_id": row.run_id,
             "error_code": row.error_code,
             "payload_sha256": row.payload_sha256,
+            "attempt_count": row.attempt_count,
         }
 
     def attach_inbox(
@@ -151,6 +152,19 @@ class SqlIntakeUnitOfWork:
         if error_code is not None:
             inbox.error_code = error_code
         inbox.updated_at = datetime.now(tz=UTC)
+
+    def record_plan_read_attempt(self, tenant_id: str, event_id: UUID) -> int:
+        inbox = self.session.scalar(
+            select(InboxEventModel).where(
+                InboxEventModel.tenant_id == tenant_id,
+                InboxEventModel.event_id == event_id,
+            )
+        )
+        if inbox is None:
+            return 0
+        inbox.attempt_count = int(inbox.attempt_count) + 1
+        inbox.updated_at = datetime.now(tz=UTC)
+        return int(inbox.attempt_count)
 
     def persist_queued_intake(
         self,

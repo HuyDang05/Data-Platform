@@ -130,12 +130,12 @@ architecture gate, additive L1 get-by-version, migrate/status matrix. Không ext
 
 **Independent Test**: `plan-read-transient`, `plan-not-found`.
 
-- [ ] T049 [P] [US4] Viết unit tests classify transient vs permanent plan-read trong `tests/unit/layer2/test_f008_plan_read_errors.py`
-- [ ] T050 [US4] Viết integration first-read 503 then success → một run trong `tests/integration/layer2/test_f008_plan_read_retry.py`
-- [ ] T051 [US4] Viết integration 404/`L2_PLAN_NOT_FOUND` no blind retry trong `tests/integration/layer2/test_f008_plan_not_found.py`
-- [ ] T052 [US4] Classify reader errors + attempt_count trong `src/data_platform/layer2/infrastructure/layer1/plan_reader.py` và `src/data_platform/layer2/workers/intake_task.py`
-- [ ] T053 [US4] Worker retry chỉ transient; exhaustion dead-letter/FAILED trong `src/data_platform/layer2/workers/intake_task.py`
-- [ ] T054 [US4] Viết E2E AC-011/AC-012 trong `tests/e2e/test_f008_plan_read.py`
+- [X] T049 [P] [US4] Viết unit tests classify transient vs permanent plan-read trong `tests/unit/layer2/test_f008_plan_read_errors.py`
+- [X] T050 [US4] Viết integration first-read 503 then success → một run trong `tests/integration/layer2/test_f008_plan_read_retry.py`
+- [X] T051 [US4] Viết integration 404/`L2_PLAN_NOT_FOUND` no blind retry trong `tests/integration/layer2/test_f008_plan_not_found.py`
+- [X] T052 [US4] Classify reader errors + attempt_count trong `src/data_platform/layer2/infrastructure/layer1/plan_reader.py` và `src/data_platform/layer2/workers/intake_task.py`
+- [X] T053 [US4] Worker retry chỉ transient; exhaustion dead-letter/FAILED trong `src/data_platform/layer2/workers/intake_task.py`
+- [X] T054 [US4] Viết E2E AC-011/AC-012 trong `tests/e2e/test_f008_plan_read.py`
 
 **Checkpoint**: Retry hữu hạn; không duplicate run; permanent errors redact.
 

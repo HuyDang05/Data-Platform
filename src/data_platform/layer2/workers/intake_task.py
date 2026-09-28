@@ -16,17 +16,18 @@ LAYER2_INTAKE_TASK = "data_platform.layer2.intake"
 
 
 class IntakePublishedAssetHandler:
-    def __init__(self, use_case: IngestPublishedAsset) -> None:
+    def __init__(self, use_case: IngestPublishedAsset, *, max_attempts: int = 2) -> None:
         self._use_case = use_case
+        self._max_attempts = max_attempts
 
-    def execute(self, message: Mapping[str, object]) -> dict[str, Any]:
+    def execute(self, message: Mapping[str, object], *, attempt: int = 1) -> dict[str, Any]:
         task = Layer2IntakeTaskV1.model_validate(message)
         result = self._use_case.execute(task.event)
         return {
             "status": result.status.value,
             "run_id": str(result.run_id),
             "correlation_id": str(result.correlation_id),
-            "attempt": 1,
+            "attempt": attempt,
             "effective_result": result.created or result.status.value == "QUEUED",
         }
 
@@ -51,19 +52,25 @@ def register_intake_task(
         max_retries=max_attempts - 1,
     )
     def run(task: Task, message: Mapping[str, object]) -> dict[str, object]:
-        del task
+        attempt = int(getattr(task.request, "retries", 0) or 0) + 1
         try:
-            return handler.execute(message)
+            outcome = handler.execute(message, attempt=attempt)
+            outcome["attempt"] = attempt
+            return outcome
         except ValidationError:
-            return {"status": "rejected", "error_code": "L2_CONTRACT_INVALID"}
+            return {"status": "rejected", "error_code": "L2_CONTRACT_INVALID", "attempt": attempt}
         except Layer2Error as error:
             if error.retryable:
-                raise
+                countdown = min(2 ** (attempt - 1), 8)
+                raise task.retry(
+                    countdown=countdown, max_retries=max_attempts - 1
+                ) from error
+            status = "dead_letter" if error.code == "L2_PLAN_READ_UNAVAILABLE" else "rejected"
             return {
-                "status": "rejected",
+                "status": status,
                 "error_code": error.code,
                 "run_id": None,
-                "attempt": 1,
+                "attempt": attempt,
                 "effective_result": False,
             }
 

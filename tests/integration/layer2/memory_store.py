@@ -48,6 +48,7 @@ class MemoryIntakeUnit:
             "status": status.value,
             "run_id": None,
             "error_code": None,
+            "attempt_count": 0,
             "received_at": now,
             "updated_at": now,
         }
@@ -92,6 +93,14 @@ class MemoryIntakeUnit:
         if error_code is not None:
             inbox["error_code"] = error_code
         inbox["updated_at"] = datetime.now(tz=UTC)
+
+    def record_plan_read_attempt(self, tenant_id: str, event_id: UUID) -> int:
+        inbox = self._store.inbox.get((tenant_id, event_id))
+        if inbox is None:
+            return 0
+        inbox["attempt_count"] = int(inbox.get("attempt_count") or 0) + 1
+        inbox["updated_at"] = datetime.now(tz=UTC)
+        return int(inbox["attempt_count"])
 
     def persist_queued_intake(
         self,
@@ -195,4 +204,24 @@ class FakePlanReader:
         del tenant_id, plan_id
         self.calls += 1
         self.requested_version = version
+        return self._document
+
+
+class FlakyPlanReader:
+    def __init__(
+        self, document: object, *, failures: int = 1, error: BaseException | None = None
+    ) -> None:
+        self._document = document
+        self._remaining = failures
+        self._error = error or TimeoutError("plan read timed out")
+        self.calls = 0
+        self.requested_version: int | None = None
+
+    def read(self, tenant_id: str, plan_id: UUID, *, version: int) -> object | None:
+        del tenant_id, plan_id
+        self.calls += 1
+        self.requested_version = version
+        if self._remaining > 0:
+            self._remaining -= 1
+            raise self._error
         return self._document
