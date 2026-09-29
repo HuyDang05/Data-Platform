@@ -14,6 +14,7 @@ def mount_layer2_v1_routes(
     intake_store: object | None = None,
     readers: object | None = None,
     get_run: object | None = None,
+    get_quality_report: object | None = None,
 ) -> None:
     if intake_store is not None:
         app.state.layer2_intake_store = intake_store
@@ -21,5 +22,7 @@ def mount_layer2_v1_routes(
         app.state.layer2_readers = readers
     if get_run is not None:
         app.state.get_layer2_run = get_run
+    if get_quality_report is not None:
+        app.state.get_layer2_quality_report = get_quality_report
     app.include_router(router)
     app.openapi_schema = None

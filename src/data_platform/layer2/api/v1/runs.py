@@ -8,8 +8,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, status
 
 from data_platform.layer2.api.v1.access import require_layer2_access
+from data_platform.layer2.application.use_cases.get_quality_report import GetQualityReport
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.contracts.v1.common import Layer2ErrorEnvelope
+from data_platform.layer2.contracts.v1.quality_report import QualityReportSummaryView
 from data_platform.layer2.contracts.v1.run import ProcessingRunStatusView
 from data_platform.layer2.infrastructure.intake.file_policy import FileReaderDirectory
 from data_platform.shared.contracts.access import AccessContext
@@ -59,3 +61,24 @@ def get_layer2_run(
     if getter is None:
         raise PlatformError(code="NOT_FOUND", message="Resource not found")
     return cast(GetRun, getter).execute(run_id, context)
+
+
+@router.get(
+    "/runs/{run_id}/quality-report",
+    operation_id="getLayer2RunQualityReportV1",
+    response_model=QualityReportSummaryView,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: _ERROR_RESPONSE,
+        status.HTTP_403_FORBIDDEN: _ERROR_RESPONSE,
+        status.HTTP_404_NOT_FOUND: _ERROR_RESPONSE,
+    },
+)
+def get_layer2_run_quality_report(
+    run_id: UUID,
+    request: Request,
+    context: Annotated[AccessContext, Depends(require_layer2_run_read)] = None,  # type: ignore[assignment]
+) -> QualityReportSummaryView:
+    getter = getattr(request.app.state, "get_layer2_quality_report", None)
+    if getter is None:
+        raise PlatformError(code="NOT_FOUND", message="Resource not found")
+    return cast(GetQualityReport, getter).execute(run_id, context)

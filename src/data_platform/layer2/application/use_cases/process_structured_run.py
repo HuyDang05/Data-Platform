@@ -613,6 +613,7 @@ class ProcessStructuredRun:
                     phase=ProcessingPhase.QUALITY_VALIDATION.value,
                     error_code=Layer2ErrorCode.L2_QUALITY_GATE_FAILED.value,
                     now=now,
+                    dataset_disposition="FAIL",
                 )
                 unit.mark_step_extracting(
                     tenant_id,
@@ -669,6 +670,7 @@ class ProcessStructuredRun:
                 phase=ProcessingPhase.COMPLETE.value,
                 error_code=None,
                 now=now,
+                dataset_disposition=evaluation.dataset_disposition,
             )
             unit.mark_step_extracting(
                 tenant_id,

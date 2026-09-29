@@ -226,6 +226,7 @@ class MemoryIntakeUnit:
         phase: str,
         error_code: str | None,
         now: datetime,
+        dataset_disposition: str | None = None,
     ) -> None:
         row = self._store.runs.get(run_id)
         if row is None or str(row["tenant_id"]) != tenant_id:
@@ -233,6 +234,8 @@ class MemoryIntakeUnit:
         row["status"] = status
         row["current_phase"] = phase
         row["error_code"] = error_code
+        if dataset_disposition is not None:
+            row["dataset_disposition"] = dataset_disposition
         row["optimistic_version"] = int(row.get("optimistic_version") or 0) + 1
         row["updated_at"] = now
 
@@ -504,6 +507,28 @@ class MemoryIntakeUnit:
                 "created_at": created_at,
             }
         )
+
+    def get_quality_report(
+        self, tenant_id: str, run_id: UUID
+    ) -> dict[str, object] | None:
+        matches = [
+            dict(item)
+            for item in self._store.quality_reports
+            if item["run_id"] == run_id and str(item["tenant_id"]) == tenant_id
+        ]
+        if not matches:
+            return None
+        matches.sort(key=lambda item: str(item["created_at"]), reverse=True)
+        return matches[0]
+
+    def list_artifact_manifests(
+        self, tenant_id: str, run_id: UUID
+    ) -> list[dict[str, object]]:
+        return [
+            dict(item)
+            for item in self._store.artifacts
+            if item["run_id"] == run_id and str(item["tenant_id"]) == tenant_id
+        ]
 
     def record_outbox_event(
         self,

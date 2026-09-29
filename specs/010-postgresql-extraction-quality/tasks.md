@@ -172,13 +172,13 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: Tenant đúng xem progress/quality; `cross-tenant-quality-status`; `secret-canary`; không raw rows trong `layer2_processing`.
 
-- [ ] T068 [P] [US6] Viết contract tests GET status optional fields + quality-report summary trong `tests/contract/test_f009_run_status_api.py`
-- [ ] T069 [US6] Viết integration cross-tenant 404 quality + status trong `tests/integration/layer2/test_f009_status_tenant.py`
-- [ ] T070 [US6] Viết security secret canary (task/DB/log/API/artifact metadata) trong `tests/security/test_f009_secret_canary.py`
-- [ ] T071 [US6] Mở `get_run` trả field F009 trong `src/data_platform/layer2/application/use_cases/get_run.py`
-- [ ] T072 [US6] Hiện thực `get_quality_report` trong `src/data_platform/layer2/application/use_cases/get_quality_report.py`
-- [ ] T073 [US6] Wire GET `/runs/{run_id}/quality-report` trong `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/layer2/api/v1/router.py`
-- [ ] T074 [US6] Viết E2E AC-021–023 trong `tests/e2e/test_f009_status.py`
+- [X] T068 [P] [US6] Viết contract tests GET status optional fields + quality-report summary trong `tests/contract/test_f009_run_status_api.py`
+- [X] T069 [US6] Viết integration cross-tenant 404 quality + status trong `tests/integration/layer2/test_f009_status_tenant.py`
+- [X] T070 [US6] Viết security secret canary (task/DB/log/API/artifact metadata) trong `tests/security/test_f009_secret_canary.py`
+- [X] T071 [US6] Mở `get_run` trả field F009 trong `src/data_platform/layer2/application/use_cases/get_run.py`
+- [X] T072 [US6] Hiện thực `get_quality_report` trong `src/data_platform/layer2/application/use_cases/get_quality_report.py`
+- [X] T073 [US6] Wire GET `/runs/{run_id}/quality-report` trong `src/data_platform/layer2/api/v1/runs.py` và `src/data_platform/layer2/api/v1/router.py`
+- [X] T074 [US6] Viết E2E AC-021–023 trong `tests/e2e/test_f009_status.py`
 
 **Checkpoint**: Data Engineer thấy phase/counts/refs; auditor không thấy raw customer trên API.
 

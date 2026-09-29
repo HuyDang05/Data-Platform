@@ -308,6 +308,7 @@ class SqlIntakeUnitOfWork:
         phase: str,
         error_code: str | None,
         now: datetime,
+        dataset_disposition: str | None = None,
     ) -> None:
         row = self.session.scalar(
             select(ProcessingRunModel).where(
@@ -320,6 +321,8 @@ class SqlIntakeUnitOfWork:
         row.status = status
         row.current_phase = phase
         row.error_code = error_code
+        if dataset_disposition is not None:
+            row.dataset_disposition = dataset_disposition
         row.optimistic_version = int(row.optimistic_version) + 1
         row.updated_at = now
 
@@ -664,6 +667,62 @@ class SqlIntakeUnitOfWork:
                 created_at=created_at,
             )
         )
+
+    def get_quality_report(
+        self, tenant_id: str, run_id: UUID
+    ) -> dict[str, object] | None:
+        row = self.session.scalar(
+            select(QualityReportModel)
+            .where(
+                QualityReportModel.tenant_id == tenant_id,
+                QualityReportModel.run_id == run_id,
+            )
+            .order_by(QualityReportModel.created_at.desc())
+        )
+        if row is None:
+            return None
+        return {
+            "report_id": row.report_id,
+            "tenant_id": row.tenant_id,
+            "run_id": row.run_id,
+            "step_id": row.step_id,
+            "policy_version": row.policy_version,
+            "dataset_disposition": row.dataset_disposition,
+            "accepted_count": row.accepted_count,
+            "warning_count": row.warning_count,
+            "quarantined_count": row.quarantined_count,
+            "duplicate_count": row.duplicate_count,
+            "issue_counts_by_rule": dict(row.issue_counts_by_rule or {}),
+            "artifact_id": row.artifact_id,
+            "created_at": row.created_at,
+        }
+
+    def list_artifact_manifests(
+        self, tenant_id: str, run_id: UUID
+    ) -> list[dict[str, object]]:
+        rows = self.session.scalars(
+            select(ArtifactManifestModel).where(
+                ArtifactManifestModel.tenant_id == tenant_id,
+                ArtifactManifestModel.run_id == run_id,
+            )
+        ).all()
+        return [
+            {
+                "artifact_id": row.artifact_id,
+                "tenant_id": row.tenant_id,
+                "run_id": row.run_id,
+                "kind": row.kind,
+                "uri": row.uri,
+                "checksum_sha256": row.checksum_sha256,
+                "size_bytes": row.size_bytes,
+                "content_type": row.content_type,
+                "record_count": row.record_count,
+                "schema_version": row.schema_version,
+                "state": row.state,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ]
 
     def record_outbox_event(
         self,

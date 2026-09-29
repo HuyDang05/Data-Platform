@@ -101,6 +101,7 @@ class IntakeUnitOfWork(Protocol):
         phase: str,
         error_code: str | None,
         now: datetime,
+        dataset_disposition: str | None = None,
     ) -> None: ...
 
     def mark_step_extracting(
@@ -227,6 +228,14 @@ class IntakeUnitOfWork(Protocol):
         artifact_id: UUID | None,
         created_at: datetime,
     ) -> None: ...
+
+    def get_quality_report(
+        self, tenant_id: str, run_id: UUID
+    ) -> dict[str, object] | None: ...
+
+    def list_artifact_manifests(
+        self, tenant_id: str, run_id: UUID
+    ) -> list[dict[str, object]]: ...
 
     def record_outbox_event(
         self,

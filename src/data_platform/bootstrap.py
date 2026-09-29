@@ -196,6 +196,7 @@ from data_platform.layer1.workers.operation_task import (
 )
 from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
 from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
+from data_platform.layer2.application.use_cases.get_quality_report import GetQualityReport
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.application.use_cases.process_structured_run import ProcessStructuredRun
@@ -751,6 +752,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         intake_store=layer2_store,
         readers=FileReaderDirectory(),
         get_run=GetRun(layer2_store),
+        get_quality_report=GetQualityReport(layer2_store),
     )
     mount_source_registry_routes(
         app,

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
+from data_platform.layer2.application.use_cases.get_quality_report import GetQualityReport
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.infrastructure.intake.file_policy import FileReaderDirectory
@@ -96,5 +97,6 @@ def status_client(store: MemoryIntakeStore) -> TestClient:
         intake_store=store,
         readers=FileReaderDirectory(),
         get_run=GetRun(store),
+        get_quality_report=GetQualityReport(store),
     )
     return TestClient(app)
