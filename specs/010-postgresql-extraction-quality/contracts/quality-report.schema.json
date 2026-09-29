@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer2/quality-report-v1.schema.json",
+  "title": "QualityReportV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "run_id",
+    "step_id",
+    "policy_id",
+    "policy_version",
+    "dataset_disposition",
+    "accepted_count",
+    "warning_count",
+    "quarantined_count",
+    "duplicate_count",
+    "issue_counts_by_rule",
+    "checksum"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "run_id": {"type": "string", "format": "uuid"},
+    "step_id": {"type": "string", "format": "uuid"},
+    "policy_id": {"type": "string"},
+    "policy_version": {"type": "string"},
+    "dataset_disposition": {
+      "type": "string",
+      "enum": ["PASS", "PASS_WITH_WARNINGS", "FAIL"]
+    },
+    "accepted_count": {"type": "integer", "minimum": 0},
+    "warning_count": {"type": "integer", "minimum": 0},
+    "quarantined_count": {"type": "integer", "minimum": 0},
+    "duplicate_count": {"type": "integer", "minimum": 0},
+    "issue_counts_by_rule": {
+      "type": "object",
+      "additionalProperties": {"type": "integer", "minimum": 0}
+    },
+    "artifact_ref": {"type": "string"},
+    "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

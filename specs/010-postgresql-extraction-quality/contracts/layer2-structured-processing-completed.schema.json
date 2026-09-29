@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/layer2/structured-processing-completed-v1.schema.json",
+  "title": "Layer2StructuredProcessingCompletedV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "producer",
+    "tenant_id",
+    "run_id",
+    "step_id",
+    "asset_id",
+    "asset_version",
+    "processing_plan_id",
+    "processing_plan_version",
+    "structured_manifest_ref",
+    "normalized_artifact_ref",
+    "quality_report_ref",
+    "dataset_disposition",
+    "manifest_checksum",
+    "occurred_at",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "layer2.structured_processing.completed"},
+    "schema_version": {"const": "1.0"},
+    "producer": {"const": "data-platform-api"},
+    "tenant_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "run_id": {"type": "string", "format": "uuid"},
+    "step_id": {"type": "string", "format": "uuid"},
+    "asset_id": {"type": "string", "format": "uuid"},
+    "asset_version": {"type": "integer", "minimum": 1},
+    "processing_plan_id": {"type": "string", "format": "uuid"},
+    "processing_plan_version": {"type": "integer", "minimum": 1},
+    "structured_manifest_ref": {"type": "string", "minLength": 1},
+    "normalized_artifact_ref": {"type": "string", "minLength": 1},
+    "quality_report_ref": {"type": "string", "minLength": 1},
+    "dataset_disposition": {
+      "type": "string",
+      "enum": ["PASS", "PASS_WITH_WARNINGS"]
+    },
+    "manifest_checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "normalized_checksum": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string", "format": "uuid"}
+  }
+}
