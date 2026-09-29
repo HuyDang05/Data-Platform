@@ -9,7 +9,13 @@ from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
 
-from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
+from data_platform.layer2.domain.outbox import (
+    ENQUEUE_STRUCTURED_EXTRACTION,
+    Layer2OutboxState,
+    apply_layer2_outbox_transition,
+    logical_outbox_key,
+    retry_available_at,
+)
 from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 
@@ -103,6 +109,95 @@ class MemoryIntakeUnit:
         inbox["updated_at"] = datetime.now(tz=UTC)
         return int(inbox["attempt_count"])
 
+    def _outbox_row(self, command_id: UUID) -> dict[str, object]:
+        for item in self._store.outbox:
+            if item["command_id"] == command_id:
+                return item
+        raise LookupError("outbox command was not found")
+
+    def claim_dispatchable_outbox(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        command_type: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object] | None:
+        selected: dict[str, object] | None = None
+        for item in self._store.outbox:
+            if (
+                item["tenant_id"] != tenant_id
+                or item["run_id"] != run_id
+                or str(item["command_type"]) != command_type
+            ):
+                continue
+            state = str(item["state"])
+            available = item.get("available_at")
+            if state == Layer2OutboxState.PENDING.value:
+                selected = item
+                break
+            if state == Layer2OutboxState.CLAIMED.value:
+                selected = item
+                break
+            if state == Layer2OutboxState.FAILED.value and (
+                available is None or available <= now
+            ):
+                selected = item
+                break
+        if selected is None:
+            return None
+        if (
+            str(selected["state"]) == Layer2OutboxState.FAILED.value
+            and int(selected.get("attempt_count") or 0) >= max_attempts
+        ):
+            apply_layer2_outbox_transition(str(selected["state"]), Layer2OutboxState.DEAD_LETTER.value)
+            selected["state"] = Layer2OutboxState.DEAD_LETTER.value
+            selected["updated_at"] = now
+            return dict(selected)
+        if str(selected["state"]) != Layer2OutboxState.CLAIMED.value:
+            apply_layer2_outbox_transition(str(selected["state"]), Layer2OutboxState.CLAIMED.value)
+            selected["state"] = Layer2OutboxState.CLAIMED.value
+            selected["attempt_count"] = int(selected.get("attempt_count") or 0) + 1
+            selected["available_at"] = None
+            selected["updated_at"] = now
+        return dict(selected)
+
+    def mark_outbox_sent(self, command_id: UUID, *, now: datetime) -> dict[str, object]:
+        if self._store.crash_before_sent:
+            self._store.crash_before_sent = False
+            raise RuntimeError("crash-after-publish")
+        row = self._outbox_row(command_id)
+        apply_layer2_outbox_transition(str(row["state"]), Layer2OutboxState.SENT.value)
+        row["state"] = Layer2OutboxState.SENT.value
+        row["updated_at"] = now
+        return dict(row)
+
+    def mark_outbox_failed(
+        self,
+        command_id: UUID,
+        *,
+        error_code: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object]:
+        row = self._outbox_row(command_id)
+        target = (
+            Layer2OutboxState.DEAD_LETTER.value
+            if int(row.get("attempt_count") or 0) >= max_attempts
+            else Layer2OutboxState.FAILED.value
+        )
+        apply_layer2_outbox_transition(str(row["state"]), target)
+        row["state"] = target
+        row["last_error_code"] = error_code
+        row["available_at"] = (
+            None
+            if target == Layer2OutboxState.DEAD_LETTER.value
+            else retry_available_at(now, int(row.get("attempt_count") or 0))
+        )
+        row["updated_at"] = now
+        return dict(row)
+
     def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
         del snapshot_id, changes
         reject_snapshot_mutation()
@@ -189,6 +284,7 @@ class MemoryIntakeStore:
         self.steps: list[dict[str, object]] = []
         self.outbox: list[dict[str, object]] = []
         self.source_adapter_calls = 0
+        self.crash_before_sent = False
         self._lock = Lock()
 
     @contextmanager

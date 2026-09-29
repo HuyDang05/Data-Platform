@@ -195,6 +195,7 @@ from data_platform.layer1.workers.operation_task import (
     register_operation_task,
 )
 from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
+from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
@@ -203,6 +204,13 @@ from data_platform.layer2.infrastructure.intake.file_policy import (
     FileReaderDirectory,
 )
 from data_platform.layer2.infrastructure.layer1.plan_reader import ViewBackedProcessingPlanReader
+from data_platform.layer2.infrastructure.queue.structured_publisher import (
+    CeleryStructuredProcessingPublisher,
+)
+from data_platform.layer2.workers.dispatch_outbox_task import (
+    DispatchLayer2OutboxHandler,
+    register_dispatch_outbox_task,
+)
 from data_platform.layer2.workers.intake_task import (
     IntakePublishedAssetHandler,
     register_intake_task,
@@ -580,17 +588,30 @@ def build_runtime(
             return None
         return processing_plan_view(plan)
 
+    layer2_store = SqlIntakeStore(database.session_factory)
+    layer2_dispatcher = DispatchLayer2Outbox(
+        layer2_store,
+        CeleryStructuredProcessingPublisher(celery),
+        runtime_clock,
+    )
     register_intake_task(
         celery,
         IntakePublishedAssetHandler(
             IngestPublishedAsset(
-                SqlIntakeStore(database.session_factory),
+                layer2_store,
                 ViewBackedProcessingPlanReader(fetch_plan_view),
                 FileIntakePolicy().load(),
                 runtime_clock,
                 audit=Layer2IntakeAudit(record_audit, runtime_settings.environment_id),
-            )
+            ),
+            dispatcher=layer2_dispatcher,
         ),
+        soft_time_limit=runtime_settings.worker_soft_limit_seconds,
+        hard_time_limit=runtime_settings.worker_hard_limit_seconds,
+    )
+    register_dispatch_outbox_task(
+        celery,
+        DispatchLayer2OutboxHandler(layer2_dispatcher),
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )

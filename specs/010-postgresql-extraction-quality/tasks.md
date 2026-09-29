@@ -73,16 +73,16 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: Fixture pending F008 → `SENT`; duplicate dispatcher/`outbox-crash-after-publish`/`duplicate-structured-task`.
 
-- [ ] T024 [P] [US1] Viết contract tests structured task (cấm SQL/credential/records/plan body) trong `tests/contract/test_f009_structured_task.py`
-- [ ] T025 [P] [US1] Viết unit tests claim → SENT / FAILED / DEAD_LETTER trong `tests/unit/layer2/test_f009_outbox_dispatch.py`
-- [ ] T026 [US1] Viết integration `PENDING` claim + fake broker trong `tests/integration/layer2/test_f009_dispatch.py`
-- [ ] T027 [US1] Viết integration crash-after-publish idempotent trong `tests/integration/layer2/test_f009_dispatch_redelivery.py`
-- [ ] T028 [US1] Hiện thực transition outbox Layer 2 trong `src/data_platform/layer2/domain/outbox.py`
-- [ ] T029 [US1] Hiện thực `dispatch_layer2_outbox` trong `src/data_platform/layer2/application/use_cases/dispatch_layer2_outbox.py`
-- [ ] T030 [US1] Hiện thực worker `dispatch_outbox_task.py` trong `src/data_platform/layer2/workers/dispatch_outbox_task.py`
-- [ ] T031 [US1] Gọi dispatcher sau ingest thành công (không đưa CRM vào `IngestPublishedAsset`) trong `src/data_platform/layer2/workers/intake_task.py` và `src/data_platform/bootstrap.py`
-- [ ] T032 [US1] Persist claim/`available_at`/attempt trên `outbox_commands` trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T033 [US1] Viết E2E AC-001/AC-002 trong `tests/e2e/test_f009_dispatch.py`
+- [X] T024 [P] [US1] Viết contract tests structured task (cấm SQL/credential/records/plan body) trong `tests/contract/test_f009_structured_task.py`
+- [X] T025 [P] [US1] Viết unit tests claim → SENT / FAILED / DEAD_LETTER trong `tests/unit/layer2/test_f009_outbox_dispatch.py`
+- [X] T026 [US1] Viết integration `PENDING` claim + fake broker trong `tests/integration/layer2/test_f009_dispatch.py`
+- [X] T027 [US1] Viết integration crash-after-publish idempotent trong `tests/integration/layer2/test_f009_dispatch_redelivery.py`
+- [X] T028 [US1] Hiện thực transition outbox Layer 2 trong `src/data_platform/layer2/domain/outbox.py`
+- [X] T029 [US1] Hiện thực `dispatch_layer2_outbox` trong `src/data_platform/layer2/application/use_cases/dispatch_layer2_outbox.py`
+- [X] T030 [US1] Hiện thực worker `dispatch_outbox_task.py` trong `src/data_platform/layer2/workers/dispatch_outbox_task.py`
+- [X] T031 [US1] Gọi dispatcher sau ingest thành công (không đưa CRM vào `IngestPublishedAsset`) trong `src/data_platform/layer2/workers/intake_task.py` và `src/data_platform/bootstrap.py`
+- [X] T032 [US1] Persist claim/`available_at`/attempt trên `outbox_commands` trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T033 [US1] Viết E2E AC-001/AC-002 trong `tests/e2e/test_f009_dispatch.py`
 
 **Checkpoint**: Pending F008 → Celery structured task reference-only; intake use case vẫn 0 extractor.
 

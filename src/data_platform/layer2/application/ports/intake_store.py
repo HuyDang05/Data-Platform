@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
+from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -61,6 +62,27 @@ class IntakeUnitOfWork(Protocol):
     ) -> None: ...
 
     def record_plan_read_attempt(self, tenant_id: str, event_id: UUID) -> int: ...
+
+    def claim_dispatchable_outbox(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        command_type: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object] | None: ...
+
+    def mark_outbox_sent(self, command_id: UUID, *, now: datetime) -> dict[str, object]: ...
+
+    def mark_outbox_failed(
+        self,
+        command_id: UUID,
+        *,
+        error_code: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object]: ...
 
 
 class IntakeStore(Protocol):

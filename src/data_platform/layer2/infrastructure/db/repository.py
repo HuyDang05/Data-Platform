@@ -8,11 +8,17 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from data_platform.layer2.domain.outbox import ENQUEUE_STRUCTURED_EXTRACTION, logical_outbox_key
+from data_platform.layer2.domain.outbox import (
+    ENQUEUE_STRUCTURED_EXTRACTION,
+    Layer2OutboxState,
+    apply_layer2_outbox_transition,
+    logical_outbox_key,
+    retry_available_at,
+)
 from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 from data_platform.layer2.infrastructure.db.models import (
@@ -192,8 +198,99 @@ class SqlIntakeUnitOfWork:
         command_type: str,
         now: datetime,
     ) -> dict[str, object] | None:
-        del tenant_id, command_type, now
-        return None
+        del command_type
+        run = self.session.scalar(
+            select(ProcessingRunModel).where(ProcessingRunModel.tenant_id == tenant_id)
+        )
+        if run is None:
+            return None
+        return self.claim_dispatchable_outbox(
+            tenant_id=tenant_id,
+            run_id=run.run_id,
+            command_type=ENQUEUE_STRUCTURED_EXTRACTION,
+            now=now,
+            max_attempts=3,
+        )
+
+    def claim_dispatchable_outbox(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        command_type: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object] | None:
+        row = self.session.scalar(
+            select(Layer2OutboxCommandModel)
+            .where(
+                Layer2OutboxCommandModel.tenant_id == tenant_id,
+                Layer2OutboxCommandModel.run_id == run_id,
+                Layer2OutboxCommandModel.command_type == command_type,
+                or_(
+                    Layer2OutboxCommandModel.state == Layer2OutboxState.PENDING.value,
+                    Layer2OutboxCommandModel.state == Layer2OutboxState.CLAIMED.value,
+                    and_(
+                        Layer2OutboxCommandModel.state == Layer2OutboxState.FAILED.value,
+                        or_(
+                            Layer2OutboxCommandModel.available_at.is_(None),
+                            Layer2OutboxCommandModel.available_at <= now,
+                        ),
+                    ),
+                ),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        if row is None:
+            return None
+        if row.state == Layer2OutboxState.FAILED.value and int(row.attempt_count) >= max_attempts:
+            apply_layer2_outbox_transition(row.state, Layer2OutboxState.DEAD_LETTER.value)
+            row.state = Layer2OutboxState.DEAD_LETTER.value
+            row.updated_at = now
+            return _outbox_mapping(row)
+        if row.state != Layer2OutboxState.CLAIMED.value:
+            apply_layer2_outbox_transition(row.state, Layer2OutboxState.CLAIMED.value)
+            row.state = Layer2OutboxState.CLAIMED.value
+            row.attempt_count = int(row.attempt_count) + 1
+            row.available_at = None
+            row.updated_at = now
+        return _outbox_mapping(row)
+
+    def mark_outbox_sent(self, command_id: UUID, *, now: datetime) -> dict[str, object]:
+        row = self.session.get(Layer2OutboxCommandModel, command_id)
+        if row is None:
+            raise LookupError("outbox command was not found")
+        apply_layer2_outbox_transition(row.state, Layer2OutboxState.SENT.value)
+        row.state = Layer2OutboxState.SENT.value
+        row.updated_at = now
+        return _outbox_mapping(row)
+
+    def mark_outbox_failed(
+        self,
+        command_id: UUID,
+        *,
+        error_code: str,
+        now: datetime,
+        max_attempts: int,
+    ) -> dict[str, object]:
+        row = self.session.get(Layer2OutboxCommandModel, command_id)
+        if row is None:
+            raise LookupError("outbox command was not found")
+        target = (
+            Layer2OutboxState.DEAD_LETTER.value
+            if int(row.attempt_count) >= max_attempts
+            else Layer2OutboxState.FAILED.value
+        )
+        apply_layer2_outbox_transition(row.state, target)
+        row.state = target
+        row.last_error_code = error_code
+        row.available_at = (
+            None
+            if target == Layer2OutboxState.DEAD_LETTER.value
+            else retry_available_at(now, int(row.attempt_count))
+        )
+        row.updated_at = now
+        return _outbox_mapping(row)
 
     def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
         run = self.get_run(tenant_id, run_id)
@@ -467,6 +564,23 @@ def _run_mapping(row: ProcessingRunModel) -> dict[str, object]:
         "current_phase": row.current_phase,
         "optimistic_version": row.optimistic_version,
         "dataset_disposition": row.dataset_disposition,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def _outbox_mapping(row: Layer2OutboxCommandModel) -> dict[str, object]:
+    return {
+        "command_id": row.command_id,
+        "tenant_id": row.tenant_id,
+        "run_id": row.run_id,
+        "command_type": row.command_type,
+        "payload": dict(row.payload),
+        "state": row.state,
+        "attempt_count": row.attempt_count,
+        "last_error_code": row.last_error_code,
+        "available_at": row.available_at,
+        "correlation_id": row.correlation_id,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
