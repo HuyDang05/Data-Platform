@@ -198,6 +198,126 @@ class MemoryIntakeUnit:
         row["updated_at"] = now
         return dict(row)
 
+    def get_workflow_snapshot(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None:
+        row = self._store.snapshots.get(run_id)
+        if row is None or str(row["tenant_id"]) != tenant_id:
+            return None
+        return dict(row)
+
+    def get_step_run(
+        self, tenant_id: str, run_id: UUID, step_key: str
+    ) -> dict[str, object] | None:
+        for row in self._store.steps:
+            if (
+                str(row["tenant_id"]) == tenant_id
+                and row["run_id"] == run_id
+                and str(row["step_key"]) == step_key
+            ):
+                return dict(row)
+        return None
+
+    def mark_run_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        status: str,
+        phase: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None:
+        row = self._store.runs.get(run_id)
+        if row is None or str(row["tenant_id"]) != tenant_id:
+            return
+        row["status"] = status
+        row["current_phase"] = phase
+        row["error_code"] = error_code
+        row["optimistic_version"] = int(row.get("optimistic_version") or 0) + 1
+        row["updated_at"] = now
+
+    def mark_step_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        step_key: str,
+        *,
+        status: str,
+        phase: str,
+        now: datetime,
+    ) -> None:
+        for row in self._store.steps:
+            if (
+                str(row["tenant_id"]) == tenant_id
+                and row["run_id"] == run_id
+                and str(row["step_key"]) == step_key
+            ):
+                row["status"] = status
+                row["phase"] = phase
+                row["updated_at"] = now
+                return
+
+    def record_access_attempt(
+        self,
+        *,
+        access_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        binding_id: str,
+        outcome: str,
+        error_code: str | None,
+        duration_ms: int,
+        created_at: datetime,
+    ) -> None:
+        self._store.access_attempts.append(
+            {
+                "access_id": access_id,
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "binding_id": binding_id,
+                "outcome": outcome,
+                "error_code": error_code,
+                "duration_ms": duration_ms,
+                "created_at": created_at,
+            }
+        )
+
+    def record_extracted_batch(
+        self,
+        *,
+        batch_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        batch_sequence: int,
+        cursor_start: str,
+        cursor_end: str,
+        record_count: int,
+        byte_count: int,
+        content_checksum: str,
+        profile_version: str,
+        source_snapshot_marker: str | None,
+        status: str,
+        created_at: datetime,
+    ) -> None:
+        self._store.extracted_batches.append(
+            {
+                "batch_id": batch_id,
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "step_id": step_id,
+                "batch_sequence": batch_sequence,
+                "cursor_start": cursor_start,
+                "cursor_end": cursor_end,
+                "record_count": record_count,
+                "byte_count": byte_count,
+                "content_checksum": content_checksum,
+                "profile_version": profile_version,
+                "source_snapshot_marker": source_snapshot_marker,
+                "status": status,
+                "created_at": created_at,
+            }
+        )
+
     def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
         del snapshot_id, changes
         reject_snapshot_mutation()
@@ -283,6 +403,8 @@ class MemoryIntakeStore:
         self.snapshots: dict[UUID, dict[str, object]] = {}
         self.steps: list[dict[str, object]] = []
         self.outbox: list[dict[str, object]] = []
+        self.access_attempts: list[dict[str, object]] = []
+        self.extracted_batches: list[dict[str, object]] = []
         self.source_adapter_calls = 0
         self.crash_before_sent = False
         self._lock = Lock()

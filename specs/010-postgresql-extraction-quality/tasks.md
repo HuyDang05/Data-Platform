@@ -94,17 +94,17 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: `valid-customer-batches`, `denied-audit-log`, `projection-minimization`, `required-column-missing`, `optional-column-added`.
 
-- [ ] T034 [P] [US2] Viết unit tests preflight (profile, cursor, allowlist, snapshot fingerprint) trong `tests/unit/layer2/test_f009_preflight.py`
-- [ ] T035 [P] [US2] Viết unit tests query safety (không `SELECT *`, identifier quote, không SQL từ `raw_reference`) trong `tests/unit/layer2/test_f009_query_safety.py`
-- [ ] T036 [US2] Viết integration keyset 10 rows / batch 3 / 4 batches trong `tests/integration/layer2/test_f009_keyset_extract.py`
-- [ ] T037 [US2] Viết integration `denied-audit-log` + `L2_SOURCE_NOT_ALLOWED` trước query trong `tests/integration/layer2/test_f009_denied_object.py`
-- [ ] T038 [US2] Viết integration schema drift / optional column ignored trong `tests/integration/layer2/test_f009_schema_drift.py`
-- [ ] T039 [US2] Load profile + binding files trong `src/data_platform/layer2/infrastructure/intake/extraction_profile.py` và `src/data_platform/layer2/infrastructure/postgres/bindings.py`
-- [ ] T040 [US2] Hiện thực adapter `ControlledDataAccessPort` (READ ONLY, REPEATABLE READ, GRANT-limited role) trong `src/data_platform/layer2/infrastructure/postgres/controlled_access.py`
-- [ ] T041 [US2] Hiện thực preflight + extract batches (chưa normalize) trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
-- [ ] T042 [US2] Ghi `access_attempts` + `extracted_batch_manifests` (không JSONB full rows) trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T043 [US2] Worker `structured_processing_task.py` load DB state (không tin payload) trong `src/data_platform/layer2/workers/structured_processing_task.py` và `src/data_platform/bootstrap.py`
-- [ ] T044 [US2] Viết E2E AC-003–007, AC-011–012 (extract-only assertions) trong `tests/e2e/test_f009_extract.py`
+- [X] T034 [P] [US2] Viết unit tests preflight (profile, cursor, allowlist, snapshot fingerprint) trong `tests/unit/layer2/test_f009_preflight.py`
+- [X] T035 [P] [US2] Viết unit tests query safety (không `SELECT *`, identifier quote, không SQL từ `raw_reference`) trong `tests/unit/layer2/test_f009_query_safety.py`
+- [X] T036 [US2] Viết integration keyset 10 rows / batch 3 / 4 batches trong `tests/integration/layer2/test_f009_keyset_extract.py`
+- [X] T037 [US2] Viết integration `denied-audit-log` + `L2_SOURCE_NOT_ALLOWED` trước query trong `tests/integration/layer2/test_f009_denied_object.py`
+- [X] T038 [US2] Viết integration schema drift / optional column ignored trong `tests/integration/layer2/test_f009_schema_drift.py`
+- [X] T039 [US2] Load profile + binding files trong `src/data_platform/layer2/infrastructure/intake/extraction_profile.py` và `src/data_platform/layer2/infrastructure/postgres/bindings.py`
+- [X] T040 [US2] Hiện thực adapter `ControlledDataAccessPort` (READ ONLY, REPEATABLE READ, GRANT-limited role) trong `src/data_platform/layer2/infrastructure/postgres/controlled_access.py`
+- [X] T041 [US2] Hiện thực preflight + extract batches (chưa normalize) trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
+- [X] T042 [US2] Ghi `access_attempts` + `extracted_batch_manifests` (không JSONB full rows) trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T043 [US2] Worker `structured_processing_task.py` load DB state (không tin payload) trong `src/data_platform/layer2/workers/structured_processing_task.py` và `src/data_platform/bootstrap.py`
+- [X] T044 [US2] Viết E2E AC-003–007, AC-011–012 (extract-only assertions) trong `tests/e2e/test_f009_extract.py`
 
 **Checkpoint**: Gold CRM đọc 4 batches; 0 mutation; 0 `audit_log`; binding Layer 2.
 

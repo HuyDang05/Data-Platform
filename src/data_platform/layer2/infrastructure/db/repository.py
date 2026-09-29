@@ -22,6 +22,8 @@ from data_platform.layer2.domain.outbox import (
 from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 from data_platform.layer2.infrastructure.db.models import (
+    AccessAttemptModel,
+    ExtractedBatchManifestModel,
     InboxEventModel,
     Layer2OutboxCommandModel,
     ProcessingRunModel,
@@ -292,6 +294,119 @@ class SqlIntakeUnitOfWork:
         row.updated_at = now
         return _outbox_mapping(row)
 
+    def mark_run_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        status: str,
+        phase: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None:
+        row = self.session.scalar(
+            select(ProcessingRunModel).where(
+                ProcessingRunModel.tenant_id == tenant_id,
+                ProcessingRunModel.run_id == run_id,
+            )
+        )
+        if row is None:
+            return
+        row.status = status
+        row.current_phase = phase
+        row.error_code = error_code
+        row.optimistic_version = int(row.optimistic_version) + 1
+        row.updated_at = now
+
+    def mark_step_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        step_key: str,
+        *,
+        status: str,
+        phase: str,
+        now: datetime,
+    ) -> None:
+        row = self.session.scalar(
+            select(StepRunModel).where(
+                StepRunModel.tenant_id == tenant_id,
+                StepRunModel.run_id == run_id,
+                StepRunModel.step_key == step_key,
+            )
+        )
+        if row is None:
+            return
+        row.status = status
+        row.phase = phase
+        if row.started_at is None:
+            row.started_at = now
+        if status in {"BLOCKED", "CHECKPOINTED", "FAILED"}:
+            row.finished_at = now
+
+    def record_access_attempt(
+        self,
+        *,
+        access_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        binding_id: str,
+        outcome: str,
+        error_code: str | None,
+        duration_ms: int,
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            AccessAttemptModel(
+                access_id=access_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                binding_id=binding_id,
+                outcome=outcome,
+                error_code=error_code,
+                duration_ms=duration_ms,
+                created_at=created_at,
+            )
+        )
+
+    def record_extracted_batch(
+        self,
+        *,
+        batch_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        batch_sequence: int,
+        cursor_start: str,
+        cursor_end: str,
+        record_count: int,
+        byte_count: int,
+        content_checksum: str,
+        profile_version: str,
+        source_snapshot_marker: str | None,
+        status: str,
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            ExtractedBatchManifestModel(
+                batch_id=batch_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                step_id=step_id,
+                batch_sequence=batch_sequence,
+                cursor_start=cursor_start,
+                cursor_end=cursor_end,
+                record_count=record_count,
+                byte_count=byte_count,
+                content_checksum=content_checksum,
+                profile_version=profile_version,
+                source_snapshot_marker=source_snapshot_marker,
+                status=status,
+                created_at=created_at,
+                committed_at=created_at,
+            )
+        )
+
     def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
         run = self.get_run(tenant_id, run_id)
         if run is None:
@@ -555,6 +670,8 @@ def _run_mapping(row: ProcessingRunModel) -> dict[str, object]:
         "asset_id": row.asset_id,
         "asset_version": row.asset_version,
         "asset_type": row.asset_type,
+        "source_id": row.source_id,
+        "source_type": row.source_type,
         "route": row.route,
         "origin_event_id": row.origin_event_id,
         "plan_fingerprint": row.plan_fingerprint,

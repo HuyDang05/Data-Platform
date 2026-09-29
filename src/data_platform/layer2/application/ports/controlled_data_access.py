@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Protocol
 from uuid import UUID
 
+from data_platform.layer2.domain.extraction_profile import ExtractionProfile
+
 
 class ControlledDataAccessPort(Protocol):
-    def preflight(
+    def inspect_schema(
         self,
         *,
         tenant_id: str,
         run_id: UUID,
         binding_id: str,
+        schema_name: str,
         object_name: str,
-        projected_columns: Sequence[str],
-    ) -> Mapping[str, object]: ...
+    ) -> Mapping[str, str]: ...
 
     def fetch_keyset_page(
         self,
@@ -24,6 +26,7 @@ class ControlledDataAccessPort(Protocol):
         tenant_id: str,
         run_id: UUID,
         binding_id: str,
+        profile: ExtractionProfile,
         cursor_after: str | None,
         batch_size: int,
     ) -> Mapping[str, object]: ...

@@ -84,6 +84,68 @@ class IntakeUnitOfWork(Protocol):
         max_attempts: int,
     ) -> dict[str, object]: ...
 
+    def get_workflow_snapshot(
+        self, tenant_id: str, run_id: UUID
+    ) -> dict[str, object] | None: ...
+
+    def get_step_run(
+        self, tenant_id: str, run_id: UUID, step_key: str
+    ) -> dict[str, object] | None: ...
+
+    def mark_run_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        *,
+        status: str,
+        phase: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None: ...
+
+    def mark_step_extracting(
+        self,
+        tenant_id: str,
+        run_id: UUID,
+        step_key: str,
+        *,
+        status: str,
+        phase: str,
+        now: datetime,
+    ) -> None: ...
+
+    def record_access_attempt(
+        self,
+        *,
+        access_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        binding_id: str,
+        outcome: str,
+        error_code: str | None,
+        duration_ms: int,
+        created_at: datetime,
+    ) -> None: ...
+
+    def record_extracted_batch(
+        self,
+        *,
+        batch_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        batch_sequence: int,
+        cursor_start: str,
+        cursor_end: str,
+        record_count: int,
+        byte_count: int,
+        content_checksum: str,
+        profile_version: str,
+        source_snapshot_marker: str | None,
+        status: str,
+        created_at: datetime,
+    ) -> None: ...
+
 
 class IntakeStore(Protocol):
     def transaction(self) -> AbstractContextManager[IntakeUnitOfWork]: ...

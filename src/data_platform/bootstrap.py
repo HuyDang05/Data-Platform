@@ -198,6 +198,8 @@ from data_platform.layer2.api.v1.router import mount_layer2_v1_routes
 from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
+from data_platform.layer2.application.use_cases.process_structured_run import ProcessStructuredRun
+from data_platform.layer2.infrastructure.postgres.controlled_access import MemoryControlledAccess
 from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
 from data_platform.layer2.infrastructure.intake.file_policy import (
     FileIntakePolicy,
@@ -214,6 +216,10 @@ from data_platform.layer2.workers.dispatch_outbox_task import (
 from data_platform.layer2.workers.intake_task import (
     IntakePublishedAssetHandler,
     register_intake_task,
+)
+from data_platform.layer2.workers.structured_processing_task import (
+    StructuredProcessingHandler,
+    register_structured_processing_task,
 )
 from data_platform.shared.contracts.access import AccessContext
 from data_platform.shared.kernel.build import ApplicationBuild
@@ -612,6 +618,18 @@ def build_runtime(
     register_dispatch_outbox_task(
         celery,
         DispatchLayer2OutboxHandler(layer2_dispatcher),
+        soft_time_limit=runtime_settings.worker_soft_limit_seconds,
+        hard_time_limit=runtime_settings.worker_hard_limit_seconds,
+    )
+    register_structured_processing_task(
+        celery,
+        StructuredProcessingHandler(
+            ProcessStructuredRun(
+                layer2_store,
+                MemoryControlledAccess(()),
+                runtime_clock,
+            )
+        ),
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
