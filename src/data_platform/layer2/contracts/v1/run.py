@@ -10,7 +10,11 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from data_platform.layer2.contracts.v1.common import StrictLayer2V1Contract
-from data_platform.layer2.domain.run_states import ProcessingRunStatus
+from data_platform.layer2.domain.run_states import (
+    DatasetDisposition,
+    ProcessingPhase,
+    ProcessingRunStatus,
+)
 
 FORBIDDEN_RUN_STATUS_FIELDS = frozenset(
     {
@@ -51,6 +55,20 @@ class ProcessingRunStatusView(StrictLayer2V1Contract):
     correlation_id: UUID
     created_at: datetime
     updated_at: datetime
+    current_phase: ProcessingPhase | None = None
+    current_step_key: str | None = None
+    step_status: str | None = None
+    attempt_count: int | None = Field(default=None, ge=0)
+    committed_batch_count: int | None = Field(default=None, ge=0)
+    extracted_record_count: int | None = Field(default=None, ge=0)
+    accepted_count: int | None = Field(default=None, ge=0)
+    quarantined_count: int | None = Field(default=None, ge=0)
+    warning_count: int | None = Field(default=None, ge=0)
+    dataset_disposition: DatasetDisposition | None = None
+    normalized_artifact_ref: str | None = None
+    quality_report_ref: str | None = None
+    last_checkpoint_at: datetime | None = None
+    last_redacted_error: str | None = None
 
     @classmethod
     def from_stored_run(cls, row: Mapping[str, object]) -> Self:
@@ -59,11 +77,17 @@ class ProcessingRunStatusView(StrictLayer2V1Contract):
         }
         if "status" in payload:
             payload["status"] = ProcessingRunStatus(str(payload["status"]))
+        if payload.get("current_phase") is not None:
+            payload["current_phase"] = ProcessingPhase(str(payload["current_phase"]))
+        if payload.get("dataset_disposition") is not None:
+            payload["dataset_disposition"] = DatasetDisposition(str(payload["dataset_disposition"]))
         return cls.model_validate(payload)
 
-    @field_validator("created_at", "updated_at")
+    @field_validator("created_at", "updated_at", "last_checkpoint_at")
     @classmethod
-    def timestamps_must_be_utc(cls, value: datetime) -> datetime:
+    def timestamps_must_be_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("timestamp must be timezone-aware")
         return value.astimezone(UTC)

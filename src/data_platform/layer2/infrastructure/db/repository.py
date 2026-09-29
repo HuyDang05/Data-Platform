@@ -131,6 +131,76 @@ class SqlIntakeUnitOfWork:
             "attempt_count": row.attempt_count,
         }
 
+    def get_workflow_snapshot(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None:
+        row = self.session.scalar(
+            select(WorkflowSnapshotModel).where(
+                WorkflowSnapshotModel.tenant_id == tenant_id,
+                WorkflowSnapshotModel.run_id == run_id,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "snapshot_id": row.snapshot_id,
+            "tenant_id": row.tenant_id,
+            "run_id": row.run_id,
+            "origin_event_id": row.origin_event_id,
+            "processing_plan_id": row.processing_plan_id,
+            "processing_plan_version": row.processing_plan_version,
+            "plan_fingerprint": row.plan_fingerprint,
+            "asset_id": row.asset_id,
+            "asset_version": row.asset_version,
+            "asset_type": row.asset_type,
+            "route": row.route,
+            "recommended_processors": list(row.recommended_processors),
+            "workflow_definition_version": row.workflow_definition_version,
+            "policy_version": row.policy_version,
+            "correlation_id": row.correlation_id,
+            "raw_reference": row.raw_reference,
+            "created_at": row.created_at,
+        }
+
+    def get_step_run(
+        self, tenant_id: str, run_id: UUID, step_key: str
+    ) -> dict[str, object] | None:
+        row = self.session.scalar(
+            select(StepRunModel).where(
+                StepRunModel.tenant_id == tenant_id,
+                StepRunModel.run_id == run_id,
+                StepRunModel.step_key == step_key,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "step_id": row.step_id,
+            "tenant_id": row.tenant_id,
+            "run_id": row.run_id,
+            "step_key": row.step_key,
+            "status": row.status,
+            "phase": row.phase,
+            "attempt_count": row.attempt_count,
+            "started_at": row.started_at,
+            "finished_at": row.finished_at,
+            "created_at": row.created_at,
+        }
+
+    def claim_pending_outbox(
+        self,
+        *,
+        tenant_id: str,
+        command_type: str,
+        now: datetime,
+    ) -> dict[str, object] | None:
+        del tenant_id, command_type, now
+        return None
+
+    def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
+        run = self.get_run(tenant_id, run_id)
+        if run is None:
+            return None
+        return int(run["optimistic_version"])
+
     def attach_inbox(
         self,
         *,
@@ -367,6 +437,7 @@ class SqlIntakeUnitOfWork:
                 state=outbox["state"],
                 correlation_id=outbox["correlation_id"],
                 created_at=outbox["created_at"],
+                updated_at=outbox["created_at"],
             )
         )
 
@@ -393,6 +464,9 @@ def _run_mapping(row: ProcessingRunModel) -> dict[str, object]:
         "error_code": row.error_code,
         "correlation_id": row.correlation_id,
         "workflow_snapshot_id": row.workflow_snapshot_id,
+        "current_phase": row.current_phase,
+        "optimistic_version": row.optimistic_version,
+        "dataset_disposition": row.dataset_disposition,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }

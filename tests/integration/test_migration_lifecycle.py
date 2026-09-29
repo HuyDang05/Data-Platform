@@ -80,7 +80,7 @@ def test_blank_and_repeated_upgrade_has_exact_head_and_never_touches_crm() -> No
             "migration_namespaces": {
                 "foundation": "f000_0001",
                 "layer1": "f007_0007",
-                "layer2": "f008_0001",
+                "layer2": "f009_0002",
             },
         }
         assert _query(

@@ -3171,8 +3171,11 @@ def migrate_layer1(config: ProfileConfig) -> None:
     )
 
 
+LAYER2_MIGRATION_HEAD = "f009_0002"
+
+
 def migrate_layer2(config: ProfileConfig) -> None:
-    """Apply the independently owned Layer 2 migration namespace."""
+    """Apply the independently owned Layer 2 migration namespace (head f009_0002)."""
     config.orchestrator._run(
         "run",
         "--rm",
@@ -3183,7 +3186,7 @@ def migrate_layer2(config: ProfileConfig) -> None:
         "-c",
         "alembic-layer2.ini",
         "upgrade",
-        "head",
+        LAYER2_MIGRATION_HEAD,
         timeout_seconds=90,
     )
 

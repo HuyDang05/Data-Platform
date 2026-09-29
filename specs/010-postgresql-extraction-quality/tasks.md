@@ -46,22 +46,22 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Critical**: Hoàn tất phase này trước mọi user story.
 
-- [ ] T008 Viết migration tests (upgrade từ `f008_0001`, repeat-upgrade, head `f009_0002`, F008 `QUEUED` rows còn hợp lệ, downgrade fail khi còn artifact) trong `tests/integration/layer2/test_f009_migrations.py`
-- [ ] T009 [P] Viết contract artifact tests OpenAPI additive, `layer2-structured-processing-task.schema.json`, manifest/completed/quality/normalized schemas (`additionalProperties: false`) trong `tests/contract/test_f009_contract_artifacts.py`
-- [ ] T010 [P] Viết compatibility tests khóa F008 intake task, `/api/v1` sources, `/api/v7`, không `/api/v9` trong `tests/contract/test_f009_legacy_compatibility.py`
-- [ ] T011 [P] Viết architecture tests: Layer 2 postgres/staging không import `layer1.domain`/`infrastructure`; cấm `layer3` trong `tests/architecture/test_f009_boundaries.py` và `tests/architecture/fixtures/layers/`
-- [ ] T012 Tạo revision `f009_0002_structured_processing` (`down_revision = f008_0001`; drop `ck_processing_runs_no_running`; mở CHECK run/step; bảng attempt/checkpoint/access/artifact/quality/outbox_events) trong `migrations/layer2/versions/f009_0002_structured_processing.py`
-- [ ] T013 Mở `ProcessingRunStatus`/`StepRunStatus`/phase enums F009 (cho phép `RUNNING`; cấm run `SUCCEEDED`) trong `src/data_platform/layer2/domain/run_states.py`
-- [ ] T014 Thêm error catalog F009 (`L2_EXTRACTION_COMMAND_INVALID` … `L2_STRUCTURED_TASK_CONFLICT`) trong `src/data_platform/layer2/contracts/errors.py`
-- [ ] T015 Mở ORM mappings run/step/outbox + bảng F009 trong `src/data_platform/layer2/infrastructure/db/models.py`
-- [ ] T016 Mở repository stubs (claim outbox, load run/snapshot/step, optimistic version) trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T017 Định nghĩa ports `controlled_data_access.py`, `artifact_staging.py`, `structured_store.py` trong `src/data_platform/layer2/application/ports/`
-- [ ] T018 Thêm queue `layer2.structured.v1` và routes `data_platform.layer2.structured_processing` / `data_platform.layer2.dispatch_outbox` trong `src/data_platform/foundation/infrastructure/queue/celery_app.py`
-- [ ] T019 Thêm settings binding Layer 2 (`DATA_PLATFORM_LAYER2_SOURCE_PASSWORD_FILE`, không reuse CRM discovery password) trong `src/data_platform/foundation/infrastructure/configuration/settings.py`
-- [ ] T020 Mở `scripts/verify_contracts.py` validate contracts F009 + OpenAPI `quality-report`
-- [ ] T021 Tạo Pydantic `Layer2StructuredProcessingTaskV1` trong `src/data_platform/layer2/contracts/v1/structured_task.py`
-- [ ] T022 Mở optional status fields (phase, counts, disposition, refs) trên DTO trong `src/data_platform/layer2/contracts/v1/run.py`
-- [ ] T023 Cập nhật `scripts/dev.py` `migration_namespaces` head Layer 2 `f009_0002` (không đụng foundation heads) trong `scripts/dev.py` và `src/data_platform/foundation/contracts/health.py`
+- [X] T008 Viết migration tests (upgrade từ `f008_0001`, repeat-upgrade, head `f009_0002`, F008 `QUEUED` rows còn hợp lệ, downgrade fail khi còn artifact) trong `tests/integration/layer2/test_f009_migrations.py`
+- [X] T009 [P] Viết contract artifact tests OpenAPI additive, `layer2-structured-processing-task.schema.json`, manifest/completed/quality/normalized schemas (`additionalProperties: false`) trong `tests/contract/test_f009_contract_artifacts.py`
+- [X] T010 [P] Viết compatibility tests khóa F008 intake task, `/api/v1` sources, `/api/v7`, không `/api/v9` trong `tests/contract/test_f009_legacy_compatibility.py`
+- [X] T011 [P] Viết architecture tests: Layer 2 postgres/staging không import `layer1.domain`/`infrastructure`; cấm `layer3` trong `tests/architecture/test_f009_boundaries.py` và `tests/architecture/fixtures/layers/`
+- [X] T012 Tạo revision `f009_0002_structured_processing` (`down_revision = f008_0001`; drop `ck_processing_runs_no_running`; mở CHECK run/step; bảng attempt/checkpoint/access/artifact/quality/outbox_events) trong `migrations/layer2/versions/f009_0002_structured_processing.py`
+- [X] T013 Mở `ProcessingRunStatus`/`StepRunStatus`/phase enums F009 (cho phép `RUNNING`; cấm run `SUCCEEDED`) trong `src/data_platform/layer2/domain/run_states.py`
+- [X] T014 Thêm error catalog F009 (`L2_EXTRACTION_COMMAND_INVALID` … `L2_STRUCTURED_TASK_CONFLICT`) trong `src/data_platform/layer2/contracts/errors.py`
+- [X] T015 Mở ORM mappings run/step/outbox + bảng F009 trong `src/data_platform/layer2/infrastructure/db/models.py`
+- [X] T016 Mở repository stubs (claim outbox, load run/snapshot/step, optimistic version) trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T017 Định nghĩa ports `controlled_data_access.py`, `artifact_staging.py`, `structured_store.py` trong `src/data_platform/layer2/application/ports/`
+- [X] T018 Thêm queue `layer2.structured.v1` và routes `data_platform.layer2.structured_processing` / `data_platform.layer2.dispatch_outbox` trong `src/data_platform/foundation/infrastructure/queue/celery_app.py`
+- [X] T019 Thêm settings binding Layer 2 (`DATA_PLATFORM_LAYER2_SOURCE_PASSWORD_FILE`, không reuse CRM discovery password) trong `src/data_platform/foundation/infrastructure/configuration/settings.py`
+- [X] T020 Mở `scripts/verify_contracts.py` validate contracts F009 + OpenAPI `quality-report`
+- [X] T021 Tạo Pydantic `Layer2StructuredProcessingTaskV1` trong `src/data_platform/layer2/contracts/v1/structured_task.py`
+- [X] T022 Mở optional status fields (phase, counts, disposition, refs) trên DTO trong `src/data_platform/layer2/contracts/v1/run.py`
+- [X] T023 Cập nhật `scripts/dev.py` `migration_namespaces` head Layer 2 `f009_0002` (không đụng foundation heads) trong `scripts/dev.py` và `src/data_platform/foundation/contracts/health.py`
 
 **Checkpoint**: Migrate `f009_0002`; F008 intake vẫn `QUEUED`; architecture/contract xanh; 0 CRM query.
 

@@ -45,8 +45,9 @@ def test_f008_is_single_layer2_head_and_orm_exposes_intake_tables() -> None:
     layer2 = ScriptDirectory.from_config(_layer2_config())
 
     assert layer1.get_heads() == ["f007_0007"]
-    assert layer2.get_heads() == ["f008_0001"]
+    assert layer2.get_heads() == ["f009_0002"]
     assert layer2.get_base() == "f008_0001"
+    assert layer2.get_revision("f008_0001") is not None
     names = {table.partition(".")[2] for table in Base.metadata.tables}
     assert names >= F008_TABLES
     assert all(

@@ -78,6 +78,7 @@ class EnvironmentConfiguration(BaseSettings):
     secret_root: Path
     operational_password_file: Path
     crm_password_file: Path | None = None
+    layer2_source_password_file: Path | None = None
     dev_token_file: Path
     pdf_readonly_access_key_file: Path | None = None
     pdf_readonly_secret_key_file: Path | None = None
@@ -170,6 +171,7 @@ class EnvironmentConfiguration(BaseSettings):
             for path in (
                 self.operational_password_file,
                 self.crm_password_file,
+                self.layer2_source_password_file,
                 self.dev_token_file,
                 self.pdf_readonly_access_key_file,
                 self.pdf_readonly_secret_key_file,
@@ -201,6 +203,11 @@ class EnvironmentConfiguration(BaseSettings):
         if self.crm_password_file is None:
             raise ValueError("CRM credential is not granted to this process")
         return self._read_secret(self.crm_password_file)
+
+    def layer2_source_password(self) -> SecretStr:
+        if self.layer2_source_password_file is None:
+            raise ValueError("Layer 2 source credential is not granted to this process")
+        return self._read_secret(self.layer2_source_password_file)
 
     def development_token(self) -> SecretStr:
         return self._read_secret(self.dev_token_file)

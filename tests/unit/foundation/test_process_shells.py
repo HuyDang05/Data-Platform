@@ -14,6 +14,7 @@ from data_platform.foundation.infrastructure.configuration.settings import Envir
 from data_platform.foundation.infrastructure.queue.celery_app import (
     FOUNDATION_QUEUE,
     LAYER2_INTAKE_QUEUE,
+    LAYER2_STRUCTURED_QUEUE,
     create_celery_app,
 )
 from data_platform.shared.kernel.build import ApplicationBuild
@@ -74,6 +75,14 @@ def test_celery_shell_is_json_only_bounded_and_resultless(tmp_path: Path) -> Non
     assert app.conf.result_backend is None
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
     assert app.conf.task_routes["data_platform.layer2.intake"]["queue"] == LAYER2_INTAKE_QUEUE
+    assert (
+        app.conf.task_routes["data_platform.layer2.structured_processing"]["queue"]
+        == LAYER2_STRUCTURED_QUEUE
+    )
+    assert (
+        app.conf.task_routes["data_platform.layer2.dispatch_outbox"]["queue"]
+        == LAYER2_STRUCTURED_QUEUE
+    )
     assert app.conf.broker_transport_options["visibility_timeout"] == 30
 
 

@@ -16,7 +16,7 @@ _MIGRATION_HEAD = re.compile(r"^[a-z0-9_]+$")
 LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "foundation": "f000_0001",
     "layer1": "f007_0007",
-    "layer2": "f008_0001",
+    "layer2": "f009_0002",
 }
 
 

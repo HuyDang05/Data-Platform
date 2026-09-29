@@ -12,6 +12,7 @@ from data_platform.foundation.infrastructure.configuration.settings import Envir
 FOUNDATION_QUEUE = "foundation.smoke.v1"
 LAYER1_OPERATION_QUEUE = "layer1.operations.v1"
 LAYER2_INTAKE_QUEUE = "layer2.intake.v1"
+LAYER2_STRUCTURED_QUEUE = "layer2.structured.v1"
 
 
 def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
@@ -37,6 +38,8 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
         task_routes={
             "data_platform.layer1.operation": {"queue": LAYER1_OPERATION_QUEUE},
             "data_platform.layer2.intake": {"queue": LAYER2_INTAKE_QUEUE},
+            "data_platform.layer2.structured_processing": {"queue": LAYER2_STRUCTURED_QUEUE},
+            "data_platform.layer2.dispatch_outbox": {"queue": LAYER2_STRUCTURED_QUEUE},
         },
         task_serializer="json",
         worker_cancel_long_running_tasks_on_connection_loss=True,
