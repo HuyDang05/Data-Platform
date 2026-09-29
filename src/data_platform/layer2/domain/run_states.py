@@ -53,8 +53,8 @@ class ProcessingPhase(StrEnum):
 
 
 class DatasetDisposition(StrEnum):
-    PASS = "PASS"
-    PASS_WITH_WARNINGS = "PASS_WITH_WARNINGS"
+    PASS = "PASS"  # noqa: S105
+    PASS_WITH_WARNINGS = "PASS_WITH_WARNINGS"  # noqa: S105
     FAIL = "FAIL"
 
 

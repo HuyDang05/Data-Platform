@@ -10,7 +10,13 @@ from data_platform.layer2.contracts.v1.structured_task import Layer2StructuredPr
 from data_platform.layer2.domain.outbox import Layer2OutboxState, apply_layer2_outbox_transition
 from data_platform.shared.kernel.clock import FixedClock
 from integration.layer2.memory_store import FakePlanReader, MemoryIntakeStore
-from unit.layer2.conftest_f008 import NOW, TENANT, intake_policy, valid_plan_document, valid_published_event
+from unit.layer2.conftest_f008 import (
+    NOW,
+    TENANT,
+    intake_policy,
+    valid_plan_document,
+    valid_published_event,
+)
 
 
 class RecordingPublisher:
@@ -35,7 +41,9 @@ def _queued_store() -> MemoryIntakeStore:
 @pytest.mark.unit
 def test_sent_cannot_transition_to_claimed() -> None:
     with pytest.raises(ValueError, match="illegal Layer 2 outbox"):
-        apply_layer2_outbox_transition(Layer2OutboxState.SENT.value, Layer2OutboxState.CLAIMED.value)
+        apply_layer2_outbox_transition(
+            Layer2OutboxState.SENT.value, Layer2OutboxState.CLAIMED.value
+        )
 
 
 @pytest.mark.unit

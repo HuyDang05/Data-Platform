@@ -9,6 +9,7 @@ import pytest
 
 from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
 from data_platform.shared.kernel.clock import FixedClock
+from integration.layer2.memory_store import MemoryIntakeStore
 from integration.layer2.status_http import status_client, status_headers
 from unit.layer2.conftest_f008 import NOW, TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
@@ -17,7 +18,7 @@ from unit.layer2.test_f009_outbox_dispatch import RecordingPublisher
 CANARY = f"f009-runtime-canary-{uuid4().hex}"
 
 
-def _operational_surfaces(store) -> str:
+def _operational_surfaces(store: MemoryIntakeStore) -> str:
     return dumps(
         {
             "inbox": list(store.inbox.values()),

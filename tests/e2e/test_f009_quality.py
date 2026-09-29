@@ -10,12 +10,13 @@ import pytest
 from data_platform.layer2.contracts.errors import Layer2ErrorCode
 from data_platform.layer2.domain.quality import evaluate_quality, load_quality_policy
 from data_platform.layer2.domain.run_states import ProcessingRunStatus, StepRunStatus
+from integration.layer2.memory_store import MemoryIntakeStore
 from unit.layer2.conftest_f008 import TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
 from unit.layer2.gold_customers_f009 import gold_customer_rows
 
 
-def _records(store) -> list[dict[str, object]]:
+def _records(store: MemoryIntakeStore) -> list[dict[str, object]]:
     artifact = next(row for row in store.artifacts if row["kind"] == "NORMALIZED_DATASET")
     payload = store.staging.read(artifact_id=artifact["artifact_id"])
     return [loads(line) for line in payload.decode("utf-8").splitlines() if line]
@@ -44,10 +45,13 @@ def test_ac016_blank_name_is_quarantined_others_kept() -> None:
 def test_ac017_ratio_over_threshold_fails_without_completed_event() -> None:
     policy = load_quality_policy()
     records = []
-    from data_platform.layer2.domain.normalization import normalize_customer_record
-    from data_platform.layer2.infrastructure.intake.extraction_profile import load_extraction_profile
-    from unit.layer2.conftest_f008 import ASSET_ID, NOW, SOURCE_ID
     from uuid import UUID
+
+    from data_platform.layer2.domain.normalization import normalize_customer_record
+    from data_platform.layer2.infrastructure.intake.extraction_profile import (
+        load_extraction_profile,
+    )
+    from unit.layer2.conftest_f008 import ASSET_ID, NOW, SOURCE_ID
 
     profile = load_extraction_profile()
     for row in gold_customer_rows():

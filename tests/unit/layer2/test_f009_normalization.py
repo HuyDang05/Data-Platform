@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from uuid import UUID
 
 import pytest
 
@@ -16,7 +17,6 @@ from data_platform.layer2.domain.normalization import (
 from data_platform.layer2.infrastructure.intake.extraction_profile import load_extraction_profile
 from unit.layer2.conftest_f008 import ASSET_ID, NOW, SOURCE_ID, TENANT
 from unit.layer2.gold_customers_f009 import gold_customer_rows
-from uuid import UUID
 
 STEP_ID = UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
 RUN_ID = UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc")

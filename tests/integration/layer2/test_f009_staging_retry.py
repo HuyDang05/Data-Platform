@@ -63,9 +63,9 @@ def test_orphan_artifact_is_reconciled_before_rewrite() -> None:
     run_id = next(iter(store.runs))
     staging = MemoryArtifactStaging()
     with pytest.raises(Layer2Error):
-        process_structured(
-            store, access, staging=staging, halt_before_commit_sequence=3
-        ).execute(TENANT, run_id)
+        process_structured(store, access, staging=staging, halt_before_commit_sequence=3).execute(
+            TENANT, run_id
+        )
     assert [int(row["batch_sequence"]) for row in store.extracted_batches] == [1, 2]
     assert staging.uncommitted(run_id)
 

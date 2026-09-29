@@ -22,7 +22,9 @@ class StructuredProcessingMetrics:
     def as_dict(self) -> dict[str, int]:
         return {str(key): int(value) for key, value in asdict(self).items()}
 
-    def record_quality(self, *, disposition: str, accepted: int, warned: int, quarantined: int) -> None:
+    def record_quality(
+        self, *, disposition: str, accepted: int, warned: int, quarantined: int
+    ) -> None:
         self.records_accepted = accepted
         self.records_warned = warned
         self.records_quarantined = quarantined

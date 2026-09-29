@@ -85,7 +85,9 @@ class MemoryControlledAccess:
         if cursor_after is None:
             page = ordered[: query.batch_size]
         else:
-            page = [row for row in ordered if int(row["id"]) > int(cursor_after)][: query.batch_size]
+            page = [row for row in ordered if int(row["id"]) > int(cursor_after)][
+                : query.batch_size
+            ]
         projected = [{key: row.get(key) for key in query.columns} for row in page]
         payload = dumps(projected, sort_keys=True, default=str, separators=(",", ":"))
         encoded = payload.encode("utf-8")

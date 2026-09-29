@@ -200,13 +200,13 @@ from data_platform.layer2.application.use_cases.get_quality_report import GetQua
 from data_platform.layer2.application.use_cases.get_run import GetRun
 from data_platform.layer2.application.use_cases.ingest_published_asset import IngestPublishedAsset
 from data_platform.layer2.application.use_cases.process_structured_run import ProcessStructuredRun
-from data_platform.layer2.infrastructure.postgres.controlled_access import MemoryControlledAccess
 from data_platform.layer2.infrastructure.db.repository import SqlIntakeStore
 from data_platform.layer2.infrastructure.intake.file_policy import (
     FileIntakePolicy,
     FileReaderDirectory,
 )
 from data_platform.layer2.infrastructure.layer1.plan_reader import ViewBackedProcessingPlanReader
+from data_platform.layer2.infrastructure.postgres.controlled_access import MemoryControlledAccess
 from data_platform.layer2.infrastructure.queue.structured_publisher import (
     CeleryStructuredProcessingPublisher,
 )

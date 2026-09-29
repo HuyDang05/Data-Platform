@@ -10,6 +10,7 @@ from pydantic import Field
 
 from data_platform.layer2.contracts.v1.common import StrictLayer2V1Contract
 from data_platform.layer2.domain.run_states import DatasetDisposition
+from data_platform.shared.kernel.mapping import as_int, as_str_int_map
 
 FORBIDDEN_QUALITY_SUMMARY_FIELDS = frozenset(
     {
@@ -60,12 +61,12 @@ class QualityReportSummaryView(StrictLayer2V1Contract):
             {
                 "run_id": run["run_id"],
                 "dataset_disposition": DatasetDisposition(str(report["dataset_disposition"])),
-                "accepted_count": int(report["accepted_count"]),
-                "warning_count": int(report["warning_count"]),
-                "quarantined_count": int(report["quarantined_count"]),
-                "duplicate_count": int(report["duplicate_count"]),
+                "accepted_count": as_int(report["accepted_count"]),
+                "warning_count": as_int(report["warning_count"]),
+                "quarantined_count": as_int(report["quarantined_count"]),
+                "duplicate_count": as_int(report["duplicate_count"]),
                 "policy_version": str(report["policy_version"]),
-                "issue_counts_by_rule": dict(report.get("issue_counts_by_rule") or {}),
+                "issue_counts_by_rule": as_str_int_map(report.get("issue_counts_by_rule")),
                 "quality_report_ref": quality_report_ref,
                 "correlation_id": run["correlation_id"],
             }

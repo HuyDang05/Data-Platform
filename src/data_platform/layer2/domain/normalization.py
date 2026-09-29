@@ -156,9 +156,7 @@ def normalize_customer_record(
     created_at = normalize_created_at(row.get("created_at") if "created_at" in row else None)
     if "created_at" not in row:
         created_at = valued("SOURCE_MISSING")
-    optional_invalid = any(
-        field["state"] == "INVALID" for field in (email, phone, birth_date)
-    )
+    optional_invalid = any(field["state"] == "INVALID" for field in (email, phone, birth_date))
     disposition = "ACCEPTED_WITH_WARNINGS" if optional_invalid else "ACCEPTED"
     source_record_id = str(customer_id["value"] or row.get("id") or "")
     ruleset = profile.normalization_ruleset_version

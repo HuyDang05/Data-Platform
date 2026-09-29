@@ -49,7 +49,9 @@ def _step(**overrides: object) -> dict[str, object]:
 def test_gold_profile_fingerprint_matches_approved_projection() -> None:
     profile = load_extraction_profile()
     assert (
-        projection_fingerprint(profile.schema_name, profile.object_name, profile.approved_projection)
+        projection_fingerprint(
+            profile.schema_name, profile.object_name, profile.approved_projection
+        )
         == profile.expected_schema_fingerprint
     )
 
@@ -70,8 +72,10 @@ def test_preflight_accepts_gold_profile_and_binding() -> None:
     )
     assert ready.profile.object_name == "customer"
     assert ready.binding.binding_id == "binding-f009-crm-customer-v1"
-    assert not any(value == "password" for value in (ready.binding.secret_alias, ready.binding.role_alias))
-    assert ready.binding.secret_alias == "layer2-source-password"
+    assert not any(
+        value == "password" for value in (ready.binding.secret_alias, ready.binding.role_alias)
+    )
+    assert ready.binding.secret_alias == "layer2-source-password"  # noqa: S105
 
 
 @pytest.mark.unit

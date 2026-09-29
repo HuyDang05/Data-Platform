@@ -8,9 +8,7 @@ from uuid import UUID
 
 
 class StructuredStore(Protocol):
-    def get_workflow_snapshot(
-        self, tenant_id: str, run_id: UUID
-    ) -> dict[str, object] | None: ...
+    def get_workflow_snapshot(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None: ...
 
     def get_step_run(
         self, tenant_id: str, run_id: UUID, step_key: str

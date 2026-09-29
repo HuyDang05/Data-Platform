@@ -50,12 +50,11 @@ def render_keyset_query(profile: ExtractionProfile, *, cursor_after: str | None)
     cursor = quote_ident(profile.cursor_field)
     select_list = ", ".join(columns)
     if cursor_after is None:
-        sql = f"SELECT {select_list} FROM {table} ORDER BY {cursor} ASC LIMIT %s"
+        sql = f"SELECT {select_list} FROM {table} ORDER BY {cursor} ASC LIMIT %s"  # noqa: S608
         parameters: tuple[object, ...] = (profile.batch_size,)
     else:
         sql = (
-            f"SELECT {select_list} FROM {table} WHERE {cursor} > %s "
-            f"ORDER BY {cursor} ASC LIMIT %s"
+            f"SELECT {select_list} FROM {table} WHERE {cursor} > %s ORDER BY {cursor} ASC LIMIT %s"  # noqa: S608
         )
         parameters = (cursor_after, profile.batch_size)
     folded = sql.upper()

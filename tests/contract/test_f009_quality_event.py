@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from scripts.verify_contracts import F009_COMPLETED_SCHEMA, F009_QUALITY_SCHEMA, load_json_schema
 
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
@@ -40,7 +41,7 @@ def test_quality_report_schema_is_summary_only() -> None:
 @pytest.mark.contract
 def test_completed_event_rejects_fail_disposition() -> None:
     schema = load_json_schema(F009_COMPLETED_SCHEMA)
-    with pytest.raises(Exception):
+    with pytest.raises(JsonSchemaValidationError):
         Draft202012Validator(schema).validate(
             {
                 "event_id": str(uuid4()),

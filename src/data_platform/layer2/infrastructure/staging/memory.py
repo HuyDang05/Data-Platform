@@ -90,12 +90,18 @@ class MemoryArtifactStaging:
 
     def read(self, *, artifact_id: UUID) -> bytes:
         row = self.objects.get(artifact_id)
-        if row is None or not isinstance(row.get("payload"), (bytes, bytearray)):
+        if row is None:
             raise Layer2Error(
                 Layer2ErrorCode.L2_NORMALIZATION_FAILED,
                 "Extracted artifact payload is missing",
             )
-        return bytes(row["payload"])
+        payload = row.get("payload")
+        if not isinstance(payload, (bytes, bytearray)):
+            raise Layer2Error(
+                Layer2ErrorCode.L2_NORMALIZATION_FAILED,
+                "Extracted artifact payload is missing",
+            )
+        return bytes(payload)
 
     def uncommitted(self, run_id: UUID) -> list[UUID]:
         return [

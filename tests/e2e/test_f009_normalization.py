@@ -1,20 +1,21 @@
-"""E2E F009-AC-013–015: deterministic normalize, name NFC, optional value states."""
+"""E2E F009-AC-013-015: deterministic normalize, name NFC, optional value states."""
 
 from __future__ import annotations
 
+import unicodedata
 from json import loads
 
 import pytest
-import unicodedata
 
 from data_platform.layer2.domain.normalization import normalize_customer_record, normalize_name
 from data_platform.layer2.infrastructure.intake.extraction_profile import load_extraction_profile
+from integration.layer2.memory_store import MemoryIntakeStore
 from unit.layer2.conftest_f008 import NOW, TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
 from unit.layer2.gold_customers_f009 import gold_customer_rows
 
 
-def _records(store) -> list[dict[str, object]]:
+def _records(store: MemoryIntakeStore) -> list[dict[str, object]]:
     artifact = next(row for row in store.artifacts if row["kind"] == "NORMALIZED_DATASET")
     payload = store.staging.read(artifact_id=artifact["artifact_id"])
     return [loads(line) for line in payload.decode("utf-8").splitlines() if line]
@@ -61,7 +62,9 @@ def test_ac013_normalize_twice_same_checksum() -> None:
         )
         for record in records
     ]
-    assert [item["record_checksum"] for item in first] == [item["record_checksum"] for item in second]
+    assert [item["record_checksum"] for item in first] == [
+        item["record_checksum"] for item in second
+    ]
     assert [item["record_checksum"] for item in first] == [
         item["record_checksum"] for item in records
     ]

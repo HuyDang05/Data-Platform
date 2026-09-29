@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 from hashlib import sha256
 from json import dumps, loads
 from uuid import UUID, uuid4
@@ -19,6 +20,7 @@ from data_platform.layer2.domain.checkpoint import (
     resume_cursor,
 )
 from data_platform.layer2.domain.completion_event import build_completed_event
+from data_platform.layer2.domain.extraction_profile import ExtractionProfile
 from data_platform.layer2.domain.manifest import build_structured_manifest
 from data_platform.layer2.domain.normalization import (
     RULESET_ID,
@@ -26,8 +28,13 @@ from data_platform.layer2.domain.normalization import (
     normalize_customer_record,
     records_to_ndjson,
 )
-from data_platform.layer2.domain.quality import QualityPolicy, evaluate_quality, load_quality_policy
 from data_platform.layer2.domain.preflight import run_preflight
+from data_platform.layer2.domain.quality import (
+    QualityEvaluation,
+    QualityPolicy,
+    evaluate_quality,
+    load_quality_policy,
+)
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
 from data_platform.layer2.domain.run_states import (
     ProcessingPhase,
@@ -35,11 +42,16 @@ from data_platform.layer2.domain.run_states import (
     StepRunStatus,
     assert_f009_run_status,
 )
-from data_platform.layer2.infrastructure.intake.extraction_profile import FileExtractionProfileCatalog
+from data_platform.layer2.infrastructure.intake.extraction_profile import (
+    FileExtractionProfileCatalog,
+)
 from data_platform.layer2.infrastructure.postgres.bindings import FileSourceBindingCatalog
-from data_platform.layer2.infrastructure.postgres.keyset import assert_query_does_not_use_raw_reference
+from data_platform.layer2.infrastructure.postgres.keyset import (
+    assert_query_does_not_use_raw_reference,
+)
 from data_platform.layer2.infrastructure.staging.memory import MemoryArtifactStaging
 from data_platform.shared.kernel.clock import Clock
+from data_platform.shared.kernel.mapping import as_int, as_object_list, as_object_mapping
 
 _EXTRACT_COMPLETE = frozenset(
     {
@@ -231,7 +243,7 @@ class ProcessStructuredRun:
                 created_at=now,
             )
         attempt_id = UUID(str(attempt["attempt_id"]))
-        attempt_number = int(attempt["attempt_number"])
+        attempt_number = as_int(attempt["attempt_number"])
         cursor = resume_cursor(checkpoint)
         sequence = next_batch_sequence(checkpoint) - 1
         marker = None if checkpoint is None else checkpoint.source_snapshot_marker
@@ -247,7 +259,7 @@ class ProcessStructuredRun:
                 batch_size=ready.profile.batch_size,
             )
             assert_query_does_not_use_raw_reference(str(page["sql"]), raw_reference)
-            rows = list(page["rows"])  # type: ignore[arg-type]
+            rows = as_object_list(page["rows"])
             if not rows:
                 break
             page_marker = str(page["source_snapshot_marker"])
@@ -265,8 +277,13 @@ class ProcessStructuredRun:
             )
             sequence += 1
             cursor_start = "0" if cursor is None else cursor
-            cursor_end = str(rows[-1][ready.profile.cursor_field])
-            encoded = dumps(rows, sort_keys=True, default=str, separators=(",", ":")).encode("utf-8")
+            last_row = rows[-1]
+            if not isinstance(last_row, dict):
+                raise TypeError("keyset page row must be an object")
+            cursor_end = str(last_row[ready.profile.cursor_field])
+            encoded = dumps(rows, sort_keys=True, default=str, separators=(",", ":")).encode(
+                "utf-8"
+            )
             try:
                 if self._halt_before_commit_sequence == sequence:
                     self._staging.write(
@@ -318,7 +335,7 @@ class ProcessStructuredRun:
                     "Staged object checksum does not match the payload",
                 )
             accumulated_records += len(rows)
-            accumulated_bytes += int(staged["size_bytes"])
+            accumulated_bytes += as_int(staged["size_bytes"])
             with self._store.transaction() as unit:
                 unit.record_artifact_manifest(
                     artifact_id=artifact_id,
@@ -327,7 +344,7 @@ class ProcessStructuredRun:
                     kind="EXTRACTED_BATCH",
                     uri=str(staged["uri"]),
                     checksum_sha256=str(staged["checksum_sha256"]),
-                    size_bytes=int(staged["size_bytes"]),
+                    size_bytes=as_int(staged["size_bytes"]),
                     content_type=str(staged["content_type"]),
                     record_count=len(rows),
                     schema_version="1.0",
@@ -343,7 +360,7 @@ class ProcessStructuredRun:
                     cursor_start=cursor_start,
                     cursor_end=cursor_end,
                     record_count=len(rows),
-                    byte_count=int(staged["size_bytes"]),
+                    byte_count=as_int(staged["size_bytes"]),
                     content_checksum=str(staged["checksum_sha256"]),
                     profile_version=ready.profile.profile_version,
                     source_snapshot_marker=marker,
@@ -427,11 +444,11 @@ class ProcessStructuredRun:
         tenant_id: str,
         run: dict[str, object],
         step_id: UUID,
-        profile,
+        profile: ExtractionProfile,
         attempt_number: int,
         batch_count: int,
         source_snapshot_marker: str | None,
-        started_at,
+        started_at: datetime,
     ) -> dict[str, object]:
         run_id = UUID(str(run["run_id"]))
         with self._store.transaction() as unit:
@@ -454,9 +471,11 @@ class ProcessStructuredRun:
                     "Extracted batch is missing an artifact reference",
                 )
             payload = self._staging.read(artifact_id=UUID(str(artifact_id)))
-            rows = loads(payload.decode("utf-8"))
-            sequence = int(batch["batch_sequence"])
+            rows = as_object_list(loads(payload.decode("utf-8")))
+            sequence = as_int(batch["batch_sequence"])
             for row in rows:
+                if not isinstance(row, dict):
+                    raise TypeError("extracted row must be an object")
                 records.append(
                     normalize_customer_record(
                         row,
@@ -466,7 +485,7 @@ class ProcessStructuredRun:
                         batch_sequence=sequence,
                         source_id=UUID(str(run["source_id"])),
                         asset_id=UUID(str(run["asset_id"])),
-                        asset_version=int(run["asset_version"]),
+                        asset_version=as_int(run["asset_version"]),
                         profile=profile,
                         observed_at=observed_at,
                     )
@@ -557,16 +576,16 @@ class ProcessStructuredRun:
             str(item["uri"]) for item in extracted if str(item["kind"]) == "EXTRACTED_BATCH"
         ]
         batch_bytes = sum(
-            int(item["size_bytes"])
+            as_int(item["size_bytes"])
             for item in extracted
             if str(item["kind"]) == "EXTRACTED_BATCH"
         )
         finished_at = self._clock.now()
         total_bytes = (
             batch_bytes
-            + int(normalized["size_bytes"])
-            + int(quarantine["size_bytes"])
-            + int(quality_artifact["size_bytes"])
+            + as_int(normalized["size_bytes"])
+            + as_int(quarantine["size_bytes"])
+            + as_int(quality_artifact["size_bytes"])
         )
         manifest_body = build_structured_manifest(
             tenant_id=tenant_id,
@@ -659,7 +678,7 @@ class ProcessStructuredRun:
                 kind=kind,
                 uri=str(staged["uri"]),
                 checksum_sha256=str(staged["checksum_sha256"]),
-                size_bytes=int(staged["size_bytes"]),
+                size_bytes=as_int(staged["size_bytes"]),
                 content_type=str(staged["content_type"]),
                 record_count=record_count,
                 schema_version="1.0",
@@ -679,10 +698,9 @@ class ProcessStructuredRun:
         batch_count: int,
         staged: dict[str, object],
     ) -> ProcessStructuredRunResult:
-        from data_platform.layer2.domain.quality import QualityEvaluation
-
         evaluation = staged["evaluation"]
-        assert isinstance(evaluation, QualityEvaluation)
+        if not isinstance(evaluation, QualityEvaluation):
+            raise TypeError("quality evaluation is missing")
         run_id = UUID(str(run["run_id"]))
         now = self._clock.now()
         if evaluation.dataset_disposition == "FAIL":
@@ -735,21 +753,22 @@ class ProcessStructuredRun:
         quality = staged["quality"]
         manifest = staged["manifest"]
         manifest_body = staged["manifest_body"]
-        assert isinstance(manifest_body, dict)
+        if not isinstance(manifest_body, dict):
+            raise TypeError("manifest body is missing")
         event = build_completed_event(
             tenant_id=tenant_id,
             run_id=run_id,
             step_id=step_id,
             asset_id=UUID(str(run["asset_id"])),
-            asset_version=int(run["asset_version"]),
+            asset_version=as_int(run["asset_version"]),
             processing_plan_id=UUID(str(run["processing_plan_id"])),
-            processing_plan_version=int(run["processing_plan_version"]),
-            structured_manifest_ref=str(manifest["uri"]),
-            normalized_artifact_ref=str(normalized["uri"]),
-            quality_report_ref=str(quality["uri"]),
+            processing_plan_version=as_int(run["processing_plan_version"]),
+            structured_manifest_ref=str(as_object_mapping(manifest)["uri"]),
+            normalized_artifact_ref=str(as_object_mapping(normalized)["uri"]),
+            quality_report_ref=str(as_object_mapping(quality)["uri"]),
             dataset_disposition=evaluation.dataset_disposition,
             manifest_checksum=str(manifest_body["manifest_checksum"]),
-            normalized_checksum=str(normalized["checksum_sha256"]),
+            normalized_checksum=str(as_object_mapping(normalized)["checksum_sha256"]),
             occurred_at=now,
             correlation_id=UUID(str(run["correlation_id"])),
         )
@@ -811,7 +830,7 @@ class ProcessStructuredRun:
         run: dict[str, object],
         step: dict[str, object],
         error: Layer2Error,
-        now,
+        now: datetime,
         binding_id: str,
     ) -> ProcessStructuredRunResult:
         run_id = UUID(str(run["run_id"]))

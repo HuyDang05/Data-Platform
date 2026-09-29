@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
+from data_platform.shared.kernel.mapping import as_int
+
 
 def project_run_status(
     run: Mapping[str, object],
@@ -19,15 +21,17 @@ def project_run_status(
     if step is not None:
         projected["current_step_key"] = step.get("step_key")
         projected["step_status"] = step.get("status")
-        projected["attempt_count"] = int(step.get("attempt_count") or 0)
+        projected["attempt_count"] = as_int(step.get("attempt_count"), default=0)
     if checkpoint is not None:
-        projected["committed_batch_count"] = int(checkpoint.get("last_batch_sequence") or 0)
-        projected["extracted_record_count"] = int(checkpoint.get("record_count") or 0)
+        projected["committed_batch_count"] = as_int(
+            checkpoint.get("last_batch_sequence"), default=0
+        )
+        projected["extracted_record_count"] = as_int(checkpoint.get("record_count"), default=0)
         projected["last_checkpoint_at"] = checkpoint.get("updated_at")
     if quality is not None:
-        projected["accepted_count"] = int(quality["accepted_count"])
-        projected["warning_count"] = int(quality["warning_count"])
-        projected["quarantined_count"] = int(quality["quarantined_count"])
+        projected["accepted_count"] = as_int(quality["accepted_count"])
+        projected["warning_count"] = as_int(quality["warning_count"])
+        projected["quarantined_count"] = as_int(quality["quarantined_count"])
         projected["dataset_disposition"] = quality["dataset_disposition"]
     by_kind = {str(item["kind"]): item for item in artifacts}
     normalized = by_kind.get("NORMALIZED_DATASET")

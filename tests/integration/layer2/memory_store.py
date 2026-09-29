@@ -141,9 +141,7 @@ class MemoryIntakeUnit:
             if state == Layer2OutboxState.CLAIMED.value:
                 selected = item
                 break
-            if state == Layer2OutboxState.FAILED.value and (
-                available is None or available <= now
-            ):
+            if state == Layer2OutboxState.FAILED.value and (available is None or available <= now):
                 selected = item
                 break
         if selected is None:
@@ -152,7 +150,9 @@ class MemoryIntakeUnit:
             str(selected["state"]) == Layer2OutboxState.FAILED.value
             and int(selected.get("attempt_count") or 0) >= max_attempts
         ):
-            apply_layer2_outbox_transition(str(selected["state"]), Layer2OutboxState.DEAD_LETTER.value)
+            apply_layer2_outbox_transition(
+                str(selected["state"]), Layer2OutboxState.DEAD_LETTER.value
+            )
             selected["state"] = Layer2OutboxState.DEAD_LETTER.value
             selected["updated_at"] = now
             return dict(selected)
@@ -205,9 +205,7 @@ class MemoryIntakeUnit:
             return None
         return dict(row)
 
-    def get_step_run(
-        self, tenant_id: str, run_id: UUID, step_key: str
-    ) -> dict[str, object] | None:
+    def get_step_run(self, tenant_id: str, run_id: UUID, step_key: str) -> dict[str, object] | None:
         for row in self._store.steps:
             if (
                 str(row["tenant_id"]) == tenant_id
@@ -386,7 +384,9 @@ class MemoryIntakeUnit:
                 row["status"] = "FAILED"
                 row["error_code"] = "L2_INTERNAL_ERROR"
                 row["finished_at"] = now
-        numbers = [int(row["attempt_number"]) for row in self._store.attempts if row["step_id"] == step_id]
+        numbers = [
+            int(row["attempt_number"]) for row in self._store.attempts if row["step_id"] == step_id
+        ]
         attempt_number = (max(numbers) if numbers else 0) + 1
         attempt_id = uuid4()
         row = {
@@ -508,9 +508,7 @@ class MemoryIntakeUnit:
             }
         )
 
-    def get_quality_report(
-        self, tenant_id: str, run_id: UUID
-    ) -> dict[str, object] | None:
+    def get_quality_report(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None:
         matches = [
             dict(item)
             for item in self._store.quality_reports
@@ -521,9 +519,7 @@ class MemoryIntakeUnit:
         matches.sort(key=lambda item: str(item["created_at"]), reverse=True)
         return matches[0]
 
-    def list_artifact_manifests(
-        self, tenant_id: str, run_id: UUID
-    ) -> list[dict[str, object]]:
+    def list_artifact_manifests(self, tenant_id: str, run_id: UUID) -> list[dict[str, object]]:
         return [
             dict(item)
             for item in self._store.artifacts

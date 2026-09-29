@@ -8,6 +8,8 @@ from hashlib import sha256
 from json import dumps
 from uuid import UUID
 
+from data_platform.shared.kernel.mapping import as_int
+
 
 def build_structured_manifest(
     *,
@@ -44,10 +46,10 @@ def build_structured_manifest(
         "run_id": str(run["run_id"]),
         "step_id": str(step_id),
         "processing_plan_id": str(run["processing_plan_id"]),
-        "processing_plan_version": int(run["processing_plan_version"]),
+        "processing_plan_version": as_int(run["processing_plan_version"]),
         "plan_fingerprint": str(run["plan_fingerprint"]),
         "asset_id": str(run["asset_id"]),
-        "asset_version": int(run["asset_version"]),
+        "asset_version": as_int(run["asset_version"]),
         "source_id": str(run["source_id"]),
         "source_type": "POSTGRESQL",
         "source_snapshot_marker": source_snapshot_marker,

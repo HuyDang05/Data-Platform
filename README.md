@@ -153,3 +153,26 @@ P1 gold set. Demo `valid-sql-ready` queues one run; `e2e-from-f007` follows F007
 through the outbox/Celery public boundary. Reports write to
 `artifacts/f008/acceptance-report.md`. See the
 [F008 acceptance guide](specs/009-layer2-intake-bootstrap/quickstart.md).
+
+- F009 continues a F008 `QUEUED` run with a **controlled read-only** PostgreSQL
+  extract of gold `public.customer`, deterministic normalization, quality/quarantine,
+  and GET status plus quality-report. It does **not** assign ProcessingRun
+  `SUCCEEDED`, extract into Layer 3, POST `/api/v1/layer2/runs`, or use Polars/Pandera/Kafka.
+
+Run the pinned F009 structured-processing acceptance path:
+
+```bash
+uv run --frozen python scripts/verify_contracts.py
+uv run --frozen python scripts/dev.py f009-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f009-demo --fixture valid-customer-batches
+uv run --frozen python scripts/dev.py f007-demo --fixture A
+uv run --frozen python scripts/dev.py f008-demo --flow e2e-from-f007
+uv run --frozen python scripts/dev.py f009-demo --flow e2e-from-f007
+```
+
+The fixture command checks the extraction profile, quality policy, Layer 2 source
+bindings, CRM `layer2_customer_reader` GRANT, and the 27-item P1 gold set. Demo
+`valid-customer-batches` reads 10 rows in 4 keyset batches. `e2e-from-f007` is one
+ProcessingRun from F007 publication through `READY_FOR_ENTITY_RESOLUTION`. Reports
+write to `artifacts/f009/acceptance-report.md`. See the
+[F009 acceptance guide](specs/010-postgresql-extraction-quality/quickstart.md).

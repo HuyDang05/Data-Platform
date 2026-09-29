@@ -9,14 +9,12 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
+from data_platform.layer2.domain.extraction_profile import ExtractionProfile
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
 from data_platform.layer2.domain.run_states import ProcessingRunStatus, StepRunStatus
-from data_platform.layer2.domain.extraction_profile import ExtractionProfile
 from data_platform.layer2.domain.source_binding import SourceBinding
 
-_ALLOWED_RUN = frozenset(
-    {ProcessingRunStatus.QUEUED.value, ProcessingRunStatus.RUNNING.value}
-)
+_ALLOWED_RUN = frozenset({ProcessingRunStatus.QUEUED.value, ProcessingRunStatus.RUNNING.value})
 _ALLOWED_STEP = frozenset(
     {
         StepRunStatus.QUEUED.value,

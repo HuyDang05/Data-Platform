@@ -36,7 +36,9 @@ def profile_from_mapping(payload: Mapping[str, Any]) -> ExtractionProfile:
         expected_schema_fingerprint=str(payload["expected_schema_fingerprint"]),
         batch_size=int(payload["batch_size"]),
         statement_timeout_seconds=int(payload["statement_timeout_seconds"]),
-        default_region=None if payload.get("default_region") is None else str(payload["default_region"]),
+        default_region=None
+        if payload.get("default_region") is None
+        else str(payload["default_region"]),
         allowed_json_paths=tuple(str(item) for item in payload.get("allowed_json_paths") or ()),
         normalization_ruleset_id=str(
             payload.get("normalization_ruleset_id") or "customer-normalize-f009-v1"

@@ -10,7 +10,13 @@ from data_platform.layer2.domain.outbox import Layer2OutboxState
 from data_platform.layer2.workers.dispatch_outbox_task import DispatchLayer2OutboxHandler
 from data_platform.shared.kernel.clock import FixedClock
 from integration.layer2.memory_store import FakePlanReader, MemoryIntakeStore
-from unit.layer2.conftest_f008 import NOW, TENANT, intake_policy, valid_plan_document, valid_published_event
+from unit.layer2.conftest_f008 import (
+    NOW,
+    TENANT,
+    intake_policy,
+    valid_plan_document,
+    valid_published_event,
+)
 from unit.layer2.test_f009_outbox_dispatch import RecordingPublisher
 
 

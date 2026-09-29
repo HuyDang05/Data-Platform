@@ -84,9 +84,7 @@ class IntakeUnitOfWork(Protocol):
         max_attempts: int,
     ) -> dict[str, object]: ...
 
-    def get_workflow_snapshot(
-        self, tenant_id: str, run_id: UUID
-    ) -> dict[str, object] | None: ...
+    def get_workflow_snapshot(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None: ...
 
     def get_step_run(
         self, tenant_id: str, run_id: UUID, step_key: str
@@ -229,13 +227,9 @@ class IntakeUnitOfWork(Protocol):
         created_at: datetime,
     ) -> None: ...
 
-    def get_quality_report(
-        self, tenant_id: str, run_id: UUID
-    ) -> dict[str, object] | None: ...
+    def get_quality_report(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None: ...
 
-    def list_artifact_manifests(
-        self, tenant_id: str, run_id: UUID
-    ) -> list[dict[str, object]]: ...
+    def list_artifact_manifests(self, tenant_id: str, run_id: UUID) -> list[dict[str, object]]: ...
 
     def record_outbox_event(
         self,

@@ -7,6 +7,8 @@ from uuid import UUID
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
+from pydantic import ValidationError
 from scripts.verify_contracts import F009_NORMALIZED_SCHEMA, load_json_schema
 
 from data_platform.layer2.contracts.v1.normalized_record import NormalizedCustomerRecordV1
@@ -59,8 +61,8 @@ def test_normalized_record_rejects_extra_properties() -> None:
         observed_at=datetime(2026, 9, 28, 8, 0, tzinfo=UTC),
     )
     payload["merged_entity_id"] = "nope"
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         NormalizedCustomerRecordV1.model_validate(payload)
     schema = load_json_schema(F009_NORMALIZED_SCHEMA)
-    with pytest.raises(Exception):
+    with pytest.raises(JsonSchemaValidationError):
         Draft202012Validator(schema).validate(payload)

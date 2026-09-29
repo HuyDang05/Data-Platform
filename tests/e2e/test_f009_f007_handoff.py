@@ -10,10 +10,14 @@ import pytest
 
 from data_platform.layer1.application.use_cases.get_publication import GetPublication
 from data_platform.layer1.domain.publication_states import PublicationStatus
-from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
 from data_platform.layer2.application.structured_metrics import StructuredProcessingMetrics
+from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import DispatchLayer2Outbox
+from data_platform.layer2.domain.extraction_profile import ExtractionProfile
 from data_platform.layer2.domain.run_states import ProcessingRunStatus
-from data_platform.layer2.infrastructure.intake.extraction_profile import FileExtractionProfileCatalog
+from data_platform.layer2.domain.source_binding import SourceBinding
+from data_platform.layer2.infrastructure.intake.extraction_profile import (
+    FileExtractionProfileCatalog,
+)
 from data_platform.layer2.infrastructure.postgres.bindings import FileSourceBindingCatalog
 from data_platform.layer2.workers.structured_processing_task import StructuredProcessingHandler
 from data_platform.shared.kernel.clock import FixedClock
@@ -25,7 +29,7 @@ from unit.layer2.test_f009_outbox_dispatch import RecordingPublisher
 
 
 class _GoldProfiles:
-    def load_for(self, *, tenant_id: str, object_name: str):
+    def load_for(self, *, tenant_id: str, object_name: str) -> ExtractionProfile | None:
         del tenant_id
         return FileExtractionProfileCatalog().load_for(
             tenant_id="local-demo", object_name=object_name
@@ -33,7 +37,7 @@ class _GoldProfiles:
 
 
 class _GoldBindings:
-    def find(self, *, tenant_id: str, source_id: UUID):
+    def find(self, *, tenant_id: str, source_id: UUID) -> SourceBinding | None:
         del tenant_id
         return FileSourceBindingCatalog().find(tenant_id="local-demo", source_id=source_id)
 

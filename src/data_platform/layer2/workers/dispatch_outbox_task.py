@@ -59,7 +59,9 @@ def register_dispatch_outbox_task(
             return {"status": "rejected", "error_code": "L2_CONTRACT_INVALID", "attempt": attempt}
         except Layer2Error as error:
             if error.retryable:
-                raise task.retry(countdown=min(2 ** (attempt - 1), 8), max_retries=max_attempts - 1) from error
+                raise task.retry(
+                    countdown=min(2 ** (attempt - 1), 8), max_retries=max_attempts - 1
+                ) from error
             return {"status": "rejected", "error_code": error.code, "attempt": attempt}
 
     return run

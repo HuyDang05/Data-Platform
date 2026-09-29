@@ -35,6 +35,7 @@ from data_platform.layer2.infrastructure.db.models import (
     StepRunModel,
     WorkflowSnapshotModel,
 )
+from data_platform.shared.kernel.mapping import as_int
 
 _DELIVERY_CONSTRAINT = "uq_inbox_events_delivery"
 _RACE_CONSTRAINTS = frozenset(
@@ -173,9 +174,7 @@ class SqlIntakeUnitOfWork:
             "created_at": row.created_at,
         }
 
-    def get_step_run(
-        self, tenant_id: str, run_id: UUID, step_key: str
-    ) -> dict[str, object] | None:
+    def get_step_run(self, tenant_id: str, run_id: UUID, step_key: str) -> dict[str, object] | None:
         row = self.session.scalar(
             select(StepRunModel).where(
                 StepRunModel.tenant_id == tenant_id,
@@ -668,9 +667,7 @@ class SqlIntakeUnitOfWork:
             )
         )
 
-    def get_quality_report(
-        self, tenant_id: str, run_id: UUID
-    ) -> dict[str, object] | None:
+    def get_quality_report(self, tenant_id: str, run_id: UUID) -> dict[str, object] | None:
         row = self.session.scalar(
             select(QualityReportModel)
             .where(
@@ -697,9 +694,7 @@ class SqlIntakeUnitOfWork:
             "created_at": row.created_at,
         }
 
-    def list_artifact_manifests(
-        self, tenant_id: str, run_id: UUID
-    ) -> list[dict[str, object]]:
+    def list_artifact_manifests(self, tenant_id: str, run_id: UUID) -> list[dict[str, object]]:
         rows = self.session.scalars(
             select(ArtifactManifestModel).where(
                 ArtifactManifestModel.tenant_id == tenant_id,
@@ -755,7 +750,7 @@ class SqlIntakeUnitOfWork:
         run = self.get_run(tenant_id, run_id)
         if run is None:
             return None
-        return int(run["optimistic_version"])
+        return as_int(run["optimistic_version"])
 
     def attach_inbox(
         self,

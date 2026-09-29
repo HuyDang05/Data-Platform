@@ -56,5 +56,5 @@ def test_raw_reference_is_not_interpolated() -> None:
     query = render_keyset_query(load_extraction_profile(), cursor_after=None)
     assert_query_does_not_use_raw_reference(query.sql, raw)
     with pytest.raises(Layer2Error) as caught:
-        assert_query_does_not_use_raw_reference(f"SELECT 1 FROM {raw}", raw)
+        assert_query_does_not_use_raw_reference(f"SELECT 1 FROM {raw}", raw)  # noqa: S608
     assert caught.value.code == Layer2ErrorCode.L2_REFERENCE_INVALID.value

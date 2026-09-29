@@ -50,7 +50,7 @@ version table):
 |-----------|--------|---------------|---------------|
 | Foundation | `alembic.ini` via `scripts/dev.py migrate` | `alembic_version` | `f000_0001` |
 | Layer 1 | `alembic-layer1.ini` (`migrate_layer1`) | `alembic_version_layer1` | `f007_0007` |
-| Layer 2 | `alembic-layer2.ini` (`migrate_layer2`) | `alembic_version_layer2` | `f008_0001` |
+| Layer 2 | `alembic-layer2.ini` (`migrate_layer2`) | `alembic_version_layer2` | `f009_0002` |
 
 Health `migration_namespaces` reports all three heads. Do not collapse Layer 2 onto
 Foundation or Layer 1 version tables.
@@ -61,6 +61,35 @@ F008 intake demo (no CRM query, no extractor):
 uv run --frozen python scripts/dev.py f008-fixtures verify --set p1
 uv run --frozen python scripts/dev.py f008-demo --fixture valid-sql-ready
 uv run --frozen python scripts/dev.py f008-demo --flow e2e-from-f007
+```
+
+F009 structured processing (Layer 2 binding, not Layer 1 CRM discovery password).
+Migrate Layer 2 to `f009_0002`, apply CRM gold + `layer2_customer_reader` GRANT, then
+stage artifacts under MinIO/S3 prefix `layer2/structured/` (or the in-process staging
+equivalent used by acceptance tests):
+
+```bash
+uv run --frozen python scripts/dev.py migrate --profile development
+uv run --frozen python scripts/dev.py crm-fixture --version v1
+uv run --frozen python scripts/dev.py f009-fixtures verify --set p1
+uv run --frozen python scripts/dev.py f009-demo --fixture valid-customer-batches
+uv run --frozen python scripts/dev.py f009-demo --flow e2e-from-f007
+```
+
+`crm-fixture --version v1` applies `infra/fixtures/crm/v1-schema.sql`, gold
+`public.customer` rows, and `infra/fixtures/crm/f009-layer2-reader.sql` (`GRANT SELECT`
+on `public.customer` only). Layer 2 reads that role via
+`DATA_PLATFORM_LAYER2_SOURCE_PASSWORD_FILE`; do not reuse the Layer 1 discovery secret.
+
+Artifact staging is Layer 2-owned object storage (MinIO in the `pdf` profile, or an
+equivalent S3 API). Operational PostgreSQL stores manifests, checksums, and summaries
+only — not full source or normalized rows. F009 does not complete Layer 3.
+
+GET progress after a run (tenant-scoped; wrong tenant is 404):
+
+```bash
+# GET /api/v1/layer2/runs/{run_id}
+# GET /api/v1/layer2/runs/{run_id}/quality-report
 ```
 
 ## 4. Health and API documentation

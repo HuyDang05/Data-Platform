@@ -8,12 +8,13 @@ import pytest
 
 from data_platform.layer2.domain.normalization import normalize_customer_record
 from data_platform.layer2.infrastructure.intake.extraction_profile import load_extraction_profile
+from integration.layer2.memory_store import MemoryIntakeStore
 from unit.layer2.conftest_f008 import NOW, TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
 from unit.layer2.gold_customers_f009 import gold_customer_rows
 
 
-def _normalized_bytes(store) -> bytes:
+def _normalized_bytes(store: MemoryIntakeStore) -> bytes:
     artifact = next(row for row in store.artifacts if row["kind"] == "NORMALIZED_DATASET")
     return store.staging.read(artifact_id=artifact["artifact_id"])
 

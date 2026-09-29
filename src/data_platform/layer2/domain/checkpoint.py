@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.extraction_profile import ExtractionProfile
+from data_platform.shared.kernel.mapping import as_int
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,14 +26,16 @@ def checkpoint_from_mapping(row: Mapping[str, object] | None) -> BatchCheckpoint
     if row is None:
         return None
     return BatchCheckpoint(
-        last_batch_sequence=int(row["last_batch_sequence"]),
+        last_batch_sequence=as_int(row["last_batch_sequence"]),
         cursor_value=str(row["cursor_value"]),
         profile_version=str(row["profile_version"]),
         source_snapshot_marker=(
-            None if row.get("source_snapshot_marker") is None else str(row["source_snapshot_marker"])
+            None
+            if row.get("source_snapshot_marker") is None
+            else str(row["source_snapshot_marker"])
         ),
-        record_count=int(row["record_count"]),
-        byte_count=int(row["byte_count"]),
+        record_count=as_int(row["record_count"]),
+        byte_count=as_int(row["byte_count"]),
         artifact_ref=None if row.get("artifact_ref") is None else str(row["artifact_ref"]),
         artifact_checksum=(
             None if row.get("artifact_checksum") is None else str(row["artifact_checksum"])

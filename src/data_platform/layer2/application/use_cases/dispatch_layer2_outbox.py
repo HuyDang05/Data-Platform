@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from data_platform.layer2.application.ports.intake_store import IntakeStore
-from data_platform.layer2.application.ports.structured_publisher import StructuredProcessingPublisher
+from data_platform.layer2.application.ports.structured_publisher import (
+    StructuredProcessingPublisher,
+)
 from data_platform.layer2.contracts.errors import Layer2ErrorCode
 from data_platform.layer2.contracts.v1.structured_task import Layer2StructuredProcessingTaskV1
 from data_platform.layer2.domain.outbox import (

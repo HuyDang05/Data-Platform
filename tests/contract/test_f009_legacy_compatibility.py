@@ -17,8 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_f008_intake_task_schema_remains_intake_published_asset() -> None:
     task = json.loads(
         (
-            ROOT
-            / "specs/009-layer2-intake-bootstrap/contracts/layer2-intake-task.schema.json"
+            ROOT / "specs/009-layer2-intake-bootstrap/contracts/layer2-intake-task.schema.json"
         ).read_text(encoding="utf-8")
     )
     assert task["properties"]["operation"]["const"] == "intake_published_asset"
@@ -38,9 +37,9 @@ def test_f001_sources_and_v7_have_no_v9_or_structured_task_overlap() -> None:
         )
     )
     f009 = yaml.safe_load(
-        (
-            ROOT / "specs/010-postgresql-extraction-quality/contracts/openapi.yaml"
-        ).read_text(encoding="utf-8")
+        (ROOT / "specs/010-postgresql-extraction-quality/contracts/openapi.yaml").read_text(
+            encoding="utf-8"
+        )
     )
     assert all(path.startswith("/api/v1/") for path in f001["paths"])
     assert not any("/layer2/" in path for path in f001["paths"])

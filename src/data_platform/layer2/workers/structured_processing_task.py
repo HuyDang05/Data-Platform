@@ -11,7 +11,9 @@ from pydantic import ValidationError
 from data_platform.layer2.application.use_cases.process_structured_run import ProcessStructuredRun
 from data_platform.layer2.contracts.errors import Layer2Error
 from data_platform.layer2.contracts.v1.structured_task import Layer2StructuredProcessingTaskV1
-from data_platform.layer2.infrastructure.queue.structured_publisher import STRUCTURED_PROCESSING_TASK
+from data_platform.layer2.infrastructure.queue.structured_publisher import (
+    STRUCTURED_PROCESSING_TASK,
+)
 
 
 class StructuredProcessingHandler:

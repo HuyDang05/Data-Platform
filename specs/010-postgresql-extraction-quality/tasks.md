@@ -204,13 +204,13 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Purpose**: Demo commands, docs, gates. Không Polars/LLM/POST create-run.
 
-- [ ] T080 [P] Invariants: 0 run `SUCCEEDED`; 0 raw rows operational JSONB; 0 Layer 1 credential read trong `tests/security/test_f009_core_invariants.py`
-- [ ] T081 Thêm `f009-fixtures verify` và `f009-demo` (`valid-customer-batches`, `e2e-from-f007`) trong `scripts/dev.py` theo `specs/010-postgresql-extraction-quality/quickstart.md`
-- [ ] T082 [P] Cập nhật README F009 (không extraction Layer 3) trong `README.md`
-- [ ] T083 [P] Cập nhật runbook binding Layer 2 / MinIO staging / migrate `f009_0002` trong `docs/runbooks/local-development.md`
-- [ ] T084 Apply GRANT `layer2_customer_reader` vào bootstrap CRM khi cần trong `scripts/dev.py` và `infra/fixtures/crm/f009-layer2-reader.sql`
-- [ ] T085 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
-- [ ] T086 Chạy quickstart F009 và ghi `artifacts/f009/acceptance-report.md`
+- [X] T080 [P] Invariants: 0 run `SUCCEEDED`; 0 raw rows operational JSONB; 0 Layer 1 credential read trong `tests/security/test_f009_core_invariants.py`
+- [X] T081 Thêm `f009-fixtures verify` và `f009-demo` (`valid-customer-batches`, `e2e-from-f007`) trong `scripts/dev.py` theo `specs/010-postgresql-extraction-quality/quickstart.md`
+- [X] T082 [P] Cập nhật README F009 (không extraction Layer 3) trong `README.md`
+- [X] T083 [P] Cập nhật runbook binding Layer 2 / MinIO staging / migrate `f009_0002` trong `docs/runbooks/local-development.md`
+- [X] T084 Apply GRANT `layer2_customer_reader` vào bootstrap CRM khi cần trong `scripts/dev.py` và `infra/fixtures/crm/f009-layer2-reader.sql`
+- [X] T085 Chạy format/lint/type/unit/contract/integration/security/architecture/E2E tới khi gates xanh trong `src/`, `tests/` và `scripts/`
+- [X] T086 Chạy quickstart F009 và ghi `artifacts/f009/acceptance-report.md`
 
 ---
 

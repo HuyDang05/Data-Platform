@@ -1,4 +1,4 @@
-"""E2E F009-AC-021–023: inspect status/quality without PII or operational row payloads."""
+"""E2E F009-AC-021-023: inspect status/quality without PII or operational row payloads."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from data_platform.layer2.contracts.v1.run import (
     FORBIDDEN_RUN_STATUS_FIELDS,
     ProcessingRunStatusView,
 )
+from integration.layer2.memory_store import MemoryIntakeStore
 from integration.layer2.status_http import CROSS_ACTOR, status_client, status_headers
 from unit.layer2.conftest_f008 import CORRELATION, TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
@@ -23,7 +24,7 @@ GOLD_PII_MARKERS = (
 )
 
 
-def _operational_dump(store) -> str:
+def _operational_dump(store: MemoryIntakeStore) -> str:
     return dumps(
         {
             "runs": list(store.runs.values()),

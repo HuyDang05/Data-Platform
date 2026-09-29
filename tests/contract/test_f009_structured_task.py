@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from pydantic import ValidationError
 from scripts.verify_contracts import F009_TASK_SCHEMA, load_json_schema
 
@@ -50,7 +51,7 @@ def test_structured_task_rejects_sql_credential_records_and_plan(extra: str) -> 
     payload = _valid_task()
     payload[extra] = "forbidden"
     schema = load_json_schema(F009_TASK_SCHEMA)
-    with pytest.raises(Exception):
+    with pytest.raises(JsonSchemaValidationError):
         Draft202012Validator(schema).validate(payload)
     with pytest.raises(ValidationError):
         Layer2StructuredProcessingTaskV1.model_validate(payload)

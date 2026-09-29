@@ -1,4 +1,4 @@
-"""E2E F009-AC-003–007 and AC-011–012: extract-only, no normalize."""
+"""E2E F009-AC-003-007 and AC-011-012: extract-only, no normalize."""
 
 from __future__ import annotations
 
@@ -10,20 +10,26 @@ from data_platform.layer2.application.use_cases.dispatch_layer2_outbox import Di
 from data_platform.layer2.contracts.errors import Layer2ErrorCode
 from data_platform.layer2.contracts.v1.structured_task import Layer2StructuredProcessingTaskV1
 from data_platform.layer2.domain.run_states import ProcessingRunStatus, StepRunStatus
-from data_platform.layer2.infrastructure.postgres.controlled_access import GOLD_SCHEMA
+from data_platform.layer2.infrastructure.postgres.controlled_access import (
+    GOLD_SCHEMA,
+    MemoryControlledAccess,
+)
 from data_platform.layer2.workers.structured_processing_task import StructuredProcessingHandler
 from data_platform.shared.kernel.clock import FixedClock
+from integration.layer2.memory_store import MemoryIntakeStore
 from unit.layer2.conftest_f008 import NOW, TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
 from unit.layer2.gold_customers_f009 import gold_customer_rows
 from unit.layer2.test_f009_outbox_dispatch import RecordingPublisher
 
 
-def _handler(store, access) -> StructuredProcessingHandler:
+def _handler(
+    store: MemoryIntakeStore, access: MemoryControlledAccess
+) -> StructuredProcessingHandler:
     return StructuredProcessingHandler(process_structured(store, access))
 
 
-def _task_payload(store) -> dict[str, object]:
+def _task_payload(store: MemoryIntakeStore) -> dict[str, object]:
     run_id = next(iter(store.runs))
     publisher = RecordingPublisher()
     DispatchLayer2Outbox(store, publisher, FixedClock(NOW)).execute(TENANT, run_id)

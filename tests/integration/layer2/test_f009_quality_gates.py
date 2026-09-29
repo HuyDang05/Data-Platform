@@ -10,11 +10,12 @@ import pytest
 from data_platform.layer2.contracts.errors import Layer2ErrorCode
 from data_platform.layer2.domain.quality import load_quality_policy
 from data_platform.layer2.domain.run_states import ProcessingRunStatus, StepRunStatus
+from integration.layer2.memory_store import MemoryIntakeStore
 from unit.layer2.conftest_f008 import TENANT
 from unit.layer2.f009_extract_support import gold_access, process_structured, queued_intake_store
 
 
-def _normalized(store) -> list[dict[str, object]]:
+def _normalized(store: MemoryIntakeStore) -> list[dict[str, object]]:
     artifact = next(row for row in store.artifacts if row["kind"] == "NORMALIZED_DATASET")
     payload = store.staging.read(artifact_id=artifact["artifact_id"])
     return [loads(line) for line in payload.decode("utf-8").splitlines() if line]

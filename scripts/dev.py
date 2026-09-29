@@ -150,6 +150,8 @@ _VERIFY_SCENARIOS: dict[str, tuple[str, ...]] = {
     "f007-outage-e2e": ("tests/e2e/test_f007_catalog_outage.py",),
     "f008-valid-sql-e2e": ("tests/e2e/test_f008_valid_intake.py",),
     "f008-f007-handoff-e2e": ("tests/e2e/test_f008_f007_handoff.py",),
+    "f009-valid-customer-e2e": ("tests/e2e/test_f009_extract.py",),
+    "f009-f007-handoff-e2e": ("tests/e2e/test_f009_f007_handoff.py",),
 }
 
 _VERIFY_SCENARIO_MARKERS = {
@@ -182,6 +184,8 @@ _VERIFY_SCENARIO_MARKERS = {
     "f007-outage-e2e": "e2e",
     "f008-valid-sql-e2e": "e2e",
     "f008-f007-handoff-e2e": "e2e",
+    "f009-valid-customer-e2e": "e2e",
+    "f009-f007-handoff-e2e": "e2e",
 }
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str] | None]
@@ -1993,7 +1997,9 @@ def run_verify(*, scenario: str | None = None, ci: bool = False) -> VerifyReport
         project_root=PROJECT_ROOT,
     )
     artifact_namespace = (
-        "f007"
+        "f009"
+        if resolved_scenario.startswith("f009-")
+        else "f007"
         if resolved_scenario.startswith("f007-")
         else "f008"
         if resolved_scenario.startswith("f008-")
@@ -2525,6 +2531,145 @@ def write_f008_acceptance_report() -> dict[str, object]:
     }
 
 
+_F009_DEMO_SCENARIOS = {
+    "valid-customer-batches": "f009-valid-customer-e2e",
+    "e2e-from-f007": "f009-f007-handoff-e2e",
+}
+_F009_REQUIRED_P1 = frozenset(
+    {
+        "valid-customer-batches",
+        "quality-pass-with-warnings",
+        "secret-canary",
+        "f007-f008-f009-e2e",
+    }
+)
+
+
+def inspect_f009_fixtures(*, action: str = "verify", fixture_set: str = "p1") -> dict[str, object]:
+    """Verify gold structured fixtures, profile, policy, and bindings."""
+    if action != "verify":
+        raise ValueError("f009-fixtures action must be verify")
+    if fixture_set != "p1":
+        raise ValueError("f009-fixtures --set must be p1")
+    root = PROJECT_ROOT / "infra" / "fixtures" / "structured"
+    gold = json.loads((root / "gold-expectations.json").read_text(encoding="utf-8"))
+    profile = json.loads((root / "extraction-profile-f009-v1.json").read_text(encoding="utf-8"))
+    quality = json.loads((root / "quality-policy-f009-v1.json").read_text(encoding="utf-8"))
+    bindings = json.loads((root / "source-bindings-f009-v1.json").read_text(encoding="utf-8"))
+    if gold.get("fixture_id") != "f009-structured-p1":
+        raise ValueError("F009 gold fixture_id mismatch")
+    if gold.get("extraction_profile_version") != profile.get("profile_version"):
+        raise ValueError("F009 extraction profile version mismatch")
+    if gold.get("quality_policy_version") != quality.get("policy_version"):
+        raise ValueError("F009 quality policy version mismatch")
+    if gold.get("source_bindings_version") != bindings.get("snapshot_version"):
+        raise ValueError("F009 source bindings version mismatch")
+    if gold.get("queue_name") != "layer2.structured.v1":
+        raise ValueError("F009 queue_name must be layer2.structured.v1")
+    if gold.get("migration_head") != "f009_0002":
+        raise ValueError("F009 migration head must be f009_0002")
+    p1 = gold.get("p1_set")
+    if not isinstance(p1, list) or not set(p1) >= _F009_REQUIRED_P1:
+        raise ValueError("F009 P1 gold set is incomplete")
+    if int(gold.get("logical_batch_count") or 0) != 4:
+        raise ValueError("F009 gold must expect 4 logical batches")
+    dumped = json.dumps(
+        {"gold": gold, "profile": profile, "quality": quality, "bindings": bindings}
+    )
+    if '"password":' in dumped.casefold() or "connection_string" in dumped.casefold():
+        raise ValueError("F009 fixture files must not contain credentials")
+    grant = (PROJECT_ROOT / "infra" / "fixtures" / "crm" / "f009-layer2-reader.sql").read_text(
+        encoding="utf-8"
+    )
+    if "GRANT SELECT ON public.customer TO layer2_customer_reader" not in grant:
+        raise ValueError("F009 CRM GRANT fixture is missing SELECT on public.customer")
+    return {
+        "action": action,
+        "fixture_set": fixture_set,
+        "fixture_id": gold.get("fixture_id"),
+        "p1": p1,
+        "queue_name": gold.get("queue_name"),
+        "migration_head": gold.get("migration_head"),
+        "layer3": False,
+        "polars": False,
+        "kafka": False,
+        "note": (
+            "Controlled PostgreSQL read of public.customer. Do not POST create-run, "
+            "do not assign ProcessingRun SUCCEEDED, and do not extract into Layer 3."
+        ),
+    }
+
+
+def run_f009_demo(
+    *, fixture: str | None = None, flow: str | None = None, ci: bool = False
+) -> dict[str, object]:
+    """Run F009 structured-processing demo: gold batches or e2e-from-f007."""
+    key = flow if flow == "e2e-from-f007" else fixture
+    scenario = _F009_DEMO_SCENARIOS.get(str(key or ""))
+    if scenario is None:
+        raise ValueError(
+            "f009-demo requires --fixture valid-customer-batches or --flow e2e-from-f007"
+        )
+    mapped = inspect_f009_fixtures(action="verify", fixture_set="p1")
+    verification = run_verify(scenario=scenario, ci=ci)
+    report = write_f009_acceptance_report()
+    return {
+        "feature": "F009",
+        "fixture": key,
+        "fixture_map": mapped,
+        "layer3": False,
+        "run_succeeded": False,
+        "verification": verification.as_dict(),
+        "report": report["report"],
+    }
+
+
+def write_f009_acceptance_report() -> dict[str, object]:
+    """Record F009 P1 structured-processing acceptance after matching E2E files pass."""
+    mapped = inspect_f009_fixtures(action="verify", fixture_set="p1")
+    artifact_root = PROJECT_ROOT / "artifacts" / "f009"
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    report_path = artifact_root / "acceptance-report.md"
+    report_path.write_text(
+        "\n".join(
+            [
+                "# F009 acceptance report",
+                "",
+                "PostgreSQL extraction, deterministic customer normalization, and quality",
+                "gates for Layer 2. F009 does not assign ProcessingRun `SUCCEEDED`, does not",
+                "perform entity resolution or Layer 3 extraction, and does not POST create-run.",
+                "",
+                "## `valid-customer-batches` (AC-003, AC-006)",
+                "",
+                "- Scenario: `f009-valid-customer-e2e` (`tests/e2e/test_f009_extract.py`)",
+                "- 10 gold `public.customer` rows, batch_size 3, 4 keyset batches, 0 `SELECT *`",
+                "- 0 CRM mutation; Layer 2 binding `layer2_customer_reader`",
+                "",
+                "## `e2e-from-f007` (AC-010, AC-018, AC-024)",
+                "",
+                "- Scenario: `f009-f007-handoff-e2e` (`tests/e2e/test_f009_f007_handoff.py`)",
+                "- F007 publication → F008 QUEUED → F009 `READY_FOR_ENTITY_RESOLUTION`",
+                "- One normalized dataset, one quality report, one structured manifest",
+                "- Artifact checksums match object store; snapshot marker is consistent",
+                "",
+                "## Boundary",
+                "",
+                "P1 gold set is listed in `infra/fixtures/structured/gold-expectations.json`.",
+                "Queues `layer2.intake.v1` and `layer2.structured.v1`. Migration head `f009_0002`.",
+                "GET status/quality-report are tenant-scoped summaries. No Polars/Pandera/Kafka.",
+                "",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "feature": "F009",
+        "fixture": mapped,
+        "report": str(report_path.relative_to(PROJECT_ROOT).as_posix()),
+    }
+
+
 def _f005_trace(label: str, unit: Any) -> dict[str, object]:
     proposal = next(iter(unit.proposals.values()))
     run = next(iter(unit.classifications.values()))
@@ -2682,7 +2827,11 @@ def run_f005_eval() -> dict[str, object]:
         "A-FULL-disabled",
     ):
         item = by_label[key]
-        methods = ", ".join(item["methods"]) or "—"
+        raw_methods = item["methods"]
+        if isinstance(raw_methods, list):
+            methods = ", ".join(str(part) for part in raw_methods) or "—"
+        else:
+            methods = str(raw_methods or "—")
         lines.append(
             f"| {key} | {item['effective_mode']} | {methods} | "
             f"{item['degraded']} | {item['route']} | {item['verified']} |"
@@ -3191,6 +3340,24 @@ def migrate_layer2(config: ProfileConfig) -> None:
     )
 
 
+def _exec_crm_sql(config: ProfileConfig, sql: str) -> None:
+    config.orchestrator.exec(
+        "crm-db",
+        (
+            "psql",
+            "--set",
+            "ON_ERROR_STOP=on",
+            "--username",
+            config.crm_user,
+            "--dbname",
+            config.crm_database,
+            "--command",
+            sql,
+        ),
+        timeout_seconds=90,
+    )
+
+
 def apply_crm_fixture(
     config: ProfileConfig,
     *,
@@ -3212,25 +3379,22 @@ def apply_crm_fixture(
     sql = fixture.read_text(encoding="utf-8")
     config.orchestrator.start_dependencies()
     migrate_layer1(config)
-    config.orchestrator.exec(
-        "crm-db",
-        (
-            "psql",
-            "--set",
-            "ON_ERROR_STOP=on",
-            "--username",
-            config.crm_user,
-            "--dbname",
-            config.crm_database,
-            "--command",
-            sql,
-        ),
-        timeout_seconds=90,
-    )
+    _exec_crm_sql(config, sql)
+    extras: list[str] = []
+    if version == "v1":
+        for relative in (
+            Path("infra") / "fixtures" / "structured" / "gold-customers-f009-v1.sql",
+            Path("infra") / "fixtures" / "crm" / "f009-layer2-reader.sql",
+        ):
+            extra = PROJECT_ROOT / relative
+            extra_sql = extra.read_text(encoding="utf-8")
+            _exec_crm_sql(config, extra_sql)
+            extras.append(extra.relative_to(PROJECT_ROOT).as_posix())
     return {
         "fixture": fixture.relative_to(PROJECT_ROOT).as_posix(),
         "sha256": hashlib.sha256(sql.encode()).hexdigest(),
         "status": "applied",
+        "f009_overlays": extras,
     }
 
 
@@ -3785,6 +3949,21 @@ def _validate_cli_arguments(arguments: argparse.Namespace) -> None:
         if arguments.review_fixture == "valid-sql-ready":
             return
         raise ValueError("f008-demo requires --fixture valid-sql-ready or --flow e2e-from-f007")
+    if command == "f009-fixtures":
+        actions = tuple(cast(list[str], arguments.services) or ("verify",))
+        if len(actions) != 1 or actions[0] != "verify":
+            raise ValueError("f009-fixtures requires verify")
+        if arguments.fixture_set not in {None, "p1"}:
+            raise ValueError("f009-fixtures --set must be p1 when set")
+        return
+    if command == "f009-demo":
+        if arguments.flow == "e2e-from-f007":
+            return
+        if arguments.review_fixture == "valid-customer-batches":
+            return
+        raise ValueError(
+            "f009-demo requires --fixture valid-customer-batches or --flow e2e-from-f007"
+        )
     services = _services_from_arguments(arguments)
     if services and command not in {"start", "stop", "restart", "logs"}:
         raise ValueError(f"service roles are not valid for {command}")
@@ -3873,6 +4052,8 @@ def _parser() -> argparse.ArgumentParser:
             "f007-demo",
             "f008-fixtures",
             "f008-demo",
+            "f009-fixtures",
+            "f009-demo",
         ),
     )
     parser.add_argument(
@@ -3898,7 +4079,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--set", dest="fixture_set", choices=("p1",))
     parser.add_argument("--gold", choices=("p1",))
     parser.add_argument(
-        "--fixture", dest="review_fixture", choices=("A", "F", "G", "valid-sql-ready")
+        "--fixture",
+        dest="review_fixture",
+        choices=("A", "F", "G", "valid-sql-ready", "valid-customer-batches"),
     )
     parser.add_argument("--drift", choices=("add-loyalty-tier",))
     parser.add_argument("--name")
@@ -4151,6 +4334,37 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 json.dumps(
                     {"ok": False, "command": "f008-demo", "error_type": type(error).__name__}
+                )
+            )
+            return 1
+        print(json.dumps(redact({"ok": True, **demo_result}), indent=2, default=str))
+        return 0
+    if command == "f009-fixtures":
+        action = (cast(list[str], arguments.services) or ["verify"])[0]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    **inspect_f009_fixtures(
+                        action=action,
+                        fixture_set=cast(str | None, arguments.fixture_set) or "p1",
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "f009-demo":
+        try:
+            demo_result = run_f009_demo(
+                fixture=cast(str | None, arguments.review_fixture),
+                flow=cast(str | None, arguments.flow),
+                ci=cast(str, arguments.profile) == "ci" or os.environ.get("CI") == "true",
+            )
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                json.dumps(
+                    {"ok": False, "command": "f009-demo", "error_type": type(error).__name__}
                 )
             )
             return 1
