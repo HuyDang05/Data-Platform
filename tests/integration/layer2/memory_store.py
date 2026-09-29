@@ -470,6 +470,68 @@ class MemoryIntakeUnit:
         ]
         return sorted(rows, key=lambda item: int(item["batch_sequence"]))
 
+    def record_quality_report(
+        self,
+        *,
+        report_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        policy_version: str,
+        dataset_disposition: str,
+        accepted_count: int,
+        warning_count: int,
+        quarantined_count: int,
+        duplicate_count: int,
+        issue_counts_by_rule: Mapping[str, int],
+        artifact_id: UUID | None,
+        created_at: datetime,
+    ) -> None:
+        self._store.quality_reports.append(
+            {
+                "report_id": report_id,
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "step_id": step_id,
+                "policy_version": policy_version,
+                "dataset_disposition": dataset_disposition,
+                "accepted_count": accepted_count,
+                "warning_count": warning_count,
+                "quarantined_count": quarantined_count,
+                "duplicate_count": duplicate_count,
+                "issue_counts_by_rule": dict(issue_counts_by_rule),
+                "artifact_id": artifact_id,
+                "created_at": created_at,
+            }
+        )
+
+    def record_outbox_event(
+        self,
+        *,
+        event_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        event_type: str,
+        schema_version: str,
+        payload: Mapping[str, Any],
+        state: str,
+        correlation_id: UUID,
+        created_at: datetime,
+    ) -> None:
+        self._store.outbox_events.append(
+            {
+                "event_id": event_id,
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "event_type": event_type,
+                "schema_version": schema_version,
+                "payload": dict(payload),
+                "state": state,
+                "correlation_id": correlation_id,
+                "created_at": created_at,
+            }
+        )
+
     def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
         del snapshot_id, changes
         reject_snapshot_mutation()
@@ -560,6 +622,8 @@ class MemoryIntakeStore:
         self.checkpoints: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self.attempts: list[dict[str, object]] = []
         self.artifacts: list[dict[str, object]] = []
+        self.quality_reports: list[dict[str, object]] = []
+        self.outbox_events: list[dict[str, object]] = []
         self.staging = MemoryArtifactStaging()
         self.source_adapter_calls = 0
         self.crash_before_sent = False

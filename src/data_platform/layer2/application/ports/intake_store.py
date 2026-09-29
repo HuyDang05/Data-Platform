@@ -210,6 +210,38 @@ class IntakeUnitOfWork(Protocol):
         self, tenant_id: str, run_id: UUID, step_id: UUID
     ) -> list[dict[str, object]]: ...
 
+    def record_quality_report(
+        self,
+        *,
+        report_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        policy_version: str,
+        dataset_disposition: str,
+        accepted_count: int,
+        warning_count: int,
+        quarantined_count: int,
+        duplicate_count: int,
+        issue_counts_by_rule: Mapping[str, int],
+        artifact_id: UUID | None,
+        created_at: datetime,
+    ) -> None: ...
+
+    def record_outbox_event(
+        self,
+        *,
+        event_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        event_type: str,
+        schema_version: str,
+        payload: Mapping[str, Any],
+        state: str,
+        correlation_id: UUID,
+        created_at: datetime,
+    ) -> None: ...
+
 
 class IntakeStore(Protocol):
     def transaction(self) -> AbstractContextManager[IntakeUnitOfWork]: ...

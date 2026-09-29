@@ -22,8 +22,8 @@ def test_redelivery_after_completion_skips_source() -> None:
 
     second = process_structured(store, access).execute(TENANT, run_id)
 
-    assert first.step_status == StepRunStatus.CHECKPOINTED.value
-    assert second.step_status == StepRunStatus.CHECKPOINTED.value
+    assert first.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
+    assert second.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert second.batch_count == 4
     assert access.fetch_calls == fetches
     assert access.inspect_calls == inspects

@@ -51,7 +51,7 @@ def test_optional_column_added_is_ignored() -> None:
     access._rows = gold_customer_rows(extra={"notes": "should-not-be-read"})
     result = process_structured(store, access).execute(TENANT, next(iter(store.runs)))
 
-    assert result.status == ProcessingRunStatus.RUNNING.value
+    assert result.status == ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value
     assert result.batch_count == 4
     assert all("notes" not in sql for sql in access.sql_log)
     assert all('"id", "name", "email", "profile", "created_at"' in sql for sql in access.sql_log)

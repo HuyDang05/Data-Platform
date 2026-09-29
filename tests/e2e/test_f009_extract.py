@@ -38,7 +38,7 @@ def test_ac003_approved_customer_uses_layer2_binding() -> None:
     payload = _task_payload(store)
     outcome = _handler(store, access).execute(payload)
 
-    assert outcome["status"] == ProcessingRunStatus.RUNNING.value
+    assert outcome["status"] == ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value
     assert store.access_attempts[0]["binding_id"] == "binding-f009-crm-customer-v1"
     assert store.access_attempts[0]["outcome"] == "ALLOWED"
     assert all("audit_log" not in sql for sql in access.sql_log)
@@ -84,7 +84,7 @@ def test_ac006_ten_rows_yield_four_keyset_batches() -> None:
     assert outcome["batch_count"] == 4
     assert [row["record_count"] for row in store.extracted_batches] == [3, 3, 3, 1]
     assert all("OFFSET" not in sql.upper() for sql in access.sql_log)
-    assert outcome["step_status"] == StepRunStatus.CHECKPOINTED.value
+    assert outcome["step_status"] == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert store.runs[next(iter(store.runs))]["status"] != "SUCCEEDED"
 
 
@@ -121,7 +121,7 @@ def test_ac012_optional_column_is_not_read() -> None:
     access._rows = gold_customer_rows(extra={"loyalty_tier": "gold"})
     outcome = _handler(store, access).execute(_task_payload(store))
 
-    assert outcome["status"] == ProcessingRunStatus.RUNNING.value
+    assert outcome["status"] == ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value
     assert all("loyalty_tier" not in sql for sql in access.sql_log)
     assert all("gold" not in str(batch) for batch in store.extracted_batches)
 

@@ -38,10 +38,10 @@ def test_artifact_write_transient_retries_without_duplicate_manifest() -> None:
 
     result = process_structured(store, access, staging=staging).execute(TENANT, run_id)
     assert result.batch_count == 4
-    assert result.step_status == StepRunStatus.CHECKPOINTED.value
+    assert result.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert [int(row["batch_sequence"]) for row in store.extracted_batches] == [1, 2, 3, 4]
-    assert len(store.artifacts) == 5
-    assert staging.write_calls == 6
+    assert len(store.artifacts) == 7
+    assert staging.write_calls == 8
 
 
 @pytest.mark.integration

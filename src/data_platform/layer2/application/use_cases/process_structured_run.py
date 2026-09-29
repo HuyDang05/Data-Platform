@@ -17,7 +17,9 @@ from data_platform.layer2.domain.checkpoint import (
     next_batch_sequence,
     resume_cursor,
 )
+from data_platform.layer2.domain.completion_event import build_completed_event
 from data_platform.layer2.domain.normalization import normalize_customer_record, records_to_ndjson
+from data_platform.layer2.domain.quality import QualityPolicy, evaluate_quality, load_quality_policy
 from data_platform.layer2.domain.preflight import run_preflight
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
 from data_platform.layer2.domain.run_states import (
@@ -34,7 +36,6 @@ from data_platform.shared.kernel.clock import Clock
 
 _EXTRACT_COMPLETE = frozenset(
     {
-        StepRunStatus.CHECKPOINTED.value,
         StepRunStatus.SUCCEEDED.value,
         StepRunStatus.SUCCEEDED_WITH_WARNINGS.value,
     }
@@ -48,6 +49,7 @@ class ProcessStructuredRunResult:
     step_status: str
     error_code: str | None
     batch_count: int
+    dataset_disposition: str | None = None
 
 
 class ProcessStructuredRun:
@@ -62,6 +64,7 @@ class ProcessStructuredRun:
         staging: ArtifactStagingPort | None = None,
         halt_after_sequence: int | None = None,
         halt_before_commit_sequence: int | None = None,
+        quality_policy: QualityPolicy | None = None,
     ) -> None:
         self._store = store
         self._access = access
@@ -71,6 +74,7 @@ class ProcessStructuredRun:
         self._staging = staging or MemoryArtifactStaging()
         self._halt_after_sequence = halt_after_sequence
         self._halt_before_commit_sequence = halt_before_commit_sequence
+        self._quality_policy = quality_policy or load_quality_policy()
 
     def execute(self, tenant_id: str, run_id: UUID) -> ProcessStructuredRunResult:
         now = self._clock.now()
@@ -381,34 +385,20 @@ class ProcessStructuredRun:
                 )
             if len(rows) < ready.profile.batch_size:
                 break
-        self._write_normalized_dataset(
+        staged_quality = self._write_normalized_dataset(
             tenant_id=tenant_id,
             run=run,
             step_id=step_id,
             profile=ready.profile,
             attempt_number=attempt_number,
         )
-        with self._store.transaction() as unit:
-            unit.mark_step_extracting(
-                tenant_id,
-                run_id,
-                STRUCTURED_EXTRACTION,
-                status=StepRunStatus.CHECKPOINTED.value,
-                phase=ProcessingPhase.NORMALIZING.value,
-                now=self._clock.now(),
-            )
-            unit.finish_step_attempt(
-                attempt_id,
-                status=StepRunStatus.CHECKPOINTED.value,
-                error_code=None,
-                now=self._clock.now(),
-            )
-        return ProcessStructuredRunResult(
-            run_id=run_id,
-            status=ProcessingRunStatus.RUNNING.value,
-            step_status=StepRunStatus.CHECKPOINTED.value,
-            error_code=None,
+        return self._finalize_quality(
+            tenant_id=tenant_id,
+            run=run,
+            step_id=step_id,
+            attempt_id=attempt_id,
             batch_count=sequence,
+            staged=staged_quality,
         )
 
     def _reconcile_orphans(self, *, tenant_id: str, run_id: UUID) -> None:
@@ -427,7 +417,7 @@ class ProcessStructuredRun:
         step_id: UUID,
         profile,
         attempt_number: int,
-    ) -> None:
+    ) -> dict[str, object]:
         run_id = UUID(str(run["run_id"]))
         with self._store.transaction() as unit:
             batches = unit.get_extracted_batches(tenant_id, run_id, step_id)
@@ -436,7 +426,7 @@ class ProcessStructuredRun:
                 run_id,
                 STRUCTURED_EXTRACTION,
                 status=StepRunStatus.RUNNING.value,
-                phase=ProcessingPhase.NORMALIZING.value,
+                phase=ProcessingPhase.QUALITY_VALIDATION.value,
                 now=self._clock.now(),
             )
         records: list[dict[str, object]] = []
@@ -466,15 +456,117 @@ class ProcessStructuredRun:
                         observed_at=observed_at,
                     )
                 )
-        encoded = records_to_ndjson(records)
+        evaluation = evaluate_quality(records, self._quality_policy)
+        normalized = self._commit_bytes(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            step_id=step_id,
+            attempt_number=attempt_number,
+            kind="NORMALIZED_DATASET",
+            sequence=1,
+            payload=records_to_ndjson(list(evaluation.records)),
+            record_count=len(evaluation.records),
+        )
+        quarantined = [
+            record
+            for record in evaluation.records
+            if record["quality_disposition"] == "QUARANTINED"
+        ]
+        quarantine = self._commit_bytes(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            step_id=step_id,
+            attempt_number=attempt_number,
+            kind="QUARANTINE",
+            sequence=1,
+            payload=records_to_ndjson(quarantined) if quarantined else b"{}\n",
+            record_count=len(quarantined),
+        )
+        report_body = {
+            "schema_version": "1.0",
+            "tenant_id": tenant_id,
+            "run_id": str(run_id),
+            "step_id": str(step_id),
+            "policy_id": self._quality_policy.policy_id,
+            "policy_version": self._quality_policy.policy_version,
+            "dataset_disposition": evaluation.dataset_disposition,
+            "accepted_count": evaluation.accepted_count,
+            "warning_count": evaluation.warning_count,
+            "quarantined_count": evaluation.quarantined_count,
+            "duplicate_count": evaluation.duplicate_count,
+            "issue_counts_by_rule": evaluation.issue_counts_by_rule,
+            "artifact_ref": str(normalized["uri"]),
+            "checksum": "",
+        }
+        digest = sha256(
+            dumps(
+                {key: value for key, value in report_body.items() if key != "checksum"},
+                sort_keys=True,
+                default=str,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        report_body["checksum"] = digest
+        quality_artifact = self._commit_bytes(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            step_id=step_id,
+            attempt_number=attempt_number,
+            kind="QUALITY_REPORT",
+            sequence=1,
+            payload=dumps(report_body, sort_keys=True, default=str, separators=(",", ":")).encode(
+                "utf-8"
+            ),
+            record_count=None,
+            content_type="application/json",
+        )
+        report_id = uuid4()
+        with self._store.transaction() as unit:
+            unit.record_quality_report(
+                report_id=report_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                step_id=step_id,
+                policy_version=self._quality_policy.policy_version,
+                dataset_disposition=evaluation.dataset_disposition,
+                accepted_count=evaluation.accepted_count,
+                warning_count=evaluation.warning_count,
+                quarantined_count=evaluation.quarantined_count,
+                duplicate_count=evaluation.duplicate_count,
+                issue_counts_by_rule=evaluation.issue_counts_by_rule,
+                artifact_id=UUID(str(quality_artifact["artifact_id"])),
+                created_at=self._clock.now(),
+            )
+        return {
+            "evaluation": evaluation,
+            "normalized": normalized,
+            "quarantine": quarantine,
+            "quality": quality_artifact,
+            "report_id": report_id,
+            "report_checksum": digest,
+        }
+
+    def _commit_bytes(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        attempt_number: int,
+        kind: str,
+        sequence: int,
+        payload: bytes,
+        record_count: int | None,
+        content_type: str = "application/x-ndjson",
+    ) -> dict[str, object]:
         staged = self._staging.write(
             tenant_id=tenant_id,
             run_id=run_id,
-            kind="NORMALIZED_DATASET",
-            payload=encoded,
-            content_type="application/x-ndjson",
+            kind=kind,
+            payload=payload,
+            content_type=content_type,
             step_id=step_id,
-            sequence=1,
+            sequence=sequence,
             attempt_number=attempt_number,
         )
         artifact_id = UUID(str(staged["artifact_id"]))
@@ -483,17 +575,134 @@ class ProcessStructuredRun:
                 artifact_id=artifact_id,
                 tenant_id=tenant_id,
                 run_id=run_id,
-                kind="NORMALIZED_DATASET",
+                kind=kind,
                 uri=str(staged["uri"]),
                 checksum_sha256=str(staged["checksum_sha256"]),
                 size_bytes=int(staged["size_bytes"]),
                 content_type=str(staged["content_type"]),
-                record_count=len(records),
+                record_count=record_count,
                 schema_version="1.0",
                 state="COMMITTED",
                 created_at=self._clock.now(),
             )
         self._staging.commit(tenant_id=tenant_id, run_id=run_id, artifact_id=artifact_id)
+        return dict(staged)
+
+    def _finalize_quality(
+        self,
+        *,
+        tenant_id: str,
+        run: dict[str, object],
+        step_id: UUID,
+        attempt_id: UUID,
+        batch_count: int,
+        staged: dict[str, object],
+    ) -> ProcessStructuredRunResult:
+        from data_platform.layer2.domain.quality import QualityEvaluation
+
+        evaluation = staged["evaluation"]
+        assert isinstance(evaluation, QualityEvaluation)
+        run_id = UUID(str(run["run_id"]))
+        now = self._clock.now()
+        if evaluation.dataset_disposition == "FAIL":
+            with self._store.transaction() as unit:
+                unit.mark_run_extracting(
+                    tenant_id,
+                    run_id,
+                    status=ProcessingRunStatus.BLOCKED.value,
+                    phase=ProcessingPhase.QUALITY_VALIDATION.value,
+                    error_code=Layer2ErrorCode.L2_QUALITY_GATE_FAILED.value,
+                    now=now,
+                )
+                unit.mark_step_extracting(
+                    tenant_id,
+                    run_id,
+                    STRUCTURED_EXTRACTION,
+                    status=StepRunStatus.BLOCKED.value,
+                    phase=ProcessingPhase.QUALITY_VALIDATION.value,
+                    now=now,
+                )
+                unit.finish_step_attempt(
+                    attempt_id,
+                    status=StepRunStatus.BLOCKED.value,
+                    error_code=Layer2ErrorCode.L2_QUALITY_GATE_FAILED.value,
+                    now=now,
+                )
+            return ProcessStructuredRunResult(
+                run_id=run_id,
+                status=ProcessingRunStatus.BLOCKED.value,
+                step_status=StepRunStatus.BLOCKED.value,
+                error_code=Layer2ErrorCode.L2_QUALITY_GATE_FAILED.value,
+                batch_count=batch_count,
+                dataset_disposition="FAIL",
+            )
+        step_status = (
+            StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
+            if evaluation.dataset_disposition == "PASS_WITH_WARNINGS"
+            else StepRunStatus.SUCCEEDED.value
+        )
+        assert_f009_run_status(ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value)
+        normalized = staged["normalized"]
+        quality = staged["quality"]
+        event = build_completed_event(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            step_id=step_id,
+            asset_id=UUID(str(run["asset_id"])),
+            asset_version=int(run["asset_version"]),
+            processing_plan_id=UUID(str(run["processing_plan_id"])),
+            processing_plan_version=int(run["processing_plan_version"]),
+            structured_manifest_ref=str(normalized["uri"]),
+            normalized_artifact_ref=str(normalized["uri"]),
+            quality_report_ref=str(quality["uri"]),
+            dataset_disposition=evaluation.dataset_disposition,
+            manifest_checksum=str(normalized["checksum_sha256"]),
+            normalized_checksum=str(normalized["checksum_sha256"]),
+            occurred_at=now,
+            correlation_id=UUID(str(run["correlation_id"])),
+        )
+        with self._store.transaction() as unit:
+            unit.mark_run_extracting(
+                tenant_id,
+                run_id,
+                status=ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value,
+                phase=ProcessingPhase.COMPLETE.value,
+                error_code=None,
+                now=now,
+            )
+            unit.mark_step_extracting(
+                tenant_id,
+                run_id,
+                STRUCTURED_EXTRACTION,
+                status=step_status,
+                phase=ProcessingPhase.COMPLETE.value,
+                now=now,
+            )
+            unit.finish_step_attempt(
+                attempt_id,
+                status=step_status,
+                error_code=None,
+                now=now,
+            )
+            unit.record_outbox_event(
+                event_id=UUID(str(event["event_id"])),
+                tenant_id=tenant_id,
+                run_id=run_id,
+                event_type=str(event["event_type"]),
+                schema_version="1.0",
+                payload=event,
+                state="PENDING",
+                correlation_id=UUID(str(run["correlation_id"])),
+                created_at=now,
+            )
+        return ProcessStructuredRunResult(
+            run_id=run_id,
+            status=ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value,
+            step_status=step_status,
+            error_code=None,
+            batch_count=batch_count,
+            dataset_disposition=evaluation.dataset_disposition,
+        )
 
     def _block(
         self,

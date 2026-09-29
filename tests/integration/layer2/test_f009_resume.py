@@ -28,7 +28,7 @@ def test_worker_crash_after_batch_2_resumes_without_duplicate() -> None:
     sequences = [int(row["batch_sequence"]) for row in store.extracted_batches]
     assert sequences == [1, 2, 3, 4]
     assert resumed.batch_count == 4
-    assert resumed.step_status == StepRunStatus.CHECKPOINTED.value
+    assert resumed.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert access.fetch_calls == 4
     checkpoint = next(iter(store.checkpoints.values()))
     assert int(checkpoint["last_batch_sequence"]) == 4

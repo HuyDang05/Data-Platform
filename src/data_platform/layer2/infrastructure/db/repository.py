@@ -28,7 +28,9 @@ from data_platform.layer2.infrastructure.db.models import (
     ExtractedBatchManifestModel,
     InboxEventModel,
     Layer2OutboxCommandModel,
+    OutboxEventModel,
     ProcessingRunModel,
+    QualityReportModel,
     StepAttemptModel,
     StepRunModel,
     WorkflowSnapshotModel,
@@ -627,6 +629,68 @@ class SqlIntakeUnitOfWork:
             }
             for row in rows
         ]
+
+    def record_quality_report(
+        self,
+        *,
+        report_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        policy_version: str,
+        dataset_disposition: str,
+        accepted_count: int,
+        warning_count: int,
+        quarantined_count: int,
+        duplicate_count: int,
+        issue_counts_by_rule: Mapping[str, int],
+        artifact_id: UUID | None,
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            QualityReportModel(
+                report_id=report_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                step_id=step_id,
+                policy_version=policy_version,
+                dataset_disposition=dataset_disposition,
+                accepted_count=accepted_count,
+                warning_count=warning_count,
+                quarantined_count=quarantined_count,
+                duplicate_count=duplicate_count,
+                issue_counts_by_rule=dict(issue_counts_by_rule),
+                artifact_id=artifact_id,
+                created_at=created_at,
+            )
+        )
+
+    def record_outbox_event(
+        self,
+        *,
+        event_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        event_type: str,
+        schema_version: str,
+        payload: Mapping[str, Any],
+        state: str,
+        correlation_id: UUID,
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            OutboxEventModel(
+                event_id=event_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                event_type=event_type,
+                schema_version=schema_version,
+                payload=dict(payload),
+                state=state,
+                correlation_id=correlation_id,
+                created_at=created_at,
+            )
+        )
 
     def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
         run = self.get_run(tenant_id, run_id)

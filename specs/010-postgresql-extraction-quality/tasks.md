@@ -153,14 +153,14 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: `invalid-required-name`, `quality-pass-with-warnings`, `quality-threshold-fail`.
 
-- [ ] T060 [P] [US5] Viết unit tests quality rules + quarantine ratio trong `tests/unit/layer2/test_f009_quality.py`
-- [ ] T061 [P] [US5] Viết contract tests quality report + completed event (FAIL không PASS enum trên completed) trong `tests/contract/test_f009_quality_event.py`
-- [ ] T062 [US5] Viết integration gold PASS_WITH_WARNINGS vs threshold FAIL trong `tests/integration/layer2/test_f009_quality_gates.py`
-- [ ] T063 [US5] Hiện thực quality engine đọc `quality-policy-f009-v1.json` trong `src/data_platform/layer2/domain/quality.py`
-- [ ] T064 [US5] Persist `quality_reports` summary + quarantine artifact trong `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T065 [US5] Finalize step `SUCCEEDED_WITH_WARNINGS` / run `READY_FOR_ENTITY_RESOLUTION` hoặc block `L2_QUALITY_GATE_FAILED` trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
-- [ ] T066 [US5] Persist `outbox_events` completed chỉ khi PASS/PASS_WITH_WARNINGS trong `src/data_platform/layer2/domain/completion_event.py` và `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T067 [US5] Viết E2E AC-016/AC-017/AC-020 trong `tests/e2e/test_f009_quality.py`
+- [X] T060 [P] [US5] Viết unit tests quality rules + quarantine ratio trong `tests/unit/layer2/test_f009_quality.py`
+- [X] T061 [P] [US5] Viết contract tests quality report + completed event (FAIL không PASS enum trên completed) trong `tests/contract/test_f009_quality_event.py`
+- [X] T062 [US5] Viết integration gold PASS_WITH_WARNINGS vs threshold FAIL trong `tests/integration/layer2/test_f009_quality_gates.py`
+- [X] T063 [US5] Hiện thực quality engine đọc `quality-policy-f009-v1.json` trong `src/data_platform/layer2/domain/quality.py`
+- [X] T064 [US5] Persist `quality_reports` summary + quarantine artifact trong `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T065 [US5] Finalize step `SUCCEEDED_WITH_WARNINGS` / run `READY_FOR_ENTITY_RESOLUTION` hoặc block `L2_QUALITY_GATE_FAILED` trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
+- [X] T066 [US5] Persist `outbox_events` completed chỉ khi PASS/PASS_WITH_WARNINGS trong `src/data_platform/layer2/domain/completion_event.py` và `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T067 [US5] Viết E2E AC-016/AC-017/AC-020 trong `tests/e2e/test_f009_quality.py`
 
 **Checkpoint**: Gold 9 kept + 1 quarantine; failure fixture không `READY_FOR_ENTITY_RESOLUTION`.
 

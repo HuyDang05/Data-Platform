@@ -58,7 +58,7 @@ def test_ac009_redelivery_after_completion_is_effective_noop() -> None:
     first = handler.execute(payload)
     fetches = access.fetch_calls
     second = handler.execute(payload)
-    assert first["step_status"] == StepRunStatus.CHECKPOINTED.value
+    assert first["step_status"] == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert second["batch_count"] == first["batch_count"] == 4
     assert access.fetch_calls == fetches
 
@@ -74,6 +74,6 @@ def test_ac019_artifact_store_transient_failure_retries_once() -> None:
     assert caught.value.code == Layer2ErrorCode.L2_ARTIFACT_WRITE_FAILED.value
     result = process_structured(store, access, staging=staging).execute(TENANT, run_id)
     assert result.batch_count == 4
-    assert len(store.artifacts) == 5
+    assert len(store.artifacts) == 7
     assert all(row["state"] == "COMMITTED" for row in store.artifacts)
-    assert staging.write_calls == 6
+    assert staging.write_calls == 8

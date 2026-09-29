@@ -27,6 +27,7 @@ class StructuredProcessingHandler:
             "step_status": result.step_status,
             "error_code": result.error_code,
             "batch_count": result.batch_count,
+            "dataset_disposition": result.dataset_disposition,
         }
 
 

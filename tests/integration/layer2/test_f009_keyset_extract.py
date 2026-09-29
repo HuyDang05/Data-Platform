@@ -16,8 +16,8 @@ def test_valid_customer_batches_use_keyset_of_four() -> None:
     run_id = next(iter(store.runs))
     result = process_structured(store, access).execute(TENANT, run_id)
 
-    assert result.status == ProcessingRunStatus.RUNNING.value
-    assert result.step_status == StepRunStatus.CHECKPOINTED.value
+    assert result.status == ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value
+    assert result.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert result.batch_count == 4
     assert result.error_code is None
     counts = [int(row["record_count"]) for row in store.extracted_batches]
