@@ -1,4 +1,4 @@
-"""Staging artifact writes. URIs and checksums only; no customer field values."""
+"""Staging artifact writes. URIs and checksums only; no customer field values in SQL."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ class ArtifactStagingPort(Protocol):
         kind: str,
         payload: bytes,
         content_type: str,
+        step_id: UUID,
+        sequence: int,
+        attempt_number: int,
     ) -> Mapping[str, object]: ...
 
     def commit(self, *, tenant_id: str, run_id: UUID, artifact_id: UUID) -> None: ...

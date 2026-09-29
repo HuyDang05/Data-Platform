@@ -144,7 +144,67 @@ class IntakeUnitOfWork(Protocol):
         source_snapshot_marker: str | None,
         status: str,
         created_at: datetime,
+        artifact_id: UUID | None = None,
     ) -> None: ...
+
+    def get_batch_checkpoint(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> dict[str, object] | None: ...
+
+    def upsert_batch_checkpoint(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        last_batch_sequence: int,
+        cursor_value: str,
+        artifact_ref: str | None,
+        artifact_checksum: str | None,
+        record_count: int,
+        byte_count: int,
+        source_snapshot_marker: str | None,
+        profile_version: str,
+        now: datetime,
+    ) -> None: ...
+
+    def start_step_attempt(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        correlation_id: UUID,
+        now: datetime,
+    ) -> dict[str, object]: ...
+
+    def finish_step_attempt(
+        self,
+        attempt_id: UUID,
+        *,
+        status: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None: ...
+
+    def record_artifact_manifest(
+        self,
+        *,
+        artifact_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        kind: str,
+        uri: str,
+        checksum_sha256: str,
+        size_bytes: int,
+        content_type: str,
+        record_count: int | None,
+        schema_version: str | None,
+        state: str,
+        created_at: datetime,
+    ) -> None: ...
+
+    def mark_artifact_state(self, artifact_id: UUID, *, state: str) -> None: ...
 
 
 class IntakeStore(Protocol):

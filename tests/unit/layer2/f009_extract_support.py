@@ -32,6 +32,8 @@ def gold_access(
 
 
 def process_structured(
-    store: MemoryIntakeStore, access: MemoryControlledAccess
+    store: MemoryIntakeStore,
+    access: MemoryControlledAccess,
+    **kwargs: object,
 ) -> ProcessStructuredRun:
-    return ProcessStructuredRun(store, access, FixedClock(NOW))
+    return ProcessStructuredRun(store, access, FixedClock(NOW), **kwargs)  # type: ignore[misc]

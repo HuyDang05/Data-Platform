@@ -116,14 +116,14 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: `worker-crash-after-batch-2`, `redelivery-after-completion`, `artifact-write-transient`.
 
-- [ ] T045 [P] [US3] Viết unit tests checkpoint invalid profile/snapshot trong `tests/unit/layer2/test_f009_checkpoint.py`
-- [ ] T046 [US3] Viết integration crash-after-batch-2 resume trong `tests/integration/layer2/test_f009_resume.py`
-- [ ] T047 [US3] Viết integration redelivery-after-completion skip source trong `tests/integration/layer2/test_f009_redelivery_complete.py`
-- [ ] T048 [US3] Viết integration artifact write transient + checksum mismatch trong `tests/integration/layer2/test_f009_staging_retry.py`
-- [ ] T049 [US3] Hiện thực `ArtifactStagingPort` fake + S3/MinIO adapter trong `src/data_platform/layer2/infrastructure/staging/memory.py` và `src/data_platform/layer2/infrastructure/staging/s3.py`
-- [ ] T050 [US3] Persist `batch_checkpoints` + `step_attempts` + orphan reconcile trong `src/data_platform/layer2/domain/checkpoint.py` và `src/data_platform/layer2/infrastructure/db/repository.py`
-- [ ] T051 [US3] Nhúng checkpoint/resume vào `process_structured_run.py` trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
-- [ ] T052 [US3] Viết E2E AC-008/AC-009/AC-019 trong `tests/e2e/test_f009_checkpoint.py`
+- [X] T045 [P] [US3] Viết unit tests checkpoint invalid profile/snapshot trong `tests/unit/layer2/test_f009_checkpoint.py`
+- [X] T046 [US3] Viết integration crash-after-batch-2 resume trong `tests/integration/layer2/test_f009_resume.py`
+- [X] T047 [US3] Viết integration redelivery-after-completion skip source trong `tests/integration/layer2/test_f009_redelivery_complete.py`
+- [X] T048 [US3] Viết integration artifact write transient + checksum mismatch trong `tests/integration/layer2/test_f009_staging_retry.py`
+- [X] T049 [US3] Hiện thực `ArtifactStagingPort` fake + S3/MinIO adapter trong `src/data_platform/layer2/infrastructure/staging/memory.py` và `src/data_platform/layer2/infrastructure/staging/s3.py`
+- [X] T050 [US3] Persist `batch_checkpoints` + `step_attempts` + orphan reconcile trong `src/data_platform/layer2/domain/checkpoint.py` và `src/data_platform/layer2/infrastructure/db/repository.py`
+- [X] T051 [US3] Nhúng checkpoint/resume vào `process_structured_run.py` trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
+- [X] T052 [US3] Viết E2E AC-008/AC-009/AC-019 trong `tests/e2e/test_f009_checkpoint.py`
 
 **Checkpoint**: Resume không duplicate batch; complete redelivery 0 query nguồn.
 

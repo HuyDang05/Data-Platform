@@ -23,10 +23,13 @@ from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
 from data_platform.layer2.infrastructure.db.models import (
     AccessAttemptModel,
+    ArtifactManifestModel,
+    BatchCheckpointModel,
     ExtractedBatchManifestModel,
     InboxEventModel,
     Layer2OutboxCommandModel,
     ProcessingRunModel,
+    StepAttemptModel,
     StepRunModel,
     WorkflowSnapshotModel,
 )
@@ -386,6 +389,7 @@ class SqlIntakeUnitOfWork:
         source_snapshot_marker: str | None,
         status: str,
         created_at: datetime,
+        artifact_id: UUID | None = None,
     ) -> None:
         self.session.add(
             ExtractedBatchManifestModel(
@@ -404,8 +408,192 @@ class SqlIntakeUnitOfWork:
                 status=status,
                 created_at=created_at,
                 committed_at=created_at,
+                artifact_id=artifact_id,
             )
         )
+
+    def get_batch_checkpoint(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> dict[str, object] | None:
+        row = self.session.scalar(
+            select(BatchCheckpointModel).where(
+                BatchCheckpointModel.tenant_id == tenant_id,
+                BatchCheckpointModel.run_id == run_id,
+                BatchCheckpointModel.step_id == step_id,
+            )
+        )
+        if row is None:
+            return None
+        return {
+            "checkpoint_id": row.checkpoint_id,
+            "tenant_id": row.tenant_id,
+            "run_id": row.run_id,
+            "step_id": row.step_id,
+            "last_batch_sequence": row.last_batch_sequence,
+            "cursor_value": row.cursor_value,
+            "artifact_ref": row.artifact_ref,
+            "artifact_checksum": row.artifact_checksum,
+            "record_count": row.record_count,
+            "byte_count": row.byte_count,
+            "source_snapshot_marker": row.source_snapshot_marker,
+            "profile_version": row.profile_version,
+            "updated_at": row.updated_at,
+        }
+
+    def upsert_batch_checkpoint(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        last_batch_sequence: int,
+        cursor_value: str,
+        artifact_ref: str | None,
+        artifact_checksum: str | None,
+        record_count: int,
+        byte_count: int,
+        source_snapshot_marker: str | None,
+        profile_version: str,
+        now: datetime,
+    ) -> None:
+        row = self.session.scalar(
+            select(BatchCheckpointModel).where(
+                BatchCheckpointModel.tenant_id == tenant_id,
+                BatchCheckpointModel.run_id == run_id,
+                BatchCheckpointModel.step_id == step_id,
+            )
+        )
+        if row is None:
+            self.session.add(
+                BatchCheckpointModel(
+                    checkpoint_id=uuid4(),
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    step_id=step_id,
+                    last_batch_sequence=last_batch_sequence,
+                    cursor_value=cursor_value,
+                    artifact_ref=artifact_ref,
+                    artifact_checksum=artifact_checksum,
+                    record_count=record_count,
+                    byte_count=byte_count,
+                    source_snapshot_marker=source_snapshot_marker,
+                    profile_version=profile_version,
+                    updated_at=now,
+                )
+            )
+            return
+        row.last_batch_sequence = last_batch_sequence
+        row.cursor_value = cursor_value
+        row.artifact_ref = artifact_ref
+        row.artifact_checksum = artifact_checksum
+        row.record_count = record_count
+        row.byte_count = byte_count
+        row.source_snapshot_marker = source_snapshot_marker
+        row.profile_version = profile_version
+        row.updated_at = now
+
+    def start_step_attempt(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        correlation_id: UUID,
+        now: datetime,
+    ) -> dict[str, object]:
+        active = self.session.scalars(
+            select(StepAttemptModel).where(
+                StepAttemptModel.step_id == step_id,
+                StepAttemptModel.status == "RUNNING",
+            )
+        )
+        for row in active:
+            row.status = "FAILED"
+            row.error_code = "L2_INTERNAL_ERROR"
+            row.finished_at = now
+        numbers = list(
+            self.session.scalars(
+                select(StepAttemptModel.attempt_number).where(StepAttemptModel.step_id == step_id)
+            )
+        )
+        attempt_number = max((int(item) for item in numbers), default=0) + 1
+        attempt_id = uuid4()
+        self.session.add(
+            StepAttemptModel(
+                attempt_id=attempt_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                step_id=step_id,
+                attempt_number=attempt_number,
+                status="RUNNING",
+                error_code=None,
+                correlation_id=correlation_id,
+                started_at=now,
+                finished_at=None,
+            )
+        )
+        step = self.session.get(StepRunModel, step_id)
+        if step is not None:
+            step.attempt_count = attempt_number
+        return {
+            "attempt_id": attempt_id,
+            "attempt_number": attempt_number,
+            "status": "RUNNING",
+        }
+
+    def finish_step_attempt(
+        self,
+        attempt_id: UUID,
+        *,
+        status: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None:
+        row = self.session.get(StepAttemptModel, attempt_id)
+        if row is None:
+            return
+        row.status = status
+        row.error_code = error_code
+        row.finished_at = now
+
+    def record_artifact_manifest(
+        self,
+        *,
+        artifact_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        kind: str,
+        uri: str,
+        checksum_sha256: str,
+        size_bytes: int,
+        content_type: str,
+        record_count: int | None,
+        schema_version: str | None,
+        state: str,
+        created_at: datetime,
+    ) -> None:
+        self.session.add(
+            ArtifactManifestModel(
+                artifact_id=artifact_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                kind=kind,
+                uri=uri,
+                checksum_sha256=checksum_sha256,
+                size_bytes=size_bytes,
+                content_type=content_type,
+                record_count=record_count,
+                schema_version=schema_version,
+                state=state,
+                created_at=created_at,
+            )
+        )
+
+    def mark_artifact_state(self, artifact_id: UUID, *, state: str) -> None:
+        row = self.session.get(ArtifactManifestModel, artifact_id)
+        if row is None:
+            return
+        row.state = state
 
     def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
         run = self.get_run(tenant_id, run_id)

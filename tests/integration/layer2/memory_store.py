@@ -298,7 +298,13 @@ class MemoryIntakeUnit:
         source_snapshot_marker: str | None,
         status: str,
         created_at: datetime,
+        artifact_id: UUID | None = None,
     ) -> None:
+        if any(
+            item["run_id"] == run_id and int(item["batch_sequence"]) == batch_sequence
+            for item in self._store.extracted_batches
+        ):
+            return
         self._store.extracted_batches.append(
             {
                 "batch_id": batch_id,
@@ -315,8 +321,141 @@ class MemoryIntakeUnit:
                 "source_snapshot_marker": source_snapshot_marker,
                 "status": status,
                 "created_at": created_at,
+                "artifact_id": artifact_id,
             }
         )
+
+    def get_batch_checkpoint(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> dict[str, object] | None:
+        row = self._store.checkpoints.get((run_id, step_id))
+        if row is None or str(row["tenant_id"]) != tenant_id:
+            return None
+        return dict(row)
+
+    def upsert_batch_checkpoint(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        last_batch_sequence: int,
+        cursor_value: str,
+        artifact_ref: str | None,
+        artifact_checksum: str | None,
+        record_count: int,
+        byte_count: int,
+        source_snapshot_marker: str | None,
+        profile_version: str,
+        now: datetime,
+    ) -> None:
+        key = (run_id, step_id)
+        existing = self._store.checkpoints.get(key)
+        payload = {
+            "checkpoint_id": uuid4() if existing is None else existing["checkpoint_id"],
+            "tenant_id": tenant_id,
+            "run_id": run_id,
+            "step_id": step_id,
+            "last_batch_sequence": last_batch_sequence,
+            "cursor_value": cursor_value,
+            "artifact_ref": artifact_ref,
+            "artifact_checksum": artifact_checksum,
+            "record_count": record_count,
+            "byte_count": byte_count,
+            "source_snapshot_marker": source_snapshot_marker,
+            "profile_version": profile_version,
+            "updated_at": now,
+        }
+        self._store.checkpoints[key] = payload
+
+    def start_step_attempt(
+        self,
+        *,
+        tenant_id: str,
+        run_id: UUID,
+        step_id: UUID,
+        correlation_id: UUID,
+        now: datetime,
+    ) -> dict[str, object]:
+        for row in self._store.attempts:
+            if row["step_id"] == step_id and str(row["status"]) == "RUNNING":
+                row["status"] = "FAILED"
+                row["error_code"] = "L2_INTERNAL_ERROR"
+                row["finished_at"] = now
+        numbers = [int(row["attempt_number"]) for row in self._store.attempts if row["step_id"] == step_id]
+        attempt_number = (max(numbers) if numbers else 0) + 1
+        attempt_id = uuid4()
+        row = {
+            "attempt_id": attempt_id,
+            "tenant_id": tenant_id,
+            "run_id": run_id,
+            "step_id": step_id,
+            "attempt_number": attempt_number,
+            "status": "RUNNING",
+            "error_code": None,
+            "correlation_id": correlation_id,
+            "started_at": now,
+            "finished_at": None,
+        }
+        self._store.attempts.append(row)
+        for step in self._store.steps:
+            if step["step_id"] == step_id:
+                step["attempt_count"] = attempt_number
+        return dict(row)
+
+    def finish_step_attempt(
+        self,
+        attempt_id: UUID,
+        *,
+        status: str,
+        error_code: str | None,
+        now: datetime,
+    ) -> None:
+        for row in self._store.attempts:
+            if row["attempt_id"] == attempt_id:
+                row["status"] = status
+                row["error_code"] = error_code
+                row["finished_at"] = now
+                return
+
+    def record_artifact_manifest(
+        self,
+        *,
+        artifact_id: UUID,
+        tenant_id: str,
+        run_id: UUID,
+        kind: str,
+        uri: str,
+        checksum_sha256: str,
+        size_bytes: int,
+        content_type: str,
+        record_count: int | None,
+        schema_version: str | None,
+        state: str,
+        created_at: datetime,
+    ) -> None:
+        self._store.artifacts.append(
+            {
+                "artifact_id": artifact_id,
+                "tenant_id": tenant_id,
+                "run_id": run_id,
+                "kind": kind,
+                "uri": uri,
+                "checksum_sha256": checksum_sha256,
+                "size_bytes": size_bytes,
+                "content_type": content_type,
+                "record_count": record_count,
+                "schema_version": schema_version,
+                "state": state,
+                "created_at": created_at,
+            }
+        )
+
+    def mark_artifact_state(self, artifact_id: UUID, *, state: str) -> None:
+        for row in self._store.artifacts:
+            if row["artifact_id"] == artifact_id:
+                row["state"] = state
+                return
 
     def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
         del snapshot_id, changes
@@ -405,6 +544,9 @@ class MemoryIntakeStore:
         self.outbox: list[dict[str, object]] = []
         self.access_attempts: list[dict[str, object]] = []
         self.extracted_batches: list[dict[str, object]] = []
+        self.checkpoints: dict[tuple[UUID, UUID], dict[str, object]] = {}
+        self.attempts: list[dict[str, object]] = []
+        self.artifacts: list[dict[str, object]] = []
         self.source_adapter_calls = 0
         self.crash_before_sent = False
         self._lock = Lock()
