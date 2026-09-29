@@ -25,7 +25,7 @@ def gold_customer_rows(*, extra: Mapping[str, Any] | None = None) -> list[dict[s
         },
         {
             "id": 3,
-            "name": "Café Dupont",
+            "name": "Caf\u0065\u0301 Dupont",
             "email": "cafe@example.com",
             "profile": {"phone": "+84903334444"},
             "created_at": "2020-03-01T08:00:00+00:00",

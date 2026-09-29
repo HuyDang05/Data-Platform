@@ -135,13 +135,13 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: `normalization-unicode-whitespace`, `email-null-invalid`, `phone-region-known-unknown`; normalize hai lần cùng fingerprint.
 
-- [ ] T053 [P] [US4] Viết unit tests name/email/phone/date/id rules trong `tests/unit/layer2/test_f009_normalization.py`
-- [ ] T054 [P] [US4] Viết contract tests `NormalizedCustomerRecordV1` trong `tests/contract/test_f009_normalized_record.py`
-- [ ] T055 [US4] Viết integration deterministic checksum replay trong `tests/integration/layer2/test_f009_normalize_replay.py`
-- [ ] T056 [US4] Hiện thực ruleset `customer-normalize-f009-v1` trong `src/data_platform/layer2/domain/normalization.py`
-- [ ] T057 [US4] Ghi normalized NDJSON qua staging (không operational row payload) trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
-- [ ] T058 [US4] Field provenance (path, hash/ref, rule version) trong `src/data_platform/layer2/domain/provenance.py`
-- [ ] T059 [US4] Viết E2E AC-013–015 trong `tests/e2e/test_f009_normalization.py`
+- [X] T053 [P] [US4] Viết unit tests name/email/phone/date/id rules trong `tests/unit/layer2/test_f009_normalization.py`
+- [X] T054 [P] [US4] Viết contract tests `NormalizedCustomerRecordV1` trong `tests/contract/test_f009_normalized_record.py`
+- [X] T055 [US4] Viết integration deterministic checksum replay trong `tests/integration/layer2/test_f009_normalize_replay.py`
+- [X] T056 [US4] Hiện thực ruleset `customer-normalize-f009-v1` trong `src/data_platform/layer2/domain/normalization.py`
+- [X] T057 [US4] Ghi normalized NDJSON qua staging (không operational row payload) trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
+- [X] T058 [US4] Field provenance (path, hash/ref, rule version) trong `src/data_platform/layer2/domain/provenance.py`
+- [X] T059 [US4] Viết E2E AC-013–015 trong `tests/e2e/test_f009_normalization.py`
 
 **Checkpoint**: Gold name/email/phone states đúng; checksum ổn định.
 

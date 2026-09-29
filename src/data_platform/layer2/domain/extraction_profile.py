@@ -22,3 +22,7 @@ class ExtractionProfile:
     expected_schema_fingerprint: str
     batch_size: int
     statement_timeout_seconds: int
+    default_region: str | None = None
+    allowed_json_paths: tuple[str, ...] = ()
+    normalization_ruleset_id: str = "customer-normalize-f009-v1"
+    normalization_ruleset_version: str = "customer-normalize-f009-v1"

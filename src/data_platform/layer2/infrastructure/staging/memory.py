@@ -67,6 +67,7 @@ class MemoryArtifactStaging:
             "sequence": sequence,
             "attempt_number": attempt_number,
             "state": "WRITTEN",
+            "payload": payload,
         }
         self.objects[artifact_id] = row
         return dict(row)
@@ -86,6 +87,15 @@ class MemoryArtifactStaging:
             return
         row["state"] = "ORPHAN"
         self.orphan_ids.append(artifact_id)
+
+    def read(self, *, artifact_id: UUID) -> bytes:
+        row = self.objects.get(artifact_id)
+        if row is None or not isinstance(row.get("payload"), (bytes, bytearray)):
+            raise Layer2Error(
+                Layer2ErrorCode.L2_NORMALIZATION_FAILED,
+                "Extracted artifact payload is missing",
+            )
+        return bytes(row["payload"])
 
     def uncommitted(self, run_id: UUID) -> list[UUID]:
         return [

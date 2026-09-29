@@ -36,4 +36,5 @@ def process_structured(
     access: MemoryControlledAccess,
     **kwargs: object,
 ) -> ProcessStructuredRun:
+    kwargs.setdefault("staging", store.staging)
     return ProcessStructuredRun(store, access, FixedClock(NOW), **kwargs)  # type: ignore[misc]

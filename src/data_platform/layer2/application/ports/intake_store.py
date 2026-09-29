@@ -206,6 +206,10 @@ class IntakeUnitOfWork(Protocol):
 
     def mark_artifact_state(self, artifact_id: UUID, *, state: str) -> None: ...
 
+    def get_extracted_batches(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> list[dict[str, object]]: ...
+
 
 class IntakeStore(Protocol):
     def transaction(self) -> AbstractContextManager[IntakeUnitOfWork]: ...

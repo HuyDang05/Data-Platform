@@ -15,6 +15,7 @@ class S3ArtifactStaging:
         self._client = client
         self._bucket = bucket
         self._keys: dict[UUID, str] = {}
+        self._payloads: dict[UUID, bytes] = {}
 
     def write(
         self,
@@ -49,6 +50,7 @@ class S3ArtifactStaging:
                 retryable=True,
             ) from error
         self._keys[artifact_id] = key
+        self._payloads[artifact_id] = payload
         return {
             "artifact_id": artifact_id,
             "tenant_id": tenant_id,
@@ -78,3 +80,13 @@ class S3ArtifactStaging:
                 retryable=True,
             ) from error
         self._keys.pop(artifact_id, None)
+        self._payloads.pop(artifact_id, None)
+
+    def read(self, *, artifact_id: UUID) -> bytes:
+        payload = self._payloads.get(artifact_id)
+        if payload is None:
+            raise Layer2Error(
+                Layer2ErrorCode.L2_NORMALIZATION_FAILED,
+                "Extracted artifact payload is missing",
+            )
+        return payload

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from hashlib import sha256
-from json import dumps
+from json import dumps, loads
 from uuid import UUID, uuid4
 
 from data_platform.layer2.application.ports.artifact_staging import ArtifactStagingPort
@@ -17,6 +17,7 @@ from data_platform.layer2.domain.checkpoint import (
     next_batch_sequence,
     resume_cursor,
 )
+from data_platform.layer2.domain.normalization import normalize_customer_record, records_to_ndjson
 from data_platform.layer2.domain.preflight import run_preflight
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
 from data_platform.layer2.domain.run_states import (
@@ -380,13 +381,20 @@ class ProcessStructuredRun:
                 )
             if len(rows) < ready.profile.batch_size:
                 break
+        self._write_normalized_dataset(
+            tenant_id=tenant_id,
+            run=run,
+            step_id=step_id,
+            profile=ready.profile,
+            attempt_number=attempt_number,
+        )
         with self._store.transaction() as unit:
             unit.mark_step_extracting(
                 tenant_id,
                 run_id,
                 STRUCTURED_EXTRACTION,
                 status=StepRunStatus.CHECKPOINTED.value,
-                phase=ProcessingPhase.EXTRACTING.value,
+                phase=ProcessingPhase.NORMALIZING.value,
                 now=self._clock.now(),
             )
             unit.finish_step_attempt(
@@ -410,6 +418,82 @@ class ProcessStructuredRun:
             self._staging.mark_orphan(tenant_id=tenant_id, run_id=run_id, artifact_id=artifact_id)
             with self._store.transaction() as unit:
                 unit.mark_artifact_state(artifact_id, state="ORPHAN")
+
+    def _write_normalized_dataset(
+        self,
+        *,
+        tenant_id: str,
+        run: dict[str, object],
+        step_id: UUID,
+        profile,
+        attempt_number: int,
+    ) -> None:
+        run_id = UUID(str(run["run_id"]))
+        with self._store.transaction() as unit:
+            batches = unit.get_extracted_batches(tenant_id, run_id, step_id)
+            unit.mark_step_extracting(
+                tenant_id,
+                run_id,
+                STRUCTURED_EXTRACTION,
+                status=StepRunStatus.RUNNING.value,
+                phase=ProcessingPhase.NORMALIZING.value,
+                now=self._clock.now(),
+            )
+        records: list[dict[str, object]] = []
+        observed_at = self._clock.now()
+        for batch in batches:
+            artifact_id = batch.get("artifact_id")
+            if artifact_id is None:
+                raise Layer2Error(
+                    Layer2ErrorCode.L2_NORMALIZATION_FAILED,
+                    "Extracted batch is missing an artifact reference",
+                )
+            payload = self._staging.read(artifact_id=UUID(str(artifact_id)))
+            rows = loads(payload.decode("utf-8"))
+            sequence = int(batch["batch_sequence"])
+            for row in rows:
+                records.append(
+                    normalize_customer_record(
+                        row,
+                        tenant_id=tenant_id,
+                        run_id=run_id,
+                        step_id=step_id,
+                        batch_sequence=sequence,
+                        source_id=UUID(str(run["source_id"])),
+                        asset_id=UUID(str(run["asset_id"])),
+                        asset_version=int(run["asset_version"]),
+                        profile=profile,
+                        observed_at=observed_at,
+                    )
+                )
+        encoded = records_to_ndjson(records)
+        staged = self._staging.write(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            kind="NORMALIZED_DATASET",
+            payload=encoded,
+            content_type="application/x-ndjson",
+            step_id=step_id,
+            sequence=1,
+            attempt_number=attempt_number,
+        )
+        artifact_id = UUID(str(staged["artifact_id"]))
+        with self._store.transaction() as unit:
+            unit.record_artifact_manifest(
+                artifact_id=artifact_id,
+                tenant_id=tenant_id,
+                run_id=run_id,
+                kind="NORMALIZED_DATASET",
+                uri=str(staged["uri"]),
+                checksum_sha256=str(staged["checksum_sha256"]),
+                size_bytes=int(staged["size_bytes"]),
+                content_type=str(staged["content_type"]),
+                record_count=len(records),
+                schema_version="1.0",
+                state="COMMITTED",
+                created_at=self._clock.now(),
+            )
+        self._staging.commit(tenant_id=tenant_id, run_id=run_id, artifact_id=artifact_id)
 
     def _block(
         self,

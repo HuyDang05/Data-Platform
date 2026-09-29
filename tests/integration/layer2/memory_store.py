@@ -18,6 +18,7 @@ from data_platform.layer2.domain.outbox import (
 )
 from data_platform.layer2.domain.run_states import InboxStatus
 from data_platform.layer2.domain.workflow_snapshot import reject_snapshot_mutation
+from data_platform.layer2.infrastructure.staging.memory import MemoryArtifactStaging
 
 
 class MemoryIntakeUnit:
@@ -457,6 +458,18 @@ class MemoryIntakeUnit:
                 row["state"] = state
                 return
 
+    def get_extracted_batches(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> list[dict[str, object]]:
+        rows = [
+            dict(item)
+            for item in self._store.extracted_batches
+            if item["run_id"] == run_id
+            and item["step_id"] == step_id
+            and str(item["tenant_id"]) == tenant_id
+        ]
+        return sorted(rows, key=lambda item: int(item["batch_sequence"]))
+
     def replace_workflow_snapshot(self, snapshot_id: UUID, **changes: object) -> None:
         del snapshot_id, changes
         reject_snapshot_mutation()
@@ -547,6 +560,7 @@ class MemoryIntakeStore:
         self.checkpoints: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self.attempts: list[dict[str, object]] = []
         self.artifacts: list[dict[str, object]] = []
+        self.staging = MemoryArtifactStaging()
         self.source_adapter_calls = 0
         self.crash_before_sent = False
         self._lock = Lock()

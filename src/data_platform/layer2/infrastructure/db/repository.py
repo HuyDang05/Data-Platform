@@ -595,6 +595,39 @@ class SqlIntakeUnitOfWork:
             return
         row.state = state
 
+    def get_extracted_batches(
+        self, tenant_id: str, run_id: UUID, step_id: UUID
+    ) -> list[dict[str, object]]:
+        rows = self.session.scalars(
+            select(ExtractedBatchManifestModel)
+            .where(
+                ExtractedBatchManifestModel.tenant_id == tenant_id,
+                ExtractedBatchManifestModel.run_id == run_id,
+                ExtractedBatchManifestModel.step_id == step_id,
+            )
+            .order_by(ExtractedBatchManifestModel.batch_sequence)
+        )
+        return [
+            {
+                "batch_id": row.batch_id,
+                "tenant_id": row.tenant_id,
+                "run_id": row.run_id,
+                "step_id": row.step_id,
+                "batch_sequence": row.batch_sequence,
+                "cursor_start": row.cursor_start,
+                "cursor_end": row.cursor_end,
+                "record_count": row.record_count,
+                "byte_count": row.byte_count,
+                "content_checksum": row.content_checksum,
+                "profile_version": row.profile_version,
+                "source_snapshot_marker": row.source_snapshot_marker,
+                "status": row.status,
+                "artifact_id": row.artifact_id,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ]
+
     def optimistic_version(self, tenant_id: str, run_id: UUID) -> int | None:
         run = self.get_run(tenant_id, run_id)
         if run is None:
