@@ -1,0 +1,16 @@
+{
+  "policy_id": "quality-policy-f009-v1",
+  "policy_version": "quality-policy-f009-v1",
+  "schema_version": "1.0",
+  "synthetic": true,
+  "description": "P1 dataset and record quality thresholds for structured customer processing.",
+  "max_quarantine_ratio": 0.2,
+  "min_accepted_records": 1,
+  "future_created_at_tolerance_seconds": 86400,
+  "hard_fail_on_missing_required_column": true,
+  "hard_fail_on_missing_stable_cursor": true,
+  "quarantine_on_invalid_required": ["customer_id", "name", "created_at"],
+  "field_warning_on_invalid_optional": ["email", "phone", "birth_date"],
+  "ready_dispositions": ["PASS", "PASS_WITH_WARNINGS"],
+  "block_completion_event_on": ["FAIL"]
+}

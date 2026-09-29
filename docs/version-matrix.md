@@ -1,4 +1,4 @@
-# F000–F008 version and platform matrix
+# F000–F009 version and platform matrix
 
 This matrix is derived from the frozen lock, container manifests, and CI workflow in the same
 checkout. Final evidence records the exact release revision and manifest checksums. Application
@@ -134,7 +134,27 @@ file. Layer 2 intake begins in F008.
 
 F008 does not pin LangGraph, Polars, Pandera, Docling, OCR, embeddings, or a live OpenMetadata
 cluster. It does not execute SQL against the CRM source. P1 gold set is the 22 intake fixtures
-in `infra/fixtures/intake/gold-expectations.json`.
+in `infra/fixtures/intake/gold-expectations.json`. Structured extraction begins in F009.
+
+## F009 Structured Processing Profiles
+
+| Capability | Pinned profile | F009 boundary |
+| --- | --- | --- |
+| HTTP API | schema `1.0` additive (`GET /api/v1/layer2/runs/{run_id}`, optional quality-report) | Layer 2 `v1` only; not `/api/v9`; F008 required fields unchanged |
+| Queue task | `Layer2StructuredProcessingTaskV1` schema `1.0` | Reference-only (`tenant_id`, `run_id`, `command_id`, `correlation_id`, `route`) |
+| Queue name | `layer2.structured.v1` | Existing Celery/Redis worker; intake queue `layer2.intake.v1` unchanged |
+| Dispatch task | `data_platform.layer2.dispatch_outbox` | Claims F008 `enqueue_structured_extraction`; no Kafka |
+| Extraction profile | `extraction-profile-f009-v1` | Gold object `public.customer`; cursor `id`; `batch_size=3`; no `SELECT *` |
+| Normalization ruleset | `customer-normalize-f009-v1` | Per-record only; no entity merge; stdlib Unicode NFC |
+| Quality policy | `quality-policy-f009-v1` | Max quarantine ratio `0.20`; min accepted records `1` |
+| Source binding | `source-bindings-f009-v1` | Opaque `secret_alias`; role `layer2_customer_reader`; no Layer 1 credentials |
+| Completed event | `layer2.structured_processing.completed` schema `1.0` | Reference-only; persist `PENDING` for F012; not on dataset `FAIL` |
+| Artifact staging | MinIO/S3 prefix `layer2/structured/` | NDJSON/JSON; checksum SHA-256; no new store platform |
+| Migration head | `f009_0002` | Revises `f008_0001`; schema `layer2_processing`; do not edit `f008_0001` |
+
+F009 does not pin Polars, Pandera, LangGraph, phonenumbers, Kafka, or Layer 3 storage. P1 gold
+set is the 27 fixtures in `infra/fixtures/structured/gold-expectations.json`. Happy-path run
+status is `READY_FOR_ENTITY_RESOLUTION`, never whole-run `SUCCEEDED`.
 
 ## OCI manifest digests
 

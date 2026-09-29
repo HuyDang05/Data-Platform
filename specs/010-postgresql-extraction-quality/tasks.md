@@ -29,13 +29,13 @@ migration/data-quality). Trong mỗi user story, test đặt trước implementa
 **Purpose**: Pin profile F009 và gold structured fixtures; 0 runtime library mới; không
 sửa im lặng `infra/fixtures/intake/`.
 
-- [ ] T001 [P] Ghi F009 profile IDs (HTTP status `1.0` additive, structured task `1.0`, completed event `1.0`, queue `layer2.structured.v1`, profile `extraction-profile-f009-v1`, ruleset `customer-normalize-f009-v1`, quality `quality-policy-f009-v1`, migration head `f009_0002`) trong `docs/version-matrix.md`
-- [ ] T002 [P] Tạo extraction profile gold (`public.customer`, projection năm cột, cursor `id`, `batch_size=3`) trong `infra/fixtures/structured/extraction-profile-f009-v1.json`
-- [ ] T003 [P] Tạo quality policy (quarantine ratio `0.20`, min accepted `1`) trong `infra/fixtures/structured/quality-policy-f009-v1.json`
-- [ ] T004 [P] Tạo source bindings (không password; `binding_id` + allowlist) trong `infra/fixtures/structured/source-bindings-f009-v1.json`
-- [ ] T005 [P] Tạo gold expectations 27 fixture IDs trong `infra/fixtures/structured/gold-expectations.json`
-- [ ] T006 [P] Tạo SQL additive `CREATE ROLE layer2_customer_reader` + `GRANT SELECT` chỉ `public.customer` trong `infra/fixtures/crm/f009-layer2-reader.sql`
-- [ ] T007 [P] Tạo seed 10 customer gold rows (whitespace/NFC/email/phone/quarantine/future) trong `infra/fixtures/structured/gold-customers-f009-v1.sql`
+- [X] T001 [P] Ghi F009 profile IDs (HTTP status `1.0` additive, structured task `1.0`, completed event `1.0`, queue `layer2.structured.v1`, profile `extraction-profile-f009-v1`, ruleset `customer-normalize-f009-v1`, quality `quality-policy-f009-v1`, migration head `f009_0002`) trong `docs/version-matrix.md`
+- [X] T002 [P] Tạo extraction profile gold (`public.customer`, projection năm cột, cursor `id`, `batch_size=3`) trong `infra/fixtures/structured/extraction-profile-f009-v1.json`
+- [X] T003 [P] Tạo quality policy (quarantine ratio `0.20`, min accepted `1`) trong `infra/fixtures/structured/quality-policy-f009-v1.json`
+- [X] T004 [P] Tạo source bindings (không password; `binding_id` + allowlist) trong `infra/fixtures/structured/source-bindings-f009-v1.json`
+- [X] T005 [P] Tạo gold expectations 27 fixture IDs trong `infra/fixtures/structured/gold-expectations.json`
+- [X] T006 [P] Tạo SQL additive `CREATE ROLE layer2_customer_reader` + `GRANT SELECT` chỉ `public.customer` trong `infra/fixtures/crm/f009-layer2-reader.sql`
+- [X] T007 [P] Tạo seed 10 customer gold rows (whitespace/NFC/email/phone/quarantine/future) trong `infra/fixtures/structured/gold-customers-f009-v1.sql`
 
 ---
 
