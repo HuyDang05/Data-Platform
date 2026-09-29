@@ -52,11 +52,15 @@ def assert_raw_reference_supported(raw_reference: str | None) -> None:
             "raw_reference is missing",
         )
     parsed = urlsplit(raw_reference)
-    if parsed.scheme not in {"postgresql", "postgres"}:
-        raise Layer2Error(
-            Layer2ErrorCode.L2_REFERENCE_INVALID,
-            "raw_reference is not a supported PostgreSQL URI",
-        )
+    if parsed.scheme in {"postgresql", "postgres"}:
+        return
+    parts = raw_reference.split(".")
+    if len(parts) == 3 and all(part.replace("_", "").isalnum() for part in parts):
+        return
+    raise Layer2Error(
+        Layer2ErrorCode.L2_REFERENCE_INVALID,
+        "raw_reference is not a supported PostgreSQL URI",
+    )
 
 
 def run_preflight(

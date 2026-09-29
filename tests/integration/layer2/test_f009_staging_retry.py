@@ -40,8 +40,8 @@ def test_artifact_write_transient_retries_without_duplicate_manifest() -> None:
     assert result.batch_count == 4
     assert result.step_status == StepRunStatus.SUCCEEDED_WITH_WARNINGS.value
     assert [int(row["batch_sequence"]) for row in store.extracted_batches] == [1, 2, 3, 4]
-    assert len(store.artifacts) == 7
-    assert staging.write_calls == 8
+    assert len(store.artifacts) == 8
+    assert staging.write_calls == 9
 
 
 @pytest.mark.integration

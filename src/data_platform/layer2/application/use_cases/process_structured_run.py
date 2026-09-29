@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from data_platform.layer2.application.ports.artifact_staging import ArtifactStagingPort
 from data_platform.layer2.application.ports.controlled_data_access import ControlledDataAccessPort
 from data_platform.layer2.application.ports.intake_store import IntakeStore
+from data_platform.layer2.application.structured_metrics import StructuredProcessingMetrics
 from data_platform.layer2.contracts.errors import Layer2Error, Layer2ErrorCode
 from data_platform.layer2.domain.checkpoint import (
     assert_checkpoint_compatible,
@@ -18,7 +19,13 @@ from data_platform.layer2.domain.checkpoint import (
     resume_cursor,
 )
 from data_platform.layer2.domain.completion_event import build_completed_event
-from data_platform.layer2.domain.normalization import normalize_customer_record, records_to_ndjson
+from data_platform.layer2.domain.manifest import build_structured_manifest
+from data_platform.layer2.domain.normalization import (
+    RULESET_ID,
+    RULESET_VERSION,
+    normalize_customer_record,
+    records_to_ndjson,
+)
 from data_platform.layer2.domain.quality import QualityPolicy, evaluate_quality, load_quality_policy
 from data_platform.layer2.domain.preflight import run_preflight
 from data_platform.layer2.domain.routing import STRUCTURED_EXTRACTION
@@ -65,6 +72,7 @@ class ProcessStructuredRun:
         halt_after_sequence: int | None = None,
         halt_before_commit_sequence: int | None = None,
         quality_policy: QualityPolicy | None = None,
+        metrics: StructuredProcessingMetrics | None = None,
     ) -> None:
         self._store = store
         self._access = access
@@ -75,6 +83,7 @@ class ProcessStructuredRun:
         self._halt_after_sequence = halt_after_sequence
         self._halt_before_commit_sequence = halt_before_commit_sequence
         self._quality_policy = quality_policy or load_quality_policy()
+        self.metrics = metrics or StructuredProcessingMetrics()
 
     def execute(self, tenant_id: str, run_id: UUID) -> ProcessStructuredRunResult:
         now = self._clock.now()
@@ -391,6 +400,9 @@ class ProcessStructuredRun:
             step_id=step_id,
             profile=ready.profile,
             attempt_number=attempt_number,
+            batch_count=sequence,
+            source_snapshot_marker=marker,
+            started_at=now,
         )
         return self._finalize_quality(
             tenant_id=tenant_id,
@@ -417,6 +429,9 @@ class ProcessStructuredRun:
         step_id: UUID,
         profile,
         attempt_number: int,
+        batch_count: int,
+        source_snapshot_marker: str | None,
+        started_at,
     ) -> dict[str, object]:
         run_id = UUID(str(run["run_id"]))
         with self._store.transaction() as unit:
@@ -537,11 +552,77 @@ class ProcessStructuredRun:
                 artifact_id=UUID(str(quality_artifact["artifact_id"])),
                 created_at=self._clock.now(),
             )
+            extracted = unit.list_artifact_manifests(tenant_id, run_id)
+        extracted_refs = [
+            str(item["uri"]) for item in extracted if str(item["kind"]) == "EXTRACTED_BATCH"
+        ]
+        batch_bytes = sum(
+            int(item["size_bytes"])
+            for item in extracted
+            if str(item["kind"]) == "EXTRACTED_BATCH"
+        )
+        finished_at = self._clock.now()
+        total_bytes = (
+            batch_bytes
+            + int(normalized["size_bytes"])
+            + int(quarantine["size_bytes"])
+            + int(quality_artifact["size_bytes"])
+        )
+        manifest_body = build_structured_manifest(
+            tenant_id=tenant_id,
+            run=run,
+            step_id=step_id,
+            extraction_profile_id=profile.profile_id,
+            extraction_profile_version=profile.profile_version,
+            normalization_ruleset_id=RULESET_ID,
+            normalization_ruleset_version=RULESET_VERSION,
+            quality_policy_id=self._quality_policy.policy_id,
+            quality_policy_version=self._quality_policy.policy_version,
+            batch_count=batch_count,
+            source_record_count=len(evaluation.records),
+            accepted_count=evaluation.accepted_count,
+            warning_count=evaluation.warning_count,
+            quarantined_count=evaluation.quarantined_count,
+            duplicate_count=evaluation.duplicate_count,
+            extracted_artifact_refs=extracted_refs,
+            normalized_artifact_ref=str(normalized["uri"]),
+            quarantine_artifact_ref=str(quarantine["uri"]),
+            quality_report_ref=str(quality_artifact["uri"]),
+            total_bytes=total_bytes,
+            started_at=started_at,
+            finished_at=finished_at,
+            dataset_disposition=evaluation.dataset_disposition,
+            source_snapshot_marker=source_snapshot_marker,
+            consistency_level="SNAPSHOT" if source_snapshot_marker else "BEST_EFFORT",
+        )
+        manifest = self._commit_bytes(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            step_id=step_id,
+            attempt_number=attempt_number,
+            kind="STRUCTURED_MANIFEST",
+            sequence=1,
+            payload=dumps(manifest_body, sort_keys=True, default=str, separators=(",", ":")).encode(
+                "utf-8"
+            ),
+            record_count=None,
+            content_type="application/json",
+        )
+        self.metrics.batches_committed = batch_count
+        self.metrics.records_extracted = len(evaluation.records)
+        self.metrics.record_quality(
+            disposition=evaluation.dataset_disposition,
+            accepted=evaluation.accepted_count,
+            warned=evaluation.warning_count,
+            quarantined=evaluation.quarantined_count,
+        )
         return {
             "evaluation": evaluation,
             "normalized": normalized,
             "quarantine": quarantine,
             "quality": quality_artifact,
+            "manifest": manifest,
+            "manifest_body": manifest_body,
             "report_id": report_id,
             "report_checksum": digest,
         }
@@ -629,6 +710,13 @@ class ProcessStructuredRun:
                     error_code=Layer2ErrorCode.L2_QUALITY_GATE_FAILED.value,
                     now=now,
                 )
+            self.metrics.log_complete(
+                tenant_id=tenant_id,
+                run_id=run_id,
+                correlation_id=UUID(str(run["correlation_id"])),
+                status=ProcessingRunStatus.BLOCKED.value,
+                dataset_disposition="FAIL",
+            )
             return ProcessStructuredRunResult(
                 run_id=run_id,
                 status=ProcessingRunStatus.BLOCKED.value,
@@ -645,6 +733,9 @@ class ProcessStructuredRun:
         assert_f009_run_status(ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value)
         normalized = staged["normalized"]
         quality = staged["quality"]
+        manifest = staged["manifest"]
+        manifest_body = staged["manifest_body"]
+        assert isinstance(manifest_body, dict)
         event = build_completed_event(
             tenant_id=tenant_id,
             run_id=run_id,
@@ -653,11 +744,11 @@ class ProcessStructuredRun:
             asset_version=int(run["asset_version"]),
             processing_plan_id=UUID(str(run["processing_plan_id"])),
             processing_plan_version=int(run["processing_plan_version"]),
-            structured_manifest_ref=str(normalized["uri"]),
+            structured_manifest_ref=str(manifest["uri"]),
             normalized_artifact_ref=str(normalized["uri"]),
             quality_report_ref=str(quality["uri"]),
             dataset_disposition=evaluation.dataset_disposition,
-            manifest_checksum=str(normalized["checksum_sha256"]),
+            manifest_checksum=str(manifest_body["manifest_checksum"]),
             normalized_checksum=str(normalized["checksum_sha256"]),
             occurred_at=now,
             correlation_id=UUID(str(run["correlation_id"])),
@@ -697,6 +788,13 @@ class ProcessStructuredRun:
                 correlation_id=UUID(str(run["correlation_id"])),
                 created_at=now,
             )
+        self.metrics.log_complete(
+            tenant_id=tenant_id,
+            run_id=run_id,
+            correlation_id=UUID(str(run["correlation_id"])),
+            status=ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value,
+            dataset_disposition=evaluation.dataset_disposition,
+        )
         return ProcessStructuredRunResult(
             run_id=run_id,
             status=ProcessingRunStatus.READY_FOR_ENTITY_RESOLUTION.value,

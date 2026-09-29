@@ -74,6 +74,6 @@ def test_ac019_artifact_store_transient_failure_retries_once() -> None:
     assert caught.value.code == Layer2ErrorCode.L2_ARTIFACT_WRITE_FAILED.value
     result = process_structured(store, access, staging=staging).execute(TENANT, run_id)
     assert result.batch_count == 4
-    assert len(store.artifacts) == 7
+    assert len(store.artifacts) == 8
     assert all(row["state"] == "COMMITTED" for row in store.artifacts)
-    assert staging.write_calls == 8
+    assert staging.write_calls == 9

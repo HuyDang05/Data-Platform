@@ -190,11 +190,11 @@ contract wiring. Không đọc CRM, không dispatch extractor cho đến user st
 
 **Independent Test**: `f007-f008-f009-e2e`; AC-018/AC-024.
 
-- [ ] T075 [P] [US7] Viết architecture tests F009 adapters không import Layer 1 internals trong `tests/architecture/test_f009_cross_layer.py`
-- [ ] T076 [US7] Viết integration manifest checksum khớp object store trong `tests/integration/layer2/test_f009_artifact_integrity.py`
-- [ ] T077 [US7] Ghi `StructuredProcessingManifestV1` + snapshot marker trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
-- [ ] T078 [US7] Metrics/log correlation (không PII/SQL values) trong `src/data_platform/layer2/application/structured_metrics.py`
-- [ ] T079 [US7] Viết E2E AC-010/AC-018/AC-024 `f007-f008-f009-e2e` trong `tests/e2e/test_f009_f007_handoff.py`
+- [X] T075 [P] [US7] Viết architecture tests F009 adapters không import Layer 1 internals trong `tests/architecture/test_f009_cross_layer.py`
+- [X] T076 [US7] Viết integration manifest checksum khớp object store trong `tests/integration/layer2/test_f009_artifact_integrity.py`
+- [X] T077 [US7] Ghi `StructuredProcessingManifestV1` + snapshot marker trong `src/data_platform/layer2/application/use_cases/process_structured_run.py`
+- [X] T078 [US7] Metrics/log correlation (không PII/SQL values) trong `src/data_platform/layer2/application/structured_metrics.py`
+- [X] T079 [US7] Viết E2E AC-010/AC-018/AC-024 `f007-f008-f009-e2e` trong `tests/e2e/test_f009_f007_handoff.py`
 
 **Checkpoint**: Vertical slice demo: F007 A → F008 QUEUED → F009 `READY_FOR_ENTITY_RESOLUTION`.
 
