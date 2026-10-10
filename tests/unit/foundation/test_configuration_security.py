@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from scripts.dev import validate_environment_file
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from scripts.dev import validate_environment_file
 
 
 def _settings_values(tmp_path: Path) -> tuple[dict[str, object], str]:

@@ -169,7 +169,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                     )
                 )
 
-    if area == "contracts":
+    if area == "contracts" and owner is not None:
         parts = path.resolve().relative_to((SOURCE_ROOT / owner / "contracts").resolve()).parts
         if len(parts) > 1 and not parts[0].startswith("v"):
             violations.append(

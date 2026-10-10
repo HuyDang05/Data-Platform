@@ -1,4 +1,4 @@
-name: F000 quality
+name: Architecture Reset quality
 
 on:
   push:
@@ -9,62 +9,69 @@ permissions:
   contents: read
 
 concurrency:
-  group: f000-${{ github.workflow }}-${{ github.ref }}
+  group: architecture-reset-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   quality:
-    name: Unified quality gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Check out exact revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install pinned uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
         with:
           version: "0.12.7"
           enable-cache: true
-      - name: Install pinned Python
-        run: uv python install 3.12.11
-      - name: Sync frozen environment
-        run: uv sync --frozen
-      - name: Run the local quality entrypoint
-        run: uv run --frozen python scripts/dev.py quality
-      - name: Upload quality evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: f000-quality-${{ github.sha }}
-          path: |
-            coverage.xml
-            artifacts/f000/junit-quality.xml
-          if-no-files-found: error
+      - run: uv python install 3.12.11
+      - run: uv sync --frozen
+      - run: uv run python scripts/dev.py quality
 
-  integration:
-    name: Isolated integration verification
+  foundation-runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Check out exact revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install pinned uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
         with:
           version: "0.12.7"
           enable-cache: true
-      - name: Install pinned Python
-        run: uv python install 3.12.11
-      - name: Sync frozen environment
-        run: uv sync --frozen
-      - name: Run the local isolated verification entrypoint
-        run: uv run --frozen python scripts/dev.py verify --profile integration
-      - name: Upload integration evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: f000-integration-${{ github.sha }}
-          path: |
-            artifacts/f000/junit-verify-integration.xml
-            artifacts/f000/us7-databases.json
-          if-no-files-found: error
+      - run: uv python install 3.12.11
+      - run: uv sync --frozen
+      - run: uv run python scripts/dev.py verify
+      - run: uv run python scripts/dev.py up --profile ci --run-id "${{ github.run_id }}"
+      - name: Verify health
+        run: curl --fail --retry 20 --retry-delay 2 http://127.0.0.1:8000/health
+      - name: Verify smoke submission
+        env:
+          RUN_ID: "${{ github.run_id }}"
+        run: |
+          SUFFIX="$(printf '%s' "$RUN_ID" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | cut -c1-12)"
+          TOKEN="$(cat ".secrets/data-platform-ci-$SUFFIX/dev-token")"
+          RESPONSE="$(curl --fail --retry 10 --retry-delay 2 \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-Environment-ID: foundation-ci-$SUFFIX" \
+            -H "X-Tenant-ID: tenant-$SUFFIX" \
+            -H "Idempotency-Key: ci-smoke-$RUN_ID" \
+            -H "Content-Type: application/json" \
+            -d '{"schema_version":"1.0","producer":"developer-cli","payload":{"probe":"ping","nonce":"11111111-1111-4111-8111-111111111111"}}' \
+            http://127.0.0.1:8000/api/v1/smoke-runs)"
+          TASK_ID="$(jq -er '.task_id' <<<"$RESPONSE")"
+          for _ in $(seq 1 30); do
+            RESPONSE="$(curl --fail \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "X-Environment-ID: foundation-ci-$SUFFIX" \
+              -H "X-Tenant-ID: tenant-$SUFFIX" \
+              "http://127.0.0.1:8000/api/v1/smoke-runs/$TASK_ID")"
+            STATE="$(jq -er '.state' <<<"$RESPONSE")"
+            if [ "$STATE" = "succeeded" ]; then
+              test "$(jq -er '.result.probe' <<<"$RESPONSE")" = "pong"
+              exit 0
+            fi
+            if [ "$STATE" = "failed" ] || [ "$STATE" = "timed_out" ]; then
+              exit 1
+            fi
+            sleep 2
+          done
+          exit 1
+      - if: always()
+        run: uv run python scripts/dev.py down --profile ci --run-id "${{ github.run_id }}"

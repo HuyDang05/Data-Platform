@@ -7,14 +7,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from scripts.dev import ProfileConfig, collect_doctor_report, compose_command, run_command
 
 from data_platform.bootstrap import build_runtime, create_api_process
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.foundation.infrastructure.queue.celery_app import FOUNDATION_QUEUE, create_celery_app
+from data_platform.foundation.infrastructure.queue.celery_app import (
+    FOUNDATION_QUEUE,
+    create_celery_app,
+)
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import FixedClock
-from scripts.dev import ProfileConfig, compose_command, run_command
 
 
 def _settings(tmp_path: Path) -> EnvironmentConfiguration:
@@ -66,9 +69,7 @@ def test_celery_shell_is_foundation_only_json_and_resultless(tmp_path: Path) -> 
     assert app.conf.task_ignore_result is True
     assert app.conf.result_backend is None
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
-    assert app.conf.task_routes == {
-        "data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}
-    }
+    assert app.conf.task_routes == {"data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}}
 
 
 @pytest.mark.unit
@@ -112,3 +113,19 @@ def test_safe_command_dispatcher_uses_exact_project_and_no_shell(tmp_path: Path)
         run_command(("git", "--version"))
     assert called.call_args.kwargs["check"] is True
     assert "shell" not in called.call_args.kwargs
+
+
+@pytest.mark.unit
+def test_doctor_accepts_pinned_uv_version_from_standard_version_output() -> None:
+    outputs = {
+        ("uv", "--version"): "uv 0.12.7 (build metadata)\n",
+        ("docker", "compose", "version", "--short"): "5.5.1\n",
+        ("docker", "info", "--format", "{{.ServerVersion}}"): "28.5.1\n",
+    }
+
+    with patch("scripts.dev._capture", side_effect=lambda command: outputs[tuple(command)]):
+        checks = {check.name: check for check in collect_doctor_report()}
+
+    assert checks["uv"].passed is True
+    assert checks["docker-compose"].passed is True
+    assert checks["docker-daemon"].passed is True

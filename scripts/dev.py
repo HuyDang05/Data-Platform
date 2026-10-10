@@ -198,7 +198,14 @@ def collect_doctor_report() -> tuple[Check, ...]:
         except (OSError, subprocess.SubprocessError) as error:
             checks.append(Check(name, False, type(error).__name__))
         else:
-            checks.append(Check(name, expected is None or output == expected, f"detected {output}"))
+            detected_tokens = output.split()
+            checks.append(
+                Check(
+                    name,
+                    expected is None or expected in detected_tokens,
+                    f"detected {output}",
+                )
+            )
     try:
         _capture(("docker", "info", "--format", "{{.ServerVersion}}"))
     except (OSError, subprocess.SubprocessError) as error:
@@ -288,8 +295,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = migration_check()
         print(json.dumps(result, sort_keys=True))
         return 0 if result["ok"] else 1
-    if arguments.command in {"quality", "verify"}:
+    if arguments.command == "quality":
         quality()
+        print(json.dumps({"ok": True, "command": arguments.command}))
+        return 0
+    if arguments.command == "verify":
+        quality()
+        run_command(("uv", "run", "pytest", "-m", "integration", "--no-cov"))
         print(json.dumps({"ok": True, "command": arguments.command}))
         return 0
     config = ProfileConfig.for_profile(

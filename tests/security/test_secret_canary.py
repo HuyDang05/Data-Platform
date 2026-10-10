@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from scripts.dev import ProfileConfig, _prepare_secrets
 
 
@@ -42,6 +41,8 @@ def test_example_environment_contains_only_secret_file_references() -> None:
         for key, value in (line.split("=", 1),)
     }
 
-    sensitive = {key: value for key, value in assignments.items() if "PASSWORD" in key or "TOKEN" in key}
+    sensitive = {
+        key: value for key, value in assignments.items() if "PASSWORD" in key or "TOKEN" in key
+    }
     assert sensitive
     assert all(key.endswith("_FILE") for key in sensitive)

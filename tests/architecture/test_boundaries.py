@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from scripts.check_architecture import check_file, check_paths
+
 from data_platform.foundation import contracts as foundation_contracts
 from data_platform.shared import contracts as shared_contracts
 

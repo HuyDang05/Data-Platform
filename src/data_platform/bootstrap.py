@@ -276,9 +276,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:
-        runtime.celery.worker_main(
-            ["worker", "--loglevel=INFO", f"--queues={FOUNDATION_QUEUE}"]
-        )
+        runtime.celery.worker_main(["worker", "--loglevel=INFO", f"--queues={FOUNDATION_QUEUE}"])
         return 0
     finally:
         worker_process_init.disconnect(reset_database_pool_after_fork)

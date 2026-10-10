@@ -14,7 +14,7 @@ COMMANDS = ("doctor", "quality", "verify", "migration-check", "up", "down")
 
 @pytest.mark.contract
 def test_cli_help_lists_the_small_supported_surface() -> None:
-    completed = subprocess.run(  # noqa: S603
+    completed = subprocess.run(
         [sys.executable, "scripts/dev.py", "--help"],
         check=True,
         capture_output=True,

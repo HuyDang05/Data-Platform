@@ -8,6 +8,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+
 LAYER1_SCHEMA = "layer1_integration"
 VERSION_TABLE = "alembic_version_layer1"
 VERSION_TABLE_SCHEMA = "public"

@@ -5,4 +5,3 @@ The foundation bootstrap must not call this module during the reset baseline.
 """
 
 LAYER1_IMPLEMENTED = False
-

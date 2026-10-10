@@ -43,6 +43,7 @@ package = true
 addopts = [
     "--strict-config",
     "--strict-markers",
+    "--basetemp=.tmp/pytest",
     "--cov=src/data_platform",
     "--cov-branch",
     "--cov-report=term-missing",
@@ -51,6 +52,7 @@ addopts = [
 ]
 pythonpath = [".", "src"]
 testpaths = ["tests"]
+cache_dir = ".tmp/pytest-cache"
 markers = [
     "unit: isolated tests without external services",
     "contract: machine-readable API and message contract tests",

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from scripts.verify_contracts import EXPECTED_PATHS, verify_contracts
 
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.contracts.health import HealthObservation
 from data_platform.foundation.contracts.smoke import SmokeRunRequest, SmokeRunResponse
-from scripts.verify_contracts import EXPECTED_PATHS, verify_contracts
 
 
 @pytest.mark.contract
