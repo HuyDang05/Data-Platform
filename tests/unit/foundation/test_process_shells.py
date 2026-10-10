@@ -1,38 +1,33 @@
-"""Composition, process shell, and safe command tests for the foundation phase."""
+"""Composition, process shell, and safe command tests for foundation."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
-from scripts.dev import compose_command, run_command
 
 from data_platform.bootstrap import build_runtime, create_api_process
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.foundation.infrastructure.queue.celery_app import (
-    FOUNDATION_QUEUE,
-    LAYER2_INTAKE_QUEUE,
-    LAYER2_STRUCTURED_QUEUE,
-    create_celery_app,
-)
+from data_platform.foundation.infrastructure.queue.celery_app import FOUNDATION_QUEUE, create_celery_app
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import FixedClock
+from scripts.dev import ProfileConfig, compose_command, run_command
 
 
 def _settings(tmp_path: Path) -> EnvironmentConfiguration:
     secret_root = tmp_path / "secrets"
     secret_root.mkdir()
-    secret_paths: dict[str, Path] = {}
-    for name in ("operational", "crm", "token"):
-        path = secret_root / name
-        path.write_text(f"{name}-secret", encoding="utf-8")
-        secret_paths[name] = path
+    operational = secret_root / "operational"
+    token = secret_root / "token"
+    operational.write_text("operational-secret", encoding="utf-8")
+    token.write_text("token-secret", encoding="utf-8")
     return EnvironmentConfiguration.model_validate(
         {
             "profile": "development",
-            "environment_id": "f000-dev",
+            "environment_id": "foundation-dev",
             "tenant_id": "synthetic-tenant",
             "compose_project": "kltn-data-platform-dev",
             "bind_host": "127.0.0.1",
@@ -42,13 +37,10 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
                 "port": 5432,
                 "database": "platform",
             },
-            "crm_identity": {"host": "crm-db", "port": 5432, "database": "crm_demo"},
             "operational_user": "platform_app",
-            "crm_user": "crm_app",
             "secret_root": secret_root,
-            "operational_password_file": secret_paths["operational"],
-            "crm_password_file": secret_paths["crm"],
-            "dev_token_file": secret_paths["token"],
+            "operational_password_file": operational,
+            "dev_token_file": token,
             "broker_url": "redis://redis:6379/0",
         }
     )
@@ -65,7 +57,7 @@ def _build() -> ApplicationBuild:
 
 
 @pytest.mark.unit
-def test_celery_shell_is_json_only_bounded_and_resultless(tmp_path: Path) -> None:
+def test_celery_shell_is_foundation_only_json_and_resultless(tmp_path: Path) -> None:
     app = create_celery_app(_settings(tmp_path))
 
     assert app.conf.accept_content == ["json"]
@@ -74,26 +66,21 @@ def test_celery_shell_is_json_only_bounded_and_resultless(tmp_path: Path) -> Non
     assert app.conf.task_ignore_result is True
     assert app.conf.result_backend is None
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
-    assert app.conf.task_routes["data_platform.layer2.intake"]["queue"] == LAYER2_INTAKE_QUEUE
-    assert (
-        app.conf.task_routes["data_platform.layer2.structured_processing"]["queue"]
-        == LAYER2_STRUCTURED_QUEUE
-    )
-    assert (
-        app.conf.task_routes["data_platform.layer2.dispatch_outbox"]["queue"]
-        == LAYER2_STRUCTURED_QUEUE
-    )
-    assert app.conf.broker_transport_options["visibility_timeout"] == 30
+    assert app.conf.task_routes == {
+        "data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}
+    }
 
 
 @pytest.mark.unit
-def test_fastapi_shell_has_docs_and_health_but_no_smoke_routes() -> None:
+def test_fastapi_shell_exposes_only_foundation_routes() -> None:
     app = create_app()
-    paths = {path for route in app.routes if isinstance(path := getattr(route, "path", None), str)}
+    paths = set(app.openapi()["paths"])
 
-    assert {"/docs", "/docs/oauth2-redirect", "/openapi.json"}.issubset(paths)
-    assert "/health" in app.openapi()["paths"]
-    assert not any(path.startswith("/api/") for path in paths)
+    assert paths == {
+        "/health",
+        "/api/v1/smoke-runs",
+        "/api/v1/smoke-runs/{task_id}",
+    }
 
 
 @pytest.mark.unit
@@ -114,13 +101,14 @@ def test_composition_root_wires_one_runtime_without_connecting(tmp_path: Path) -
 
 
 @pytest.mark.unit
-def test_safe_command_dispatcher_uses_exact_project_and_no_shell() -> None:
-    command = compose_command("f000-test-123", "config")
+def test_safe_command_dispatcher_uses_exact_project_and_no_shell(tmp_path: Path) -> None:
+    config = ProfileConfig.for_profile("test", run_id="shellcheck", project_root=tmp_path)
+    command = compose_command(config, "config")
 
-    assert command[:4] == ["docker", "compose", "--project-name", "f000-test-123"]
-    assert "--file" in command
-    assert run_command(["git", "--version"], timeout_seconds=5).returncode == 0
-    with pytest.raises(ValueError, match="not allowlisted"):
-        run_command(["cmd", "/c", "echo unsafe"], timeout_seconds=5)
-    with pytest.raises(ValueError, match="exact"):
-        compose_command("../../other", "down")
+    assert command[:2] == ("docker", "compose")
+    assert "--project-name" in command
+    assert config.compose_project in command
+    with patch("scripts.dev.subprocess.run") as called:
+        run_command(("git", "--version"))
+    assert called.call_args.kwargs["check"] is True
+    assert "shell" not in called.call_args.kwargs

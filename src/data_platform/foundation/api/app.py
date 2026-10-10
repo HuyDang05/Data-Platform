@@ -43,7 +43,7 @@ _HEALTH_EXAMPLE: dict[str, Any] = {
         "migration": {"status": "compatible", "duration_ms": 4, "error_code": None},
         "broker": {"status": "up", "duration_ms": 2, "error_code": None},
     },
-    "scope": {"worker_execution_checked": False, "crm_provisioning_checked": False},
+    "scope": {"worker_execution_checked": False},
 }
 _SMOKE_REQUEST_EXAMPLE: dict[str, Any] = {
     "schema_version": "1.0",
@@ -94,7 +94,7 @@ def create_app(
         title="Data Platform Foundation API",
         version="0.1.0",
         description=(
-            "Contract version 1.0 for F000 health and diagnostic smoke operations. "
+            "Contract version 1.0 for foundation health and diagnostic smoke operations. "
             "This API contains no Layer 1 source, discovery, metadata or catalog endpoints."
         ),
         license_info={
@@ -161,30 +161,6 @@ def create_app(
                             parameter_schema.update(concrete)
                             if title is not None:
                                 parameter_schema["title"] = title
-            for path in ("/api/v1/sources", "/api/v1/sources/{source_id}"):
-                if path in all_paths and "get" in all_paths[path]:
-                    responses = cast(dict[str, object], all_paths[path]["get"]["responses"])
-                    responses.pop("422", None)
-            connection_path = "/api/v1/sources/{source_id}/connection-tests"
-            if connection_path in all_paths:
-                responses = cast(dict[str, object], all_paths[connection_path]["post"]["responses"])
-                responses.pop("422", None)
-            discovery_path = "/api/v1/sources/{source_id}/discoveries"
-            if discovery_path in all_paths:
-                responses = cast(dict[str, object], all_paths[discovery_path]["post"]["responses"])
-                responses.pop("422", None)
-            operation_path = "/api/v1/operation-runs/{run_id}"
-            if operation_path in all_paths:
-                responses = cast(dict[str, object], all_paths[operation_path]["get"]["responses"])
-                responses.pop("422", None)
-            for asset_path in (
-                "/api/v1/assets",
-                "/api/v1/assets/{asset_id}",
-                "/api/v1/assets/{asset_id}/versions",
-            ):
-                if asset_path in all_paths:
-                    responses = cast(dict[str, object], all_paths[asset_path]["get"]["responses"])
-                    responses.pop("422", None)
             health_operation = schema["paths"]["/health"]["get"]
             cast(dict[str, object], health_operation["responses"]).pop("422", None)
             components = cast(dict[str, Any], schema["components"])["schemas"]

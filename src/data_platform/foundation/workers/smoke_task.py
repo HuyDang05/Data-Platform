@@ -1,4 +1,4 @@
-"""Validated idempotent Celery consumer for the F000 smoke workflow."""
+"""Validated idempotent Celery consumer for the foundation smoke workflow."""
 
 from __future__ import annotations
 

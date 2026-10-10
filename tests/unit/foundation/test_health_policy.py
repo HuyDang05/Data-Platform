@@ -98,7 +98,6 @@ def test_health_policy_is_deterministic(
     assert observation.status == expected
     assert observation.correlation_id == CORRELATION_ID
     assert observation.scope.worker_execution_checked is False
-    assert observation.scope.crm_provisioning_checked is False
 
 
 @pytest.mark.unit

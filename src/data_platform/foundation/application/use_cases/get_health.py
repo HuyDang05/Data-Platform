@@ -113,10 +113,7 @@ class GetHealth:
             observed_at=self._clock.now(),
             correlation_id=correlation_id,
             checks=fixed_checks,
-            scope=HealthScope(
-                worker_execution_checked=False,
-                crm_provisioning_checked=False,
-            ),
+            scope=HealthScope(worker_execution_checked=False),
         )
 
     @staticmethod

@@ -1,1 +1,0 @@
-"""PostgreSQL source connector adapters."""

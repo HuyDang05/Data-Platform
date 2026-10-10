@@ -5,25 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kltn-data-platform"
 version = "0.1.0"
-description = "Modular data platform for extracting and enriching enterprise data"
+description = "Module-first, contract-first data platform foundation"
 requires-python = "==3.12.11"
 dependencies = [
     "alembic==1.19.2",
-    "boto3==1.43.93",
     "celery[redis]==5.6.3",
     "fastapi==0.141.1",
-    "httpx==0.28.1",
-    "mcp==1.29.0",
-    "openapi-spec-validator==0.8.5",
     "psycopg[binary]==3.3.5",
     "pydantic==2.13.5",
     "pydantic-settings==2.15.0",
-    "pypdf==6.18.1",
-    "python-docx==1.2.0",
-    "pyyaml==6.0.3",
-    "referencing==0.37.0",
     "redis==6.4.0",
-    "rfc8785==0.1.4",
     "sqlalchemy==2.0.52",
     "uvicorn==0.52.4",
 ]
@@ -31,13 +22,13 @@ dependencies = [
 [dependency-groups]
 dev = [
     "detect-secrets==1.5.0",
+    "httpx==0.28.1",
     "jsonschema==4.25.1",
     "mypy==2.3.1",
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
     "ruff==0.16.6",
     "types-jsonschema==4.26.0.20260518",
-    "types-pyyaml==6.0.12.20260906",
 ]
 
 [tool.setuptools.packages.find]
@@ -58,15 +49,15 @@ addopts = [
     "--cov-report=xml:coverage.xml",
     "--cov-fail-under=85",
 ]
-pythonpath = ["src"]
+pythonpath = [".", "src"]
 testpaths = ["tests"]
 markers = [
     "unit: isolated tests without external services",
     "contract: machine-readable API and message contract tests",
-    "integration: tests using real infrastructure adapters",
+    "integration: tests using real foundation infrastructure",
     "security: authentication, isolation, redaction, and secret tests",
     "architecture: dependency direction and module boundary tests",
-    "e2e: complete vertical workflow tests",
+    "e2e: complete foundation smoke workflow tests",
 ]
 
 [tool.coverage.run]

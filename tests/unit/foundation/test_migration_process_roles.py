@@ -73,7 +73,7 @@ def test_compatible_api_and_worker_reach_their_process_shells(
         [
             "worker",
             "--loglevel=INFO",
-            "--queues=foundation.smoke.v1,layer1.operations.v1",
+            "--queues=foundation.smoke.v1",
         ]
     )
 

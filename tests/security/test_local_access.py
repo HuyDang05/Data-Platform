@@ -24,7 +24,7 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
     return EnvironmentConfiguration.model_validate(
         {
             "profile": "development",
-            "environment_id": "f000-development",
+            "environment_id": "foundation-development",
             "tenant_id": "tenant-development",
             "compose_project": "data-platform-development-dev",
             "bind_host": "127.0.0.1",
@@ -34,9 +34,7 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
                 "port": 5432,
                 "database": "platform_dev",
             },
-            "crm_identity": {"host": "crm-db", "port": 5432, "database": "crm_dev"},
             "operational_user": "platform_app",
-            "crm_user": "crm_app",
             "secret_root": root,
             "operational_password_file": files["operational"],
             "dev_token_file": files["token"],
@@ -60,7 +58,7 @@ def test_opaque_token_maps_to_server_owned_actor_with_constant_time_comparison(
     ) as compared:
         actor = policy.authorize(
             _bearer("runtime-token-value"),
-            environment_id="f000-development",
+            environment_id="foundation-development",
             tenant_id="tenant-development",
             conceal_scope=False,
         )
@@ -79,7 +77,7 @@ def test_missing_or_wrong_token_returns_one_non_disclosing_error(
     with pytest.raises(PlatformError) as captured:
         policy.authorize(
             credentials,
-            environment_id="f000-development",
+            environment_id="foundation-development",
             tenant_id="tenant-development",
             conceal_scope=False,
         )
@@ -96,14 +94,14 @@ def test_wrong_context_is_forbidden_for_mutation_and_concealed_for_read(tmp_path
     with pytest.raises(PlatformError) as mutation:
         policy.authorize(
             credential,
-            environment_id="f000-development",
+            environment_id="foundation-development",
             tenant_id="tenant-other",
             conceal_scope=False,
         )
     with pytest.raises(PlatformError) as read:
         policy.authorize(
             credential,
-            environment_id="f000-development",
+            environment_id="foundation-development",
             tenant_id="tenant-other",
             conceal_scope=True,
         )

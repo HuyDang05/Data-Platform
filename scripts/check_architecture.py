@@ -1,20 +1,16 @@
-"""Executable AST checks for shared, Foundation, and Layer 1 boundaries."""
+"""Executable checks for the module-first reset boundaries."""
 
 from __future__ import annotations
 
 import argparse
 import ast
-import importlib.util
 import json
-import re
 from collections.abc import Iterable, Sequence
-from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src" / "data_platform"
-
 _FRAMEWORK_ROOTS = frozenset(
     {
         "alembic",
@@ -29,216 +25,198 @@ _FRAMEWORK_ROOTS = frozenset(
         "uvicorn",
     }
 )
-_FRAMEWORK_FREE_PARTS = (("shared", "kernel"),)
-_LAYER_OWNER = re.compile(r"^layer[1-5]$")
-_FOUNDATION_ALLOWED_DEPENDENCIES: dict[str, frozenset[str]] = {
-    "api": frozenset({"api", "application", "contracts"}),
-    "application": frozenset({"application", "contracts"}),
-    "contracts": frozenset({"contracts"}),
-    "infrastructure": frozenset({"application", "contracts", "infrastructure"}),
-    "workers": frozenset({"application", "contracts", "workers"}),
-}
+_CONTRACT_ORM_ROOTS = frozenset({"sqlalchemy", "psycopg"})
+_FORBIDDEN_LAYER1_CODE_TERMS = (
+    "ProcessingPlan",
+    "ProcessingPlanView",
+    "CatalogProjection",
+    "ClassificationRun",
+    "AnnotationProposal",
+    "ReviewTask",
+    "VerifiedAnnotation",
+    "ContextPackage",
+    "DocumentChunk",
+)
+_FORBIDDEN_RUNTIME_TERMS = (
+    "/api/v2",
+    "/api/v3",
+    "/api/v4",
+    "/api/v5",
+    "/api/v6",
+    "/api/v7",
+    "SourceType.MCP",
+    "PDF_COLLECTION",
+    "layer1.asset.published",
+)
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class ArchitectureViolation:
-    """One stable, value-free architecture diagnostic."""
+    """One stable architecture diagnostic."""
 
     path: str
     line: int
     rule: str
-    imported_module: str
+    evidence: str
 
 
-def _imports(
-    tree: ast.AST, *, source_module: str | None, source_is_package: bool
-) -> Iterable[tuple[int, str]]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield node.lineno, alias.name
-        elif isinstance(node, ast.ImportFrom):
-            imported = node.module or ""
-            if node.level and source_module:
-                package = source_module if source_is_package else source_module.rpartition(".")[0]
-                with suppress(ImportError, ValueError):
-                    imported = importlib.util.resolve_name(f"{'.' * node.level}{imported}", package)
-            if not imported:
-                continue
-            imported_parts = _module_parts(imported)
-            owner_root = _platform_owner(imported_parts) is not None and len(imported_parts) == 2
-            if not owner_root:
-                yield node.lineno, imported
-                continue
-            yielded: set[str] = set()
-            for alias in node.names:
-                if alias.name in {
-                    "api",
-                    "application",
-                    "contracts",
-                    "domain",
-                    "infrastructure",
-                    "workers",
-                }:
-                    target = f"{imported}.{alias.name}"
-                else:
-                    target = imported
-                if target not in yielded:
-                    yielded.add(target)
-                    yield node.lineno, target
+def _relative(path: Path) -> str:
+    return path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
 
 
-def _relative(path: Path, project_root: Path) -> str:
-    try:
-        return path.resolve().relative_to(project_root.resolve()).as_posix()
-    except ValueError:
-        return path.resolve().as_posix()
-
-
-def _declared_module(tree: ast.Module) -> str | None:
-    """Read a static logical-module declaration used by non-production fixtures."""
-    for node in tree.body:
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-        target = node.targets[0]
-        if (
-            isinstance(target, ast.Name)
-            and target.id == "__architecture_module__"
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        ):
-            return node.value.value
-    return None
-
-
-def _source_module(path: Path, tree: ast.Module, project_root: Path) -> str | None:
-    source_root = project_root.resolve() / "src"
-    try:
-        relative = path.resolve().relative_to(source_root)
-    except ValueError:
-        return _declared_module(tree)
-    parts = list(relative.with_suffix("").parts)
-    if parts[-1] == "__init__":
-        parts.pop()
-    return ".".join(parts)
-
-
-def _module_parts(module: str | None) -> tuple[str, ...]:
-    return tuple(module.split(".")) if module else ()
-
-
-def _platform_owner(parts: tuple[str, ...]) -> str | None:
-    if len(parts) < 2 or parts[0] != "data_platform":
-        return None
-    owner = parts[1]
-    return owner if owner == "foundation" or _LAYER_OWNER.fullmatch(owner) else None
-
-
-def _owner_area(parts: tuple[str, ...]) -> str | None:
-    return parts[2] if len(parts) >= 3 else None
-
-
-def _framework_free(module_parts: tuple[str, ...], path_parts: tuple[str, ...]) -> bool:
-    if any(
-        any(path_parts[index : index + len(scope)] == scope for index in range(len(path_parts)))
-        for scope in _FRAMEWORK_FREE_PARTS
-    ):
-        return True
-    owner = _platform_owner(module_parts)
-    return owner is not None and _owner_area(module_parts) in {"application", "domain"}
-
-
-def _foundation_dependency_is_reversed(
-    source_parts: tuple[str, ...], imported_parts: tuple[str, ...]
-) -> bool:
-    if _platform_owner(source_parts) != "foundation":
-        return False
-    if _platform_owner(imported_parts) != "foundation":
-        return False
-    source_area = _owner_area(source_parts)
-    target_area = _owner_area(imported_parts)
-    if source_area is None or target_area is None:
-        return False
-    allowed = _FOUNDATION_ALLOWED_DEPENDENCIES.get(source_area)
-    return allowed is not None and target_area not in allowed
-
-
-def _cross_layer_internal_import(
-    source_parts: tuple[str, ...], imported_parts: tuple[str, ...]
-) -> bool:
-    source_owner = _platform_owner(source_parts)
-    target_owner = _platform_owner(imported_parts)
-    if source_owner is None or target_owner is None or source_owner == target_owner:
-        return False
-    return _owner_area(imported_parts) != "contracts"
-
-
-def check_file(
-    path: Path, *, project_root: Path = PROJECT_ROOT
-) -> tuple[ArchitectureViolation, ...]:
-    """Check one file without importing or executing it."""
-    relative = _relative(path, project_root)
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=relative)
-    except (OSError, SyntaxError) as error:
-        line = error.lineno if isinstance(error, SyntaxError) and error.lineno else 1
-        return (ArchitectureViolation(relative, line, "ARCH001_PARSEABLE_SOURCE", "<syntax>"),)
-
-    path_parts = tuple(part.lower() for part in path.parts)
-    source_module = _source_module(path, tree, project_root)
-    source_parts = _module_parts(source_module)
-    framework_free = _framework_free(source_parts, path_parts)
-    violations: list[ArchitectureViolation] = []
-    for line, imported in _imports(
-        tree, source_module=source_module, source_is_package=path.name == "__init__.py"
-    ):
-        imported_parts = _module_parts(imported)
-        root = imported.split(".", 1)[0]
-        if framework_free and root in _FRAMEWORK_ROOTS:
-            violations.append(
-                ArchitectureViolation(relative, line, "ARCH002_FRAMEWORK_FREE_CORE", imported)
-            )
-        if imported == "data_platform.bootstrap" or imported.startswith("data_platform.bootstrap."):
-            violations.append(
-                ArchitectureViolation(
-                    relative, line, "ARCH003_COMPOSITION_ROOT_IS_ENTRYPOINT", imported
-                )
-            )
-        if _foundation_dependency_is_reversed(source_parts, imported_parts):
-            violations.append(
-                ArchitectureViolation(
-                    relative,
-                    line,
-                    "ARCH004_FOUNDATION_DEPENDENCY_DIRECTION",
-                    imported,
-                )
-            )
-        if _cross_layer_internal_import(source_parts, imported_parts):
-            violations.append(
-                ArchitectureViolation(
-                    relative,
-                    line,
-                    "ARCH005_CROSS_LAYER_PUBLIC_CONTRACT_ONLY",
-                    imported,
-                )
-            )
-    return tuple(sorted(violations))
-
-
-def check_paths(
-    paths: Sequence[Path], *, project_root: Path = PROJECT_ROOT
-) -> tuple[ArchitectureViolation, ...]:
-    """Check Python files below explicit paths in deterministic order."""
+def _python_files(paths: Sequence[Path]) -> tuple[Path, ...]:
     files: set[Path] = set()
     for path in paths:
         if path.is_file() and path.suffix == ".py":
             files.add(path.resolve())
         elif path.is_dir():
             files.update(candidate.resolve() for candidate in path.rglob("*.py"))
+    return tuple(sorted(files))
+
+
+def _imports(tree: ast.AST) -> Iterable[tuple[int, str]]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.lineno, node.module
+
+
+def _logical_parts(path: Path, tree: ast.Module) -> tuple[str, ...]:
+    try:
+        return path.resolve().relative_to(SOURCE_ROOT.resolve()).parts
+    except ValueError:
+        for node in tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if (
+                isinstance(target, ast.Name)
+                and target.id == "__architecture_module__"
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                parts = tuple(node.value.value.split("."))
+                return parts[1:] if parts and parts[0] == "data_platform" else parts
+    return ()
+
+
+def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
+    """Check one Python file without importing it."""
+    relative = _relative(path)
+    try:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=relative)
+    except (OSError, SyntaxError) as error:
+        line = error.lineno if isinstance(error, SyntaxError) and error.lineno else 1
+        return (ArchitectureViolation(relative, line, "ARCH001_PARSEABLE_SOURCE", "<syntax>"),)
+
+    logical_parts = _logical_parts(path, tree)
+    owner = logical_parts[0] if logical_parts else None
+    area = logical_parts[1] if len(logical_parts) > 1 else None
     violations: list[ArchitectureViolation] = []
-    for path in sorted(files):
-        violations.extend(check_file(path, project_root=project_root))
+    for line, imported in _imports(tree):
+        root = imported.split(".", 1)[0]
+        if owner in {"foundation", "shared"} and imported.startswith("data_platform.layer"):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH002_FOUNDATION_SHARED_INDEPENDENT", imported
+                )
+            )
+        if owner == "layer1" and area == "domain" and root in _FRAMEWORK_ROOTS:
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH003_LAYER1_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if owner == "layer1" and imported.startswith("data_platform.layer2."):
+            allowed = imported.startswith("data_platform.layer2.contracts.")
+            if not allowed:
+                violations.append(
+                    ArchitectureViolation(
+                        relative, line, "ARCH004_CROSS_LAYER_INTERNAL_IMPORT", imported
+                    )
+                )
+        if owner == "layer2" and imported.startswith("data_platform.layer1."):
+            allowed = imported.startswith("data_platform.layer1.contracts.")
+            if not allowed:
+                violations.append(
+                    ArchitectureViolation(
+                        relative, line, "ARCH004_CROSS_LAYER_INTERNAL_IMPORT", imported
+                    )
+                )
+        if area == "contracts" and root in _CONTRACT_ORM_ROOTS:
+            violations.append(
+                ArchitectureViolation(relative, line, "ARCH008_CONTRACTS_HAVE_NO_ORM", imported)
+            )
+
+    if owner == "layer1":
+        for term in _FORBIDDEN_LAYER1_CODE_TERMS:
+            for index, line_text in enumerate(source.splitlines(), start=1):
+                if term in line_text:
+                    violations.append(
+                        ArchitectureViolation(
+                            relative, index, "ARCH005_LAYER1_SCOPE_EXCLUSION", term
+                        )
+                    )
+    if path.name == "bootstrap.py":
+        for index, line_text in enumerate(source.splitlines(), start=1):
+            if "data_platform.layer2" in line_text:
+                violations.append(
+                    ArchitectureViolation(
+                        relative, index, "ARCH006_BOOTSTRAP_FOUNDATION_ONLY", "layer2"
+                    )
+                )
+
+    if area == "contracts":
+        parts = path.resolve().relative_to((SOURCE_ROOT / owner / "contracts").resolve()).parts
+        if len(parts) > 1 and not parts[0].startswith("v"):
+            violations.append(
+                ArchitectureViolation(relative, 1, "ARCH007_VERSIONED_CONTRACTS", parts[0])
+            )
     return tuple(sorted(violations))
+
+
+def _runtime_text_violations() -> tuple[ArchitectureViolation, ...]:
+    roots = (
+        PROJECT_ROOT / "src",
+        PROJECT_ROOT / "scripts",
+        PROJECT_ROOT / "infra",
+        PROJECT_ROOT / ".github",
+    )
+    violations: list[ArchitectureViolation] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in sorted(candidate for candidate in root.rglob("*") if candidate.is_file()):
+            if path.resolve() == Path(__file__).resolve():
+                continue
+            if path.suffix.lower() not in {".py", ".yml", ".yaml", ".toml", ".ini"}:
+                continue
+            try:
+                source = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            for index, line in enumerate(source.splitlines(), start=1):
+                for term in _FORBIDDEN_RUNTIME_TERMS:
+                    if term in line:
+                        violations.append(
+                            ArchitectureViolation(
+                                _relative(path), index, "ARCH009_NO_LEGACY_RUNTIME_TERM", term
+                            )
+                        )
+    return tuple(violations)
+
+
+def check_paths(paths: Sequence[Path]) -> tuple[ArchitectureViolation, ...]:
+    """Check source files and repository runtime configuration deterministically."""
+    violations: list[ArchitectureViolation] = []
+    for path in _python_files(paths):
+        violations.extend(check_file(path))
+    if any(path.resolve() == SOURCE_ROOT.resolve() for path in paths):
+        violations.extend(_runtime_text_violations())
+    return tuple(sorted(set(violations)))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -256,9 +234,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"ok": not violations, "violations": [asdict(v) for v in violations]}))
     elif violations:
         for violation in violations:
-            print(
-                f"{violation.path}:{violation.line}: {violation.rule}: {violation.imported_module}"
-            )
+            print(f"{violation.path}:{violation.line}: {violation.rule}: {violation.evidence}")
     else:
         print("Architecture checks passed")
     return 1 if violations else 0

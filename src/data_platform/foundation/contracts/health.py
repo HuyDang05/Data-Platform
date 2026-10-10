@@ -1,4 +1,4 @@
-"""Versioned public health contracts for the F000 foundation."""
+"""Versioned public health contracts for the foundation runtime."""
 
 from __future__ import annotations
 
@@ -15,13 +15,11 @@ _MIGRATION_HEAD = re.compile(r"^[a-z0-9_]+$")
 
 LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "foundation": "f000_0001",
-    "layer1": "f007_0007",
-    "layer2": "f009_0002",
 }
 
 
 def migration_namespace_matrix() -> dict[str, str]:
-    """Additive layer heads. Foundation health still uses supported_migration_heads only."""
+    """Return only migration namespaces that are executable in this baseline."""
     return dict(LAYER_MIGRATION_NAMESPACES)
 
 
@@ -81,12 +79,11 @@ class HealthChecks(BaseModel):
 
 
 class HealthScope(BaseModel):
-    """Explicit exclusions that prevent health from implying worker or CRM readiness."""
+    """Explicit exclusions that prevent health from implying worker readiness."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     worker_execution_checked: Literal[False]
-    crm_provisioning_checked: Literal[False]
 
 
 class HealthObservation(BaseModel):

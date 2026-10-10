@@ -1,1 +1,2 @@
-"""Layer 1 infrastructure adapters."""
+"""Layer 1 infrastructure package; NOT_IMPLEMENTED."""
+

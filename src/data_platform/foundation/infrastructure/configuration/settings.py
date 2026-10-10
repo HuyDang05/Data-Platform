@@ -1,4 +1,4 @@
-"""Strict environment configuration loaded before any side effect."""
+"""Strict foundation environment configuration loaded before side effects."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ _DATABASE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 
 
 class DatabaseIdentity(BaseModel):
-    """Credential-free canonical identity of one PostgreSQL database."""
+    """Credential-free canonical identity of the foundation PostgreSQL database."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -46,14 +46,8 @@ class DatabaseIdentity(BaseModel):
         return (self.host, self.port, self.database)
 
 
-def require_distinct_database_targets(operational: DatabaseIdentity, crm: DatabaseIdentity) -> None:
-    """Reject two labels that normalize to the same credential-free database target."""
-    if operational.canonical == crm.canonical:
-        raise ValueError("operational and CRM must not share one canonical target")
-
-
 class EnvironmentConfiguration(BaseSettings):
-    """Validated F000 runtime settings with secret values read only from files."""
+    """Validated foundation runtime settings with file-backed secrets only."""
 
     model_config = SettingsConfigDict(
         env_prefix="DATA_PLATFORM_",
@@ -72,17 +66,10 @@ class EnvironmentConfiguration(BaseSettings):
     api_port: int = Field(ge=1, le=65535)
 
     operational_identity: DatabaseIdentity
-    crm_identity: DatabaseIdentity
     operational_user: str = Field(min_length=1, max_length=63)
-    crm_user: str = Field(min_length=1, max_length=63)
     secret_root: Path
     operational_password_file: Path
-    crm_password_file: Path | None = None
-    layer2_source_password_file: Path | None = None
     dev_token_file: Path
-    pdf_readonly_access_key_file: Path | None = None
-    pdf_readonly_secret_key_file: Path | None = None
-    pdf_readonly_credential_ref: str = "local://pdf-demo-readonly"
     broker_url: str
 
     health_check_timeout_seconds: float = 2.0
@@ -108,7 +95,7 @@ class EnvironmentConfiguration(BaseSettings):
     @classmethod
     def validate_bind_host(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"127.0.0.1", "0.0.0.0"}:  # noqa: S104 - container bind is explicit
+        if normalized not in {"127.0.0.1", "0.0.0.0"}:  # noqa: S104
             raise ValueError("bind_host must be localhost or container-internal")
         return normalized
 
@@ -141,7 +128,6 @@ class EnvironmentConfiguration(BaseSettings):
 
     @model_validator(mode="after")
     def validate_invariants(self) -> Self:
-        self.require_database_separation()
         if self.health_check_timeout_seconds > self.health_overall_timeout_seconds:
             raise ValueError("health check timeout must not exceed overall timeout")
         if not (
@@ -153,32 +139,15 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("worker soft < hard < broker visibility < smoke deadline is required")
         if self.result_retention_hours < 24:
             raise ValueError("result retention must be at least 24 hours")
-        if (self.pdf_readonly_access_key_file is None) != (
-            self.pdf_readonly_secret_key_file is None
-        ):
-            raise ValueError("PDF readonly credential files must be configured together")
         self._validate_secret_paths()
         return self
 
-    def require_database_separation(self) -> None:
-        """Recheck the invariant at every side-effect boundary."""
-        require_distinct_database_targets(self.operational_identity, self.crm_identity)
-
     def _validate_secret_paths(self) -> None:
         root = self.secret_root.resolve()
-        paths = tuple(
-            path
-            for path in (
-                self.operational_password_file,
-                self.crm_password_file,
-                self.layer2_source_password_file,
-                self.dev_token_file,
-                self.pdf_readonly_access_key_file,
-                self.pdf_readonly_secret_key_file,
-            )
-            if path is not None
-        )
-        resolved = [path.resolve() for path in paths]
+        resolved = [
+            self.operational_password_file.resolve(),
+            self.dev_token_file.resolve(),
+        ]
         if len(set(resolved)) != len(resolved):
             raise ValueError("each runtime secret must use a different file")
         for path in resolved:
@@ -199,31 +168,10 @@ class EnvironmentConfiguration(BaseSettings):
     def operational_password(self) -> SecretStr:
         return self._read_secret(self.operational_password_file)
 
-    def crm_password(self) -> SecretStr:
-        if self.crm_password_file is None:
-            raise ValueError("CRM credential is not granted to this process")
-        return self._read_secret(self.crm_password_file)
-
-    def layer2_source_password(self) -> SecretStr:
-        if self.layer2_source_password_file is None:
-            raise ValueError("Layer 2 source credential is not granted to this process")
-        return self._read_secret(self.layer2_source_password_file)
-
     def development_token(self) -> SecretStr:
         return self._read_secret(self.dev_token_file)
 
-    def pdf_readonly_access_key(self) -> SecretStr:
-        if self.pdf_readonly_access_key_file is None:
-            raise ValueError("PDF readonly access key is not granted to this process")
-        return self._read_secret(self.pdf_readonly_access_key_file)
-
-    def pdf_readonly_secret_key(self) -> SecretStr:
-        if self.pdf_readonly_secret_key_file is None:
-            raise ValueError("PDF readonly secret key is not granted to this process")
-        return self._read_secret(self.pdf_readonly_secret_key_file)
-
     def operational_database_url(self) -> URL:
-        self.require_database_separation()
         return URL.create(
             drivername="postgresql+psycopg",
             username=self.operational_user,

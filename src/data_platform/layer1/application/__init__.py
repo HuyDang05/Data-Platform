@@ -1,1 +1,2 @@
-"""Layer 1 application orchestration."""
+"""Layer 1 application package; NOT_IMPLEMENTED."""
+

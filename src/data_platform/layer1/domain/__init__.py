@@ -1,1 +1,2 @@
-"""Framework-free Layer 1 domain model."""
+"""Pure Layer 1 domain package; NOT_IMPLEMENTED."""
+

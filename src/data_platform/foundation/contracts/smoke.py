@@ -1,4 +1,4 @@
-"""Versioned public and queue contracts for the F000 diagnostic smoke workflow."""
+"""Versioned public and queue contracts for the foundation smoke workflow."""
 
 from __future__ import annotations
 

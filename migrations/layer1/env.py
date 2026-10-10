@@ -1,4 +1,4 @@
-"""Alembic environment for the Layer 1 operational catalog schema."""
+"""Reserved Alembic environment for the empty Layer 1 integration namespace."""
 
 from __future__ import annotations
 
@@ -8,19 +8,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer1.infrastructure.db.base import Base
-from data_platform.layer1.infrastructure.db.models import (  # noqa: F401
-    AssetIssueModel,
-    DataAssetModel,
-    DiscoveryScopeModel,
-    MetadataVersionModel,
-    OperationRequestModel,
-    OperationRunModel,
-    RegisteredSourceModel,
-    SourceConfigurationModel,
-)
-
-LAYER1_SCHEMA = "layer1_catalog"
+LAYER1_SCHEMA = "layer1_integration"
 VERSION_TABLE = "alembic_version_layer1"
 VERSION_TABLE_SCHEMA = "public"
 
@@ -28,7 +16,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+target_metadata = None
 
 
 def _database_url() -> str:
@@ -42,15 +30,13 @@ def _database_url() -> str:
 def _context_options() -> dict[str, object]:
     return {
         "target_metadata": target_metadata,
-        "include_schemas": True,
-        "compare_type": True,
         "version_table": VERSION_TABLE,
         "version_table_schema": VERSION_TABLE_SCHEMA,
     }
 
 
 def run_migrations_offline() -> None:
-    """Generate Layer 1 migration SQL without creating an engine."""
+    """Generate SQL for an explicitly authored future Layer 1 migration."""
     context.configure(
         url=_database_url(),
         literal_binds=True,
@@ -68,7 +54,7 @@ def _run_migrations(connection: Connection) -> None:
 
 
 def run_migrations_online() -> None:
-    """Apply Layer 1 migrations with a short-lived, non-pooled engine."""
+    """Apply an explicitly authored future Layer 1 migration."""
     provided_connection = config.attributes.get("connection")
     if isinstance(provided_connection, Connection):
         _run_migrations(provided_connection)

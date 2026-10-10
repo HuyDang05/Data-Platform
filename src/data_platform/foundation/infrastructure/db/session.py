@@ -17,7 +17,7 @@ PLATFORM_SCHEMA = "platform_core"
 
 
 class Base(DeclarativeBase):
-    """Declarative base owned by the F000 foundation migration namespace."""
+    """Declarative base owned by the foundation migration namespace."""
 
     metadata = MetaData(schema=PLATFORM_SCHEMA)
 

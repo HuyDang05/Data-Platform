@@ -1,1 +1,2 @@
-"""Background operation adapters for Layer 1."""
+"""Layer 1 worker package; NOT_IMPLEMENTED."""
+

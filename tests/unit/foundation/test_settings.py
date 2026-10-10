@@ -19,11 +19,11 @@ def _write_secret(path: Path, value: str) -> Path:
 
 
 def _valid_settings(tmp_path: Path) -> dict[str, object]:
-    secret_root = tmp_path / "secrets" / "f000-dev"
+    secret_root = tmp_path / "secrets" / "foundation-dev"
     secret_root.mkdir(parents=True)
     return {
         "profile": "development",
-        "environment_id": "f000-dev",
+        "environment_id": "foundation-dev",
         "tenant_id": "synthetic-tenant",
         "compose_project": "kltn-data-platform-dev",
         "bind_host": "127.0.0.1",
@@ -33,11 +33,8 @@ def _valid_settings(tmp_path: Path) -> dict[str, object]:
             "port": 5432,
             "database": "PLATFORM",
         },
-        "crm_identity": {"host": "crm-db", "port": 5432, "database": "CRM_DEMO"},
         "operational_user": "platform_app",
-        "crm_user": "crm_app",
         "operational_password_file": _write_secret(secret_root / "operational", "op-pass\n"),
-        "crm_password_file": _write_secret(secret_root / "crm", "crm-pass\n"),
         "dev_token_file": _write_secret(secret_root / "token", "dev-token\n"),
         "secret_root": secret_root,
         "broker_url": "redis://redis:6379/0",
@@ -63,21 +60,16 @@ def test_settings_load_secrets_only_from_scoped_files(tmp_path: Path) -> None:
     settings = EnvironmentConfiguration.model_validate(_valid_settings(tmp_path))
 
     assert settings.operational_password().get_secret_value() == "op-pass"
-    assert settings.crm_password().get_secret_value() == "crm-pass"
     assert settings.development_token().get_secret_value() == "dev-token"
     assert "op-pass" not in repr(settings)
 
 
 @pytest.mark.unit
-def test_database_identities_must_be_distinct(tmp_path: Path) -> None:
+def test_unknown_legacy_database_fields_are_rejected(tmp_path: Path) -> None:
     values = _valid_settings(tmp_path)
-    values["crm_identity"] = {
-        "host": "operational-db",
-        "port": 5432,
-        "database": "platform",
-    }
+    values["crm_identity"] = {"host": "other-db", "port": 5432, "database": "other"}
 
-    with pytest.raises(ValidationError, match="canonical target"):
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         EnvironmentConfiguration.model_validate(values)
 
 
