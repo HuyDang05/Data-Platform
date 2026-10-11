@@ -1,0 +1,44 @@
+{
+  "events": [
+    {
+      "schema_version": "1.0",
+      "event_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c4001",
+      "event_type": "SOURCE_DISABLED",
+      "source_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c1001",
+      "organization_id": "acme-data",
+      "config_version_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c2001",
+      "aggregate_version": 4,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c5001",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c5002",
+      "causation_id": null,
+      "occurred_at": "2026-10-11T09:00:00Z",
+      "data": {"lifecycle": "DISABLED", "reason_code": "SOURCE_DISABLED"}
+    }
+  ],
+  "revoke_intents": [
+    {
+      "schema_version": "1.0",
+      "intent_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c6001",
+      "source_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c1001",
+      "organization_id": "acme-data",
+      "config_version_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c2001",
+      "reason_code": "SOURCE_DISABLED",
+      "requested_by": "admin-platform",
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c5001",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c5002",
+      "occurred_at": "2026-10-11T09:00:00Z"
+    }
+  ],
+  "revoke_outcomes": [
+    {
+      "schema_version": "1.0",
+      "outcome_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c7001",
+      "intent_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c6001",
+      "source_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c1001",
+      "status": "REVOKED",
+      "error_code": null,
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c5002",
+      "occurred_at": "2026-10-11T09:00:01Z"
+    }
+  ]
+}

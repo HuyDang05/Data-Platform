@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 from logging.config import fileConfig
+from typing import Any
 
 from alembic import context
-from sqlalchemy import Connection, engine_from_config, pool
+from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer1.source_registry.infrastructure.db.models import Base as SourceRegistryBase
 
 LAYER1_SCHEMA = "layer1_integration"
 VERSION_TABLE = "alembic_version_layer1"
-VERSION_TABLE_SCHEMA = "public"
+VERSION_TABLE_SCHEMA = LAYER1_SCHEMA
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = None
+target_metadata = SourceRegistryBase.metadata
 
 
 def _database_url() -> str:
@@ -28,9 +30,10 @@ def _database_url() -> str:
     return settings.operational_database_url().render_as_string(hide_password=False)
 
 
-def _context_options() -> dict[str, object]:
+def _context_options() -> dict[str, Any]:
     return {
         "target_metadata": target_metadata,
+        "include_schemas": True,
         "version_table": VERSION_TABLE,
         "version_table_schema": VERSION_TABLE_SCHEMA,
     }
@@ -44,11 +47,14 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         **_context_options(),
     )
+    context.execute(f"CREATE SCHEMA IF NOT EXISTS {LAYER1_SCHEMA}")
     with context.begin_transaction():
         context.run_migrations()
 
 
 def _run_migrations(connection: Connection) -> None:
+    connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {LAYER1_SCHEMA}"))
+    connection.commit()
     context.configure(connection=connection, **_context_options())
     with context.begin_transaction():
         context.run_migrations()

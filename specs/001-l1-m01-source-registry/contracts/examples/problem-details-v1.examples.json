@@ -1,0 +1,100 @@
+{
+  "valid": [
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-source-key-duplicate",
+      "title": "Source key already exists",
+      "status": 409,
+      "detail": "The source key is unavailable in this organization.",
+      "instance": null,
+      "error_code": "L1-SOURCE-KEY-DUPLICATE",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8001",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8002",
+      "violations": [],
+      "current_etag": null,
+      "failed_gates": []
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-secret-in-config",
+      "title": "Secret material is forbidden",
+      "status": 422,
+      "detail": "Use a credential reference instead of embedding credential material.",
+      "error_code": "L1-SECRET-IN-CONFIG",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8003",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8004",
+      "violations": [{"field_path": "endpoint.dsn", "rule_id": "no-secret-material", "rejected_value": "[REDACTED]"}],
+      "failed_gates": []
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-idempotency-conflict",
+      "title": "Idempotency conflict",
+      "status": 409,
+      "detail": "The idempotency key was used for a different command.",
+      "error_code": "L1-IDEMPOTENCY-CONFLICT",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8005",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8006"
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-version-conflict",
+      "title": "Source version conflict",
+      "status": 412,
+      "detail": "Reload the source and retry with its current ETag.",
+      "error_code": "L1-VERSION-CONFLICT",
+      "retryable": true,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8007",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8008",
+      "current_etag": "\"m01-0199f1b70d4c7a118d4a6be09e0c1001-4\""
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-credential-type-unsupported",
+      "title": "Credential type is unsupported",
+      "status": 422,
+      "detail": "The credential type is incompatible with this source type.",
+      "error_code": "L1-CREDENTIAL-TYPE-UNSUPPORTED",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8009",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8010"
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-publish-precondition-failed",
+      "title": "Publish preconditions failed",
+      "status": 409,
+      "detail": "One or more safe publication gates failed.",
+      "error_code": "L1-PUBLISH-PRECONDITION-FAILED",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8011",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8012",
+      "failed_gates": ["BUSINESS_OWNER_REQUIRED", "VALIDATION_FACT_REQUIRED"]
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-source-archived",
+      "title": "Source is archived",
+      "status": 409,
+      "detail": "Archived sources cannot be mutated.",
+      "error_code": "L1-SOURCE-ARCHIVED",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8013",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8014"
+    },
+    {
+      "schema_version": "1.0",
+      "type": "urn:data-platform:error:l1-forbidden",
+      "title": "Action is forbidden",
+      "status": 403,
+      "detail": "The principal is not authorized for this action.",
+      "error_code": "L1-FORBIDDEN",
+      "retryable": false,
+      "request_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8015",
+      "correlation_id": "0199f1b7-0d4c-7a11-8d4a-6be09e0c8016"
+    }
+  ]
+}

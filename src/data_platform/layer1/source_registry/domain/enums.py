@@ -1,0 +1,83 @@
+"""Closed L1-M01 domain vocabularies."""
+
+from enum import StrEnum
+
+
+class SourceType(StrEnum):
+    POSTGRESQL = "POSTGRESQL"
+    MONGODB = "MONGODB"
+    S3_COMPATIBLE = "S3_COMPATIBLE"
+    GOOGLE_DRIVE = "GOOGLE_DRIVE"
+    REST_OPENAPI = "REST_OPENAPI"
+    MCP_SERVER = "MCP_SERVER"
+
+
+class SourceKind(StrEnum):
+    RELATIONAL_DATABASE = "RELATIONAL_DATABASE"
+    DOCUMENT_DATABASE = "DOCUMENT_DATABASE"
+    OBJECT_FILE_STORAGE = "OBJECT_FILE_STORAGE"
+    API = "API"
+    AGENT_PROTOCOL = "AGENT_PROTOCOL"
+
+
+SOURCE_KIND_BY_TYPE: dict[SourceType, SourceKind] = {
+    SourceType.POSTGRESQL: SourceKind.RELATIONAL_DATABASE,
+    SourceType.MONGODB: SourceKind.DOCUMENT_DATABASE,
+    SourceType.S3_COMPATIBLE: SourceKind.OBJECT_FILE_STORAGE,
+    SourceType.GOOGLE_DRIVE: SourceKind.OBJECT_FILE_STORAGE,
+    SourceType.REST_OPENAPI: SourceKind.API,
+    SourceType.MCP_SERVER: SourceKind.AGENT_PROTOCOL,
+}
+
+
+class SourceLifecycle(StrEnum):
+    DRAFT = "DRAFT"
+    ACTIVE = "ACTIVE"
+    DISABLED = "DISABLED"
+    ARCHIVED = "ARCHIVED"
+
+
+class ConfigLifecycle(StrEnum):
+    DRAFT = "DRAFT"
+    VALIDATED = "VALIDATED"
+    PUBLISHED = "PUBLISHED"
+    SUPERSEDED = "SUPERSEDED"
+    REJECTED = "REJECTED"
+
+
+class CredentialType(StrEnum):
+    NONE = "NONE"
+    USERNAME_PASSWORD = "USERNAME_PASSWORD"  # noqa: S105 -- credential type name
+    X509_CLIENT_CERT = "X509_CLIENT_CERT"
+    ACCESS_KEY_SECRET = "ACCESS_KEY_SECRET"  # noqa: S105 -- credential type name
+    TEMPORARY_SESSION = "TEMPORARY_SESSION"
+    OAUTH2_REFRESH_TOKEN = "OAUTH2_REFRESH_TOKEN"  # noqa: S105 -- credential type name
+    SERVICE_ACCOUNT = "SERVICE_ACCOUNT"
+    API_KEY_HEADER = "API_KEY_HEADER"
+    API_KEY_QUERY = "API_KEY_QUERY"
+    HTTP_BASIC = "HTTP_BASIC"
+    BEARER_TOKEN = "BEARER_TOKEN"  # noqa: S105 -- credential type name
+    OAUTH2_CLIENT_CREDENTIALS = "OAUTH2_CLIENT_CREDENTIALS"
+    OAUTH2 = "OAUTH2"
+
+
+class TlsMode(StrEnum):
+    VERIFY_FULL = "VERIFY_FULL"
+    VERIFY_CA = "VERIFY_CA"
+    DISABLED_LOCAL_ONLY = "DISABLED_LOCAL_ONLY"
+
+
+class AllowedAction(StrEnum):
+    READ = "READ"
+    UPDATE_METADATA = "UPDATE_METADATA"
+    CREATE_CONFIG = "CREATE_CONFIG"
+    PUBLISH = "PUBLISH"
+    DISABLE = "DISABLE"
+    ARCHIVE = "ARCHIVE"
+
+
+class ObservedHealth(StrEnum):
+    HEALTHY = "HEALTHY"
+    DEGRADED = "DEGRADED"
+    UNREACHABLE = "UNREACHABLE"
+    UNKNOWN = "UNKNOWN"

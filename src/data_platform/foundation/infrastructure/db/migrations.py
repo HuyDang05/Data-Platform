@@ -55,8 +55,13 @@ class MigrationRunResult:
         }
 
 
-def _read_heads(connection: Connection) -> frozenset[str]:
-    table_name = f"{VERSION_TABLE_SCHEMA}.{VERSION_TABLE}"
+def _read_heads(
+    connection: Connection,
+    *,
+    version_table: str = VERSION_TABLE,
+    version_table_schema: str = VERSION_TABLE_SCHEMA,
+) -> frozenset[str]:
+    table_name = f"{version_table_schema}.{version_table}"
     exists = connection.execute(
         text("SELECT to_regclass(:table_name)"), {"table_name": table_name}
     ).scalar()
@@ -69,12 +74,24 @@ def _read_heads(connection: Connection) -> frozenset[str]:
 class SqlMigrationHeadReader:
     """Read foundation heads through the operational database engine only."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        version_table: str = VERSION_TABLE,
+        version_table_schema: str = VERSION_TABLE_SCHEMA,
+    ) -> None:
         self._engine = engine
+        self._version_table = version_table
+        self._version_table_schema = version_table_schema
 
     def read_current_heads(self) -> frozenset[str]:
         with self._engine.connect() as connection:
-            return _read_heads(connection)
+            return _read_heads(
+                connection,
+                version_table=self._version_table,
+                version_table_schema=self._version_table_schema,
+            )
 
 
 class MigrationRunner:
@@ -87,6 +104,9 @@ class MigrationRunner:
         alembic_config_path: Path = Path("alembic.ini"),
         lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
         overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+        version_table: str = VERSION_TABLE,
+        version_table_schema: str = VERSION_TABLE_SCHEMA,
+        owner_label: str = "Foundation",
     ) -> None:
         if not 0 < lock_timeout_seconds <= 10:
             raise ValueError("migration lock timeout must be within 10 seconds")
@@ -96,6 +116,9 @@ class MigrationRunner:
         self._config_path = alembic_config_path
         self._lock_timeout_seconds = lock_timeout_seconds
         self._overall_timeout_seconds = overall_timeout_seconds
+        self._version_table = version_table
+        self._version_table_schema = version_table_schema
+        self._owner_label = owner_label
 
     def upgrade(self) -> MigrationRunResult:
         started = time.monotonic()
@@ -105,7 +128,11 @@ class MigrationRunner:
                 lock_wait_started = time.monotonic()
                 locked = self._acquire_lock(connection, lock_wait_started)
                 lock_wait_ms = round((time.monotonic() - lock_wait_started) * 1000)
-                before = _read_heads(connection)
+                before = _read_heads(
+                    connection,
+                    version_table=self._version_table,
+                    version_table_schema=self._version_table_schema,
+                )
                 # End the implicit read transaction so Alembic owns and commits its upgrade.
                 connection.commit()
                 config = self._alembic_config(connection)
@@ -130,7 +157,7 @@ class MigrationRunner:
                 except Exception as error:
                     raise MigrationExecutionFailed(
                         code="MIGRATION_UPGRADE_FAILED",
-                        message="Foundation migration upgrade failed",
+                        message=f"{self._owner_label} migration upgrade failed",
                         retryable=False,
                         details={
                             "current_revision": ",".join(sorted(before)) or None,
@@ -139,12 +166,18 @@ class MigrationRunner:
                     ) from error
                 # A provided connection may leave transaction ownership to its caller.
                 connection.commit()
-                after = _read_heads(connection)
+                after = _read_heads(
+                    connection,
+                    version_table=self._version_table,
+                    version_table_schema=self._version_table_schema,
+                )
                 expected = frozenset({self._expected_head(config)})
                 if after != expected:
                     raise MigrationExecutionFailed(
                         code="MIGRATION_INCOMPATIBLE",
-                        message="Foundation migration did not reach the supported revision",
+                        message=(
+                            f"{self._owner_label} migration did not reach the supported revision"
+                        ),
                         retryable=False,
                         details={
                             "current_revision": ",".join(sorted(after)) or None,
@@ -236,3 +269,35 @@ class MigrationRunner:
                     "expected_revision": cls._expected_head(config),
                 },
             )
+
+
+class SqlLayer1MigrationHeadReader(SqlMigrationHeadReader):
+    """Read the isolated Layer 1 migration head."""
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(
+            engine,
+            version_table="alembic_version_layer1",
+            version_table_schema="public",
+        )
+
+
+class Layer1MigrationRunner(MigrationRunner):
+    """Run the isolated Layer 1 chain with its own version table."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            engine,
+            alembic_config_path=Path("alembic-layer1.ini"),
+            lock_timeout_seconds=lock_timeout_seconds,
+            overall_timeout_seconds=overall_timeout_seconds,
+            version_table="alembic_version_layer1",
+            version_table_schema="public",
+            owner_label="Layer 1 M01",
+        )

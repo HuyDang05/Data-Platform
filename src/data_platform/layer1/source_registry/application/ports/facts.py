@@ -1,0 +1,62 @@
+"""Sanitized external fact ports consumed by M01."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from data_platform.layer1.source_registry.domain.enums import CredentialType, SourceType
+
+
+@dataclass(frozen=True, slots=True)
+class OwnerFact:
+    owner_id: str
+    organization_id: str
+    active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CredentialFact:
+    reference_id: UUID
+    organization_id: str
+    credential_type: CredentialType
+    revision: str
+    active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterDescriptorFact:
+    source_type: SourceType
+    key: str
+    version: str
+    checksum: str
+    enabled: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PublishFact:
+    source_id: UUID
+    config_version_id: UUID
+    validation_fact_id: UUID
+    discovery_fact_id: UUID
+    validation_succeeded: bool
+    discovery_succeeded: bool
+    candidate_observed_at: datetime
+
+
+class OwnerDirectory(Protocol):
+    def get_owner(self, owner_id: str) -> OwnerFact | None: ...
+
+
+class CredentialDirectory(Protocol):
+    def get_credential(self, reference_id: UUID) -> CredentialFact | None: ...
+
+
+class AdapterDescriptorReader(Protocol):
+    def get_descriptor(self, source_type: SourceType) -> AdapterDescriptorFact | None: ...
+
+
+class PublishFactReader(Protocol):
+    def get_publish_fact(self, source_id: UUID, config_version_id: UUID) -> PublishFact | None: ...

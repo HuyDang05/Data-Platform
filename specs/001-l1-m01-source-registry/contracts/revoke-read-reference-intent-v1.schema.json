@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:revoke-read-reference-intent:1.0",
+  "title": "ReferenceRevokeRequestedV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "intent_id", "source_id", "organization_id", "reason_code", "requested_by", "request_id", "correlation_id", "occurred_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "intent_id": {"type": "string", "format": "uuid"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string"},
+    "config_version_id": {"type": ["string", "null"], "format": "uuid"},
+    "reason_code": {"enum": ["SOURCE_DISABLED", "SOURCE_ARCHIVED", "CONFIG_SUPERSEDED"]},
+    "requested_by": {"type": "string"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "occurred_at": {"type": "string", "format": "date-time"}
+  }
+}
+

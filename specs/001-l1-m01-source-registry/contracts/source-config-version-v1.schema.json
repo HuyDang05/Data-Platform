@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:source-config-version:1.0",
+  "title": "SourceConfigVersionV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "config_version_id", "source_id", "organization_id", "version_no", "status", "source_type", "endpoint", "scope", "credential_ref_id", "credential_type", "change_summary", "created_by", "created_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+    "version_no": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["DRAFT", "VALIDATED", "PUBLISHED", "SUPERSEDED", "REJECTED"]},
+    "source_type": {"enum": ["POSTGRESQL", "MONGODB", "S3_COMPATIBLE", "GOOGLE_DRIVE", "REST_OPENAPI", "MCP_SERVER"]},
+    "endpoint": {"type": "object"},
+    "scope": {"type": "object"},
+    "credential_ref_id": {"type": "string", "format": "uuid"},
+    "credential_type": {"type": "string", "minLength": 1, "maxLength": 64},
+    "tls_profile_ref": {"type": ["string", "null"], "maxLength": 128},
+    "adapter_pin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string"}, "version": {"type": "string"}, "checksum": {"type": "string"}}},
+    "change_summary": {"type": "string", "minLength": 1, "maxLength": 500},
+    "created_by": {"type": "string", "minLength": 1, "maxLength": 128},
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "allOf": [
+    {"if": {"properties": {"source_type": {"const": "POSTGRESQL"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/postgresqlEndpoint"}, "scope": {"$ref": "#/$defs/postgresqlScope"}}}},
+    {"if": {"properties": {"source_type": {"const": "MONGODB"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/mongodbEndpoint"}, "scope": {"$ref": "#/$defs/mongodbScope"}}}},
+    {"if": {"properties": {"source_type": {"const": "S3_COMPATIBLE"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/s3Endpoint"}, "scope": {"$ref": "#/$defs/s3Scope"}}}},
+    {"if": {"properties": {"source_type": {"const": "GOOGLE_DRIVE"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/driveEndpoint"}, "scope": {"$ref": "#/$defs/driveScope"}}}},
+    {"if": {"properties": {"source_type": {"const": "REST_OPENAPI"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/restEndpoint"}, "scope": {"$ref": "#/$defs/restScope"}}}},
+    {"if": {"properties": {"source_type": {"const": "MCP_SERVER"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/mcpEndpoint"}, "scope": {"$ref": "#/$defs/mcpScope"}}}}
+  ],
+  "$defs": {
+    "tls": {"enum": ["VERIFY_FULL", "VERIFY_CA", "DISABLED_LOCAL_ONLY"]},
+    "stringList": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "postgresqlEndpoint": {"type": "object", "additionalProperties": false, "required": ["host", "port", "database", "tls_mode"], "properties": {"host": {"type": "string"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "database": {"type": "string"}, "tls_mode": {"$ref": "#/$defs/tls"}}},
+    "postgresqlScope": {"type": "object", "additionalProperties": false, "required": ["include_schemas"], "properties": {"include_schemas": {"$ref": "#/$defs/stringList"}, "include_relations": {"$ref": "#/$defs/stringList"}, "exclude_relations": {"$ref": "#/$defs/stringList"}}},
+    "mongodbEndpoint": {"type": "object", "additionalProperties": false, "required": ["database", "tls_mode"], "properties": {"hosts": {"$ref": "#/$defs/stringList"}, "srv_host": {"type": "string"}, "database": {"type": "string"}, "tls_mode": {"$ref": "#/$defs/tls"}}, "oneOf": [{"required": ["hosts"]}, {"required": ["srv_host"]}]},
+    "mongodbScope": {"type": "object", "additionalProperties": false, "required": ["database"], "properties": {"database": {"type": "string"}, "include_collections": {"$ref": "#/$defs/stringList"}, "exclude_collections": {"$ref": "#/$defs/stringList"}}},
+    "s3Endpoint": {"type": "object", "additionalProperties": false, "required": ["endpoint_url", "region", "bucket", "addressing_style"], "properties": {"endpoint_url": {"type": "string", "format": "uri", "pattern": "^https://"}, "region": {"type": "string"}, "bucket": {"type": "string"}, "addressing_style": {"enum": ["PATH", "VIRTUAL_HOST"]}}},
+    "s3Scope": {"type": "object", "additionalProperties": false, "required": ["bucket"], "properties": {"bucket": {"type": "string"}, "prefixes": {"$ref": "#/$defs/stringList"}, "include_globs": {"$ref": "#/$defs/stringList"}, "exclude_globs": {"$ref": "#/$defs/stringList"}}},
+    "driveEndpoint": {"type": "object", "additionalProperties": false, "properties": {"drive_id": {"type": "string"}, "root_folder_id": {"type": "string"}}, "oneOf": [{"required": ["drive_id"]}, {"required": ["root_folder_id"]}]},
+    "driveScope": {"type": "object", "additionalProperties": false, "required": ["root_folder_ids", "include_mime_types", "include_shared_drives"], "properties": {"root_folder_ids": {"$ref": "#/$defs/stringList"}, "include_mime_types": {"$ref": "#/$defs/stringList"}, "include_shared_drives": {"type": "boolean"}}},
+    "restEndpoint": {"type": "object", "additionalProperties": false, "required": ["base_url"], "properties": {"base_url": {"type": "string", "format": "uri", "pattern": "^https://"}, "openapi_url": {"type": "string", "format": "uri"}, "openapi_inline_ref": {"type": "string"}}, "oneOf": [{"required": ["openapi_url"]}, {"required": ["openapi_inline_ref"]}]},
+    "restScope": {"type": "object", "additionalProperties": false, "required": ["allow_methods", "allow_operations"], "properties": {"allow_methods": {"type": "array", "items": {"enum": ["GET", "POST"]}, "uniqueItems": true}, "allow_operations": {"$ref": "#/$defs/stringList"}}},
+    "mcpEndpoint": {"type": "object", "additionalProperties": false, "required": ["server_url", "transport"], "properties": {"server_url": {"type": "string", "format": "uri", "pattern": "^https://"}, "transport": {"const": "STREAMABLE_HTTP"}}},
+    "mcpScope": {"type": "object", "additionalProperties": false, "required": ["allow_resource_uri_patterns", "allow_tool_names", "allow_prompt_names"], "properties": {"allow_resource_uri_patterns": {"$ref": "#/$defs/stringList"}, "allow_tool_names": {"$ref": "#/$defs/stringList"}, "allow_prompt_names": {"$ref": "#/$defs/stringList"}}}
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:source-lifecycle-event:1.0",
+  "title": "SourceLifecycleEventV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "event_type", "source_id", "organization_id", "aggregate_version", "request_id", "correlation_id", "occurred_at", "data"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"enum": ["SOURCE_CREATED", "CONFIG_VERSION_CREATED", "SOURCE_METADATA_UPDATED", "SOURCE_PUBLISHED", "SOURCE_DISABLED", "SOURCE_ARCHIVED"]},
+    "source_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string"},
+    "config_version_id": {"type": ["string", "null"], "format": "uuid"},
+    "aggregate_version": {"type": "integer", "minimum": 1},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "causation_id": {"type": ["string", "null"], "format": "uuid"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "data": {"type": "object", "description": "Sanitized event data; no raw secret or business payload."}
+  }
+}
+

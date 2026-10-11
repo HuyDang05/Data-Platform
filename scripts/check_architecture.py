@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -115,6 +116,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     logical_parts = _logical_parts(path, tree)
     owner = logical_parts[0] if logical_parts else None
     area = logical_parts[1] if len(logical_parts) > 1 else None
+    if owner == "layer1" and area == "source_registry" and len(logical_parts) > 2:
+        area = logical_parts[2]
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
         root = imported.split(".", 1)[0]
@@ -128,6 +131,45 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH003_LAYER1_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if (
+            owner == "layer1"
+            and area == "application"
+            and imported.startswith(
+                (
+                    "data_platform.layer1.source_registry.infrastructure",
+                    "data_platform.layer1.source_registry.api",
+                )
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH010_APPLICATION_DEPENDENCY_DIRECTION", imported
+                )
+            )
+        if (
+            owner == "layer1"
+            and area == "infrastructure"
+            and imported.startswith("data_platform.layer1.source_registry.api")
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH011_INFRASTRUCTURE_DEPENDENCY_DIRECTION", imported
+                )
+            )
+        if (
+            owner == "layer1"
+            and len(logical_parts) > 1
+            and logical_parts[1] == "source_registry"
+            and imported.startswith("data_platform.layer1.")
+            and not imported.startswith(
+                ("data_platform.layer1.source_registry.", "data_platform.layer1.contracts.")
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH012_LAYER1_MODULE_INTERNAL_IMPORT", imported
                 )
             )
         if owner == "layer1" and imported.startswith("data_platform.layer2."):
@@ -200,7 +242,12 @@ def _runtime_text_violations() -> tuple[ArchitectureViolation, ...]:
                 continue
             for index, line in enumerate(source.splitlines(), start=1):
                 for term in _FORBIDDEN_RUNTIME_TERMS:
-                    if term in line:
+                    found = (
+                        re.search(r"\bSourceType\.MCP\b", line) is not None
+                        if term == "SourceType.MCP"
+                        else term in line
+                    )
+                    if found:
                         violations.append(
                             ArchitectureViolation(
                                 _relative(path), index, "ARCH009_NO_LEGACY_RUNTIME_TERM", term

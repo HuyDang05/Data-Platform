@@ -15,11 +15,12 @@ _MIGRATION_HEAD = re.compile(r"^[a-z0-9_]+$")
 
 LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "foundation": "f000_0001",
+    "layer1_m01": "l1m01_0001",
 }
 
 
 def migration_namespace_matrix() -> dict[str, str]:
-    """Return only migration namespaces that are executable in this baseline."""
+    """Return migration namespaces executable by this build."""
     return dict(LAYER_MIGRATION_NAMESPACES)
 
 

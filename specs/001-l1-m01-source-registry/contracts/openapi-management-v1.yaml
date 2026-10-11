@@ -1,0 +1,263 @@
+openapi: 3.1.0
+info:
+  title: L1-M01 Source Registry Management API
+  version: 1.0.0
+  description: Wave S2 reviewed implementation contract; deployment is not implied.
+servers:
+  - url: /api/v1
+paths:
+  /sources:
+    post:
+      operationId: registerSource
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterSourceRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/SourceCreated' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listSources
+      parameters:
+        - { name: source_type, in: query, schema: { type: string } }
+        - { name: lifecycle, in: query, schema: { type: string } }
+        - { name: observed_health, in: query, schema: { type: string } }
+        - { name: owner_id, in: query, schema: { type: string } }
+        - { name: display_name, in: query, schema: { type: string } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: page_size, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: Sanitized organization-scoped page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourcePage' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+    get:
+      operationId: getSource
+      responses:
+        '200': { $ref: '#/components/responses/SourceOk' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateSourceMetadata
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSourceRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/SourceOk' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/config-versions:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+    post:
+      operationId: createConfigVersion
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateConfigVersionRequest' }
+      responses:
+        '201': { description: "New DRAFT", headers: { ETag: { schema: { type: string } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listConfigVersions
+      responses:
+        '200': { description: Sanitized immutable version history. }
+        '404': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/config-versions/{version_no}:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+      - name: version_no
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getConfigVersion
+      responses:
+        '200': { description: Sanitized config projection. }
+        '404': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/config-versions/{version_no}/actions/publish:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+      - name: version_no
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+    post:
+      operationId: publishConfigVersion
+      responses:
+        '200': { $ref: '#/components/responses/SourceOk' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/actions/disable:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      operationId: disableSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties: { reason: { type: string, minLength: 10, maxLength: 500 } }
+      responses:
+        '202':
+          description: DISABLED committed and durable revoke responsibility accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [source_id, lifecycle, revoke_status, correlation_id]
+                properties:
+                  source_id: { type: string, format: uuid }
+                  lifecycle: { const: DISABLED }
+                  revoke_status: { const: PENDING }
+                  correlation_id: { type: string, format: uuid }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/archive-confirmations:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+    post:
+      operationId: createArchiveConfirmation
+      responses:
+        '201': { description: "One-time plaintext token returned once; only digest persists." }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/actions/archive:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      operationId: archiveSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirmation_token]
+              properties: { confirmation_token: { type: string, minLength: 20, maxLength: 512 } }
+      responses:
+        '200': { $ref: '#/components/responses/SourceOk' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '412': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/audit-events:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+    get:
+      operationId: listSourceAuditEvents
+      responses:
+        '200': { description: Sanitized append-only audit page. }
+        '404': { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    SourceId: { name: source_id, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string, minLength: 3, maxLength: 128 } }
+  schemas:
+    RegisterSourceRequest:
+      type: object
+      additionalProperties: false
+      required: [source_key, display_name, source_type, endpoint, scope, credential_ref_id, technical_owner_id]
+      properties:
+        source_key: { type: string }
+        display_name: { type: string }
+        source_type: { type: string }
+        endpoint: { type: object }
+        scope: { type: object }
+        credential_ref_id: { type: string, format: uuid }
+        technical_owner_id: { type: string }
+        business_owner_id: { type: [string, 'null'] }
+    CreateConfigVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [source_type, endpoint, scope, credential_ref_id, change_summary]
+      properties:
+        source_type: { type: string }
+        endpoint: { type: object }
+        scope: { type: object }
+        credential_ref_id: { type: string, format: uuid }
+        tls_profile_ref: { type: [string, 'null'] }
+        change_summary: { type: string, minLength: 1, maxLength: 500 }
+    UpdateSourceRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        display_name: { type: string, minLength: 3, maxLength: 120 }
+        technical_owner_id: { type: string }
+        business_owner_id: { type: [string, 'null'] }
+    SourceProjection:
+      type: object
+      additionalProperties: false
+      required: [schema_version, source_id, source_key, display_name, source_type, source_kind, lifecycle, technical_owner_id, allowed_actions, created_at, updated_at]
+      properties:
+        schema_version: { const: '1.0' }
+        source_id: { type: string, format: uuid }
+        source_key: { type: string }
+        display_name: { type: string }
+        source_type: { type: string }
+        source_kind: { type: string }
+        lifecycle: { type: string }
+        technical_owner_id: { type: string }
+        business_owner_id: { type: [string, 'null'] }
+        published_config_version: { type: [integer, 'null'] }
+        observed_health: { type: [string, 'null'] }
+        allowed_actions: { type: array, items: { type: string }, uniqueItems: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SourcePage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/SourceProjection' } }
+        next_cursor: { type: [string, 'null'] }
+  responses:
+    SourceCreated:
+      description: Created or exact replay.
+      headers:
+        Location: { schema: { type: string } }
+        ETag: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SourceProjection' }
+    SourceOk:
+      description: Sanitized source projection.
+      headers: { ETag: { schema: { type: string } } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SourceProjection' }
+    Problem:
+      description: Safe L1-C09 candidate.
+      content:
+        application/problem+json:
+          schema: { $ref: './problem-details-v1.schema.json' }

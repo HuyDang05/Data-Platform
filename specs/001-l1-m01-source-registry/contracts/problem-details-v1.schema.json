@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:problem-details:1.0",
+  "title": "ProblemDetailsV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "type", "title", "status", "detail", "error_code", "retryable", "request_id", "correlation_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "type": {"type": "string", "format": "uri"},
+    "title": {"type": "string", "maxLength": 128},
+    "status": {"type": "integer", "minimum": 400, "maximum": 599},
+    "detail": {"type": "string", "maxLength": 256},
+    "instance": {"type": ["string", "null"], "maxLength": 256},
+    "error_code": {"type": "string", "pattern": "^L1-[A-Z0-9-]{2,61}$"},
+    "retryable": {"type": "boolean"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "violations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["field_path", "rule_id"], "properties": {"field_path": {"type": "string", "maxLength": 128}, "rule_id": {"type": "string", "maxLength": 64}, "rejected_value": {"type": ["string", "number", "boolean", "null"]}}}},
+    "current_etag": {"type": ["string", "null"], "maxLength": 128},
+    "failed_gates": {"type": "array", "items": {"type": "string", "maxLength": 64}, "uniqueItems": true}
+  }
+}

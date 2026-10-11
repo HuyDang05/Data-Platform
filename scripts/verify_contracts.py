@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel
 
 from data_platform.foundation.api.app import create_app
@@ -18,9 +19,18 @@ from data_platform.foundation.contracts.smoke import (
     SmokeRunResponse,
     SmokeTaskMessageV1,
 )
+from data_platform.layer1.contracts.v1 import (
+    ProblemDetailsV1,
+    ReferenceRevokeOutcomeV1,
+    ReferenceRevokeRequestedV1,
+    SourceConfigVersionV1,
+    SourceLifecycleEventV1,
+    SourceRegistrationV1,
+)
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -33,7 +43,30 @@ CONTRACT_REGISTRY: Mapping[str, type[BaseModel]] = {
     "foundation.smoke.request.v1": SmokeRunRequest,
     "foundation.smoke.response.v1": SmokeRunResponse,
     "foundation.smoke.task.v1": SmokeTaskMessageV1,
+    "layer1.m01.problem.v1": ProblemDetailsV1,
+    "layer1.m01.reference-revoke-outcome.v1": ReferenceRevokeOutcomeV1,
+    "layer1.m01.reference-revoke-requested.v1": ReferenceRevokeRequestedV1,
+    "layer1.m01.source-config-version.v1": SourceConfigVersionV1,
+    "layer1.m01.source-lifecycle-event.v1": SourceLifecycleEventV1,
+    "layer1.m01.source-registration.v1": SourceRegistrationV1,
     "shared.error.v1": ErrorEnvelope,
+}
+M01_SCHEMA_EXAMPLES: Mapping[str, tuple[str, str]] = {
+    "source-registration-v1.schema.json": ("source-registration-v1.examples.json", "valid"),
+    "source-config-version-v1.schema.json": (
+        "source-config-version-v1.examples.json",
+        "valid",
+    ),
+    "source-lifecycle-event-v1.schema.json": ("source-lifecycle-v1.examples.json", "events"),
+    "revoke-read-reference-intent-v1.schema.json": (
+        "source-lifecycle-v1.examples.json",
+        "revoke_intents",
+    ),
+    "revoke-read-reference-outcome-v1.schema.json": (
+        "source-lifecycle-v1.examples.json",
+        "revoke_outcomes",
+    ),
+    "problem-details-v1.schema.json": ("problem-details-v1.examples.json", "valid"),
 }
 
 
@@ -70,6 +103,70 @@ def _validate_local_references(document: Mapping[str, object]) -> None:
             raise ContractViolation(f"unresolved OpenAPI schema reference: {schema_name}")
 
 
+def _json_object(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ContractViolation(f"invalid JSON contract {path}: {error}") from error
+    return _mapping(value, str(path))
+
+
+def _validate_m01_candidates() -> None:
+    examples_root = M01_CONTRACT_ROOT / "examples"
+    format_checker = FormatChecker()
+    for schema_name, (example_name, collection_name) in M01_SCHEMA_EXAMPLES.items():
+        schema = _json_object(M01_CONTRACT_ROOT / schema_name)
+        Draft202012Validator.check_schema(schema)
+        example_document = _json_object(examples_root / example_name)
+        examples = example_document.get(collection_name)
+        if not isinstance(examples, list) or not examples:
+            raise ContractViolation(f"{example_name}:{collection_name} must be a non-empty array")
+        validator = Draft202012Validator(schema, format_checker=format_checker)
+        for index, example in enumerate(examples):
+            failures = sorted(validator.iter_errors(example), key=lambda item: list(item.path))
+            if failures:
+                raise ContractViolation(
+                    f"{example_name}:{collection_name}[{index}] failed: {failures[0].message}"
+                )
+
+    registration_examples = _json_object(examples_root / "source-registration-v1.examples.json")[
+        "valid"
+    ]
+    config_examples = _json_object(examples_root / "source-config-version-v1.examples.json")[
+        "valid"
+    ]
+    lifecycle_examples = _json_object(examples_root / "source-lifecycle-v1.examples.json")
+    problem_examples = _json_object(examples_root / "problem-details-v1.examples.json")["valid"]
+    for item in registration_examples:
+        SourceRegistrationV1.model_validate(item)
+    for item in config_examples:
+        SourceConfigVersionV1.model_validate(item)
+    for item in lifecycle_examples["events"]:
+        SourceLifecycleEventV1.model_validate(item)
+    for item in lifecycle_examples["revoke_intents"]:
+        ReferenceRevokeRequestedV1.model_validate(item)
+    for item in lifecycle_examples["revoke_outcomes"]:
+        ReferenceRevokeOutcomeV1.model_validate(item)
+    for item in problem_examples:
+        ProblemDetailsV1.model_validate(item)
+
+    openapi = (M01_CONTRACT_ROOT / "openapi-management-v1.yaml").read_text(encoding="utf-8")
+    required_tokens = (
+        "openapi: 3.1.0",
+        "version: 1.0.0",
+        "url: /api/v1",
+        "operationId: registerSource",
+        "operationId: publishConfigVersion",
+        "operationId: disableSource",
+        "operationId: archiveSource",
+        "application/problem+json",
+        "./problem-details-v1.schema.json",
+    )
+    missing = [token for token in required_tokens if token not in openapi]
+    if missing:
+        raise ContractViolation(f"M01 OpenAPI is missing tokens: {missing}")
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -78,6 +175,7 @@ def verify_contracts() -> ContractReport:
             raise ContractViolation(f"{name} must be an object schema")
         json.dumps(schema, sort_keys=True)
 
+    _validate_m01_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:

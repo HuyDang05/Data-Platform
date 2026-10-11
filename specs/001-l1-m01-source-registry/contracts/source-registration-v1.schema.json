@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:source-registration:1.0",
+  "title": "SourceRegistrationV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_id", "organization_id", "source_key", "display_name", "source_type", "source_kind", "lifecycle", "technical_owner_id", "row_version", "created_at", "updated_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+    "source_key": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,63}$"},
+    "display_name": {"type": "string", "minLength": 3, "maxLength": 120},
+    "source_type": {"enum": ["POSTGRESQL", "MONGODB", "S3_COMPATIBLE", "GOOGLE_DRIVE", "REST_OPENAPI", "MCP_SERVER"]},
+    "source_kind": {"enum": ["RELATIONAL_DATABASE", "DOCUMENT_DATABASE", "OBJECT_FILE_STORAGE", "API", "AGENT_PROTOCOL"]},
+    "lifecycle": {"enum": ["DRAFT", "ACTIVE", "DISABLED", "ARCHIVED"]},
+    "technical_owner_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "business_owner_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 128},
+    "published_config_version_id": {"type": ["string", "null"], "format": "uuid"},
+    "row_version": {"type": "integer", "minimum": 1},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"}
+  }
+}
+
