@@ -17,6 +17,7 @@ from .descriptors import (
 from .discovery import (
     ProviderCursorV1,
     TechnicalAttributesV1,
+    TechnicalDiscoveryPageV1,
     TechnicalDiscoveryV1,
     TechnicalItemKind,
     TechnicalItemV1,
@@ -63,6 +64,7 @@ __all__ = [
     "ReferenceStatus",
     "SourceType",
     "TechnicalAttributesV1",
+    "TechnicalDiscoveryPageV1",
     "TechnicalDiscoveryV1",
     "TechnicalItemKind",
     "TechnicalItemV1",

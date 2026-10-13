@@ -10,6 +10,9 @@ from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.layer1.source_registry.infrastructure.db.models import Base as SourceRegistryBase
+from data_platform.layer1.validation_discovery.infrastructure.db.models import (
+    Base as ValidationDiscoveryBase,
+)
 
 LAYER1_SCHEMA = "layer1_integration"
 VERSION_TABLE = "alembic_version_layer1"
@@ -19,7 +22,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = SourceRegistryBase.metadata
+target_metadata = [SourceRegistryBase.metadata, ValidationDiscoveryBase.metadata]
 
 
 def _database_url() -> str:

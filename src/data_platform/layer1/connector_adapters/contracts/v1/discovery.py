@@ -7,6 +7,10 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from data_platform.layer1.validation_discovery.contracts.v1.discovery import (
+    TechnicalDiscoveryPageV1 as TechnicalDiscoveryPageV1,
+)
+
 from .common import AdapterPinV1, StrictContract
 from .validation import Availability
 

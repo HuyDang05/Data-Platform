@@ -32,8 +32,11 @@ def test_application_does_not_import_infrastructure_or_foreign_internals() -> No
         name for path in (MODULE / "application").rglob("*.py") for name in imports(path)
     }
     assert not any("source_registry.infrastructure" in name for name in application_imports)
+    assert not any("layer1.adapter" in name for name in application_imports)
     assert not any(
-        "layer1.adapter" in name or "layer1.validation" in name for name in application_imports
+        "layer1.validation_discovery" in name
+        and not name.startswith("data_platform.layer1.validation_discovery.contracts")
+        for name in application_imports
     )
 
 

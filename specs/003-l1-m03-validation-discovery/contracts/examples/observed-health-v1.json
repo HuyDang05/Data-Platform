@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "organization_id": "acme-data",
+  "source_id": "018f0000-0000-7000-8000-000000000002",
+  "config_version_id": "018f0000-0000-7000-8000-000000000003",
+  "validation_run_id": "018f0000-0000-7000-8000-000000000001",
+  "status": "HEALTHY",
+  "upstream_revision": 1,
+  "observed_at": "2026-10-12T00:00:07Z",
+  "reason_code": null,
+  "warning_codes": []
+}

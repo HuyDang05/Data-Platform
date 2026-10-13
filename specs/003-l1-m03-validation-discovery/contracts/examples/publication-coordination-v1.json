@@ -1,0 +1,16 @@
+{
+  "publication_fact": {
+    "schema_version": "1.0", "organization_id": "acme-data", "source_id": "018f0000-0000-7000-8000-000000000002", "config_version_id": "018f0000-0000-7000-8000-000000000003",
+    "validation_run_id": "018f0000-0000-7000-8000-000000000001", "validation_status": "SUCCEEDED", "discovery_run_id": "018f0000-0000-7000-8000-000000000006", "discovery_status": "SUCCEEDED",
+    "candidate_id": "018f0000-0000-7000-8000-000000000007", "candidate_status": "READY", "candidate_observed_at": "2026-10-12T00:00:10Z", "config_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "structure_fingerprint": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "fingerprint_algorithm": "sha256-canonical-json-v1", "change_type": "INITIAL",
+    "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "adapter_status": "ENABLED",
+    "validation_policy_version": "validation-v1", "discovery_policy_version": "discovery-v1", "breaking_acknowledgement_required": false, "breaking_acknowledged": false
+  },
+  "revoke_outcome_v2": {
+    "schema_version": "2.0", "outcome_id": "018f0000-0000-7000-8000-000000000013", "intent_id": "018f0000-0000-7000-8000-000000000014", "organization_id": "acme-data",
+    "source_id": "018f0000-0000-7000-8000-000000000002", "config_version_id": "018f0000-0000-7000-8000-000000000003", "status": "REVOKED",
+    "affected_reference_ids": ["018f0000-0000-7000-8000-000000000011"], "affected_reference_count": 1, "remaining_active_count": 0, "aggregate_version": 2, "error_code": null,
+    "request_id": "018f0000-0000-7000-8000-000000000015", "correlation_id": "018f0000-0000-7000-8000-000000000005", "occurred_at": "2026-10-12T00:01:00Z"
+  }
+}

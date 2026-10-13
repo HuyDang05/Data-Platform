@@ -15,6 +15,13 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `ReferenceRevokeOutcomeV1` | L1-M03 | L1-M01 projection | REVIEWED_DEPENDENCY |
 | `ProblemDetailsV1` (L1-C09) | Layer 1 API contract owner | L5/API clients | IMPLEMENTATION_BASELINE |
 | Validation/discovery publish facts | L1-M03 | L1-M01 | REVIEWED_DEPENDENCY |
+| `ValidationResultV1` / `DiscoveryResultV1` | L1-M03 | L1-M01 projection; L5 management | DRAFT |
+| `ObservedHealthV1` | L1-M03 | L1-M01 projection; L5 management | DRAFT |
+| `M03PublicationFactV1` | L1-M03 | L1-M01 publication participant | DRAFT |
+| `ReferenceRevokeOutcomeV2` | L1-M03 | L1-M01 projection; L5 | DRAFT (v1 remains readable) |
+| M03 event envelope v1 (six event types) | L1-M03 | Layer 2; L5; audit consumers | DRAFT |
+| `ProblemDetailsV2` | Layer 1 API contract owner | L5/API clients | DRAFT (v1 remains readable) |
+| M03 management and Layer 2 control API v1 | L1-M03 by operation | L5; Layer 2 services | DRAFT |
 | `AdapterDescriptorV1` (L1-C03) | L1-M02 | L1-M01 registry; L1-M03 validation/discovery | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
 | M01 `AdapterDescriptorReader` SELECT/EXACT port | L1-M01 | L1-M02 facade | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
 | `TechnicalValidationV1` (L1-C04) and normalized error | L1-M02 | L1-M03 | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
@@ -32,4 +39,11 @@ It does not approve provider SDKs, network/environment behavior, secrets/TLS/egr
 execution, performance, migrations, global bootstrap, or production activation. L1-C05 remains
 M03-owned and DRAFT until that consumer accepts it; L1-CP02 remains DRAFT.
 
+The L1-M03 candidate set converges L1-C05 on the M03-owned
+`TechnicalDiscoveryPageV1`; M02 is the producer and re-exports that public contract rather than
+maintaining a duplicate DTO. Atomic publication is coordinated by M03 from serialized
+`M03PublicationFactV1` facts, while the M01 participant writes only M01-owned state in the shared
+transaction. `ReferenceRevokeOutcomeV2` and `ProblemDetailsV2` are explicit major migrations;
+v1 history remains readable. These decisions do not change L1-CP03 status or authorize global
+activation.
 

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:source-manifest:1.0",
+  "title": "SourceManifestV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "manifest_id", "manifest_version", "organization_id", "source_id", "source_type", "config_version_id", "config_version_no", "config_hash", "adapter_pin", "sanitized_scope", "capabilities", "protocol_revision", "discovery_run_id", "canonical_structure", "structure_fingerprint", "fingerprint_algorithm", "discovery_policy_version", "change_type", "provenance", "generated_at", "status", "superseded_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "manifest_id": {"type": "string", "format": "uuid"},
+    "manifest_version": {"type": "integer", "minimum": 1},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "source_id": {"type": "string", "format": "uuid"},
+    "source_type": {"enum": ["POSTGRESQL", "MONGODB", "S3_COMPATIBLE", "GOOGLE_DRIVE", "REST_OPENAPI", "MCP_SERVER"]},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "config_version_no": {"type": "integer", "minimum": 1},
+    "config_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "sanitized_scope": {"$ref": "#/$defs/scope"},
+    "capabilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+    "protocol_revision": {"type": ["string", "null"], "maxLength": 128},
+    "discovery_run_id": {"type": "string", "format": "uuid"},
+    "canonical_structure": {"oneOf": [{"$ref": "#/$defs/inlineStructure"}, {"$ref": "#/$defs/externalStructure"}]},
+    "structure_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "fingerprint_algorithm": {"const": "sha256-canonical-json-v1"},
+    "discovery_policy_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "change_type": {"enum": ["INITIAL", "NON_BREAKING", "BREAKING", "CONFIG_ONLY"]},
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["CURRENT", "SUPERSEDED"]},
+    "superseded_at": {"type": ["string", "null"], "format": "date-time"}
+  },
+  "$defs": {
+    "adapterPin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "scope": {"type": "object", "additionalProperties": false, "required": ["namespaces", "paths", "resource_patterns", "operation_ids"], "properties": {
+      "namespaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}},
+      "paths": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 2048}},
+      "resource_patterns": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 2048}},
+      "operation_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}}
+    }},
+    "item": {"type": "object", "additionalProperties": false, "required": ["kind", "identity", "parent_identity", "ordinal", "attributes"], "properties": {
+      "kind": {"enum": ["RELATION", "COLUMN", "CONSTRAINT", "INDEX", "COLLECTION", "VIEW", "OBJECT", "FILE", "API_OPERATION", "API_SCHEMA", "MCP_RESOURCE", "MCP_TEMPLATE", "MCP_TOOL", "MCP_PROMPT"]},
+      "identity": {"type": "string", "minLength": 1, "maxLength": 2048}, "parent_identity": {"type": ["string", "null"], "maxLength": 2048}, "ordinal": {"type": ["integer", "null"], "minimum": 0}, "attributes": {"$ref": "#/$defs/attributes"}
+    }},
+    "attributes": {"type": "object", "additionalProperties": false, "properties": {
+      "relation_kind": {"type": ["string", "null"], "maxLength": 64}, "native_type": {"type": ["string", "null"], "maxLength": 512}, "nullable": {"type": ["boolean", "null"]}, "default_expression": {"type": ["string", "null"], "maxLength": 2048},
+      "constraint_kind": {"type": ["string", "null"], "maxLength": 64}, "column_identities": {"type": "array", "items": {"type": "string", "maxLength": 2048}}, "unique": {"type": ["boolean", "null"]}, "index_kind": {"type": ["string", "null"], "maxLength": 64}, "comment_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+      "options_fingerprint": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}, "validator_schema": {"type": ["object", "null"]}, "size": {"type": ["integer", "null"], "minimum": 0}, "version_id": {"type": ["string", "null"], "maxLength": 512}, "etag": {"type": ["string", "null"], "maxLength": 512}, "checksum": {"type": ["string", "null"], "maxLength": 512}, "mime_type": {"type": ["string", "null"], "maxLength": 256}, "modified_at": {"type": ["string", "null"], "format": "date-time"},
+      "server": {"type": ["string", "null"], "maxLength": 2048}, "path_template": {"type": ["string", "null"], "maxLength": 2048}, "http_method": {"enum": ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", null]}, "operation_id": {"type": ["string", "null"], "maxLength": 512}, "schema": {"type": ["object", "null"]}, "security_schemes": {"type": "array", "items": {"type": "string", "maxLength": 256}},
+      "revision": {"type": ["string", "null"], "maxLength": 256}, "capabilities": {"type": "array", "items": {"type": "string", "maxLength": 256}}, "uri_template": {"type": ["string", "null"], "maxLength": 2048}, "description_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}
+    }},
+    "inlineStructure": {"type": "object", "additionalProperties": false, "required": ["storage", "byte_size", "checksum", "items"], "properties": {
+      "storage": {"const": "INLINE"}, "byte_size": {"type": "integer", "minimum": 0, "maximum": 10485760}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "items": {"type": "array", "items": {"$ref": "#/$defs/item"}}
+    }},
+    "externalStructure": {"type": "object", "additionalProperties": false, "required": ["storage", "byte_size", "checksum", "artefact_uri"], "properties": {
+      "storage": {"const": "IMMUTABLE_ARTEFACT"}, "byte_size": {"type": "integer", "minimum": 10485761}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "artefact_uri": {"type": "string", "pattern": "^artifact://", "maxLength": 2048}
+    }},
+    "provenance": {"type": "object", "additionalProperties": false, "required": ["validation_run_id", "discovery_run_id", "discovery_attempt", "candidate_id", "config_hash", "adapter_checksum", "fingerprint_algorithm", "validation_policy_version", "discovery_policy_version"], "properties": {
+      "validation_run_id": {"type": "string", "format": "uuid"}, "discovery_run_id": {"type": "string", "format": "uuid"}, "discovery_attempt": {"type": "integer", "minimum": 1}, "candidate_id": {"type": "string", "format": "uuid"},
+      "config_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "adapter_checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "fingerprint_algorithm": {"const": "sha256-canonical-json-v1"},
+      "validation_policy_version": {"type": "string", "minLength": 1}, "discovery_policy_version": {"type": "string", "minLength": 1}
+    }}
+  }
+}

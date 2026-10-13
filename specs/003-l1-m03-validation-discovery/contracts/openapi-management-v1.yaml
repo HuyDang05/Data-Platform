@@ -1,0 +1,217 @@
+openapi: 3.1.0
+info:
+  title: L1-M03 Validation and Discovery API
+  version: 1.0.0
+  description: DRAFT management and Layer 2 control contract; implementation and deployment are not implied.
+servers:
+  - url: /api/v1
+paths:
+  /sources/{source_id}/config-versions/{config_version_id}/validation-runs:
+    post:
+      operationId: requestValidation
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/ConfigVersionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202': { $ref: '#/components/responses/AcceptedRun' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /validation-runs/{run_id}:
+    get:
+      operationId: getValidationRun
+      parameters: [ { $ref: '#/components/parameters/RunId' } ]
+      responses:
+        '200':
+          description: Sanitized validation result.
+          content:
+            application/json:
+              schema: { $ref: './validation-result-v1.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /validation-runs/{run_id}/actions/cancel:
+    post:
+      operationId: cancelValidationRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Canonical terminal or cancellation result. }
+        '409': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/config-versions/{config_version_id}/discovery-runs:
+    post:
+      operationId: requestDiscovery
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/ConfigVersionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202': { $ref: '#/components/responses/AcceptedRun' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /discovery-runs/{run_id}:
+    get:
+      operationId: getDiscoveryRun
+      parameters: [ { $ref: '#/components/parameters/RunId' } ]
+      responses:
+        '200':
+          description: Sanitized discovery result and coverage.
+          content:
+            application/json:
+              schema: { $ref: './discovery-result-v1.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /discovery-runs/{run_id}/actions/cancel:
+    post:
+      operationId: cancelDiscoveryRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Canonical terminal or cancellation result. }
+        '409': { $ref: '#/components/responses/Problem' }
+  /discovery-runs/{run_id}/actions/resume:
+    post:
+      operationId: resumeDiscoveryRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202': { $ref: '#/components/responses/AcceptedRun' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /manifest-candidates/{candidate_id}/actions/publish:
+    post:
+      operationId: publishManifestCandidate
+      parameters:
+        - name: candidate_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [config_version_id, acknowledge_breaking_change]
+              properties:
+                config_version_id: { type: string, format: uuid }
+                acknowledge_breaking_change: { type: boolean }
+      responses:
+        '200': { description: Atomic publication receipt or canonical NO_CHANGE result. }
+        '409': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/manifests/current:
+    get:
+      operationId: getCurrentManifest
+      parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+      responses:
+        '200':
+          description: Current immutable manifest.
+          content:
+            application/json:
+              schema: { $ref: './source-manifest-v1.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /sources/{source_id}/manifests:
+    get:
+      operationId: listManifestHistory
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: Sanitized manifest history page. }
+  /sources/{source_id}/observed-health:
+    get:
+      operationId: getObservedHealth
+      parameters: [ { $ref: '#/components/parameters/SourceId' } ]
+      responses:
+        '200':
+          description: Latest time-stamped M03 observation.
+          content:
+            application/json:
+              schema: { $ref: './observed-health-v1.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /connector-read-references/{reference_id}:
+    get:
+      operationId: getReadReferenceStatus
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+      responses:
+        '200':
+          description: Sanitized reference status.
+          content:
+            application/json:
+              schema: { $ref: './connector-read-reference-v1.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /connector-read-references/{reference_id}/actions/resolve:
+    post:
+      operationId: resolveReadReference
+      parameters: [ { $ref: '#/components/parameters/ReferenceId' } ]
+      responses:
+        '200':
+          description: Layer 2 audience-only sanitized binding; never credential material.
+          content:
+            application/json:
+              schema: { $ref: './connector-read-reference-v1.schema.json' }
+        '410': { $ref: '#/components/responses/Problem' }
+  /connector-read-references/{reference_id}/actions/renew:
+    post:
+      operationId: renewReadReference
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: New reference; prior reference is terminal.
+          content:
+            application/json:
+              schema: { $ref: './connector-read-reference-v1.schema.json' }
+        '409': { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ConfigVersionId:
+      name: config_version_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReferenceId:
+      name: reference_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string, maxLength: 4096 }
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+  responses:
+    AcceptedRun:
+      description: Durable work resource accepted.
+      headers:
+        Location:
+          required: true
+          schema: { type: string }
+    Problem:
+      description: Safe Layer 1 problem.
+      content:
+        application/problem+json:
+          schema: { $ref: './problem-details-v2.schema.json' }

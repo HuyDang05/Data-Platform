@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:observed-health:1.0",
+  "title": "ObservedHealthV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "organization_id", "source_id", "config_version_id", "validation_run_id", "status", "upstream_revision", "observed_at", "warning_codes"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "validation_run_id": {"type": "string", "format": "uuid"},
+    "status": {"enum": ["UNKNOWN", "CHECKING", "HEALTHY", "DEGRADED", "UNREACHABLE", "AUTH_FAILED", "PERMISSION_DENIED", "TLS_FAILED", "MISCONFIGURED", "RATE_LIMITED"]},
+    "upstream_revision": {"type": "integer", "minimum": 1},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "reason_code": {"type": ["string", "null"], "maxLength": 64},
+    "warning_codes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64}}
+  }
+}

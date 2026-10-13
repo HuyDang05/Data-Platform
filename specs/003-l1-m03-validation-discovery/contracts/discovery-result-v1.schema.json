@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:discovery-result:1.0",
+  "title": "DiscoveryResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "discovery_run_id", "organization_id", "source_id", "config_version_id", "validation_run_id", "config_hash", "adapter_pin", "policy_version", "status", "attempt", "coverage", "candidate_id", "change_type", "requested_at", "completed_at", "request_id", "correlation_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"}, "discovery_run_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64}, "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"}, "validation_run_id": {"type": "string", "format": "uuid"},
+    "config_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "policy_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "status": {"enum": ["QUEUED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "CANCELLED", "EXPIRED"]},
+    "attempt": {"type": "integer", "minimum": 1}, "coverage": {"$ref": "#/$defs/coverage"},
+    "candidate_id": {"type": ["string", "null"], "format": "uuid"},
+    "change_type": {"enum": ["INITIAL", "NO_CHANGE", "NON_BREAKING", "BREAKING", "CONFIG_ONLY", null]},
+    "error_code": {"type": ["string", "null"], "maxLength": 64},
+    "requested_at": {"type": "string", "format": "date-time"}, "completed_at": {"type": ["string", "null"], "format": "date-time"},
+    "request_id": {"type": "string", "format": "uuid"}, "correlation_id": {"type": "string", "format": "uuid"}
+  },
+  "$defs": {
+    "adapterPin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "coverage": {"type": "object", "additionalProperties": false, "required": ["completed_scopes", "unresolved_scopes", "accepted_pages", "accepted_items", "warning_codes", "partial_reason"], "properties": {
+      "completed_scopes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}}, "unresolved_scopes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}},
+      "accepted_pages": {"type": "integer", "minimum": 0}, "accepted_items": {"type": "integer", "minimum": 0},
+      "warning_codes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64}}, "partial_reason": {"type": ["string", "null"], "maxLength": 64}
+    }}
+  }
+}

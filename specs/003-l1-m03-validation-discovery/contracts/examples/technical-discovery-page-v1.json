@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "organization_id": "acme-data",
+  "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+  "source_id": "018f0000-0000-7000-8000-000000000002",
+  "config_version_id": "018f0000-0000-7000-8000-000000000003",
+  "discovery_run_id": "018f0000-0000-7000-8000-000000000006",
+  "page_id": "page-1",
+  "page_sequence": 1,
+  "page_fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "page_byte_size": 512,
+  "items": [{"kind": "RELATION", "identity": "public.customers", "parent_identity": "public", "ordinal": 0, "attributes": {"relation_kind": "TABLE", "comment_hash": null}}],
+  "ordering": "CANONICAL_IDENTITY",
+  "coverage_delta": {"completed_scopes": ["public"], "unresolved_scopes": [], "warning_codes": []},
+  "next_cursor": null,
+  "is_last_page": true
+}

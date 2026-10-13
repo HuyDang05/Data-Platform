@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:publication-fact:1.0",
+  "title": "M03PublicationFactV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "organization_id", "source_id", "config_version_id", "validation_run_id", "validation_status", "discovery_run_id", "discovery_status", "candidate_id", "candidate_status", "candidate_observed_at", "config_hash", "structure_fingerprint", "fingerprint_algorithm", "change_type", "adapter_pin", "adapter_status", "validation_policy_version", "discovery_policy_version", "breaking_acknowledgement_required", "breaking_acknowledged"],
+  "properties": {
+    "schema_version": {"const": "1.0"}, "organization_id": {"type": "string", "minLength": 1, "maxLength": 64}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"},
+    "validation_run_id": {"type": "string", "format": "uuid"}, "validation_status": {"const": "SUCCEEDED"}, "discovery_run_id": {"type": "string", "format": "uuid"}, "discovery_status": {"const": "SUCCEEDED"},
+    "candidate_id": {"type": "string", "format": "uuid"}, "candidate_status": {"const": "READY"}, "candidate_observed_at": {"type": "string", "format": "date-time"},
+    "config_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "structure_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "fingerprint_algorithm": {"const": "sha256-canonical-json-v1"},
+    "change_type": {"enum": ["INITIAL", "NON_BREAKING", "BREAKING", "CONFIG_ONLY"]},
+    "adapter_pin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "adapter_status": {"enum": ["ENABLED", "DEPRECATED"]},
+    "validation_policy_version": {"type": "string", "minLength": 1}, "discovery_policy_version": {"type": "string", "minLength": 1},
+    "breaking_acknowledgement_required": {"type": "boolean"}, "breaking_acknowledged": {"type": "boolean"}
+  },
+  "allOf": [{"if": {"properties": {"change_type": {"const": "BREAKING"}}}, "then": {"properties": {"breaking_acknowledgement_required": {"const": true}, "breaking_acknowledged": {"const": true}}}}]
+}

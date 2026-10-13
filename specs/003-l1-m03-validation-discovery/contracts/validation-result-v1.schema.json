@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:validation-result:1.0",
+  "title": "ValidationResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "validation_run_id", "organization_id", "source_id", "config_version_id", "config_hash", "adapter_pin", "policy_version", "status", "steps", "observed_health", "requested_at", "completed_at", "request_id", "correlation_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "validation_run_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "config_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "policy_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "status": {"enum": ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED"]},
+    "steps": {"type": "array", "maxItems": 7, "items": {"$ref": "#/$defs/step"}},
+    "observed_health": {"enum": ["UNKNOWN", "CHECKING", "HEALTHY", "DEGRADED", "UNREACHABLE", "AUTH_FAILED", "PERMISSION_DENIED", "TLS_FAILED", "MISCONFIGURED", "RATE_LIMITED"]},
+    "error_code": {"type": ["string", "null"], "maxLength": 64},
+    "requested_at": {"type": "string", "format": "date-time"},
+    "completed_at": {"type": ["string", "null"], "format": "date-time"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"}
+  },
+  "$defs": {
+    "adapterPin": {
+      "type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"],
+      "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 128}, "version": {"type": "string", "minLength": 1, "maxLength": 64}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+    },
+    "step": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "order", "status", "started_at", "completed_at", "attempt_count", "evidence", "truncated", "original_size", "error_code"],
+      "properties": {
+        "name": {"enum": ["CONFIG_SYNTAX", "SECRET_RESOLUTION", "DNS_NETWORK", "TLS_HANDSHAKE", "AUTHENTICATION", "AUTHORIZATION", "PROTOCOL_CAPABILITY"]},
+        "order": {"type": "integer", "minimum": 1, "maximum": 7},
+        "status": {"enum": ["PENDING", "RUNNING", "PASSED", "FAILED", "SKIPPED"]},
+        "started_at": {"type": ["string", "null"], "format": "date-time"},
+        "completed_at": {"type": ["string", "null"], "format": "date-time"},
+        "attempt_count": {"type": "integer", "minimum": 0},
+        "evidence": {"type": "object"},
+        "truncated": {"type": "boolean"},
+        "original_size": {"type": "integer", "minimum": 0},
+        "error_code": {"type": ["string", "null"], "maxLength": 64}
+      }
+    }
+  }
+}

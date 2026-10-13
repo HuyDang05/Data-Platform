@@ -1,14 +1,20 @@
 # Layer 1 traceability
 
-Status: **L1-M01 verified; L1-M02 BUSINESS_LOGIC_ONLY verified; L1-CP02 remains DRAFT**.
+Status: **L1-M01 verified; L1-M02 BUSINESS_LOGIC_ONLY verified; L1-M03 module-local implemented;
+L1-CP03 remains DRAFT / NOT PASS**.
 
 | Requirements | Contracts | Tasks/code | Tests | Evidence |
 | --- | --- | --- | --- | --- |
 | L1-M02 BR01/03, AC01-02 | L1-C03, M01 descriptor-reader port, L1-C02 pin | T001-03, T008, T019-20, T033, T036-46 | registry/application and M01 register/create/publish | `evidence/l1-m02-business-logic-gates.md` |
 | BR02/04-06/13-14, AC09-12 business portions | L1-C04, ErrorV1, CursorV1, compatibility, L1-C10 | T004-17, T021-25, T034-42, T047-48 | contract, cursor/error, metadata/reader, architecture | same evidence |
 | BR07-12, AC03-08 policy portions | M03-owned L1-C05 DRAFT candidate | T024, T026-32, T040 | six-source policy matrix and deterministic PostgreSQL journey | same evidence |
+| L1-M03 BR01-05, AC01-04/09 | validation/discovery results, C05 page, observed health, problems v2 | T002-04, T011-14, T027-32, T046-61, T075-78, T097-109 | M03 contract/unit/local integration suites | `evidence/l1-m03-contract-gates.md`; `evidence/l1-m03-domain-application-gates.md` |
+| L1-M03 BR06-09/14, AC05-08/14 | manifest, canonical algorithm, safe diff, artefact provenance | T005, T015, T033-45, T052/T060/T062, T078-79/T086, T102 | canonicalization/source/classification/artefact tests | same evidence; PostgreSQL restore remains pending |
+| L1-M03 BR10-13, AC06-13 | publication fact, read reference, revoke outcome v2, six events | T006-08, T016-18, T041-44, T054-73, T079-85/T095, T103/T105-08 | publication/reference/delivery/M01 coordination tests | `evidence/l1-m03-postgresql-integration.md`; real race/fault proof pending |
+| L1-M03 security/performance NFR | ProblemDetailsV2, sanitization, policy/budget boundaries | T009/T019, T031, T047/T051, T086-91, T098-103 | security/performance local tests | `evidence/l1-m03-security-performance.md`: NOT PASS |
+| L1-CP03 | all M03 DRAFT contracts, module composition, `l1m03_0001` | T001-144 | 45 targeted tests plus real migration isolation | `evidence/l1-cp03-postgresql-layer1.md`: DRAFT / NOT PASS |
 
-L1-C05 remains an M03-owned DRAFT consumer candidate. Provider integration, environment,
-security hardening, performance, migrations, global bootstrap, deployment, and production
-activation remain deferred; L1-CP02 remains DRAFT.
+L1-C05 and all M03-owned public contracts remain DRAFT. Real PostgreSQL concurrency/fault/restore,
+reference-environment security/performance, coverage thresholds, full CP03 journey, bootstrap,
+deployment, and production activation remain deferred.
 

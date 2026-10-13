@@ -1,0 +1,29 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+import pytest
+
+from data_platform.layer1.validation_discovery.domain.values import (
+    AdapterSnapshot,
+    ExecutionBudget,
+    RunSnapshot,
+)
+
+
+@pytest.fixture
+def now() -> datetime:
+    return datetime(2026, 10, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def snapshot(now: datetime) -> RunSnapshot:
+    return RunSnapshot(
+        "org",
+        UUID(int=1),
+        UUID(int=2),
+        "a" * 64,
+        AdapterSnapshot("postgresql", "1", "b" * 64),
+        "policy",
+        ExecutionBudget(),
+        now,
+    )

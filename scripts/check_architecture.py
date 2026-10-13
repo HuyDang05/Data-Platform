@@ -116,8 +116,14 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     logical_parts = _logical_parts(path, tree)
     owner = logical_parts[0] if logical_parts else None
     area = logical_parts[1] if len(logical_parts) > 1 else None
-    if owner == "layer1" and area == "source_registry" and len(logical_parts) > 2:
-        area = logical_parts[2]
+    layer1_module = None
+    if owner == "layer1" and area in {
+        "source_registry",
+        "connector_adapters",
+        "validation_discovery",
+    }:
+        layer1_module = area
+        area = logical_parts[2] if len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
         root = imported.split(".", 1)[0]
@@ -160,11 +166,14 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if (
             owner == "layer1"
-            and len(logical_parts) > 1
-            and logical_parts[1] == "source_registry"
+            and layer1_module == "source_registry"
             and imported.startswith("data_platform.layer1.")
             and not imported.startswith(
-                ("data_platform.layer1.source_registry.", "data_platform.layer1.contracts.")
+                (
+                    "data_platform.layer1.source_registry.",
+                    "data_platform.layer1.contracts.",
+                    "data_platform.layer1.validation_discovery.contracts.",
+                )
             )
         ):
             violations.append(
@@ -202,6 +211,21 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                             relative, index, "ARCH005_LAYER1_SCOPE_EXCLUSION", term
                         )
                     )
+        if (
+            layer1_module == "validation_discovery"
+            and area == "infrastructure"
+            and path.name == "models.py"
+        ):
+            for index, line_text in enumerate(source.splitlines(), start=1):
+                if "__tablename__" in line_text and '"m03_' not in line_text:
+                    violations.append(
+                        ArchitectureViolation(
+                            relative,
+                            index,
+                            "ARCH013_M03_TABLE_OWNERSHIP",
+                            line_text.strip(),
+                        )
+                    )
     if path.name == "bootstrap.py":
         for index, line_text in enumerate(source.splitlines(), start=1):
             if "data_platform.layer2" in line_text:
@@ -212,7 +236,10 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                 )
 
     if area == "contracts" and owner is not None:
-        parts = path.resolve().relative_to((SOURCE_ROOT / owner / "contracts").resolve()).parts
+        contract_root = SOURCE_ROOT / owner
+        if layer1_module is not None:
+            contract_root = contract_root / layer1_module
+        parts = path.resolve().relative_to((contract_root / "contracts").resolve()).parts
         if len(parts) > 1 and not parts[0].startswith("v"):
             violations.append(
                 ArchitectureViolation(relative, 1, "ARCH007_VERSIONED_CONTRACTS", parts[0])

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:m03:event-envelope:1.0",
+  "title": "M03EventEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "event_type", "event_version", "occurred_at", "producer", "organization_id", "aggregate_id", "aggregate_version", "correlation_id", "causation_id", "payload"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"enum": ["layer1.connection.validation-completed.v1", "layer1.source.discovery-completed.v1", "layer1.source-manifest.published.v1", "layer1.source-manifest.change-detected.v1", "layer1.connector-read-reference.revoked.v1", "layer1.source.status-changed.v1"]},
+    "event_version": {"const": "1.0"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "producer": {"const": "L1-M03"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "aggregate_id": {"type": "string", "format": "uuid"},
+    "aggregate_version": {"type": "integer", "minimum": 1},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "causation_id": {"type": ["string", "null"], "format": "uuid"},
+    "payload": {"oneOf": [{"$ref": "#/$defs/validationPayload"}, {"$ref": "#/$defs/discoveryPayload"}, {"$ref": "#/$defs/manifestPayload"}, {"$ref": "#/$defs/changePayload"}, {"$ref": "#/$defs/referencePayload"}, {"$ref": "#/$defs/statusPayload"}]}
+  },
+  "allOf": [
+    {"if": {"properties": {"event_type": {"const": "layer1.connection.validation-completed.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/validationPayload"}}}},
+    {"if": {"properties": {"event_type": {"const": "layer1.source.discovery-completed.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/discoveryPayload"}}}},
+    {"if": {"properties": {"event_type": {"const": "layer1.source-manifest.published.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/manifestPayload"}}}},
+    {"if": {"properties": {"event_type": {"const": "layer1.source-manifest.change-detected.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/changePayload"}}}},
+    {"if": {"properties": {"event_type": {"const": "layer1.connector-read-reference.revoked.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/referencePayload"}}}},
+    {"if": {"properties": {"event_type": {"const": "layer1.source.status-changed.v1"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/statusPayload"}}}}
+  ],
+  "$defs": {
+    "validationPayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "config_version_id", "validation_run_id", "status", "observed_health"], "properties": {"kind": {"const": "VALIDATION_COMPLETED"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "validation_run_id": {"type": "string", "format": "uuid"}, "status": {"enum": ["SUCCEEDED", "FAILED", "CANCELLED", "EXPIRED"]}, "observed_health": {"type": "string"}}},
+    "discoveryPayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "config_version_id", "discovery_run_id", "status", "candidate_id", "change_type"], "properties": {"kind": {"const": "DISCOVERY_COMPLETED"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "discovery_run_id": {"type": "string", "format": "uuid"}, "status": {"enum": ["SUCCEEDED", "PARTIAL", "FAILED", "CANCELLED", "EXPIRED"]}, "candidate_id": {"type": ["string", "null"], "format": "uuid"}, "change_type": {"enum": ["INITIAL", "NO_CHANGE", "NON_BREAKING", "BREAKING", "CONFIG_ONLY", null]}}},
+    "manifestPayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "fingerprint", "change_type"], "properties": {"kind": {"const": "MANIFEST_PUBLISHED"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "manifest_id": {"type": "string", "format": "uuid"}, "manifest_version": {"type": "integer", "minimum": 1}, "reference_id": {"type": "string", "format": "uuid"}, "fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "change_type": {"enum": ["INITIAL", "NON_BREAKING", "BREAKING", "CONFIG_ONLY"]}}},
+    "changePayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "candidate_id", "change_type", "changed_paths"], "properties": {"kind": {"const": "CHANGE_DETECTED"}, "source_id": {"type": "string", "format": "uuid"}, "candidate_id": {"type": "string", "format": "uuid"}, "change_type": {"enum": ["INITIAL", "NON_BREAKING", "BREAKING", "CONFIG_ONLY"]}, "changed_paths": {"type": "array", "items": {"type": "string", "maxLength": 2048}}}},
+    "referencePayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "config_version_id", "reference_id", "reason_code", "revoked_at"], "properties": {"kind": {"const": "REFERENCE_REVOKED"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "reference_id": {"type": "string", "format": "uuid"}, "reason_code": {"type": "string", "maxLength": 64}, "revoked_at": {"type": "string", "format": "date-time"}}},
+    "statusPayload": {"type": "object", "additionalProperties": false, "required": ["kind", "source_id", "config_version_id", "observed_health", "upstream_revision", "observed_at"], "properties": {"kind": {"const": "STATUS_CHANGED"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "observed_health": {"type": "string"}, "upstream_revision": {"type": "integer", "minimum": 1}, "observed_at": {"type": "string", "format": "date-time"}}}
+  }
+}

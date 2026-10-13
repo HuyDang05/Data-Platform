@@ -1,0 +1,13 @@
+"""Immutable structure artefact storage port."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Protocol
+
+
+class ArtefactPort(Protocol):
+    def put_immutable(self, chunks: Iterable[bytes], checksum: str) -> str: ...
+    def get(self, uri: str) -> Iterable[bytes]: ...
+    def checksum(self, uri: str) -> str: ...
+    def delete_candidate(self, uri: str) -> None: ...

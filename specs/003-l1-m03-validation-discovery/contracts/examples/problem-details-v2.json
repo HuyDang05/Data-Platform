@@ -1,0 +1,15 @@
+{
+  "schema_version": "2.0",
+  "catalog_version": "layer1-errors-2.0",
+  "type": "https://errors.example.test/l1/validation-stale",
+  "title": "Validation is stale",
+  "status": 409,
+  "detail": "Run validation again before discovery.",
+  "instance": null,
+  "error_code": "L1-VALIDATION-STALE",
+  "retryable": false,
+  "request_id": "018f0000-0000-7000-8000-000000000015",
+  "correlation_id": "018f0000-0000-7000-8000-000000000005",
+  "incident_id": null,
+  "failed_gates": ["VALIDATION_AGE"]
+}

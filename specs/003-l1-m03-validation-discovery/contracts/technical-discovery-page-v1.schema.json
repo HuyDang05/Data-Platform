@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:technical-discovery-page:1.0",
+  "title": "TechnicalDiscoveryPageV1",
+  "description": "M03-owned consumer contract implemented by M02 providers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "organization_id", "adapter_pin", "source_id", "config_version_id", "discovery_run_id", "page_id", "page_sequence", "page_fingerprint", "page_byte_size", "items", "ordering", "coverage_delta", "next_cursor", "is_last_page"],
+  "properties": {
+    "schema_version": {"const": "1.0"}, "organization_id": {"type": "string", "minLength": 1, "maxLength": 64}, "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "discovery_run_id": {"type": "string", "format": "uuid"},
+    "page_id": {"type": "string", "minLength": 1, "maxLength": 256}, "page_sequence": {"type": "integer", "minimum": 1}, "page_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "page_byte_size": {"type": "integer", "minimum": 1, "maximum": 1048576},
+    "items": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/technicalItem"}}, "ordering": {"enum": ["CANONICAL_IDENTITY", "PROVIDER_STABLE_TOKEN"]},
+    "coverage_delta": {"type": "object", "additionalProperties": false, "required": ["completed_scopes", "unresolved_scopes", "warning_codes"], "properties": {
+      "completed_scopes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}}, "unresolved_scopes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}}, "warning_codes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64}}
+    }},
+    "next_cursor": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/cursor"}]}, "is_last_page": {"type": "boolean"}
+  },
+  "$defs": {
+    "adapterPin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "cursor": {"type": "object", "additionalProperties": false, "required": ["schema_version", "cursor_kind", "opaque_value", "binding_checksum"], "properties": {"schema_version": {"const": "1.0"}, "cursor_kind": {"type": "string", "minLength": 1, "maxLength": 64}, "opaque_value": {"type": "string", "minLength": 1, "maxLength": 4096}, "binding_checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "technicalItem": {"type": "object", "additionalProperties": false, "required": ["kind", "identity", "parent_identity", "ordinal", "attributes"], "properties": {
+      "kind": {"enum": ["RELATION", "COLUMN", "CONSTRAINT", "INDEX", "COLLECTION", "VIEW", "OBJECT", "FILE", "API_OPERATION", "API_SCHEMA", "MCP_RESOURCE", "MCP_TEMPLATE", "MCP_TOOL", "MCP_PROMPT"]},
+      "identity": {"type": "string", "minLength": 1, "maxLength": 2048}, "parent_identity": {"type": ["string", "null"], "maxLength": 2048}, "ordinal": {"type": ["integer", "null"], "minimum": 0}, "attributes": {"$ref": "#/$defs/attributes"}
+    }},
+    "attributes": {"type": "object", "additionalProperties": false, "properties": {
+      "relation_kind": {"type": ["string", "null"], "maxLength": 64}, "native_type": {"type": ["string", "null"], "maxLength": 512}, "nullable": {"type": ["boolean", "null"]}, "default_expression": {"type": ["string", "null"], "maxLength": 2048},
+      "constraint_kind": {"type": ["string", "null"], "maxLength": 64}, "column_identities": {"type": "array", "items": {"type": "string", "maxLength": 2048}}, "unique": {"type": ["boolean", "null"]}, "index_kind": {"type": ["string", "null"], "maxLength": 64}, "comment_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+      "options_fingerprint": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}, "validator_schema": {"type": ["object", "null"]}, "size": {"type": ["integer", "null"], "minimum": 0}, "version_id": {"type": ["string", "null"], "maxLength": 512}, "etag": {"type": ["string", "null"], "maxLength": 512}, "checksum": {"type": ["string", "null"], "maxLength": 512}, "mime_type": {"type": ["string", "null"], "maxLength": 256}, "modified_at": {"type": ["string", "null"], "format": "date-time"},
+      "server": {"type": ["string", "null"], "maxLength": 2048}, "path_template": {"type": ["string", "null"], "maxLength": 2048}, "http_method": {"enum": ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", null]}, "operation_id": {"type": ["string", "null"], "maxLength": 512}, "schema": {"type": ["object", "null"]}, "security_schemes": {"type": "array", "items": {"type": "string", "maxLength": 256}},
+      "revision": {"type": ["string", "null"], "maxLength": 256}, "capabilities": {"type": "array", "items": {"type": "string", "maxLength": 256}}, "uri_template": {"type": ["string", "null"], "maxLength": 2048}, "description_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}
+    }}
+  }
+}

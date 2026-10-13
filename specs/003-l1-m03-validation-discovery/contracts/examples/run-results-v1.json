@@ -1,0 +1,49 @@
+{
+  "validation": {
+    "schema_version": "1.0",
+    "validation_run_id": "018f0000-0000-7000-8000-000000000001",
+    "organization_id": "acme-data",
+    "source_id": "018f0000-0000-7000-8000-000000000002",
+    "config_version_id": "018f0000-0000-7000-8000-000000000003",
+    "config_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "policy_version": "validation-v1",
+    "status": "SUCCEEDED",
+    "steps": [
+      {"name": "CONFIG_SYNTAX", "order": 1, "status": "PASSED", "started_at": "2026-10-12T00:00:00Z", "completed_at": "2026-10-12T00:00:01Z", "attempt_count": 1, "evidence": {"operation": "validate_config"}, "truncated": false, "original_size": 31, "error_code": null},
+      {"name": "SECRET_RESOLUTION", "order": 2, "status": "PASSED", "started_at": "2026-10-12T00:00:01Z", "completed_at": "2026-10-12T00:00:02Z", "attempt_count": 1, "evidence": {"operation": "resolve_reference"}, "truncated": false, "original_size": 35, "error_code": null},
+      {"name": "DNS_NETWORK", "order": 3, "status": "PASSED", "started_at": "2026-10-12T00:00:02Z", "completed_at": "2026-10-12T00:00:03Z", "attempt_count": 1, "evidence": {"latency_ms": 4}, "truncated": false, "original_size": 16, "error_code": null},
+      {"name": "TLS_HANDSHAKE", "order": 4, "status": "PASSED", "started_at": "2026-10-12T00:00:03Z", "completed_at": "2026-10-12T00:00:04Z", "attempt_count": 1, "evidence": {"negotiated_version": "TLSv1.3"}, "truncated": false, "original_size": 31, "error_code": null},
+      {"name": "AUTHENTICATION", "order": 5, "status": "PASSED", "started_at": "2026-10-12T00:00:04Z", "completed_at": "2026-10-12T00:00:05Z", "attempt_count": 1, "evidence": {"operation": "authenticate"}, "truncated": false, "original_size": 28, "error_code": null},
+      {"name": "AUTHORIZATION", "order": 6, "status": "PASSED", "started_at": "2026-10-12T00:00:05Z", "completed_at": "2026-10-12T00:00:06Z", "attempt_count": 1, "evidence": {"permission": "metadata_read"}, "truncated": false, "original_size": 30, "error_code": null},
+      {"name": "PROTOCOL_CAPABILITY", "order": 7, "status": "PASSED", "started_at": "2026-10-12T00:00:06Z", "completed_at": "2026-10-12T00:00:07Z", "attempt_count": 1, "evidence": {"capability": "DISCOVER"}, "truncated": false, "original_size": 25, "error_code": null}
+    ],
+    "observed_health": "HEALTHY",
+    "error_code": null,
+    "requested_at": "2026-10-12T00:00:00Z",
+    "completed_at": "2026-10-12T00:00:07Z",
+    "request_id": "018f0000-0000-7000-8000-000000000004",
+    "correlation_id": "018f0000-0000-7000-8000-000000000005"
+  },
+  "discovery": {
+    "schema_version": "1.0",
+    "discovery_run_id": "018f0000-0000-7000-8000-000000000006",
+    "organization_id": "acme-data",
+    "source_id": "018f0000-0000-7000-8000-000000000002",
+    "config_version_id": "018f0000-0000-7000-8000-000000000003",
+    "validation_run_id": "018f0000-0000-7000-8000-000000000001",
+    "config_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "policy_version": "discovery-v1",
+    "status": "SUCCEEDED",
+    "attempt": 1,
+    "coverage": {"completed_scopes": ["public"], "unresolved_scopes": [], "accepted_pages": 1, "accepted_items": 1, "warning_codes": [], "partial_reason": null},
+    "candidate_id": "018f0000-0000-7000-8000-000000000007",
+    "change_type": "INITIAL",
+    "error_code": null,
+    "requested_at": "2026-10-12T00:00:08Z",
+    "completed_at": "2026-10-12T00:00:09Z",
+    "request_id": "018f0000-0000-7000-8000-000000000008",
+    "correlation_id": "018f0000-0000-7000-8000-000000000005"
+  }
+}

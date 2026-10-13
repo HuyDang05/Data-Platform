@@ -1,0 +1,19 @@
+"""Time, identity, queue, event, telemetry, and bounded-execution ports."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any, Protocol, TypeVar
+from uuid import UUID
+
+T = TypeVar("T")
+
+
+class RuntimePort(Protocol):
+    def now(self) -> datetime: ...
+    def uuid7(self) -> UUID: ...
+    def wake(self, task: str, resource_id: UUID) -> None: ...
+    def publish(self, event: dict[str, Any]) -> None: ...
+    def metric(self, name: str, value: float, labels: dict[str, str]) -> None: ...
+    def bounded(self, operation: Callable[[], T], timeout_seconds: int) -> T: ...

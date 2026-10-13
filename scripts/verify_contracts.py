@@ -33,6 +33,7 @@ from data_platform.shared.contracts.errors import ErrorEnvelope
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
+M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -190,6 +191,56 @@ def _validate_m02_candidates() -> int:
     return len(schemas)
 
 
+def _validate_m03_candidates() -> int:
+    schemas = {
+        path.name: _json_object(path) for path in sorted(M03_CONTRACT_ROOT.glob("*.schema.json"))
+    }
+    registry: Registry[Any] = Registry()
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
+    example_bindings: Mapping[str, tuple[str, str | None]] = {
+        "validation-result-v1.schema.json": ("run-results-v1.json", "validation"),
+        "discovery-result-v1.schema.json": ("run-results-v1.json", "discovery"),
+        "technical-discovery-page-v1.schema.json": ("technical-discovery-page-v1.json", None),
+        "observed-health-v1.schema.json": ("observed-health-v1.json", None),
+        "source-manifest-v1.schema.json": ("source-manifest-v1.json", None),
+        "connector-read-reference-v1.schema.json": ("connector-read-reference-v1.json", None),
+        "m03-publication-fact-v1.schema.json": (
+            "publication-coordination-v1.json",
+            "publication_fact",
+        ),
+        "reference-revoke-outcome-v2.schema.json": (
+            "publication-coordination-v1.json",
+            "revoke_outcome_v2",
+        ),
+        "problem-details-v2.schema.json": ("problem-details-v2.json", None),
+    }
+    for schema_name, (example_name, key) in example_bindings.items():
+        example: object = _json_object(M03_CONTRACT_ROOT / "examples" / example_name)
+        if key is not None:
+            example = _mapping(example, example_name)[key]
+        failures = sorted(
+            Draft202012Validator(
+                schemas[schema_name], registry=registry, format_checker=FormatChecker()
+            ).iter_errors(example),
+            key=lambda item: list(item.path),
+        )
+        if failures:
+            raise ContractViolation(f"{example_name} failed: {failures[0].message}")
+
+    event_examples = _json_object(M03_CONTRACT_ROOT / "examples" / "event-envelope-v1.json")
+    events = event_examples.get("events")
+    if not isinstance(events, list) or len(events) != 6:
+        raise ContractViolation("event-envelope-v1.json must contain six event variants")
+    event_validator = Draft202012Validator(
+        schemas["event-envelope-v1.schema.json"], format_checker=FormatChecker()
+    )
+    for event in events:
+        event_validator.validate(event)
+    return len(schemas)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -200,6 +251,7 @@ def verify_contracts() -> ContractReport:
 
     _validate_m01_candidates()
     m02_schema_count = _validate_m02_candidates()
+    m03_schema_count = _validate_m03_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -224,7 +276,7 @@ def verify_contracts() -> ContractReport:
         status="passed",
         registry_entries=tuple(sorted(CONTRACT_REGISTRY)),
         paths=tuple(sorted(paths)),
-        schema_count=len(schemas) + m02_schema_count,
+        schema_count=len(schemas) + m02_schema_count + m03_schema_count,
     )
 
 

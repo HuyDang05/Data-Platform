@@ -1,0 +1,53 @@
+# Traceability — L1-M03
+
+**Status**: Module-local implementation through T122 is present. Contract/static/targeted tests pass;
+coverage and the complete real-environment checkpoint do not.
+
+| Requirements | Design / contract | Planned tests | Required evidence |
+| --- | --- | --- | --- |
+| BR01, AC01 | `ValidationRun`, command receipt, lease; ValidationResultV1 | state, concurrent claim, crash/replay | run timeline and transition/effect counts |
+| BR02–03, AC02–03/12 | validation policy, step model, ObservedHealthV1, ProblemDetailsV2 | pipeline, TLS-before-secret, permission, sanitization | seven-step snapshot, health/error, zero-secret scan |
+| BR04, AC04 | discovery request gate and exact snapshots | clock/config/adapter/lifecycle no-mutation tests | stale-age and no-row assertions |
+| BR05, AC01/09 | DiscoveryRun/PageReceipt/Checkpoint; TechnicalDiscoveryPageV1 | paging, duplicate/corrupt page, lease recovery, partial/resume | checkpoint/coverage/attempt report |
+| BR06–08, AC05/14 | candidate/manifest model; SourceManifestV1; canonical algorithm | property tests across six source types and 100 permutations | seed, canonical bytes/hash, prohibited-read matrix |
+| BR09, AC06–08 | classifier and safe diff | INITIAL/NO_CHANGE/CONFIG_ONLY/NON_BREAKING/BREAKING matrix | classified diff fixtures and precedence report |
+| BR10, AC06–10/13 | M03PublicationFactV1, public participants, publication receipt | gate, fault injection, rollback, replay, lost response | transaction IDs and before/after row/event counts |
+| BR11, AC11–12 | ConnectorReadReferenceV1 | issue/resolve/renew/revoke/expire and audience/tenant races | lifecycle timeline and sanitized resolve samples |
+| BR12, AC11/13 | inbox receipt; ReferenceRevokeOutcomeV2 | duplicate/null-config/concurrent renew-revoke | affected IDs/count, outcome, dedupe counts |
+| BR13, AC06–13 | EventEnvelopeV1 and transactional outbox | schema, ordering, dispatcher crash/redelivery, consumer dedupe | canonical outbox row and effect counts |
+| BR14, AC14 | provenance, retention and artefact checksum | cleanup boundary, recompute, backup/restore | retention audit, restore integrity, fingerprint recompute |
+| NFR security | ports, sanitizer, tenant/audience policy | canary, cross-org, egress/DNS/TLS, forbidden operation | zero-occurrence and policy audit |
+| NFR performance/resource | streaming page assembly and artefact boundary | latency, volume, page/memory, 32 KiB/1 MiB/10 MiB | benchmark environment and percentile/resource report |
+| L1-CP03 | all public contracts and PostgreSQL adapters | real PostgreSQL end-to-end checkpoint | complete CP03 bundle and explicit approval |
+
+## Exact implementation and test links
+
+| Requirements | Production code | Executable tests | Outcome |
+| --- | --- | --- | --- |
+| BR01 / AC01 | `domain/runs.py`; `application/commands/request_validation.py`; `infrastructure/db/run_repository.py` | `unit/validation_discovery/test_runs.py`; `integration/validation_discovery/test_concurrency.py` | local PASS; PostgreSQL races pending |
+| BR02–03 / AC02–03 / AC12 | `domain/validation.py`; `domain/evidence.py`; `contracts/v1/health.py`; M02 `infrastructure/postgresql/validation_discovery.py` | `test_validation.py`; `test_evidence.py`; `test_postgresql_validation_discovery.py`; security suite | local PASS; real TLS/canary proof pending |
+| BR04–05 / AC04 / AC09 | `domain/discovery.py`; request/execute/resume discovery commands; discovery repository | `test_discovery.py`; `test_paging_and_recovery.py` | deterministic PASS; worker crash recovery pending |
+| BR06–08 / AC05 / AC14 | `domain/canonicalization.py`; `domain/manifests.py`; `domain/source_rules/`; artefact store | `test_canonicalization.py`; `test_source_rules.py`; `test_artefacts.py` | local PASS; provider volume/restore pending |
+| BR09 / AC06–08 | `domain/classification.py`; `domain/publication.py`; build/publish commands | `test_classification.py`; `test_publication.py` | local PASS |
+| BR10 / AC06–10 / AC13 | publication contract, transaction, M01 participant, outbox | `test_publication.py`; `test_m03_coordination.py`; `test_atomicity_and_delivery.py` | unit PASS; real fault injection pending |
+| BR11–12 / AC11–13 | reference contract/domain/commands; revoke inbox | `test_artefacts.py`; `test_reference_delivery_retention.py` | local PASS; database races pending |
+| BR13 / AC06–13 | event contract; delivery domain; outbox repository/dispatcher | delivery, worker, atomicity tests | local PASS; crash/redelivery pending |
+| BR14 / AC14 | retention domain/command; provenance and artefact store | retention/restore and artefact tests | local PASS; database restore pending |
+| Security NFR | sanitizer, authorization, safe problem details, query policy | `security/validation_discovery/test_isolation_and_sanitization.py` | NOT PASS in reference environment |
+| Performance/resource NFR | bounded pages/budgets/artefacts | `performance/validation_discovery/test_budgets.py` | NOT PASS in reference environment |
+| L1-CP03 | module-local composition; `l1m03_0001` | targeted 45-test run plus migration inspection | DRAFT / NOT PASS |
+
+Paths without a root prefix resolve under `src/data_platform/layer1/validation_discovery/` for code
+and `tests/layer1/` for tests. The rows explicitly cover BR01–BR14 and AC01–AC14; detailed task
+IDs remain in `tasks.md`.
+
+## Evidence locations
+
+- `integration/layer1/evidence/l1-m03-contract-gates.md`
+- `integration/layer1/evidence/l1-m03-domain-application-gates.md`
+- `integration/layer1/evidence/l1-m03-postgresql-integration.md`
+- `integration/layer1/evidence/l1-m03-security-performance.md`
+- `integration/layer1/evidence/l1-cp03-postgresql-layer1.md`
+
+Observed commands, hashes, environments, and limitations are in the five evidence files above.
+Skips, xfails, mocks of the PostgreSQL checkpoint, or manually asserted outcomes do not satisfy CP03.

@@ -34,13 +34,16 @@ class SqlUnitOfWork:
     confirmations: SqlArchiveConfirmationStore
     projections: SqlExternalProjectionStore
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    def __init__(
+        self, session_factory: sessionmaker[Session], *, session: Session | None = None
+    ) -> None:
         self._session_factory = session_factory
+        self._external_session = session
         self._session: Session | None = None
         self._committed = False
 
     def __enter__(self) -> SqlUnitOfWork:
-        session = self._session_factory()
+        session = self._external_session or self._session_factory()
         self._session = session
         self.sources = SqlSourceRepository(session)
         self.queries = SqlSourceQueryRepository(session)
@@ -60,16 +63,20 @@ class SqlUnitOfWork:
         if self._session is None:
             return
         try:
-            if exc_type is not None or not self._committed:
+            if self._external_session is None and (exc_type is not None or not self._committed):
                 self._session.rollback()
         finally:
-            self._session.close()
+            if self._external_session is None:
+                self._session.close()
             self._session = None
 
     def commit(self) -> None:
         if self._session is None:
             raise RuntimeError("unit of work is not active")
-        self._session.commit()
+        if self._external_session is None:
+            self._session.commit()
+        else:
+            self._session.flush()
         self._committed = True
 
     def rollback(self) -> None:

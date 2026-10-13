@@ -16,9 +16,12 @@ production code and are not Spec-Kit modules.
   catalog, exact pinning, pure six-source policy, cursor/reader invariants, and deterministic journey
   passed. Provider integration, environment, security hardening, performance, migrations, global
   bootstrap, deployment, and production activation remain pending; this is not checkpoint PASS.
-- L1-CP03: **DRAFT / NOT_IMPLEMENTED** — L1-M03 validation/discovery and immutable manifest handoff.
+- L1-CP03: **DRAFT / MODULE-LOCAL IMPLEMENTED / NOT PASS (2026-10-12)** — contracts, domain,
+  application, adapters, module-local API/workers, and the 13-table migration exist. Static gates,
+  45 targeted tests, and real migration/downgrade isolation passed. M03 coverage is 74.17% (<90%)
+  and repository coverage is 81.23% (<85%); real PostgreSQL races/faults/restore, reference-environment
+  security/performance, the complete CP03 journey, and explicit approval are still missing.
 
-L1-M01 is implemented against the reviewed CP00 contract baseline and remains disconnected from
-the global composition root. Production activation stays gated on real PostgreSQL migration and
-concurrency evidence plus separate approval.
+Layer 1 remains disconnected from the global composition root. Production activation stays gated on
+the outstanding CP03 evidence and separate approval; see `evidence/l1-cp03-postgresql-layer1.md`.
 

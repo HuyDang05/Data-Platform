@@ -24,6 +24,7 @@ COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
 EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
+LAYER1_MIGRATION_HEAD = "l1m03_0001"
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{2,62}$")
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)(?:_FILE)?$")
@@ -233,7 +234,7 @@ def migration_check() -> dict[str, object]:
     layer1 = ScriptDirectory.from_config(
         Config(str(PROJECT_ROOT / "alembic-layer1.ini"))
     ).get_heads()
-    ok = foundation == [FOUNDATION_MIGRATION_HEAD] and layer1 == []
+    ok = foundation == [FOUNDATION_MIGRATION_HEAD] and layer1 == [LAYER1_MIGRATION_HEAD]
     return {"ok": ok, "foundation_heads": foundation, "layer1_heads": layer1}
 
 

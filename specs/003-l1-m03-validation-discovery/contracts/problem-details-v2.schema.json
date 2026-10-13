@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:problem-details:2.0",
+  "title": "ProblemDetailsV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "catalog_version", "type", "title", "status", "detail", "instance", "error_code", "retryable", "request_id", "correlation_id", "incident_id", "failed_gates"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "catalog_version": {"const": "layer1-errors-2.0"},
+    "type": {"type": "string", "format": "uri", "maxLength": 2048},
+    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+    "status": {"type": "integer", "minimum": 400, "maximum": 599},
+    "detail": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "instance": {"type": ["string", "null"], "maxLength": 2048},
+    "error_code": {"type": "string", "pattern": "^L1-[A-Z0-9-]+$", "maxLength": 64},
+    "retryable": {"type": "boolean"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "incident_id": {"type": ["string", "null"], "maxLength": 128},
+    "failed_gates": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64}}
+  }
+}
