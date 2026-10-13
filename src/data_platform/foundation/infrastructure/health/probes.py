@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from pydantic import SecretStr
 from redis import Redis
 from sqlalchemy import Engine, text
 
@@ -54,14 +55,14 @@ class MigrationCompatibilityProbe:
 class RedisPingProbe:
     """Issue a finite Redis PING and return only allowlisted status data."""
 
-    def __init__(self, broker_url: str, *, timeout_seconds: float) -> None:
+    def __init__(self, broker_url: SecretStr, *, timeout_seconds: float) -> None:
         self._broker_url = broker_url
         self._timeout_seconds = timeout_seconds
 
     def check(self) -> HealthProbeResult:
         started = time.monotonic()
         client = Redis.from_url(
-            self._broker_url,
+            self._broker_url.get_secret_value(),
             socket_connect_timeout=self._timeout_seconds,
             socket_timeout=self._timeout_seconds,
         )

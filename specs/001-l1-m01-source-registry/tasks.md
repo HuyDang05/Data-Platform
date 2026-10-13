@@ -135,6 +135,11 @@ unchanged until CP01 approval authorizes a separate activation change.
 
 ## Phase 6 — Tests and verification
 
+> Local-first execution note (2026-10-13): real-PostgreSQL environment work is temporarily
+> deferred. T089-T092 remain required and unchecked; deterministic/local tests are not completion
+> evidence for them. Because T097 depends on T089-T092 and the full quality gate, it also remains
+> unchecked until that environment-backed work resumes.
+
 - [X] T077 [P] [T] Validate every candidate JSON Schema, canonical example, forbidden extra field, version mismatch, UUID/date-time format, and sensitive-field exclusion in `tests/layer1/contract/source_registry/test_json_schemas.py`.
 - [X] T078 [P] [T] Validate the management OpenAPI paths, operations, local references, media types, headers, status codes, and strict request/response shapes in `tests/layer1/contract/source_registry/test_management_openapi.py`.
 - [X] T079 [P] [T] Validate runtime public-model parity plus M02/M03/L5 producer/consumer fixtures without internal imports in `tests/layer1/contract/source_registry/test_consumer_compatibility.py`.

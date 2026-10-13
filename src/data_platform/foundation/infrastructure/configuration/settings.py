@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 from typing import Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -70,7 +70,13 @@ class EnvironmentConfiguration(BaseSettings):
     secret_root: Path
     operational_password_file: Path
     dev_token_file: Path
-    broker_url: str
+    broker_url: str | None = None
+    broker_host: str | None = None
+    broker_port: int | None = Field(default=None, ge=1, le=65535)
+    broker_database: int | None = Field(default=None, ge=0, le=15)
+    broker_user: str | None = Field(default=None, min_length=1, max_length=128)
+    broker_password_file: Path | None = None
+    broker_tls: bool | None = None
 
     health_check_timeout_seconds: float = 2.0
     health_overall_timeout_seconds: float = 5.0
@@ -101,13 +107,35 @@ class EnvironmentConfiguration(BaseSettings):
 
     @field_validator("broker_url")
     @classmethod
-    def validate_broker_url(cls, value: str) -> str:
+    def validate_broker_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         parsed = urlsplit(value)
         if parsed.scheme not in {"redis", "rediss"} or not parsed.hostname:
             raise ValueError("broker_url must be a Redis URL")
         if parsed.username or parsed.password:
             raise ValueError("broker_url must not contain inline credentials")
         return value
+
+    @field_validator("broker_host")
+    @classmethod
+    def normalize_broker_host(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower().rstrip(".")
+        if not normalized or any(character.isspace() for character in normalized):
+            raise ValueError("broker host is invalid")
+        return normalized
+
+    @field_validator("broker_user")
+    @classmethod
+    def normalize_broker_user(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized or any(character.isspace() for character in normalized):
+            raise ValueError("broker user is invalid")
+        return normalized
 
     @field_validator(
         "health_check_timeout_seconds",
@@ -139,15 +167,31 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("worker soft < hard < broker visibility < smoke deadline is required")
         if self.result_retention_hours < 24:
             raise ValueError("result retention must be at least 24 hours")
+        managed_broker = (
+            self.broker_host,
+            self.broker_port,
+            self.broker_database,
+            self.broker_user,
+            self.broker_password_file,
+            self.broker_tls,
+        )
+        if any(value is not None for value in managed_broker) and not all(
+            value is not None for value in managed_broker
+        ):
+            raise ValueError("managed broker configuration must define every broker field")
+        if not any(value is not None for value in managed_broker) and self.broker_url is None:
+            raise ValueError("broker_url or complete managed broker configuration is required")
         self._validate_secret_paths()
         return self
 
     def _validate_secret_paths(self) -> None:
         root = self.secret_root.resolve()
-        resolved = [
+        resolved: list[Path] = [
             self.operational_password_file.resolve(),
             self.dev_token_file.resolve(),
         ]
+        if self.broker_password_file is not None:
+            resolved.append(self.broker_password_file.resolve())
         if len(set(resolved)) != len(resolved):
             raise ValueError("each runtime secret must use a different file")
         for path in resolved:
@@ -170,6 +214,29 @@ class EnvironmentConfiguration(BaseSettings):
 
     def development_token(self) -> SecretStr:
         return self._read_secret(self.dev_token_file)
+
+    def broker_connection_url(self) -> SecretStr:
+        """Resolve one runtime broker URL without exposing managed credentials in settings."""
+        if self.broker_host is None:
+            if self.broker_url is None:  # pragma: no cover - guarded by model validation
+                raise ValueError("broker configuration is incomplete")
+            return SecretStr(self.broker_url)
+        if (
+            self.broker_port is None
+            or self.broker_database is None
+            or self.broker_user is None
+            or self.broker_password_file is None
+            or self.broker_tls is None
+        ):  # pragma: no cover - guarded by model validation
+            raise ValueError("managed broker configuration is incomplete")
+        password = self._read_secret(self.broker_password_file).get_secret_value()
+        scheme = "rediss" if self.broker_tls else "redis"
+        user = quote(self.broker_user, safe="")
+        encoded_password = quote(password, safe="")
+        return SecretStr(
+            f"{scheme}://{user}:{encoded_password}@{self.broker_host}:"
+            f"{self.broker_port}/{self.broker_database}"
+        )
 
     def operational_database_url(self) -> URL:
         return URL.create(

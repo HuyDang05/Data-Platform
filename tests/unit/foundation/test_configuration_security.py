@@ -37,6 +37,12 @@ def _settings_values(tmp_path: Path) -> tuple[dict[str, object], str]:
             "operational_password_file": operational,
             "dev_token_file": token,
             "broker_url": "redis://redis:6379/0",
+            "broker_host": None,
+            "broker_port": None,
+            "broker_database": None,
+            "broker_user": None,
+            "broker_password_file": None,
+            "broker_tls": None,
         },
         canary,
     )
@@ -50,7 +56,7 @@ def _settings_values(tmp_path: Path) -> tuple[dict[str, object], str]:
         ("bind_host", "192.0.2.10"),
         ("publish_timeout_seconds", float("nan")),
         ("max_execution_attempts", 6),
-        ("broker_url", "redis://user:password@redis:6379/0"),
+        ("broker_url", "redis://user:password@redis:6379/0"),  # pragma: allowlist secret
     ],
 )
 def test_invalid_configuration_names_field_without_exposing_secret(
@@ -60,7 +66,7 @@ def test_invalid_configuration_names_field_without_exposing_secret(
     values[field] = value
 
     with pytest.raises(ValidationError) as captured:
-        EnvironmentConfiguration.model_validate(values)
+        EnvironmentConfiguration(_env_file=None, **values)
 
     assert field in str(captured.value)
     assert canary not in str(captured.value)
@@ -72,7 +78,7 @@ def test_missing_required_configuration_fails_before_runtime_construction(tmp_pa
     values.pop("environment_id")
 
     with pytest.raises(ValidationError) as captured:
-        EnvironmentConfiguration.model_validate(values)
+        EnvironmentConfiguration(_env_file=None, **values)
 
     assert "environment_id" in str(captured.value)
     assert canary not in str(captured.value)
@@ -93,6 +99,29 @@ def test_inline_secret_assignment_is_reported_without_echoing_value(tmp_path: Pa
 
     assert violations == ("1: inline secret is forbidden",)
     assert inline_value not in str(violations)
+
+
+@pytest.mark.unit
+def test_managed_broker_secret_must_be_file_backed_and_scoped(tmp_path: Path) -> None:
+    values, canary = _settings_values(tmp_path)
+    outside = tmp_path / "outside-broker-password"
+    outside.write_text(f"{canary}-broker", encoding="utf-8")
+    values.update(
+        {
+            "broker_host": "redis.example.com",
+            "broker_port": 16379,
+            "broker_database": 0,
+            "broker_user": "default",
+            "broker_password_file": outside,
+            "broker_tls": True,
+        }
+    )
+
+    with pytest.raises(ValidationError) as captured:
+        EnvironmentConfiguration(_env_file=None, **values)
+
+    assert "secret file must be located inside secret_root" in str(captured.value)
+    assert canary not in str(captured.value)
 
 
 @pytest.mark.unit

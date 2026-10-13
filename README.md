@@ -1,21 +1,26 @@
-# Data Platform — Architecture Reset Baseline
+# Data Platform — Module-first baseline
 
-This repository now contains the foundation runtime and a deliberately empty Layer 1 skeleton.
-The reset replaces the previous feature-sequence architecture with a module-first,
-contract-first modular monolith. Layer 1 business behavior is **NOT_IMPLEMENTED**.
+This repository contains the executable foundation runtime plus module-local, incomplete Layer 1
+implementations for L1-M01, L1-M02, and L1-M03. Layer 1 is **not globally activated** and must not
+be treated as operational or complete. The reset baseline was subsequently extended without yet
+wiring the Layer 1 modules into the main API/worker composition.
 
 ## Executable scope
 
-Only these capabilities are executable:
+Globally executable capabilities are limited to:
 
 - foundation health, migration compatibility, audit and diagnostic smoke workflow;
 - one PostgreSQL operational database and one Redis broker;
 - one API process and one foundation worker;
-- foundation migration head `f000_0001`.
+- foundation migration head `f000_0001` through the main process role.
 
-Layer 1 currently contains boundary documentation and package markers only. Its six proposed
-contracts remain DRAFT in [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md).
-No Layer 2 runtime, frontend, source connector or business workflow is active.
+Layer 1 has contracts, domain/application code, SQLAlchemy mappings, isolated migrations,
+module-local routers/workers, and a partial PostgreSQL metadata adapter. M01/M03 routers are not
+mounted in the main API, their workers are not registered in the main worker, M03 production routes
+still return stub data, and CP03 is DRAFT/NOT PASS. Contract maturity is mixed and recorded in
+[integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
+[P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable
+baseline and remaining gaps. No Layer 2 runtime or frontend is active.
 
 ## Repository shape
 
@@ -23,12 +28,12 @@ No Layer 2 runtime, frontend, source connector or business workflow is active.
 src/data_platform/
 ├── foundation/        # executable platform foundation
 ├── shared/            # stable cross-module kernel/contracts/observability
-├── layer1/            # NOT_IMPLEMENTED module-first skeleton
+├── layer1/            # module-local implementation; globally disabled/incomplete
 └── bootstrap.py       # foundation-only composition root
 ```
 
-Reserved Layer 1 module specs are listed in [specs/README.md](specs/README.md). Migration and
-salvage evidence is under [docs/migration](docs/migration).
+Layer 1 module specs are indexed in [specs/README.md](specs/README.md). Migration and salvage
+evidence is under [docs/migration](docs/migration).
 
 ## Local commands
 
@@ -55,7 +60,7 @@ the executable contract registry, and non-integration tests. The architecture ga
 - foundation/shared do not import layers;
 - Layer 1 domain remains framework-free;
 - cross-layer internals are forbidden;
-- bootstrap remains foundation-only;
+- bootstrap remains foundation-only until the Layer 1 activation gate;
 - Layer 1 contracts are versioned and ORM-free;
 - superseded runtime terms and versioned routes do not re-enter active code/config.
 

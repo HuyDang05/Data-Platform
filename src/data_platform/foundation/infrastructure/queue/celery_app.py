@@ -15,7 +15,8 @@ SMOKE_TASK_NAME = "data_platform.foundation.smoke"
 
 def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
     """Create the foundation worker with safe serialization and finite transport waits."""
-    app = Celery("data-platform-foundation", broker=settings.broker_url, backend=None)
+    broker_url = settings.broker_connection_url().get_secret_value()
+    app = Celery("data-platform-foundation", broker=broker_url, backend=None)
     transport_timeout = min(0.5, settings.publish_timeout_seconds / 3)
     app.conf.update(
         accept_content=["json"],

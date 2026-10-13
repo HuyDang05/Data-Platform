@@ -27,8 +27,9 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
     token = secret_root / "token"
     operational.write_text("operational-secret", encoding="utf-8")
     token.write_text("token-secret", encoding="utf-8")
-    return EnvironmentConfiguration.model_validate(
-        {
+    return EnvironmentConfiguration(
+        _env_file=None,
+        **{
             "profile": "development",
             "environment_id": "foundation-dev",
             "tenant_id": "synthetic-tenant",
@@ -45,7 +46,13 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
             "operational_password_file": operational,
             "dev_token_file": token,
             "broker_url": "redis://redis:6379/0",
-        }
+            "broker_host": None,
+            "broker_port": None,
+            "broker_database": None,
+            "broker_user": None,
+            "broker_password_file": None,
+            "broker_tls": None,
+        },
     )
 
 
@@ -70,6 +77,34 @@ def test_celery_shell_is_foundation_only_json_and_resultless(tmp_path: Path) -> 
     assert app.conf.result_backend is None
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
     assert app.conf.task_routes == {"data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}}
+
+
+@pytest.mark.unit
+def test_celery_shell_uses_managed_broker_credentials_from_file(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    broker_password = settings.secret_root / "broker"
+    broker_password.write_text("synthetic broker value", encoding="utf-8")
+    values = settings.model_dump()
+    values.update(
+        {
+            "broker_host": "redis.example.com",
+            "broker_port": 16379,
+            "broker_database": 0,
+            "broker_user": "default",
+            "broker_password_file": broker_password,
+            "broker_tls": True,
+        }
+    )
+    managed = EnvironmentConfiguration(_env_file=None, **values)
+
+    app = create_celery_app(managed)
+
+    expected_broker_url = (
+        "rediss://default:"
+        "synthetic%20broker%20value@"
+        "redis.example.com:16379/0"
+    )
+    assert app.conf.broker_url == expected_broker_url
 
 
 @pytest.mark.unit

@@ -29,6 +29,35 @@ validated Compose project and never passes `--volumes`.
 The active services are exactly `operational-db`, `redis`, `api`, and `worker`.
 Existing volumes from the superseded architecture are not adopted or deleted.
 
+## Run against managed PostgreSQL and Redis
+
+The API and worker can run directly on the host without Docker. Configure the existing
+`DATA_PLATFORM_OPERATIONAL_IDENTITY__*` fields for PostgreSQL and keep its password in
+`DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE`.
+
+For Redis Cloud, set all six managed broker fields shown in `.env.example`: host, port,
+database, user, password-file, and TLS. The password file must be a non-empty, distinct file
+inside `DATA_PLATFORM_SECRET_ROOT`. The managed fields take precedence over
+`DATA_PLATFORM_BROKER_URL`; the latter remains supported for a credential-free local Redis.
+Use the TLS value required by the provider. `false` sends broker traffic without transport
+encryption and is unsuitable across an untrusted network.
+
+Run the foundation migration and processes from separate terminals:
+
+```powershell
+$env:PGSSLMODE = "require"
+.venv\Scripts\python.exe -m data_platform.bootstrap migrate
+.venv\Scripts\python.exe -m data_platform.bootstrap api
+.venv\Scripts\python.exe -m data_platform.bootstrap worker
+```
+
+On native Windows, the bootstrap selects Celery's `solo` pool because the prefork pool relies
+on process primitives that are not reliable there. Linux and container runtimes retain Celery's
+default pool.
+
+No Redis or PostgreSQL credential is placed in a URL in `.env`; the runtime resolves each
+secret only from its configured file.
+
 ## Failure handling
 
 If Docker is unavailable, local static gates remain usable but container build, fresh migration,

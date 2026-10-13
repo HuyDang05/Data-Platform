@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -156,7 +157,7 @@ def build_runtime(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
         migration_probe=MigrationCompatibilityProbe(migration),
         broker_probe=RedisPingProbe(
-            runtime_settings.broker_url,
+            runtime_settings.broker_connection_url(),
             timeout_seconds=runtime_settings.health_check_timeout_seconds,
         ),
         build=runtime_build,
@@ -210,6 +211,14 @@ def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a foundation process role")
     parser.add_argument("role", choices=("api", "worker", "migrate", "migration-status"))
     return parser
+
+
+def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
+    """Select a Celery pool compatible with the current process platform."""
+    arguments = ["worker", "--loglevel=INFO", f"--queues={FOUNDATION_QUEUE}"]
+    if platform == "win32":
+        arguments.append("--pool=solo")
+    return arguments
 
 
 def _print_platform_error(error: PlatformError) -> None:
@@ -276,7 +285,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:
-        runtime.celery.worker_main(["worker", "--loglevel=INFO", f"--queues={FOUNDATION_QUEUE}"])
+        runtime.celery.worker_main(_worker_arguments())
         return 0
     finally:
         worker_process_init.disconnect(reset_database_pool_after_fork)

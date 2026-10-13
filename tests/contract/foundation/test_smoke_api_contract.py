@@ -31,8 +31,9 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
         path = secret_root / name
         path.write_text(f"{name}-secret-value", encoding="utf-8")
         paths[name] = path
-    return EnvironmentConfiguration.model_validate(
-        {
+    return EnvironmentConfiguration(
+        _env_file=None,
+        **{
             "profile": "test",
             "environment_id": "foundation-test",
             "tenant_id": "synthetic-tenant",
@@ -49,7 +50,13 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
             "operational_password_file": paths["operational"],
             "dev_token_file": paths["token"],
             "broker_url": "redis://redis:6379/0",
-        }
+            "broker_host": None,
+            "broker_port": None,
+            "broker_database": None,
+            "broker_user": None,
+            "broker_password_file": None,
+            "broker_tls": None,
+        },
     )
 
 

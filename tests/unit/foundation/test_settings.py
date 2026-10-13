@@ -38,6 +38,12 @@ def _valid_settings(tmp_path: Path) -> dict[str, object]:
         "dev_token_file": _write_secret(secret_root / "token", "dev-token\n"),
         "secret_root": secret_root,
         "broker_url": "redis://redis:6379/0",
+        "broker_host": None,
+        "broker_port": None,
+        "broker_database": None,
+        "broker_user": None,
+        "broker_password_file": None,
+        "broker_tls": None,
     }
 
 
@@ -57,11 +63,56 @@ def test_database_identity_is_canonical_and_credential_free() -> None:
 
 @pytest.mark.unit
 def test_settings_load_secrets_only_from_scoped_files(tmp_path: Path) -> None:
-    settings = EnvironmentConfiguration.model_validate(_valid_settings(tmp_path))
+    settings = EnvironmentConfiguration(_env_file=None, **_valid_settings(tmp_path))
 
     assert settings.operational_password().get_secret_value() == "op-pass"
     assert settings.development_token().get_secret_value() == "dev-token"
     assert "op-pass" not in repr(settings)
+
+
+@pytest.mark.unit
+def test_managed_broker_configuration_uses_file_backed_credentials(tmp_path: Path) -> None:
+    values = _valid_settings(tmp_path)
+    secret_root = values["secret_root"]
+    assert isinstance(secret_root, Path)
+    broker_password = _write_secret(secret_root / "broker", "broker value:@/%\n")
+    values.update(
+        {
+            "broker_host": " Redis.Example.COM. ",
+            "broker_port": 16379,
+            "broker_database": 0,
+            "broker_user": "default",
+            "broker_password_file": broker_password,
+            "broker_tls": True,
+        }
+    )
+
+    settings = EnvironmentConfiguration(_env_file=None, **values)
+
+    expected_broker_url = (
+        "rediss://default:"
+        "broker%20value%3A%40%2F%25@"
+        "redis.example.com:16379/0"
+    )
+    assert settings.broker_connection_url().get_secret_value() == expected_broker_url
+    assert "broker value" not in repr(settings)
+    assert "broker value" not in str(settings.broker_connection_url())
+
+
+@pytest.mark.unit
+def test_legacy_local_broker_url_remains_supported(tmp_path: Path) -> None:
+    settings = EnvironmentConfiguration(_env_file=None, **_valid_settings(tmp_path))
+
+    assert settings.broker_connection_url().get_secret_value() == "redis://redis:6379/0"
+
+
+@pytest.mark.unit
+def test_partial_managed_broker_configuration_is_rejected(tmp_path: Path) -> None:
+    values = _valid_settings(tmp_path)
+    values["broker_host"] = "redis.example.com"
+
+    with pytest.raises(ValidationError, match="managed broker configuration"):
+        EnvironmentConfiguration(_env_file=None, **values)
 
 
 @pytest.mark.unit
@@ -70,7 +121,7 @@ def test_unknown_legacy_database_fields_are_rejected(tmp_path: Path) -> None:
     values["crm_identity"] = {"host": "other-db", "port": 5432, "database": "other"}
 
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        EnvironmentConfiguration.model_validate(values)
+        EnvironmentConfiguration(_env_file=None, **values)
 
 
 @pytest.mark.unit
@@ -81,7 +132,7 @@ def test_empty_secret_is_rejected_during_configuration_validation(tmp_path: Path
     token_file.write_text("\n", encoding="utf-8")
 
     with pytest.raises(ValidationError, match="must not be empty"):
-        EnvironmentConfiguration.model_validate(values)
+        EnvironmentConfiguration(_env_file=None, **values)
 
 
 @pytest.mark.unit
@@ -104,4 +155,4 @@ def test_budget_relationships_are_finite_and_bounded(
     values.update(overrides)
 
     with pytest.raises(ValidationError, match=message):
-        EnvironmentConfiguration.model_validate(values)
+        EnvironmentConfiguration(_env_file=None, **values)

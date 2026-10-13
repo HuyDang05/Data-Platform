@@ -21,8 +21,9 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
     for name in ("operational", "token"):
         files[name] = root / name
         files[name].write_text(f"runtime-{name}-value", encoding="utf-8")
-    return EnvironmentConfiguration.model_validate(
-        {
+    return EnvironmentConfiguration(
+        _env_file=None,
+        **{
             "profile": "development",
             "environment_id": "foundation-development",
             "tenant_id": "tenant-development",
@@ -39,7 +40,13 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
             "operational_password_file": files["operational"],
             "dev_token_file": files["token"],
             "broker_url": "redis://redis:6379/0",
-        }
+            "broker_host": None,
+            "broker_port": None,
+            "broker_database": None,
+            "broker_user": None,
+            "broker_password_file": None,
+            "broker_tls": None,
+        },
     )
 
 

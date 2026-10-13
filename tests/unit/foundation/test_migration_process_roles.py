@@ -70,12 +70,23 @@ def test_compatible_api_and_worker_reach_their_process_shells(
 
     assert bootstrap.main(["worker"]) == 0
     runtime.celery.worker_main.assert_called_once_with(
-        [
-            "worker",
-            "--loglevel=INFO",
-            "--queues=foundation.smoke.v1",
-        ]
+        bootstrap._worker_arguments(platform="win32")
     )
+
+
+@pytest.mark.unit
+def test_windows_worker_uses_solo_pool_while_linux_keeps_default_pool() -> None:
+    assert bootstrap._worker_arguments(platform="win32") == [
+        "worker",
+        "--loglevel=INFO",
+        "--queues=foundation.smoke.v1",
+        "--pool=solo",
+    ]
+    assert bootstrap._worker_arguments(platform="linux") == [
+        "worker",
+        "--loglevel=INFO",
+        "--queues=foundation.smoke.v1",
+    ]
 
 
 @pytest.mark.unit

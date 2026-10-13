@@ -37,6 +37,12 @@ def _settings(tmp_path: Path) -> dict[str, object]:
         "operational_password_file": operational,
         "dev_token_file": token,
         "broker_url": "redis://redis:6379/0",
+        "broker_host": None,
+        "broker_port": None,
+        "broker_database": None,
+        "broker_user": None,
+        "broker_password_file": None,
+        "broker_tls": None,
     }
 
 
@@ -56,7 +62,7 @@ def test_database_identity_rejects_unsafe_names() -> None:
 
 @pytest.mark.unit
 def test_database_url_uses_only_the_one_operational_identity(tmp_path: Path) -> None:
-    settings = EnvironmentConfiguration.model_validate(_settings(tmp_path))
+    settings = EnvironmentConfiguration(_env_file=None, **_settings(tmp_path))
     url = settings.operational_database_url()
 
     assert url.host == "operational-db"
