@@ -20,7 +20,9 @@ mounted in the main API, their workers are not registered in the main worker, M0
 still return stub data, and CP03 is DRAFT/NOT PASS. Contract maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
 [P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable
-baseline and remaining gaps. No Layer 2 runtime or frontend is active.
+baseline and remaining gaps. No Layer 2 runtime or production frontend is active. An explicit,
+non-production Demo-0..5 console is available for the narrow PostgreSQL journey below; it does not
+activate Layer 1 in the foundation bootstrap or change any checkpoint status.
 
 ## Repository shape
 
@@ -66,3 +68,38 @@ the executable contract registry, and non-integration tests. The architecture ga
 
 See [docs/runbooks/local-development.md](docs/runbooks/local-development.md) and
 [docs/architecture/boundaries.md](docs/architecture/boundaries.md).
+
+## Demo-0 through Demo-5 management console
+
+This opt-in profile uses the PostgreSQL and Redis settings already present in `.env`. It registers
+the configured operational PostgreSQL database as a source, stores the source in the reviewed M01
+tables, validates the connection, and reads only `information_schema` metadata for the selected
+schemas. Credentials remain in backend secret files and are never accepted by the browser API.
+With Supabase and Redis Cloud configured, this demo path does not require Docker, WSL, or a VM.
+
+Prepare the reviewed foundation/M01 migrations, ensure the repeatable demo source exists, and start
+the API plus management console with one command:
+
+```powershell
+.venv\Scripts\python.exe scripts/dev_local.py
+```
+
+Open `http://127.0.0.1:8000`. The page shows foundation health, source registration, connection
+validation, the real PostgreSQL schema/table/column tree, and a minimal gated publish action backed
+by M01. Source rows and the active published version persist in Supabase, so a browser refresh or
+process restart reloads them from M01. The demo preparation is idempotent and does not delete data,
+volumes, or secret files. Use `--prepare-only` to prepare/check without starting the server, or
+`--no-seed` to skip creation of the repeatable `supabase-demo` source.
+
+To verify the same health, validation, discovery, publish, and restart-persistence journey without a
+browser:
+
+```powershell
+.venv\Scripts\python.exe scripts/demo_smoke.py
+```
+
+This demo adapter deliberately supports only the configured operational PostgreSQL credential. Its
+publish action is a minimal M01 configuration activation for demonstration; it is not the complete
+M03 manifest publication workflow. The profile does not mount M01/M02/M03 into
+`data_platform.bootstrap`, register Layer 1 workers, publish a production manifest, or claim
+CP03/`LAYER1_IMPLEMENTED` completion.

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1728" />
+    <title>Nexus · Data Operations</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-symbol">N</span><div><strong>Nexus</strong><small>Data Operations</small></div></div>
+        <div class="workspace-switcher"><span class="workspace-icon">DP</span><div><small>WORKSPACE</small><strong>Data Platform</strong></div><span class="chevron">⌄</span></div>
+        <nav>
+          <p class="nav-label">OPERATIONS</p>
+          <a class="nav-item active" href="/"><span class="nav-icon">⌘</span>Control center</a>
+          <span class="nav-item muted"><span class="nav-icon">◇</span>Data catalog <em>Soon</em></span>
+          <span class="nav-item muted"><span class="nav-icon">⇄</span>Pipelines <em>Soon</em></span>
+          <p class="nav-label">GOVERNANCE</p>
+          <span class="nav-item muted"><span class="nav-icon">⌾</span>Lineage <em>Soon</em></span>
+          <span class="nav-item muted"><span class="nav-icon">✓</span>Policies <em>Soon</em></span>
+        </nav>
+        <div class="environment-card"><div><span class="live-dot"></span><strong>Development</strong></div><p>Demo profile · Supabase</p></div>
+        <div class="sidebar-user"><span class="avatar">DO</span><div><strong>Demo Operator</strong><small>Platform administrator</small></div><span>•••</span></div>
+      </aside>
+
+      <div class="app-main">
+        <div class="topbar">
+          <div class="breadcrumbs"><span>Operations</span><b>/</b><strong>Source control</strong></div>
+          <div class="top-actions"><button class="search-button"><span>⌕</span> Search platform <kbd>⌘ K</kbd></button><button class="square-button" aria-label="Notifications">♢</button><span class="top-avatar">DO</span></div>
+        </div>
+
+        <main>
+          <header class="page-header">
+            <div><div class="eyebrow"><span>DATA OPERATIONS</span><i></i><span>CONTROL PLANE</span></div><h1>Source control center</h1><p>Register, validate and publish trusted PostgreSQL metadata from one workspace.</p></div>
+            <button id="open-create" class="button primary"><span>＋</span> Add data source</button>
+          </header>
+
+          <section class="metric-grid">
+            <article class="metric-card status-card"><div class="metric-top"><span class="metric-icon green">⌁</span><span class="metric-label">Platform status</span><button id="refresh-health" class="mini-button">↻</button></div><div class="metric-value-row"><span id="health-dot" class="status-dot loading"></span><strong id="health-label">Checking…</strong></div><div id="health-checks" class="metric-meta"></div></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-icon blue">▦</span><span class="metric-label">Connected sources</span></div><div class="metric-value-row"><strong id="metric-source-count" class="metric-number">—</strong></div><p class="metric-meta">PostgreSQL operational sources</p></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-icon purple">⌘</span><span class="metric-label">Metadata assets</span></div><div class="metric-value-row"><strong id="metric-column-count" class="metric-number">—</strong></div><p class="metric-meta">Discovered technical columns</p></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-icon amber">↑</span><span class="metric-label">Publication</span></div><div class="metric-value-row"><strong id="metric-publish-state" class="metric-state">Not published</strong></div><p id="metric-publish-meta" class="metric-meta">Select a source to inspect</p></article>
+          </section>
+
+          <section class="control-grid">
+            <aside class="surface source-catalog">
+              <div class="surface-header"><div><h2>Source registry</h2><p id="source-count">Loading registry…</p></div><button id="refresh-sources" class="square-button" title="Reload sources">↻</button></div>
+              <div class="catalog-tools"><div class="catalog-search">⌕ <span>Filter sources</span></div><button class="filter-button">All statuses⌄</button></div>
+              <div id="source-list" class="source-list"></div>
+              <div class="catalog-footer"><span>Managed by M01 registry</span><span>● Live</span></div>
+            </aside>
+
+            <section class="surface source-workspace">
+              <div id="empty-state" class="empty-state"><div class="empty-visual"><span>⌘</span></div><span class="overline">NO SOURCE SELECTED</span><h2>Choose a source to begin</h2><p>Review connection health, inspect technical metadata and manage publication.</p><button class="button secondary" onclick="document.querySelector('#open-create').click()">Add your first source</button></div>
+              <div id="source-detail" class="hidden">
+                <div class="detail-header">
+                  <div class="source-identity"><span class="database-logo">PG</span><div><div class="source-badges"><span class="badge postgres">POSTGRESQL</span><span id="detail-lifecycle" class="badge neutral"></span></div><h2 id="detail-name"></h2><p id="detail-endpoint" class="mono"></p></div></div>
+                  <div class="detail-actions"><button id="validate-source" class="button secondary">Test connection</button><button id="discover-source" class="button secondary">Discover metadata</button><button id="publish-source" class="button primary" disabled>Publish</button><button class="square-button">•••</button></div>
+                </div>
+                <div class="tabbar"><button class="tab active">Overview</button><button class="tab">Configuration <span>1</span></button><button class="tab">Audit history</button></div>
+                <div class="workspace-body">
+                  <section class="workflow-card">
+                    <div class="section-heading"><div><span class="overline">OPERATIONAL JOURNEY</span><h3>Readiness pipeline</h3></div><span id="workflow-summary" class="badge neutral">In progress</span></div>
+                    <div class="workflow"><div id="step-connect" class="workflow-step complete"><span class="step-icon">✓</span><div><strong>Connected</strong><small>Source registered</small></div></div><i></i><div id="step-validate" class="workflow-step"><span class="step-icon">2</span><div><strong>Validated</strong><small>Connection test</small></div></div><i></i><div id="step-discover" class="workflow-step"><span class="step-icon">3</span><div><strong>Discovered</strong><small>Metadata model</small></div></div><i></i><div id="step-publish" class="workflow-step"><span class="step-icon">4</span><div><strong>Published</strong><small>Version activated</small></div></div></div>
+                    <div id="operation-message" class="operation-message hidden"></div>
+                  </section>
+
+                  <div class="content-columns">
+                    <section class="data-model-card"><div class="section-heading"><div><span class="overline">TECHNICAL METADATA</span><h3>Data model</h3><p id="model-summary">Run discovery to inspect metadata.</p></div><div class="model-actions"><button class="mini-button">⌕</button><button class="mini-button">Expand all</button></div></div><div id="schema-tree" class="schema-tree"></div></section>
+                    <aside class="publication-card">
+                      <div class="section-heading compact"><div><span class="overline">RELEASE CONTROL</span><h3>Publication</h3></div><span id="publication-state" class="status-chip pending">Pending</span></div>
+                      <div class="classification-box"><small>CHANGE CLASSIFICATION</small><strong id="publication-classification">INITIAL</strong><p>First managed publication for this source configuration.</p></div>
+                      <div class="gate-list"><div id="gate-validation" class="gate"><span>○</span><div><strong>Connection validated</strong><small>Required before publish</small></div></div><div id="gate-discovery" class="gate"><span>○</span><div><strong>Metadata discovered</strong><small>Technical structure ready</small></div></div><div id="gate-owner" class="gate complete"><span>✓</span><div><strong>Ownership assigned</strong><small>Demo data owner</small></div></div></div>
+                      <div id="publish-gates" class="publish-gates">Complete validation and discovery to unlock publishing.</div>
+                      <div id="receipt-panel" class="receipt-panel hidden"><span>✓</span><div><small>PUBLICATION RECEIPT</small><strong id="receipt-id"></strong></div></div>
+                    </aside>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="create-dialog">
+      <form id="create-form" method="dialog">
+        <div class="dialog-header"><div><span class="overline">SOURCE REGISTRY</span><h2>Add PostgreSQL source</h2><p>Register a governed connection using the server-managed credential.</p></div><button id="close-create" type="button" class="square-button">×</button></div>
+        <div class="connection-banner"><span class="database-logo small">PG</span><div><strong>Configured Supabase project</strong><p id="profile-endpoint">Loading secure connection profile…</p></div><span class="secure-label">TLS</span></div>
+        <div class="form-grid"><label>Source key<input name="source_key" value="supabase-demo" pattern="[a-z][a-z0-9-]{2,63}" required /><small>Stable identifier used by platform APIs.</small></label><label>Display name<input name="display_name" value="Supabase Demo" minlength="3" maxlength="120" required /></label><label class="full">Included schemas<input name="include_schemas" value="public" required /><small>Comma-separated. Discovery reads metadata only and never reads business rows.</small></label></div>
+        <div class="security-note"><span>⌾</span><p><strong>Credential protected</strong>The database password stays in the backend secret file and is never sent to this browser.</p></div>
+        <p id="form-error" class="form-error hidden"></p>
+        <div class="dialog-actions"><button id="cancel-create" type="button" class="button ghost">Cancel</button><button class="button primary" type="submit">Register source</button></div>
+      </form>
+    </dialog>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

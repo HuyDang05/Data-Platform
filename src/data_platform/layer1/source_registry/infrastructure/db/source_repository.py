@@ -32,6 +32,9 @@ class SqlSourceRepository:
 
     def add(self, source: LogicalSource) -> None:
         self._session.add(source_to_row(source))
+        # These independent ORM rows have no relationship() for dependency ordering.
+        # Flush the parent inside the same transaction before adding FK-backed versions.
+        self._session.flush()
         self._session.add_all(config_to_row(item) for item in source.versions.values())
 
     def get(

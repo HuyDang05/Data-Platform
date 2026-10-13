@@ -11,6 +11,9 @@ from data_platform.layer1.source_registry.infrastructure.db.mappers import (
     source_to_row,
 )
 from data_platform.layer1.source_registry.infrastructure.db.models import Base
+from data_platform.layer1.source_registry.infrastructure.db.source_repository import (
+    SqlSourceRepository,
+)
 from tests.layer1.unit.source_registry.helpers import source
 
 pytestmark = pytest.mark.integration
@@ -37,3 +40,24 @@ def test_aggregate_round_trips_without_orm_leakage() -> None:
     assert restored.source_id == aggregate.source_id
     assert restored.versions[1] == aggregate.versions[1]
     assert config_from_row(config_rows[0]).configuration == aggregate.versions[1].configuration
+
+
+def test_new_source_row_is_flushed_before_foreign_keyed_config_rows() -> None:
+    calls: list[str] = []
+
+    class RecordingSession:
+        def add(self, value: object) -> None:
+            del value
+            calls.append("source")
+
+        def flush(self) -> None:
+            calls.append("flush")
+
+        def add_all(self, values: object) -> None:
+            list(values)  # consume the mapper generator
+            calls.append("configs")
+
+    repository = SqlSourceRepository(RecordingSession())  # type: ignore[arg-type]
+    repository.add(source())
+
+    assert calls == ["source", "flush", "configs"]

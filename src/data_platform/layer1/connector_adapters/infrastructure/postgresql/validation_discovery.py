@@ -29,16 +29,25 @@ class PostgreSQLValidationDiscoveryAdapter:
         return {"status": "AVAILABLE", "database": str(row[0]) if row else None}
 
     def discover(
-        self, connection_info: dict[str, object], *, page_size: int = 1000
+        self,
+        connection_info: dict[str, object],
+        *,
+        include_schemas: tuple[str, ...] | None = None,
+        page_size: int = 1000,
     ) -> list[tuple[object, ...]]:
         if not 1 <= page_size <= 1000:
             raise ValueError("page size must be 1..1000")
         query = METADATA_QUERIES[3]
+        parameters: tuple[object, ...] | None = None
+        if include_schemas:
+            query = query.replace(" ORDER BY", " WHERE table_schema = ANY(%s) ORDER BY", 1)
+            # psycopg adapts a list to PostgreSQL text[], while a tuple is a record.
+            parameters = (list(include_schemas),)
         assert_metadata_only((query,))
         with self._connect(**connection_info, autocommit=False) as connection:
             connection.execute("SET TRANSACTION READ ONLY")
             cursor = connection.cursor()
-            cursor.execute(query)
+            cursor.execute(query, parameters)
             rows = cursor.fetchmany(page_size)
             connection.rollback()
         return list(rows)
