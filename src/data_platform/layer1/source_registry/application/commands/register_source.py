@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from data_platform.layer1.source_registry.application.authorization import require_write
+from data_platform.layer1.source_registry.application.commands._adapter_pin import (
+    pin_for_new_config,
+)
 from data_platform.layer1.source_registry.application.commands._support import (
     project_source,
     projection_body,
@@ -14,6 +17,7 @@ from data_platform.layer1.source_registry.application.models import (
     RegisterSourceInput,
 )
 from data_platform.layer1.source_registry.application.ports.facts import (
+    AdapterDescriptorReader,
     CredentialDirectory,
     OwnerDirectory,
 )
@@ -39,11 +43,13 @@ class RegisterSource:
         owners: OwnerDirectory,
         credentials: CredentialDirectory,
         uuid7: Uuid7Generator,
+        adapters: AdapterDescriptorReader,
     ) -> None:
         self._uow_factory = uow_factory
         self._owners = owners
         self._credentials = credentials
         self._uuid7 = uuid7
+        self._adapters = adapters
 
     def execute(self, command: RegisterSourceInput, metadata: CommandMetadata) -> CommandResult:
         require_write(metadata.context)
@@ -64,6 +70,11 @@ class RegisterSource:
             raise SourceRegistryError(
                 "L1-CREDENTIAL-NOT-AVAILABLE", "credential reference is not available", status=422
             )
+        adapter_pin = pin_for_new_config(
+            self._adapters,
+            command.configuration.source_type,
+            command.configuration.adapter_pin,
+        )
         configuration = SourceConfiguration(
             source_type=command.configuration.source_type,
             endpoint=command.configuration.endpoint,
@@ -72,7 +83,7 @@ class RegisterSource:
                 credential.reference_id, credential.credential_type, credential.revision
             ),
             tls_profile_ref=command.configuration.tls_profile_ref,
-            adapter_pin=command.configuration.adapter_pin,
+            adapter_pin=adapter_pin,
             discovery_policy=command.configuration.discovery_policy or {},
         )
         validate_configuration(configuration)

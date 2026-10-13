@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:adapter-compatibility-report:1.0",
+  "title": "AdapterCompatibilityReportV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_pin", "decision", "dimensions", "reason_codes", "warnings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "decision": {"enum": ["COMPATIBLE", "DEPRECATED", "INCOMPATIBLE"]},
+    "dimensions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dimension", "compatible"],
+        "properties": {
+          "dimension": {"enum": ["SOURCE_TYPE", "ADAPTER_IDENTITY", "CONFIG_SCHEMA", "MANIFEST_SCHEMA", "PROTOCOL", "RUNTIME", "STATUS", "CAPABILITY"]},
+          "compatible": {"type": "boolean"},
+          "reason_code": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "reason_codes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "warnings": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "$defs": {
+    "adapterPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "version", "checksum"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}

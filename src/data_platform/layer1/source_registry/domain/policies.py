@@ -37,6 +37,13 @@ _SENSITIVE_KEYS = frozenset(
     {"password", "secret", "token", "authorization", "private_key", "access_key", "api_key"}
 )
 
+_BASELINE_ADAPTER_MAJOR: dict[SourceType, int] = dict.fromkeys(SourceType, 1)
+
+
+def baseline_adapter_major(source_type: SourceType) -> int:
+    """Return the reviewed major used only when creating a new DRAFT."""
+    return _BASELINE_ADAPTER_MAJOR[source_type]
+
 
 def _contains_secret(value: object, key: str = "") -> bool:
     if any(term in key.lower() for term in _SENSITIVE_KEYS):

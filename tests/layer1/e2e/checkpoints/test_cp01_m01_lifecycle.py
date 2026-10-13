@@ -49,7 +49,13 @@ def test_cp01_create_publish_version_disable_revoke_and_archive() -> None:
     state = MemoryState()
     factory = MemoryUoWFactory(state)
     ids = UuidSequence()
-    register = RegisterSource(factory, OwnerDirectoryFake(), CredentialDirectoryFake(), ids)
+    register = RegisterSource(
+        factory,
+        OwnerDirectoryFake(),
+        CredentialDirectoryFake(),
+        ids,
+        AdapterDescriptorFake(),
+    )
     create = RegisterSourceInput(
         SourceKey.parse("crm-primary"),
         DisplayName.parse("CRM Primary"),
@@ -80,7 +86,7 @@ def test_cp01_create_publish_version_disable_revoke_and_archive() -> None:
     )
     assert aggregate.lifecycle is SourceLifecycle.ACTIVE
 
-    CreateConfigVersion(factory, CredentialDirectoryFake(), ids).execute(
+    CreateConfigVersion(factory, CredentialDirectoryFake(), ids, AdapterDescriptorFake()).execute(
         CreateConfigVersionInput(
             aggregate.source_id.value, configuration_input(), "Prepare next scope"
         ),

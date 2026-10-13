@@ -11,6 +11,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import BaseModel
+from referencing import Registry, Resource
 
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.contracts.health import HealthObservation
@@ -31,6 +32,7 @@ from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
+M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -167,6 +169,27 @@ def _validate_m01_candidates() -> None:
         raise ContractViolation(f"M01 OpenAPI is missing tokens: {missing}")
 
 
+def _validate_m02_candidates() -> int:
+    schemas = tuple(_json_object(path) for path in sorted(M02_CONTRACT_ROOT.glob("*.schema.json")))
+    registry: Registry[Any] = Registry()
+    for schema in schemas:
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
+    for schema in schemas:
+        contract_name = str(schema["$id"]).split(":")[-2]
+        example_path = M02_CONTRACT_ROOT / "examples" / f"{contract_name}-v1.json"
+        example = _json_object(example_path)
+        failures = sorted(
+            Draft202012Validator(
+                schema, registry=registry, format_checker=FormatChecker()
+            ).iter_errors(example),
+            key=lambda item: list(item.path),
+        )
+        if failures:
+            raise ContractViolation(f"{example_path.name} failed: {failures[0].message}")
+    return len(schemas)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -176,6 +199,7 @@ def verify_contracts() -> ContractReport:
         json.dumps(schema, sort_keys=True)
 
     _validate_m01_candidates()
+    m02_schema_count = _validate_m02_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -200,7 +224,7 @@ def verify_contracts() -> ContractReport:
         status="passed",
         registry_entries=tuple(sorted(CONTRACT_REGISTRY)),
         paths=tuple(sorted(paths)),
-        schema_count=len(schemas),
+        schema_count=len(schemas) + m02_schema_count,
     )
 
 

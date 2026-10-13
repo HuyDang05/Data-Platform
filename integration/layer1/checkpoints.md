@@ -12,7 +12,10 @@ production code and are not Spec-Kit modules.
   publish, version, disable, correlated revoke outcome and archive passed through deterministic
   public ports. Real PostgreSQL migration and transaction-race proof remains deferred under the
   current environment scope; see `evidence/l1-cp01-source-registry.md`.
-- L1-CP02: **DRAFT / NOT_IMPLEMENTED** — L1-M02 adapter conformance through approved ports.
+- L1-CP02: **DRAFT / BUSINESS_LOGIC_ONLY VERIFIED (2026-10-12)** — strict contracts, immutable
+  catalog, exact pinning, pure six-source policy, cursor/reader invariants, and deterministic journey
+  passed. Provider integration, environment, security hardening, performance, migrations, global
+  bootstrap, deployment, and production activation remain pending; this is not checkpoint PASS.
 - L1-CP03: **DRAFT / NOT_IMPLEMENTED** — L1-M03 validation/discovery and immutable manifest handoff.
 
 L1-M01 is implemented against the reviewed CP00 contract baseline and remains disconnected from

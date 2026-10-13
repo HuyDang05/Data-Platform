@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "operation": "SELECT_FOR_NEW_CONFIG",
+  "source_type": "POSTGRESQL",
+  "required_major": 1
+}

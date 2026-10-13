@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "adapter_pin": {
+    "key": "postgresql",
+    "version": "1.4.2",
+    "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "source_id": "018f0000-0000-7000-8000-000000000001",
+  "config_version_id": "018f0000-0000-7000-8000-000000000002",
+  "run_id": "018f0000-0000-7000-8000-000000000003",
+  "items": [
+    {
+      "kind": "RELATION",
+      "qualified_name": "public.customers",
+      "parent_qualified_name": "public",
+      "attributes": {"description": "customer relation"}
+    },
+    {
+      "kind": "COLUMN",
+      "qualified_name": "public.customers.id",
+      "parent_qualified_name": "public.customers",
+      "attributes": {"native_type": "uuid", "nullable": false, "position": 1}
+    }
+  ],
+  "ordering": "CANONICAL_QUALIFIED_NAME",
+  "next_cursor": null
+}

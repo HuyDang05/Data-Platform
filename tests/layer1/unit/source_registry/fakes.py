@@ -16,6 +16,7 @@ from data_platform.layer1.source_registry.application.models import (
 )
 from data_platform.layer1.source_registry.application.ports.facts import (
     AdapterDescriptorFact,
+    AdapterDescriptorStatus,
     CredentialFact,
     OwnerFact,
     PublishFact,
@@ -26,6 +27,7 @@ from data_platform.layer1.source_registry.application.projections import (
     SourcePage,
     SourceProjection,
 )
+from data_platform.layer1.source_registry.domain.configuration import AdapterPin
 from data_platform.layer1.source_registry.domain.enums import CredentialType, SourceType
 from data_platform.layer1.source_registry.domain.events import (
     AuditFact,
@@ -291,8 +293,39 @@ class CredentialDirectoryFake:
 
 
 class AdapterDescriptorFake:
-    def get_descriptor(self, source_type: SourceType) -> AdapterDescriptorFact | None:
-        return AdapterDescriptorFact(source_type, "builtin", "1.0.0", "a" * 64, True)
+    def __init__(self, status: AdapterDescriptorStatus = AdapterDescriptorStatus.ENABLED) -> None:
+        self.status = status
+        self.selection_calls = 0
+        self.exact_calls = 0
+        self.factory_calls = 0
+
+    def select_for_new_config(
+        self, source_type: SourceType, required_major: int
+    ) -> AdapterDescriptorFact | None:
+        self.selection_calls += 1
+        return self._fact(source_type) if required_major == 1 else None
+
+    def get_exact(
+        self, source_type: SourceType, adapter_pin: AdapterPin
+    ) -> AdapterDescriptorFact | None:
+        self.exact_calls += 1
+        fact = self._fact(source_type)
+        identity = (fact.key, fact.version, fact.checksum)
+        return (
+            fact
+            if identity == (adapter_pin.key, adapter_pin.version, adapter_pin.checksum)
+            else None
+        )
+
+    def _fact(self, source_type: SourceType) -> AdapterDescriptorFact:
+        return AdapterDescriptorFact(
+            source_type,
+            "builtin",
+            "1.0.0",
+            "a" * 64,
+            self.status,
+            frozenset({"VALIDATE_CONNECTION", "DISCOVER_STRUCTURE", "READ_RECORDS"}),
+        )
 
 
 class PublishFactReaderFake:

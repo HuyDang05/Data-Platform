@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "code": "L1-ADAPTER-DISABLED",
+  "category": "UNSUPPORTED",
+  "retryable": false,
+  "message": "the pinned adapter is disabled for new work",
+  "operation": "RESOLVE_EXACT",
+  "attempt": 1,
+  "cause_fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "provider_status": null
+}

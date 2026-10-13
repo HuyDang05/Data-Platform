@@ -14,6 +14,7 @@ from data_platform.layer1.source_registry.domain.errors import SourceRegistryErr
 from data_platform.layer1.source_registry.domain.identifiers import DisplayName
 
 from .fakes import (
+    AdapterDescriptorFake,
     CredentialDirectoryFake,
     MemoryState,
     MemoryUoWFactory,
@@ -34,7 +35,10 @@ def seeded_state() -> tuple[MemoryState, object]:
 def test_creates_next_immutable_configuration_version() -> None:
     state, aggregate = seeded_state()
     service = CreateConfigVersion(
-        MemoryUoWFactory(state), CredentialDirectoryFake(), UuidSequence()
+        MemoryUoWFactory(state),
+        CredentialDirectoryFake(),
+        UuidSequence(),
+        AdapterDescriptorFake(),
     )
 
     result = service.execute(
@@ -46,6 +50,8 @@ def test_creates_next_immutable_configuration_version() -> None:
     assert tuple(aggregate.versions) == (1, 2)
     assert aggregate.versions[1].change_summary == "Initial registration"
     assert aggregate.versions[2].change_summary == "Rotate access"
+    assert aggregate.versions[2].configuration.adapter_pin is not None
+    assert aggregate.versions[2].configuration.adapter_pin.version == "1.0.0"
 
 
 def test_update_requires_current_etag() -> None:

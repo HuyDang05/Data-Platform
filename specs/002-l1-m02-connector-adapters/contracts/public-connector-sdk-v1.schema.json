@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:public-connector-sdk:1.0",
+  "title": "PublicConnectorSdkV1",
+  "description": "L1-C10 message union. Business payload is legal only in READER_PAGE.items.",
+  "oneOf": [
+    {"$ref": "#/$defs/openRequest"},
+    {"$ref": "#/$defs/readerHandle"},
+    {"$ref": "#/$defs/readerPage"},
+    {"$ref": "#/$defs/closeRequest"}
+  ],
+  "$defs": {
+    "adapterPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "version", "checksum"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "referenceBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_id", "source_id", "config_version_id", "adapter_pin", "capability", "scope_fingerprint", "status", "expires_at"],
+      "properties": {
+        "reference_id": {"type": "string", "format": "uuid"},
+        "source_id": {"type": "string", "format": "uuid"},
+        "config_version_id": {"type": "string", "format": "uuid"},
+        "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+        "capability": {"enum": ["READ_RECORDS", "READ_OBJECT_BYTES", "READ_API_OPERATION", "READ_MCP_RESOURCE", "CALL_MCP_TOOL"]},
+        "scope_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "status": {"enum": ["ACTIVE", "REVOKED", "EXPIRED"]},
+        "expires_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "openRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "message_type", "reference"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "OPEN_READER"},
+        "reference": {"$ref": "#/$defs/referenceBinding"}
+      }
+    },
+    "readerHandle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "message_type", "reader_handle_id", "reference"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "READER_HANDLE"},
+        "reader_handle_id": {"type": "string", "format": "uuid"},
+        "reference": {"$ref": "#/$defs/referenceBinding"}
+      }
+    },
+    "readerPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "message_type", "reader_handle_id", "items", "next_cursor"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "READER_PAGE"},
+        "reader_handle_id": {"type": "string", "format": "uuid"},
+        "items": {"type": "array", "items": {}},
+        "next_cursor": {"oneOf": [{"type": "null"}, {"$ref": "urn:data-platform:layer1:provider-cursor:1.0"}]}
+      }
+    },
+    "closeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "message_type", "reader_handle_id"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "CLOSE_READER"},
+        "reader_handle_id": {"type": "string", "format": "uuid"}
+      }
+    }
+  }
+}

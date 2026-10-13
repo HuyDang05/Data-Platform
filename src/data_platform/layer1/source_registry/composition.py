@@ -80,8 +80,8 @@ def build_source_registry_container(
     uuid7 = SystemUuid7Generator()
     return SourceRegistryContainer(
         clock=clock,
-        register_source=RegisterSource(uow_factory, owners, credentials, uuid7),
-        create_config_version=CreateConfigVersion(uow_factory, credentials, uuid7),
+        register_source=RegisterSource(uow_factory, owners, credentials, uuid7, adapters),
+        create_config_version=CreateConfigVersion(uow_factory, credentials, uuid7, adapters),
         update_source=UpdateSource(uow_factory, owners, uuid7),
         publish_config_version=PublishConfigVersion(uow_factory, adapters, publish_facts, uuid7),
         disable_source=DisableSource(uow_factory, uuid7),

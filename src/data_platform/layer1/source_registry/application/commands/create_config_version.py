@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from data_platform.layer1.source_registry.application.authorization import require_write
+from data_platform.layer1.source_registry.application.commands._adapter_pin import (
+    pin_for_new_config,
+)
 from data_platform.layer1.source_registry.application.commands._support import (
     append_mutation_effects,
     project_source,
@@ -17,7 +20,10 @@ from data_platform.layer1.source_registry.application.models import (
     CommandResult,
     ConfigurationInput,
 )
-from data_platform.layer1.source_registry.application.ports.facts import CredentialDirectory
+from data_platform.layer1.source_registry.application.ports.facts import (
+    AdapterDescriptorReader,
+    CredentialDirectory,
+)
 from data_platform.layer1.source_registry.application.ports.persistence import UnitOfWorkFactory
 from data_platform.layer1.source_registry.application.ports.runtime import Uuid7Generator
 from data_platform.layer1.source_registry.domain.canonicalization import canonical_hash
@@ -44,10 +50,12 @@ class CreateConfigVersion:
         uow_factory: UnitOfWorkFactory,
         credentials: CredentialDirectory,
         uuid7: Uuid7Generator,
+        adapters: AdapterDescriptorReader,
     ) -> None:
         self._uow_factory = uow_factory
         self._credentials = credentials
         self._uuid7 = uuid7
+        self._adapters = adapters
 
     def execute(
         self, command: CreateConfigVersionInput, metadata: CommandMetadata
@@ -62,13 +70,18 @@ class CreateConfigVersion:
             raise SourceRegistryError(
                 "L1-CREDENTIAL-NOT-AVAILABLE", "credential reference is not available", status=422
             )
+        adapter_pin = pin_for_new_config(
+            self._adapters,
+            command.configuration.source_type,
+            command.configuration.adapter_pin,
+        )
         configuration = SourceConfiguration(
             source_type=command.configuration.source_type,
             endpoint=command.configuration.endpoint,
             scope=command.configuration.scope,
             credential=CredentialBinding(fact.reference_id, fact.credential_type, fact.revision),
             tls_profile_ref=command.configuration.tls_profile_ref,
-            adapter_pin=command.configuration.adapter_pin,
+            adapter_pin=adapter_pin,
             discovery_policy=command.configuration.discovery_policy or {},
         )
         validate_configuration(configuration)

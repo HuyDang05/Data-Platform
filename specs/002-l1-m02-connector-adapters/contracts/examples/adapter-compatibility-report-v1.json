@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "adapter_pin": {
+    "key": "postgresql",
+    "version": "1.4.2",
+    "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "decision": "COMPATIBLE",
+  "dimensions": [
+    {"dimension": "ADAPTER_IDENTITY", "compatible": true, "reason_code": null},
+    {"dimension": "CONFIG_SCHEMA", "compatible": true, "reason_code": null},
+    {"dimension": "STATUS", "compatible": true, "reason_code": null}
+  ],
+  "reason_codes": [],
+  "warnings": []
+}

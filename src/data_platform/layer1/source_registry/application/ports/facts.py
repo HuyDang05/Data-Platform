@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from data_platform.layer1.source_registry.domain.configuration import AdapterPin
 from data_platform.layer1.source_registry.domain.enums import CredentialType, SourceType
+
+
+class AdapterDescriptorStatus(StrEnum):
+    ENABLED = "ENABLED"
+    DEPRECATED = "DEPRECATED"
+    DISABLED = "DISABLED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +40,12 @@ class AdapterDescriptorFact:
     key: str
     version: str
     checksum: str
-    enabled: bool
+    status: AdapterDescriptorStatus
+    capabilities: frozenset[str]
+
+    @property
+    def enabled(self) -> bool:
+        return self.status is AdapterDescriptorStatus.ENABLED
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +68,13 @@ class CredentialDirectory(Protocol):
 
 
 class AdapterDescriptorReader(Protocol):
-    def get_descriptor(self, source_type: SourceType) -> AdapterDescriptorFact | None: ...
+    def select_for_new_config(
+        self, source_type: SourceType, required_major: int
+    ) -> AdapterDescriptorFact | None: ...
+
+    def get_exact(
+        self, source_type: SourceType, adapter_pin: AdapterPin
+    ) -> AdapterDescriptorFact | None: ...
 
 
 class PublishFactReader(Protocol):

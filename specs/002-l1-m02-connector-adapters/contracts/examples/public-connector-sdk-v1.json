@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "message_type": "READER_PAGE",
+  "reader_handle_id": "018f0000-0000-7000-8000-000000000004",
+  "items": [
+    {"record_id": "customer-1", "name": "example payload visible only to Layer 2"}
+  ],
+  "next_cursor": null
+}

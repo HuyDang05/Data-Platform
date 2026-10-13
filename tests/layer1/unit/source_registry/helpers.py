@@ -9,6 +9,7 @@ from data_platform.layer1.source_registry.application.models import (
     ConfigurationInput,
 )
 from data_platform.layer1.source_registry.domain.configuration import (
+    AdapterPin,
     CredentialBinding,
     SourceConfiguration,
 )
@@ -43,6 +44,7 @@ def postgres_configuration() -> SourceConfiguration:
         PostgreSQLEndpoint("db.internal", 5432, "crm", TlsMode.VERIFY_FULL),
         PostgreSQLScope(("public",), ("public.*",), ()),
         CredentialBinding(uuid7(3), CredentialType.USERNAME_PASSWORD, "rev-1"),
+        adapter_pin=AdapterPin("builtin", "1.0.0", "a" * 64),
     )
 
 

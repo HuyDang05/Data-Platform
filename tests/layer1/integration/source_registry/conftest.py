@@ -56,9 +56,15 @@ def api_runtime() -> tuple[TestClient, MemoryState, PublishFactReaderFake]:
     container = SimpleNamespace(
         clock=FixedClock(),
         register_source=RegisterSource(
-            factory, OwnerDirectoryFake(), CredentialDirectoryFake(), ids
+            factory,
+            OwnerDirectoryFake(),
+            CredentialDirectoryFake(),
+            ids,
+            AdapterDescriptorFake(),
         ),
-        create_config_version=CreateConfigVersion(factory, CredentialDirectoryFake(), ids),
+        create_config_version=CreateConfigVersion(
+            factory, CredentialDirectoryFake(), ids, AdapterDescriptorFake()
+        ),
         update_source=UpdateSource(factory, OwnerDirectoryFake(), ids),
         publish_config_version=PublishConfigVersion(
             factory, AdapterDescriptorFake(), publish_facts, ids

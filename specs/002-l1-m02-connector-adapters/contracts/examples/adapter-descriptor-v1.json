@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "adapter_key": "postgresql",
+  "adapter_version": "1.4.2",
+  "source_type": "POSTGRESQL",
+  "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "ENABLED",
+  "capabilities": ["VALIDATE_CONNECTION", "DISCOVER_STRUCTURE", "READ_RECORDS"],
+  "supported_config_versions": ["1.0"],
+  "supported_manifest_versions": ["1.0"],
+  "supported_protocol_versions": ["postgresql-14"],
+  "minimum_runtime_version": "3.12"
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "adapter_pin": {
+    "key": "postgresql",
+    "version": "1.4.2",
+    "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "source_id": "018f0000-0000-7000-8000-000000000001",
+  "config_version_id": "018f0000-0000-7000-8000-000000000002",
+  "operation": "VALIDATE_CONNECTION",
+  "outcome": "SUCCEEDED",
+  "facts": [
+    {"name": "CONNECTION", "status": "AVAILABLE", "detail": null},
+    {"name": "CATALOG_PERMISSION", "status": "AVAILABLE", "detail": "readable"}
+  ],
+  "error": null
+}

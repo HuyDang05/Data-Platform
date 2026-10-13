@@ -34,3 +34,9 @@ def test_unknown_fields_and_versions_are_rejected() -> None:
         SourceRegistrationV1.model_validate({**payload, "schema_version": "2.0"})
     with pytest.raises(ValidationError):
         SourceRegistrationV1.model_validate({**payload, "password": "never"})
+
+
+def test_historical_null_pin_remains_readable() -> None:
+    payload = json.loads((ROOT / "source-config-version-v1.examples.json").read_text())["valid"][0]
+    payload.pop("adapter_pin", None)
+    assert SourceConfigVersionV1.model_validate(payload).adapter_pin is None

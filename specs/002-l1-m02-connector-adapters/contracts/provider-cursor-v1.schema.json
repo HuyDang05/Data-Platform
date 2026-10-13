@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:provider-cursor:1.0",
+  "title": "ProviderCursorV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_pin", "source_id", "config_version_id", "run_id", "cursor_kind", "opaque_value", "checksum"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "run_id": {"type": "string", "format": "uuid"},
+    "cursor_kind": {"type": "string", "minLength": 1},
+    "opaque_value": {"type": "string", "minLength": 1},
+    "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "expires_at": {"type": ["string", "null"], "format": "date-time"}
+  },
+  "$defs": {
+    "adapterPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "version", "checksum"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}

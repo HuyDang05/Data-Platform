@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:technical-discovery:1.0",
+  "title": "TechnicalDiscoveryV1",
+  "description": "M03-owned consumer-contract candidate produced by M02.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_pin", "source_id", "config_version_id", "run_id", "items", "ordering", "next_cursor"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "run_id": {"type": "string", "format": "uuid"},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/technicalItem"}},
+    "ordering": {"enum": ["CANONICAL_QUALIFIED_NAME", "PROVIDER_STABLE_TOKEN"]},
+    "next_cursor": {"oneOf": [{"type": "null"}, {"$ref": "urn:data-platform:layer1:provider-cursor:1.0"}]}
+  },
+  "$defs": {
+    "adapterPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "version", "checksum"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "technicalItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "qualified_name", "attributes"],
+      "properties": {
+        "kind": {"enum": ["RELATION", "COLUMN", "CONSTRAINT", "INDEX", "COLLECTION", "OBJECT", "FILE", "API_OPERATION", "API_SCHEMA", "MCP_RESOURCE", "MCP_TOOL", "MCP_PROMPT"]},
+        "qualified_name": {"type": "string", "minLength": 1},
+        "parent_qualified_name": {"type": ["string", "null"]},
+        "attributes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "native_type": {"type": ["string", "null"]},
+            "nullable": {"type": ["boolean", "null"]},
+            "default_expression": {"type": ["string", "null"]},
+            "position": {"type": ["integer", "null"], "minimum": 0},
+            "validator_status": {"enum": ["AVAILABLE", "UNAVAILABLE", "UNSUPPORTED", null]},
+            "object_size": {"type": ["integer", "null"], "minimum": 0},
+            "etag": {"type": ["string", "null"]},
+            "version_id": {"type": ["string", "null"]},
+            "modified_at": {"type": ["string", "null"], "format": "date-time"},
+            "mime_type": {"type": ["string", "null"]},
+            "http_method": {"enum": ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", null]},
+            "path_template": {"type": ["string", "null"]},
+            "operation_id": {"type": ["string", "null"]},
+            "schema_ref": {"type": ["string", "null"]},
+            "uri_template": {"type": ["string", "null"]},
+            "description": {"type": ["string", "null"]}
+          }
+        }
+      }
+    }
+  }
+}

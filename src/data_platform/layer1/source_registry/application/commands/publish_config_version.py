@@ -63,13 +63,24 @@ class PublishConfigVersion:
             raise SourceRegistryError(
                 "L1-CONFIG-NOT-FOUND", "config version was not found", status=404
             )
-        descriptor = self._adapters.get_descriptor(source_snapshot.source_type)
+        target_pin = target_snapshot.configuration.adapter_pin
+        descriptor = (
+            self._adapters.get_exact(source_snapshot.source_type, target_pin)
+            if target_pin is not None
+            else None
+        )
         fact = self._facts.get_publish_fact(
             source_snapshot.source_id.value, target_snapshot.config_version_id
         )
         failures: list[str] = []
-        if descriptor is None:
+        if target_pin is None or descriptor is None:
             failures.append("ADAPTER_DESCRIPTOR_REQUIRED")
+        elif (
+            descriptor.key != target_pin.key
+            or descriptor.version != target_pin.version
+            or descriptor.checksum != target_pin.checksum
+        ):
+            failures.append("ADAPTER_PIN_MISMATCH")
         if fact is None:
             failures.append("PUBLISH_FACT_REQUIRED")
         if descriptor is not None and fact is not None:

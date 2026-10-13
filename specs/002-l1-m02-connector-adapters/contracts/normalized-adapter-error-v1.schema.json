@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:normalized-adapter-error:1.0",
+  "title": "NormalizedAdapterErrorV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "code", "category", "retryable", "message", "operation", "attempt", "cause_fingerprint"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "code": {"type": "string", "pattern": "^L1-[A-Z0-9-]+$"},
+    "category": {"enum": ["CONFIG", "DNS", "NETWORK", "TIMEOUT", "TLS", "AUTHENTICATION", "AUTHORIZATION", "RATE_LIMIT", "PROTOCOL", "UNSUPPORTED", "RESOURCE_LIMIT", "INTERNAL", "CANCELLED"]},
+    "retryable": {"type": "boolean"},
+    "message": {"type": "string", "minLength": 1},
+    "operation": {"type": "string", "minLength": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "cause_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "provider_status": {"type": ["string", "integer", "null"]}
+  }
+}
