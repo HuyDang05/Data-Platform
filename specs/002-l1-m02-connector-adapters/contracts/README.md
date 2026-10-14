@@ -26,6 +26,27 @@ Positive fixtures live under `examples/` with matching base names. Contract test
 5. M02 owns C10. Business payload is permitted only in `ReaderPageV1.items` for Layer 2. C04/C05 never carry payload.
 6. All candidates reject unknown root fields and unknown v1 enum values. Breaking meaning/required-field changes require a new major and migration decision.
 
-## Phase limitation
+## Operational PostgreSQL extension — 2026-10-14
 
-The schemas cover business shape and compatibility. Provider transport, secrets, TLS/egress, retry execution, telemetry, numeric resource enforcement, performance, deployment, and environment evidence are deferred. Review must not promote these candidates or CP02 based only on this directory.
+A later user-approved slice added a PostgreSQL-only operational producer without changing CP02:
+
+- `ConnectorOperationV1` carries endpoint, scope, exact pin and `credential_ref_id`, but never
+  credential material;
+- `FileCredentialResolver` resolves only the configured opaque reference from a git-ignored file;
+- `PostgreSQLOperationalAdapter` implements the M03 `ConnectorPort` shape and returns
+  `TechnicalValidationV1` / M03-owned `TechnicalDiscoveryPageV1`;
+- discovery covers relations/views, columns/defaults, primary/foreign/unique constraints and
+  indexes using only `information_schema` and `pg_catalog`;
+- provider failures are normalized for authentication, network/DNS/timeout, metadata permission
+  and TLS outcomes.
+
+This is module-local PostgreSQL functionality. M03 run persistence, worker orchestration, global
+composition, other providers, CP02 promotion and CP03 status remain unchanged.
+
+## Original business-slice limitation
+
+The original schemas covered business shape and compatibility. The PostgreSQL extension above now
+covers its narrow provider transport and local file-backed credential resolution. Egress policy,
+retry orchestration, telemetry, numeric resource enforcement, performance, deployment, other
+providers and checkpoint promotion remain deferred. Review must not promote CP02 based only on
+this directory.

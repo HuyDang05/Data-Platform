@@ -45,6 +45,8 @@ class CanonicalAttributesV1(StrictContract):
     column_identities: tuple[str, ...] = ()
     unique: bool | None = None
     index_kind: str | None = None
+    referenced_relation_identity: str | None = None
+    referenced_column_identities: tuple[str, ...] = ()
     comment_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     options_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     validator_schema: dict[str, Any] | None = None

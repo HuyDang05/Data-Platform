@@ -15,7 +15,9 @@ Globally executable capabilities are limited to:
 - foundation migration head `f000_0001` through the main process role.
 
 Layer 1 has contracts, domain/application code, SQLAlchemy mappings, isolated migrations,
-module-local routers/workers, and a partial PostgreSQL metadata adapter. M01/M03 routers are not
+module-local routers/workers, and a module-local operational PostgreSQL metadata adapter. The
+adapter resolves the configured file-backed credential reference and produces the M03-owned
+validation/discovery contracts, but it is not yet wired into the M03 workflow. M01/M03 routers are not
 mounted in the main API, their workers are not registered in the main worker, M03 production routes
 still return stub data, and CP03 is DRAFT/NOT PASS. Contract maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the

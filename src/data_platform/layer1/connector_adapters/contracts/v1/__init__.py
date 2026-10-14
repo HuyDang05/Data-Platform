@@ -23,6 +23,7 @@ from .discovery import (
     TechnicalItemV1,
 )
 from .errors import ErrorCategory, NormalizedAdapterErrorV1
+from .operations import ConnectorOperationV1, PostgreSQLEndpointV1
 from .reader import (
     CloseReaderV1,
     OpenReaderV1,
@@ -52,10 +53,12 @@ __all__ = [
     "CompatibilityDecision",
     "CompatibilityDimensionName",
     "CompatibilityDimensionV1",
+    "ConnectorOperationV1",
     "DescriptorOperation",
     "ErrorCategory",
     "NormalizedAdapterErrorV1",
     "OpenReaderV1",
+    "PostgreSQLEndpointV1",
     "ProviderCursorV1",
     "ReaderCapability",
     "ReaderHandleV1",

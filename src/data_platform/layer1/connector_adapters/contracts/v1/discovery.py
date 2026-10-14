@@ -21,6 +21,7 @@ class TechnicalItemKind(StrEnum):
     CONSTRAINT = "CONSTRAINT"
     INDEX = "INDEX"
     COLLECTION = "COLLECTION"
+    VIEW = "VIEW"
     OBJECT = "OBJECT"
     FILE = "FILE"
     API_OPERATION = "API_OPERATION"

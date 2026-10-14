@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Protocol, runtime_checkable
+
+from data_platform.layer1.connector_adapters.contracts.v1 import (
+    AdapterDescriptorV1,
+    AdapterPinV1,
+    ConnectorOperationV1,
+    TechnicalValidationV1,
+)
 
 from ...contracts.v1 import TechnicalDiscoveryPageV1
-from ...domain.values import AdapterSnapshot
 
 
+@runtime_checkable
 class ConnectorPort(Protocol):
-    def resolve_exact(self, adapter: AdapterSnapshot) -> dict[str, Any]: ...
-    def validate(self, operation: dict[str, Any]) -> dict[str, Any]: ...
-    def discover(self, operation: dict[str, Any]) -> TechnicalDiscoveryPageV1: ...
+    def resolve_exact(self, adapter: AdapterPinV1) -> AdapterDescriptorV1: ...
+    def validate(self, operation: ConnectorOperationV1) -> TechnicalValidationV1: ...
+    def discover(self, operation: ConnectorOperationV1) -> TechnicalDiscoveryPageV1: ...
     def close(self, operation_id: str) -> None: ...
 
 

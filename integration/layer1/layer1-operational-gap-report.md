@@ -468,3 +468,23 @@ Therefore the local deterministic baseline is healthy, but P1 is **not complete*
 T097 remain unchecked until a real PostgreSQL environment is provided and the full quality gate is
 green. No global route/task wiring was added, CP03 was not changed, and `LAYER1_IMPLEMENTED` remains
 `False`.
+
+## Targeted P2 PostgreSQL adapter outcome — 2026-10-14
+
+The PostgreSQL-only operational slice requested after Demo-5 is now available module-locally:
+
+- M02 and M03 share typed `ConnectorOperationV1`, `TechnicalValidationV1`, descriptor and
+  `TechnicalDiscoveryPageV1` boundaries; the older demo adapter remains compatible but is not the
+  operational M03 port.
+- Credential material is resolved in memory from the configured `credential_ref_id`, username and
+  file-backed password; the operation contract, result DTOs and credential `repr` contain no secret.
+- Validation maps success plus authentication, network/DNS/timeout, metadata-authorization and TLS
+  failures to normalized adapter results.
+- Discovery reads only PostgreSQL system metadata and emits relations/views,
+  columns/types/nullability/defaults, primary/foreign/unique constraints and indexes, with bounded
+  pages and bound cursors.
+- Live Supabase evidence returned validation `SUCCEEDED` and one terminal page containing one
+  relation, one column, one constraint and one index from the configured `public` scope.
+
+This outcome does not wire M03 routes/workers, persist M03 runs/manifests/references, mount global
+Layer 1, promote CP02/CP03, or change `LAYER1_IMPLEMENTED`.
