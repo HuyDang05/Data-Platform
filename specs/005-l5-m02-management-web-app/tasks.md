@@ -1,0 +1,67 @@
+# Tasks: L5-M02 — Management Web Application
+
+**Input**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`.
+**Rule**: Contract and generation precede consumers; verification and evidence are last.
+
+## Phase 1 — Contract checkpoint
+
+- [X] T001 [C] Refine typed dashboard/catalog/detail response schemas in `specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml` (WEB-FR-003/004/006/014).
+- [X] T002 [C] Define UI routes and GET-only browser boundary in `specs/005-l5-m02-management-web-app/contracts/ui-route-contract.md` (WEB-FR-002/009/010).
+- [X] T003 [P] [T] Extend producer contract verification in `tests/layer5/contract/test_management_gateway_contract.py` (WEB-FR-014).
+- [X] T004 [E] Record additive compatibility and package decisions in `specs/005-l5-m02-management-web-app/research.md` and `docs/version-matrix.md`.
+
+**Checkpoint**: OpenAPI schemas resolve and generated consumer types can be produced before UI code.
+
+## Phase 2 — UI domain and design system
+
+- [X] T005 [D] Implement runtime schemas, view mappings, labels and catalog filter invariants in `frontend/management-web-app/src/features/management/model.ts` (WEB-FR-003–008).
+- [X] T006 [P] [D] Implement route/navigation availability model in `frontend/management-web-app/src/app/navigation.tsx` (WEB-FR-001/002).
+- [X] T007 [P] [S] Implement Ant Design tokens, responsive layout, focus and feedback styles in `frontend/management-web-app/src/styles/` (WEB-FR-011–013).
+- [X] T008 [P] [T] Add model/filter unit tests in `frontend/management-web-app/src/features/management/model.test.ts`.
+
+## Phase 3 — Frontend foundation and legacy boundary
+
+- [X] T009 [I] Create strict Vite/TypeScript/ESLint/Vitest/Playwright foundation and pinned lockfile under `frontend/management-web-app/` (WEB-SC-006).
+- [X] T010 [I] Configure the development proxy and production base in `frontend/management-web-app/vite.config.ts` (WEB-FR-010).
+- [X] T011 [I] Mark `frontend/management-console/README.md` legacy/deprecated and document single-root rollback in `docs/runbooks/local-development.md` (WEB-FR-015, WEB-SC-007).
+- [X] T012 [P] [T] Add lockfile/version/legacy boundary verification in `frontend/management-web-app/src/test/foundation.test.ts`.
+
+## Phase 4 — Application and API adapter
+
+- [X] T013 [A] Generate OpenAPI types into `frontend/management-web-app/src/api/generated/schema.ts` and add drift scripts in `frontend/management-web-app/package.json` (WEB-FR-014).
+- [X] T014 [A] Implement same-origin typed reads and Problem Details normalization in `frontend/management-web-app/src/api/management.ts` (WEB-FR-008–010).
+- [X] T015 [P] [A] Configure TanStack Query lifecycle and cache defaults in `frontend/management-web-app/src/app/providers.tsx` (WEB-FR-008).
+- [X] T016 [P] [T] Add API boundary and error tests in `frontend/management-web-app/src/api/management.test.ts`.
+
+## Phase 5 — Application surfaces
+
+- [X] T017 [S] Implement application shell, enabled/disabled navigation, top bar, breadcrumb, status, user and notification region in `frontend/management-web-app/src/app/AppShell.tsx` (WEB-FR-001/002/011–013).
+- [X] T018 [S] Implement real dashboard states in `frontend/management-web-app/src/features/dashboard/DashboardPage.tsx` (WEB-FR-003/008/009).
+- [X] T019 [S] Implement 15-item catalog and five filter groups in `frontend/management-web-app/src/features/connectors/ConnectorCatalogPage.tsx` (WEB-FR-004/005/007/008).
+- [X] T020 [S] Implement server-authoritative connector detail in `frontend/management-web-app/src/features/connectors/ConnectorDetailPage.tsx` (WEB-FR-006/007/008).
+- [X] T021 [S] Wire router, providers and entry point in `frontend/management-web-app/src/app/router.tsx`, `src/main.tsx` and `index.html` (WEB-SC-001).
+- [X] T022 [P] [T] Add dashboard/catalog/detail component tests in `frontend/management-web-app/src/features/**/*.test.tsx` (WEB-SC-001/002/004).
+
+## Phase 6 — Verification and evidence
+
+- [X] T023 [T] Add axe accessibility smoke tests in `frontend/management-web-app/src/test/accessibility.test.tsx` (WEB-SC-005).
+- [X] T024 [T] Add a real L5-M01 preview server and Playwright GET-only journeys in `frontend/management-web-app/e2e/` and `scripts/run_management_gateway_preview.py` (WEB-SC-002/003/005).
+- [X] T025 [T] Run API generation drift, typecheck, lint, unit/component, accessibility, browser E2E and production build gates (WEB-SC-006).
+- [X] T026 [E] Record requirement traceability in `specs/005-l5-m02-management-web-app/traceability.md`.
+- [X] T027 [E] Record routes, screenshots, network evidence, limitations and rollback in `integration/layer5/evidence/l5-m02-management-web-app.md`.
+
+## Dependencies and parallel work
+
+- T001–T004 block generated client and all surface work.
+- T005/T006/T007 can proceed in parallel after the contract checkpoint; T008 consumes T005.
+- T009/T010 precede executable frontend gates; T011 is independent and preserves rollback.
+- T013 consumes T009 and blocks T014; T015 is independent after foundation; T016 consumes T014.
+- T017 precedes route page integration; T018–T020 may proceed in parallel after T005/T014/T015.
+- T021 integrates T017–T020. T022–T024 consume the completed routes. T025 gates T026/T027.
+
+## Done when
+
+- [X] Every task has an ID, label, action and exact path.
+- [X] All 15 functional requirements and seven success criteria map to code/tests/evidence.
+- [X] No skipped/xfail test or fixture-only screen is counted as production evidence.
+- [X] Legacy files remain and exactly one production frontend root is selected.

@@ -24,6 +24,8 @@ venv/
 coverage.xml
 htmlcov/
 test-results/
+node_modules/
+playwright-report/
 
 # Local pytest scratch directories
 .pytest-tmp*/

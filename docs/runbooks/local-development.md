@@ -63,3 +63,29 @@ secret only from its configured file.
 If Docker is unavailable, local static gates remain usable but container build, fresh migration,
 health and smoke verification are blocked. Do not report the reset baseline as complete until
 those external gates pass. See [troubleshooting.md](troubleshooting.md).
+
+## L5-M02 management web application
+
+Start the main API on `127.0.0.1:8000`, then run:
+
+```powershell
+Set-Location frontend/management-web-app
+npm ci
+npm run generate:api
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
+`/api/management` to L5-M01. Dashboard, `/connectors`, and `/connectors/:connectorKey` are the
+only implemented application routes. Sources, Assets, Operations/Runs, Approvals, Audit and
+Settings remain visibly disabled.
+
+Production serves `frontend/management-web-app/dist` as the sole frontend root after
+`npm run build`. Do not also mount `frontend/management-console`.
+
+### Frontend rollback
+
+1. Stop serving `frontend/management-web-app/dist`.
+2. Select `frontend/management-console` as the single previous static root.
+3. Keep both directories; do not delete data, run a downgrade, or alter Layer 1 state.
+4. Record the rollback reason and failed L5-M02 evidence before resuming traffic.

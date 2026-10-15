@@ -4,11 +4,42 @@ info:
   version: 1.0.0-draft
 paths:
   /api/management/v1/dashboard:
-    get: {operationId: getDashboardSummary, responses: {'200': {description: Sanitized summary}}}
+    get:
+      operationId: getDashboardSummary
+      responses:
+        '200':
+          description: Sanitized management summary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashboardSummary'}
   /api/management/v1/connectors:
-    get: {operationId: listConnectors, responses: {'200': {description: Connector catalog}}}
+    get:
+      operationId: listConnectors
+      responses:
+        '200':
+          description: Canonical connector catalog
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConnectorPage'}
   /api/management/v1/connectors/{connector_key}:
-    get: {operationId: getConnector, responses: {'200': {description: Connector detail}, '404': {description: Not found}}}
+    get:
+      operationId: getConnector
+      parameters:
+        - name: connector_key
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Connector detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConnectorDefinition'}
+        '404':
+          description: Not found
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/ProblemDetails'}
   /api/management/v1/sources:
     get: {operationId: listSources, responses: {'200': {description: Source page}}}
     post: {operationId: createSource, responses: {'201': {description: Source created}, '409': {description: Conflict}, '422': {description: Invalid}, '503': {description: Unavailable}}}
@@ -40,3 +71,91 @@ paths:
     get: {operationId: listManifests, responses: {'200': {description: Manifest page}}}
   /api/management/v1/audit:
     get: {operationId: listAudit, responses: {'200': {description: Audit page}}}
+components:
+  schemas:
+    AvailabilitySummary:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [AVAILABLE, UNAVAILABLE]
+      additionalProperties: true
+    DashboardSummary:
+      type: object
+      required: [connector_count, available_connector_count, source_summary, run_summary]
+      properties:
+        connector_count: {type: integer, minimum: 0}
+        available_connector_count: {type: integer, minimum: 0}
+        source_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
+        run_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
+        asset_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
+        approval_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
+        platform_health: {$ref: '#/components/schemas/AvailabilitySummary'}
+        recent_activity:
+          type: array
+          items: {type: object, additionalProperties: true}
+      additionalProperties: false
+    ConnectorDefinition:
+      type: object
+      required:
+        - key
+        - name_en
+        - provider
+        - project_scope
+        - runtime_status
+        - native_category
+        - native_capabilities
+        - accepted_data_kinds
+        - adapter_available
+        - icon_ref
+        - documentation_summary
+        - allowed_actions
+      properties:
+        key: {type: string, minLength: 1}
+        name_en: {type: string, minLength: 1}
+        name_vi: {type: [string, 'null']}
+        provider: {type: string, minLength: 1}
+        project_scope: {type: string, enum: [THESIS_CORE, CATALOG_ONLY]}
+        runtime_status: {type: string, enum: [AVAILABLE, DISABLED, NOT_IMPLEMENTED]}
+        native_category:
+          type: string
+          enum: [NOSQL_DATABASE, OBJECT_STORAGE, COLLABORATIVE_FILE_STORAGE, ENTERPRISE_DOCUMENT_STORAGE, RELATIONAL_DATABASE, CLOUD_DATA_WAREHOUSE, STREAMING_MESSAGING, SAAS_CRM, API, BI_DASHBOARD]
+        native_capabilities:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        accepted_data_kinds:
+          type: array
+          items: {type: string, enum: [NOSQL, UNSTRUCTURED_FILE]}
+          uniqueItems: true
+        adapter_available: {type: boolean}
+        config_schema_version: {type: [string, 'null']}
+        icon_ref: {type: string, pattern: '^connector:'}
+        documentation_summary: {type: string}
+        allowed_actions:
+          type: array
+          items: {type: string, enum: [VIEW, CREATE_SOURCE, VALIDATE, DISCOVER, PUBLISH]}
+          uniqueItems: true
+        disabled_reason: {type: [string, 'null']}
+      additionalProperties: false
+    ConnectorPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ConnectorDefinition'}
+        next_cursor: {type: [string, 'null']}
+      additionalProperties: false
+    ProblemDetails:
+      type: object
+      required: [type, title, status, code, correlation_id]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        detail: {type: [string, 'null']}
+        correlation_id: {type: string, format: uuid}
+      additionalProperties: false
