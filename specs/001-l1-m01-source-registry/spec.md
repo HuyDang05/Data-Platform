@@ -363,3 +363,21 @@ No blocking question prevents business-logic specification. The following are ex
 - **Deferred-NFR risk**: planning before the explicit environment/performance/security pass leaves project gates under-specified.
 - **Legacy-bytecode risk**: historical `__pycache__` exists, but no readable M01 production implementation exists; bytecode is not requirement/evidence.
 
+## 2026-10-15 Consumer Delta — Connector Capability Policy
+
+For new register-source, create-config-version and publish-config commands, M01 consumes the
+M02-owned `ConnectorCapabilityDecisionV1` through an M01-owned protocol before adapter/provider
+work. A legacy `SourceType` remains readable but is mapped to a connector key only for compatibility;
+it is never sufficient authorization. Catalog-only, non-AVAILABLE, unbound or wrong-data-kind
+requests fail with a stable safe business code and no partial M01 mutation. M01 still owns all source
+and config state and imports no M02 domain, repository or ORM type.
+
+## 2026-10-15 Operational Composition Delta
+
+- Main composition supplies M01 only through its public container and ports: SQL unit of work,
+  owner/credential metadata, M02 capability decisions, M03 publication facts, audit/outbox and
+  concrete event publication.
+- L5-M01 may invoke public M01 commands/queries but cannot import M01 repositories, ORM rows or
+  domain entities. Direct M01 routes remain module-local verification surfaces, not browser API.
+- Ordered Layer 1 migration and readiness evidence are required before an operational claim.
+

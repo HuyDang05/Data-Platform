@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "key": "mongodb",
+  "name_en": "MongoDB",
+  "name_vi": null,
+  "provider": "MongoDB Inc.",
+  "project_scope": "THESIS_CORE",
+  "runtime_status": "NOT_IMPLEMENTED",
+  "native_category": "NOSQL_DATABASE",
+  "native_capabilities": ["DATABASE", "COLLECTION", "VALIDATOR", "INDEX"],
+  "accepted_data_kinds": ["NOSQL"],
+  "adapter_available": false,
+  "config_schema_version": null,
+  "icon_ref": "connector:mongodb",
+  "documentation_summary": "MongoDB connector definition.",
+  "allowed_actions": ["VIEW"],
+  "disabled_reason": "Connector has no reviewed executable conformance evidence."
+}

@@ -3,7 +3,7 @@
 **Status**: DRAFT — clarification complete; Wave S2 contract convergence required  
 **Owner**: Layer 1 / L1-M02  
 **Boundary**: Layer 1 — Connector & Protocol Adapters  
-**Date**: 2026-10-12  
+**Date**: 2026-10-15
 **Method**: Module-first, contract-first, incremental integration through end-to-end checkpoints
 
 ## 1. Module Identity
@@ -15,6 +15,93 @@
 - **Specification unit**: exactly one architecture module.
 - PostgreSQL, MongoDB, S3-compatible, Google Drive, REST/OpenAPI, MCP, the adapter registry, the public connector SDK, and L1-CP02 are capability increments or integration gates inside this module; none receives a separate specification.
 - This specification defines observable behavior, ownership, invariants, contract candidates, and future evidence. It does not select provider SDKs, create final schemas, claim implementation, promote a contract to BASELINE, or mark L1-CP02 as passed.
+
+### 1.1 Governing catalog delta — 2026-10-15
+
+This delta supersedes the older six-`SourceType` product-scope interpretation while preserving its
+historical readability. L1-M02 now owns two deliberately separate concepts:
+
+1. **Connector Definition Catalog** — exactly 15 visible product definitions.
+2. **Executable Adapter Binding Registry** — only reviewed, real runtime bindings.
+
+The catalog has exactly six `THESIS_CORE` definitions (`mongodb`, `dynamodb`, `cassandra`,
+`s3-compatible`, `google-drive`, `sharepoint`) and nine `CATALOG_ONLY` definitions (`postgresql`,
+`mysql`, `snowflake`, `bigquery`, `kafka`, `salesforce`, `rest-api`, `tableau`, `power-bi`). Only
+`NOSQL` and `UNSTRUCTURED_FILE` are accepted thesis data kinds. Catalog visibility never implies
+runtime availability, and an adapter binding never promotes a definition to `AVAILABLE`.
+
+The legacy values `POSTGRESQL`, `MONGODB`, `S3_COMPATIBLE`, `GOOGLE_DRIVE`, `REST_OPENAPI` and
+`MCP_SERVER` remain readable through an explicit compatibility mapping. `MCP_SERVER` is historical
+and hidden rather than a sixteenth connector. No historical row or contract is rewritten in place.
+
+### 1.2 Catalog user scenarios
+
+- **CAT-US1**: A management consumer lists the catalog and observes exactly 15 stable definitions,
+  six thesis-core and nine catalog-only, from one backend-owned source of truth.
+- **CAT-US2**: A source-management consumer asks whether an action is allowed and receives the
+  server-computed action set plus a stable denial code/reason.
+- **CAT-US3**: A direct caller attempts create, validate, discover or publish for catalog-only,
+  unavailable, unbound or wrong-data-kind definitions and is rejected before provider I/O.
+- **CAT-US4**: An auditor reads legacy source/config history using the compatibility mapping without
+  gaining permission to create a new source from a historical type.
+- **CAT-US5**: M03 classifies assets as `ELIGIBLE`, `NEEDS_REVIEW` or `OUT_OF_SCOPE` and refuses to
+  publish a manifest containing anything other than eligible or authorized-review assets.
+
+### 1.3 Catalog functional requirements
+
+- **CAT-FR-001**: The system MUST expose exactly the 15 connector keys listed in §1.1, with stable
+  English name, optional Vietnamese name, provider, project scope, runtime status, native category,
+  native capabilities, accepted data kinds, adapter availability, config-schema version, safe icon
+  reference, documentation summary, allowed actions and disabled reason.
+- **CAT-FR-002**: `ConnectorDefinition`, executable adapter binding, project scope, runtime status,
+  native category, native capability, accepted data kind, allowed action and asset eligibility MUST
+  be distinct concepts; no single legacy enum may make a catalog-only connector createable.
+- **CAT-FR-003**: Create, validate, discover and publish MUST be allowed only when the definition is
+  `THESIS_CORE`, runtime status is `AVAILABLE`, a compatible executable binding exists and an
+  accepted data kind is `NOSQL` or `UNSTRUCTURED_FILE`.
+- **CAT-FR-004**: Catalog-only definitions MUST have no accepted thesis data kind and MUST be denied
+  by the owning application/domain policy even when a caller forges a direct request.
+- **CAT-FR-005**: Catalog definition presence MUST NOT create a binding; binding presence MUST NOT
+  change runtime status. Status changes require separately recorded conformance evidence.
+- **CAT-FR-006**: The operational PostgreSQL store MUST remain unaffected. The external PostgreSQL
+  definition remains visible but cannot create sources or start/publish work; its existing demo
+  adapter is reference/regression evidence only.
+- **CAT-FR-007**: Public list/detail/action/config-schema/compatibility/problem contracts MUST be
+  machine-verifiable. A breaking semantic change creates a new major version and retains a declared
+  read/migration decision for the preceding version.
+- **CAT-FR-008**: M01 MUST consume an M02-owned public policy port before registering a source,
+  creating a config version or publishing a config, without importing M02 internals or persistence.
+- **CAT-FR-009**: M03 MUST accept pipeline data kinds only from `NOSQL` and
+  `UNSTRUCTURED_FILE`; asset eligibility is exactly `ELIGIBLE`, `NEEDS_REVIEW`, `OUT_OF_SCOPE`, and
+  a non-publishable asset MUST block manifest publication.
+- **CAT-FR-010**: Denials MUST use stable codes and safe explanations without credentials, provider
+  responses, stack traces or internal implementation details.
+- **CAT-FR-011**: The 15 definitions MUST be backend-owned and MUST NOT be duplicated as an
+  authoritative list in frontend, demo or another Layer 1 module.
+- **CAT-FR-012**: No definition may be reported `AVAILABLE` without executable conformance evidence;
+  in this work package the safe initial state is that no connector is `AVAILABLE`.
+
+### 1.4 Catalog success criteria
+
+- **CAT-SC-001**: A catalog assertion returns exactly 15 unique keys, partitioned exactly 6/9.
+- **CAT-SC-002**: Every forged create/validate/discover/publish attempt against all nine
+  catalog-only definitions is rejected before provider invocation.
+- **CAT-SC-003**: Every thesis-core definition lacking either `AVAILABLE` status or a compatible
+  binding is rejected with a stable denial code and non-empty safe reason.
+- **CAT-SC-004**: Existing v1 fixtures continue to deserialize and map deterministically; no
+  historical record is rewritten or becomes executable through compatibility mapping.
+- **CAT-SC-005**: Contract, unit, architecture and regression gates cover every CAT-FR requirement;
+  no frontend, new provider network adapter or CP03 PASS claim is introduced.
+
+### 1.5 Catalog edge cases and assumptions
+
+- Duplicate keys, unknown enum values, catalog-only accepted kinds, `AVAILABLE` without evidence,
+  or an action inconsistent with policy make the catalog invalid at construction time.
+- An unknown legacy source type is readable only as an explicit unmapped historical value and is
+  never eligible for a new action.
+- File structure that metadata cannot establish safely defaults to `NEEDS_REVIEW`; only sufficient
+  evidence or an authorized decision can make it `ELIGIBLE`.
+- This work package creates no provider connection, frontend or global M03 worker activation.
 
 ## 2. Purpose and Business Goal
 
@@ -514,4 +601,11 @@ Questions 1–3 are closed at the business-logic and contract-design level. Ques
 | Stale reset docs treated as truth | false maturity claims | Wave S2 evidence-led reconciliation |
 | CP02 treated as feature/manual demo | ownership drift/weak proof | integration-only reproducible bundle |
 | M01 pending PostgreSQL proof hidden | false Layer 1 readiness | independent CP01 environment status |
+
+## 2026-10-15 Operational Composition Consumer Delta
+
+L5-M01 consumes only catalog and capability-decision contracts. Browser request handlers never
+invoke a provider. Main Layer 1 composition may bind executable adapters to workers only after
+conformance; all initial definitions remain non-AVAILABLE and deterministic adapters are fixtures,
+not production success paths.
 

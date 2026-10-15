@@ -137,3 +137,43 @@ get_exact(source_type, adapter_pin) -> AdapterDescriptorFact | None
 ## No-storage decision
 
 L1-M02 business logic owns no durable entity, table, repository, unit of work, or migration namespace. Catalog construction is composition-time input. Future operational work may introduce packaging/configuration mechanics only after a separate ownership and environment plan; it must not turn M02 into owner of M01/M03 state.
+
+## 2026-10-15 Catalog model delta
+
+### ConnectorDefinition
+
+Immutable product definition with `key`, localized names, provider, `project_scope`,
+`runtime_status`, `native_category`, native capabilities, accepted data kinds,
+`adapter_available`, optional config-schema version, safe icon reference, summary, allowed actions
+and disabled reason.
+
+### ConnectorDefinitionCatalog
+
+Immutable mapping of exactly 15 unique definitions. Construction validates the exact key set, 6/9
+scope partition, data-kind rules, action consistency and safe initial availability.
+
+### ConnectorCapabilityDecision
+
+Pure result for `(connector_key, action, requested_data_kind, compatible_binding)` containing
+`allowed`, stable `code`, safe `reason` and the server-computed action set. Denial is the default.
+
+### LegacySourceTypeMapping
+
+Read-only mapping: `POSTGRESQL→postgresql`, `MONGODB→mongodb`,
+`S3_COMPATIBLE→s3-compatible`, `GOOGLE_DRIVE→google-drive`,
+`REST_OPENAPI→rest-api`; `MCP_SERVER` maps to hidden historical identity and never a catalog entry.
+
+### AssetEligibility
+
+Closed values `ELIGIBLE`, `NEEDS_REVIEW`, `OUT_OF_SCOPE`. Publication accepts only ELIGIBLE assets
+or assets promoted by an authorized, audited review decision. Unknown file structure defaults to
+NEEDS_REVIEW.
+
+### Invariants
+
+1. Catalog keys equal the approved 15-key set exactly.
+2. THESIS_CORE count is six; CATALOG_ONLY count is nine.
+3. Catalog-only definitions have no accepted thesis data kinds or mutation actions.
+4. Mutation requires THESIS_CORE + AVAILABLE + compatible binding + accepted target data kind.
+5. Adapter presence never changes runtime status; catalog presence never creates a binding.
+6. No definition is AVAILABLE in this work package.

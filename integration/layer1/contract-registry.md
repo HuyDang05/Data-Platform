@@ -29,6 +29,9 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `TechnicalDiscoveryV1` (L1-C05 candidate) | L1-M03 | L1-M02 producer; L1-M03 consumer | DRAFT CONSUMER CANDIDATE |
 | Provider cursor / compatibility report v1 | L1-M02 | L1-M03; release tooling | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
 | Public connector SDK v1 (L1-C10) | L1-M02 | Layer 2 | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
+| `ConnectorDefinitionV1` / `ConnectorCatalogV1` | L1-M02 | L1-M01 policy consumer; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
+| `ConnectorCapabilityDecisionV1` | L1-M02 | L1-M01; L1-M03 action guards; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
+| `AssetEligibilityDecisionV1` | L1-M03 | M03 publication; future L5 review projection | DRAFT / BUSINESS_LOGIC_ONLY |
 
 The reviewed L1-M01 baseline fixes strict schema version `1.0`, `/api/v1`, safe Problem Details,
 and Disable `202/PENDING`. M01 commits lifecycle, audit and durable revoke intent only; it never
@@ -52,4 +55,9 @@ The PostgreSQL `SourceConfigVersionV1` TLS vocabulary now includes the additive 
 used by the Supabase pooler. Existing `VERIFY_FULL`, `VERIFY_CA`, and `DISABLED_LOCAL_ONLY`
 representations remain readable; the demo creates a new immutable config version instead of
 rewriting historical configuration.
+
+The 2026-10-15 catalog delta adds new v1 contracts rather than changing the meaning of adapter
+descriptor v1 or source/config v1. The six legacy source-type values remain readable through a
+read-only mapping; they do not authorize actions. Catalog runtime status is independent of adapter
+binding, and all 15 definitions remain non-AVAILABLE until separate provider conformance evidence.
 

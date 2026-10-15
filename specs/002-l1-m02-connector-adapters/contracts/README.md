@@ -1,5 +1,17 @@
 # L1-M02 Business Contract Candidates
 
+## Connector catalog delta (2026-10-15)
+
+- `connector-definition-v1.schema.json` defines one visible connector product definition.
+- `connector-catalog-v1.schema.json` requires exactly 15 definitions at the aggregate boundary;
+  domain/model validation additionally enforces the exact key set and 6/9 partition.
+- `connector-capability-decision-v1.schema.json` carries the backend-computed action decision and
+  stable safe denial code/reason.
+- Existing adapter descriptor/source config v1 meanings are unchanged. Legacy values remain
+  readable; `MCP_SERVER` is historical and not a sixteenth catalog entry.
+- Maturity is `DRAFT / BUSINESS_LOGIC_ONLY`; these contracts do not imply an API route, provider
+  implementation, AVAILABLE connector, production activation or checkpoint PASS.
+
 These strict JSON Schema `1.0` files are the reviewed business-logic implementation baseline from
 the 2026-10-12 A/A clarification outcome. They are not published runtime contracts and are not
 evidence that L1-CP02 has passed. L1-C05 remains an M03-owned DRAFT consumer candidate.

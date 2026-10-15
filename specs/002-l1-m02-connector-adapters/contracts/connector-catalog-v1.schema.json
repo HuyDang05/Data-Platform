@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:connector-catalog:1.0",
+  "title": "ConnectorCatalogV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "definitions"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "definitions": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 15,
+      "items": {"$ref": "urn:data-platform:layer1:connector-definition:1.0"}
+    }
+  }
+}

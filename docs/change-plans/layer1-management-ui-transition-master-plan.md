@@ -7,12 +7,13 @@
 | Status | PLANNING BASELINE — implementation not authorized by this document |
 | Prepared | 2026-10-15, Asia/Saigon |
 | Repository | https://github.com/HuyDang05/Data-Platform |
-| Branch / HEAD | main / a677245cdeeee661858b297f6361b80b95f6fe29 |
+| Branch / HEAD | main / 160b189cc01f64df4634dbcd966bdd316eb1910a |
 | Governing change document | KLTN_Data platform, tab Bổ sung các thay đổi cho hệ thống và layer 1, revision AHj4eMSNA2E5UARX28HWZTVIo3kCpsU1-gk3ktZCN02vsxrC-rr1c2pmKOgoZ7eipK0JDvT5w8wLWOq0jmYaPRBMK0H-wmYzOFGDK5bCyQ |
 | Governing constitution | .specify/memory/constitution.md, version 2.0.0 |
 | Scope | Repository assessment, contract/domain convergence, dependency plan, migration/cutover plan, tests and evidence |
 | Out of scope now | Business-code changes, contract edits, migrations, frontend rewrite, global Layer 1 activation, legacy deletion, production configuration changes |
 | Priority | Business terminology, invariants, workflows, ownership and contracts first. Security, performance and environment hardening remain release gates but follow the business checkpoints. |
+| Transition decisions | DEC-02, DEC-03, DEC-05, DEC-06 and DEC-09 confirmed by the project owner on 2026-10-15 |
 
 ### 1.1 Authority and conflict order
 
@@ -42,6 +43,17 @@ decision, compatibility impact, migration work and whether project-owner confirm
 - Operational PostgreSQL remains platform infrastructure. External PostgreSQL is catalog-only.
 - Refresh, page mount and read requests never start validation or discovery.
 - Legacy remains recoverable until target parity and explicit cutover approval.
+- `L1-CP03-v1 — Legacy PostgreSQL` is `SUPERSEDED / HISTORICAL / NOT PASS FOR CURRENT SCOPE`.
+- `L1-CP03-v2 — Thesis-Core Operational E2E` is the current Layer 1 completion checkpoint and
+  requires two independent golden paths: one NoSQL source and one unstructured-file source.
+- The synchronous M03 transition path is `TRANSITION_REFERENCE / DO_NOT_ACTIVATE`; it must be
+  preserved for review without being wired into production composition or called by the browser.
+- File assets whose structure cannot be established safely from metadata default to NEEDS_REVIEW;
+  only evidence-backed or authorized human decisions can make them ELIGIBLE.
+- L5-M02 uses React + TypeScript + Vite, React Router, TanStack Query, React Hook Form, Zod, Ant
+  Design custom tokens and an OpenAPI-generated client. Next.js is outside the thesis scope.
+- Exactly two Layer 5 canonical module specs are permitted: `004-l5-m01-management-gateway` and
+  `005-l5-m02-management-web-app`. Layer 1 continues to update canonical specs `001`, `002`, `003`.
 
 ## 2. Verified repository baseline
 
@@ -49,21 +61,23 @@ decision, compatibility impact, migration work and whether project-owner confirm
 
 | Item | Verified value |
 | --- | --- |
-| Branch | main, tracking origin/main |
-| HEAD | a677245cdeeee661858b297f6361b80b95f6fe29 |
-| Commit | feat: add operational PostgreSQL connector adapter |
-| Commit time | 2026-10-14T07:02:34+07:00 |
-| Working tree | Dirty before this plan: 23 modified tracked files and 6 untracked files |
-| Baseline interpretation | HEAD matches the change document, but runtime assessment must include the preserved uncommitted working tree |
+| Branch | main, tracking origin/main; both currently point to 160b189 |
+| HEAD | 160b189cc01f64df4634dbcd966bdd316eb1910a |
+| Commit | fix: wire demo through synchronous M03 workflow |
+| Commit time | 2026-10-15T12:02:33+07:00 |
+| Working tree during this decision update | One modified tracked file: this master plan; no feature-code changes |
+| Baseline interpretation | The synchronous workflow and previously dirty files are now in a 30-file commit on main/origin/main; no `review/m03-sync-transition` branch exists locally or remotely |
 
-The pre-existing changes were not reset, staged, reformatted or otherwise modified. They materially
-advance the demo path: M03 routes now delegate to an injected workflow, a synchronous PostgreSQL
-workflow persists validation/discovery/manifest state, and demo publication uses the M03 path.
-They do not activate Layer 1 in the main runtime.
+This documentation update did not reset, stage, reformat or modify the committed feature files. The
+new HEAD materially advances the demo path: M03 routes delegate to an injected synchronous
+PostgreSQL workflow that persists validation/discovery/manifest state, and demo publication uses the
+M03 path. However, the commit also changes the browser demo, contracts, schema, runtime, scripts and
+tests. It is therefore not yet proven to be the exact-file transition-only commit required by DEC-03,
+and its presence on main/origin/main conflicts with the requested review-branch isolation.
 
-### 2.2 Pre-existing changed files
+### 2.2 Files contained in transition commit 160b189
 
-Modified tracked files:
+The commit contains the following formerly modified tracked files, plus this master plan:
 
 - frontend/management-console/app.js
 - integration/layer1/contract-registry.md
@@ -88,8 +102,9 @@ Modified tracked files:
 - tests/demo/test_management_console_api.py
 - tests/demo/test_management_console_service.py
 - tests/layer1/integration/validation_discovery/test_management_api.py
+- docs/change-plans/layer1-management-ui-transition-master-plan.md
 
-Untracked files:
+The commit also added these formerly untracked files:
 
 - scripts/verify_m03_workflow.py
 - src/data_platform/demo/seed_data.py
@@ -111,7 +126,7 @@ Untracked files:
    PostgreSQL has executable provider I/O. MongoDB, S3, Google Drive, REST/OpenAPI and MCP are policy
    code, not operational adapters. DynamoDB, Cassandra and SharePoint are absent.
 5. M03 has extensive contracts/domain/application/persistence code, thirteen owned tables, task
-   factories and a module-local API. In the current dirty tree, its routes delegate to a synchronous
+   factories and a module-local API. In commit 160b189, its routes delegate to a synchronous
    PostgreSQL workflow when composed by the demo. Global worker wiring, durable asynchronous
    execution, full cancellation/retry and target eligibility semantics remain absent.
 6. The static frontend is one HTML/CSS/JavaScript page. It has no package.json, React, TypeScript,
@@ -120,15 +135,54 @@ Untracked files:
    initialization. This violates the locked command/read separation.
 8. DemoManagementService is PostgreSQL-specific. Its discovery path can implicitly validate first,
    and the demo mounts both /demo/api routes and the M03 /api/v1 router.
-9. The current demo publication is materially closer to M03 publication than the HEAD documentation
-   states, but it is synchronous, PostgreSQL-only, demo-composed and uncommitted. It is not evidence
-   that production M03 or CP03 is complete.
+9. The current demo publication is materially closer to M03 publication than older documentation
+   states, but commit 160b189 is synchronous, PostgreSQL-only, demo-composed and not isolated on the
+   required review branch. It is not evidence that production M03 or either current-scope CP03 path
+   is complete.
 10. M01 and public v1 contracts encode provider identity as SourceType. They do not separate
     connector_key, native category, accepted data kind, project scope and runtime status.
 11. M03 classifies manifest structural change (INITIAL, NO_CHANGE, NON_BREAKING, BREAKING,
     CONFIG_ONLY). It does not model per-asset eligibility ELIGIBLE, NEEDS_REVIEW or OUT_OF_SCOPE.
 12. Operational PostgreSQL tables and migrations must remain. The external PostgreSQL adapter and
     catalog card must not be joined in the target path.
+
+### 2.4 Synchronous M03 transition-reference preservation
+
+The intended review branch is `review/m03-sync-transition`. The branch is a preservation and review
+vehicle only; its contents are classified `TRANSITION_REFERENCE / DO_NOT_ACTIVATE`. Creating the
+branch or another commit is not authorized by this documentation update. At the time of this update,
+the branch does not exist and commit 160b189 has already put the workflow on main/origin/main together
+with a 30-file change set. Because that commit crosses workflow, browser, contract, schema, demo,
+test and documentation concerns, provenance must be established before it can be accepted or cleanly
+extracted. This is a stop condition, not permission to rewrite, revert, delete or recommit the work.
+
+| File group | Classification | Preservation rule |
+| --- | --- | --- |
+| `validation_discovery/infrastructure/synchronous_workflow.py` | DEPRECATE | Preserve as the central transition reference; never mount in production; remove only after durable provider-neutral parity |
+| `validation_discovery/contracts/v1/source_config.py` | ADAPT | Preserve contract ideas, then reconcile/version through canonical spec `003`; DRAFT status does not authorize activation |
+| `source_registry/infrastructure/db/m03_gateway.py` and `publication_participant.py` | ADAPT | Preserve M01/M03 integration evidence; review ownership and transaction boundaries before reuse |
+| M03 route/dependency/composition changes and `artefact_repository.py` | ADAPT | Retain reusable delegation/persistence behavior, but replace synchronous request execution with durable commands before activation |
+| `demo/runtime.py`, `demo/management_console.py`, `demo/seed_data.py`, `scripts/dev_local.py`, `scripts/verify_m03_workflow.py` and their focused tests | KEEP | Preserve as labeled regression/evidence fixtures; `REMOVE_AFTER_PARITY` after CP03-v2 and rollback sign-off |
+| `contracts/v1/__init__.py`, `application/ports/source_registry.py` and contract-registry edits | ADAPT | Include only after diff review proves they belong to this workflow and do not silently baseline a DRAFT contract |
+| `frontend/management-console/app.js` | DEPRECATE | Exclude from the preservation commit unless hunk-level provenance proves a required workflow fixture; auto-discovery must not survive |
+| Source enum/schema changes and any file with unrelated or inseparable hunks | REVIEW_REQUIRED | Do not stage, commit, delete or split automatically; stop and report mixed/unclear provenance |
+
+Preservation procedure:
+
+1. Treat a677245 as the pre-transition base and 160b189 as the unreviewed mixed transition commit;
+   record `git status`, name-status and every per-file/hunk diff before any branch/staging operation.
+2. Establish an explicit allowlist from the table above and owner-reviewed provenance. Never use
+   `git add -A`, `git add .` or an equivalent broad stage.
+3. If one file contains both synchronous-workflow work and unrelated changes, stop and ask the owner
+   to approve a hunk split or provide a clean source commit. Do not guess authorship.
+4. After owner direction, either extract a clean allowlisted commit from base a677245 onto
+   `review/m03-sync-transition`, or explicitly accept a reviewed subset by another non-destructive
+   method. Do not merely point the review branch at the mixed commit and claim exact-file compliance.
+   Label the preserved result `TRANSITION_REFERENCE / DO_NOT_ACTIVATE` and record both SHAs and tests.
+5. Keep production composition, L5-M01 and L5-M02 free of the synchronous workflow. Browser requests
+   may submit durable commands through L5-M01, but may never invoke a provider synchronously.
+6. Later target work may adapt provider-neutral rules. Delete the reference only through a separate
+   `REMOVE_AFTER_PARITY` change after CP03-v2, recovery and rollback evidence are approved.
 
 ## 3. Source inventory
 
@@ -325,7 +379,7 @@ adapter_available=true, an exact executable binding exists and conformance evide
 | PostgreSQL demo/operational adapter | DEPRECATE | Reference, fixture and regression only; never bind external PostgreSQL catalog card |
 | M03 domain/canonicalization/manifest/publication foundations | ADAPT | Preserve useful deterministic/versioning logic; add asset eligibility and target data-kind fields |
 | M03 old stub implementations at HEAD | DO_NOT_USE | Current working routes supersede them locally; fake success must not return |
-| SynchronousPostgreSQLWorkflow | DEPRECATE | Transitional proof only; extract rules behind provider-neutral durable handlers before removal |
+| SynchronousPostgreSQLWorkflow | DEPRECATE / TRANSITION_REFERENCE / DO_NOT_ACTIVATE | Preserve on `review/m03-sync-transition`; extract provider-neutral rules behind durable handlers; remove only after CP03-v2 parity |
 | Layer 1 reserved composition and false flag | KEEP | Correct safety gate; replace only after explicit activation criteria |
 | Existing migrations and history | KEEP | Additive-first; preserve IDs, versions and audit |
 | Existing contract versions | KEEP + VERSION | Keep readable baselines; add reviewed versions where semantics break |
@@ -383,20 +437,35 @@ list/detail/config versions, validation/discovery command and run queries, asset
 candidate/diff/approval/publication and audit queries. L5-M01 may aggregate/map these surfaces but
 must not recreate their domain rules.
 
+### 11.6 Canonical specification ownership
+
+- `specs/001-l1-m01-source-registry`, `002-l1-m02-connector-adapters` and
+  `003-l1-m03-validation-discovery` remain the only canonical Layer 1 specs. All Layer 1 contract,
+  eligibility, publication and handoff changes update these specs instead of creating another one.
+- `specs/004-l5-m01-management-gateway` is the sole canonical L5-M01 spec. It owns the browser-safe
+  gateway, aggregation, authorization/context, action guard, DTO mapping and management OpenAPI.
+- `specs/005-l5-m02-management-web-app` is the sole canonical L5-M02 spec. Dashboard, Connector
+  Catalog, Sources, Assets, Runs and Approvals are requirements/tasks within it.
+- A screen, provider, endpoint or checkpoint must never create an additional canonical spec.
+
 ## 12. Dependency-ordered task register
 
-All tasks start NOT_STARTED. Expected files are planning targets, not authorization to edit them.
+TRN-001 is complete as a decision-recording task in this plan. All other tasks remain NOT_STARTED.
+Expected files are planning targets, not authorization to edit them.
 
 | ID | Owner | Work / expected files | Depends on | Input → output contract | Acceptance / test | Rollback |
 | --- | --- | --- | --- | --- | --- | --- |
-| TRN-001 | Architecture | Confirm decisions in section 13; update architecture/ADR only | none | change document → signed decisions | every blocking conflict has owner/date | retain this plan and current runtime |
-| CON-001 | Cross-module | Lock glossary, connector keys, data kinds, eligibility and action vocabulary in three canonical L1 specs | TRN-001 | change doc → reviewed vocabulary | no provider/data-kind ambiguity; spec analysis clean | revert documentation commit only |
+| TRN-001 | Architecture | **COMPLETE in this plan:** record confirmed DEC-02/03/05/06/09 and checkpoint/spec ownership | none | owner decisions → locked planning baseline | decisions have date, scope and migration consequence | retain previous plan revision and current runtime |
+| TRN-002 | Migration/review | Audit mixed commit 160b189 and preserve only the synchronous M03 workflow on `review/m03-sync-transition` using a reviewed exact-file/hunk allowlist | TRN-001 | a677245→160b189 diff + provenance + owner direction → isolated `TRANSITION_REFERENCE / DO_NOT_ACTIVATE` commit | no unrelated file/hunk; both SHAs and tests recorded; no production/browser activation; main remediation separately approved | stop without rewriting, reverting, deleting or recommitting unclear work |
+| CON-001 | Cross-module | Lock glossary, connector keys, data kinds, eligibility and action vocabulary in canonical L1 specs `001`/`002`/`003` | TRN-001,TRN-002 | change doc → reviewed vocabulary | no provider/data-kind ambiguity; spec analysis clean | revert documentation commit only |
 | CON-002 | M02 | Specify ConnectorDefinitionV1 and catalog/action invariants | CON-001 | glossary → schema/examples | exactly 15/6/9; invalid combinations rejected | keep legacy AdapterCatalog untouched |
 | CON-003 | M01 | Specify SourceRegistrationV2/SourceConfigVersionV2 and v1 compatibility | CON-001,002 | connector definition → source v2 | legacy fixtures readable; catalog-only creation impossible | dual-read v1 remains |
-| CON-004 | M03 | Specify AssetDescriptor, eligibility/evidence, candidate/manifest and override workflow | CON-001,003 | source v2 → M03 target contracts | OUT_OF_SCOPE excluded; NEEDS_REVIEW needs decision | keep current DRAFT contracts |
+| CON-004 | M03 | Specify AssetDescriptor, eligibility/evidence, candidate/manifest and override workflow | CON-001,003 | source v2 → M03 target contracts | unknown file structure defaults NEEDS_REVIEW; only evidence/authorized confirmation yields ELIGIBLE; OUT_OF_SCOPE has explicit evidence; every override has actor/reason/timestamp/audit evidence | keep current DRAFT contracts |
 | CON-005 | M03/L2 | Specify published manifest/reference/handoff version | CON-004 | target manifest → L2 consumer | route by data_kind; draft rejected | old reference remains readable only |
 | CON-006 | L5-M01 | Specify Management OpenAPI, paging/errors and allowed_actions | CON-002–005 | L1 public contracts → browser contract | no invented UI fields; generated client compiles | no browser cutover |
-| CON-007 | Contract governance | Update contract registry, compatibility matrix, examples and consumer tests | CON-002–006 | reviewed schemas → maturity records | no unreviewed BASELINE; verifier green | restore registry/docs |
+| SPC-004 | L5-M01 | Create only canonical spec `004-l5-m01-management-gateway` for gateway, aggregation, authorization and action guard | CON-006 | reviewed L1 contracts + management API → L5-M01 module spec | no screen/provider/endpoint/checkpoint spec; SpecKit analysis clean | revert spec-only change |
+| SPC-005 | L5-M02 | Create only canonical spec `005-l5-m02-management-web-app`; capture Dashboard, Connector Catalog, Sources, Assets, Runs and Approvals as requirements/tasks | CON-006 | management API + locked frontend stack → L5-M02 module spec | no Next.js; no per-page spec; SpecKit analysis clean | revert spec-only change |
+| CON-007 | Contract governance | Update contract registry, compatibility matrix, examples and consumer tests | CON-002–006,SPC-004,SPC-005 | reviewed schemas → maturity records | no unreviewed BASELINE; verifier green | restore registry/docs |
 | CAT-001 | M02 | Implement authoritative 15-definition catalog and read projection | CON-007 | ConnectorDefinitionV1 → catalog query | deterministic 15/6/9 counts and keys | feature flag returns no target catalog |
 | CAT-002 | M02/L5-M01 | Implement server-side allowed-action evaluator | CAT-001 | catalog + runtime binding → actions/reason | forged create/validate/discover/publish rejected | disable all mutations |
 | SRC-001 | M01 | Add v2 domain mapping and additive persistence migration | CON-007,CAT-002 | source v2 → stored source/config v2 | IDs/history retained; fresh+upgrade tests | dual-read old schema; no destructive downgrade |
@@ -405,8 +474,8 @@ All tasks start NOT_STARTED. Expected files are planning targets, not authorizat
 | RUN-001 | M03 | Refactor synchronous demo rules into provider-neutral durable run handlers | SRC-002,ELG-001 | config snapshot + connector port → durable runs | no provider-specific branch in application layer | keep demo path isolated |
 | RUN-002 | M03/assembly | Register versioned queues/tasks, lease/retry/cancel and maintenance handlers | RUN-001 | run command → worker state transitions | kill/restart/redelivery tests, no duplicate effects | stop Layer 1 queues; leave foundation active |
 | CMP-001 | Assembly | Add gated Layer 1 composition for M01/M02/M03 ports, routers, workers and migrations | CAT-002,SRC-002,RUN-002 | module factories → runtime container | still disabled by default; readiness truthful | LAYER1_IMPLEMENTED false; foundation-only |
-| GW-001 | L5-M01 | Implement gateway shell, mapping, pagination, errors and correlation | CON-006,CMP-001 | L1 APIs → Management OpenAPI | contract/integration tests, no ORM imports | do not mount gateway |
-| UI-001 | L5-M02 | Create React/TS/Vite foundation, router, query/form providers, tokens and generated client | CON-006 | Management OpenAPI → compiled SPA | /dashboard shell at 1280/1440; mock contract tests | legacy UI remains default |
+| GW-001 | L5-M01 | Implement FastAPI gateway shell, aggregation, authorization/action guard, mapping, pagination, errors and correlation | SPC-004,CON-006,CMP-001 | L1 APIs → browser-safe Management OpenAPI | contract/integration tests, no ORM/provider imports; browser cannot invoke synchronous provider work | do not mount gateway |
+| UI-001 | L5-M02 | Create React+TypeScript+Vite foundation with React Router, TanStack Query, React Hook Form, Zod, Ant Design custom tokens and OpenAPI-generated client | SPC-005,CON-006 | Management OpenAPI → compiled SPA | `/dashboard` shell at 1280/1440; mock contract tests; no Next.js dependency | legacy UI remains default |
 | UI-002 | L5-M02/L5-M01 | Dashboard read model and page | GW-001,UI-001 | dashboard summary → drill-down UI | real counts; no config/model tree | hide route |
 | UI-003 | L5-M02/M02 | Connector catalog/detail UI | CAT-002,GW-001,UI-001 | catalog projection → 15 cards/detail | filters work; disabled reasons/actions exact | hide target route |
 | UI-004 | L5-M02/M01 | Source Registry list/detail shell | SRC-002,GW-001,UI-001 | source projections → list/detail | search/sort/page/filter deep-link | keep legacy registry |
@@ -420,6 +489,7 @@ All tasks start NOT_STARTED. Expected files are planning targets, not authorizat
 | PUB-001 | M03/M01 | Candidate diff, approval and atomic target publication | AST-001,CON-005 | approved eligible assets → immutable manifest | fault/replay/concurrency tests; receipt and audit | block publish; preserve old current |
 | UI-008 | L5-M02 | Approval/diff/publish and receipt UI | PUB-001,UI-007 | candidate/diff/actions → publication command | actor/warnings/diff/receipt shown; conflict handled | disable publish |
 | L2H-001 | M03/L2 | Implement Layer 2 consumer/reference handoff for both data kinds | PUB-001 | published manifest/reference → consumer receipt | one NOSQL and one file path; draft/superseded rejected | stop consumer; manifest remains current |
+| CPV2-001 | Quality/architecture | Execute and approve `L1-CP03-v2` using two independent full golden paths | L2H-001,UI-008,E2E-09 | NoSQL path + unstructured-file path → checkpoint evidence bundle | both traverse UI through recovery after restart; either missing/failing means NOT PASS | keep v2 not passed; retain v1 as historical only |
 | WAV-B01 | M02 | DynamoDB adapter/conformance | WAV-A gates stable | connector operation → NoSQL pages | control API only; no item scan | status NOT_IMPLEMENTED |
 | WAV-B02 | M02 | Cassandra adapter/conformance | WAV-A gates stable | connector operation → NoSQL pages | system metadata only; no business SELECT | status NOT_IMPLEMENTED |
 | WAV-B03 | M02 | SharePoint adapter/conformance | WAV-A gates stable | connector operation → file pages | list/library distinction; no file body | status NOT_IMPLEMENTED |
@@ -432,25 +502,48 @@ All tasks start NOT_STARTED. Expected files are planning targets, not authorizat
 
 Critical path:
 
-TRN-001 → CON-001…007 → CAT-001/002 → SRC-001/002 + ELG-001 → RUN-001/002 →
-CMP-001 → GW-001 → UI foundation → Wave A + assets → publication → Layer 2 handoff → cutover.
+TRN-001 (complete) → TRN-002 → CON-001…006 → SPC-004/005 → CON-007 → CAT-001/002 →
+SRC-001/002 + ELG-001 → RUN-001/002 → CMP-001 → GW-001 + UI foundation → Wave A + assets →
+publication → Layer 2 handoff → CPV2-001 → cutover.
 
-## 13. Decision log and open confirmations
+## 13. Decision log and confirmation status
 
-| ID | Conflict / evidence | Proposed decision | Compatibility and migration | Owner confirmation |
+| ID | Conflict / evidence | Locked decision | Compatibility and migration | Status |
 | --- | --- | --- | --- | --- |
-| DEC-01 | Older design/process defines six core SourceType values including PostgreSQL, REST and MCP; new change document defines six different core connectors | New change document wins; old types become legacy compatibility data, not official catalog | v2 source/config; legacy hidden/reference status; no destructive rewrite | Required |
-| DEC-02 | Old CP03 is a PostgreSQL full-Layer-1 checkpoint; external PostgreSQL is now CATALOG_ONLY | Do not use legacy PostgreSQL demo to pass target CP03. Either redefine CP03 under the new contracts to require one NOSQL and one file path, or preserve old CP03 as historical and introduce a named transition checkpoint | Update checkpoint/traceability docs before any PASS claim | Required |
-| DEC-03 | Current working tree adds synchronous real M03 demo behavior, while gap report says every M03 route is stub | Treat current path as transitional evidence, not production. Reconcile the report after the user changes are committed/reviewed | Extract provider-neutral rules; deprecate synchronous workflow after durable parity | Required before implementation planning |
-| DEC-04 | M03 DRAFT manifest is structure/change-oriented and has no per-asset eligibility | Extend/revise DRAFT before BASELINE; add asset descriptor, eligibility and data kind | Existing IDs/history readable; candidate/manifest migration additive | Required contract review |
-| DEC-05 | Layer 1 cannot read file content, but UNSTRUCTURED_FILE definition refers to headings/fields | Metadata-only uncertainty must be NEEDS_REVIEW. A steward confirmation may promote an asset; deep inspection remains Layer 2 | Store evidence/rule/override; never infer from extension alone | Recommended default; confirm auto-eligibility allowlist |
-| DEC-06 | Detailed architecture proposes React/Next.js; change tab chooses React+TS+Vite SPA | Use React+TS+Vite for this local management app; no SSR requirement | New frontend tree; legacy static console frozen | Required only if Next.js remains desired |
-| DEC-07 | Main migration role omits Layer 1; dormant head reader uses public while Alembic uses layer1_integration | Keep isolated namespace; fix reader/runner before activation; make main profile explicitly run owned forward migrations | Additive rehearsal and rollback; no database reset | No, architecture already dictates namespace |
-| DEC-08 | Current M02 AdapterCatalog name could be confused with the 15-item product catalog | Introduce explicit ConnectorDefinitionCatalog and keep executable AdapterBindingRegistry separate | Adapter selection callers migrate behind ports | No |
-| DEC-09 | L5 appendix proposes spec IDs 004/005, while only three canonical L1 specs currently exist | Keep three L1 specs and create one L5-M01 plus one L5-M02 module spec only when implementation phase is authorized | No provider/route/page specs | Required before Spec-Kit creation |
-| DEC-10 | Priority request defers security/performance/environment concerns | Schedule them after business checkpoints but keep them as non-waivable cutover gates | HARD-001/002 and checkpoint 10 remain mandatory | No |
+| DEC-01 | Older design/process defines six core SourceType values including PostgreSQL, REST and MCP; new change document defines six different core connectors | New change document wins; old types become legacy compatibility data, not official catalog | v2 source/config; legacy hidden/reference status; no destructive rewrite | RESOLVED by governing change document |
+| DEC-02 | Old CP03 is a PostgreSQL full-Layer-1 checkpoint; external PostgreSQL is now CATALOG_ONLY | Preserve `L1-CP03-v1 — Legacy PostgreSQL` as `SUPERSEDED / HISTORICAL / NOT PASS FOR CURRENT SCOPE`; create `L1-CP03-v2 — Thesis-Core Operational E2E` as the current completion checkpoint | v2 requires independent NoSQL and unstructured-file UI-to-recovery paths; PostgreSQL remains reference/regression evidence only | CONFIRMED 2026-10-15 |
+| DEC-03 | Current working tree adds synchronous real M03 demo behavior, while gap report says every M03 route is stub | Preserve on `review/m03-sync-transition` as `TRANSITION_REFERENCE / DO_NOT_ACTIVATE`; do not wire production composition or synchronous browser-to-provider calls | Exact-file/hunk allowlist and provenance review before commit; mixed or unclear changes cause an immediate stop/report; adapt rules only through durable parity | CONFIRMED 2026-10-15 |
+| DEC-04 | M03 DRAFT manifest is structure/change-oriented and has no per-asset eligibility | Extend/revise DRAFT before BASELINE; add asset descriptor, eligibility and data kind | Existing IDs/history readable; candidate/manifest migration additive | Required contract review, not an open architecture choice |
+| DEC-05 | Layer 1 cannot establish some file structures safely from metadata | Default uncertainty to NEEDS_REVIEW; ELIGIBLE requires sufficient evidence or authorized confirmation; NEEDS_REVIEW cannot publish; OUT_OF_SCOPE requires clear unsupported/non-thesis/unsafe-inspection evidence | Every HITL/override stores actor, reason, timestamp and audit evidence; never infer solely from extension | CONFIRMED 2026-10-15 |
+| DEC-06 | Detailed architecture proposes React/Next.js; change tab chooses React+TS+Vite SPA | Use React + TypeScript + Vite, React Router, TanStack Query, React Hook Form, Zod, Ant Design custom tokens and an OpenAPI-generated client; no Next.js in thesis scope | FastAPI/L5-M01 remains the backend and sole browser-safe management API; legacy static console is frozen | CONFIRMED 2026-10-15 |
+| DEC-07 | Main migration role omits Layer 1; dormant head reader uses public while Alembic uses layer1_integration | Keep isolated namespace; fix reader/runner before activation; make main profile explicitly run owned forward migrations | Additive rehearsal and rollback; no database reset | RESOLVED by architecture |
+| DEC-08 | Current M02 AdapterCatalog name could be confused with the 15-item product catalog | Introduce explicit ConnectorDefinitionCatalog and keep executable AdapterBindingRegistry separate | Adapter selection callers migrate behind ports | RESOLVED by ownership model |
+| DEC-09 | L5 appendix proposes spec IDs 004/005, while only three canonical L1 specs currently exist | Permit exactly `004-l5-m01-management-gateway` and `005-l5-m02-management-web-app`; screens/providers/endpoints/checkpoints remain requirements/tasks, never specs; L1 changes update `001`/`002`/`003` | L5-M01 owns gateway/aggregation/authorization/action guard; L5-M02 owns Dashboard/Catalog/Sources/Assets/Runs/Approvals | CONFIRMED 2026-10-15 |
+| DEC-10 | Priority request defers security/performance/environment concerns | Schedule them after business checkpoints but keep them as non-waivable cutover gates | HARD-001/002 and checkpoint 10 remain mandatory | RESOLVED by scope priority |
 
 ## 14. Incremental E2E checkpoints
+
+### 14.1 CP03 versioned definition
+
+`L1-CP03-v1 — Legacy PostgreSQL` is retained without rewriting its historical definition. Its state
+is permanently recorded for this transition as `SUPERSEDED / HISTORICAL / NOT PASS FOR CURRENT
+SCOPE`. Its code, reports and tests may support regression analysis only; they cannot satisfy any
+current Layer 1 completion or activation gate.
+
+`L1-CP03-v2 — Thesis-Core Operational E2E` is the current Layer 1 completion checkpoint. It is PASS
+only when two independent golden paths both pass:
+
+1. One THESIS_CORE NoSQL source.
+2. One THESIS_CORE unstructured-file source.
+
+Each path must independently traverse the real UI → source creation → validation → discovery →
+eligibility/review → manifest publication → Layer 2 handoff → persistence and recovery after
+API/worker/UI restart. A shared browser shell or gateway is allowed, but one path's provider,
+source/config, runs, assets, review decisions, manifest, handoff receipt and recovery evidence cannot
+stand in for the other. If either path is absent, simulated, synchronous-only, unpublished, rejected
+by Layer 2 or not recovered after restart, CP03-v2 is NOT PASS.
+
+### 14.2 Incremental evidence gates
 
 | CP | Preconditions | Action | Expected result | Required evidence | Stop condition |
 | --- | --- | --- | --- | --- | --- |
@@ -458,11 +551,11 @@ CMP-001 → GW-001 → UI foundation → Wave A + assets → publication → Lay
 | E2E-02 Real management reads | GW-001, UI-001–003 | Open dashboard/catalog through browser | UI reads L5-M01 real API; no hard-coded readiness | browser trace, screenshot, generated-client build | browser calls module/provider directly |
 | E2E-03 Source creation | one Wave A connector AVAILABLE; SRC/UI wizard ready | Create source through six-step wizard and reload | Immutable source/config persists; duplicate command replays | DB assertions, API/browser trace | catalog-only or non-available source created |
 | E2E-04 Durable validate/discover | RUN-002 | Start commands, refresh, restart worker/API, cancel/retry valid paths | Durable exact-snapshot runs; refresh creates none | run rows, task trace, restart video/log | sample UUID/fake success/duplicate run |
-| E2E-05 NoSQL golden path | MongoDB preferred Wave A | create→validate→discover→inspect | NoSQL assets/metadata only; eligibility evidence stored | provider audit, manifest candidate, UI capture | business document/sample read |
-| E2E-06 File golden path | S3 or Google Drive Wave A | create→validate→discover→inspect/review | file hierarchy; structured assets excluded/reviewed | provider audit, eligibility decisions, UI capture | file body downloaded at Layer 1 |
+| E2E-05 NoSQL golden path | MongoDB preferred Wave A | UI→create→validate→discover→eligibility/review→publish→L2 handoff→restart recovery | independent NoSQL assets, decisions, manifest and receipt persist | provider audit, UI/API trace, manifest/receipt, before/after restart hashes | business document/sample read or any missing stage |
+| E2E-06 File golden path | S3 or Google Drive Wave A | UI→create→validate→discover→eligibility/review→publish→L2 handoff→restart recovery | independent file hierarchy, decisions, manifest and receipt persist; uncertain structure is reviewed | provider audit, UI/API trace, eligibility/HITL audit, manifest/receipt, before/after restart hashes | file body downloaded at Layer 1, NEEDS_REVIEW published, or any missing stage |
 | E2E-07 Approval/publication | E2E-05/06 candidates | Review, override if authorized, publish | only eligible/approved assets; immutable version/receipt | diff, audit, transaction/fault tests | partial effects or OUT_OF_SCOPE publish |
 | E2E-08 Layer 2 handoff | published NoSQL and file manifests | Consumer receives event/resolves reference | routing by data_kind and exact version/scope | consumer contract test, receipt, dependency graph | draft/superseded accepted |
-| E2E-09 Restart persistence | prior checkpoints | restart API/worker/UI and refetch | sources, runs, decisions, manifests and receipts unchanged | before/after hashes and DB identity | UI-only/transient state loss |
+| E2E-09 Restart persistence | both E2E-05 and E2E-06 completed independently | restart API/worker/UI and refetch each path | both paths' sources, runs, decisions, manifests and receipts remain unchanged/recoverable | per-path before/after hashes, DB identity and recovery trace | either path has UI-only/transient state loss |
 | E2E-10 Recovery/cutover | business paths green; HARD tasks complete | failure injection, rollback drill and route canary | recoverable target; legacy fallback works until sign-off | fault timeline, rollback record, approvals | any irreversible or unobserved failure |
 
 ## 15. Test and evidence matrix
@@ -506,7 +599,11 @@ Current evidence classification:
    - POSTGRESQL → postgresql / CATALOG_ONLY / LEGACY_REFERENCE.
    - REST_OPENAPI → rest-api / CATALOG_ONLY / LEGACY_REFERENCE.
    - MCP_SERVER → hidden legacy OUT_OF_SCOPE, not connector 16.
-5. Unknown/ambiguous source or asset state becomes NEEDS_REVIEW and cannot publish.
+5. A file asset whose structure cannot be established safely from metadata becomes NEEDS_REVIEW and
+   cannot publish. It becomes ELIGIBLE only with sufficient evidence or an authorized human
+   confirmation. OUT_OF_SCOPE requires clear evidence that it is outside the two thesis data kinds,
+   unsupported, or unsafe to inspect. Every HITL/override records actor, reason, timestamp and audit
+   evidence.
 6. Preserve source/config IDs, row versions, audit, historical manifests and references.
 7. Introduce asset eligibility state additively; do not reinterpret historical change_type.
 8. Rehearse fresh install, upgrade from v1, dual-read, rollback and restore before deployment.
@@ -558,11 +655,16 @@ Do not change the flag until:
 
 ### 16.6 CP03 recognition
 
-Pending DEC-02, the safe condition is: CP03 is not passed by the PostgreSQL demo. A target CP03
-claim requires reviewed target contracts, a durable provider-neutral M03 path and end-to-end proof
-for at least one THESIS_CORE NoSQL connector and one THESIS_CORE file connector through publication.
-If historical CP03 must remain PostgreSQL-specific, retain it as legacy evidence and create a
-separately named transition checkpoint rather than rewriting history.
+The checkpoint history is versioned, not rewritten:
+
+- `L1-CP03-v1 — Legacy PostgreSQL`: `SUPERSEDED / HISTORICAL / NOT PASS FOR CURRENT SCOPE`.
+  PostgreSQL evidence remains useful for regression/reference only.
+- `L1-CP03-v2 — Thesis-Core Operational E2E`: current checkpoint. PASS requires the two independent
+  golden paths defined in section 14.1, including UI entry, publication, Layer 2 handoff and
+  persistence/recovery after restart. Both paths must pass; one path cannot compensate for the other.
+
+No historical v1 result, synchronous demo result, fake/provider mock, or partial E2E sequence may be
+reported as CP03-v2 completion.
 
 ### 16.7 Frontend cutover and rollback
 
@@ -591,7 +693,7 @@ Rollback sequence:
 | Fifteen cards imply fifteen working adapters | Separate project_scope/runtime_status/adapter_available/actions and enforce server-side |
 | Existing PostgreSQL code accidentally enables external card | Explicit DO_NOT_USE binding rule and catalog action tests |
 | Eligibility requires content knowledge that Layer 1 cannot obtain | Conservative NEEDS_REVIEW plus audited steward decision |
-| Dirty working changes are lost or treated as reviewed | Preserve tree; commit/review separately; reconcile gap report before coding |
+| Mixed transition commit 160b189 is treated as reviewed or remains unisolated on main | Stop; audit provenance/hunks; preserve an exact allowlist on the review branch; obtain separate approval for any main-branch remediation |
 | Synchronous demo is mistaken for durable operations | Keep demo label; durable queue/restart evidence mandatory |
 | Contract rewrite breaks historical data | v2 additive, dual-read, fixtures and upgrade rehearsal |
 | UI hard-codes catalog or domain rules | generated client, backend allowed_actions, schema-driven forms |
@@ -608,26 +710,35 @@ Rollback sequence:
 - Connector catalog and executable adapters are separated.
 - Operational PostgreSQL and external PostgreSQL are separated.
 - The exact 15 connector matrix and two accepted data kinds are locked.
-- Asset eligibility is distinct from manifest change classification.
+- Asset eligibility is distinct from manifest change classification; metadata uncertainty, HITL
+  evidence and publication prohibition are explicit.
 - Ownership for L1-M01/M02/M03 and L5-M01/M02 is explicit.
-- Contract impacts and owner decisions are recorded without editing contracts.
+- DEC-02, DEC-03, DEC-05, DEC-06 and DEC-09 are confirmed and recorded without editing contracts.
+- CP03-v1 history is preserved and CP03-v2 has two independent end-to-end paths and a strict PASS rule.
+- The synchronous M03 review branch, classification inventory and stop-on-mixed-provenance rule are explicit.
+- The frontend stack and exactly two Layer 5 canonical module specs are locked.
 - Tasks have owners, dependencies, inputs, outputs, acceptance, tests and rollback.
 - Ten incremental checkpoints are defined.
 - Migration is additive-first and preserves legacy rollback.
 - No production code, migration, runtime config or frontend was changed by this planning work.
-- LAYER1_IMPLEMENTED and CP03 remain unchanged/not passed.
+- LAYER1_IMPLEMENTED remains false; CP03-v1 remains historical and CP03-v2 remains NOT PASS until its
+  evidence criteria are met.
 
 ## 19. Handoff checklist for the next implementation cycle
 
-- [ ] Project owner resolves DEC-01, DEC-02, DEC-03, DEC-05, DEC-06 and DEC-09.
-- [ ] Pre-existing working-tree changes are committed/reviewed or otherwise frozen by the owner.
+- [x] Project owner confirmed DEC-02, DEC-03, DEC-05, DEC-06 and DEC-09; the remaining decision-log
+  items are resolved by governing scope or require normal contract review.
+- [ ] Mixed transition commit 160b189 is provenance-reviewed and the workflow is preserved through
+  an exact allowlist on `review/m03-sync-transition`; no broad staging and no automatic hunk split.
 - [ ] The operational gap report is refreshed against that exact commit.
 - [ ] The three canonical L1 specs are updated with the locked vocabulary and ownership.
-- [ ] L5-M01 and L5-M02 module specs are authorized; no page/provider spec is created.
+- [ ] Create exactly `004-l5-m01-management-gateway` and `005-l5-m02-management-web-app`; no
+  page/provider/endpoint/checkpoint spec is created.
 - [ ] ConnectorDefinitionV1, source v2, asset eligibility and handoff contracts are reviewed first.
 - [ ] Contract registry and compatibility tests are updated before domain/runtime code.
 - [ ] Initial official catalog seeds all connectors as non-executable until conformance.
-- [ ] The first implementation batch is CON-001/CON-002, not frontend scaffolding or a provider adapter.
+- [ ] After TRN-002 preservation, the first contract batch is CON-001/CON-002; frontend scaffolding
+  and provider adapters do not start first.
 - [ ] Every later batch names allowed files, requirement IDs, tests, evidence and rollback.
 - [ ] No command runs real provider/database mutation without explicit environment authorization.
 
@@ -698,8 +809,9 @@ Thesis document tabs inspected:
 
 | Command | Result |
 | --- | --- |
-| git status --short --branch; git rev-parse HEAD; git branch --show-current | main at a677245c…; pre-existing dirty tree recorded |
-| git diff --stat; git diff --name-status; git diff --check | 23 tracked files, 481 insertions/253 deletions; diff check had only Windows line-ending warnings |
+| git status --short --branch; git rev-parse HEAD; git branch --show-current | main/origin/main at 160b189c…; only this master plan modified during the decision update |
+| git show --stat/name-status 160b189; branch lookup | mixed 30-file transition commit, 2618 insertions/253 deletions; `review/m03-sync-transition` absent locally/remotely |
+| git diff --check -- master plan | no whitespace errors; Windows LF-to-CRLF warning only |
 | python scripts/check_architecture.py --json | PASS, zero violations |
 | python scripts/verify_contracts.py --json | PASS, 31 schemas, 11 executable registry entries, runtime paths limited to foundation |
 | python scripts/dev.py migration-check | PASS, heads f000_0001 and l1m03_0001 |

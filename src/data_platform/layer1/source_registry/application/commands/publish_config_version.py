@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from data_platform.layer1.source_registry.application.authorization import require_write
+from data_platform.layer1.source_registry.application.commands._connector_policy import (
+    require_connector_action,
+)
 from data_platform.layer1.source_registry.application.commands._support import (
     append_mutation_effects,
     project_source,
@@ -58,6 +61,7 @@ class PublishConfigVersion:
             )
         if source_snapshot is None:
             raise SourceRegistryError("L1-SOURCE-NOT-FOUND", "source was not found", status=404)
+        require_connector_action(self._adapters, source_snapshot.source_type, "PUBLISH")
         target_snapshot = source_snapshot.versions.get(command.version_no)
         if target_snapshot is None:
             raise SourceRegistryError(

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:connector-definition:1.0",
+  "title": "ConnectorDefinitionV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "key", "name_en", "provider", "project_scope", "runtime_status", "native_category", "native_capabilities", "accepted_data_kinds", "adapter_available", "config_schema_version", "icon_ref", "documentation_summary", "allowed_actions", "disabled_reason"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "key": {"enum": ["mongodb", "dynamodb", "cassandra", "s3-compatible", "google-drive", "sharepoint", "postgresql", "mysql", "snowflake", "bigquery", "kafka", "salesforce", "rest-api", "tableau", "power-bi"]},
+    "name_en": {"type": "string", "minLength": 1, "maxLength": 120},
+    "name_vi": {"type": ["string", "null"], "minLength": 1, "maxLength": 120},
+    "provider": {"type": "string", "minLength": 1, "maxLength": 120},
+    "project_scope": {"enum": ["THESIS_CORE", "CATALOG_ONLY"]},
+    "runtime_status": {"enum": ["NOT_IMPLEMENTED", "DISABLED", "AVAILABLE"]},
+    "native_category": {"type": "string", "minLength": 1, "maxLength": 80},
+    "native_capabilities": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "accepted_data_kinds": {"type": "array", "items": {"enum": ["NOSQL", "UNSTRUCTURED_FILE"]}, "uniqueItems": true},
+    "adapter_available": {"type": "boolean"},
+    "config_schema_version": {"type": ["string", "null"]},
+    "icon_ref": {"type": "string", "pattern": "^connector:[a-z0-9-]+$"},
+    "documentation_summary": {"type": "string", "minLength": 1, "maxLength": 500},
+    "allowed_actions": {"type": "array", "items": {"enum": ["VIEW", "CREATE_SOURCE", "VALIDATE", "DISCOVER", "PUBLISH"]}, "uniqueItems": true},
+    "disabled_reason": {"type": ["string", "null"], "minLength": 1, "maxLength": 500}
+  }
+}

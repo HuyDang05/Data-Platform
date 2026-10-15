@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from .eligibility import EligibilityDecision, require_publishable
 from .errors import InvalidTransition
 from .values import ChangeType
 
@@ -47,10 +48,12 @@ class ManifestCandidate:
     change_type: ChangeType
     created_at: datetime
     state: CandidateState = CandidateState.READY
+    asset_eligibility: tuple[EligibilityDecision, ...] = ()
 
     def publish(self) -> ManifestCandidate:
         if self.state is not CandidateState.READY:
             raise InvalidTransition("only a ready candidate can publish")
+        require_publishable(self.asset_eligibility)
         return replace(self, state=CandidateState.PUBLISHED)
 
 

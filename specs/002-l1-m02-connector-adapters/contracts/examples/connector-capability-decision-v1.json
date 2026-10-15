@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "connector_key": "postgresql",
+  "requested_action": "CREATE_SOURCE",
+  "requested_data_kind": null,
+  "allowed": false,
+  "allowed_actions": ["VIEW"],
+  "code": "L1-CONNECTOR-CATALOG-ONLY",
+  "reason": "connector is catalog-only in the thesis scope"
+}

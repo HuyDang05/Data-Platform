@@ -15,6 +15,7 @@ CONTRACT_ROOT = (
 )
 
 EXAMPLES: dict[str, tuple[str, str | None]] = {
+    "asset-eligibility-v1.schema.json": ("asset-eligibility-v1.json", None),
     "validation-result-v1.schema.json": ("run-results-v1.json", "validation"),
     "discovery-result-v1.schema.json": ("run-results-v1.json", "discovery"),
     "technical-discovery-page-v1.schema.json": ("technical-discovery-page-v1.json", None),

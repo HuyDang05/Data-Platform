@@ -1,0 +1,42 @@
+openapi: 3.1.0
+info:
+  title: L5-M01 Management Gateway
+  version: 1.0.0-draft
+paths:
+  /api/management/v1/dashboard:
+    get: {operationId: getDashboardSummary, responses: {'200': {description: Sanitized summary}}}
+  /api/management/v1/connectors:
+    get: {operationId: listConnectors, responses: {'200': {description: Connector catalog}}}
+  /api/management/v1/connectors/{connector_key}:
+    get: {operationId: getConnector, responses: {'200': {description: Connector detail}, '404': {description: Not found}}}
+  /api/management/v1/sources:
+    get: {operationId: listSources, responses: {'200': {description: Source page}}}
+    post: {operationId: createSource, responses: {'201': {description: Source created}, '409': {description: Conflict}, '422': {description: Invalid}, '503': {description: Unavailable}}}
+  /api/management/v1/sources/{source_id}:
+    get: {operationId: getSource, responses: {'200': {description: Source detail}, '404': {description: Not found}}}
+  /api/management/v1/sources/{source_id}/config-versions:
+    post: {operationId: createConfigVersion, responses: {'201': {description: Version created}}}
+  /api/management/v1/sources/{source_id}/actions/validate:
+    post: {operationId: requestValidation, responses: {'202': {description: Queued}, '409': {description: Conflict}, '503': {description: Unavailable}}}
+  /api/management/v1/sources/{source_id}/actions/discover:
+    post: {operationId: requestDiscovery, responses: {'202': {description: Queued}, '409': {description: Conflict}, '503': {description: Unavailable}}}
+  /api/management/v1/runs:
+    get: {operationId: listRuns, responses: {'200': {description: Run page}}}
+  /api/management/v1/runs/{run_id}:
+    get: {operationId: getRun, responses: {'200': {description: Run detail}, '404': {description: Not found}}}
+  /api/management/v1/runs/{run_id}/actions/cancel:
+    post: {operationId: cancelRun, responses: {'200': {description: Cancelled}, '409': {description: Conflict}}}
+  /api/management/v1/runs/{run_id}/actions/resume:
+    post: {operationId: resumeRun, responses: {'202': {description: Queued}, '409': {description: Conflict}}}
+  /api/management/v1/assets:
+    get: {operationId: listAssets, responses: {'200': {description: Asset/model page}}}
+  /api/management/v1/candidates:
+    get: {operationId: listCandidates, responses: {'200': {description: Candidate page}}}
+  /api/management/v1/candidates/{candidate_id}/actions/approve:
+    post: {operationId: approveCandidate, responses: {'200': {description: Approved}, '409': {description: Conflict}}}
+  /api/management/v1/candidates/{candidate_id}/actions/publish:
+    post: {operationId: publishCandidate, responses: {'200': {description: Receipt}, '409': {description: Conflict}}}
+  /api/management/v1/manifests:
+    get: {operationId: listManifests, responses: {'200': {description: Manifest page}}}
+  /api/management/v1/audit:
+    get: {operationId: listAudit, responses: {'200': {description: Audit page}}}

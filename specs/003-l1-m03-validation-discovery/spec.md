@@ -414,6 +414,15 @@ No unresolved clarification marker remains. Sources provide reasonable specifica
 
 ## 29. Current Repository Compatibility Gaps
 
+### 29.1 2026-10-15 consumer delta — data kind and eligibility
+
+M03 accepts only `NOSQL` and `UNSTRUCTURED_FILE` pipeline data kinds. Asset eligibility is exactly
+`ELIGIBLE`, `NEEDS_REVIEW` or `OUT_OF_SCOPE`. File structure that metadata cannot establish safely
+defaults to NEEDS_REVIEW and cannot publish. Authorized review decisions record actor, reason,
+timestamp and audit evidence. Manifest publication rejects every non-ELIGIBLE asset. The new
+`AssetEligibilityDecisionV1` is DRAFT and additive; existing manifest v1 history is not silently
+reinterpreted.
+
 1. **M02 exists with limited maturity.** Its spec/contracts/module-local code exist and the registry records business-logic baseline, but L1-C05 remains `DRAFT CONSUMER CANDIDATE` and CP02 is not PASS. M03 implementation remains gated on C05 consumer convergence, PostgreSQL conformance, and operational evidence.
 2. **Manifest/reference contracts are incomplete.** `SourceManifestV1` is a DRAFT registry entry. M02 `ReferenceBindingV1` covers capability binding, not the full M03 lifecycle/public shape.
 3. **M01 `PublishFact` is insufficient.** It lacks candidate ID/status, organization, config hash, fingerprint/algorithm, change type, adapter snapshot/status, policy version, and acknowledgement semantics.
@@ -440,3 +449,17 @@ No unresolved clarification marker remains. Sources provide reasonable specifica
 | CP02/CP03 maturity overstated | false readiness | preserve status until evidence gates pass |
 | Large manifest breaks bounds | failed discovery/publication | immutable artefact abstraction + oversize tests |
 | Living spec drifts from M01/M02 | ownership/compatibility debt | clarify/converge/analyze before plan |
+
+## 31. Operational Composition and Durable Management Delta
+
+- Requests persist idempotent QUEUED state before enqueue and return 202 plus Location; provider
+  calls are worker-only.
+- Run state, cancellation, leases, retry/deadline, cursor/resume, candidates, manifests, health,
+  references and receipts are durable across restart.
+- Every route delegates to an application/query boundary or returns an explicit safe error; fixed
+  UUID/status/empty-success responses are prohibited.
+- Production supplies concrete wake, publish and metric adapters. The synchronous workflow is
+  transition/reference code and is not mounted in production composition.
+- L5-M01 consumes public M03 contracts and never imports M03 persistence.
+- This delta cannot make CP03-v2 PASS without both thesis-core golden paths, UI entry, Layer 2
+  handoff and restart recovery.

@@ -154,11 +154,60 @@ No `[I]` task is authorized in this business-logic slice. Do not create provider
 
 ## Done when
 
-- [ ] Every task has an ID, architecture label, actionable description, and exact file path.
-- [ ] Contract checkpoint is reviewed and machine-verifiable before domain/application work.
-- [ ] Domain is framework-free and M02 owns no persistence/migration in this slice.
-- [ ] M01 pre-DRAFT pin selection and exact publish validation preserve module ownership and L1-C02 v1 read compatibility.
-- [ ] No provider SDK, external network, environment, security-hardening, performance, migration, global bootstrap, or production activation work entered scope.
-- [ ] No skipped/xfail test or deterministic fake is counted as deferred operational evidence.
-- [ ] All BR/AC/NFR items map to implementation/tests or an explicit deferred evidence statement.
-- [ ] DRAFT contracts are not described as published, and L1-CP02 remains DRAFT.
+- [x] Every task has an ID, architecture label, actionable description, and exact file path.
+- [x] Contract checkpoint is reviewed and machine-verifiable before domain/application work.
+- [x] Domain is framework-free and M02 owns no persistence/migration in this slice.
+- [x] M01 pre-DRAFT pin selection and exact publish validation preserve module ownership and L1-C02 v1 read compatibility.
+- [x] No provider SDK, external network, environment, security-hardening, performance, migration, global bootstrap, or production activation work entered scope.
+- [x] No skipped/xfail test or deterministic fake is counted as deferred operational evidence.
+- [x] All BR/AC/NFR items map to implementation/tests or an explicit deferred evidence statement.
+- [x] DRAFT contracts are not described as published, and L1-CP02 remains DRAFT.
+
+## 2026-10-15 Catalog and capability-policy delta
+
+### Phase C — Contract checkpoint
+
+- [X] T068 [C] Add machine-verifiable connector definition, 15-item catalog and capability-decision v1 schemas/examples in `specs/002-l1-m02-connector-adapters/contracts/connector-definition-v1.schema.json`, `connector-catalog-v1.schema.json`, `connector-capability-decision-v1.schema.json` and `contracts/examples/` (CAT-FR-001–007, CAT-SC-001/004).
+- [X] T069 [P] [C] Add strict public catalog models and exports in `src/data_platform/layer1/connector_adapters/contracts/v1/catalog.py` and `contracts/v1/__init__.py` (CAT-FR-001/002/007/010).
+- [X] T070 [P] [T] Add schema/model/legacy compatibility tests in `tests/layer1/contract/connector_adapters/test_connector_catalog_contract.py` (CAT-SC-001/004).
+- [X] T071 [E] Record catalog contract ownership, v1 compatibility and DRAFT maturity in `integration/layer1/contract-registry.md` and `specs/002-l1-m02-connector-adapters/contracts/README.md`.
+
+**Catalog contract checkpoint**: T068–T071 must be machine-verifiable before catalog/domain consumers are complete.
+
+### Phase D — Domain
+
+- [X] T072 [D] Implement framework-free catalog vocabulary, exact 15/6/9 invariants, legacy mapping and capability policy in `src/data_platform/layer1/connector_adapters/domain/catalog.py` (CAT-FR-001–006/011/012).
+- [X] T073 [P] [D] Implement eligibility decisions, conservative file default and audited override invariants in `src/data_platform/layer1/validation_discovery/domain/eligibility.py` (CAT-FR-009).
+- [X] T074 [P] [T] Prove catalog/action invariants and all catalog-only negative actions in `tests/layer1/unit/connector_adapters/test_connector_catalog.py` (CAT-SC-001–003).
+- [X] T075 [P] [T] Prove NEEDS_REVIEW default, complete HITL evidence and publication blocking in `tests/layer1/unit/validation_discovery/test_asset_eligibility.py` (CAT-FR-009).
+
+### Phase A — Application and ports
+
+- [X] T076 [A] Implement list/detail/evaluate application service in `src/data_platform/layer1/connector_adapters/application/catalog.py` (CAT-FR-001/003/011).
+- [X] T077 [A] Extend the M01-owned public consumer port and M02 facade with capability decisions in `src/data_platform/layer1/source_registry/application/ports/facts.py` and `src/data_platform/layer1/connector_adapters/application/descriptor_reader.py` (CAT-FR-008/010).
+- [X] T078 [A] Guard M01 register, create-config and publish commands before adapter/provider work in `src/data_platform/layer1/source_registry/application/commands/_connector_policy.py`, `register_source.py`, `create_config_version.py` and `publish_config_version.py` (CAT-FR-003/004/006/008).
+- [X] T079 [A] Guard M03 manifest publication against non-eligible assets in `src/data_platform/layer1/validation_discovery/domain/manifests.py` and `application/commands/publish_candidate.py` (CAT-FR-009).
+
+### Phase S/T — Surface and verification
+
+- [X] T080 [S] Keep the catalog module-local and expose no frontend/provider/global-runtime activation; verify composition separation in `src/data_platform/layer1/connector_adapters/composition.py`.
+- [X] T081 [P] [T] Add direct M01 command denial test and policy fake in `tests/layer1/unit/source_registry/test_connector_policy_guard.py` and `tests/layer1/unit/source_registry/fakes.py` (CAT-SC-002/003).
+- [X] T082 [P] [T] Extend architecture tests in `tests/layer1/architecture/test_connector_adapter_boundaries.py` to enforce framework-free catalog and no duplicated authoritative catalog imports (CAT-FR-011).
+- [X] T083 [T] Run contract verifier, focused Layer 1 regression suites, architecture tests, Ruff and mypy; record exact results without provider/CP03 claims.
+- [X] T084 [E] Update canonical specs `001`/`003` consumer deltas, contract registry, Layer 1 traceability and catalog evidence in `specs/001-l1-m01-source-registry/spec.md`, `specs/003-l1-m03-validation-discovery/spec.md`, `integration/layer1/traceability.md` and `integration/layer1/evidence/l1-m02-catalog-policy-gates.md`.
+
+### Delta dependencies
+
+T068–T071 → T072/T073 → T076/T077 → T078/T079 → T080–T082 → T083 → T084.
+Tasks marked `[P]` touch independent files after their blocking contract/domain input. T083 and T084
+remain last. No provider infrastructure, frontend or migration task is authorized.
+
+### Delta requirement coverage
+
+| Requirement | Implementation tasks | Test/evidence tasks |
+| --- | --- | --- |
+| CAT-FR-001/002/005/011/012 | T068/069/072/076 | T070/074/082/083/084 |
+| CAT-FR-003/004/006/008/010 | T072/077/078 | T074/081/083/084 |
+| CAT-FR-007 | T068–071 | T070/083/084 |
+| CAT-FR-009 | T073/079 | T075/083/084 |
+| CAT-SC-001–005 | T068–082 | T083/084 |

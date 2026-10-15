@@ -78,3 +78,23 @@ Expected evidence label: `BUSINESS_LOGIC_ONLY`. The test must not update `integr
 ## Explicitly deferred gates
 
 Do not run or claim provider integration, TLS/secret/egress scans, retry timing, leak/resource tests, latency/load benchmarks, migrations, container/cloud setup, global bootstrap, or production readiness under this quickstart. Those require a later plan and are still mandatory before CP02 or production activation.
+
+## Catalog and server-policy validation
+
+```powershell
+uv run pytest tests/layer1/unit/connector_adapters/test_connector_catalog.py --no-cov
+uv run pytest tests/layer1/contract/connector_adapters/test_connector_catalog_contract.py --no-cov
+uv run pytest tests/layer1/unit/source_registry/test_connector_policy_guard.py --no-cov
+uv run pytest tests/layer1/unit/validation_discovery/test_asset_eligibility.py --no-cov
+uv run pytest tests/layer1/architecture --no-cov
+```
+
+Expected results:
+
+- exactly 15 unique definitions, split 6 THESIS_CORE / 9 CATALOG_ONLY;
+- zero AVAILABLE definitions because this package produces no provider conformance evidence;
+- catalog-only and unavailable actions are rejected with stable safe codes before adapter/provider I/O;
+- legacy v1 source types remain readable but do not authorize new actions;
+- non-eligible assets cannot publish;
+- operational PostgreSQL foundation behavior is not modified;
+- CP02 and CP03 remain NOT PASS.

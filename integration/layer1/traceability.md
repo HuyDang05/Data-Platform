@@ -13,6 +13,9 @@ L1-CP03 remains DRAFT / NOT PASS**.
 | L1-M03 BR10-13, AC06-13 | publication fact, read reference, revoke outcome v2, six events | T006-08, T016-18, T041-44, T054-73, T079-85/T095, T103/T105-08 | publication/reference/delivery/M01 coordination tests | `evidence/l1-m03-postgresql-integration.md`; real race/fault proof pending |
 | L1-M03 security/performance NFR | ProblemDetailsV2, sanitization, policy/budget boundaries | T009/T019, T031, T047/T051, T086-91, T098-103 | security/performance local tests | `evidence/l1-m03-security-performance.md`: NOT PASS |
 | L1-CP03 | all M03 DRAFT contracts, module composition, `l1m03_0001` | T001-144 | 45 targeted tests plus real migration isolation | `evidence/l1-cp03-postgresql-layer1.md`: DRAFT / NOT PASS |
+| CAT-FR-001–007/010–012, CAT-SC-001–004 | ConnectorDefinition/Catalog/CapabilityDecision v1; legacy mapping | T068–T078, T080–T083 | catalog unit/contract, all catalog-only negative actions, M01 direct-command guard, architecture | `evidence/l1-m02-catalog-policy-gates.md` |
+| CAT-FR-008 | M01-owned capability consumer port | T077–T078/T081 | source-registry guard and regression suite | same evidence |
+| CAT-FR-009, CAT-SC-005 | AssetEligibilityDecisionV1 | T073/T075/T079/T083 | eligibility, data-kind and manifest publication tests | same evidence; CP03 remains NOT PASS |
 
 L1-C05 and all M03-owned public contracts remain DRAFT. Real PostgreSQL concurrency/fault/restore,
 reference-environment security/performance, coverage thresholds, full CP03 journey, bootstrap,

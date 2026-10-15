@@ -49,6 +49,16 @@ class AdapterDescriptorFact:
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectorActionDecisionFact:
+    connector_key: str | None
+    action: str
+    allowed: bool
+    code: str
+    reason: str
+    allowed_actions: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class PublishFact:
     source_id: UUID
     config_version_id: UUID
@@ -75,6 +85,10 @@ class AdapterDescriptorReader(Protocol):
     def get_exact(
         self, source_type: SourceType, adapter_pin: AdapterPin
     ) -> AdapterDescriptorFact | None: ...
+
+    def evaluate_connector_action(
+        self, source_type: SourceType, action: str
+    ) -> ConnectorActionDecisionFact: ...
 
 
 class PublishFactReader(Protocol):

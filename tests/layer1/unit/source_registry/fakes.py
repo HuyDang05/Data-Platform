@@ -17,6 +17,7 @@ from data_platform.layer1.source_registry.application.models import (
 from data_platform.layer1.source_registry.application.ports.facts import (
     AdapterDescriptorFact,
     AdapterDescriptorStatus,
+    ConnectorActionDecisionFact,
     CredentialFact,
     OwnerFact,
     PublishFact,
@@ -293,8 +294,16 @@ class CredentialDirectoryFake:
 
 
 class AdapterDescriptorFake:
-    def __init__(self, status: AdapterDescriptorStatus = AdapterDescriptorStatus.ENABLED) -> None:
+    def __init__(
+        self,
+        status: AdapterDescriptorStatus = AdapterDescriptorStatus.ENABLED,
+        *,
+        policy_allowed: bool = True,
+        policy_code: str = "L1-CONNECTOR-ACTION-ALLOWED",
+    ) -> None:
         self.status = status
+        self.policy_allowed = policy_allowed
+        self.policy_code = policy_code
         self.selection_calls = 0
         self.exact_calls = 0
         self.factory_calls = 0
@@ -325,6 +334,18 @@ class AdapterDescriptorFake:
             "a" * 64,
             self.status,
             frozenset({"VALIDATE_CONNECTION", "DISCOVER_STRUCTURE", "READ_RECORDS"}),
+        )
+
+    def evaluate_connector_action(
+        self, source_type: SourceType, action: str
+    ) -> ConnectorActionDecisionFact:
+        return ConnectorActionDecisionFact(
+            source_type.value.lower(),
+            action,
+            self.policy_allowed,
+            self.policy_code,
+            "action is allowed" if self.policy_allowed else "connector action is denied",
+            frozenset({action}) if self.policy_allowed else frozenset(),
         )
 
 

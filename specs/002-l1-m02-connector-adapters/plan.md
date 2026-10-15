@@ -170,3 +170,54 @@ No provider `infrastructure/` package is created by this business-logic slice. E
 ## Post-design constitution re-check
 
 The artifact set preserves one module owner, versioned public boundaries, framework-free domain logic, consumer-owned cross-module ports, and explicit no-storage ownership. Deferral is visible and non-bypassable: the plan neither performs provider I/O nor claims security, performance, environment, production, or CP02 completion.
+
+## 2026-10-15 Catalog and capability-policy implementation delta
+
+### Technical context and scope
+
+- Extend the existing Python 3.12 modular-monolith code only; add no provider SDK, network call,
+  frontend package, database table or migration.
+- L1-M02 owns a framework-free immutable `ConnectorDefinitionCatalog` and a separate existing
+  `AdapterCatalog`/binding registry.
+- Publish a new `ConnectorDefinitionV1` machine contract plus examples. Preserve existing adapter
+  descriptor v1 and legacy M01 source/config v1 fixtures as readable compatibility inputs.
+- M01 consumes an M01-owned policy protocol implemented by an M02 facade. M01 does not import M02
+  domain or infrastructure.
+- M03 owns eligibility and manifest enforcement; only the minimal consumer delta is made there.
+- Initial runtime status for every definition is non-AVAILABLE. PostgreSQL's executable demo binding
+  stays a regression fixture and is not joined to the external PostgreSQL catalog definition.
+
+### Constitution check
+
+| Principle | Decision |
+| --- | --- |
+| Module-first | M02 owns catalog/policy; M01 and M03 receive only consumer deltas |
+| Contract-first | JSON Schema/example and compatibility decision precede domain/application code |
+| Dependency direction | Framework-free domain; consumer-owned protocols; facades implement ports |
+| Data ownership | No new persistence or cross-module repository access |
+| Secure/recoverable | Denials are safe; no provider I/O/secret material; changes are additive |
+| Evidence before claims | Tests and evidence precede task completion; CP02/CP03 stay NOT PASS |
+
+No constitution exception or ADR is required.
+
+### Delivery sequence
+
+1. Add catalog/action/eligibility vocabulary contracts and compatibility examples.
+2. Implement immutable 15-definition catalog invariants and pure allowed-action policy.
+3. Add list/detail/evaluate application services and M01 consumer-port facade.
+4. Guard M01 register/create-config/publish commands before adapter/provider work.
+5. Add M03 eligibility vocabulary and publication guard without activating workers.
+6. Add contract, unit, architecture, negative API and legacy-regression tests.
+7. Update registry/traceability/evidence and keep all runtime statuses non-AVAILABLE.
+
+### Rollback
+
+All changes are additive except command guard injection. Rollback removes the catalog facade/guard
+from composition and restores the previous constructors while retaining v1 contract/history files.
+No data rewrite or database rollback exists. The PostgreSQL operational store is outside this change.
+
+### Post-design constitution re-check
+
+The design retains one owner for every concept, keeps domain logic framework-free, uses public
+consumer ports across M01/M02, adds no cross-module storage, and makes completion dependent on
+machine contracts and negative tests. All gates pass at design time.

@@ -6,6 +6,9 @@ from data_platform.layer1.source_registry.application.authorization import requi
 from data_platform.layer1.source_registry.application.commands._adapter_pin import (
     pin_for_new_config,
 )
+from data_platform.layer1.source_registry.application.commands._connector_policy import (
+    require_connector_action,
+)
 from data_platform.layer1.source_registry.application.commands._support import (
     project_source,
     projection_body,
@@ -53,6 +56,7 @@ class RegisterSource:
 
     def execute(self, command: RegisterSourceInput, metadata: CommandMetadata) -> CommandResult:
         require_write(metadata.context)
+        require_connector_action(self._adapters, command.configuration.source_type, "CREATE_SOURCE")
         organization_id = metadata.context.organization_id
         owner_ids = [command.technical_owner_id]
         if command.business_owner_id is not None:

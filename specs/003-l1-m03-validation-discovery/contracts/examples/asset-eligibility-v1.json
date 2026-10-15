@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "file:drive-01/contracts/2026/agreement.pdf",
+  "status": "NEEDS_REVIEW",
+  "reason": "metadata cannot establish file structure with sufficient confidence",
+  "evidence": ["mime=application/pdf", "provider=google-drive"],
+  "actor": null,
+  "decided_at": null,
+  "audit_evidence": null
+}

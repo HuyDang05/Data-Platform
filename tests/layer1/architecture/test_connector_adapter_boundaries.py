@@ -27,3 +27,19 @@ def test_m02_has_no_persistence_routes_workers_or_global_bootstrap() -> None:
         {"repository.py", "models.py", "router.py", "worker.py", "migration.py"}
     ) - {"models.py"}
     assert "bootstrap.py" not in paths
+
+
+def test_catalog_domain_has_no_cross_module_or_framework_dependency() -> None:
+    content = (ROOT / "domain" / "catalog.py").read_text(encoding="utf-8")
+    assert "source_registry" not in content
+    assert "validation_discovery" not in content
+    assert "pydantic" not in content
+    assert "sqlalchemy" not in content
+
+
+def test_canonical_catalog_key_set_has_one_backend_owner() -> None:
+    owners = []
+    for path in Path("src/data_platform").rglob("*.py"):
+        if "CATALOG_KEYS =" in path.read_text(encoding="utf-8"):
+            owners.append(path.as_posix())
+    assert owners == ["src/data_platform/layer1/connector_adapters/domain/catalog.py"]

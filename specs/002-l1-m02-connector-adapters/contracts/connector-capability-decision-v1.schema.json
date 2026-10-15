@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:connector-capability-decision:1.0",
+  "title": "ConnectorCapabilityDecisionV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "connector_key", "requested_action", "requested_data_kind", "allowed", "allowed_actions", "code", "reason"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "connector_key": {"type": "string", "minLength": 1},
+    "requested_action": {"enum": ["VIEW", "CREATE_SOURCE", "VALIDATE", "DISCOVER", "PUBLISH"]},
+    "requested_data_kind": {"type": ["string", "null"], "enum": ["NOSQL", "UNSTRUCTURED_FILE", null]},
+    "allowed": {"type": "boolean"},
+    "allowed_actions": {"type": "array", "items": {"enum": ["VIEW", "CREATE_SOURCE", "VALIDATE", "DISCOVER", "PUBLISH"]}, "uniqueItems": true},
+    "code": {"type": "string", "pattern": "^L1-CONNECTOR-[A-Z0-9-]+$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}

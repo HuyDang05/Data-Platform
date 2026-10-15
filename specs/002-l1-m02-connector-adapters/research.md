@@ -94,3 +94,36 @@
 ## Deferred decisions
 
 Provider SDKs, transport/client lifecycle, secret resolver implementation, TLS/egress policy mechanics, retry timing, telemetry, numeric resource enforcement, benchmarks, deployment, and production activation are intentionally deferred. They are not open technical questions for this business-logic plan.
+
+## R12 — Catalog versus executable binding
+
+**Decision**: Maintain an immutable 15-definition catalog separately from the executable adapter
+binding registry. Neither collection derives or mutates the other.
+
+**Rationale**: Product visibility, thesis scope, evidence-backed runtime readiness and executable
+code are independent facts. Conflating them made PostgreSQL and legacy source types appear usable.
+
+**Alternatives considered**: extend `AdapterCatalog` with placeholder factories (fake capability);
+derive cards from bindings (cannot show catalog-only items); store duplicate lists per consumer
+(drift and violates single source of truth).
+
+## R13 — Initial runtime status
+
+**Decision**: All 15 definitions begin non-AVAILABLE in this work package. Existing PostgreSQL code
+is a legacy regression binding, not evidence for the external PostgreSQL product card.
+
+**Rationale**: No new provider conformance evidence is produced here, and PostgreSQL is catalog-only.
+
+**Alternatives considered**: mark six core connectors AVAILABLE from scope alone (false readiness);
+mark PostgreSQL AVAILABLE because demo I/O exists (scope violation).
+
+## R14 — Legacy compatibility
+
+**Decision**: Preserve v1 six-type deserialization and define a deterministic read-only mapping to
+catalog keys. New action authorization always uses the catalog policy and never the old enum alone.
+
+**Rationale**: Historical data remains readable without allowing legacy product semantics to leak
+into new commands.
+
+**Alternatives considered**: rewrite historical rows (destructive); silently redefine v1 enum
+semantics (breaking); remove MCP history (loss of readability).

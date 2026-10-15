@@ -9,6 +9,9 @@ from data_platform.layer1.source_registry.application.authorization import requi
 from data_platform.layer1.source_registry.application.commands._adapter_pin import (
     pin_for_new_config,
 )
+from data_platform.layer1.source_registry.application.commands._connector_policy import (
+    require_connector_action,
+)
 from data_platform.layer1.source_registry.application.commands._support import (
     append_mutation_effects,
     project_source,
@@ -61,6 +64,7 @@ class CreateConfigVersion:
         self, command: CreateConfigVersionInput, metadata: CommandMetadata
     ) -> CommandResult:
         require_write(metadata.context)
+        require_connector_action(self._adapters, command.configuration.source_type, "CREATE_SOURCE")
         fact = self._credentials.get_credential(command.configuration.credential_ref_id)
         if (
             fact is None
