@@ -26,14 +26,20 @@ def test_prepare_runs_safe_migrations_then_seeds_and_checks_health(monkeypatch: 
         lambda _: SimpleNamespace(upgrade=lambda: calls.append("foundation")),
     )
     patch.setattr(dev_local.command, "upgrade", lambda *_: calls.append("layer1"))
+    patch.setattr(
+        dev_local,
+        "prepare_demo_business_data",
+        lambda _: calls.append("business-data") or {"demo_customers": 3},
+    )
     try:
         report = dev_local.prepare_demo(runtime, project_root=Path.cwd(), seed=True)
     finally:
         patch.undo()
 
-    assert calls == ["foundation", "layer1", "compatible", "seed"]
+    assert calls == ["foundation", "layer1", "compatible", "business-data", "seed"]
     assert report["health"] == "healthy"
-    assert report["layer1_migration"] == "l1m01_0001"
+    assert report["layer1_migration"] == "l1m03_0001"
+    assert report["demo_rows"] == {"demo_customers": 3}
 
 
 def test_main_prepare_only_closes_runtime_without_starting_server(monkeypatch: object) -> None:

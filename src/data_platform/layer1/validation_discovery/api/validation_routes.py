@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Response, status
 
+from .dependencies import WorkflowDependency
 from .schemas import AcceptedRun, ActionResult
 
 router = APIRouter(tags=["L1-M03 validation"])
@@ -19,17 +20,17 @@ def request_validation(
     source_id: UUID,
     config_version_id: UUID,
     response: Response,
+    service: WorkflowDependency,
     idempotency_key: str = Header(alias="Idempotency-Key"),
 ) -> AcceptedRun:
-    del source_id, config_version_id, idempotency_key
-    run_id = UUID(int=1)
+    run_id = service.request_validation(source_id, config_version_id, idempotency_key)
     response.headers["Location"] = f"/api/v1/validation-runs/{run_id}"
     return AcceptedRun(run_id=run_id)
 
 
 @router.get("/validation-runs/{run_id}", operation_id="getValidationRun")
-def get_validation_run(run_id: UUID) -> dict[str, object]:
-    return {"validation_run_id": str(run_id), "status": "QUEUED", "steps": []}
+def get_validation_run(run_id: UUID, service: WorkflowDependency) -> dict[str, object]:
+    return service.get_validation(run_id)
 
 
 @router.post(
@@ -38,7 +39,8 @@ def get_validation_run(run_id: UUID) -> dict[str, object]:
     operation_id="cancelValidationRun",
 )
 def cancel_validation_run(
-    run_id: UUID, idempotency_key: str = Header(alias="Idempotency-Key")
+    run_id: UUID,
+    service: WorkflowDependency,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
 ) -> ActionResult:
-    del idempotency_key
-    return ActionResult(resource_id=run_id, status="CANCELLED")
+    return ActionResult.model_validate(service.cancel_validation(run_id, idempotency_key))

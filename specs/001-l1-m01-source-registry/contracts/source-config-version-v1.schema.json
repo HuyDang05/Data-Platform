@@ -32,7 +32,7 @@
     {"if": {"properties": {"source_type": {"const": "MCP_SERVER"}}}, "then": {"properties": {"endpoint": {"$ref": "#/$defs/mcpEndpoint"}, "scope": {"$ref": "#/$defs/mcpScope"}}}}
   ],
   "$defs": {
-    "tls": {"enum": ["VERIFY_FULL", "VERIFY_CA", "DISABLED_LOCAL_ONLY"]},
+    "tls": {"enum": ["REQUIRE", "VERIFY_FULL", "VERIFY_CA", "DISABLED_LOCAL_ONLY"]},
     "stringList": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
     "postgresqlEndpoint": {"type": "object", "additionalProperties": false, "required": ["host", "port", "database", "tls_mode"], "properties": {"host": {"type": "string"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "database": {"type": "string"}, "tls_mode": {"$ref": "#/$defs/tls"}}},
     "postgresqlScope": {"type": "object", "additionalProperties": false, "required": ["include_schemas"], "properties": {"include_schemas": {"$ref": "#/$defs/stringList"}, "include_relations": {"$ref": "#/$defs/stringList"}, "exclude_relations": {"$ref": "#/$defs/stringList"}}},

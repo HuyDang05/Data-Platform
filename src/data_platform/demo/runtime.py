@@ -13,7 +13,7 @@ from data_platform import __version__
 from data_platform.bootstrap import RuntimeContainer, build_runtime
 from data_platform.demo.management_console import DemoManagementService, create_demo_app
 from data_platform.layer1.connector_adapters.infrastructure.postgresql.composition import (
-    build_postgresql_validation_discovery,
+    build_operational_postgresql_adapter,
 )
 from data_platform.layer1.source_registry.application.ports.facts import (
     AdapterDescriptorFact,
@@ -29,6 +29,15 @@ from data_platform.layer1.source_registry.composition import (
 from data_platform.layer1.source_registry.domain.configuration import AdapterPin
 from data_platform.layer1.source_registry.domain.enums import CredentialType, SourceType
 from data_platform.layer1.source_registry.domain.events import OutboxFact
+from data_platform.layer1.source_registry.infrastructure.db.m03_gateway import (
+    SqlM03SourceRegistryGateway,
+)
+from data_platform.layer1.source_registry.infrastructure.db.publication_participant import (
+    SqlSourcePublicationParticipant,
+)
+from data_platform.layer1.validation_discovery.infrastructure.synchronous_workflow import (
+    SynchronousPostgreSQLWorkflow,
+)
 from data_platform.shared.kernel.build import ApplicationBuild
 
 
@@ -129,6 +138,7 @@ class DemoRuntime:
     foundation: RuntimeContainer
     source_registry: SourceRegistryContainer
     service: DemoManagementService
+    m03: SynchronousPostgreSQLWorkflow
 
     def close(self) -> None:
         self.foundation.database.close()
@@ -147,9 +157,6 @@ def local_demo_build() -> ApplicationBuild:
 
 def build_demo_runtime() -> DemoRuntime:
     foundation = build_runtime(build=local_demo_build())
-    adapter = build_postgresql_validation_discovery(
-        descriptor_key="postgresql", descriptor_version="1.0.0-demo"
-    )
     reference_id = uuid5(
         NAMESPACE_URL,
         f"data-platform:{foundation.settings.tenant_id}:operational-postgresql",
@@ -164,8 +171,21 @@ def build_demo_runtime() -> DemoRuntime:
         publish_facts=publish_facts,
         publisher=DisabledDemoOutboxPublisher(),
     )
-    service = DemoManagementService(source_registry, foundation.settings, adapter, publish_facts)
-    return DemoRuntime(foundation, source_registry, service)
+    connector = build_operational_postgresql_adapter(
+        credential_ref_id=reference_id,
+        username=foundation.settings.operational_user,
+        password_file=foundation.settings.operational_password_file,
+        descriptor_version="1.0.0-demo",
+        descriptor_checksum="d" * 64,
+    )
+    m03 = SynchronousPostgreSQLWorkflow(
+        session_factory=foundation.database.session_factory,
+        sources=SqlM03SourceRegistryGateway(foundation.database.session_factory),
+        publisher=SqlSourcePublicationParticipant(),
+        connector=connector,
+    )
+    service = DemoManagementService(source_registry, foundation.settings, m03)
+    return DemoRuntime(foundation, source_registry, service, m03)
 
 
 def create_demo_process(runtime: DemoRuntime | None = None) -> FastAPI:
@@ -175,6 +195,7 @@ def create_demo_process(runtime: DemoRuntime | None = None) -> FastAPI:
         service=active.service,
         health=active.foundation.health,
         static_dir=static_dir,
+        workflow=active.m03,
     )
     app.state.demo_runtime = active
     return app

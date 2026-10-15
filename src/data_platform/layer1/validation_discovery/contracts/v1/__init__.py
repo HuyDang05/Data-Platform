@@ -8,6 +8,7 @@ from .manifests import SourceManifestV1
 from .publication import M03PublicationFactV1, ReferenceRevokeOutcomeV2
 from .references import ConnectorReadReferenceV1, PublicConnectionV1
 from .runs import DiscoveryResultV1, ValidationResultV1, ValidationStepResultV1
+from .source_config import OperationalSourceConfigV1
 
 __all__ = [
     "AdapterPinV1",
@@ -21,6 +22,7 @@ __all__ = [
     "M03PublicationFactV1",
     "ObservedHealthStatus",
     "ObservedHealthV1",
+    "OperationalSourceConfigV1",
     "PublicConnectionV1",
     "ReferenceRevokeOutcomeV2",
     "SanitizedScopeV1",

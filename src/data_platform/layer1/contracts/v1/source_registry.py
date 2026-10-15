@@ -49,6 +49,7 @@ class ConfigLifecycle(StrEnum):
 
 
 class TlsMode(StrEnum):
+    REQUIRE = "REQUIRE"
     VERIFY_FULL = "VERIFY_FULL"
     VERIFY_CA = "VERIFY_CA"
     DISABLED_LOCAL_ONLY = "DISABLED_LOCAL_ONLY"

@@ -18,6 +18,7 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `ValidationResultV1` / `DiscoveryResultV1` | L1-M03 | L1-M01 projection; L5 management | DRAFT |
 | `ObservedHealthV1` | L1-M03 | L1-M01 projection; L5 management | DRAFT |
 | `M03PublicationFactV1` | L1-M03 | L1-M01 publication participant | DRAFT |
+| `OperationalSourceConfigV1` | L1-M03 consumer contract; L1-M01 producer | L1-M03 synchronous workflow | DRAFT |
 | `ReferenceRevokeOutcomeV2` | L1-M03 | L1-M01 projection; L5 | DRAFT (v1 remains readable) |
 | M03 event envelope v1 (six event types) | L1-M03 | Layer 2; L5; audit consumers | DRAFT |
 | `ProblemDetailsV2` | Layer 1 API contract owner | L5/API clients | DRAFT (v1 remains readable) |
@@ -46,4 +47,9 @@ maintaining a duplicate DTO. Atomic publication is coordinated by M03 from seria
 transaction. `ReferenceRevokeOutcomeV2` and `ProblemDetailsV2` are explicit major migrations;
 v1 history remains readable. These decisions do not change L1-CP03 status or authorize global
 activation.
+
+The PostgreSQL `SourceConfigVersionV1` TLS vocabulary now includes the additive `REQUIRE` value
+used by the Supabase pooler. Existing `VERIFY_FULL`, `VERIFY_CA`, and `DISABLED_LOCAL_ONLY`
+representations remain readable; the demo creates a new immutable config version instead of
+rewriting historical configuration.
 

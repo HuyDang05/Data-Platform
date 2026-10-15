@@ -41,7 +41,11 @@ def test_demo_disabled_ports_fail_closed_or_return_no_unreviewed_fact() -> None:
 
 
 def test_build_demo_runtime_composes_without_touching_global_bootstrap(monkeypatch: object) -> None:
-    settings = SimpleNamespace(tenant_id="tenant-development")
+    settings = SimpleNamespace(
+        tenant_id="tenant-development",
+        operational_user="postgres.project",
+        operational_password_file="password-file",  # noqa: S106 - synthetic path
+    )
     foundation = SimpleNamespace(
         settings=settings,
         database=SimpleNamespace(session_factory="sessions"),
@@ -51,8 +55,11 @@ def test_build_demo_runtime_composes_without_touching_global_bootstrap(monkeypat
     service = SimpleNamespace()
     patch = pytest.MonkeyPatch()
     patch.setattr(demo_runtime, "build_runtime", lambda **_: foundation)
-    patch.setattr(demo_runtime, "build_postgresql_validation_discovery", lambda **_: "adapter")
+    patch.setattr(demo_runtime, "build_operational_postgresql_adapter", lambda **_: "adapter")
     patch.setattr(demo_runtime, "build_source_registry_container", lambda **_: registry)
+    patch.setattr(demo_runtime, "SqlM03SourceRegistryGateway", lambda *_: "gateway")
+    patch.setattr(demo_runtime, "SqlSourcePublicationParticipant", lambda: "publisher")
+    patch.setattr(demo_runtime, "SynchronousPostgreSQLWorkflow", lambda **_: "workflow")
     patch.setattr(demo_runtime, "DemoManagementService", lambda *_: service)
     try:
         result = demo_runtime.build_demo_runtime()
@@ -62,6 +69,7 @@ def test_build_demo_runtime_composes_without_touching_global_bootstrap(monkeypat
     assert result.foundation is foundation
     assert result.source_registry is registry
     assert result.service is service
+    assert result.m03 == "workflow"
 
 
 def test_demo_entrypoint_checks_foundation_migration_and_closes(monkeypatch: object) -> None:
@@ -90,6 +98,7 @@ def test_create_demo_process_serves_static_console_and_exposes_runtime() -> None
     app = FastAPI()
     runtime = SimpleNamespace(
         service="service",
+        m03="workflow",
         foundation=SimpleNamespace(health="health"),
     )
     patch = pytest.MonkeyPatch()
@@ -108,6 +117,7 @@ def test_create_demo_process_serves_static_console_and_exposes_runtime() -> None
     assert result.state.demo_runtime is runtime
     assert captured["service"] == "service"
     assert captured["health"] == "health"
+    assert captured["workflow"] == "workflow"
 
 
 def test_demo_runtime_close_disposes_foundation_database() -> None:
@@ -116,6 +126,7 @@ def test_demo_runtime_close_disposes_foundation_database() -> None:
         foundation=SimpleNamespace(database=SimpleNamespace(close=lambda: calls.append("closed"))),  # type: ignore[arg-type]
         source_registry=SimpleNamespace(),  # type: ignore[arg-type]
         service=SimpleNamespace(),  # type: ignore[arg-type]
+        m03=SimpleNamespace(),  # type: ignore[arg-type]
     )
 
     runtime.close()

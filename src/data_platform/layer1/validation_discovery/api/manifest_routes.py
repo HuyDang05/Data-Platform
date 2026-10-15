@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Query
 
+from .dependencies import WorkflowDependency
 from .schemas import PublishReceipt, PublishRequest, SafePage
 
 router = APIRouter(tags=["L1-M03 manifests"])
@@ -17,15 +18,22 @@ router = APIRouter(tags=["L1-M03 manifests"])
 def publish_manifest_candidate(
     candidate_id: UUID,
     body: PublishRequest,
+    service: WorkflowDependency,
     idempotency_key: str = Header(alias="Idempotency-Key"),
 ) -> PublishReceipt:
-    del body, idempotency_key
-    return PublishReceipt(candidate_id=candidate_id, change_type="NO_CHANGE")
+    return PublishReceipt.model_validate(
+        service.publish_candidate(
+            candidate_id,
+            body.config_version_id,
+            body.acknowledge_breaking_change,
+            idempotency_key,
+        )
+    )
 
 
 @router.get("/sources/{source_id}/manifests/current", operation_id="getCurrentManifest")
-def get_current_manifest(source_id: UUID) -> dict[str, object]:
-    return {"source_id": str(source_id), "status": "CURRENT"}
+def get_current_manifest(source_id: UUID, service: WorkflowDependency) -> dict[str, object]:
+    return service.current_manifest(source_id)
 
 
 @router.get(
@@ -35,13 +43,13 @@ def get_current_manifest(source_id: UUID) -> dict[str, object]:
 )
 def list_manifest_history(
     source_id: UUID,
+    service: WorkflowDependency,
     cursor: str | None = None,
     page_size: int = Query(default=50, ge=1, le=200),
 ) -> SafePage:
-    del source_id, cursor, page_size
-    return SafePage(items=())
+    return SafePage.model_validate(service.manifest_history(source_id, cursor, page_size))
 
 
 @router.get("/sources/{source_id}/observed-health", operation_id="getObservedHealth")
-def get_observed_health(source_id: UUID) -> dict[str, object]:
-    return {"source_id": str(source_id), "status": "UNKNOWN", "warning_codes": []}
+def get_observed_health(source_id: UUID, service: WorkflowDependency) -> dict[str, object]:
+    return service.observed_health(source_id)

@@ -13,10 +13,11 @@ from alembic import command
 from alembic.config import Config
 
 from data_platform.demo.runtime import DemoRuntime, build_demo_runtime, create_demo_process
+from data_platform.demo.seed_data import prepare_demo_business_data
 from data_platform.foundation.infrastructure.db.migrations import MigrationRunner
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-LAYER1_DEMO_HEAD = "l1m01_0001"
+LAYER1_DEMO_HEAD = "l1m03_0001"
 
 
 def prepare_demo(
@@ -30,7 +31,9 @@ def prepare_demo(
     layer1_config = Config(str(project_root / "alembic-layer1.ini"))
     command.upgrade(layer1_config, LAYER1_DEMO_HEAD)
     runtime.foundation.migration.require_compatible()
+    demo_rows: dict[str, int] = {}
     if seed:
+        demo_rows = prepare_demo_business_data(runtime.foundation.database.engine)
         runtime.service.prepare_demo_source()
     observation = runtime.foundation.health.execute(uuid4())
     status = getattr(observation, "status", "unknown")
@@ -38,6 +41,7 @@ def prepare_demo(
         "health": status,
         "foundation_migration": "f000_0001",
         "layer1_migration": LAYER1_DEMO_HEAD,
+        "demo_rows": demo_rows,
         "seeded": seed,
     }
 

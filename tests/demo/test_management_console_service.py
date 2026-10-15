@@ -11,7 +11,6 @@ from data_platform.demo.management_console import (
     DemoManagementService,
 )
 from data_platform.demo.runtime import local_demo_build
-from data_platform.layer1.source_registry.application.ports.facts import PublishFact
 
 pytestmark = pytest.mark.unit
 SOURCE_ID = UUID("018f0000-0000-7000-8000-000000000001")
@@ -27,56 +26,71 @@ class _UseCase:
         return self.result
 
 
-class _Adapter:
+class _Workflow:
     def __init__(self) -> None:
-        self.connection_info: dict[str, object] = {}
-        self.schemas: tuple[str, ...] = ()
+        self.validated = False
+        self.discovered = False
+        self.published = False
+        self.validation_run_id = UUID("018f0000-0000-7000-8000-000000000010")
+        self.discovery_run_id = UUID("018f0000-0000-7000-8000-000000000011")
+        self.candidate_id = UUID("018f0000-0000-7000-8000-000000000012")
 
-    def validate(self, connection_info: dict[str, object]) -> dict[str, object]:
-        self.connection_info = connection_info
-        return {"status": "AVAILABLE", "database": "postgres"}
+    def request_validation(self, *_: object) -> UUID:
+        self.validated = True
+        return self.validation_run_id
 
-    def discover(
-        self,
-        connection_info: dict[str, object],
-        *,
-        include_schemas: tuple[str, ...],
-        page_size: int,
-    ) -> list[tuple[object, ...]]:
-        del page_size
-        self.connection_info = connection_info
-        self.schemas = include_schemas
+    def get_validation(self, _: UUID) -> dict[str, object]:
+        return {"status": "SUCCEEDED", "steps": [], "error_code": None}
+
+    def request_discovery(self, *_: object) -> UUID:
+        self.discovered = True
+        return self.discovery_run_id
+
+    def get_discovery(self, _: UUID) -> dict[str, object]:
+        return {
+            "candidate_id": str(self.candidate_id),
+            "change_type": "INITIAL",
+            "fingerprint": "a" * 64,
+        }
+
+    def candidate_structure(self, _: UUID) -> list[dict[str, object]]:
         return [
-            ("public", "customers", "id", 1, "uuid", "NO"),
-            ("public", "customers", "email", 2, "text", "YES"),
+            {
+                "kind": "COLUMN",
+                "identity": "public.customers.id",
+                "ordinal": 1,
+                "attributes": {"native_type": "uuid", "nullable": False},
+            },
+            {
+                "kind": "COLUMN",
+                "identity": "public.customers.email",
+                "ordinal": 2,
+                "attributes": {"native_type": "text", "nullable": True},
+            },
         ]
 
+    def latest_source_status(self, _: UUID) -> dict[str, object]:
+        return {
+            "validation_status": "SUCCEEDED" if self.validated else "PENDING",
+            "discovery_status": "SUCCEEDED" if self.discovered else "PENDING",
+            "classification": "INITIAL",
+            "candidate_id": str(self.candidate_id) if self.discovered else None,
+            "published_config_version": 1 if self.published else None,
+            "can_publish": self.validated and self.discovered and not self.published,
+        }
 
-class _PublishFacts:
-    def __init__(self) -> None:
-        self.values: dict[tuple[UUID, UUID], PublishFact] = {}
-
-    def record_validation(self, source_id: UUID, config_id: UUID, fact_id: UUID) -> None:
-        del source_id, config_id, fact_id
-
-    def record_discovery(self, source_id: UUID, config_id: UUID, fact_id: UUID) -> None:
-        from datetime import datetime
-
-        self.values[(source_id, config_id)] = PublishFact(
-            source_id,
-            config_id,
-            UUID(int=11),
-            fact_id,
-            True,
-            True,
-            datetime.now(UTC),
-        )
-
-    def get_publish_fact(self, source_id: UUID, config_id: UUID) -> PublishFact | None:
-        return self.values.get((source_id, config_id))
+    def publish_candidate(self, *_: object) -> dict[str, object]:
+        self.published = True
+        return {
+            "candidate_id": str(self.candidate_id),
+            "manifest_id": str(UUID(int=20)),
+            "reference_id": str(UUID(int=21)),
+            "change_type": "INITIAL",
+            "replayed": False,
+        }
 
 
-def _service() -> tuple[DemoManagementService, object, _Adapter, _PublishFacts]:
+def _service() -> tuple[DemoManagementService, object, _Workflow]:
     config_id = UUID("018f0000-0000-7000-8000-000000000004")
     config = {
         "config_version_id": str(config_id),
@@ -113,6 +127,9 @@ def _service() -> tuple[DemoManagementService, object, _Adapter, _PublishFacts]:
                 }
             )
         ),
+        create_config_version=_UseCase(
+            SimpleNamespace(body={"source_id": str(SOURCE_ID), "version_no": 2})
+        ),
         update_source=_UseCase(
             SimpleNamespace(
                 body={
@@ -131,13 +148,12 @@ def _service() -> tuple[DemoManagementService, object, _Adapter, _PublishFacts]:
         operational_user="postgres.project",
         operational_password=lambda: SimpleNamespace(get_secret_value=lambda: "server-secret"),
     )
-    adapter = _Adapter()
-    facts = _PublishFacts()
-    return DemoManagementService(container, settings, adapter, facts), container, adapter, facts
+    workflow = _Workflow()
+    return DemoManagementService(container, settings, workflow), container, workflow
 
 
 def test_service_uses_m01_and_server_side_credential() -> None:
-    service, container, adapter, _ = _service()
+    service, container, workflow = _service()
 
     profile = service.connection_profile()
     listing = service.list_sources()
@@ -157,16 +173,16 @@ def test_service_uses_m01_and_server_side_credential() -> None:
     assert created["source_id"] == str(SOURCE_ID)
     assert container.register_source.calls
     assert validated["status"] == "AVAILABLE"
-    assert adapter.connection_info["password"] == "server-secret"  # noqa: S105
+    assert workflow.validated is True
     assert "password" not in created
 
 
 def test_service_normalizes_real_column_rows_into_schema_tree() -> None:
-    service, _, adapter, _ = _service()
+    service, _, workflow = _service()
 
     result = service.discover_source(SOURCE_ID)
 
-    assert adapter.schemas == ("public",)
+    assert workflow.discovered is True
     assert result == {
         "schemas": [
             {
@@ -194,11 +210,15 @@ def test_service_normalizes_real_column_rows_into_schema_tree() -> None:
         ],
         "column_count": 2,
         "truncated": False,
+        "run_id": str(workflow.discovery_run_id),
+        "candidate_id": str(workflow.candidate_id),
+        "classification": "INITIAL",
+        "fingerprint": "a" * 64,
     }
 
 
 def test_publish_requires_real_validation_and_discovery_then_uses_m01() -> None:
-    service, container, _, facts = _service()
+    service, _, workflow = _service()
 
     before = service.publication_status(SOURCE_ID)
     service.validate_source(SOURCE_ID)
@@ -209,14 +229,13 @@ def test_publish_requires_real_validation_and_discovery_then_uses_m01() -> None:
     assert before["can_publish"] is False
     assert before["failed_gates"] == ["VALIDATION_REQUIRED", "DISCOVERY_REQUIRED"]
     assert ready["can_publish"] is True
-    assert facts.values
-    assert container.publish_config_version.calls
+    assert workflow.published is True
     assert receipt["status"] == "PUBLISHED"
     assert receipt["published_config_version"] == 1
 
 
 def test_prepare_demo_data_repairs_missing_business_owner_idempotently() -> None:
-    service, container, _, _ = _service()
+    service, container, _ = _service()
     service.list_sources = lambda: [  # type: ignore[method-assign]
         {
             "source_id": str(SOURCE_ID),

@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
-from ...contracts.v1 import M03PublicationFactV1, ObservedHealthV1
+from ...contracts.v1 import (
+    M03PublicationFactV1,
+    ObservedHealthV1,
+    OperationalSourceConfigV1,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +27,16 @@ class SourceConfigSnapshot:
 class SourceRegistryPort(Protocol):
     def snapshot(self, source_id: UUID, config_version_id: UUID) -> SourceConfigSnapshot: ...
     def project_health(self, observation: ObservedHealthV1) -> None: ...
+
+    def operational_config(
+        self, source_id: UUID, config_version_id: UUID
+    ) -> OperationalSourceConfigV1: ...
+
+
+class OperationalSourceRegistryPort(Protocol):
+    def operational_config(
+        self, source_id: UUID, config_version_id: UUID
+    ) -> OperationalSourceConfigV1: ...
 
 
 class SourcePublicationParticipant(Protocol):

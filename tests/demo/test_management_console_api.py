@@ -168,3 +168,14 @@ def test_demo_app_serves_the_management_console_without_a_frontend_process() -> 
     assert response.status_code == 200
     assert "Source control center" in response.text
     assert "RELEASE CONTROL" in response.text
+
+
+def test_browser_api_keeps_json_content_type_when_request_adds_headers() -> None:
+    script = Path("frontend/management-console/app.js").read_text(encoding="utf-8")
+
+    request_options = script.index("...requestOptions")
+    merged_headers = script.index(
+        "headers: { 'Content-Type': 'application/json', ...headers }"
+    )
+
+    assert request_options < merged_headers

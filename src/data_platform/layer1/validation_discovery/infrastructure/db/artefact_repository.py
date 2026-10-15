@@ -55,15 +55,18 @@ class SqlArtefactRepository:
     def save_manifest(self, manifest: SourceManifest) -> None:
         if manifest.published_at is None:
             raise ValueError("published manifest requires published_at")
+        candidate = self._session.get(ManifestCandidateRow, manifest.candidate_id)
+        if candidate is None:
+            raise ValueError("published manifest requires its durable candidate")
         self._session.merge(
             SourceManifestRow(
                 manifest_id=manifest.manifest_id,
                 organization_id=self._organization_id,
                 source_id=manifest.source_id,
-                config_version_id=UUID(int=0),
+                config_version_id=candidate.config_version_id,
                 candidate_id=manifest.candidate_id,
                 manifest_version=manifest.version,
-                content={},
+                content={"canonical_structure": candidate.structure},
                 fingerprint=manifest.fingerprint,
                 status="CURRENT" if manifest.current else "SUPERSEDED",
                 published_at=manifest.published_at,

@@ -14,13 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer1.connector_adapters.infrastructure.postgresql.validation_discovery import (
-    PostgreSQLValidationDiscoveryAdapter,
-)
 from data_platform.layer1.source_registry.api.errors import source_registry_error_handler
 from data_platform.layer1.source_registry.application.commands._support import projection_body
-from data_platform.layer1.source_registry.application.commands.publish_config_version import (
-    PublishConfigVersionInput,
+from data_platform.layer1.source_registry.application.commands.create_config_version import (
+    CreateConfigVersionInput,
 )
 from data_platform.layer1.source_registry.application.commands.update_source import (
     UpdateSourceInput,
@@ -31,7 +28,6 @@ from data_platform.layer1.source_registry.application.models import (
     ConfigurationInput,
     RegisterSourceInput,
 )
-from data_platform.layer1.source_registry.application.ports.facts import PublishFact
 from data_platform.layer1.source_registry.application.projections import SourceFilter
 from data_platform.layer1.source_registry.composition import SourceRegistryContainer
 from data_platform.layer1.source_registry.domain.endpoints import PostgreSQLEndpoint
@@ -39,6 +35,11 @@ from data_platform.layer1.source_registry.domain.enums import SourceType, TlsMod
 from data_platform.layer1.source_registry.domain.errors import SourceRegistryError
 from data_platform.layer1.source_registry.domain.identifiers import DisplayName, OwnerId, SourceKey
 from data_platform.layer1.source_registry.domain.scopes import PostgreSQLScope
+from data_platform.layer1.validation_discovery.api.router import router as m03_router
+from data_platform.layer1.validation_discovery.infrastructure.synchronous_workflow import (
+    M03WorkflowError,
+    SynchronousPostgreSQLWorkflow,
+)
 
 
 class CreatePostgreSQLSourceRequest(BaseModel):
@@ -73,14 +74,6 @@ class HealthService(Protocol):
     def execute(self, correlation_id: UUID) -> object: ...
 
 
-class DemoPublishFactStore(Protocol):
-    def record_validation(self, source_id: UUID, config_id: UUID, fact_id: UUID) -> None: ...
-
-    def record_discovery(self, source_id: UUID, config_id: UUID, fact_id: UUID) -> None: ...
-
-    def get_publish_fact(self, source_id: UUID, config_id: UUID) -> PublishFact | None: ...
-
-
 class DemoManagementService:
     """Synchronous demo orchestration over real M01 persistence and PostgreSQL metadata I/O."""
 
@@ -88,13 +81,11 @@ class DemoManagementService:
         self,
         source_registry: SourceRegistryContainer,
         settings: EnvironmentConfiguration,
-        adapter: PostgreSQLValidationDiscoveryAdapter,
-        publish_facts: DemoPublishFactStore,
+        workflow: SynchronousPostgreSQLWorkflow,
     ) -> None:
         self._source_registry = source_registry
         self._settings = settings
-        self._adapter = adapter
-        self._publish_facts = publish_facts
+        self._workflow = workflow
         self._credential_ref_id = uuid5(
             NAMESPACE_URL, f"data-platform:{settings.tenant_id}:operational-postgresql"
         )
@@ -149,7 +140,7 @@ class DemoManagementService:
                         host=identity.host,
                         port=identity.port,
                         database=identity.database,
-                        tls_mode=TlsMode.VERIFY_FULL,
+                        tls_mode=TlsMode.REQUIRE,
                     ),
                     scope=PostgreSQLScope(
                         include_schemas=tuple(payload.include_schemas),
@@ -184,60 +175,106 @@ class DemoManagementService:
                 ),
                 idempotency_key="prepare-supabase-demo-v1",
             )
-        if existing.get("business_owner_id") is not None:
-            return existing
         source_id = UUID(str(existing["source_id"]))
         context = self._context()
         projection = self._source_registry.get_source.execute(source_id, context)
-        result = self._source_registry.update_source.execute(
-            UpdateSourceInput(
-                source_id=source_id,
-                display_name=None,
-                technical_owner_id=None,
-                business_owner_id=OwnerId("demo-data-owner"),
-                change_business_owner=True,
-            ),
-            CommandMetadata(
-                context=context,
-                idempotency_key="prepare-demo-business-owner-v1",
-                occurred_at=self._source_registry.clock.now(),
-                if_match=projection.etag,
-            ),
-        )
-        return result.body
+        if existing.get("business_owner_id") is None:
+            result = self._source_registry.update_source.execute(
+                UpdateSourceInput(
+                    source_id=source_id,
+                    display_name=None,
+                    technical_owner_id=None,
+                    business_owner_id=OwnerId("demo-data-owner"),
+                    change_business_owner=True,
+                ),
+                CommandMetadata(
+                    context=context,
+                    idempotency_key="prepare-demo-business-owner-v1",
+                    occurred_at=self._source_registry.clock.now(),
+                    if_match=projection.etag,
+                ),
+            )
+            projection = self._source_registry.get_source.execute(source_id, context)
+            existing = result.body
+        history = self._source_registry.get_config_history.execute(source_id, context)
+        latest = dict(history[-1])
+        endpoint = cast(dict[str, object], latest["endpoint"])
+        if endpoint.get("tls_mode") != TlsMode.REQUIRE.value:
+            identity = self._settings.operational_identity
+            scope = cast(dict[str, object], latest["scope"])
+            configured_schemas = cast(
+                list[object] | tuple[object, ...], scope.get("include_schemas", ["public"])
+            )
+            self._source_registry.create_config_version.execute(
+                CreateConfigVersionInput(
+                    source_id=source_id,
+                    configuration=ConfigurationInput(
+                        source_type=SourceType.POSTGRESQL,
+                        endpoint=PostgreSQLEndpoint(
+                            host=identity.host,
+                            port=identity.port,
+                            database=identity.database,
+                            tls_mode=TlsMode.REQUIRE,
+                        ),
+                        scope=PostgreSQLScope(
+                            include_schemas=tuple(str(item) for item in configured_schemas),
+                            include_relations=(),
+                            exclude_relations=(),
+                        ),
+                        credential_ref_id=self._credential_ref_id,
+                    ),
+                    change_summary="Use TLS-required mode supported by the Supabase pooler",
+                ),
+                CommandMetadata(
+                    context=context,
+                    idempotency_key="prepare-supabase-tls-require-v1",
+                    occurred_at=self._source_registry.clock.now(),
+                    if_match=projection.etag,
+                ),
+            )
+        return existing
 
     def validate_source(self, source_id: UUID) -> dict[str, object]:
         configuration = self._configuration(source_id)
-        result = self._adapter.validate(self._connection_info(configuration))
-        if result.get("status") == "AVAILABLE":
-            self._publish_facts.record_validation(
-                source_id, UUID(str(configuration["config_version_id"])), uuid4()
-            )
-        return result
+        config_id = UUID(str(configuration["config_version_id"]))
+        run_id = self._workflow.request_validation(source_id, config_id, str(uuid4()))
+        result = self._workflow.get_validation(run_id)
+        endpoint = cast(dict[str, object], configuration["endpoint"])
+        return {
+            "run_id": str(run_id),
+            "status": "AVAILABLE" if result["status"] == "SUCCEEDED" else "UNAVAILABLE",
+            "database": endpoint["database"],
+            "error_code": result.get("error_code"),
+            "steps": result["steps"],
+        }
 
     def discover_source(self, source_id: UUID) -> dict[str, object]:
         configuration = self._configuration(source_id)
-        scope = cast(dict[str, object], configuration["scope"])
-        configured_schemas = cast(list[object], scope["include_schemas"])
-        include_schemas = tuple(str(value) for value in configured_schemas)
-        rows = self._adapter.discover(
-            self._connection_info(configuration),
-            include_schemas=include_schemas,
-            page_size=1000,
-        )
-        self._publish_facts.record_discovery(
-            source_id, UUID(str(configuration["config_version_id"])), uuid4()
-        )
+        config_id = UUID(str(configuration["config_version_id"]))
+        status = self._workflow.latest_source_status(source_id)
+        if status["validation_status"] != "SUCCEEDED":
+            self._workflow.request_validation(source_id, config_id, str(uuid4()))
+        run_id = self._workflow.request_discovery(source_id, config_id, str(uuid4()))
+        discovery = self._workflow.get_discovery(run_id)
+        candidate_id = UUID(str(discovery["candidate_id"]))
+        items = self._workflow.candidate_structure(candidate_id)
         schemas: dict[str, dict[str, list[dict[str, object]]]] = {}
-        for schema_name, table_name, column_name, ordinal, data_type, nullable in rows:
-            schema = schemas.setdefault(str(schema_name), {})
-            columns = schema.setdefault(str(table_name), [])
+        for item in items:
+            if item["kind"] != "COLUMN":
+                continue
+            identity = str(item["identity"]).split(".")
+            if len(identity) < 3:
+                continue
+            schema_name, table_name, column_name = identity[-3:]
+            schema = schemas.setdefault(schema_name, {})
+            columns = schema.setdefault(table_name, [])
+            attributes = cast(dict[str, object], item["attributes"])
             columns.append(
                 {
-                    "name": str(column_name),
-                    "ordinal_position": int(cast(int, ordinal)),
-                    "data_type": str(data_type),
-                    "nullable": str(nullable) == "YES",
+                    "name": column_name,
+                    "ordinal_position": int(cast(int, item.get("ordinal") or 0)),
+                    "data_type": str(attributes.get("native_type")),
+                    "nullable": bool(attributes.get("nullable")),
                 }
             )
         return {
@@ -251,59 +288,56 @@ class DemoManagementService:
                 }
                 for schema_name, tables in schemas.items()
             ],
-            "column_count": len(rows),
-            "truncated": len(rows) == 1000,
+            "column_count": sum(
+                len(columns) for tables in schemas.values() for columns in tables.values()
+            ),
+            "truncated": False,
+            "run_id": str(run_id),
+            "candidate_id": str(candidate_id),
+            "classification": discovery["change_type"],
+            "fingerprint": discovery["fingerprint"],
         }
 
     def publication_status(self, source_id: UUID) -> dict[str, object]:
-        context = self._context()
-        projection = self._source_registry.get_source.execute(source_id, context)
-        configuration = self._configuration(source_id)
-        config_id = UUID(str(configuration["config_version_id"]))
-        fact = self._publish_facts.get_publish_fact(source_id, config_id)
+        durable = self._workflow.latest_source_status(source_id)
         failures: list[str] = []
-        if fact is None or not fact.validation_succeeded:
+        if durable["validation_status"] != "SUCCEEDED":
             failures.append("VALIDATION_REQUIRED")
-        if fact is None or not fact.discovery_succeeded:
+        if durable["discovery_status"] != "SUCCEEDED":
             failures.append("DISCOVERY_REQUIRED")
-        already_published = projection.published_config_version == configuration["version_no"]
+        already_published = durable["published_config_version"] is not None
         if already_published:
             failures.append("ALREADY_PUBLISHED")
         return {
-            "classification": "NO_CHANGE" if already_published else "INITIAL",
-            "can_publish": not failures,
+            "classification": durable["classification"],
+            "can_publish": bool(durable["can_publish"]) and not already_published,
             "failed_gates": failures,
-            "validation_status": (
-                "SUCCEEDED" if fact is not None and fact.validation_succeeded else "PENDING"
-            ),
-            "discovery_status": (
-                "SUCCEEDED" if fact is not None and fact.discovery_succeeded else "PENDING"
-            ),
-            "published_config_version": projection.published_config_version,
+            "validation_status": durable["validation_status"],
+            "discovery_status": durable["discovery_status"],
+            "published_config_version": durable["published_config_version"],
         }
 
     def publish_source(self, source_id: UUID, *, idempotency_key: str) -> dict[str, object]:
-        context = self._context()
-        projection = self._source_registry.get_source.execute(source_id, context)
         configuration = self._configuration(source_id)
-        result = self._source_registry.publish_config_version.execute(
-            PublishConfigVersionInput(
-                source_id,
-                int(cast(int | str, configuration["version_no"])),
-            ),
-            CommandMetadata(
-                context=context,
-                idempotency_key=idempotency_key,
-                occurred_at=self._source_registry.clock.now(),
-                if_match=projection.etag,
-            ),
+        durable = self._workflow.latest_source_status(source_id)
+        candidate_id = durable.get("candidate_id")
+        if candidate_id is None:
+            raise M03WorkflowError(409, "discovery candidate is required")
+        receipt = self._workflow.publish_candidate(
+            UUID(str(candidate_id)),
+            UUID(str(configuration["config_version_id"])),
+            False,
+            idempotency_key,
         )
+        projection = self._source_registry.get_source.execute(source_id, self._context())
+        published = self._workflow.latest_source_status(source_id)
         return {
             "status": "PUBLISHED",
-            "receipt_id": idempotency_key,
-            "source_id": result.body["source_id"],
-            "lifecycle": result.body["lifecycle"],
-            "published_config_version": result.body["published_config_version"],
+            "receipt_id": receipt["manifest_id"] or idempotency_key,
+            "source_id": str(source_id),
+            "lifecycle": projection.lifecycle.value,
+            "published_config_version": published["published_config_version"],
+            **receipt,
         }
 
     def _configuration(self, source_id: UUID) -> dict[str, object]:
@@ -338,11 +372,21 @@ def _json_value(value: object) -> object:
 
 
 def create_demo_app(
-    *, service: ManagementConsoleService, health: HealthService, static_dir: Path | None = None
+    *,
+    service: ManagementConsoleService,
+    health: HealthService,
+    static_dir: Path | None = None,
+    workflow: SynchronousPostgreSQLWorkflow | None = None,
 ) -> FastAPI:
     """Create the opt-in demo app without modifying the production composition root."""
     app = FastAPI(title="Data Platform Management Console Demo", version="0.1.0-demo")
+    app.state.m03_workflow = workflow
+    app.include_router(m03_router, prefix="/api/v1")
     app.add_exception_handler(SourceRegistryError, source_registry_error_handler)  # type: ignore[arg-type]
+
+    @app.exception_handler(M03WorkflowError)
+    def m03_error(_: Request, error: M03WorkflowError) -> JSONResponse:
+        return JSONResponse(status_code=error.status_code, content={"detail": error.message})
 
     @app.exception_handler(RequestValidationError)
     def validation_error(_: Request, error: RequestValidationError) -> JSONResponse:

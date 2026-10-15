@@ -3,7 +3,11 @@ const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
 
 async function api(path, options = {}) {
-  const response = await fetch(path, { headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+  const { headers = {}, ...requestOptions } = options;
+  const response = await fetch(path, {
+    ...requestOptions,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const gates = body.failed_gates?.join(', ');
