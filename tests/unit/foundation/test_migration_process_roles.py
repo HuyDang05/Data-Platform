@@ -79,13 +79,13 @@ def test_windows_worker_uses_solo_pool_while_linux_keeps_default_pool() -> None:
     assert bootstrap._worker_arguments(platform="win32") == [
         "worker",
         "--loglevel=INFO",
-        "--queues=foundation.smoke.v1",
+        "--queues=foundation.smoke.v1,layer1.m03.runs.v1",
         "--pool=solo",
     ]
     assert bootstrap._worker_arguments(platform="linux") == [
         "worker",
         "--loglevel=INFO",
-        "--queues=foundation.smoke.v1",
+        "--queues=foundation.smoke.v1,layer1.m03.runs.v1",
     ]
 
 
@@ -125,11 +125,13 @@ def test_migrate_and_status_roles_emit_machine_readable_safe_results(
         elapsed_ms=4,
     )
     runner = MagicMock()
-    runner.upgrade.return_value = result
-    monkeypatch.setattr(bootstrap, "MigrationRunner", MagicMock(return_value=runner))
+    runner.upgrade.return_value = (result, result)
+    monkeypatch.setattr(bootstrap, "OrderedMigrationRunner", MagicMock(return_value=runner))
 
     assert bootstrap.main(["migrate"]) == 0
-    assert json.loads(capsys.readouterr().out)["current_heads"] == ["f000_0001"]
+    output = json.loads(capsys.readouterr().out)
+    assert output["foundation"]["current_heads"] == ["f000_0001"]
+    assert output["layer1"]["current_heads"] == ["f000_0001"]
 
     runtime.migration.execute.return_value = MigrationCompatibility(
         status="compatible",
@@ -152,7 +154,7 @@ def test_failed_migration_role_never_prints_raw_exception(
         message="Foundation migration upgrade failed",
         details={"current_revision": None, "expected_revision": "f000_0001"},
     )
-    monkeypatch.setattr(bootstrap, "MigrationRunner", MagicMock(return_value=runner))
+    monkeypatch.setattr(bootstrap, "OrderedMigrationRunner", MagicMock(return_value=runner))
 
     assert bootstrap.main(["migrate"]) == 2
     output = capsys.readouterr().out

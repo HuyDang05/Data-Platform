@@ -18,6 +18,7 @@ from data_platform.layer1.connector_adapters.infrastructure.postgresql.compositi
 from data_platform.layer1.source_registry.application.ports.facts import (
     AdapterDescriptorFact,
     AdapterDescriptorStatus,
+    ConnectorActionDecisionFact,
     CredentialFact,
     OwnerFact,
     PublishFact,
@@ -96,6 +97,27 @@ class DemoAdapterDescriptorDirectory:
         expected = (descriptor.key, descriptor.version, descriptor.checksum)
         actual = (adapter_pin.key, adapter_pin.version, adapter_pin.checksum)
         return descriptor if actual == expected else None
+
+    def evaluate_connector_action(
+        self, source_type: SourceType, action: str
+    ) -> ConnectorActionDecisionFact:
+        descriptor = self._descriptor(source_type)
+        allowed = descriptor is not None and action in {
+            "CREATE_SOURCE",
+            "VALIDATE",
+            "DISCOVER",
+            "PUBLISH",
+        }
+        return ConnectorActionDecisionFact(
+            "postgresql" if descriptor else None,
+            action,
+            allowed,
+            "LEGACY_DEMO_ALLOWED" if allowed else "LEGACY_DEMO_UNSUPPORTED",
+            "legacy demo profile decision",
+            frozenset({"CREATE_SOURCE", "VALIDATE", "DISCOVER", "PUBLISH"})
+            if allowed
+            else frozenset(),
+        )
 
 
 class DemoPublishFactReader:

@@ -5,30 +5,30 @@
 
 ## Phase 1 — Contract checkpoint
 
-- [ ] T001 [C] Define gateway OpenAPI and Problem v1 contracts in `specs/004-l5-m01-management-gateway/contracts/` (GW-FR-002/007/008/009).
-- [ ] T002 [P] [C] Add strict gateway DTOs in `src/data_platform/layer5/management_gateway/contracts.py` (GW-FR-007–009).
-- [ ] T003 [P] [T] Add schema/OpenAPI contract tests in `tests/layer5/contract/test_management_gateway_contract.py` (GW-SC-006).
-- [ ] T004 [E] Register DRAFT ownership/compatibility in `integration/layer1/contract-registry.md` (GW-FR-002).
+- [X] T001 [C] Define gateway OpenAPI and Problem v1 contracts in `specs/004-l5-m01-management-gateway/contracts/` (GW-FR-002/007/008/009).
+- [X] T002 [P] [C] Add strict gateway DTOs in `src/data_platform/layer5/management_gateway/contracts.py` (GW-FR-007–009).
+- [X] T003 [P] [T] Add schema/OpenAPI contract tests in `tests/layer5/contract/test_management_gateway_contract.py` (GW-SC-006).
+- [X] T004 [E] Register DRAFT ownership/compatibility in `integration/layer1/contract-registry.md` (GW-FR-002).
 
 **Checkpoint**: machine-verifiable contracts precede all consumers.
 
 ## Phase 2 — Domain
 
-- [ ] T005 [D] Implement action/paging/redaction invariants in `src/data_platform/layer5/management_gateway/domain.py` (GW-FR-006/008/009).
-- [ ] T006 [P] [T] Prove gateway invariants in `tests/layer5/unit/test_gateway_domain.py` (GW-SC-006/007).
+- [X] T005 [D] Implement action/paging/redaction invariants in `src/data_platform/layer5/management_gateway/domain.py` (GW-FR-006/008/009).
+- [X] T006 [P] [T] Prove gateway invariants in `tests/layer5/unit/test_gateway_domain.py` (GW-SC-006/007).
 
 ## Phase 3 — Application and ports
 
-- [ ] T007 [A] Define typed public module facades and gateway service in `src/data_platform/layer5/management_gateway/application.py` (GW-FR-002/005/007/013).
-- [ ] T008 [A] Add durable M03 workflow port/use cases in `src/data_platform/layer1/validation_discovery/application/durable_workflow.py` (GW-FR-003–005).
-- [ ] T009 [P] [T] Add application tests in `tests/layer5/unit/test_gateway_application.py` and `tests/layer1/unit/validation_discovery/test_durable_workflow.py`.
+- [X] T007 [A] Define typed public module facades and gateway service in `src/data_platform/layer5/management_gateway/application.py` (GW-FR-002/005/007/013).
+- [X] T008 [A] Add durable M03 workflow port/use cases in `src/data_platform/layer1/validation_discovery/application/durable_workflow.py` (GW-FR-003–005).
+- [X] T009 [P] [T] Add application tests in `tests/layer5/unit/test_gateway_application.py` and `tests/layer1/unit/validation_discovery/test_durable_workflow.py`.
 
 ## Phase 4 — Infrastructure and adapters
 
 - [ ] T010 [I] Repair polymorphic run and artefact persistence in `src/data_platform/layer1/validation_discovery/infrastructure/db/` (GW-FR-003–005).
-- [ ] T011 [I] Implement concrete Celery wake/event/metric runtime in `src/data_platform/layer1/validation_discovery/infrastructure/runtime.py` (GW-FR-004/011).
+- [X] T011 [I] Implement concrete Celery wake/event/metric runtime in `src/data_platform/layer1/validation_discovery/infrastructure/runtime.py` (GW-FR-004/011).
 - [ ] T012 [I] Add typed M01/M02/M03 facades and production-safe unavailable provider in `src/data_platform/layer1/composition.py` (GW-FR-001/006/011/013).
-- [ ] T013 [I] Correct Layer 1 migration namespace/readiness and ordered runner in `src/data_platform/foundation/infrastructure/db/migrations.py` (GW-FR-010).
+- [X] T013 [I] Correct Layer 1 migration namespace/readiness and ordered runner in `src/data_platform/foundation/infrastructure/db/migrations.py` (GW-FR-010).
 - [ ] T014 [P] [T] Add persistence/restart/idempotency/cancel/redelivery tests in `tests/layer1/integration/validation_discovery/` (GW-SC-003/004).
 - [ ] T015 [P] [T] Add fresh/baseline/readiness tests in `tests/layer1/integration/test_operational_migrations.py` (GW-SC-005).
 
@@ -36,17 +36,17 @@
 
 - [ ] T016 [S] Bind M03 routes to durable handlers and safe Problems in `src/data_platform/layer1/validation_discovery/api/` (GW-FR-003/005/008).
 - [ ] T017 [S] Register durable run/maintenance/outbox tasks in `src/data_platform/layer1/validation_discovery/workers/` and `src/data_platform/layer1/source_registry/workers/` (GW-FR-004/011).
-- [ ] T018 [S] Implement L5-M01 routes/composition in `src/data_platform/layer5/management_gateway/` (GW-FR-002/006–009).
-- [ ] T019 [S] Mount operational composition and process roles in `src/data_platform/bootstrap.py` and `src/data_platform/foundation/api/app.py` (GW-FR-001/010/012/014).
-- [ ] T020 [P] [T] Add gateway API/error/correlation/redaction tests in `tests/layer5/integration/test_management_gateway_api.py` (GW-SC-001/002/007).
+- [X] T018 [S] Implement L5-M01 routes/composition in `src/data_platform/layer5/management_gateway/` (GW-FR-002/006–009).
+- [X] T019 [S] Mount operational composition and process roles in `src/data_platform/bootstrap.py` and `src/data_platform/foundation/api/app.py` (GW-FR-001/010/012/014).
+- [X] T020 [P] [T] Add gateway API/error/correlation/redaction tests in `tests/layer5/integration/test_management_gateway_api.py` (GW-SC-001/002/007).
 - [ ] T021 [P] [T] Add worker/run persistence tests in `tests/layer1/integration/validation_discovery/test_durable_runtime.py` (GW-SC-003/004).
-- [ ] T022 [P] [T] Add architecture tests in `tests/layer5/architecture/test_gateway_boundaries.py` (GW-FR-013).
+- [X] T022 [P] [T] Add architecture tests in `tests/layer5/architecture/test_gateway_boundaries.py` (GW-FR-013).
 
 ## Phase 6 — Verification and evidence
 
-- [ ] T023 [T] Run format, lint, typing, contract, unit, architecture, security and full regression gates.
+- [X] T023 [T] Run format, lint, typing, contract, unit, architecture, security and full regression gates.
 - [ ] T024 [T] Run deterministic E2E, restart/cancel/retry/idempotency and migration gates without provider/CP03 claims.
-- [ ] T025 [E] Update `integration/layer1/traceability.md`, `integration/layer1/layer1-operational-gap-report.md` and `integration/layer1/evidence/l5-m01-operational-composition.md` with results/rollback/limitations.
+- [X] T025 [E] Update `integration/layer1/traceability.md`, `integration/layer1/layer1-operational-gap-report.md` and `integration/layer1/evidence/l5-m01-operational-composition.md` with results/rollback/limitations.
 
 ## Dependencies and parallel work
 

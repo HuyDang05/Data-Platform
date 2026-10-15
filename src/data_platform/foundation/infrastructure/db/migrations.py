@@ -278,8 +278,19 @@ class SqlLayer1MigrationHeadReader(SqlMigrationHeadReader):
         super().__init__(
             engine,
             version_table="alembic_version_layer1",
-            version_table_schema="public",
+            version_table_schema="layer1_integration",
         )
+
+
+class CombinedMigrationHeadReader:
+    """Return the exact supported heads across independent namespaces."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._foundation = SqlMigrationHeadReader(engine)
+        self._layer1 = SqlLayer1MigrationHeadReader(engine)
+
+    def read_current_heads(self) -> frozenset[str]:
+        return self._foundation.read_current_heads() | self._layer1.read_current_heads()
 
 
 class Layer1MigrationRunner(MigrationRunner):
@@ -298,6 +309,17 @@ class Layer1MigrationRunner(MigrationRunner):
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_layer1",
-            version_table_schema="public",
+            version_table_schema="layer1_integration",
             owner_label="Layer 1 M01/M03",
         )
+
+
+class OrderedMigrationRunner:
+    """Apply the independent migration namespaces in dependency order."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._foundation = MigrationRunner(engine)
+        self._layer1 = Layer1MigrationRunner(engine)
+
+    def upgrade(self) -> tuple[MigrationRunResult, MigrationRunResult]:
+        return self._foundation.upgrade(), self._layer1.upgrade()

@@ -8,7 +8,7 @@ from ...domain.manifests import CandidateState, ManifestCandidate, StructureLoca
 from ...domain.references import ReadReference, ReferenceState
 from ...domain.runs import LeaseClaim, RunAggregate
 from ...domain.values import AdapterSnapshot, ChangeType, ExecutionBudget, RunSnapshot, RunState
-from .models import ManifestCandidateRow, ReadReferenceRow, ValidationRunRow
+from .models import DiscoveryRunRow, ManifestCandidateRow, ReadReferenceRow, ValidationRunRow
 
 
 def utc(value: datetime) -> datetime:
@@ -47,7 +47,7 @@ def run_to_row(run: RunAggregate) -> ValidationRunRow:
     )
 
 
-def row_to_run(row: ValidationRunRow) -> RunAggregate:
+def row_to_run(row: ValidationRunRow | DiscoveryRunRow) -> RunAggregate:
     adapter = AdapterSnapshot(**row.adapter_snapshot)
     budget = ExecutionBudget(**row.budget)
     snapshot = RunSnapshot(

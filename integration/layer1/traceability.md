@@ -21,3 +21,11 @@ L1-C05 and all M03-owned public contracts remain DRAFT. Real PostgreSQL concurre
 reference-environment security/performance, coverage thresholds, full CP03 journey, bootstrap,
 deployment, and production activation remain deferred.
 
+| GW-FR-001/010/012/014 | L5-M01 operational composition | main bootstrap, Layer 1 composition, ordered migrations, architecture/process tests | `evidence/l5-m01-operational-composition.md` | PARTIAL OPERATIONAL |
+| GW-FR-002/006–009/013 | L5-M01 browser gateway | `src/data_platform/layer5/management_gateway/`; `tests/layer5/` | same evidence | DRAFT / FAIL-CLOSED |
+| GW-FR-003–005/011 | M03 durable transition | durable coordinator/store, Celery registration and tests | same evidence | PARTIAL — provider success pending |
+
+| GW-FR-001/010/012/014 | L5-M01 operational composition | main bootstrap, Layer 1 composition, ordered migrations, architecture/process tests | `evidence/l5-m01-operational-composition.md` | PARTIAL OPERATIONAL |
+| GW-FR-002/006–009/013 | L5-M01 browser gateway | `src/data_platform/layer5/management_gateway/`; `tests/layer5/` | same evidence | DRAFT / FAIL-CLOSED |
+| GW-FR-003–005/011 | M03 durable transition | durable coordinator/store, Celery registration and tests | same evidence | PARTIAL — provider success pending |
+

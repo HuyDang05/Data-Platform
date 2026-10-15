@@ -488,3 +488,27 @@ The PostgreSQL-only operational slice requested after Demo-5 is now available mo
 
 This outcome does not wire M03 routes/workers, persist M03 runs/manifests/references, mount global
 Layer 1, promote CP02/CP03, or change `LAYER1_IMPLEMENTED`.
+
+## 2026-10-15 L5-M01 / operational composition refresh
+
+The obsolete boolean skeleton is replaced by capability-gated composition. Main bootstrap mounts
+L5-M01, registers durable M03 run tasks, consumes the Layer 1 queue and runs Foundation then Layer 1
+migrations. The Layer 1 head reader now uses the actual `layer1_integration` schema. Catalog and
+dashboard reads are real; uncomposed operations fail explicitly with 503.
+
+This closes global absence but not full operability: M01/M03 aggregation, maintenance/outbox,
+provider-success handlers and real database restart/migration rehearsal remain pending. All
+connectors remain NOT_IMPLEMENTED. CP03-v2 remains NOT PASS; see
+`evidence/l5-m01-operational-composition.md`.
+
+## 2026-10-15 L5-M01 / operational composition refresh
+
+The obsolete boolean skeleton is replaced by capability-gated composition. Main bootstrap mounts
+L5-M01, registers durable M03 run tasks, consumes the Layer 1 queue and runs Foundation then Layer 1
+migrations. The Layer 1 head reader now uses the actual `layer1_integration` schema. Catalog and
+dashboard reads are real; uncomposed operations fail explicitly with 503.
+
+This closes global absence but not full operability: M01/M03 aggregation, maintenance/outbox,
+provider-success handlers and real database restart/migration rehearsal remain pending. All
+connectors remain NOT_IMPLEMENTED. CP03-v2 remains NOT PASS; see
+`evidence/l5-m01-operational-composition.md`.

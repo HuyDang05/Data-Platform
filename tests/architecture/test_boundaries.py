@@ -45,7 +45,7 @@ def test_public_contract_fixture_is_allowed() -> None:
 
 
 @pytest.mark.architecture
-def test_layer1_is_an_explicit_non_implemented_skeleton() -> None:
+def test_layer1_has_a_gated_production_composition() -> None:
     root = Path("src/data_platform/layer1")
     required = {
         "domain",
@@ -64,17 +64,21 @@ def test_layer1_is_an_explicit_non_implemented_skeleton() -> None:
     }
     assert all((root / item / "README.md").is_file() for item in required)
     assert all((root / item / "__init__.py").is_file() for item in required)
-    assert "LAYER1_IMPLEMENTED = False" in (root / "composition.py").read_text(encoding="utf-8")
+    composition = (root / "composition.py").read_text(encoding="utf-8")
+    assert "build_layer1_composition" in composition
+    assert "DemoManagementService" not in composition
     assert not Path("src/data_platform/layer2").exists()
 
 
 @pytest.mark.architecture
-def test_bootstrap_is_foundation_only() -> None:
+def test_bootstrap_mounts_reviewed_layer1_and_gateway_without_demo() -> None:
     source = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
 
-    assert "data_platform.layer1" not in source
+    assert "data_platform.layer1.composition" in source
+    assert "data_platform.layer5.management_gateway" in source
+    assert "data_platform.demo" not in source
     assert "data_platform.layer2" not in source
-    assert "--queues={FOUNDATION_QUEUE}" in source
+    assert "--queues={FOUNDATION_QUEUE},{LAYER1_RUN_QUEUE}" in source
 
 
 @pytest.mark.architecture

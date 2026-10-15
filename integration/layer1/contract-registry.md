@@ -32,6 +32,7 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `ConnectorDefinitionV1` / `ConnectorCatalogV1` | L1-M02 | L1-M01 policy consumer; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
 | `ConnectorCapabilityDecisionV1` | L1-M02 | L1-M01; L1-M03 action guards; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
 | `AssetEligibilityDecisionV1` | L1-M03 | M03 publication; future L5 review projection | DRAFT / BUSINESS_LOGIC_ONLY |
+| L5-M01 Management Gateway OpenAPI / Problem / Page / Command Context v1 | L5-M01 | L5-M02 generated browser client | DRAFT / OPERATIONAL_COMPOSITION |
 
 The reviewed L1-M01 baseline fixes strict schema version `1.0`, `/api/v1`, safe Problem Details,
 and Disable `202/PENDING`. M01 commits lifecycle, audit and durable revoke intent only; it never

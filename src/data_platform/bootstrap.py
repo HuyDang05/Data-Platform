@@ -28,8 +28,8 @@ from data_platform.foundation.contracts.health import migration_namespace_matrix
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
-    MigrationRunner,
-    SqlMigrationHeadReader,
+    CombinedMigrationHeadReader,
+    OrderedMigrationRunner,
 )
 from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
@@ -50,12 +50,19 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
     BoundedSmokePublisher,
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
+from data_platform.layer1.composition import Layer1Composition, build_layer1_composition
+from data_platform.layer5.management_gateway.api import (
+    create_management_router,
+    gateway_error_response,
+)
+from data_platform.layer5.management_gateway.application import GatewayUnavailable
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0001"})
+LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +81,7 @@ class RuntimeContainer:
     get_smoke: GetSmoke
     reconcile_smoke: ReconcileExpiredSmokeRuns
     record_audit: RecordAudit
+    layer1: Layer1Composition
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -152,7 +160,7 @@ def build_runtime(
         soft_time_limit=runtime_settings.worker_soft_limit_seconds,
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
-    migration = CheckMigration(SqlMigrationHeadReader(database.engine), runtime_build)
+    migration = CheckMigration(CombinedMigrationHeadReader(database.engine), runtime_build)
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
         migration_probe=MigrationCompatibilityProbe(migration),
@@ -165,6 +173,7 @@ def build_runtime(
         check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
     )
+    layer1 = build_layer1_composition(database=database, celery=celery)
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,
@@ -178,6 +187,7 @@ def build_runtime(
         get_smoke=get_smoke,
         reconcile_smoke=reconcile_smoke,
         record_audit=record_audit,
+        layer1=layer1,
     )
 
 
@@ -204,6 +214,9 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         clock=runtime.clock,
     )
     app.state.container = runtime
+    app.state.management_gateway = runtime.layer1.management_gateway
+    app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
+    app.include_router(create_management_router())
     return app
 
 
@@ -215,7 +228,11 @@ def _argument_parser() -> argparse.ArgumentParser:
 
 def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
     """Select a Celery pool compatible with the current process platform."""
-    arguments = ["worker", "--loglevel=INFO", f"--queues={FOUNDATION_QUEUE}"]
+    arguments = [
+        "worker",
+        "--loglevel=INFO",
+        f"--queues={FOUNDATION_QUEUE},{LAYER1_RUN_QUEUE}",
+    ]
     if platform == "win32":
         arguments.append("--pool=solo")
     return arguments
@@ -243,11 +260,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments.role == "migrate":
         try:
             try:
-                result = MigrationRunner(runtime.database.engine).upgrade()
+                foundation_result, layer1_result = OrderedMigrationRunner(
+                    runtime.database.engine
+                ).upgrade()
             except PlatformError as error:
                 _print_platform_error(error)
                 return 2
-            print(json.dumps(result.as_dict(), sort_keys=True))
+            print(
+                json.dumps(
+                    {
+                        "status": "succeeded",
+                        "foundation": foundation_result.as_dict(),
+                        "layer1": layer1_result.as_dict(),
+                    },
+                    sort_keys=True,
+                )
+            )
             return 0
         finally:
             runtime.database.close()
