@@ -71,6 +71,16 @@ try {
     await page.getByRole('link', {name: 'Tạo nguồn'}).click();
     await page.getByText('Chưa có connector đủ evidence').waitFor();
     await page.screenshot({path: resolve(screenshotDir, `source-wizard-locked-${profile.name}.png`), fullPage: true});
+    for (const operational of [
+      {path: 'assets', heading: 'Tài sản & mô hình dữ liệu'},
+      {path: 'operations/runs', heading: 'Vận hành / Runs'},
+      {path: 'approvals', heading: 'Phê duyệt publication'},
+      {path: 'audit', heading: 'Nhật ký kiểm toán'},
+    ]) {
+      await page.goto(`http://127.0.0.1:4173/${operational.path}`);
+      await page.getByRole('heading', {name: operational.heading}).waitFor();
+      await page.screenshot({path: resolve(screenshotDir, `${operational.path.replace('/', '-')}-${profile.name}.png`), fullPage: true});
+    }
     assert.ok(requests.every((request) => request.startsWith('GET /api/management/v1/')));
     assert.ok(!requests.some((request) => /discover|validate|publish/.test(request)));
     evidence.viewports.push(profile.name);
@@ -79,7 +89,7 @@ try {
   }
   evidence.status = 'passed';
   writeFileSync(resolve(evidenceDir, 'l5-m02-browser-e2e.json'), `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management GET requests; 10 screenshots.`);
+  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management GET requests; 18 screenshots.`);
 } finally {
   if (browser) await browser.close();
   for (const child of children) child.kill();

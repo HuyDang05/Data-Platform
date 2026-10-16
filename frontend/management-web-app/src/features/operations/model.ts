@@ -1,0 +1,18 @@
+import {z} from 'zod';
+import type {components} from '../../api/generated/schema';
+
+export type Asset = components['schemas']['Asset'];
+export type Candidate = components['schemas']['Candidate'];
+
+export const assetSchema: z.ZodType<Asset> = z.object({
+  asset_id: z.string(), source_id: z.string(), hierarchy: z.array(z.record(z.string(), z.unknown())),
+  technical_metadata: z.record(z.string(), z.unknown()), eligibility_state: z.enum(['ELIGIBLE', 'NEEDS_REVIEW', 'OUT_OF_SCOPE']),
+  eligibility_reason: z.string().optional(), fact_origin: z.enum(['DISCOVERED', 'INFERRED', 'USER_CONFIRMED', 'REJECTED', 'MISSING']),
+}).passthrough();
+export const assetPageSchema = z.object({items: z.array(assetSchema), next_cursor: z.string().nullable().optional()});
+export const candidateSchema: z.ZodType<Candidate> = z.object({
+  candidate_id: z.string(), source_id: z.string(), state: z.string(), assets: z.array(assetSchema),
+  expected_manifest_version: z.number(), publication_gate: z.string(),
+}).passthrough();
+export const candidatePageSchema = z.object({items: z.array(candidateSchema), next_cursor: z.string().nullable().optional()});
+export const genericPageSchema = z.object({items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable().optional()});

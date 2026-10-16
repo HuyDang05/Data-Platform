@@ -14,3 +14,16 @@
 | WEB-SC-001–007 | combined routes, tests, evidence and rollback | `integration/layer5/evidence/l5-m02-management-web-app.md` |
 
 No Layer 1 implementation is owned or redefined by this module.
+
+## Operational review delta (2026-10-16)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| O01–O02 | `features/operations/OperationalPages.tsx` asset list/detail and fact-origin projection | operational component tests; desktop/narrow screenshots |
+| O03 | run list/detail with backend polling, progress, history and correlation ID | gateway integration tests; browser route evidence |
+| O04–O06 | candidate/HITL/decision/publish UI and backend gates | Wave A manager unit tests and gateway integration test |
+| O07 | receipt handoff projection and consumer-shape assertions | `test_golden_candidate_publish_handoff_and_restart` |
+| O08 | safe audit page | operational component/browser evidence |
+| O09 | two reference golden paths, eligibility/stale/idempotency/role/restart negatives | `integration/layer5/evidence/l5-m02-review-publication.md` |
+
+Full UI-to-provider golden paths are not claimed while canonical Wave A remains `BETA`.

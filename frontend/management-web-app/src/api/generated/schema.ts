@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/management/v1/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management/v1/candidates": {
         parameters: {
             query?: never;
@@ -222,6 +238,38 @@ export interface paths {
         get: operations["listCandidates"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/v1/candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCandidate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/v1/candidates/{candidate_id}/assets/{asset_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewCandidateAsset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -260,7 +308,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/management/v1/manifests": {
+    "/api/management/v1/candidates/{candidate_id}/actions/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rejectCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/v1/candidates/{candidate_id}/actions/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestCandidateChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/v1/sources/{source_id}/manifests": {
         parameters: {
             query?: never;
             header?: never;
@@ -268,6 +348,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listManifests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management/v1/manifests/{manifest_id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLayer2Handoff"];
         put?: never;
         post?: never;
         delete?: never;
@@ -409,6 +505,75 @@ export interface components {
             completed_at?: string | null;
             correlation_id: string;
             allowed_actions: string[];
+        };
+        GenericPage: {
+            items: {
+                [key: string]: unknown;
+            }[];
+            next_cursor?: string | null;
+        };
+        RunPage: {
+            items: components["schemas"]["Run"][];
+            next_cursor?: string | null;
+        };
+        Asset: {
+            asset_id: string;
+            source_id: string;
+            hierarchy: {
+                [key: string]: unknown;
+            }[];
+            technical_metadata: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            eligibility_state: "ELIGIBLE" | "NEEDS_REVIEW" | "OUT_OF_SCOPE";
+            eligibility_reason?: string;
+            /** @enum {string} */
+            fact_origin: "DISCOVERED" | "INFERRED" | "USER_CONFIRMED" | "REJECTED" | "MISSING";
+        } & {
+            [key: string]: unknown;
+        };
+        AssetPage: {
+            items: components["schemas"]["Asset"][];
+            next_cursor?: string | null;
+        };
+        Candidate: {
+            candidate_id: string;
+            source_id: string;
+            state: string;
+            assets: components["schemas"]["Asset"][];
+            expected_manifest_version: number;
+            publication_gate: string;
+        } & {
+            [key: string]: unknown;
+        };
+        CandidatePage: {
+            items: components["schemas"]["Candidate"][];
+            next_cursor?: string | null;
+        };
+        ReviewRequest: {
+            /** @enum {string} */
+            decision: "ELIGIBLE" | "OUT_OF_SCOPE";
+            reason: string;
+        };
+        DecisionRequest: {
+            reason: string;
+        };
+        PublishRequest: {
+            reason: string;
+            expected_version: number;
+        };
+        PublicationReceipt: {
+            receipt_id: string;
+            candidate_id: string;
+            manifest_id: string;
+            manifest_version: number;
+            handoff: components["schemas"]["Handoff"];
+            published_at: string;
+            replayed: boolean;
+        };
+        Handoff: {
+            [key: string]: unknown;
         };
     };
     responses: never;
@@ -645,7 +810,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RunPage"];
+                };
             };
         };
     };
@@ -735,7 +902,31 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AssetPage"];
+                };
+            };
+        };
+    };
+    getAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asset detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asset"];
+                };
             };
         };
     };
@@ -753,25 +944,90 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CandidatePage"];
+                };
+            };
+        };
+    };
+    getCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidate detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
+            };
+        };
+    };
+    reviewCandidateAsset: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                candidate_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Reviewed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
             };
         };
     };
     approveCandidate: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                candidate_id: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
         responses: {
             /** @description Approved */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
             };
             /** @description Conflict */
             409: {
@@ -785,18 +1041,30 @@ export interface operations {
     publishCandidate: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                candidate_id: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
         responses: {
             /** @description Receipt */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PublicationReceipt"];
+                };
             };
             /** @description Conflict */
             409: {
@@ -807,11 +1075,71 @@ export interface operations {
             };
         };
     };
+    rejectCandidate: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
+            };
+        };
+    };
+    requestCandidateChanges: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Changes requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"];
+                };
+            };
+        };
+    };
     listManifests: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                source_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -821,7 +1149,31 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GenericPage"];
+                };
+            };
+        };
+    };
+    getLayer2Handoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                manifest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Layer 2 handoff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
+                };
             };
         };
     };
@@ -839,7 +1191,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GenericPage"];
+                };
             };
         };
     };

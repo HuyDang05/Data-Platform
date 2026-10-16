@@ -198,3 +198,18 @@ run/source identifiers and never starts provider work.
 
 Because Wave A is presently `BETA`, the wizard honestly renders its locked state. The UI behavior is
 implemented, but golden-path browser acceptance remains pending connector promotion.
+
+## Operational review UI delta (2026-10-16)
+
+- `/assets` and `/assets/:id` present provider-neutral NoSQL/file hierarchy, technical metadata,
+  fact origin, eligibility and evidence without source payload content.
+- `/operations/runs` and `/operations/runs/:id` read durable backend run progress, step history,
+  timestamps and correlation identifiers; page load never starts a command.
+- `/approvals` and `/approvals/:id` keep candidates distinct from manifests. HITL review is offered
+  only for `NEEDS_REVIEW`; approve/reject/request-changes and publish remain backend-authoritative.
+- `/audit` renders the safe actor/action/resource/time/correlation/outcome/reason projection.
+- Publication success shows the receipt, manifest version and Layer 2 delivery state. UI state is not
+  accepted as proof of publication.
+
+Acceptance remains partial until production M03 composition replaces the local persistent preview,
+Wave A has executable provider evidence, and both full browser mutation journeys pass.

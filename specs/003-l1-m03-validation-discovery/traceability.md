@@ -51,3 +51,11 @@ IDs remain in `tasks.md`.
 
 Observed commands, hashes, environments, and limitations are in the five evidence files above.
 Skips, xfails, mocks of the PostgreSQL checkpoint, or manually asserted outcomes do not satisfy CP03.
+
+## 2026-10-16 operational review convergence
+
+L5 reference-profile tests now exercise separate candidates and manifests, conservative eligibility,
+audited HITL decisions, optimistic/idempotent publication, immutable history, restart recovery and a
+credential-free Layer 2 handoff for MongoDB and S3 PDF. This is supporting evidence only. T150–T155
+remain open until these behaviors are exposed by the canonical M03 application/infrastructure and
+proven in the production composition. It does not promote CP03-v2.

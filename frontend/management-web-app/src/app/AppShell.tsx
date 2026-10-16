@@ -34,6 +34,15 @@ export function AppShell() {
       {title: <Link to="/connectors">Connectors</Link>}, {title: 'Chi tiết'},
     ];
     if (location.pathname === '/connectors') return [{title: 'Connectors'}];
+    if (location.pathname.startsWith('/sources/')) return [{title: <Link to="/sources">Nguồn dữ liệu</Link>}, {title: 'Chi tiết'}];
+    if (location.pathname === '/sources') return [{title: 'Nguồn dữ liệu'}];
+    if (location.pathname.startsWith('/assets/')) return [{title: <Link to="/assets">Tài sản dữ liệu</Link>}, {title: 'Chi tiết'}];
+    if (location.pathname === '/assets') return [{title: 'Tài sản dữ liệu'}];
+    if (location.pathname.startsWith('/operations/runs/')) return [{title: <Link to="/operations/runs">Vận hành / Runs</Link>}, {title: 'Chi tiết'}];
+    if (location.pathname === '/operations/runs') return [{title: 'Vận hành / Runs'}];
+    if (location.pathname.startsWith('/approvals/')) return [{title: <Link to="/approvals">Phê duyệt</Link>}, {title: 'Chi tiết'}];
+    if (location.pathname === '/approvals') return [{title: 'Phê duyệt'}];
+    if (location.pathname === '/audit') return [{title: 'Nhật ký kiểm toán'}];
     return [{title: 'Tổng quan'}];
   }, [location.pathname]);
 

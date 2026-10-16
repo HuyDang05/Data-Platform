@@ -21,7 +21,8 @@ export const runSchema: z.ZodType<Run> = z.object({
   state: z.enum(['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED']), progress: z.number(),
   current_step: z.string(), created_at: z.string(), updated_at: z.string(), completed_at: z.string().nullable().optional(),
   correlation_id: z.string(), allowed_actions: z.array(z.string()),
-});
+}).passthrough();
+export const runPageSchema = z.object({items: z.array(runSchema), next_cursor: z.string().nullable().optional()});
 
 export const sourceFormSchema = z.object({
   connector_key: z.enum(['mongodb', 's3-compatible', 'google-drive']),

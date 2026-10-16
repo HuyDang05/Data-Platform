@@ -78,3 +78,17 @@
 - [ ] T035 [E] Record generated-client drift, commands, screenshots, active/inactive routes, provider setup and rollback in `specs/005-l5-m02-management-web-app/traceability.md` and `integration/layer5/evidence/l5-m02-wave-a-source-management.md`.
 
 **Wave A dependency**: T028 → T029 → T030/T031/T032 → T033 → T034 → T035. UI never contacts providers or stores secrets.
+
+## Phase 8: Convergence — Assets, operations, approvals and audit UI
+
+- [X] T036 [C] Extend canonical UI behavior/routes for `/assets`, `/operations/runs`, `/approvals` and `/audit` in `specs/005-l5-m02-management-web-app/spec.md`, `data-model.md` and `contracts/ui-route-contract.md` per O01–O08.
+- [X] T037 [A] Regenerate the client and add typed asset/run/review/publication/manifest/handoff/audit queries and mutations in `frontend/management-web-app/src/api/` per O01–O08.
+- [X] T038 [S] Implement NoSQL/file Asset Explorer and detail with fact origin, eligibility, provenance, evidence and warnings in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O01/O02.
+- [ ] T039 [S] Implement run list/detail, filters, progress, history and allowed actions in `frontend/management-web-app/src/features/operations/` per O03 (list/detail/progress/history complete; filters and command controls remain).
+- [X] T040 [S] Implement candidate review, HITL eligibility, approval/rejection/request-changes, publication receipt and handoff state in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O02/O04–O07.
+- [ ] T041 [S] Implement browser-safe audit list/detail filters in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O08 (safe list complete; filters remain).
+- [X] T042 [S] Enable only completed navigation/routes in `frontend/management-web-app/src/app/` per AC1.
+- [ ] T043 [T] Add unit/component/accessibility/browser journeys and all negative publication cases in `frontend/management-web-app/src/` and `e2e/` per O09/AC1–AC9 (route/empty-state browser evidence and backend negatives complete; full UI mutation journey blocked by Wave A BETA gate).
+- [X] T044 [E] Record screenshots, route matrix, network evidence, checkpoint result and rollback in `specs/005-l5-m02-management-web-app/traceability.md` and `integration/layer5/evidence/l5-m02-review-publication.md` per AC10.
+
+**Dependency**: T036 → T037 → T038/T039/T040/T041 → T042 → T043 → T044. No review or publish decision is client-authoritative.

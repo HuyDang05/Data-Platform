@@ -96,3 +96,54 @@ def test_wave_a_routes_reject_missing_keys_and_invalid_actions(tmp_path: Path) -
         headers={"Idempotency-Key": "x"},
     )
     assert response.status_code == 422
+
+
+def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
+    app = FastAPI()
+    catalog = _catalog()
+    manager = PersistentWaveAManager(catalog, tmp_path / "publication.json")
+    app.state.management_gateway = GatewayService(catalog, manager)
+    app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
+    app.include_router(create_management_router())
+    client = TestClient(app)
+    source = manager.create_source(
+        {
+            "connector_key": "s3-compatible",
+            "source_key": "handoff-api",
+            "display_name": "Handoff API",
+            "credential_ref": "vault://wave-a/handoff-api",
+            "technical_owner_id": "operator",
+            "endpoint": {"value": "s3.internal"},
+            "scope": {"path": "docs/report.pdf"},
+        }
+    )
+    for kind in ("validate", "discover"):
+        run = manager.request_run(source["source_id"], kind)
+        manager.run(run["run_id"])
+        manager.run(run["run_id"])
+    candidate = client.get("/api/management/v1/candidates").json()["items"][0]
+    forbidden = client.post(
+        f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/approve",
+        headers={"X-Principal-ID": "viewer", "X-Roles": "VIEWER"},
+        json={"reason": "not authorized"},
+    )
+    assert forbidden.status_code == 403
+    actor = {"X-Principal-ID": "steward", "X-Roles": "DATA_STEWARD"}
+    approved = client.post(
+        f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/approve",
+        headers=actor,
+        json={"reason": "evidence accepted"},
+    )
+    assert approved.status_code == 200
+    published = client.post(
+        f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/publish",
+        headers={**actor, "Idempotency-Key": "publish-api"},
+        json={"reason": "release", "expected_version": 0},
+    )
+    assert published.status_code == 200
+    manifest_id = published.json()["manifest_id"]
+    assert client.get(f"/api/management/v1/manifests/{manifest_id}/handoff").status_code == 200
+    assert client.get(f"/api/management/v1/sources/{source['source_id']}/manifests").json()["items"]
+    assert client.get("/api/management/v1/assets").json()["items"]
+    assert client.get("/api/management/v1/runs").json()["items"]
+    assert client.get("/api/management/v1/audit").json()["items"]

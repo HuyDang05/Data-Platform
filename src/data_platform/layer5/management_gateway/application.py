@@ -27,6 +27,29 @@ class SourceReader(Protocol):
     def run(self, run_id: str) -> dict[str, Any]: ...
     def cancel(self, run_id: str) -> dict[str, Any]: ...
     def retry(self, run_id: str) -> dict[str, Any]: ...
+    def list_runs(self) -> tuple[list[dict[str, Any]], str | None]: ...
+    def list_assets(self) -> tuple[list[dict[str, Any]], str | None]: ...
+    def asset(self, asset_id: str) -> dict[str, Any]: ...
+    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]: ...
+    def candidate(self, candidate_id: str) -> dict[str, Any]: ...
+    def review_asset(
+        self, candidate_id: str, asset_id: str, *, decision: str, actor: str, reason: str
+    ) -> dict[str, Any]: ...
+    def decide_candidate(
+        self, candidate_id: str, *, action: str, actor: str, reason: str
+    ) -> dict[str, Any]: ...
+    def publish(
+        self,
+        candidate_id: str,
+        *,
+        actor: str,
+        reason: str,
+        expected_version: int,
+        idempotency_key: str,
+    ) -> dict[str, Any]: ...
+    def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]: ...
+    def handoff(self, manifest_id: str) -> dict[str, Any]: ...
+    def audit(self) -> tuple[list[dict[str, Any]], str | None]: ...
 
 
 class GatewayService:
@@ -96,6 +119,74 @@ class GatewayService:
         if self._source_reader is None:
             self.unavailable("runs")
         return cast(dict[str, Any], sanitize_projection(self._source_reader.retry(run_id)))
+
+    def page(self, capability: str) -> tuple[list[dict[str, Any]], str | None]:
+        if self._source_reader is None:
+            self.unavailable(capability)
+        method = getattr(self._source_reader, f"list_{capability}")
+        items, cursor = method()
+        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
+
+    def asset(self, asset_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("assets")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.asset(asset_id)))
+
+    def candidate(self, candidate_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("candidates")
+        return cast(
+            dict[str, Any], sanitize_projection(self._source_reader.candidate(candidate_id))
+        )
+
+    def review_asset(
+        self, candidate_id: str, asset_id: str, body: dict[str, Any], actor: str
+    ) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("candidates")
+        result = self._source_reader.review_asset(
+            candidate_id,
+            asset_id,
+            decision=str(body.get("decision", "")),
+            actor=actor,
+            reason=str(body.get("reason", "")),
+        )
+        return cast(dict[str, Any], sanitize_projection(result))
+
+    def decide_candidate(
+        self, candidate_id: str, action: str, body: dict[str, Any], actor: str
+    ) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("candidates")
+        result = self._source_reader.decide_candidate(
+            candidate_id, action=action, actor=actor, reason=str(body.get("reason", ""))
+        )
+        return cast(dict[str, Any], sanitize_projection(result))
+
+    def publish_candidate(
+        self, candidate_id: str, body: dict[str, Any], actor: str, idempotency_key: str
+    ) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("candidates")
+        result = self._source_reader.publish(
+            candidate_id,
+            actor=actor,
+            reason=str(body.get("reason", "")),
+            expected_version=int(body.get("expected_version", -1)),
+            idempotency_key=idempotency_key,
+        )
+        return cast(dict[str, Any], sanitize_projection(result))
+
+    def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]:
+        if self._source_reader is None:
+            self.unavailable("manifests")
+        items, cursor = self._source_reader.manifests(source_id)
+        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
+
+    def handoff(self, manifest_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("handoff")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.handoff(manifest_id)))
 
     @staticmethod
     def unavailable(capability: str) -> NoReturn:

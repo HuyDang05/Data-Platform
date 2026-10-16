@@ -16,9 +16,9 @@ export const navigationItems: NavigationItem[] = [
   {key: 'dashboard', label: 'Tổng quan', icon: <DashboardOutlined />, path: '/dashboard'},
   {key: 'connectors', label: 'Connectors', icon: <AppstoreOutlined />, path: '/connectors'},
   {key: 'sources', label: 'Nguồn dữ liệu', icon: <DatabaseOutlined />, path: '/sources'},
-  {key: 'assets', label: 'Tài sản dữ liệu', icon: <CloudServerOutlined />, disabledReason: 'Chưa khả dụng'},
-  {key: 'runs', label: 'Vận hành / Runs', icon: <ThunderboltOutlined />, disabledReason: 'Chưa khả dụng'},
-  {key: 'approvals', label: 'Phê duyệt', icon: <CheckSquareOutlined />, disabledReason: 'Chưa khả dụng'},
-  {key: 'audit', label: 'Nhật ký', icon: <AuditOutlined />, disabledReason: 'Chưa khả dụng'},
+  {key: 'assets', label: 'Tài sản dữ liệu', icon: <CloudServerOutlined />, path: '/assets'},
+  {key: 'runs', label: 'Vận hành / Runs', icon: <ThunderboltOutlined />, path: '/operations/runs'},
+  {key: 'approvals', label: 'Phê duyệt', icon: <CheckSquareOutlined />, path: '/approvals'},
+  {key: 'audit', label: 'Nhật ký', icon: <AuditOutlined />, path: '/audit'},
   {key: 'settings', label: 'Thiết lập', icon: <SettingOutlined />, disabledReason: 'Chưa khả dụng'},
 ];

@@ -36,3 +36,11 @@ a generic Vietnamese explanation; raw response bodies are not rendered.
 
 `label`, optional route, icon identifier, enabled flag and disabled explanation. Only destinations
 with implemented content have a route/action.
+
+## Operational projections (2026-10-16)
+
+`Asset` contains identity, source/config/run references, hierarchy, technical metadata, eligibility,
+fact origin, provenance, last-observed time, evidence, warnings and change status. `Candidate` owns
+an asset snapshot, diff, expected manifest version and publication gate. `PublicationReceipt`
+references the immutable manifest and browser-safe `Handoff`; it contains no credential. `AuditEvent`
+contains only actor, action, resource, timestamp, correlation, outcome and safe reason.

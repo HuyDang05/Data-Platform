@@ -11,11 +11,19 @@
     "GET /api/management/v1/connectors/s3-compatible",
     "GET /api/management/v1/sources",
     "GET /api/management/v1/connectors",
+    "GET /api/management/v1/assets",
+    "GET /api/management/v1/runs",
+    "GET /api/management/v1/candidates",
+    "GET /api/management/v1/audit",
     "GET /api/management/v1/dashboard",
     "GET /api/management/v1/dashboard",
     "GET /api/management/v1/connectors",
     "GET /api/management/v1/connectors/s3-compatible",
     "GET /api/management/v1/sources",
-    "GET /api/management/v1/connectors"
+    "GET /api/management/v1/connectors",
+    "GET /api/management/v1/assets",
+    "GET /api/management/v1/runs",
+    "GET /api/management/v1/candidates",
+    "GET /api/management/v1/audit"
   ]
 }

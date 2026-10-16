@@ -23,6 +23,13 @@ def _service(request: Request) -> GatewayService:
 Service = Annotated[GatewayService, Depends(_service)]
 
 
+def _actor(principal_id: str, roles: str) -> str:
+    role_set = {item.strip() for item in roles.split(",")}
+    if not role_set.intersection({"PLATFORM_ADMIN", "DATA_STEWARD"}):
+        raise GatewayUnavailable("MANAGEMENT_FORBIDDEN", "approval role is required", 403)
+    return principal_id
+
+
 def create_management_router() -> APIRouter:
     router = APIRouter(prefix="/api/management/v1", tags=["Management Gateway"])
 
@@ -94,6 +101,11 @@ def create_management_router() -> APIRouter:
     def run(run_id: str, service: Service) -> dict[str, Any]:
         return service.run(run_id)
 
+    @router.get("/runs", response_model=Page)
+    def runs(service: Service) -> Page:
+        items, cursor = service.page("runs")
+        return Page(items=items, next_cursor=cursor)
+
     @router.post("/runs/{run_id}/actions/cancel")
     def cancel_run(run_id: str, service: Service) -> dict[str, Any]:
         return service.cancel_run(run_id)
@@ -105,6 +117,70 @@ def create_management_router() -> APIRouter:
         return JSONResponse(
             run, status_code=202, headers={"Location": location, "Retry-After": "1"}
         )
+
+    @router.get("/assets", response_model=Page)
+    def assets(service: Service) -> Page:
+        items, cursor = service.page("assets")
+        return Page(items=items, next_cursor=cursor)
+
+    @router.get("/assets/{asset_id}")
+    def asset(asset_id: str, service: Service) -> dict[str, Any]:
+        return service.asset(asset_id)
+
+    @router.get("/candidates", response_model=Page)
+    def candidates(service: Service) -> Page:
+        items, cursor = service.page("candidates")
+        return Page(items=items, next_cursor=cursor)
+
+    @router.get("/candidates/{candidate_id}")
+    def candidate(candidate_id: str, service: Service) -> dict[str, Any]:
+        return service.candidate(candidate_id)
+
+    @router.post("/candidates/{candidate_id}/assets/{asset_id}/review")
+    def review_asset(
+        candidate_id: str,
+        asset_id: str,
+        service: Service,
+        body: Annotated[dict[str, Any], Body()],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        return service.review_asset(candidate_id, asset_id, body, _actor(principal_id, roles))
+
+    @router.post("/candidates/{candidate_id}/actions/{action}")
+    def candidate_action(
+        candidate_id: str,
+        action: str,
+        service: Service,
+        body: Annotated[dict[str, Any], Body()],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")] = "",
+    ) -> dict[str, Any]:
+        actor = _actor(principal_id, roles)
+        if action == "publish":
+            if not idempotency_key.strip():
+                raise GatewayUnavailable(
+                    "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
+                )
+            return service.publish_candidate(candidate_id, body, actor, idempotency_key)
+        if action not in {"approve", "reject", "request-changes"}:
+            raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid candidate action", 422)
+        return service.decide_candidate(candidate_id, action.replace("-", "_").upper(), body, actor)
+
+    @router.get("/sources/{source_id}/manifests", response_model=Page)
+    def manifests(source_id: str, service: Service) -> Page:
+        items, cursor = service.manifests(source_id)
+        return Page(items=items, next_cursor=cursor)
+
+    @router.get("/manifests/{manifest_id}/handoff")
+    def handoff(manifest_id: str, service: Service) -> dict[str, Any]:
+        return service.handoff(manifest_id)
+
+    @router.get("/audit", response_model=Page)
+    def audit(service: Service) -> Page:
+        items, cursor = service.page("audit")
+        return Page(items=items, next_cursor=cursor)
 
     @router.get("/{capability:path}")
     def unavailable_query(

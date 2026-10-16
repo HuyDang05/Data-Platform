@@ -99,3 +99,102 @@ def test_manager_guards_catalog_secrets_duplicates_and_terminal_actions(tmp_path
         manager.source("missing")
     with pytest.raises(GatewayUnavailable):
         manager.run("missing")
+
+
+def _complete_discovery(manager: PersistentWaveAManager, source_id: str) -> None:
+    for kind in ("validate", "discover"):
+        run = manager.request_run(source_id, kind)
+        manager.run(run["run_id"])
+        assert manager.run(run["run_id"])["state"] == "SUCCEEDED"
+
+
+@pytest.mark.parametrize(
+    ("connector", "key", "path", "expected_kind"),
+    [
+        ("mongodb", "mongo-e2e", "sales", "NOSQL"),
+        ("s3-compatible", "file-e2e", "docs/report.pdf", "UNSTRUCTURED_FILE"),
+    ],
+)
+def test_golden_candidate_publish_handoff_and_restart(
+    tmp_path: Path, connector: str, key: str, path: str, expected_kind: str
+) -> None:
+    snapshot = tmp_path / f"{key}.json"
+    manager = PersistentWaveAManager(_catalog(), snapshot)
+    source = manager.create_source(_body(connector, key, path))
+    _complete_discovery(manager, source["source_id"])
+    candidate = manager.list_candidates()[0][0]
+    approved = manager.decide_candidate(
+        candidate["candidate_id"], action="APPROVE", actor="steward", reason="evidence accepted"
+    )
+    assert approved["state"] == "APPROVED"
+    receipt = manager.publish(
+        candidate["candidate_id"],
+        actor="steward",
+        reason="release",
+        expected_version=0,
+        idempotency_key=key,
+    )
+    replay = manager.publish(
+        candidate["candidate_id"],
+        actor="steward",
+        reason="release",
+        expected_version=0,
+        idempotency_key=key,
+    )
+    assert replay["receipt_id"] == receipt["receipt_id"] and replay["replayed"] is True
+    assert receipt["handoff"]["accepted_data_kind"] == expected_kind
+    assert "credential" not in str(receipt).lower() and "vault://" not in str(receipt)
+    restored = PersistentWaveAManager(_catalog(), snapshot)
+    assert restored.manifests(source["source_id"])[0][0]["manifest_id"] == receipt["manifest_id"]
+    assert restored.handoff(receipt["manifest_id"])["delivery_state"] == "DELIVERED_TO_STUB"
+    assert {event["action"] for event in restored.audit()[0]} >= {
+        "SOURCE_CREATED",
+        "MANIFEST_PUBLISHED",
+    }
+
+
+def test_review_and_publication_negative_gates(tmp_path: Path) -> None:
+    manager = PersistentWaveAManager(_catalog(), tmp_path / "negative.json")
+    unknown = manager.create_source(_body("google-drive", "review-file", "docs/blob.bin"))
+    _complete_discovery(manager, unknown["source_id"])
+    candidate = manager.list_candidates()[0][0]
+    with pytest.raises(GatewayUnavailable, match="resolved"):
+        manager.decide_candidate(
+            candidate["candidate_id"], action="APPROVE", actor="steward", reason="too soon"
+        )
+    reviewed = manager.review_asset(
+        candidate["candidate_id"],
+        candidate["assets"][0]["asset_id"],
+        decision="ELIGIBLE",
+        actor="steward",
+        reason="bounded inspection confirmed",
+    )
+    assert reviewed["assets"][0]["review"]["audit_evidence"]
+    manager.decide_candidate(
+        candidate["candidate_id"], action="APPROVE", actor="steward", reason="review complete"
+    )
+    with pytest.raises(GatewayUnavailable) as stale:
+        manager.publish(
+            candidate["candidate_id"],
+            actor="steward",
+            reason="release",
+            expected_version=1,
+            idempotency_key="stale",
+        )
+    assert stale.value.code == "M03-STALE-CANDIDATE"
+
+    csv = manager.create_source(_body("s3-compatible", "structured", "tables/data.csv"))
+    _complete_discovery(manager, csv["source_id"])
+    out = manager.list_candidates()[0][0]
+    manager.decide_candidate(
+        out["candidate_id"], action="APPROVE", actor="steward", reason="classification checked"
+    )
+    with pytest.raises(GatewayUnavailable) as empty:
+        manager.publish(
+            out["candidate_id"],
+            actor="steward",
+            reason="release",
+            expected_version=0,
+            idempotency_key="out",
+        )
+    assert empty.value.code == "M03-NO-ELIGIBLE-ASSETS"

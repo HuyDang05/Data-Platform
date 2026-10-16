@@ -157,3 +157,10 @@ keys and accepts only opaque credential references, applies M02 action decisions
 projections and exposes restart-recoverable polling in the local operational profile. Canonical
 production composition remains locked while Wave A connectors are `BETA` and until M01/M03 durable
 facades replace the local profile store.
+
+## Operational review/publication delta (2026-10-16)
+
+The browser API exposes typed assets, runs, candidates, HITL review, decisions, publication,
+manifest history, Layer 2 handoff and audit projections. Commands require an authorized actor and
+reason; publish additionally requires an idempotency key and expected manifest version. The gateway
+must delegate these rules to M03 in production and must never own or bypass M03 state.

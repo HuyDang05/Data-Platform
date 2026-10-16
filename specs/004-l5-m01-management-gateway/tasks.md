@@ -69,3 +69,13 @@ independent files after their input checkpoint. Migration precedes integration; 
 - [X] T030 [E] Record gateway Wave A routes, contract drift, failure mapping and rollback in `integration/layer1/evidence/l5-m01-wave-a-management-gateway.md`.
 
 **Wave A dependency**: T026 → T027 → T028 → T029 → T030. L5-M01 orchestrates public contracts only and owns no Layer 1 business state.
+
+## Phase 8: Convergence — Operational review gateway
+
+- [X] T031 [C] Extend the gateway OpenAPI with typed assets, runs, candidates, review/approval/publication, manifests, handoffs and audit operations in `specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml` per O01–O08.
+- [ ] T032 [A] Expose browser-safe M03 public facades and enforce actor/action/version/idempotency gates in `src/data_platform/layer5/management_gateway/application.py` per O02–O08 (gates implemented; production M03 facade composition remains).
+- [X] T033 [S] Implement asset/detail, run list/detail/actions, approval actions, publish/history/handoff and audit routes in `src/data_platform/layer5/management_gateway/api.py` per O01–O08.
+- [X] T034 [T] Verify safe projections, negative publish gates, replay, optimistic concurrency, restart recovery and Layer 2 stub compatibility in `tests/layer5/` per O06–O09.
+- [X] T035 [E] Record gateway routes, receipts, negative gates, compatibility and rollback in `integration/layer1/evidence/l5-m01-review-publication-gateway.md` per AC2–AC10.
+
+**Dependency**: T031 → T032 → T033 → T034 → T035. Gateway owns no candidate, manifest, audit or handoff state.

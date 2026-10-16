@@ -6,6 +6,7 @@ opaque credential references only and deliberately contains no provider credenti
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,9 +25,25 @@ _SENSITIVE = {"password", "secret", "token", "access_key", "private_key", "conne
 class PersistentWaveAManager:
     def __init__(self, catalog: ConnectorCatalogService, path: Path) -> None:
         self._catalog, self._path, self._lock = catalog, path, RLock()
-        self._state: dict[str, Any] = {"sources": {}, "runs": {}, "activity": []}
+        self._state: dict[str, Any] = {
+            "sources": {},
+            "runs": {},
+            "candidates": {},
+            "manifests": {},
+            "handoffs": {},
+            "audit": [],
+            "receipts": {},
+        }
         if path.exists():
             self._state = json.loads(path.read_text(encoding="utf-8"))
+            for key, default in (
+                ("candidates", {}),
+                ("manifests", {}),
+                ("handoffs", {}),
+                ("audit", []),
+                ("receipts", {}),
+            ):
+                self._state.setdefault(key, default)
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +117,7 @@ class PersistentWaveAManager:
                     "L1-SOURCE-KEY-DUPLICATE", "source key already exists", 409
                 )
             self._state["sources"][source_id] = item
+            self._audit("SOURCE_CREATED", source_id, "operator", "COMMITTED", "source registered")
             self._save()
         return self._public_source(item)
 
@@ -146,9 +164,19 @@ class PersistentWaveAManager:
                     allowed_actions=["RETRY"],
                 )
                 source = self._state["sources"][run["source_id"]]
-                source[f"{run['kind']}_state"] = "SUCCEEDED"
+                state_key = "validation_state" if run["kind"] == "validate" else "discovery_state"
+                source[state_key] = "SUCCEEDED"
                 if run["kind"] == "discover":
                     source["assets"] = self._assets(source)
+                    self._create_candidate(source, run)
+                self._audit(
+                    f"{run['kind'].upper()}_SUCCEEDED",
+                    run_id,
+                    "worker",
+                    "SUCCEEDED",
+                    "metadata-only operation completed",
+                    run["correlation_id"],
+                )
             run["updated_at"] = datetime.now(UTC).isoformat()
             self._save()
         result = dict(run)
@@ -173,6 +201,335 @@ class PersistentWaveAManager:
     def retry(self, run_id: str) -> dict[str, Any]:
         old = self.run(run_id)
         return self.request_run(old["source_id"], old["kind"])
+
+    def list_runs(self) -> tuple[list[dict[str, Any]], str | None]:
+        values = [self._public_run(item) for item in self._state["runs"].values()]
+        return sorted(values, key=lambda item: item["created_at"], reverse=True), None
+
+    def list_assets(self) -> tuple[list[dict[str, Any]], str | None]:
+        values: list[dict[str, Any]] = []
+        for source in self._state["sources"].values():
+            for position, asset in enumerate(source.get("assets", [])):
+                values.append(self._asset_projection(source, asset, position))
+        return values, None
+
+    def asset(self, asset_id: str) -> dict[str, Any]:
+        for item in self.list_assets()[0]:
+            if item["asset_id"] == asset_id:
+                return item
+        raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "asset was not found", 404)
+
+    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]:
+        values = sorted(
+            self._state["candidates"].values(), key=lambda item: item["created_at"], reverse=True
+        )
+        return [dict(item) for item in values], None
+
+    def candidate(self, candidate_id: str) -> dict[str, Any]:
+        try:
+            return dict(self._state["candidates"][candidate_id])
+        except KeyError:
+            raise GatewayUnavailable(
+                "MANAGEMENT_NOT_FOUND", "candidate was not found", 404
+            ) from None
+
+    def review_asset(
+        self, candidate_id: str, asset_id: str, *, decision: str, actor: str, reason: str
+    ) -> dict[str, Any]:
+        candidate = self._candidate_for_action(candidate_id)
+        if decision not in {"ELIGIBLE", "OUT_OF_SCOPE"} or not reason.strip():
+            raise GatewayUnavailable(
+                "MANAGEMENT_REVIEW_INVALID", "decision and reason are required", 422
+            )
+        asset = next((item for item in candidate["assets"] if item["asset_id"] == asset_id), None)
+        if asset is None:
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "candidate asset was not found", 404)
+        if asset["eligibility_state"] != "NEEDS_REVIEW":
+            raise GatewayUnavailable(
+                "MANAGEMENT_REVIEW_CONFLICT", "only NEEDS_REVIEW assets may be reviewed", 409
+            )
+        now = datetime.now(UTC).isoformat()
+        asset.update(
+            eligibility_state=decision,
+            eligibility_reason=reason,
+            review={
+                "actor": actor,
+                "timestamp": now,
+                "reason": reason,
+                "audit_evidence": str(uuid4()),
+            },
+        )
+        self._audit("ASSET_REVIEWED", asset_id, actor, "COMMITTED", reason)
+        self._save()
+        return dict(candidate)
+
+    def decide_candidate(
+        self, candidate_id: str, *, action: str, actor: str, reason: str
+    ) -> dict[str, Any]:
+        candidate = self._candidate_for_action(candidate_id)
+        if not reason.strip() or action not in {"APPROVE", "REJECT", "REQUEST_CHANGES"}:
+            raise GatewayUnavailable(
+                "MANAGEMENT_APPROVAL_INVALID", "action and reason are required", 422
+            )
+        if action == "APPROVE" and any(
+            item["eligibility_state"] == "NEEDS_REVIEW" for item in candidate["assets"]
+        ):
+            raise GatewayUnavailable(
+                "M03-ELIGIBILITY-REVIEW-REQUIRED", "all NEEDS_REVIEW assets must be resolved", 409
+            )
+        state = {
+            "APPROVE": "APPROVED",
+            "REJECT": "REJECTED",
+            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+        }[action]
+        now = datetime.now(UTC).isoformat()
+        candidate.update(state=state, decision={"actor": actor, "timestamp": now, "reason": reason})
+        self._audit(f"CANDIDATE_{state}", candidate_id, actor, "COMMITTED", reason)
+        self._save()
+        return dict(candidate)
+
+    def publish(
+        self,
+        candidate_id: str,
+        *,
+        actor: str,
+        reason: str,
+        expected_version: int,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        receipt_key = f"publish:{idempotency_key}"
+        if receipt_key in self._state["receipts"]:
+            return {**self._state["receipts"][receipt_key], "replayed": True}
+        candidate = self.candidate(candidate_id)
+        source = self.source(candidate["source_id"])
+        if candidate["state"] != "APPROVED":
+            raise GatewayUnavailable(
+                "M03-CANDIDATE-NOT-APPROVED", "candidate approval is required", 409
+            )
+        if source["validation_state"] != "SUCCEEDED" or source["discovery_state"] != "SUCCEEDED":
+            raise GatewayUnavailable(
+                "M03-PUBLICATION-GATE-FAILED",
+                "successful validation and discovery are required",
+                409,
+            )
+        history = self._state["manifests"].setdefault(candidate["source_id"], [])
+        current_version = len(history)
+        if (
+            expected_version != current_version
+            or expected_version != candidate["expected_manifest_version"]
+        ):
+            raise GatewayUnavailable("M03-STALE-CANDIDATE", "manifest version has changed", 409)
+        eligible = [item for item in candidate["assets"] if item["eligibility_state"] == "ELIGIBLE"]
+        if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in candidate["assets"]):
+            raise GatewayUnavailable(
+                "M03-ELIGIBILITY-REVIEW-REQUIRED", "candidate contains NEEDS_REVIEW assets", 409
+            )
+        if not eligible:
+            raise GatewayUnavailable(
+                "M03-NO-ELIGIBLE-ASSETS", "candidate has no eligible assets", 409
+            )
+        now, manifest_id, reference_id = datetime.now(UTC).isoformat(), str(uuid4()), str(uuid4())
+        version = current_version + 1
+        integrity = hashlib.sha256(
+            json.dumps(eligible, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        manifest = {
+            "manifest_id": manifest_id,
+            "manifest_version": version,
+            "source_id": candidate["source_id"],
+            "config_version_id": candidate["config_version_id"],
+            "candidate_id": candidate_id,
+            "connector_key": source["connector_key"],
+            "adapter_pin": {
+                "key": source["connector_key"],
+                "version": "1.0.0",
+                "checksum": "e" * 64,
+            },
+            "accepted_data_kind": source["data_kind"],
+            "eligible_assets": eligible,
+            "read_reference": {"reference_id": reference_id, "audience": "layer2-ingestion"},
+            "provenance": {
+                "run_id": candidate["run_id"],
+                "source_id": candidate["source_id"],
+                "config_version_id": candidate["config_version_id"],
+            },
+            "published_at": now,
+            "contract_version": "1.0",
+            "integrity_checksum": integrity,
+            "status": "CURRENT",
+        }
+        for previous in history:
+            previous["status"] = "SUPERSEDED"
+        history.append(manifest)
+        handoff = {
+            "handoff_id": str(uuid4()),
+            "manifest_identity": manifest_id,
+            "manifest_version": version,
+            "source_reference": candidate["source_id"],
+            "config_reference": candidate["config_version_id"],
+            "connector_adapter_pin": manifest["adapter_pin"],
+            "accepted_data_kind": source["data_kind"],
+            "eligible_asset_references": [item["asset_id"] for item in eligible],
+            "read_reference": manifest["read_reference"],
+            "provenance": manifest["provenance"],
+            "publication_timestamp": now,
+            "contract_version": "1.0",
+            "integrity_checksum": integrity,
+            "delivery_state": "DELIVERED_TO_STUB",
+        }
+        self._state["handoffs"][manifest_id] = handoff
+        self._state["candidates"][candidate_id]["state"] = "PUBLISHED"
+        receipt = {
+            "receipt_id": str(uuid4()),
+            "candidate_id": candidate_id,
+            "manifest_id": manifest_id,
+            "manifest_version": version,
+            "handoff": handoff,
+            "published_at": now,
+            "replayed": False,
+        }
+        self._state["receipts"][receipt_key] = receipt
+        self._audit("MANIFEST_PUBLISHED", manifest_id, actor, "COMMITTED", reason)
+        self._save()
+        return receipt
+
+    def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]:
+        return list(reversed(self._state["manifests"].get(source_id, []))), None
+
+    def handoff(self, manifest_id: str) -> dict[str, Any]:
+        try:
+            return dict(self._state["handoffs"][manifest_id])
+        except KeyError:
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "handoff was not found", 404) from None
+
+    def audit(self) -> tuple[list[dict[str, Any]], str | None]:
+        return list(reversed(self._state["audit"])), None
+
+    def list_audit(self) -> tuple[list[dict[str, Any]], str | None]:
+        return self.audit()
+
+    def _create_candidate(self, source: dict[str, Any], run: dict[str, Any]) -> None:
+        candidate_id = str(uuid4())
+        config_id = source["configuration_versions"][-1]["config_version_id"]
+        assets = [
+            self._asset_projection(source, item, index)
+            for index, item in enumerate(source["assets"])
+        ]
+        current_version = len(self._state["manifests"].get(source["source_id"], []))
+        self._state["candidates"][candidate_id] = {
+            "candidate_id": candidate_id,
+            "source_id": source["source_id"],
+            "config_version_id": config_id,
+            "run_id": run["run_id"],
+            "state": "PENDING_APPROVAL",
+            "change_status": "ADDED" if current_version == 0 else "CHANGED",
+            "expected_manifest_version": current_version,
+            "data_kind": source["data_kind"],
+            "warnings": ["Human review required"]
+            if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+            else [],
+            "assets": assets,
+            "diff": {"added": len(assets), "changed": 0, "removed": 0},
+            "publication_gate": "BLOCKED_REVIEW"
+            if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+            else "READY_FOR_APPROVAL",
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        source["candidate_id"] = candidate_id
+
+    def _candidate_for_action(self, candidate_id: str) -> dict[str, Any]:
+        try:
+            candidate = self._state["candidates"][candidate_id]
+        except KeyError:
+            raise GatewayUnavailable(
+                "MANAGEMENT_NOT_FOUND", "candidate was not found", 404
+            ) from None
+        if candidate["state"] in {"PUBLISHED", "REJECTED"}:
+            raise GatewayUnavailable("M03-CANDIDATE-TERMINAL", "candidate is terminal", 409)
+        return candidate
+
+    def _asset_projection(
+        self, source: dict[str, Any], asset: dict[str, Any], position: int
+    ) -> dict[str, Any]:
+        asset_id = hashlib.sha256(f"{source['source_id']}:{position}".encode()).hexdigest()[:24]
+        fact_origin = (
+            "DISCOVERED" if asset.get("observation_level") != "BOUNDED_SAMPLE" else "INFERRED"
+        )
+        return {
+            "asset_id": asset_id,
+            "source_id": source["source_id"],
+            "config_version_id": source["configuration_versions"][-1]["config_version_id"],
+            "run_id": source.get("last_run"),
+            "connector_key": source["connector_key"],
+            "hierarchy": self._hierarchy(source, asset),
+            "technical_metadata": asset,
+            "eligibility_state": asset.get("eligibility_state", "ELIGIBLE"),
+            "eligibility_reason": asset.get(
+                "eligibility_reason", "NoSQL collection is in thesis scope"
+            ),
+            "provenance": asset.get("provenance", "metadata-only discovery"),
+            "last_observed_at": source["updated_at"],
+            "confidence": "MEDIUM" if fact_origin == "INFERRED" else "HIGH",
+            "evidence": asset.get(
+                "evidence", {"observation_level": asset.get("observation_level", "DECLARED")}
+            ),
+            "warnings": ["Observed sample is not an absolute schema"]
+            if fact_origin == "INFERRED"
+            else [],
+            "change_status": "ADDED",
+            "fact_origin": fact_origin,
+        }
+
+    @staticmethod
+    def _hierarchy(source: dict[str, Any], asset: dict[str, Any]) -> list[dict[str, str]]:
+        if asset.get("kind") == "COLLECTION":
+            return [
+                {"kind": "SOURCE", "label": source["display_name"]},
+                {"kind": "DATABASE", "label": str(asset.get("database", "unknown"))},
+                {"kind": "COLLECTION", "label": str(asset.get("collection", "unknown"))},
+                {"kind": "FIELD", "label": str(asset.get("field_path", "unknown"))},
+            ]
+        return [
+            {"kind": "SOURCE", "label": source["display_name"]},
+            {"kind": "CONTAINER", "label": str(asset.get("container", source["connector_key"]))},
+            {"kind": "FOLDER", "label": str(asset.get("folder", "."))},
+            {"kind": "FILE", "label": str(asset.get("path", "unknown"))},
+        ]
+
+    @staticmethod
+    def _public_run(run: dict[str, Any]) -> dict[str, Any]:
+        result = dict(run)
+        result.pop("poll_count", None)
+        result["run_type"] = result["kind"].upper()
+        result["retry_count"] = max(0, result.get("attempt", 1) - 1)
+        result["step_history"] = [
+            {"step": "QUEUED", "at": result["created_at"]},
+            {"step": result["current_step"], "at": result["updated_at"]},
+        ]
+        result["error_code"] = result.get("error_code")
+        return result
+
+    def _audit(
+        self,
+        action: str,
+        resource: str,
+        actor: str,
+        outcome: str,
+        reason: str,
+        correlation_id: str | None = None,
+    ) -> None:
+        self._state["audit"].append(
+            {
+                "audit_id": str(uuid4()),
+                "actor": actor,
+                "action": action,
+                "resource": resource,
+                "timestamp": datetime.now(UTC).isoformat(),
+                "correlation_id": correlation_id or str(uuid4()),
+                "outcome": outcome,
+                "reason": reason,
+            }
+        )
 
     @staticmethod
     def _assets(source: dict[str, Any]) -> list[dict[str, Any]]:

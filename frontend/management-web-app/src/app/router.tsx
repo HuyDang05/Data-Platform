@@ -7,6 +7,7 @@ import {ConnectorDetailPage} from '../features/connectors/ConnectorDetailPage';
 import {SourceListPage} from '../features/sources/SourceListPage';
 import {SourceCreatePage} from '../features/sources/SourceCreatePage';
 import {SourceDetailPage} from '../features/sources/SourceDetailPage';
+import {ApprovalDetailPage, ApprovalListPage, AssetDetailPage, AssetExplorerPage, AuditPage, RunDetailPage, RunListPage} from '../features/operations/OperationalPages';
 
 function NotFound() {
   return <Result status="404" title="Không tìm thấy trang" subTitle="Địa chỉ này chưa tồn tại trong Management Web App." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
@@ -21,6 +22,13 @@ export const router = createBrowserRouter([
     {path: 'sources', element: <SourceListPage />},
     {path: 'sources/new', element: <SourceCreatePage />},
     {path: 'sources/:sourceId', element: <SourceDetailPage />},
+    {path: 'assets', element: <AssetExplorerPage />},
+    {path: 'assets/:assetId', element: <AssetDetailPage />},
+    {path: 'operations/runs', element: <RunListPage />},
+    {path: 'operations/runs/:runId', element: <RunDetailPage />},
+    {path: 'approvals', element: <ApprovalListPage />},
+    {path: 'approvals/:candidateId', element: <ApprovalDetailPage />},
+    {path: 'audit', element: <AuditPage />},
     {path: '*', element: <NotFound />},
   ]},
 ]);

@@ -257,3 +257,14 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [ ] T149 [E] Record M03 Wave A traces, negative structured-file evidence and CP03-v2 limitations in `specs/003-l1-m03-validation-discovery/traceability.md` and `integration/layer1/evidence/l1-m03-wave-a-runs.md`.
 
 **Wave A dependency**: T145 → T146 → T147 → T148 → T149. M03 owns run and eligibility state; provider operations remain M02-owned.
+
+## Phase 10: Convergence — Review, publication and Layer 2 handoff
+
+- [ ] T150 [C] Define strict asset/model review, approval, publication receipt, manifest history, audit projection and Layer 2 handoff contracts in `specs/003-l1-m03-validation-discovery/contracts/` per O01–O08 (missing).
+- [ ] T151 [D] Add fact-origin, HITL decision, candidate approval/rejection/request-changes and publication-gate invariants in `src/data_platform/layer1/validation_discovery/domain/` per O02/O04–O06 (partial).
+- [ ] T152 [A] Add M03-owned asset, run, candidate, manifest, audit and handoff query/command services with actor/reason/timestamp evidence in `src/data_platform/layer1/validation_discovery/application/` per O01–O08 (missing).
+- [ ] T153 [I] Persist review decisions, approval state, idempotent receipts, immutable manifest history, safe audit and handoff outbox while preserving module-owned writes in `src/data_platform/layer1/validation_discovery/infrastructure/` per O02–O08 (partial).
+- [ ] T154 [T] Add NoSQL/file publication journeys and all O09 negative cases, including restart and Layer 2 consumer compatibility, in `tests/layer1/` per O09/AC2–AC9 (missing).
+- [ ] T155 [E] Update M03 traceability and checkpoint evidence without claiming CP03-v2 PASS before production Wave A gates in `specs/003-l1-m03-validation-discovery/traceability.md` and `integration/layer1/evidence/l1-m03-review-publication-handoff.md` per AC10 (missing).
+
+**Dependency**: T150 → T151 → T152 → T153 → T154 → T155. Candidate, manifest and handoff remain distinct durable records.
