@@ -186,3 +186,15 @@ have real content.
 ## Clarifications
 
 No blocking clarification remains.
+# Wave A source-management UI delta (2026-10-16)
+
+The application owns `/sources`, `/sources/new` and `/sources/:id`. The list supports search,
+lifecycle filtering, sortable columns and loading/empty/error states. The wizard has six explicit
+steps (connector, identity, credential reference/authorization, discovery scope, masked review and
+receipt) and lists only thesis-core `AVAILABLE` connectors allowed by the backend. Detail presents
+overview, configuration versions, validation, discovery, data model/assets, publication and audit;
+validate/discover are user-triggered and polling stops on terminal state. Refresh reuses the durable
+run/source identifiers and never starts provider work.
+
+Because Wave A is presently `BETA`, the wizard honestly renders its locked state. The UI behavior is
+implemented, but golden-path browser acceptance remains pending connector promotion.

@@ -247,3 +247,13 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [ ] Every BR01–BR14, AC01–AC14, NFR, and CP03 assertion maps to implementation, tests, and evidence.
 - [ ] No skipped/xfail test, fake PostgreSQL checkpoint, schema existence, or manual demo is counted as completion evidence.
 - [ ] DRAFT contracts are not described as published; CP03 and global activation change only after explicit approval.
+
+## 2026-10-16 Convergence — Wave A durable validation/discovery
+
+- [ ] T145 [C] Extend canonical M03 behavior/contracts for explicit Wave A run requests, progress, correlation, cancellation, retry/resume, Mongo observed models and bounded file eligibility evidence in `specs/003-l1-m03-validation-discovery/spec.md`, `data-model.md` and `contracts/`.
+- [ ] T146 [A] Adapt M02 Wave A results into M03 validation/discovery runs while preserving the conservative `NEEDS_REVIEW` default and M03 ownership in `src/data_platform/layer1/validation_discovery/application/`.
+- [ ] T147 [I] Compose durable execution, result persistence and restart-safe polling for Wave A in `src/data_platform/layer1/validation_discovery/composition.py`, `infrastructure/` and `workers/`.
+- [ ] T148 [T] Prove MongoDB model observation, file tree/eligibility, credential failure, provider timeout, cancel/retry and restart recovery in `tests/layer1/unit/validation_discovery/`, `tests/layer1/integration/validation_discovery/` and `tests/layer1/e2e/checkpoints/`.
+- [ ] T149 [E] Record M03 Wave A traces, negative structured-file evidence and CP03-v2 limitations in `specs/003-l1-m03-validation-discovery/traceability.md` and `integration/layer1/evidence/l1-m03-wave-a-runs.md`.
+
+**Wave A dependency**: T145 → T146 → T147 → T148 → T149. M03 owns run and eligibility state; provider operations remain M02-owned.

@@ -381,3 +381,12 @@ and config state and imports no M02 domain, repository or ORM type.
   domain entities. Direct M01 routes remain module-local verification surfaces, not browser API.
 - Ordered Layer 1 migration and readiness evidence are required before an operational claim.
 
+# Wave A source-management delta (2026-10-16)
+
+M01 remains the authority for source identity, immutable configuration versions, lifecycle,
+technical/business ownership and opaque credential references. Wave A creation MUST pass the M02
+`CREATE_SOURCE` decision before a DRAFT is persisted. Browser projections expose validation and
+discovery summaries owned by M03 plus server-authoritative `allowed_actions`; they never expose a
+resolved credential, provider response body or raw source payload. The current implementation does
+not yet compose the new browser write facade with M01 SQL persistence, so this delta is not PASS.
+

@@ -4,6 +4,9 @@ import {AppShell} from './AppShell';
 import {DashboardPage} from '../features/dashboard/DashboardPage';
 import {ConnectorCatalogPage} from '../features/connectors/ConnectorCatalogPage';
 import {ConnectorDetailPage} from '../features/connectors/ConnectorDetailPage';
+import {SourceListPage} from '../features/sources/SourceListPage';
+import {SourceCreatePage} from '../features/sources/SourceCreatePage';
+import {SourceDetailPage} from '../features/sources/SourceDetailPage';
 
 function NotFound() {
   return <Result status="404" title="Không tìm thấy trang" subTitle="Địa chỉ này chưa tồn tại trong Management Web App." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
@@ -15,6 +18,9 @@ export const router = createBrowserRouter([
     {path: 'dashboard', element: <DashboardPage />},
     {path: 'connectors', element: <ConnectorCatalogPage />},
     {path: 'connectors/:connectorKey', element: <ConnectorDetailPage />},
+    {path: 'sources', element: <SourceListPage />},
+    {path: 'sources/new', element: <SourceCreatePage />},
+    {path: 'sources/:sourceId', element: <SourceDetailPage />},
     {path: '*', element: <NotFound />},
   ]},
 ]);

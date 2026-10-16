@@ -149,3 +149,11 @@ bodies never escape. Retries are bounded and only normalized transient errors re
 ## Clarifications
 
 No blocking clarification remains.
+# Wave A browser-gateway delta (2026-10-16)
+
+The gateway contract now includes typed list/create/detail source operations and explicit
+validate/discover run receipts with `202`, `Location` and `Retry-After`. It rejects raw credential
+keys and accepts only opaque credential references, applies M02 action decisions, redacts browser
+projections and exposes restart-recoverable polling in the local operational profile. Canonical
+production composition remains locked while Wave A connectors are `BETA` and until M01/M03 durable
+facades replace the local profile store.

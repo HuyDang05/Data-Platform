@@ -65,3 +65,16 @@
 - [X] All 15 functional requirements and seven success criteria map to code/tests/evidence.
 - [X] No skipped/xfail test or fixture-only screen is counted as production evidence.
 - [X] Legacy files remain and exactly one production frontend root is selected.
+
+## 2026-10-16 Convergence — Wave A source-management UI
+
+- [ ] T028 [C] Extend the canonical L5-M02 user behavior and acceptance criteria for `/sources`, the six-step wizard and `/sources/:id` in `specs/005-l5-m02-management-web-app/spec.md`, `data-model.md` and `contracts/ui-route-contract.md`.
+- [X] T029 [A] Regenerate the OpenAPI client and implement typed source/run mutations, Problem Details and query invalidation in `frontend/management-web-app/src/api/`.
+- [X] T030 [S] Implement searchable/filterable/sortable source registry states in `frontend/management-web-app/src/features/sources/SourceListPage.tsx`.
+- [X] T031 [S] Implement the six-step schema-driven source wizard with masked review and receipt in `frontend/management-web-app/src/features/sources/SourceCreatePage.tsx`.
+- [X] T032 [S] Implement source detail sections, backend-authoritative actions and restart-safe run polling/cancel/retry in `frontend/management-web-app/src/features/sources/SourceDetailPage.tsx` and `RunStatusPanel.tsx`.
+- [X] T033 [S] Enable only completed source routes/navigation in `frontend/management-web-app/src/app/router.tsx` and `navigation.tsx`.
+- [ ] T034 [T] Add unit/component/accessibility/browser tests for MongoDB and file golden paths plus catalog-only, structured-file, credential, timeout and refresh negatives in `frontend/management-web-app/src/` and `e2e/`.
+- [ ] T035 [E] Record generated-client drift, commands, screenshots, active/inactive routes, provider setup and rollback in `specs/005-l5-m02-management-web-app/traceability.md` and `integration/layer5/evidence/l5-m02-wave-a-source-management.md`.
+
+**Wave A dependency**: T028 → T029 → T030/T031/T032 → T033 → T034 → T035. UI never contacts providers or stores secrets.

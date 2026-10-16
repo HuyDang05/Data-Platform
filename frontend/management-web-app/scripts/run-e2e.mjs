@@ -63,6 +63,14 @@ try {
     audit = await new AxeBuilder({page}).analyze();
     assert.deepEqual(audit.violations.filter((item) => ['serious', 'critical'].includes(item.impact || '')), []);
     await page.screenshot({path: resolve(screenshotDir, `connector-detail-${profile.name}.png`), fullPage: true});
+
+    await page.goto('http://127.0.0.1:4173/sources');
+    await page.getByRole('heading', {name: 'Nguồn dữ liệu'}).waitFor();
+    await page.getByText('Chưa có nguồn dữ liệu').waitFor();
+    await page.screenshot({path: resolve(screenshotDir, `sources-${profile.name}.png`), fullPage: true});
+    await page.getByRole('link', {name: 'Tạo nguồn'}).click();
+    await page.getByText('Chưa có connector đủ evidence').waitFor();
+    await page.screenshot({path: resolve(screenshotDir, `source-wizard-locked-${profile.name}.png`), fullPage: true});
     assert.ok(requests.every((request) => request.startsWith('GET /api/management/v1/')));
     assert.ok(!requests.some((request) => /discover|validate|publish/.test(request)));
     evidence.viewports.push(profile.name);
@@ -71,7 +79,7 @@ try {
   }
   evidence.status = 'passed';
   writeFileSync(resolve(evidenceDir, 'l5-m02-browser-e2e.json'), `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management GET requests; 6 screenshots.`);
+  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management GET requests; 10 screenshots.`);
 } finally {
   if (browser) await browser.close();
   for (const child of children) child.kill();

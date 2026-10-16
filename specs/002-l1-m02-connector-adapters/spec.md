@@ -609,3 +609,18 @@ invoke a provider. Main Layer 1 composition may bind executable adapters to work
 conformance; all initial definitions remain non-AVAILABLE and deterministic adapters are fixtures,
 not production success paths.
 
+# Wave A executable-adapter delta (2026-10-16)
+
+MongoDB, S3-compatible and Google Drive share this canonical module spec. Each adapter accepts an
+SDK-compatible client behind a provider-neutral port, normalizes failures, bounds pages, cleans up
+resources and exposes metadata only. MongoDB is limited to ping/hello, database/collection,
+declared-validator and index metadata; S3 to HeadBucket/ListObjectsV2; Drive to files.list with an
+explicit field mask. `find`, `aggregate`, `sample`, GetObject, download, export, thumbnail and media
+reads are outside the port.
+
+Deterministic protocol-emulator tests are executable evidence for the reviewed command surface but
+are not live-provider or final regression evidence. Therefore all three Wave A definitions are
+`BETA`, advertise config schema `1.0`, remain VIEW-only and MUST NOT create/validate/discover through
+the canonical policy until live or approved reference-environment evidence and the 85% quality gate
+pass. PostgreSQL remains catalog-only and unchanged.
+

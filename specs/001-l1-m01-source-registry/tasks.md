@@ -228,6 +228,16 @@ self-attestation as evidence.
 ## Done when
 
 - [ ] T001–T101 are complete in dependency order and every task has an ID, label, action, and exact path.
+
+## 2026-10-16 Convergence — Wave A source management
+
+- [ ] T102 [C] Extend the canonical M01 behavior and browser-facing source/config projections for Wave A credential references, discovery scope, lifecycle state and server-authoritative `allowed_actions` in `specs/001-l1-m01-source-registry/spec.md`, `data-model.md` and `contracts/`.
+- [ ] T103 [A] Add M01 source creation/detail/config-history facades that consume the M02 policy port before persistence and never resolve or return credential material in `src/data_platform/layer1/source_registry/application/`.
+- [ ] T104 [I] Compose durable SQL-backed source creation and detail/history queries without changing M02/M03 ownership in `src/data_platform/layer1/source_registry/composition.py` and `src/data_platform/layer1/composition.py`.
+- [ ] T105 [T] Cover Wave A source registration, catalog-only denial, credential-reference sanitization, lifecycle projections and restart persistence in `tests/layer1/unit/source_registry/` and `tests/layer1/integration/source_registry/`.
+- [ ] T106 [E] Record M01 Wave A contract/task/test evidence and rollback in `specs/001-l1-m01-source-registry/traceability.md` and `integration/layer1/evidence/l1-m01-wave-a-source-management.md`.
+
+**Wave A dependency**: T102 → T103 → T104 → T105 → T106. M01 stores only opaque credential references and owns no provider calls or run state.
 - [ ] Contract ownership and compatibility are reviewed before implementation; DRAFT is never reported as BASELINE without approval.
 - [ ] Domain remains framework-free and all cross-module interaction uses reviewed public ports/contracts.
 - [ ] All BR01–BR12 and AC01–AC12 map to implementation, non-skipped tests, and retained evidence.

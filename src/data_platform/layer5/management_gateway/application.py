@@ -21,6 +21,13 @@ class SourceReader(Protocol):
         self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
     ) -> tuple[list[dict[str, Any]], str | None]: ...
 
+    def source(self, source_id: str) -> dict[str, Any]: ...
+    def create_source(self, body: dict[str, Any]) -> dict[str, Any]: ...
+    def request_run(self, source_id: str, kind: str) -> dict[str, Any]: ...
+    def run(self, run_id: str) -> dict[str, Any]: ...
+    def cancel(self, run_id: str) -> dict[str, Any]: ...
+    def retry(self, run_id: str) -> dict[str, Any]: ...
+
 
 class GatewayService:
     def __init__(
@@ -57,6 +64,38 @@ class GatewayService:
             self.unavailable("sources")
         items, cursor = reader.list_sources(organization_id, principal_id, roles, page_size)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
+
+    def source(self, source_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("sources")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.source(source_id)))
+
+    def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("sources")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.create_source(body)))
+
+    def request_run(self, source_id: str, kind: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable(kind)
+        return cast(
+            dict[str, Any], sanitize_projection(self._source_reader.request_run(source_id, kind))
+        )
+
+    def run(self, run_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("runs")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.run(run_id)))
+
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("runs")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.cancel(run_id)))
+
+    def retry_run(self, run_id: str) -> dict[str, Any]:
+        if self._source_reader is None:
+            self.unavailable("runs")
+        return cast(dict[str, Any], sanitize_projection(self._source_reader.retry(run_id)))
 
     @staticmethod
     def unavailable(capability: str) -> NoReturn:

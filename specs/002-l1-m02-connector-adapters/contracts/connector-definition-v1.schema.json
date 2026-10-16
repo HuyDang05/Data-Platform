@@ -12,7 +12,7 @@
     "name_vi": {"type": ["string", "null"], "minLength": 1, "maxLength": 120},
     "provider": {"type": "string", "minLength": 1, "maxLength": 120},
     "project_scope": {"enum": ["THESIS_CORE", "CATALOG_ONLY"]},
-    "runtime_status": {"enum": ["NOT_IMPLEMENTED", "DISABLED", "AVAILABLE"]},
+    "runtime_status": {"enum": ["NOT_IMPLEMENTED", "BETA", "DISABLED", "AVAILABLE"]},
     "native_category": {"type": "string", "minLength": 1, "maxLength": 80},
     "native_capabilities": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
     "accepted_data_kinds": {"type": "array", "items": {"enum": ["NOSQL", "UNSTRUCTURED_FILE"]}, "uniqueItems": true},

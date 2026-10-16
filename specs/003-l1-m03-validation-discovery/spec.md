@@ -463,3 +463,14 @@ reinterpreted.
 - L5-M01 consumes public M03 contracts and never imports M03 persistence.
 - This delta cannot make CP03-v2 PASS without both thesis-core golden paths, UI entry, Layer 2
   handoff and restart recovery.
+# Wave A durable-run delta (2026-10-16)
+
+Validation and discovery are explicit commands only; a page read or refresh MUST create no run.
+Accepted commands return `202`, a durable run location, progress/current step/timestamps/correlation
+identity and server-authoritative cancel/retry/resume actions. Mongo results distinguish declared or
+bounded observation from absolute schema. File results include container/path/identity/MIME/
+extension/size/time/checksum/version plus eligibility reason and evidence. Unknown bounded evidence
+defaults to `NEEDS_REVIEW`; clearly structured or unsupported files are `OUT_OF_SCOPE`.
+
+The local browser profile demonstrates restart-safe JSON polling projections, but production M03
+SQL/worker composition is not yet wired to the Wave A adapters. No CP03-v2 PASS is claimed.

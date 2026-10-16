@@ -13,6 +13,7 @@ class ProjectScope(StrEnum):
 
 class RuntimeStatus(StrEnum):
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
+    BETA = "BETA"
     DISABLED = "DISABLED"
     AVAILABLE = "AVAILABLE"
 
@@ -218,6 +219,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
         category: NativeCategory,
         capabilities: tuple[str, ...],
         kinds: tuple[DataKind, ...] = (),
+        beta: bool = False,
     ) -> ConnectorDefinition:
         return ConnectorDefinition(
             key=key,
@@ -225,16 +227,19 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
             name_vi=None,
             provider=provider,
             project_scope=scope,
-            runtime_status=RuntimeStatus.NOT_IMPLEMENTED,
+            runtime_status=RuntimeStatus.BETA if beta else RuntimeStatus.NOT_IMPLEMENTED,
             native_category=category,
             native_capabilities=frozenset(capabilities),
             accepted_data_kinds=frozenset(kinds),
-            adapter_available=False,
-            config_schema_version=None,
+            adapter_available=beta,
+            config_schema_version="1.0" if beta else None,
             icon_ref=f"connector:{key}",
             documentation_summary=f"{name} connector definition.",
             allowed_actions=frozenset({ConnectorAction.VIEW}),
-            disabled_reason=unavailable if scope is ProjectScope.THESIS_CORE else catalog_only,
+            disabled_reason=(
+                "Executable metadata conformance passed; live provider and full regression gates remain pending."
+                if beta else unavailable if scope is ProjectScope.THESIS_CORE else catalog_only
+            ),
         )
 
     core = ProjectScope.THESIS_CORE
@@ -249,6 +254,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.NOSQL_DATABASE,
                 ("DATABASE", "COLLECTION", "VALIDATOR", "INDEX"),
                 (DataKind.NOSQL,),
+                True,
             ),
             definition(
                 "dynamodb",
@@ -276,6 +282,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.OBJECT_STORAGE,
                 ("BUCKET", "PREFIX", "OBJECT_METADATA", "VERSION"),
                 (DataKind.UNSTRUCTURED_FILE,),
+                True,
             ),
             definition(
                 "google-drive",
@@ -285,6 +292,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.COLLABORATIVE_FILE_STORAGE,
                 ("DRIVE", "FOLDER", "FILE_METADATA", "PERMISSION_SUMMARY"),
                 (DataKind.UNSTRUCTURED_FILE,),
+                True,
             ),
             definition(
                 "sharepoint",

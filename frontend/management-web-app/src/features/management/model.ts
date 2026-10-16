@@ -24,7 +24,7 @@ export const connectorSchema: z.ZodType<ConnectorDefinition> = z.object({
   name_vi: z.string().nullable().optional(),
   provider: z.string().min(1),
   project_scope: z.enum(['THESIS_CORE', 'CATALOG_ONLY']),
-  runtime_status: z.enum(['AVAILABLE', 'DISABLED', 'NOT_IMPLEMENTED']),
+  runtime_status: z.enum(['AVAILABLE', 'BETA', 'DISABLED', 'NOT_IMPLEMENTED']),
   native_category: z.enum([
     'NOSQL_DATABASE', 'OBJECT_STORAGE', 'COLLABORATIVE_FILE_STORAGE',
     'ENTERPRISE_DOCUMENT_STORAGE', 'RELATIONAL_DATABASE', 'CLOUD_DATA_WAREHOUSE',
@@ -66,7 +66,7 @@ export function filterConnectors(items: ConnectorDefinition[], filters: CatalogF
 
 export const labels = {
   scope: {THESIS_CORE: 'Phạm vi khóa luận', CATALOG_ONLY: 'Chỉ danh mục'},
-  status: {AVAILABLE: 'Sẵn sàng', DISABLED: 'Đã tắt', NOT_IMPLEMENTED: 'Chưa triển khai'},
+  status: {AVAILABLE: 'Sẵn sàng', BETA: 'Beta · đang khóa', DISABLED: 'Đã tắt', NOT_IMPLEMENTED: 'Chưa triển khai'},
   kind: {NOSQL: 'NoSQL', UNSTRUCTURED_FILE: 'Tệp phi cấu trúc'},
   category: {
     NOSQL_DATABASE: 'Cơ sở dữ liệu NoSQL', OBJECT_STORAGE: 'Lưu trữ đối tượng',

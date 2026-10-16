@@ -15,6 +15,7 @@ class ProjectScope(StrEnum):
 
 class RuntimeStatus(StrEnum):
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
+    BETA = "BETA"
     DISABLED = "DISABLED"
     AVAILABLE = "AVAILABLE"
 

@@ -59,3 +59,13 @@ independent files after their input checkpoint. Migration precedes integration; 
 - [x] No skipped/xfail test is counted as evidence.
 - [x] All requirements map to code, tests and evidence.
 - [x] DRAFT contracts are not described as published.
+
+## 2026-10-16 Convergence — Wave A browser gateway
+
+- [X] T026 [C] Extend the gateway OpenAPI with typed source list/detail/create, configuration schema, validation/discovery command receipts and run/result endpoints in `specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml` and `spec.md`.
+- [ ] T027 [A] Add browser-safe M01/M02/M03 facades and server-side action guards in `src/data_platform/layer5/management_gateway/application.py` and `contracts.py`.
+- [X] T028 [S] Implement explicit source creation, detail, validate, discover, run polling/cancel/retry routes with `202` and `Location` in `src/data_platform/layer5/management_gateway/api.py`.
+- [ ] T029 [T] Cover catalog-only API denial, secret/raw-payload redaction, schema parity, durable receipts and restart polling in `tests/layer5/contract/` and `tests/layer5/integration/`.
+- [X] T030 [E] Record gateway Wave A routes, contract drift, failure mapping and rollback in `integration/layer1/evidence/l5-m01-wave-a-management-gateway.md`.
+
+**Wave A dependency**: T026 → T027 → T028 → T029 → T030. L5-M01 orchestrates public contracts only and owns no Layer 1 business state.

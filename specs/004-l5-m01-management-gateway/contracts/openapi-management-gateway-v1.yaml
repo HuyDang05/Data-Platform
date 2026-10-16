@@ -41,20 +41,45 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/ProblemDetails'}
   /api/management/v1/sources:
-    get: {operationId: listSources, responses: {'200': {description: Source page}}}
-    post: {operationId: createSource, responses: {'201': {description: Source created}, '409': {description: Conflict}, '422': {description: Invalid}, '503': {description: Unavailable}}}
+    get:
+      operationId: listSources
+      parameters:
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
+        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
+        - {name: X-Roles, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Source page, content: {application/json: {schema: {$ref: '#/components/schemas/SourcePage'}}}}
+    post:
+      operationId: createSource
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SourceCreateRequest'}}}}
+      responses:
+        '201': {description: Source created, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
   /api/management/v1/sources/{source_id}:
-    get: {operationId: getSource, responses: {'200': {description: Source detail}, '404': {description: Not found}}}
+    get:
+      operationId: getSource
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Source detail, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}}
   /api/management/v1/sources/{source_id}/config-versions:
     post: {operationId: createConfigVersion, responses: {'201': {description: Version created}}}
   /api/management/v1/sources/{source_id}/actions/validate:
-    post: {operationId: requestValidation, responses: {'202': {description: Queued}, '409': {description: Conflict}, '503': {description: Unavailable}}}
+    post:
+      operationId: requestValidation
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/sources/{source_id}/actions/discover:
-    post: {operationId: requestDiscovery, responses: {'202': {description: Queued}, '409': {description: Conflict}, '503': {description: Unavailable}}}
+    post:
+      operationId: requestDiscovery
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs:
     get: {operationId: listRuns, responses: {'200': {description: Run page}}}
   /api/management/v1/runs/{run_id}:
-    get: {operationId: getRun, responses: {'200': {description: Run detail}, '404': {description: Not found}}}
+    get:
+      operationId: getRun
+      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
+      responses: {'200': {description: Run detail, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs/{run_id}/actions/cancel:
     post: {operationId: cancelRun, responses: {'200': {description: Cancelled}, '409': {description: Conflict}}}
   /api/management/v1/runs/{run_id}/actions/resume:
@@ -117,7 +142,7 @@ components:
         name_vi: {type: [string, 'null']}
         provider: {type: string, minLength: 1}
         project_scope: {type: string, enum: [THESIS_CORE, CATALOG_ONLY]}
-        runtime_status: {type: string, enum: [AVAILABLE, DISABLED, NOT_IMPLEMENTED]}
+        runtime_status: {type: string, enum: [AVAILABLE, BETA, DISABLED, NOT_IMPLEMENTED]}
         native_category:
           type: string
           enum: [NOSQL_DATABASE, OBJECT_STORAGE, COLLABORATIVE_FILE_STORAGE, ENTERPRISE_DOCUMENT_STORAGE, RELATIONAL_DATABASE, CLOUD_DATA_WAREHOUSE, STREAMING_MESSAGING, SAAS_CRM, API, BI_DASHBOARD]
@@ -158,4 +183,62 @@ components:
         code: {type: string}
         detail: {type: [string, 'null']}
         correlation_id: {type: string, format: uuid}
+      additionalProperties: false
+    SourceCreateRequest:
+      type: object
+      required: [connector_key, source_key, display_name, credential_ref, technical_owner_id, endpoint, scope]
+      properties:
+        connector_key: {type: string}
+        source_key: {type: string}
+        display_name: {type: string}
+        credential_ref: {type: string, description: Opaque server-managed reference; never secret material}
+        technical_owner_id: {type: string}
+        endpoint: {type: object, additionalProperties: true}
+        scope: {type: object, additionalProperties: true}
+      additionalProperties: false
+    Source:
+      type: object
+      required: [source_id, source_key, display_name, connector_key, lifecycle, validation_state, discovery_state, technical_owner_id, updated_at, allowed_actions]
+      properties:
+        source_id: {type: string}
+        source_key: {type: string}
+        display_name: {type: string}
+        connector_key: {type: string}
+        connector_name: {type: string}
+        lifecycle: {type: string}
+        validation_state: {type: string}
+        discovery_state: {type: string}
+        last_run: {type: [string, 'null']}
+        technical_owner_id: {type: string}
+        updated_at: {type: string}
+        credential_ref: {type: string}
+        configuration: {type: object, additionalProperties: true}
+        configuration_versions: {type: array, items: {type: object, additionalProperties: true}}
+        allowed_actions: {type: array, items: {type: string}}
+        assets: {type: array, items: {type: object, additionalProperties: true}}
+        activity: {type: array, items: {type: object, additionalProperties: true}}
+        publication_state: {type: string}
+      additionalProperties: true
+    SourcePage:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Source'}}
+        next_cursor: {type: [string, 'null']}
+      additionalProperties: false
+    Run:
+      type: object
+      required: [run_id, source_id, kind, state, progress, current_step, created_at, updated_at, correlation_id, allowed_actions]
+      properties:
+        run_id: {type: string}
+        source_id: {type: string}
+        kind: {type: string, enum: [validate, discover]}
+        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]}
+        progress: {type: integer, minimum: 0, maximum: 100}
+        current_step: {type: string}
+        created_at: {type: string}
+        updated_at: {type: string}
+        completed_at: {type: [string, 'null']}
+        correlation_id: {type: string}
+        allowed_actions: {type: array, items: {type: string}}
       additionalProperties: false

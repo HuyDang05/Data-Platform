@@ -196,6 +196,19 @@ No `[I]` task is authorized in this business-logic slice. Do not create provider
 - [X] T083 [T] Run contract verifier, focused Layer 1 regression suites, architecture tests, Ruff and mypy; record exact results without provider/CP03 claims.
 - [X] T084 [E] Update canonical specs `001`/`003` consumer deltas, contract registry, Layer 1 traceability and catalog evidence in `specs/001-l1-m01-source-registry/spec.md`, `specs/003-l1-m03-validation-discovery/spec.md`, `integration/layer1/traceability.md` and `integration/layer1/evidence/l1-m02-catalog-policy-gates.md`.
 
+## 2026-10-16 Convergence — Wave A executable adapters
+
+- [ ] T085 [C] Extend the canonical M02 spec/contracts for MongoDB, S3-compatible and Google Drive configuration schemas, credential-reference schemas, executable evidence and `AVAILABLE` promotion rules in `specs/002-l1-m02-connector-adapters/spec.md`, `data-model.md` and `contracts/`.
+- [ ] T086 [D] Add provider-neutral Wave A validation/discovery values, bounded cursors, normalized errors, timeout/retry/cancellation/resource cleanup and safe operation audit in `src/data_platform/layer1/connector_adapters/domain/` and `application/ports.py`.
+- [ ] T087 [I] Implement MongoDB technical validation and metadata-only database/collection/declared-schema discovery in `src/data_platform/layer1/connector_adapters/infrastructure/mongodb/`.
+- [ ] T088 [I] Implement S3-compatible technical validation and paged metadata-only bucket/prefix/object discovery in `src/data_platform/layer1/connector_adapters/infrastructure/s3_compatible/`.
+- [ ] T089 [I] Implement Google Drive authorization-reference validation and paged file/folder metadata-only discovery in `src/data_platform/layer1/connector_adapters/infrastructure/google_drive/`.
+- [ ] T090 [A] Register reviewed Wave A bindings and promote only connectors backed by executable conformance evidence in `src/data_platform/layer1/connector_adapters/composition.py` and `domain/catalog.py`.
+- [X] T091 [T] Add conformance, credential failure, timeout, pagination, cleanup, prohibited-payload and optional live-provider tests in `tests/layer1/unit/connector_adapters/` and `tests/layer1/integration/connector_adapters/`.
+- [ ] T092 [E] Record exact Wave A status/evidence, optional provider setup and rollback without treating skipped live tests as PASS in `specs/002-l1-m02-connector-adapters/traceability.md` and `integration/layer1/evidence/l1-m02-wave-a-adapters.md`.
+
+**Wave A dependency**: T085 → T086 → T087/T088/T089 → T090 → T091 → T092. No provider receives a separate spec.
+
 ### Delta dependencies
 
 T068–T071 → T072/T073 → T076/T077 → T078/T079 → T080–T082 → T083 → T084.

@@ -15,7 +15,7 @@ export type NavigationItem = {
 export const navigationItems: NavigationItem[] = [
   {key: 'dashboard', label: 'Tổng quan', icon: <DashboardOutlined />, path: '/dashboard'},
   {key: 'connectors', label: 'Connectors', icon: <AppstoreOutlined />, path: '/connectors'},
-  {key: 'sources', label: 'Nguồn dữ liệu', icon: <DatabaseOutlined />, disabledReason: 'Chưa khả dụng'},
+  {key: 'sources', label: 'Nguồn dữ liệu', icon: <DatabaseOutlined />, path: '/sources'},
   {key: 'assets', label: 'Tài sản dữ liệu', icon: <CloudServerOutlined />, disabledReason: 'Chưa khả dụng'},
   {key: 'runs', label: 'Vận hành / Runs', icon: <ThunderboltOutlined />, disabledReason: 'Chưa khả dụng'},
   {key: 'approvals', label: 'Phê duyệt', icon: <CheckSquareOutlined />, disabledReason: 'Chưa khả dụng'},

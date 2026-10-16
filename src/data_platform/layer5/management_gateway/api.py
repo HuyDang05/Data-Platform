@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from .application import GatewayService, GatewayUnavailable
@@ -53,6 +53,58 @@ def create_management_router() -> APIRouter:
             page_size,
         )
         return Page(items=items, next_cursor=cursor)
+
+    @router.post("/sources", status_code=201)
+    def create_source(
+        service: Service,
+        body: Annotated[dict[str, Any], Body()],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")] = "",
+    ) -> JSONResponse:
+        if not idempotency_key.strip():
+            raise GatewayUnavailable(
+                "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
+            )
+        created = service.create_source(body)
+        return JSONResponse(
+            created,
+            status_code=201,
+            headers={"Location": f"/api/management/v1/sources/{created['source_id']}"},
+        )
+
+    @router.get("/sources/{source_id}")
+    def source(source_id: str, service: Service) -> dict[str, Any]:
+        return service.source(source_id)
+
+    @router.post("/sources/{source_id}/actions/{kind}", status_code=202)
+    def request_run(
+        source_id: str,
+        kind: str,
+        service: Service,
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    ) -> JSONResponse:
+        if kind not in {"validate", "discover"} or not idempotency_key.strip():
+            raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid run action", 422)
+        run = service.request_run(source_id, kind)
+        location = f"/api/management/v1/runs/{run['run_id']}"
+        return JSONResponse(
+            run, status_code=202, headers={"Location": location, "Retry-After": "1"}
+        )
+
+    @router.get("/runs/{run_id}")
+    def run(run_id: str, service: Service) -> dict[str, Any]:
+        return service.run(run_id)
+
+    @router.post("/runs/{run_id}/actions/cancel")
+    def cancel_run(run_id: str, service: Service) -> dict[str, Any]:
+        return service.cancel_run(run_id)
+
+    @router.post("/runs/{run_id}/actions/retry", status_code=202)
+    def retry_run(run_id: str, service: Service) -> JSONResponse:
+        run = service.retry_run(run_id)
+        location = f"/api/management/v1/runs/{run['run_id']}"
+        return JSONResponse(
+            run, status_code=202, headers={"Location": location, "Retry-After": "1"}
+        )
 
     @router.get("/{capability:path}")
     def unavailable_query(

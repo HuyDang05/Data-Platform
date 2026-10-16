@@ -322,7 +322,7 @@ export interface components {
             /** @enum {string} */
             project_scope: "THESIS_CORE" | "CATALOG_ONLY";
             /** @enum {string} */
-            runtime_status: "AVAILABLE" | "DISABLED" | "NOT_IMPLEMENTED";
+            runtime_status: "AVAILABLE" | "BETA" | "DISABLED" | "NOT_IMPLEMENTED";
             /** @enum {string} */
             native_category: "NOSQL_DATABASE" | "OBJECT_STORAGE" | "COLLABORATIVE_FILE_STORAGE" | "ENTERPRISE_DOCUMENT_STORAGE" | "RELATIONAL_DATABASE" | "CLOUD_DATA_WAREHOUSE" | "STREAMING_MESSAGING" | "SAAS_CRM" | "API" | "BI_DASHBOARD";
             native_capabilities: string[];
@@ -346,6 +346,69 @@ export interface components {
             detail?: string | null;
             /** Format: uuid */
             correlation_id: string;
+        };
+        SourceCreateRequest: {
+            connector_key: string;
+            source_key: string;
+            display_name: string;
+            /** @description Opaque server-managed reference; never secret material */
+            credential_ref: string;
+            technical_owner_id: string;
+            endpoint: {
+                [key: string]: unknown;
+            };
+            scope: {
+                [key: string]: unknown;
+            };
+        };
+        Source: {
+            source_id: string;
+            source_key: string;
+            display_name: string;
+            connector_key: string;
+            connector_name?: string;
+            lifecycle: string;
+            validation_state: string;
+            discovery_state: string;
+            last_run?: string | null;
+            technical_owner_id: string;
+            updated_at: string;
+            credential_ref?: string;
+            configuration?: {
+                [key: string]: unknown;
+            };
+            configuration_versions?: {
+                [key: string]: unknown;
+            }[];
+            allowed_actions: string[];
+            assets?: {
+                [key: string]: unknown;
+            }[];
+            activity?: {
+                [key: string]: unknown;
+            }[];
+            publication_state?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        SourcePage: {
+            items: components["schemas"]["Source"][];
+            next_cursor?: string | null;
+        };
+        Run: {
+            run_id: string;
+            source_id: string;
+            /** @enum {string} */
+            kind: "validate" | "discover";
+            /** @enum {string} */
+            state: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+            progress: number;
+            current_step: string;
+            created_at: string;
+            updated_at: string;
+            completed_at?: string | null;
+            correlation_id: string;
+            allowed_actions: string[];
         };
     };
     responses: never;
@@ -430,7 +493,11 @@ export interface operations {
     listSources: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -441,46 +508,36 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SourcePage"];
+                };
             };
         };
     };
     createSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceCreateRequest"];
+            };
+        };
         responses: {
             /** @description Source created */
             201: {
                 headers: {
+                    Location?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Source"];
                 };
-                content?: never;
-            };
-            /** @description Invalid */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -488,7 +545,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                source_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -498,14 +557,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Source"];
                 };
-                content?: never;
             };
         };
     };
@@ -530,8 +584,12 @@ export interface operations {
     requestValidation: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                source_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -539,31 +597,24 @@ export interface operations {
             /** @description Queued */
             202: {
                 headers: {
+                    Location?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
-                content?: never;
-            };
-            /** @description Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
     requestDiscovery: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                source_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -571,23 +622,12 @@ export interface operations {
             /** @description Queued */
             202: {
                 headers: {
+                    Location?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
-                content?: never;
-            };
-            /** @description Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -613,7 +653,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                run_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -623,14 +665,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
-                content?: never;
             };
         };
     };

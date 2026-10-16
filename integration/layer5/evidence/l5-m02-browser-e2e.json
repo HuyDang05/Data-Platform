@@ -9,9 +9,13 @@
     "GET /api/management/v1/dashboard",
     "GET /api/management/v1/connectors",
     "GET /api/management/v1/connectors/s3-compatible",
+    "GET /api/management/v1/sources",
+    "GET /api/management/v1/connectors",
     "GET /api/management/v1/dashboard",
     "GET /api/management/v1/dashboard",
     "GET /api/management/v1/connectors",
-    "GET /api/management/v1/connectors/s3-compatible"
+    "GET /api/management/v1/connectors/s3-compatible",
+    "GET /api/management/v1/sources",
+    "GET /api/management/v1/connectors"
   ]
 }
