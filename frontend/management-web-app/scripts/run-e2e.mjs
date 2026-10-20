@@ -67,11 +67,12 @@ try {
     await page.goto('http://127.0.0.1:4173/sources');
     await page.getByRole('heading', {name: 'Nguồn dữ liệu'}).waitFor();
     await page.getByText('Chưa có nguồn dữ liệu').waitFor();
-    assert.equal(await page.getByRole('button', {name: 'Tạo nguồn'}).isDisabled(), true);
+    assert.equal(await page.getByRole('button', {name: 'Tạo nguồn'}).isEnabled(), true);
     await page.screenshot({path: resolve(screenshotDir, `sources-${profile.name}.png`), fullPage: true});
     await page.goto('http://127.0.0.1:4173/sources/new');
-    await page.getByText('Tạo nguồn chưa khả dụng').waitFor();
-    await page.screenshot({path: resolve(screenshotDir, `source-wizard-locked-${profile.name}.png`), fullPage: true});
+    await page.locator('.ant-steps').waitFor();
+    assert.equal(await page.getByRole('button', {name: 'Tiếp tục'}).isEnabled(), true);
+    await page.screenshot({path: resolve(screenshotDir, `source-wizard-${profile.name}.png`), fullPage: true});
     for (const operational of [
       {path: 'assets', heading: 'Tài sản dữ liệu chưa khả dụng'},
       {path: 'operations/runs', heading: 'Vận hành / Runs chưa khả dụng'},

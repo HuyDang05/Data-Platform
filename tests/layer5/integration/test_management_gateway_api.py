@@ -1,9 +1,15 @@
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from data_platform.layer1.connector_adapters.composition import build_connector_catalog_service
+from data_platform.layer1.source_registry.infrastructure.credentials import (
+    EncryptedFileCredentialVault,
+)
 from data_platform.layer5.management_gateway.api import (
     create_management_router,
     gateway_error_response,
@@ -32,7 +38,10 @@ def test_catalog_is_real_and_unsupported_command_fails_explicitly() -> None:
     catalog = client.get("/api/management/v1/connectors")
     assert catalog.status_code == 200
     assert len(catalog.json()["items"]) == 15
-    assert not any(item["runtime_status"] == "AVAILABLE" for item in catalog.json()["items"])
+    available = [
+        item["key"] for item in catalog.json()["items"] if item["runtime_status"] == "AVAILABLE"
+    ]
+    assert available == ["mongodb"]
 
     denied = client.post(
         "/api/management/v1/sources",
@@ -53,11 +62,67 @@ def test_uncomposed_operational_queries_fail_closed_with_problem_details() -> No
         assert response.json()["code"] == "MANAGEMENT_DEPENDENCY_UNAVAILABLE"
 
 
+def test_source_onboarding_exchanges_password_for_opaque_reference() -> None:
+    reference_id = uuid4()
+
+    class Reader:
+        def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
+            assert "credential" not in body
+            return {"source_id": str(uuid4()), "credential_ref": body["credential_ref"]}
+
+    class Vault:
+        def store_username_password(self, **values: str) -> SimpleNamespace:
+            assert values["password"] == "one-time-password"  # noqa: S105
+            return SimpleNamespace(reference_id=reference_id)
+
+        def revoke(
+            self, reference_id: UUID, organization_id: str, *, actor: str, reason: str
+        ) -> None:
+            raise AssertionError((reference_id, organization_id, actor, reason))
+
+    app = FastAPI()
+    app.state.management_gateway = GatewayService(
+        build_connector_catalog_service(),
+        Reader(),
+        Vault(),  # type: ignore[arg-type]
+    )
+    app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
+    app.include_router(create_management_router())
+    response = TestClient(app).post(
+        "/api/management/v1/sources",
+        headers={**OPERATOR_HEADERS, "Idempotency-Key": "atlas-create-1"},
+        json={
+            "connector_key": "mongodb",
+            "source_key": "atlas-sales",
+            "display_name": "Atlas Sales",
+            "technical_owner_id": "operator",
+            "credential": {
+                "username": "atlas-reader",
+                "password": "one-time-password",
+                "auth_source": "admin",
+            },
+            "endpoint": {
+                "srv_host": "cluster0.example.mongodb.net",
+                "database": "sales",
+                "tls_mode": "REQUIRED",
+            },
+            "scope": {"database": "sales", "include_collections": ["orders"]},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["credential_ref"] == str(reference_id)
+    assert "one-time-password" not in response.text
+    assert "atlas-reader" not in response.text
+
+
 def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
     app = FastAPI()
     catalog = _catalog()
     app.state.management_gateway = GatewayService(
-        catalog, PersistentWaveAManager(catalog, tmp_path / "gateway.json")
+        catalog,
+        PersistentWaveAManager(catalog, tmp_path / "gateway.json"),
+        EncryptedFileCredentialVault(tmp_path / "secrets"),
     )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())
@@ -66,7 +131,11 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "connector_key": "mongodb",
         "source_key": "mongo-api",
         "display_name": "Mongo API",
-        "credential_ref": "vault://wave-a/mongo-api",
+        "credential": {
+            "username": "atlas-reader",
+            "password": "synthetic-password",
+            "auth_source": "admin",
+        },
         "technical_owner_id": "operator",
         "endpoint": {"value": "mongo.internal"},
         "scope": {"path": "sales"},

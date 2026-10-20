@@ -36,6 +36,10 @@ class DurableRunCoordinator:
         self._store.save(kind, cancelled)
         return cancelled
 
+    def get(self, kind: str, run_id: UUID) -> RunAggregate | None:
+        """Return one persisted run without exposing the store implementation."""
+        return self._store.get(kind, run_id)
+
     def resume(self, run_id: UUID, snapshot: RunSnapshot) -> RunAggregate:
         run = self._required("discovery", run_id).resume_partial(snapshot=snapshot)
         self._store.save("discovery", run)

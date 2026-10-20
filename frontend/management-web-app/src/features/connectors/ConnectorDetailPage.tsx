@@ -20,7 +20,7 @@ export function ConnectorDetailPage() {
       <Link to="/connectors"><ArrowLeftOutlined /> Trở lại danh mục</Link>
       <header className="page-heading connector-heading">
         <div className="connector-hero"><div className="connector-logo large" aria-hidden="true">{connector.name_en.slice(0, 2).toUpperCase()}</div><div><Space wrap><Tag color={connector.project_scope === 'THESIS_CORE' ? 'blue' : 'default'}>{labels.scope[connector.project_scope]}</Tag><Tag>{labels.status[connector.runtime_status]}</Tag></Space><Title level={1}>{connector.name_vi || connector.name_en}</Title><Paragraph>{connector.documentation_summary}</Paragraph></div></div>
-        {creatable && <Button type="primary" icon={<PlusOutlined />}>Tạo kết nối</Button>}
+        {creatable && <Link to="/sources/new"><Button type="primary" icon={<PlusOutlined />}>Tạo kết nối</Button></Link>}
       </header>
       {!creatable && <Card className="policy-card"><Space align="start"><LockOutlined /><div><Text strong>Chưa thể tạo kết nối</Text><Paragraph>{connector.disabled_reason || 'Backend chưa cấp quyền cho thao tác này.'}</Paragraph></div></Space></Card>}
       <Card title="Thông tin connector">

@@ -25,9 +25,11 @@ export const runSchema: z.ZodType<Run> = z.object({
 export const runPageSchema = z.object({items: z.array(runSchema), next_cursor: z.string().nullable().optional()});
 
 export const sourceFormSchema = z.object({
-  connector_key: z.enum(['mongodb', 's3-compatible', 'google-drive']),
+  connector_key: z.literal('mongodb'),
   source_key: z.string().min(3).regex(/^[a-z0-9-]+$/), display_name: z.string().min(3),
-  credential_ref: z.string().min(4).refine(value => !/(password|secret|token)=/i.test(value), 'Chỉ nhập mã tham chiếu credential'),
-  technical_owner_id: z.string().min(2), endpoint_value: z.string().min(1), scope_value: z.string().min(1),
+  username: z.string().min(1), password: z.string().min(1), auth_source: z.string().min(1),
+  technical_owner_id: z.string().min(2),
+  srv_host: z.string().min(1).refine(value => !value.includes('://') && !value.includes('@'), 'Chỉ nhập SRV hostname, không nhập URI hoặc credential'),
+  database: z.string().min(1), include_collections: z.string().optional(), exclude_collections: z.string().optional(),
 });
 export type SourceForm = z.infer<typeof sourceFormSchema>;

@@ -220,24 +220,46 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
         capabilities: tuple[str, ...],
         kinds: tuple[DataKind, ...] = (),
         beta: bool = False,
+        available: bool = False,
     ) -> ConnectorDefinition:
+        runtime_status = (
+            RuntimeStatus.AVAILABLE
+            if available
+            else RuntimeStatus.BETA
+            if beta
+            else RuntimeStatus.NOT_IMPLEMENTED
+        )
+        actions = (
+            frozenset(
+                {
+                    ConnectorAction.VIEW,
+                    ConnectorAction.CREATE_SOURCE,
+                    ConnectorAction.VALIDATE,
+                    ConnectorAction.DISCOVER,
+                }
+            )
+            if available
+            else frozenset({ConnectorAction.VIEW})
+        )
         return ConnectorDefinition(
             key=key,
             name_en=name,
             name_vi=None,
             provider=provider,
             project_scope=scope,
-            runtime_status=RuntimeStatus.BETA if beta else RuntimeStatus.NOT_IMPLEMENTED,
+            runtime_status=runtime_status,
             native_category=category,
             native_capabilities=frozenset(capabilities),
             accepted_data_kinds=frozenset(kinds),
-            adapter_available=beta,
-            config_schema_version="1.0" if beta else None,
+            adapter_available=beta or available,
+            config_schema_version="1.0" if beta or available else None,
             icon_ref=f"connector:{key}",
             documentation_summary=f"{name} connector definition.",
-            allowed_actions=frozenset({ConnectorAction.VIEW}),
+            allowed_actions=actions,
             disabled_reason=(
-                "Executable metadata conformance passed; live provider and full regression "
+                None
+                if available
+                else "Executable metadata conformance passed; live provider and full regression "
                 "gates remain pending."
                 if beta
                 else unavailable
@@ -258,7 +280,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.NOSQL_DATABASE,
                 ("DATABASE", "COLLECTION", "VALIDATOR", "INDEX"),
                 (DataKind.NOSQL,),
-                True,
+                available=True,
             ),
             definition(
                 "dynamodb",

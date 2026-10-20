@@ -76,7 +76,13 @@ def create_management_router() -> APIRouter:
             )
         actor = _actor(principal_id, roles, frozenset({"OPERATOR"}))
         created = service.create_source(
-            {**body, "organization_id": organization_id, "requested_by": actor}
+            {
+                **body,
+                "organization_id": organization_id,
+                "requested_by": actor,
+                "roles": roles,
+                "idempotency_key": idempotency_key,
+            }
         )
         return JSONResponse(
             created,
@@ -95,12 +101,22 @@ def create_management_router() -> APIRouter:
         service: Service,
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     ) -> JSONResponse:
         _actor(principal_id, roles, frozenset({"OPERATOR"}))
         if kind not in {"validate", "discover"} or not idempotency_key.strip():
             raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid run action", 422)
-        run = service.request_run(source_id, kind)
+        run = service.request_run(
+            source_id,
+            kind,
+            {
+                "organization_id": organization_id,
+                "principal_id": principal_id,
+                "roles": roles,
+                "idempotency_key": idempotency_key,
+            },
+        )
         location = f"/api/management/v1/runs/{run['run_id']}"
         return JSONResponse(
             run, status_code=202, headers={"Location": location, "Retry-After": "1"}

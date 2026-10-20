@@ -8,6 +8,7 @@
 | Pydantic / Settings | 2.13.5 / 2.15.0 |
 | SQLAlchemy / Alembic / psycopg | 2.0.52 / 1.19.2 / 3.3.5 |
 | Celery / Redis client | 5.6.3 / 6.4.0 |
+| Cryptography / PyMongo | 50.0.2 / 4.19.0 |
 | PostgreSQL image | 17.11 bookworm, digest pinned in Compose |
 | Redis image | 7.4.11 bookworm, digest pinned in Compose |
 | Node.js / npm (L5-M02 supported) | Node `^20.19.0`, `^22.13.0` or `>=24.0.0`; npm 10.9.2 used for this evidence run |
@@ -25,9 +26,9 @@
 | Six core connector adapters | Injected-client metadata adapters; all `BETA`, VIEW-only |
 | Layer 2 runtime | absent |
 
-Provider SDK construction remains outside the core dependency set. The six adapters consume narrow
-injected client protocols so optional provider profiles can pin SDKs without widening the module
-contract. Live-provider versions must be recorded before any connector becomes `AVAILABLE`.
+PyMongo is now pinned for the MongoDB Atlas onboarding increment; the other provider SDKs remain
+outside the core dependency set. Adapters consume narrow injected client protocols. Live-provider
+evidence is still required before any connector becomes `AVAILABLE`.
 
 L5-M02 versions are exact in `frontend/management-web-app/package.json` and
 `package-lock.json`. Release/CI must use one of the supported Node ranges above. The local Node 23

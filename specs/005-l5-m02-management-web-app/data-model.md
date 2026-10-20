@@ -44,3 +44,12 @@ fact origin, provenance, last-observed time, evidence, warnings and change statu
 an asset snapshot, diff, expected manifest version and publication gate. `PublicationReceipt`
 references the immutable manifest and browser-safe `Handoff`; it contains no credential. `AuditEvent`
 contains only actor, action, resource, timestamp, correlation, outcome and safe reason.
+
+## MongoDBCredentialInput and receipt (2026-10-20)
+
+The wizard owns username/password only while the form is open and never writes them to browser
+storage. `POST /api/management/v1/sources` carries the one-time input over the same-origin gateway.
+Before source registration, the gateway exchanges it for a UUID `credential_ref_id` in the
+server-managed encrypted vault. Source projections may expose only the opaque/masked reference.
+If registration fails, the newly created credential is revoked. Vault records are organization
+scoped, encrypted at rest and remain resolvable after server restart.

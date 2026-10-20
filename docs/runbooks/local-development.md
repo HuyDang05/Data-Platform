@@ -87,10 +87,14 @@ npm run dev
 
 Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
 `/api/management` to L5-M01. The canonical production composition currently enables Dashboard,
-Connectors and the Sources list. Source creation/detail, Assets, Operations/Runs, Approvals, Audit
-and Settings remain visibly disabled until their M01/M03 projections and commands are composed in
-the production runtime. Their deep links render an honest unavailable state without issuing an API
-request. No page load starts validation, discovery or publication.
+Connectors, the Sources list, MongoDB Atlas source creation/detail, and explicit MongoDB
+validation/discovery. Assets discovered for a MongoDB source are visible on its detail page.
+Approvals, publication, Audit and Settings remain visibly disabled where their production
+projection is not composed. No page load starts validation, discovery or publication.
+
+For Atlas onboarding, follow [mongodb-atlas-ui-onboarding.md](mongodb-atlas-ui-onboarding.md).
+The UI accepts the credential once, stores only an encrypted server-side reference, and never
+requires editing `.env` or a source file.
 
 After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
 the sole frontend root. A successful `npm run build` alone does not authorize that switch. Do not

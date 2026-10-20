@@ -18,7 +18,9 @@ def test_catalog_contains_exactly_the_approved_fifteen_and_scope_partition() -> 
     assert len(definitions) == 15
     assert sum(item.project_scope is ProjectScope.THESIS_CORE for item in definitions) == 6
     assert sum(item.project_scope is ProjectScope.CATALOG_ONLY for item in definitions) == 9
-    assert not [item for item in definitions if item.runtime_status is RuntimeStatus.AVAILABLE]
+    assert [item.key for item in definitions if item.runtime_status is RuntimeStatus.AVAILABLE] == [
+        "mongodb"
+    ]
 
 
 def test_core_data_kinds_and_catalog_only_invariants_are_not_conflated() -> None:
@@ -30,7 +32,17 @@ def test_core_data_kinds_and_catalog_only_invariants_are_not_conflated() -> None
         DataKind.UNSTRUCTURED_FILE,
     }
     assert all(not item.accepted_data_kinds for item in shown)
-    assert all(item.allowed_actions == {ConnectorAction.VIEW} for item in definitions)
+    assert all(
+        item.allowed_actions == {ConnectorAction.VIEW}
+        for item in definitions
+        if item.key != "mongodb"
+    )
+    mongo = next(item for item in definitions if item.key == "mongodb")
+    assert {
+        ConnectorAction.CREATE_SOURCE,
+        ConnectorAction.VALIDATE,
+        ConnectorAction.DISCOVER,
+    } <= mongo.allowed_actions
 
 
 @pytest.mark.parametrize(
@@ -60,12 +72,12 @@ def test_external_postgresql_and_every_catalog_only_mutation_are_denied(
         assert decision.reason
 
 
-def test_core_connector_without_evidence_is_denied_even_if_binding_is_claimed() -> None:
+def test_available_mongodb_connector_allows_create_with_compatible_binding() -> None:
     decision = canonical_connector_catalog().evaluate(
         "mongodb",
         ConnectorAction.CREATE_SOURCE,
         compatible_binding=True,
         requested_data_kind=DataKind.NOSQL,
     )
-    assert decision.allowed is False
-    assert decision.code == "L1-CONNECTOR-NOT-AVAILABLE"
+    assert decision.allowed is True
+    assert decision.code == "L1-CONNECTOR-ACTION-ALLOWED"

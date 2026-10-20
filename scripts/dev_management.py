@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,11 +41,29 @@ def _wait_ready(url: str, attempts: int = 40) -> None:
 
 def run() -> None:
     migration, api, worker, frontend = commands()
-    subprocess.run(migration, cwd=ROOT, check=True, timeout=120)  # noqa: S603
+    environment = os.environ.copy()
+    git = shutil.which("git")
+    revision = ""
+    if git is not None:
+        revision = subprocess.run(  # noqa: S603 - resolved git executable, fixed arguments
+            (git, "rev-parse", "HEAD"),
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+    if len(revision) != 40 or any(character not in "0123456789abcdef" for character in revision):
+        revision = "0" * 40
+    environment.setdefault("DATA_PLATFORM_SOURCE_REVISION", revision)
+    environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
+    subprocess.run(  # noqa: S603
+        migration, cwd=ROOT, check=True, timeout=120, env=environment
+    )
     processes = [
-        subprocess.Popen(api, cwd=ROOT),  # noqa: S603
-        subprocess.Popen(worker, cwd=ROOT),  # noqa: S603
-        subprocess.Popen(frontend, cwd=FRONTEND),  # noqa: S603
+        subprocess.Popen(api, cwd=ROOT, env=environment),  # noqa: S603
+        subprocess.Popen(worker, cwd=ROOT, env=environment),  # noqa: S603
+        subprocess.Popen(frontend, cwd=FRONTEND, env=environment),  # noqa: S603
     ]
     try:
         _wait_ready("http://127.0.0.1:8000/api/management/v1/dashboard")

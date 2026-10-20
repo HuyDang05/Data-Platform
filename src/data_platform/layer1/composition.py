@@ -7,7 +7,7 @@ execution remains unavailable. This module never imports the legacy demo service
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
@@ -15,22 +15,28 @@ from celery import Celery
 
 from data_platform.foundation.infrastructure.db.session import DatabaseRuntime
 from data_platform.layer1.connector_adapters.composition import build_connector_catalog_service
+from data_platform.layer1.management_runtime import MongoManagementFacade
 from data_platform.layer1.source_registry.application.models import AccessContext
 from data_platform.layer1.source_registry.application.ports.persistence import UnitOfWorkFactory
 from data_platform.layer1.source_registry.application.projections import SourceFilter
 from data_platform.layer1.source_registry.application.queries.sources import ListSources
+from data_platform.layer1.source_registry.infrastructure.credentials import (
+    EncryptedFileCredentialVault,
+)
 from data_platform.layer1.source_registry.infrastructure.db.unit_of_work import SqlUnitOfWork
 from data_platform.layer1.validation_discovery.application.durable_workflow import (
     DurableRunCoordinator,
     RunDispatcher,
 )
-from data_platform.layer1.validation_discovery.domain.runs import RunAggregate
-from data_platform.layer1.validation_discovery.domain.values import RunState
 from data_platform.layer1.validation_discovery.infrastructure.db.durable_run_store import (
     SqlDurableRunStore,
 )
 from data_platform.layer1.validation_discovery.workers import register_run_tasks
-from data_platform.layer5.management_gateway.application import GatewayService
+from data_platform.layer5.management_gateway.application import (
+    CredentialVault,
+    GatewayService,
+    SourceReader,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,40 +53,34 @@ class Layer1Composition:
         return True
 
 
-def build_layer1_composition(*, database: DatabaseRuntime, celery: Celery) -> Layer1Composition:
+def build_layer1_composition(
+    *, database: DatabaseRuntime, celery: Celery, secret_root: Path | None = None
+) -> Layer1Composition:
     catalog = build_connector_catalog_service()
-    source_reader = SourceRegistryQueryFacade(database)
+    if secret_root is None:
+        raise ValueError("secret_root is required for production source management")
+    credential_vault = EncryptedFileCredentialVault(secret_root)
     durable_runs = DurableRunCoordinator(
         SqlDurableRunStore(database.session_factory), CeleryRunDispatcher(celery)
     )
 
-    def fail_unavailable(kind: str, run_id: UUID) -> None:
-        def handler(run: RunAggregate) -> RunAggregate:
-            return run.finish(
-                RunState.FAILED,
-                now=datetime.now(UTC),
-                code="CONNECTOR_NOT_AVAILABLE",
-            )
-
-        durable_runs.execute(
-            kind,
-            run_id,
-            worker_id=f"layer1-{kind}-worker",
-            now=datetime.now(UTC),
-            handler=handler,
-        )
+    source_reader = MongoManagementFacade(database, credential_vault, durable_runs)
 
     def execute_validation(run_id: UUID) -> None:
-        fail_unavailable("validation", run_id)
+        source_reader.execute_validation(run_id)
 
     def execute_discovery(run_id: UUID) -> None:
-        fail_unavailable("discovery", run_id)
+        source_reader.execute_discovery(run_id)
 
     register_run_tasks(celery, execute_validation, execute_discovery)
     return Layer1Composition(
         database=database,
         celery=celery,
-        management_gateway=GatewayService(catalog, source_reader),
+        management_gateway=GatewayService(
+            catalog,
+            cast(SourceReader, source_reader),
+            cast(CredentialVault, credential_vault),
+        ),
         durable_runs=durable_runs,
         provider_execution_ready=any(
             item.runtime_status.value == "AVAILABLE" for item in catalog.list_definitions()

@@ -173,7 +173,9 @@ def build_runtime(
         check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
     )
-    layer1 = build_layer1_composition(database=database, celery=celery)
+    layer1 = build_layer1_composition(
+        database=database, celery=celery, secret_root=runtime_settings.secret_root
+    )
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,

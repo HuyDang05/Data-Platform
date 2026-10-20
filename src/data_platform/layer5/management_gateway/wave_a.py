@@ -11,7 +11,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from data_platform.layer1.connector_adapters.application.catalog import ConnectorCatalogService
@@ -134,7 +134,10 @@ class PersistentWaveAManager:
             self._save()
         return self._public_source(item)
 
-    def request_run(self, source_id: str, kind: str) -> dict[str, Any]:
+    def request_run(
+        self, source_id: str, kind: str, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        del context
         source = self.source(source_id)
         if kind.upper() not in source["allowed_actions"]:
             raise GatewayUnavailable("MANAGEMENT_ACTION_DENIED", "action is not allowed", 409)
@@ -459,7 +462,7 @@ class PersistentWaveAManager:
             ) from None
         if candidate["state"] in {"PUBLISHED", "REJECTED"}:
             raise GatewayUnavailable("M03-CANDIDATE-TERMINAL", "candidate is terminal", 409)
-        return candidate
+        return cast(dict[str, Any], candidate)
 
     def _asset_projection(
         self, source: dict[str, Any], asset: dict[str, Any], position: int

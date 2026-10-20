@@ -26,7 +26,8 @@ No Layer 1 implementation is owned or redefined by this module.
 | O08 | safe audit page | operational component/browser evidence |
 | O09 | two reference golden paths, eligibility/stale/idempotency/role/restart negatives | `integration/layer5/evidence/l5-m02-review-publication.md` |
 
-Full UI-to-provider golden paths are not claimed while canonical Wave A remains `BETA`.
+The earlier preview-only golden paths remain historical evidence; canonical MongoDB execution is
+tracked separately below, while file-provider golden paths are still pending.
 
 ## Canonical-runtime error containment (2026-10-20)
 
@@ -35,3 +36,16 @@ browser-safe Problem Details 503 instead of an unhandled 500. Production navigat
 routes do not query those capabilities. Regression evidence consists of 11 focused backend tests,
 14 frontend unit/component tests, the accessibility smoke, API drift check, production build and a
 desktop/narrow browser run whose network log contains only dashboard, connector and source GETs.
+
+## MongoDB Atlas self-service delta (2026-10-20)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| WEB-FR-016–018 | Atlas six-step wizard, encrypted credential vault, M01 registration facade | vault, gateway contract/API and source-registry tests |
+| WEB-FR-019 | PyMongo metadata-only client and durable M03 validate/discover workers | adapter tests, M03 durable-store tests and architecture suite |
+| WEB-FR-020 | source detail polling and collection/validator/index projection | component tests and desktop/narrow source-wizard screenshots |
+| Atlas deployment acceptance | user-owned Atlas project | pending one real UI validation/discovery run; see `integration/layer5/evidence/mongodb-atlas-ui-readiness.md` |
+
+MongoDB is now the sole core connector with production create/validate/discover actions. The
+synchronous Wave A preview manager remains transition reference only and is not composed by
+`build_layer1_composition`.

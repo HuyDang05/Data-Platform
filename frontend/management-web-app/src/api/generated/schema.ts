@@ -444,18 +444,33 @@ export interface components {
             correlation_id: string;
         };
         SourceCreateRequest: {
-            connector_key: string;
+            /** @enum {string} */
+            connector_key: "mongodb";
             source_key: string;
             display_name: string;
-            /** @description Opaque server-managed reference; never secret material */
-            credential_ref: string;
+            credential: components["schemas"]["MongoDBCredentialInput"];
             technical_owner_id: string;
-            endpoint: {
-                [key: string]: unknown;
-            };
-            scope: {
-                [key: string]: unknown;
-            };
+            endpoint: components["schemas"]["MongoDBEndpointInput"];
+            scope: components["schemas"]["MongoDBScopeInput"];
+        };
+        MongoDBCredentialInput: {
+            username: string;
+            /** Format: password */
+            password: string;
+            /** @default admin */
+            auth_source: string;
+        };
+        MongoDBEndpointInput: {
+            /** @description Credential-free Atlas SRV hostname */
+            srv_host: string;
+            database: string;
+            /** @enum {string} */
+            tls_mode: "REQUIRED";
+        };
+        MongoDBScopeInput: {
+            database: string;
+            include_collections?: string[];
+            exclude_collections?: string[];
         };
         Source: {
             source_id: string;
@@ -754,6 +769,7 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-Organization-ID": string;
                 "X-Principal-ID": string;
                 "X-Roles": string;
             };
@@ -781,6 +797,7 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-Organization-ID": string;
                 "X-Principal-ID": string;
                 "X-Roles": string;
             };

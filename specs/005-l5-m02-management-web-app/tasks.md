@@ -88,7 +88,7 @@
 - [X] T040 [S] Implement candidate review, HITL eligibility, approval/rejection/request-changes, publication receipt and handoff state in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O02/O04–O07.
 - [X] T041 [S] Implement browser-safe audit list/detail filters in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O08.
 - [X] T042 [S] Enable only completed navigation/routes in `frontend/management-web-app/src/app/` per AC1.
-- [ ] T043 [T] Add unit/component/accessibility/browser journeys and all negative publication cases in `frontend/management-web-app/src/` and `e2e/` per O09/AC1–AC9 (route/empty-state browser evidence and backend negatives complete; full UI mutation journey blocked by Wave A BETA gate).
+- [ ] T043 [T] Add unit/component/accessibility/browser journeys and all negative publication cases in `frontend/management-web-app/src/` and `e2e/` per O09/AC1–AC9 (MongoDB onboarding browser evidence is complete; full review/publication and file-provider mutation journeys remain pending).
 - [X] T044 [E] Record screenshots, route matrix, network evidence, checkpoint result and rollback in `specs/005-l5-m02-management-web-app/traceability.md` and `integration/layer5/evidence/l5-m02-review-publication.md` per AC10.
 
 **Dependency**: T036 → T037 → T038/T039/T040/T041 → T042 → T043 → T044. No review or publish decision is client-authoritative.
@@ -112,3 +112,14 @@
 - [X] T054 [E] Align the route contract and local/user runbooks with the canonical production capability boundary.
 
 **Dependency**: T050/T051/T052 → T053 → T054. This phase contains runtime errors; it does not claim M03 production parity or complete T039/T043/T045–T049.
+
+## Phase 11: MongoDB Atlas self-service onboarding
+
+- [X] T055 [C] Specify one-time credential capture, masked receipt and explicit Atlas validate/discover behavior in `specs/005-l5-m02-management-web-app/spec.md` and the L5-M01 OpenAPI contract.
+- [X] T056 [D] Implement a server-managed credential vault and MongoDB source registration orchestration without returning raw secrets.
+- [X] T057 [I] Compose the pinned PyMongo adapter with durable M03 validation/discovery workers and production source projections.
+- [X] T058 [S] Replace the generic source form with MongoDB Atlas fields, masked review and receipt; enable source create/detail from backend policy.
+- [X] T059 [T] Add contract, secret-redaction, adapter, API, component and browser tests for credential isolation, normalized timeout failures and durable refresh recovery.
+- [ ] T060 [E] Run deployment acceptance against a user-owned Atlas project and record the validation/discovery run IDs. The shipped connector is `AVAILABLE` from executable adapter and contract evidence; environment-specific acceptance cannot be fabricated without an Atlas account.
+
+**Dependency**: T055 → T056 → T057 → T058 → T059 → T060. T060 is the remaining live deployment-evidence gate, not a reason to collect credentials outside the UI or reactivate the synchronous preview manager.

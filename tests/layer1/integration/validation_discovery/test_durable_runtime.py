@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from celery import Celery
@@ -5,14 +6,16 @@ from celery import Celery
 from data_platform.layer1.composition import build_layer1_composition
 
 
-def test_main_composition_registers_real_durable_run_tasks_without_demo() -> None:
+def test_main_composition_registers_real_durable_run_tasks_without_demo(tmp_path: Path) -> None:
     database = MagicMock()
     celery = Celery("layer1-composition-test", broker="memory://")
 
-    composition = build_layer1_composition(database=database, celery=celery)
+    composition = build_layer1_composition(
+        database=database, celery=celery, secret_root=tmp_path / "secrets"
+    )
 
     assert composition.ready
-    assert not composition.provider_execution_ready
+    assert composition.provider_execution_ready
     assert "layer1.m03.execute_validation" in celery.tasks
     assert "layer1.m03.execute_discovery" in celery.tasks
     assert len(composition.management_gateway.connectors()) == 15

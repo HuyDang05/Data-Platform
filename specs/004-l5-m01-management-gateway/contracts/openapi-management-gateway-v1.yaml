@@ -69,12 +69,12 @@ paths:
   /api/management/v1/sources/{source_id}/actions/validate:
     post:
       operationId: requestValidation
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/sources/{source_id}/actions/discover:
     post:
       operationId: requestDiscovery
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs:
     get: {operationId: listRuns, responses: {'200': {description: Run page, content: {application/json: {schema: {$ref: '#/components/schemas/RunPage'}}}}}}
@@ -253,15 +253,39 @@ components:
       additionalProperties: false
     SourceCreateRequest:
       type: object
-      required: [connector_key, source_key, display_name, credential_ref, technical_owner_id, endpoint, scope]
+      required: [connector_key, source_key, display_name, credential, technical_owner_id, endpoint, scope]
       properties:
-        connector_key: {type: string}
+        connector_key: {type: string, enum: [mongodb]}
         source_key: {type: string}
         display_name: {type: string}
-        credential_ref: {type: string, description: Opaque server-managed reference; never secret material}
+        credential: {$ref: '#/components/schemas/MongoDBCredentialInput'}
         technical_owner_id: {type: string}
-        endpoint: {type: object, additionalProperties: true}
-        scope: {type: object, additionalProperties: true}
+        endpoint: {$ref: '#/components/schemas/MongoDBEndpointInput'}
+        scope: {$ref: '#/components/schemas/MongoDBScopeInput'}
+      additionalProperties: false
+    MongoDBCredentialInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
+        password: {type: string, minLength: 1, maxLength: 1024, format: password, writeOnly: true}
+        auth_source: {type: string, default: admin}
+      additionalProperties: false
+    MongoDBEndpointInput:
+      type: object
+      required: [srv_host, database, tls_mode]
+      properties:
+        srv_host: {type: string, description: Credential-free Atlas SRV hostname}
+        database: {type: string, minLength: 1}
+        tls_mode: {type: string, enum: [REQUIRED]}
+      additionalProperties: false
+    MongoDBScopeInput:
+      type: object
+      required: [database]
+      properties:
+        database: {type: string, minLength: 1}
+        include_collections: {type: array, items: {type: string}}
+        exclude_collections: {type: array, items: {type: string}}
       additionalProperties: false
     Source:
       type: object

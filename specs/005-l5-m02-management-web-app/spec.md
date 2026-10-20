@@ -76,6 +76,28 @@ have real content.
 3. **Given** a planned destination, **when** shown in navigation, **then** it cannot be invoked and
    is labelled as not yet available.
 
+### US-05 — Configure MongoDB Atlas entirely in the product (Priority P1)
+
+A professional operator selects MongoDB, enters source identity, Atlas SRV host, database and
+collection scope, then supplies username/password once through the six-step wizard. The browser
+submits the credential only to L5-M01, never persists it, and never receives it back. The backend
+returns a masked credential receipt/reference. The operator can explicitly validate and discover,
+follow the durable run after refresh, and inspect discovered databases, collections, declared
+validators and indexes.
+
+**Acceptance scenarios**
+
+1. **Given** MongoDB is available, **when** the wizard opens, **then** it accepts a credential-free
+   SRV host, target database and optional collection include/exclude scope.
+2. **Given** valid credentials, **when** create completes, **then** the response contains only a
+   credential reference and the password is absent from browser storage, logs and projections.
+3. **Given** a source, **when** the operator explicitly requests validate or discover, **then** the
+   command returns 202 plus a durable run location and refresh resumes polling without rerunning it.
+4. **Given** invalid credentials, DNS/TLS failure or timeout, **when** a run finishes, **then** a
+   safe normalized error is shown without echoing URI, username or password.
+5. **Given** discovery succeeds, **then** only metadata is returned; documents are never read or
+   sent to the browser.
+
 ### Edge cases
 
 - The gateway returns malformed or incomplete payloads; the UI reports a contract/data error.
@@ -196,8 +218,9 @@ overview, configuration versions, validation, discovery, data model/assets, publ
 validate/discover are user-triggered and polling stops on terminal state. Refresh reuses the durable
 run/source identifiers and never starts provider work.
 
-Because Wave A is presently `BETA`, the wizard honestly renders its locked state. The UI behavior is
-implemented, but golden-path browser acceptance remains pending connector promotion.
+MongoDB is now `AVAILABLE` from executable adapter and contract evidence, so the wizard enables its
+Atlas path. S3 and Google Drive remain locked until their own adapters and evidence are composed.
+Live acceptance against a user-owned Atlas project remains an environment-specific checkpoint.
 
 ## Operational review UI delta (2026-10-16)
 

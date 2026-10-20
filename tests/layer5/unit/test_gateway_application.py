@@ -1,4 +1,6 @@
+from dataclasses import dataclass
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -18,12 +20,57 @@ class SourceReader:
         )
         return [{"source_id": "source-one", "token": "must-not-leak"}], None
 
+    def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
+        assert "credential" not in body
+        assert body["credential_ref"] == str(CREDENTIAL_ID)
+        return {"source_id": "source-one", "credential_ref": body["credential_ref"]}
+
+
+CREDENTIAL_ID = uuid4()
+
+
+@dataclass(frozen=True)
+class Receipt:
+    reference_id: UUID
+
+
+class CredentialVault:
+    stored: tuple[str, str, str, str, str] | None = None
+    revoked: tuple[UUID, str, str, str] | None = None
+
+    def store_username_password(self, **values: str) -> Receipt:
+        self.stored = (
+            values["organization_id"], values["username"], values["password"],
+            values["auth_source"], values["actor"],
+        )
+        return Receipt(CREDENTIAL_ID)
+
+    def revoke(
+        self, reference_id: UUID, organization_id: str, *, actor: str, reason: str
+    ) -> None:
+        self.revoked = (reference_id, organization_id, actor, reason)
+
 
 def test_gateway_maps_public_source_reader_and_redacts() -> None:
     service = GatewayService(build_connector_catalog_service(), SourceReader())
     items, cursor = service.sources("org-one", "operator-one", frozenset({"PLATFORM_ADMIN"}), 50)
     assert cursor is None
     assert items == [{"source_id": "source-one", "token": "[REDACTED]"}]
+
+
+def test_create_source_exchanges_one_time_secret_for_reference() -> None:
+    vault = CredentialVault()
+    service = GatewayService(build_connector_catalog_service(), SourceReader(), vault)
+
+    result = service.create_source({
+        "connector_key": "mongodb",
+        "organization_id": "org-one",
+        "requested_by": "operator-one",
+        "credential": {"username": "reader", "password": "raw-secret", "auth_source": "admin"},
+    })
+
+    assert vault.stored == ("org-one", "reader", "raw-secret", "admin", "operator-one")
+    assert result == {"source_id": "source-one", "credential_ref": str(CREDENTIAL_ID)}
 
 
 @pytest.mark.parametrize("capability", ["assets", "runs", "candidates", "audit"])

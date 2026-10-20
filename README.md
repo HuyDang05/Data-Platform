@@ -60,8 +60,9 @@ against already configured PostgreSQL/Redis, use:
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
 
-This is a development entry point, not cutover evidence. Provider actions remain locked while all
-six core connectors are `BETA` and live conformance is pending.
+This is a development entry point, not cutover evidence. MongoDB Atlas source creation,
+validation and metadata-only discovery are enabled; the other core connectors remain locked until
+their own executable evidence is complete.
 
 `down` never removes volumes. The reset did not connect to, migrate, truncate or delete any
 pre-existing database or Docker volume.
