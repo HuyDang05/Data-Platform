@@ -8,8 +8,9 @@
 | `/` | redirect | none | redirect to dashboard |
 | unknown | not found | none | return to dashboard/catalog |
 
-Sources, Assets, Operations/Runs, Approvals, Audit and Settings are rendered as disabled IA items
-without an `href`, router navigation or keyboard action.
+The Sources list is enabled. Source creation/detail, Assets, Operations/Runs, Approvals, Audit and
+Settings are rendered as disabled IA items without an `href`, router navigation or keyboard
+action in the canonical production composition.
 
 ## Network policy
 
@@ -34,6 +35,9 @@ does not replace generated response types.
 | `/approvals`, `/approvals/:id` | Explicit HITL/decision/publish mutations with actor and reason |
 | `/audit` | Read browser-safe audit projection only |
 
-`/settings` remains disabled. A navigation item is enabled only when its page has a real gateway
-query and honest loading, empty and error states. The earlier GET-only rule is superseded for the
-explicit review, decision and publication commands above; page initialization remains GET-only.
+These routes are reserved and their page implementations remain available for the preview manager,
+but the 2026-10-20 canonical runtime does not compose the required M03 projection. Production
+navigation therefore keeps them disabled; direct deep links render a no-request unavailable state.
+The gateway returns Problem Details `503 MANAGEMENT_DEPENDENCY_UNAVAILABLE` if a client calls an
+uncomposed capability. `/settings` remains disabled. A navigation item is enabled only when its
+page has a real production gateway query and honest loading, empty and error states.

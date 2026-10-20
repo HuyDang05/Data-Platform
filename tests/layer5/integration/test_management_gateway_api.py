@@ -43,6 +43,16 @@ def test_catalog_is_real_and_unsupported_command_fails_explicitly() -> None:
     assert denied.headers["content-type"].startswith("application/problem+json")
 
 
+def test_uncomposed_operational_queries_fail_closed_with_problem_details() -> None:
+    client = _client()
+
+    for path in ("assets", "runs", "candidates", "audit"):
+        response = client.get(f"/api/management/v1/{path}")
+        assert response.status_code == 503
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["code"] == "MANAGEMENT_DEPENDENCY_UNAVAILABLE"
+
+
 def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
     app = FastAPI()
     catalog = _catalog()

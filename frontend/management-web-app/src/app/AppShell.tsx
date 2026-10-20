@@ -56,7 +56,7 @@ export function AppShell() {
   return (
     <Layout className="app-layout">
       {screens.lg ? <Sider width={248} className="app-sider">{brand}<Navigation /></Sider> : (
-        <Drawer title={brand} placement="left" width={280} open={drawerOpen} onClose={() => setDrawerOpen(false)} styles={{body: {padding: 0, background: '#08284a'}}}>
+        <Drawer title={brand} placement="left" size={280} open={drawerOpen} onClose={() => setDrawerOpen(false)} styles={{body: {padding: 0, background: '#08284a'}}}>
           <Navigation onNavigate={() => setDrawerOpen(false)} />
         </Drawer>
       )}

@@ -14,7 +14,7 @@ export function ErrorState({error, retry}: {error: Error; retry: () => void}) {
     <Alert
       type="error"
       showIcon
-      message="Không thể tải dữ liệu"
+      title="Không thể tải dữ liệu"
       description={error.message}
       action={<Button icon={<ReloadOutlined />} onClick={retry}>Thử lại</Button>}
     />

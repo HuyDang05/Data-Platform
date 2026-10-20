@@ -86,9 +86,11 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
-`/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Operations/Runs, Approvals and
-Audit have implemented routes. Settings remains visibly disabled. Mutations remain subject to the
-backend allowed-action policy; no page load starts validation, discovery or publication.
+`/api/management` to L5-M01. The canonical production composition currently enables Dashboard,
+Connectors and the Sources list. Source creation/detail, Assets, Operations/Runs, Approvals, Audit
+and Settings remain visibly disabled until their M01/M03 projections and commands are composed in
+the production runtime. Their deep links render an honest unavailable state without issuing an API
+request. No page load starts validation, discovery or publication.
 
 After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
 the sole frontend root. A successful `npm run build` alone does not authorize that switch. Do not

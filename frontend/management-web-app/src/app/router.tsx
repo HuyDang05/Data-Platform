@@ -5,12 +5,13 @@ import {DashboardPage} from '../features/dashboard/DashboardPage';
 import {ConnectorCatalogPage} from '../features/connectors/ConnectorCatalogPage';
 import {ConnectorDetailPage} from '../features/connectors/ConnectorDetailPage';
 import {SourceListPage} from '../features/sources/SourceListPage';
-import {SourceCreatePage} from '../features/sources/SourceCreatePage';
-import {SourceDetailPage} from '../features/sources/SourceDetailPage';
-import {ApprovalDetailPage, ApprovalListPage, AssetDetailPage, AssetExplorerPage, AuditPage, RunDetailPage, RunListPage} from '../features/operations/OperationalPages';
 
 function NotFound() {
   return <Result status="404" title="Không tìm thấy trang" subTitle="Địa chỉ này chưa tồn tại trong Management Web App." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
+}
+
+function UnavailablePage({title}: {title: string}) {
+  return <Result status="info" title={title} subTitle="Production gateway chưa compose projection này. Chức năng được giữ khóa để không hiển thị dữ liệu mẫu hoặc phát sinh lỗi máy chủ." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
 }
 
 export const router = createBrowserRouter([
@@ -20,15 +21,12 @@ export const router = createBrowserRouter([
     {path: 'connectors', element: <ConnectorCatalogPage />},
     {path: 'connectors/:connectorKey', element: <ConnectorDetailPage />},
     {path: 'sources', element: <SourceListPage />},
-    {path: 'sources/new', element: <SourceCreatePage />},
-    {path: 'sources/:sourceId', element: <SourceDetailPage />},
-    {path: 'assets', element: <AssetExplorerPage />},
-    {path: 'assets/:assetId', element: <AssetDetailPage />},
-    {path: 'operations/runs', element: <RunListPage />},
-    {path: 'operations/runs/:runId', element: <RunDetailPage />},
-    {path: 'approvals', element: <ApprovalListPage />},
-    {path: 'approvals/:candidateId', element: <ApprovalDetailPage />},
-    {path: 'audit', element: <AuditPage />},
+    {path: 'sources/new', element: <UnavailablePage title="Tạo nguồn chưa khả dụng" />},
+    {path: 'sources/:sourceId', element: <UnavailablePage title="Chi tiết nguồn chưa khả dụng" />},
+    {path: 'assets/*', element: <UnavailablePage title="Tài sản dữ liệu chưa khả dụng" />},
+    {path: 'operations/runs/*', element: <UnavailablePage title="Vận hành / Runs chưa khả dụng" />},
+    {path: 'approvals/*', element: <UnavailablePage title="Phê duyệt chưa khả dụng" />},
+    {path: 'audit', element: <UnavailablePage title="Nhật ký kiểm toán chưa khả dụng" />},
     {path: '*', element: <NotFound />},
   ]},
 ]);

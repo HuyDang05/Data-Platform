@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any, NoReturn, Protocol, cast
 
@@ -59,6 +60,15 @@ class GatewayService:
         self._catalog = catalog
         self._source_reader = source_reader
 
+    def _reader_method(self, name: str, capability: str) -> Callable[..., Any]:
+        reader = self._source_reader
+        if reader is None:
+            self.unavailable(capability)
+        method = getattr(reader, name, None)
+        if not callable(method):
+            self.unavailable(capability)
+        return cast(Callable[..., Any], method)
+
     def dashboard(self) -> dict[str, Any]:
         definitions = self._catalog.list_definitions()
         return {
@@ -82,69 +92,54 @@ class GatewayService:
     def sources(
         self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
     ) -> tuple[list[dict[str, Any]], str | None]:
-        reader = self._source_reader
-        if reader is None:
-            self.unavailable("sources")
-        items, cursor = reader.list_sources(organization_id, principal_id, roles, page_size)
+        method = self._reader_method("list_sources", "sources")
+        items, cursor = method(organization_id, principal_id, roles, page_size)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
     def source(self, source_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("sources")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.source(source_id)))
+        method = self._reader_method("source", "source detail")
+        return cast(dict[str, Any], sanitize_projection(method(source_id)))
 
     def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("sources")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.create_source(body)))
+        method = self._reader_method("create_source", "source creation")
+        return cast(dict[str, Any], sanitize_projection(method(body)))
 
     def request_run(self, source_id: str, kind: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable(kind)
+        method = self._reader_method("request_run", kind)
         return cast(
-            dict[str, Any], sanitize_projection(self._source_reader.request_run(source_id, kind))
+            dict[str, Any], sanitize_projection(method(source_id, kind))
         )
 
     def run(self, run_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("runs")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.run(run_id)))
+        method = self._reader_method("run", "runs")
+        return cast(dict[str, Any], sanitize_projection(method(run_id)))
 
     def cancel_run(self, run_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("runs")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.cancel(run_id)))
+        method = self._reader_method("cancel", "run cancellation")
+        return cast(dict[str, Any], sanitize_projection(method(run_id)))
 
     def retry_run(self, run_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("runs")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.retry(run_id)))
+        method = self._reader_method("retry", "run retry")
+        return cast(dict[str, Any], sanitize_projection(method(run_id)))
 
     def page(self, capability: str) -> tuple[list[dict[str, Any]], str | None]:
-        if self._source_reader is None:
-            self.unavailable(capability)
-        method = getattr(self._source_reader, f"list_{capability}")
+        method = self._reader_method(f"list_{capability}", capability)
         items, cursor = method()
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
     def asset(self, asset_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("assets")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.asset(asset_id)))
+        method = self._reader_method("asset", "assets")
+        return cast(dict[str, Any], sanitize_projection(method(asset_id)))
 
     def candidate(self, candidate_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("candidates")
-        return cast(
-            dict[str, Any], sanitize_projection(self._source_reader.candidate(candidate_id))
-        )
+        method = self._reader_method("candidate", "candidates")
+        return cast(dict[str, Any], sanitize_projection(method(candidate_id)))
 
     def review_asset(
         self, candidate_id: str, asset_id: str, body: dict[str, Any], actor: str
     ) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("candidates")
-        result = self._source_reader.review_asset(
+        method = self._reader_method("review_asset", "candidate review")
+        result = method(
             candidate_id,
             asset_id,
             decision=str(body.get("decision", "")),
@@ -156,9 +151,8 @@ class GatewayService:
     def decide_candidate(
         self, candidate_id: str, action: str, body: dict[str, Any], actor: str
     ) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("candidates")
-        result = self._source_reader.decide_candidate(
+        method = self._reader_method("decide_candidate", "candidate decision")
+        result = method(
             candidate_id, action=action, actor=actor, reason=str(body.get("reason", ""))
         )
         return cast(dict[str, Any], sanitize_projection(result))
@@ -166,9 +160,8 @@ class GatewayService:
     def publish_candidate(
         self, candidate_id: str, body: dict[str, Any], actor: str, idempotency_key: str
     ) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("candidates")
-        result = self._source_reader.publish(
+        method = self._reader_method("publish", "candidate publication")
+        result = method(
             candidate_id,
             actor=actor,
             reason=str(body.get("reason", "")),
@@ -178,15 +171,13 @@ class GatewayService:
         return cast(dict[str, Any], sanitize_projection(result))
 
     def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]:
-        if self._source_reader is None:
-            self.unavailable("manifests")
-        items, cursor = self._source_reader.manifests(source_id)
+        method = self._reader_method("manifests", "manifests")
+        items, cursor = method(source_id)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
     def handoff(self, manifest_id: str) -> dict[str, Any]:
-        if self._source_reader is None:
-            self.unavailable("handoff")
-        return cast(dict[str, Any], sanitize_projection(self._source_reader.handoff(manifest_id)))
+        method = self._reader_method("handoff", "handoff")
+        return cast(dict[str, Any], sanitize_projection(method(manifest_id)))
 
     @staticmethod
     def unavailable(capability: str) -> NoReturn:

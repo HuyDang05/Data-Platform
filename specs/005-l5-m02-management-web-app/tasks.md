@@ -102,3 +102,13 @@
 - [ ] T049 [E] Update user guide, route matrix, version/support matrix and cutover/rollback report per H08/H09 (documents updated; final cutover evidence remains blocked).
 
 **Dependency**: T045 → T046/T047 → T048 → T049. Legacy removal is not authorized by this phase.
+
+## Phase 10: 2026-10-20 canonical-runtime error containment
+
+- [X] T050 [A] Fail closed with Problem Details 503 when a gateway reader lacks an operational capability in `src/data_platform/layer5/management_gateway/application.py`, with unit and API regression coverage.
+- [X] T051 [S] Disable navigation and API reads for operational routes absent from the canonical composition while retaining honest deep-link states in `frontend/management-web-app/src/app/`.
+- [X] T052 [S] Replace deprecated Ant Design props and add the SVG favicon in `frontend/management-web-app/`.
+- [X] T053 [T] Update browser E2E to prove unsupported routes issue no API request and rerun typecheck, lint, tests, accessibility, contract drift and production build gates.
+- [X] T054 [E] Align the route contract and local/user runbooks with the canonical production capability boundary.
+
+**Dependency**: T050/T051/T052 → T053 → T054. This phase contains runtime errors; it does not claim M03 production parity or complete T039/T043/T045–T049.

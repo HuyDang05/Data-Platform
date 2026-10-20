@@ -30,7 +30,7 @@ export function DashboardPage() {
         <div><Text className="eyebrow">TRUNG TÂM VẬN HÀNH</Text><Title level={1}>Tổng quan nền tảng</Title><Paragraph>Nắm bắt sức khỏe và mức độ sẵn sàng, không trộn quy trình cấu hình nguồn vào dashboard.</Paragraph></div>
         <Button icon={<SyncOutlined spin={query.isFetching} />} onClick={() => void query.refetch()}>Làm mới</Button>
       </header>
-      {query.isFetching && <Alert type="info" showIcon message="Dữ liệu đang được làm mới; thông tin bên dưới có thể đã cũ." />}
+      {query.isFetching && <Alert type="info" showIcon title="Dữ liệu đang được làm mới; thông tin bên dưới có thể đã cũ." />}
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tổng connectors" value={data.connector_count} prefix={<ApiOutlined />} /></Card></Col>
         <Col xs={24} sm={12} xl={6}><Card><Statistic title="Connectors sẵn sàng" value={data.available_connector_count} prefix={<CheckCircleOutlined />} /></Card></Col>
