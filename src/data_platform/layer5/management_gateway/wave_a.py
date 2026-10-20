@@ -52,7 +52,13 @@ class PersistentWaveAManager:
         temp.replace(self._path)
 
     def list_sources(self, *_: Any, **__: Any) -> tuple[list[dict[str, Any]], str | None]:
-        return list(self._state["sources"].values()), None
+        organization_id = str(_[0]) if _ else ""
+        values = [
+            source
+            for source in self._state["sources"].values()
+            if not organization_id or source.get("organization_id") == organization_id
+        ]
+        return values, None
 
     def source(self, source_id: str) -> dict[str, Any]:
         try:
@@ -87,6 +93,7 @@ class PersistentWaveAManager:
         now, source_id, config_id = datetime.now(UTC).isoformat(), str(uuid4()), str(uuid4())
         item = {
             "source_id": source_id,
+            "organization_id": str(body.get("organization_id", "thesis-org")),
             "source_key": str(body.get("source_key", "")).strip(),
             "display_name": str(body.get("display_name", "")).strip(),
             "connector_key": connector_key,
@@ -117,7 +124,13 @@ class PersistentWaveAManager:
                     "L1-SOURCE-KEY-DUPLICATE", "source key already exists", 409
                 )
             self._state["sources"][source_id] = item
-            self._audit("SOURCE_CREATED", source_id, "operator", "COMMITTED", "source registered")
+            self._audit(
+                "SOURCE_CREATED",
+                source_id,
+                str(body.get("requested_by", "operator")),
+                "COMMITTED",
+                "source registered",
+            )
             self._save()
         return self._public_source(item)
 

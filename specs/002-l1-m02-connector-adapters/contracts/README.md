@@ -62,3 +62,9 @@ covers its narrow provider transport and local file-backed credential resolution
 retry orchestration, telemetry, numeric resource enforcement, performance, deployment, other
 providers and checkpoint promotion remain deferred. Review must not promote CP02 based only on
 this directory.
+
+## Wave B configuration candidate
+
+`wave-b-config-v1.schema.json` defines the provider-neutral DynamoDB, Cassandra and SharePoint
+configuration boundary. It requires TLS and an opaque credential UUID and rejects common raw-secret
+fields. It is `DRAFT`; the adapters remain `BETA`/VIEW-only until live conformance is retained.

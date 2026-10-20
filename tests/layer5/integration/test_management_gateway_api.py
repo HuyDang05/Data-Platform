@@ -12,6 +12,12 @@ from data_platform.layer5.management_gateway.application import GatewayService, 
 from data_platform.layer5.management_gateway.wave_a import PersistentWaveAManager
 from tests.layer5.unit.test_wave_a_management import _catalog
 
+OPERATOR_HEADERS = {
+    "X-Organization-ID": "org",
+    "X-Principal-ID": "operator",
+    "X-Roles": "OPERATOR",
+}
+
 
 def _client() -> TestClient:
     app = FastAPI()
@@ -30,7 +36,7 @@ def test_catalog_is_real_and_unsupported_command_fails_explicitly() -> None:
 
     denied = client.post(
         "/api/management/v1/sources",
-        headers={"Idempotency-Key": "source-1"},
+        headers={**OPERATOR_HEADERS, "Idempotency-Key": "source-1"},
         json={"payload": {}},
     )
     assert denied.status_code == 503
@@ -56,7 +62,9 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "scope": {"path": "sales"},
     }
     created = client.post(
-        "/api/management/v1/sources", headers={"Idempotency-Key": "create-1"}, json=body
+        "/api/management/v1/sources",
+        headers={**OPERATOR_HEADERS, "Idempotency-Key": "create-1"},
+        json=body,
     )
     assert created.status_code == 201 and created.headers["location"].endswith(
         created.json()["source_id"]
@@ -71,13 +79,13 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
     assert client.get(f"/api/management/v1/sources/{source_id}").status_code == 200
     accepted = client.post(
         f"/api/management/v1/sources/{source_id}/actions/discover",
-        headers={"Idempotency-Key": "discover-1"},
+        headers={**OPERATOR_HEADERS, "Idempotency-Key": "discover-1"},
     )
     assert accepted.status_code == 202 and accepted.headers["retry-after"] == "1"
     run_id = accepted.json()["run_id"]
     assert client.get(f"/api/management/v1/runs/{run_id}").json()["state"] == "RUNNING"
     assert client.get(f"/api/management/v1/runs/{run_id}").json()["state"] == "SUCCEEDED"
-    retry = client.post(f"/api/management/v1/runs/{run_id}/actions/retry")
+    retry = client.post(f"/api/management/v1/runs/{run_id}/actions/retry", headers=OPERATOR_HEADERS)
     assert retry.status_code == 202 and retry.json()["run_id"] != run_id
 
 
@@ -93,9 +101,32 @@ def test_wave_a_routes_reject_missing_keys_and_invalid_actions(tmp_path: Path) -
     assert client.post("/api/management/v1/sources", json={}).status_code == 422
     response = client.post(
         "/api/management/v1/sources/missing/actions/publish",
-        headers={"Idempotency-Key": "x"},
+        headers={**OPERATOR_HEADERS, "Idempotency-Key": "x"},
     )
     assert response.status_code == 422
+
+
+def test_viewer_cannot_issue_operator_commands(tmp_path: Path) -> None:
+    app = FastAPI()
+    catalog = _catalog()
+    app.state.management_gateway = GatewayService(
+        catalog, PersistentWaveAManager(catalog, tmp_path / "rbac.json")
+    )
+    app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
+    app.include_router(create_management_router())
+    client = TestClient(app)
+    response = client.post(
+        "/api/management/v1/sources",
+        headers={
+            "X-Organization-ID": "org",
+            "X-Principal-ID": "viewer",
+            "X-Roles": "VIEWER",
+            "Idempotency-Key": "viewer-create",
+        },
+        json={"connector_key": "mongodb"},
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "MANAGEMENT_FORBIDDEN"
 
 
 def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:

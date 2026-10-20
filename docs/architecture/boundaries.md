@@ -1,12 +1,15 @@
 # Architecture boundaries
 
-## Baseline state
+## Current transition state
 
 The runtime is a modular monolith with three owners:
 
 - `shared`: stable value types, contracts and observability utilities;
 - `foundation`: executable configuration, health, migration, audit and smoke diagnostics;
-- `layer1`: package skeleton only, status `NOT_IMPLEMENTED`.
+- `layer1`: implemented module slices with capability-gated production composition; provider
+  execution remains unavailable and CP03-v2 is NOT PASS;
+- `layer5`: browser-safe management gateway plus React/Vite development application; no production
+  frontend cutover has been approved.
 
 No Layer 2 source package is present.
 
@@ -17,7 +20,8 @@ No Layer 2 source package is present.
 3. API/workers call application use cases; infrastructure implements application ports.
 4. Cross-layer communication may use only a versioned public contract.
 5. Contracts must not import ORM/database implementations.
-6. `bootstrap.py` composes foundation only until an approved Layer 1 module checkpoint.
+6. `bootstrap.py` may compose guarded Layer 1 read/run plumbing, but provider execution and frontend
+   cutover remain fail-closed until approved Layer 1 checkpoints.
 7. New code follows module slices, not historical feature-number slices.
 8. A DRAFT contract is not executable, published or backward-compatibility baseline.
 
@@ -30,9 +34,9 @@ Contract → Domain → Application/Ports → Infrastructure/Adapters
          → API/Worker → Tests → Checkpoint evidence
 ```
 
-The first reserved modules are source registry, connector adapters, and validation/discovery.
-They have no generated spec artifacts yet; [specs/README.md](../../specs/README.md) is the
-reservation ledger.
+The canonical modules are source registry, connector adapters, validation/discovery, management
+gateway and management web application. Their generated artifacts and status are indexed by
+[specs/README.md](../../specs/README.md).
 
 Architecture rules are executable in `scripts/check_architecture.py` and
 `tests/architecture/test_boundaries.py`.

@@ -198,3 +198,15 @@ def test_review_and_publication_negative_gates(tmp_path: Path) -> None:
             idempotency_key="out",
         )
     assert empty.value.code == "M03-NO-ELIGIBLE-ASSETS"
+
+
+def test_source_list_is_organization_scoped(tmp_path: Path) -> None:
+    manager = PersistentWaveAManager(_catalog(), tmp_path / "tenants.json")
+    first = _body("mongodb", "org-a-source", "sales")
+    first["organization_id"] = "org-a"
+    second = _body("mongodb", "org-b-source", "sales")
+    second["organization_id"] = "org-b"
+    manager.create_source(first)
+    manager.create_source(second)
+    visible, _ = manager.list_sources("org-a", "viewer", frozenset({"VIEWER"}), 50)
+    assert [item["source_key"] for item in visible] == ["org-a-source"]

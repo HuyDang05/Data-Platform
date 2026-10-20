@@ -79,3 +79,13 @@ independent files after their input checkpoint. Migration precedes integration; 
 - [X] T035 [E] Record gateway routes, receipts, negative gates, compatibility and rollback in `integration/layer1/evidence/l5-m01-review-publication-gateway.md` per AC2–AC10.
 
 **Dependency**: T031 → T032 → T033 → T034 → T035. Gateway owns no candidate, manifest, audit or handoff state.
+
+## Phase 9: Convergence — security and production composition
+
+- [ ] T036 [A] Replace the local stateful reference manager with browser-safe M01/M02/M03 public facades in production composition per H07 (contradicts).
+- [ ] T037 [A] Enforce Viewer/Operator/Approver/Administrator action policy and organization isolation on every management route per H03 (partial).
+- [ ] T038 [S] Add deployment-profile CSRF/CORS, safe error/log projection and audit completeness controls per H03 (partial).
+- [ ] T039 [T] Add gateway authorization, tenant isolation, secret-canary, concurrency and recovery tests per H03/H05/H09 (partial).
+- [ ] T040 [E] Record security scan and production-route/no-placeholder evidence before cutover per H07/H08 (missing).
+
+**Dependency**: T036 → T037/T038 → T039 → T040.

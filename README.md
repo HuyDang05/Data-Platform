@@ -1,30 +1,30 @@
-# Data Platform — Module-first baseline
+# Data Platform — capability-gated Layer 1 transition
 
-This repository contains the executable foundation runtime plus module-local, incomplete Layer 1
-implementations for L1-M01, L1-M02, and L1-M03. Layer 1 is **not globally activated** and must not
-be treated as operational or complete. The reset baseline was subsequently extended without yet
-wiring the Layer 1 modules into the main API/worker composition.
+This repository contains the executable foundation runtime and a partially assembled Layer 1.
+The main API exposes browser-safe management catalog/read surfaces and the worker registers durable
+run task names, but provider execution fails closed while all six thesis-core connectors remain
+`BETA`. Layer 1 is therefore **not operational or complete** and CP03-v2 remains NOT PASS.
 
 ## Executable scope
 
-Globally executable capabilities are limited to:
+Globally executable capabilities include:
 
 - foundation health, migration compatibility, audit and diagnostic smoke workflow;
 - one PostgreSQL operational database and one Redis broker;
-- one API process and one foundation worker;
-- foundation migration head `f000_0001` through the main process role.
+- one API process and one worker carrying foundation plus capability-gated Layer 1 task names;
+- browser-safe management catalog/source reads; and
+- foundation plus Layer 1 migration chains through the supported process role.
 
-Layer 1 has contracts, domain/application code, SQLAlchemy mappings, isolated migrations,
-module-local routers/workers, and a module-local operational PostgreSQL metadata adapter. The
-adapter resolves the configured file-backed credential reference and produces the M03-owned
-validation/discovery contracts, but it is not yet wired into the M03 workflow. M01/M03 routers are not
-mounted in the main API, their workers are not registered in the main worker, M03 production routes
-still return stub data, and CP03 is DRAFT/NOT PASS. Contract maturity is mixed and recorded in
+Layer 1 has contracts, domain/application code, SQLAlchemy mappings, migrations, six injected-client
+metadata adapter implementations and durable run plumbing. The production composition intentionally
+does not execute providers: submitted runs fail with `CONNECTOR_NOT_AVAILABLE`, and no connector
+offers a create action until live evidence supports `AVAILABLE`. CP03-v2 is NOT PASS. Contract
+maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
 [P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable
-baseline and remaining gaps. No Layer 2 runtime or production frontend is active. An explicit,
+baseline and remaining gaps. No Layer 2 business runtime or production frontend cutover is active. An explicit,
 non-production Demo-0..5 console is available for the narrow PostgreSQL journey below; it does not
-activate Layer 1 in the foundation bootstrap or change any checkpoint status.
+change any checkpoint status.
 
 ## Repository shape
 
@@ -32,8 +32,8 @@ activate Layer 1 in the foundation bootstrap or change any checkpoint status.
 src/data_platform/
 ├── foundation/        # executable platform foundation
 ├── shared/            # stable cross-module kernel/contracts/observability
-├── layer1/            # module-local implementation; globally disabled/incomplete
-└── bootstrap.py       # foundation-only composition root
+├── layer1/            # partially assembled, provider execution capability-gated
+└── bootstrap.py       # foundation plus guarded management composition root
 ```
 
 Layer 1 module specs are indexed in [specs/README.md](specs/README.md). Migration and salvage
@@ -53,6 +53,16 @@ uv run python scripts/dev.py up
 uv run python scripts/dev.py down
 ```
 
+For the complete management development process set (migration, API, worker and React frontend)
+against already configured PostgreSQL/Redis, use:
+
+```powershell
+.venv\Scripts\python.exe scripts/dev_management.py
+```
+
+This is a development entry point, not cutover evidence. Provider actions remain locked while all
+six core connectors are `BETA` and live conformance is pending.
+
 `down` never removes volumes. The reset did not connect to, migrate, truncate or delete any
 pre-existing database or Docker volume.
 
@@ -64,7 +74,7 @@ the executable contract registry, and non-integration tests. The architecture ga
 - foundation/shared do not import layers;
 - Layer 1 domain remains framework-free;
 - cross-layer internals are forbidden;
-- bootstrap remains foundation-only until the Layer 1 activation gate;
+- provider execution remains fail-closed until the Layer 1 activation gate;
 - Layer 1 contracts are versioned and ORM-free;
 - superseded runtime terms and versioned routes do not re-enter active code/config.
 

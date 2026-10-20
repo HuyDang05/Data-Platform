@@ -47,3 +47,11 @@
 Verified results are recorded in `integration/layer1/evidence/l1-m02-business-logic-gates.md`.
 Operational AC03–AC11 and L1-NFR-01/02/03/05(runtime)/07/08/09/14/15/16 remain deferred.
 L1-CP02 remains DRAFT; deterministic fakes are not operational evidence.
+
+## 2026-10-16 Wave B convergence
+
+H01/H02 now map to `wave-b-config-v1.schema.json`, `infrastructure/wave_b.py`, the Wave B adapter
+tests and the shared six-core conformance test. DynamoDB/Cassandra/SharePoint are `BETA`, not
+`AVAILABLE`; live credential/provider/rate-limit/deadline/cancellation proof remains T096/T098.
+The authoritative support/evidence matrix is
+`integration/layer1/evidence/l1-m02-six-connector-conformance.md`.

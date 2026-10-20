@@ -10,22 +10,25 @@
 | Celery / Redis client | 5.6.3 / 6.4.0 |
 | PostgreSQL image | 17.11 bookworm, digest pinned in Compose |
 | Redis image | 7.4.11 bookworm, digest pinned in Compose |
-| Node.js / npm (L5-M02) | 23.7.0 / 10.9.2 |
+| Node.js / npm (L5-M02 supported) | Node `^20.19.0`, `^22.13.0` or `>=24.0.0`; npm 10.9.2 used for this evidence run |
+| Node.js evidence host | 23.7.0 (unsupported by current Vitest/eslint visitor-key engine ranges; do not use for release sign-off) |
 | React / React DOM | 19.3.1 / 19.3.1 |
-| TypeScript / Vite | 5.9.3 / 7.1.12 |
-| React Router / TanStack Query | 7.14.0 / 5.104.2 |
+| TypeScript / Vite | 5.9.3 / 7.3.7 |
+| React Router / TanStack Query | 7.18.4 / 5.104.2 |
 | React Hook Form / Zod | 7.90.0 / 4.6.5 |
 | Ant Design / icons | 6.6.5 / 6.1.0 |
 | openapi-typescript / openapi-fetch | 7.13.0 / 0.17.0 |
-| Vitest / Playwright | 3.2.4 / 1.64.1 |
+| Vitest / Playwright | 4.1.11 / 1.64.1 |
 | Foundation migration | `f000_0001` |
-| Layer 1 migrations | empty reserved namespace |
-| Layer 1 contracts | DRAFT, not executable |
+| Layer 1 migration head | `l1m03_0001`; fresh/upgrade cutover evidence pending |
+| Layer 1 contracts | Mixed DRAFT/implemented; see `integration/layer1/contract-registry.md` |
+| Six core connector adapters | Injected-client metadata adapters; all `BETA`, VIEW-only |
 | Layer 2 runtime | absent |
 
-Provider and document-processing SDKs are intentionally absent from direct dependencies until
-their owning Layer 1 module reaches an approved contract checkpoint.
+Provider SDK construction remains outside the core dependency set. The six adapters consume narrow
+injected client protocols so optional provider profiles can pin SDKs without widening the module
+contract. Live-provider versions must be recorded before any connector becomes `AVAILABLE`.
 
 L5-M02 versions are exact in `frontend/management-web-app/package.json` and
-`package-lock.json`. Vitest remains on 3.2.4 because its 4.x engine excludes the repository's
-current Node 23 runtime.
+`package-lock.json`. Release/CI must use one of the supported Node ranges above. The local Node 23
+run is useful regression evidence but is explicitly not release-sign-off evidence.

@@ -111,6 +111,21 @@ The business goal is to add or evolve a supported connector without changing M01
 
 ### Observable success outcomes
 
+### 2026-10-16 Wave B operational delta
+
+DynamoDB, Cassandra and SharePoint use the same provider-neutral validation/discovery result model
+as Wave A. Their executable bindings are metadata-only and accept opaque credential references:
+
+- DynamoDB exposes table, key schema, declared attributes, indexes and safe billing/capacity metadata
+  through paginated `ListTables` and `DescribeTable`; it never calls item read/scan operations.
+- Cassandra exposes keyspace, table, column/type, partition/clustering key, index and materialized-view
+  facts from system schema metadata; it never selects application rows.
+- SharePoint exposes site, drive/library, folder/file identity, MIME, size, version and modified time
+  through Microsoft Graph metadata; it never downloads file content.
+
+Local executable conformance permits `BETA` plus `VIEW` only. `AVAILABLE` and mutating actions require
+credential security, live-provider conformance, full regression and E2E evidence.
+
 - **SC-01**: Every immutable pinned config resolves to exactly one adapter key, version, checksum, and factory; no implicit version upgrade occurs.
 - **SC-02**: All six baseline source types meet one conformance model for resolution, secret isolation, cancellation, cleanup, pagination, deterministic output, error normalization, and prohibited operations.
 - **SC-03**: Provider audits for Layer 1 validation/discovery contain zero business-payload reads or side-effect operations.

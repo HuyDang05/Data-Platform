@@ -1,0 +1,8 @@
+{
+  "connector_key": "dynamodb",
+  "credential_ref_id": "018f6f4e-7b1c-7d65-a8a6-4d193bfb5f4a",
+  "tls_required": true,
+  "endpoint": {"region": "ap-southeast-1"},
+  "scope": {"table_prefix": "thesis-"},
+  "schema_version": "1.0"
+}

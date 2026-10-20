@@ -71,14 +71,14 @@ export async function getSource(sourceId: string) {
 }
 
 export async function createSource(body: SourceCreateRequest) {
-  const {data, error} = await client.POST('/api/management/v1/sources', {params: {header: {'Idempotency-Key': crypto.randomUUID()}}, body});
+  const {data, error} = await client.POST('/api/management/v1/sources', {params: {header: {...actorHeaders, 'Idempotency-Key': crypto.randomUUID()}}, body});
   if (error || !data) throw toApiError(error);
   return sourceSchema.parse(data);
 }
 
 export async function requestRun(sourceId: string, kind: 'validate' | 'discover') {
   const path = kind === 'validate' ? '/api/management/v1/sources/{source_id}/actions/validate' : '/api/management/v1/sources/{source_id}/actions/discover';
-  const request = kind === 'validate' ? client.POST(path, {params: {path: {source_id: sourceId}, header: {'Idempotency-Key': crypto.randomUUID()}}}) : client.POST(path, {params: {path: {source_id: sourceId}, header: {'Idempotency-Key': crypto.randomUUID()}}});
+  const request = kind === 'validate' ? client.POST(path, {params: {path: {source_id: sourceId}, header: {...actorHeaders, 'Idempotency-Key': crypto.randomUUID()}}}) : client.POST(path, {params: {path: {source_id: sourceId}, header: {...actorHeaders, 'Idempotency-Key': crypto.randomUUID()}}});
   const {data, error} = await request;
   if (error || !data) throw toApiError(error);
   return runSchema.parse(data);

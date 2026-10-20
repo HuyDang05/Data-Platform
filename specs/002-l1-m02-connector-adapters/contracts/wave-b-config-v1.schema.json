@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l1:m02:wave-b-config:v1",
+  "title": "Wave B connector configuration",
+  "type": "object",
+  "required": ["connector_key", "credential_ref_id", "tls_required", "endpoint", "scope"],
+  "properties": {
+    "connector_key": {"enum": ["dynamodb", "cassandra", "sharepoint"]},
+    "credential_ref_id": {"type": "string", "format": "uuid"},
+    "tls_required": {"const": true},
+    "endpoint": {"type": "object", "minProperties": 1, "additionalProperties": true},
+    "scope": {"type": "object", "minProperties": 1, "additionalProperties": true},
+    "schema_version": {"const": "1.0"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"connector_key": {"const": "dynamodb"}}},
+      "then": {
+        "properties": {
+          "endpoint": {"required": ["region"]},
+          "scope": {"required": ["table_prefix"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"connector_key": {"const": "cassandra"}}},
+      "then": {
+        "properties": {
+          "endpoint": {"required": ["contact_points", "port"]},
+          "scope": {"required": ["keyspaces"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"connector_key": {"const": "sharepoint"}}},
+      "then": {
+        "properties": {
+          "endpoint": {"required": ["tenant_id", "site_id"]},
+          "scope": {"required": ["drive_id", "root_id"]}
+        }
+      }
+    }
+  ],
+  "not": {
+    "anyOf": [
+      {"required": ["password"]},
+      {"required": ["secret"]},
+      {"required": ["token"]},
+      {"required": ["connection_string"]}
+    ]
+  },
+  "additionalProperties": false
+}

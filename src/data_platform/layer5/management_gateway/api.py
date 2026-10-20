@@ -23,10 +23,10 @@ def _service(request: Request) -> GatewayService:
 Service = Annotated[GatewayService, Depends(_service)]
 
 
-def _actor(principal_id: str, roles: str) -> str:
+def _actor(principal_id: str, roles: str, allowed_roles: frozenset[str]) -> str:
     role_set = {item.strip() for item in roles.split(",")}
-    if not role_set.intersection({"PLATFORM_ADMIN", "DATA_STEWARD"}):
-        raise GatewayUnavailable("MANAGEMENT_FORBIDDEN", "approval role is required", 403)
+    if not role_set.intersection(allowed_roles | {"ADMINISTRATOR", "PLATFORM_ADMIN"}):
+        raise GatewayUnavailable("MANAGEMENT_FORBIDDEN", "required management role is missing", 403)
     return principal_id
 
 
@@ -65,13 +65,19 @@ def create_management_router() -> APIRouter:
     def create_source(
         service: Service,
         body: Annotated[dict[str, Any], Body()],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         idempotency_key: Annotated[str, Header(alias="Idempotency-Key")] = "",
     ) -> JSONResponse:
         if not idempotency_key.strip():
             raise GatewayUnavailable(
                 "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
             )
-        created = service.create_source(body)
+        actor = _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        created = service.create_source(
+            {**body, "organization_id": organization_id, "requested_by": actor}
+        )
         return JSONResponse(
             created,
             status_code=201,
@@ -87,8 +93,11 @@ def create_management_router() -> APIRouter:
         source_id: str,
         kind: str,
         service: Service,
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
         idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     ) -> JSONResponse:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
         if kind not in {"validate", "discover"} or not idempotency_key.strip():
             raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid run action", 422)
         run = service.request_run(source_id, kind)
@@ -107,11 +116,23 @@ def create_management_router() -> APIRouter:
         return Page(items=items, next_cursor=cursor)
 
     @router.post("/runs/{run_id}/actions/cancel")
-    def cancel_run(run_id: str, service: Service) -> dict[str, Any]:
+    def cancel_run(
+        run_id: str,
+        service: Service,
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
         return service.cancel_run(run_id)
 
     @router.post("/runs/{run_id}/actions/retry", status_code=202)
-    def retry_run(run_id: str, service: Service) -> JSONResponse:
+    def retry_run(
+        run_id: str,
+        service: Service,
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> JSONResponse:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
         run = service.retry_run(run_id)
         location = f"/api/management/v1/runs/{run['run_id']}"
         return JSONResponse(
@@ -145,7 +166,12 @@ def create_management_router() -> APIRouter:
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
     ) -> dict[str, Any]:
-        return service.review_asset(candidate_id, asset_id, body, _actor(principal_id, roles))
+        return service.review_asset(
+            candidate_id,
+            asset_id,
+            body,
+            _actor(principal_id, roles, frozenset({"APPROVER", "DATA_STEWARD"})),
+        )
 
     @router.post("/candidates/{candidate_id}/actions/{action}")
     def candidate_action(
@@ -157,7 +183,7 @@ def create_management_router() -> APIRouter:
         roles: Annotated[str, Header(alias="X-Roles")],
         idempotency_key: Annotated[str, Header(alias="Idempotency-Key")] = "",
     ) -> dict[str, Any]:
-        actor = _actor(principal_id, roles)
+        actor = _actor(principal_id, roles, frozenset({"APPROVER", "DATA_STEWARD"}))
         if action == "publish":
             if not idempotency_key.strip():
                 raise GatewayUnavailable(

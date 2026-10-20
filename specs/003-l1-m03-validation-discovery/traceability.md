@@ -18,7 +18,7 @@ coverage and the complete real-environment checkpoint do not.
 | BR14, AC14 | provenance, retention and artefact checksum | cleanup boundary, recompute, backup/restore | retention audit, restore integrity, fingerprint recompute |
 | NFR security | ports, sanitizer, tenant/audience policy | canary, cross-org, egress/DNS/TLS, forbidden operation | zero-occurrence and policy audit |
 | NFR performance/resource | streaming page assembly and artefact boundary | latency, volume, page/memory, 32 KiB/1 MiB/10 MiB | benchmark environment and percentile/resource report |
-| L1-CP03 | all public contracts and PostgreSQL adapters | real PostgreSQL end-to-end checkpoint | complete CP03 bundle and explicit approval |
+| L1-CP03-v2 | all current-scope public contracts and adapters | independent real NoSQL and unstructured-file UI-to-recovery journeys | complete CP03-v2 bundle and explicit approval |
 
 ## Exact implementation and test links
 
@@ -35,7 +35,7 @@ coverage and the complete real-environment checkpoint do not.
 | BR14 / AC14 | retention domain/command; provenance and artefact store | retention/restore and artefact tests | local PASS; database restore pending |
 | Security NFR | sanitizer, authorization, safe problem details, query policy | `security/validation_discovery/test_isolation_and_sanitization.py` | NOT PASS in reference environment |
 | Performance/resource NFR | bounded pages/budgets/artefacts | `performance/validation_discovery/test_budgets.py` | NOT PASS in reference environment |
-| L1-CP03 | module-local composition; `l1m03_0001` | targeted 45-test run plus migration inspection | DRAFT / NOT PASS |
+| L1-CP03-v2 | guarded production composition; `l1m03_0001` | deterministic suites plus migration inspection | NOT PASS; real dual golden paths and release gates pending |
 
 Paths without a root prefix resolve under `src/data_platform/layer1/validation_discovery/` for code
 and `tests/layer1/` for tests. The rows explicitly cover BR01–BR14 and AC01–AC14; detailed task
@@ -50,7 +50,8 @@ IDs remain in `tasks.md`.
 - `integration/layer1/evidence/l1-cp03-postgresql-layer1.md`
 
 Observed commands, hashes, environments, and limitations are in the five evidence files above.
-Skips, xfails, mocks of the PostgreSQL checkpoint, or manually asserted outcomes do not satisfy CP03.
+Skips, xfails, reference-manager paths, PostgreSQL legacy evidence, or manually asserted outcomes do
+not satisfy CP03-v2.
 
 ## 2026-10-16 operational review convergence
 

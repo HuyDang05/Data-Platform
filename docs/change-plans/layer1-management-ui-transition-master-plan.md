@@ -115,20 +115,19 @@ The commit also added these formerly untracked files:
 
 ### 2.3 Baseline findings
 
-1. data_platform.bootstrap is foundation-only. Its API mounts health and smoke routes; its worker
-   registers data_platform.foundation.smoke on foundation.smoke.v1; its migrate role runs only the
-   foundation Alembic chain.
-2. data_platform.layer1.composition.LAYER1_IMPLEMENTED is False and has no builder.
-3. M01 is a substantial module-local implementation with a real FastAPI adapter, application
-   commands, seven owned tables, an isolated migration and an outbox task factory. It is not mounted
-   or registered by the main runtime.
-4. M02 provides immutable descriptor selection and policy logic for six legacy source types. Only
-   PostgreSQL has executable provider I/O. MongoDB, S3, Google Drive, REST/OpenAPI and MCP are policy
-   code, not operational adapters. DynamoDB, Cassandra and SharePoint are absent.
-5. M03 has extensive contracts/domain/application/persistence code, thirteen owned tables, task
-   factories and a module-local API. In commit 160b189, its routes delegate to a synchronous
-   PostgreSQL workflow when composed by the demo. Global worker wiring, durable asynchronous
-   execution, full cancellation/retry and target eligibility semantics remain absent.
+1. The original baseline was foundation-only. As of 2026-10-16, `data_platform.bootstrap` also
+   mounts capability-gated management reads and registers durable Layer 1 run task names.
+2. `data_platform.layer1.composition` now has a builder but no `LAYER1_IMPLEMENTED` symbol. Its
+   `provider_execution_ready` result remains false because no connector is `AVAILABLE`; this is the
+   operational equivalent of an unapproved activation gate, not Layer 1 completion.
+3. M01 is a substantial implementation with a real FastAPI adapter, application commands, seven
+   owned tables, migration and outbox task factory. The production gateway currently exposes only
+   its read projection; write-path parity remains incomplete.
+4. M02 now has injected-client metadata adapters for all six thesis-core connectors. All remain
+   `BETA`/VIEW-only because live credentials, provider conformance and end-to-end evidence are absent.
+5. M03 has durable run plumbing registered in the main worker, but production execution is an
+   explicit fail-closed handler. The synchronous workflow remains transition reference only and is
+   not production composition evidence.
 6. The static frontend is one HTML/CSS/JavaScript page. It has no package.json, React, TypeScript,
    Vite, router, generated client or frontend test stack.
 7. app.js line 197 refreshes sources with autoDiscover=true and line 202 does the same after page

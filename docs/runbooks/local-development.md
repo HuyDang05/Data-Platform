@@ -66,6 +66,16 @@ those external gates pass. See [troubleshooting.md](troubleshooting.md).
 
 ## L5-M02 management web application
 
+With PostgreSQL/Redis (local or managed) and secret files already configured, start migration,
+backend API, worker and Vite frontend together:
+
+```powershell
+.venv\Scripts\python.exe scripts/dev_management.py
+```
+
+Use `--dry-run` to inspect the four commands without starting processes. Ctrl+C terminates only the
+three child processes started by this entry point; it does not delete data or volumes.
+
 Start the main API on `127.0.0.1:8000`, then run:
 
 ```powershell
@@ -76,12 +86,13 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
-`/api/management` to L5-M01. Dashboard, `/connectors`, and `/connectors/:connectorKey` are the
-only implemented application routes. Sources, Assets, Operations/Runs, Approvals, Audit and
-Settings remain visibly disabled.
+`/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Operations/Runs, Approvals and
+Audit have implemented routes. Settings remains visibly disabled. Mutations remain subject to the
+backend allowed-action policy; no page load starts validation, discovery or publication.
 
-Production serves `frontend/management-web-app/dist` as the sole frontend root after
-`npm run build`. Do not also mount `frontend/management-console`.
+After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
+the sole frontend root. A successful `npm run build` alone does not authorize that switch. Do not
+also mount `frontend/management-console`.
 
 ### Frontend rollback
 

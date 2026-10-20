@@ -237,8 +237,12 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
             documentation_summary=f"{name} connector definition.",
             allowed_actions=frozenset({ConnectorAction.VIEW}),
             disabled_reason=(
-                "Executable metadata conformance passed; live provider and full regression gates remain pending."
-                if beta else unavailable if scope is ProjectScope.THESIS_CORE else catalog_only
+                "Executable metadata conformance passed; live provider and full regression "
+                "gates remain pending."
+                if beta
+                else unavailable
+                if scope is ProjectScope.THESIS_CORE
+                else catalog_only
             ),
         )
 
@@ -264,6 +268,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.NOSQL_DATABASE,
                 ("TABLE", "KEY_SCHEMA", "INDEX", "STREAM_METADATA"),
                 (DataKind.NOSQL,),
+                True,
             ),
             definition(
                 "cassandra",
@@ -273,6 +278,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.NOSQL_DATABASE,
                 ("CLUSTER", "KEYSPACE", "TABLE", "COLUMN", "INDEX"),
                 (DataKind.NOSQL,),
+                True,
             ),
             definition(
                 "s3-compatible",
@@ -302,6 +308,7 @@ def canonical_connector_catalog() -> ConnectorDefinitionCatalog:
                 NativeCategory.ENTERPRISE_DOCUMENT_STORAGE,
                 ("SITE", "LIBRARY", "FOLDER", "FILE_METADATA"),
                 (DataKind.UNSTRUCTURED_FILE,),
+                True,
             ),
             definition(
                 "postgresql",

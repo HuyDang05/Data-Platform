@@ -62,3 +62,8 @@ descriptor v1 or source/config v1. The six legacy source-type values remain read
 read-only mapping; they do not authorize actions. Catalog runtime status is independent of adapter
 binding, and all 15 definitions remain non-AVAILABLE until separate provider conformance evidence.
 
+The 2026-10-16 Wave B delta adds DynamoDB, Cassandra and SharePoint configuration examples without
+creating provider-specific modules or changing existing contract meaning. All six thesis-core
+connectors remain `BETA`/VIEW-only. Local adapter conformance is not live-provider evidence and does
+not authorize CP03-v2 or production cutover.
+

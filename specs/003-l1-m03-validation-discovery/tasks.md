@@ -268,3 +268,13 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [ ] T155 [E] Update M03 traceability and checkpoint evidence without claiming CP03-v2 PASS before production Wave A gates in `specs/003-l1-m03-validation-discovery/traceability.md` and `integration/layer1/evidence/l1-m03-review-publication-handoff.md` per AC10 (missing).
 
 **Dependency**: T150 → T151 → T152 → T153 → T154 → T155. Candidate, manifest and handoff remain distinct durable records.
+
+## Phase 11: Convergence — operational reliability
+
+- [ ] T156 [A] Replace reference-profile run/publication state with canonical M03 application services and durable ports per H05/H07 (contradicts).
+- [ ] T157 [I] Compose worker/broker restart, cursor resume, partial-page recovery, retention and handoff outbox in M03-owned infrastructure per H05 (partial).
+- [ ] T158 [T] Prove provider timeout, broker interruption, stale/publish conflict, duplicate/concurrent command and retention cleanup in `tests/layer1/validation_discovery/` per H05/H09 (partial).
+- [ ] T159 [T] Run fresh and upgrade migrations for M03 durable state per H07/H09 (missing).
+- [ ] T160 [E] Produce final CP03-v2 evidence while leaving the checkpoint NOT PASS until both real golden paths and every gate pass per H08/H09 (missing).
+
+**Dependency**: T150–T155 → T156 → T157 → T158/T159 → T160.

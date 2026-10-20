@@ -86,9 +86,19 @@
 - [X] T038 [S] Implement NoSQL/file Asset Explorer and detail with fact origin, eligibility, provenance, evidence and warnings in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O01/O02.
 - [ ] T039 [S] Implement run list/detail, filters, progress, history and allowed actions in `frontend/management-web-app/src/features/operations/` per O03 (list/detail/progress/history complete; filters and command controls remain).
 - [X] T040 [S] Implement candidate review, HITL eligibility, approval/rejection/request-changes, publication receipt and handoff state in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O02/O04–O07.
-- [ ] T041 [S] Implement browser-safe audit list/detail filters in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O08 (safe list complete; filters remain).
+- [X] T041 [S] Implement browser-safe audit list/detail filters in `frontend/management-web-app/src/features/operations/OperationalPages.tsx` per O08.
 - [X] T042 [S] Enable only completed navigation/routes in `frontend/management-web-app/src/app/` per AC1.
 - [ ] T043 [T] Add unit/component/accessibility/browser journeys and all negative publication cases in `frontend/management-web-app/src/` and `e2e/` per O09/AC1–AC9 (route/empty-state browser evidence and backend negatives complete; full UI mutation journey blocked by Wave A BETA gate).
 - [X] T044 [E] Record screenshots, route matrix, network evidence, checkpoint result and rollback in `specs/005-l5-m02-management-web-app/traceability.md` and `integration/layer5/evidence/l5-m02-review-publication.md` per AC10.
 
 **Dependency**: T036 → T037 → T038/T039/T040/T041 → T042 → T043 → T044. No review or publish decision is client-authoritative.
+
+## Phase 9: Convergence — accessibility, performance and cutover
+
+- [ ] T045 [S] Complete run/audit filters, backend-authoritative run controls, manifest history and responsive tables per H04/H07 (partial).
+- [ ] T046 [T] Add keyboard, focus-order, screen-reader, contrast, form-error, reduced-motion and small-viewport checks for every active route per H04 (partial).
+- [ ] T047 [T] Establish thesis-scale dashboard/catalog/source/run/asset performance budgets and evidence per H05 (missing).
+- [ ] T048 [I] Make the new management application the default only after production gateway parity, real golden paths, rollback rehearsal and security/migration gates per H07 (missing).
+- [ ] T049 [E] Update user guide, route matrix, version/support matrix and cutover/rollback report per H08/H09 (documents updated; final cutover evidence remains blocked).
+
+**Dependency**: T045 → T046/T047 → T048 → T049. Legacy removal is not authorized by this phase.

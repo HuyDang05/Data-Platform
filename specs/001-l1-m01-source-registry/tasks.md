@@ -243,3 +243,11 @@ self-attestation as evidence.
 - [ ] All BR01–BR12 and AC01–AC12 map to implementation, non-skipped tests, and retained evidence.
 - [ ] Empty-database migration, atomicity, concurrency, authorization, sanitization, CP00, and CP01 evidence pass.
 - [ ] No provider I/O, secret resolution, M02/M03 internal import/database access, Layer 2 management role, or premature global bootstrap activation is introduced.
+
+## Phase 12: Convergence — hardening and cutover readiness
+
+- [ ] T107 [A] Complete Viewer/Operator/Approver/Administrator authorization and organization isolation for source/config commands and queries in `src/data_platform/layer1/source_registry/application/` per H03 (partial).
+- [ ] T108 [T] Prove concurrent commands, database reconnect, fresh/upgrade migration failure handling and tenant non-disclosure in `tests/layer1/integration/source_registry/` per H03/H05/H09 (missing).
+- [ ] T109 [E] Record M01 security/migration/cutover evidence without activating Layer 1 in `integration/layer1/evidence/l1-m01-hardening.md` per H07–H09 (missing).
+
+**Dependency**: T102–T106 → T107 → T108 → T109.

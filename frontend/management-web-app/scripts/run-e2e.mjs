@@ -27,7 +27,7 @@ if (!await reachable('http://127.0.0.1:8000/api/management/v1/dashboard')) {
   children.push(spawn(resolve(root, '.venv/Scripts/python.exe'), [resolve(root, 'scripts/run_management_gateway_preview.py')], {cwd: root, stdio: 'ignore'}));
 }
 if (!await reachable('http://127.0.0.1:4173/dashboard')) {
-  children.push(spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview'], {cwd: process.cwd(), stdio: 'ignore'}));
+  children.push(spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1'], {cwd: process.cwd(), stdio: 'ignore'}));
 }
 
 let browser;
@@ -79,6 +79,10 @@ try {
     ]) {
       await page.goto(`http://127.0.0.1:4173/${operational.path}`);
       await page.getByRole('heading', {name: operational.heading}).waitFor();
+      await page.keyboard.press('Tab');
+      assert.notEqual(await page.evaluate(() => globalThis.document.activeElement?.tagName), 'BODY');
+      audit = await new AxeBuilder({page}).analyze();
+      assert.deepEqual(audit.violations.filter((item) => ['serious', 'critical'].includes(item.impact || '')), []);
       await page.screenshot({path: resolve(screenshotDir, `${operational.path.replace('/', '-')}-${profile.name}.png`), fullPage: true});
     }
     assert.ok(requests.every((request) => request.startsWith('GET /api/management/v1/')));

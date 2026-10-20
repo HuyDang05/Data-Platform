@@ -53,6 +53,9 @@ paths:
       operationId: createSource
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
+        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
+        - {name: X-Roles, in: header, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SourceCreateRequest'}}}}
       responses:
         '201': {description: Source created, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
@@ -66,12 +69,12 @@ paths:
   /api/management/v1/sources/{source_id}/actions/validate:
     post:
       operationId: requestValidation
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/sources/{source_id}/actions/discover:
     post:
       operationId: requestDiscovery
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs:
     get: {operationId: listRuns, responses: {'200': {description: Run page, content: {application/json: {schema: {$ref: '#/components/schemas/RunPage'}}}}}}
@@ -81,7 +84,10 @@ paths:
       parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
       responses: {'200': {description: Run detail, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs/{run_id}/actions/cancel:
-    post: {operationId: cancelRun, responses: {'200': {description: Cancelled}, '409': {description: Conflict}}}
+    post:
+      operationId: cancelRun
+      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      responses: {'200': {description: Cancelled}, '409': {description: Conflict}}
   /api/management/v1/runs/{run_id}/actions/resume:
     post: {operationId: resumeRun, responses: {'202': {description: Queued}, '409': {description: Conflict}}}
   /api/management/v1/assets:

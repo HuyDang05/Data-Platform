@@ -684,6 +684,9 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-Organization-ID": string;
+                "X-Principal-ID": string;
+                "X-Roles": string;
             };
             path?: never;
             cookie?: never;
@@ -751,6 +754,8 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-Principal-ID": string;
+                "X-Roles": string;
             };
             path: {
                 source_id: string;
@@ -776,6 +781,8 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-Principal-ID": string;
+                "X-Roles": string;
             };
             path: {
                 source_id: string;
@@ -841,8 +848,13 @@ export interface operations {
     cancelRun: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                run_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

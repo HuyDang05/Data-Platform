@@ -224,3 +224,15 @@ remain last. No provider infrastructure, frontend or migration task is authorize
 | CAT-FR-007 | T068–071 | T070/083/084 |
 | CAT-FR-009 | T073/079 | T075/083/084 |
 | CAT-SC-001–005 | T068–082 | T083/084 |
+
+## Phase 10: Convergence — Wave B and six-connector conformance
+
+- [X] T093 [C] Extend the M02 contract/spec for DynamoDB, Cassandra and SharePoint descriptors, config/credential references, metadata discovery and pagination per H01/H02.
+- [X] T094 [I] Implement DynamoDB, Cassandra and SharePoint provider adapters with bounded validation/discovery, normalized failures, cleanup and observability in `src/data_platform/layer1/connector_adapters/infrastructure/` per H01.
+- [ ] T095 [T] Create one parameterized six-core-connector conformance suite for descriptor, config, credential, TLS, pagination, retry/deadline, cancellation, cleanup, eligibility and serialization in `tests/layer1/connector_adapters/` per H02 (validate/discover/cleanup/payload exclusion complete; retry/deadline/cancellation/eligibility/serialization remain).
+- [ ] T096 [T] Add opt-in live-provider integration profiles for Wave B without fake availability promotion in `tests/layer1/integration/connector_adapters/` per H01/H09 (missing).
+- [X] T097 [E] Publish the 15-connector support matrix and per-core evidence/status in `integration/layer1/evidence/l1-m02-six-connector-conformance.md` per H08.
+- [ ] T098 [T] Run dependency, secret-canary, error/log redaction and performance-budget gates for all connector adapters per H03/H05 (partial).
+- [X] T099 [E] Record exact Wave B rollback and retain non-passing connectors as locked `BETA`/`NOT_IMPLEMENTED` in M02 traceability per H07/H08.
+
+**Dependency**: T093 → T094 → T095/T096/T098 → T097/T099. No provider receives a separate spec.

@@ -1,8 +1,9 @@
 """Run a dependency-free local L5-M01 preview for L5-M02 browser verification."""
 
+from pathlib import Path
+
 import uvicorn
 from fastapi import FastAPI
-from pathlib import Path
 
 from data_platform.layer1.connector_adapters.application.catalog import ConnectorCatalogService
 from data_platform.layer1.connector_adapters.domain.catalog import canonical_connector_catalog
