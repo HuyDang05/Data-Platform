@@ -123,3 +123,17 @@
 - [ ] T060 [E] Run deployment acceptance against a user-owned Atlas project and record the validation/discovery run IDs. The shipped connector is `AVAILABLE` from executable adapter and contract evidence; environment-specific acceptance cannot be fabricated without an Atlas account.
 
 **Dependency**: T055 → T056 → T057 → T058 → T059 → T060. T060 is the remaining live deployment-evidence gate, not a reason to collect credentials outside the UI or reactivate the synchronous preview manager.
+
+## Phase 12: MongoDB source-wizard state retention
+
+- [X] T061 [S] Bind every Ant Design wizard field through React Hook Form controllers, retain
+  unmounted-step values in memory, validate before advancing and submit only the canonical complete
+  form in `frontend/management-web-app/src/features/sources/SourceCreatePage.tsx`.
+- [X] T062 [T] Add a component regression journey covering identity, credential and discovery-scope
+  forward/back navigation, masked review and the final source payload in
+  `frontend/management-web-app/src/features/sources/SourceCreatePage.test.tsx`.
+- [X] T063 [T] Extend desktop and narrow browser E2E with source-wizard forward/back retention checks
+  without submitting a provider command in `frontend/management-web-app/scripts/run-e2e.mjs`.
+
+**Dependency**: T061 → T062/T063. State retention is limited to the open wizard and does not authorize
+localStorage/sessionStorage persistence of credentials.

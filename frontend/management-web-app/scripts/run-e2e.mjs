@@ -73,6 +73,29 @@ try {
     await page.locator('.ant-steps').waitFor();
     assert.equal(await page.getByRole('button', {name: 'Tiếp tục'}).isEnabled(), true);
     await page.screenshot({path: resolve(screenshotDir, `source-wizard-${profile.name}.png`), fullPage: true});
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('[aria-label="Mã nguồn"]').fill('atlas-e2e');
+    await page.locator('[aria-label="Tên hiển thị"]').fill('Atlas E2E');
+    await page.locator('[aria-label="Technical owner"]').fill('data-team');
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('[aria-label="Atlas username"]').fill('atlas-reader');
+    await page.locator('[aria-label="Atlas password"]').fill('browser-only-secret');
+    assert.equal(await page.locator('[aria-label="Authentication database"]').inputValue(), 'admin');
+    await page.getByRole('button', {name: /Quay lại/}).click();
+    assert.equal(await page.locator('[aria-label="Mã nguồn"]').inputValue(), 'atlas-e2e');
+    assert.equal(await page.locator('[aria-label="Tên hiển thị"]').inputValue(), 'Atlas E2E');
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    assert.equal(await page.locator('[aria-label="Atlas username"]').inputValue(), 'atlas-reader');
+    assert.equal(await page.locator('[aria-label="Atlas password"]').inputValue(), 'browser-only-secret');
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('[aria-label="Atlas SRV host"]').fill('cluster0.example.mongodb.net');
+    await page.locator('[aria-label="Database"]').fill('sales');
+    await page.locator('[aria-label="Chỉ include collections"]').fill('orders,customers');
+    await page.getByRole('button', {name: /Quay lại/}).click();
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    assert.equal(await page.locator('[aria-label="Atlas SRV host"]').inputValue(), 'cluster0.example.mongodb.net');
+    assert.equal(await page.locator('[aria-label="Database"]').inputValue(), 'sales');
+    assert.equal(await page.locator('[aria-label="Chỉ include collections"]').inputValue(), 'orders,customers');
     for (const operational of [
       {path: 'assets', heading: 'Tài sản dữ liệu chưa khả dụng'},
       {path: 'operations/runs', heading: 'Vận hành / Runs chưa khả dụng'},

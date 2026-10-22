@@ -44,6 +44,7 @@ desktop/narrow browser run whose network log contains only dashboard, connector 
 | WEB-FR-016–018 | Atlas six-step wizard, encrypted credential vault, M01 registration facade | vault, gateway contract/API and source-registry tests |
 | WEB-FR-019 | PyMongo metadata-only client and durable M03 validate/discover workers | adapter tests, M03 durable-store tests and architecture suite |
 | WEB-FR-020 | source detail polling and collection/validator/index projection | component tests and desktop/narrow source-wizard screenshots |
+| US-05 scenario 6 | controlled source-wizard fields with in-memory retention across unmounted steps | `SourceCreatePage.test.tsx` forward/back and complete-payload regression |
 | Atlas deployment acceptance | user-owned Atlas project | pending one real UI validation/discovery run; see `integration/layer5/evidence/mongodb-atlas-ui-readiness.md` |
 
 MongoDB is now the sole core connector with production create/validate/discover actions. The

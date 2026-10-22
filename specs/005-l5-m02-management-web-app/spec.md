@@ -97,6 +97,9 @@ validators and indexes.
    safe normalized error is shown without echoing URI, username or password.
 5. **Given** discovery succeeds, **then** only metadata is returned; documents are never read or
    sent to the browser.
+6. **Given** the operator has entered values in any wizard step, **when** they move forward or back
+   while the wizard remains open, **then** every value is restored and the final create command uses
+   the complete reviewed form; the credential still MUST NOT be written to browser persistence.
 
 ### Edge cases
 
