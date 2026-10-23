@@ -177,3 +177,14 @@ NEEDS_REVIEW.
 4. Mutation requires THESIS_CORE + AVAILABLE + compatible binding + accepted target data kind.
 5. Adapter presence never changes runtime status; catalog presence never creates a binding.
 6. No definition is AVAILABLE in this work package.
+
+## Provider-normalized asset node (2026-10-23)
+
+`ProviderAssetNode` contains stable provider identity, connector key, node kind, optional parent
+identity, display name/path, normalized UTC timestamps and nullable technical metadata. Drive node
+kinds are drive/root, folder and file; MongoDB node kinds are database, collection and index.
+Container nodes participate in hierarchy but are not publishable file assets. No node contains
+document, object or file content.
+
+`AssetEligibilityDecision` contains the closed state, stable reason and policy version
+`asset-eligibility-v1`. The decision is based on provider metadata/MIME, never filename extension.

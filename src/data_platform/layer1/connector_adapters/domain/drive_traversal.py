@@ -36,12 +36,18 @@ class DriveTraversalCheckpointV1:
     processed_pages: int = 0
     processed_items: int = 0
     processed_bytes: int = 0
+    excluded_trashed_items: int = 0
     schema_version: str = "1.0"
 
     def __post_init__(self) -> None:
         if self.schema_version != "1.0":
             raise ValueError("unsupported Drive traversal checkpoint")
-        if min(self.processed_pages, self.processed_items, self.processed_bytes) < 0:
+        if min(
+            self.processed_pages,
+            self.processed_items,
+            self.processed_bytes,
+            self.excluded_trashed_items,
+        ) < 0:
             raise ValueError("Drive traversal counters must be non-negative")
         if len(set(self.visited_folder_ids)) != len(self.visited_folder_ids):
             raise ValueError("visited Drive folders must be unique")
@@ -67,6 +73,7 @@ class DriveTraversalCheckpointV1:
             "processed_pages": self.processed_pages,
             "processed_items": self.processed_items,
             "processed_bytes": self.processed_bytes,
+            "excluded_trashed_items": self.excluded_trashed_items,
             "depth": self.depth,
         }
 
@@ -104,6 +111,7 @@ class DriveTraversalCheckpointV1:
             processed_pages=int(value.get("processed_pages", 0)),
             processed_items=int(value.get("processed_items", 0)),
             processed_bytes=int(value.get("processed_bytes", 0)),
+            excluded_trashed_items=int(value.get("excluded_trashed_items", 0)),
             schema_version=str(value.get("schema_version", "1.0")),
         )
 

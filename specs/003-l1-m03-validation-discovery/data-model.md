@@ -182,3 +182,15 @@ The transaction context is opaque at public application boundaries. Neither part
 - `l1m03_0001` follows `l1m01_0001`, creates only `m03_*`, constraints, and indexes, and is repeatably verified from an empty database and from the M01 head.
 - Downgrade drops only M03 objects. It does not drop `layer1_integration`, M01 tables, or shared extension state.
 - Operational rollback after publication uses forward correction and route/worker disablement; destructive downgrade is not a production rollback strategy.
+
+## Candidate asset snapshot delta (2026-10-23)
+
+`ManifestCandidate` additionally records `policy_version` and sanitized `provenance`. Its immutable
+binding contains source ID, configuration version ID and discovery run ID; provenance contains the
+connector key, exact adapter version/checksum, configuration hash, fact origin and bounded metrics.
+Each canonical asset item contains stable identity/hierarchy, technical metadata, eligibility state
+and reason, fact origin and item provenance. Canonical ordering precedes checksum calculation.
+
+The latest durable candidate is the comparison base for `INITIAL`, `NO_CHANGE`, `CONFIG_ONLY`,
+`NON_BREAKING` and `BREAKING`. Candidate rows and their artefact payload survive restart. Invalid
+terminal runs write no candidate, and oversized payloads fail explicitly at the storage boundary.

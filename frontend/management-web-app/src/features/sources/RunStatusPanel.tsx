@@ -3,8 +3,8 @@ import {Alert, Progress, Space, Tag, Typography} from 'antd';
 import {useEffect} from 'react';
 import {getRun} from '../../api/management';
 export function RunStatusPanel({runId,onFinished}:{runId:string;onFinished:()=>void}) {
-  const query=useQuery({queryKey:['run',runId],queryFn:()=>getRun(runId),refetchInterval:({state})=>state.data&&['SUCCEEDED','FAILED','CANCELLED'].includes(state.data.state)?false:1000});
-  const terminal=Boolean(query.data&&['SUCCEEDED','FAILED','CANCELLED'].includes(query.data.state));
+  const query=useQuery({queryKey:['run',runId],queryFn:()=>getRun(runId),refetchInterval:({state})=>state.data&&['SUCCEEDED','FAILED','CANCELLED','PARTIAL','EXPIRED'].includes(state.data.state)?false:1000});
+  const terminal=Boolean(query.data&&['SUCCEEDED','FAILED','CANCELLED','PARTIAL','EXPIRED'].includes(query.data.state));
   useEffect(()=>{if(terminal) onFinished();},[terminal,onFinished]);
   if(query.isError)return <Alert type="error" title="Không đọc được trạng thái run" description={query.error.message}/>;
   if(!query.data)return <Progress percent={0} status="active"/>; const run=query.data;

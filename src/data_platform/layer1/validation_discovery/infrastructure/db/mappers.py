@@ -93,7 +93,10 @@ def candidate_to_row(candidate: ManifestCandidate, organization_id: str) -> Mani
         structure=structure,
         fingerprint=candidate.fingerprint,
         change_type=candidate.change_type.value,
-        provenance={},
+        provenance={
+            **(candidate.provenance or {}),
+            "policy_version": candidate.policy_version,
+        },
         state=candidate.state.value,
         created_at=utc(candidate.created_at),
     )
@@ -117,6 +120,10 @@ def row_to_candidate(row: ManifestCandidateRow) -> ManifestCandidate:
         ChangeType(row.change_type),
         utc(row.created_at),
         CandidateState(row.state),
+        provenance={
+            key: value for key, value in row.provenance.items() if key != "policy_version"
+        },
+        policy_version=str(row.provenance.get("policy_version") or ""),
     )
 
 

@@ -330,6 +330,7 @@ class GoogleDriveMetadataAdapter:
                 processed_pages=checkpoint.processed_pages,
                 processed_items=checkpoint.processed_items,
                 processed_bytes=checkpoint.processed_bytes,
+                excluded_trashed_items=checkpoint.excluded_trashed_items,
             )
             return CheckpointDiscoveryPage((), completed, ())
         request: dict[str, Any] = {
@@ -348,9 +349,13 @@ class GoogleDriveMetadataAdapter:
         items: list[TechnicalItem] = []
         next_pending = list(pending)
         page_bytes = 0
+        trashed_items = 0
         drive_name = self._shared_drive_id or "my-drive"
         for raw in response.get("files", []):
-            if not isinstance(raw, Mapping) or raw.get("trashed") is True:
+            if not isinstance(raw, Mapping):
+                continue
+            if raw.get("trashed") is True:
+                trashed_items += 1
                 continue
             file_id = str(raw.get("id") or "")
             if not file_id:
@@ -401,6 +406,7 @@ class GoogleDriveMetadataAdapter:
             processed_pages=checkpoint.processed_pages + 1,
             processed_items=checkpoint.processed_items + len(items),
             processed_bytes=checkpoint.processed_bytes + page_bytes,
+            excluded_trashed_items=checkpoint.excluded_trashed_items + trashed_items,
         )
         return CheckpointDiscoveryPage(canonical_order(items), updated, ("files.list",))
 

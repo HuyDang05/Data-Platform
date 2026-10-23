@@ -86,3 +86,16 @@ Live verification after replacing the stale Windows process tree: source
 `01a166a4-3dda-7830-acfc-7f071e37b16c` returned HTTP `202` for Validate; durable run
 `ca0ddf74-ee87-4b91-89a7-7039ceb60e51` reached `SUCCEEDED`, and the persisted source validation
 projection changed to `SUCCEEDED`.
+
+## Connector-aware model/assets delta (2026-10-23)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Backend-owned persistent assets | source asset endpoint and typed generated model | source-detail query tests plus browser reload |
+| Drive tree and filters | `ConnectorAssetExplorer.tsx` | mixed eligibility, MIME/folder/review/name filter tests |
+| Mongo technical hierarchy | connector-specific database/collection/index rendering | Mongo tree regression test |
+| Honest states and no automatic command | source detail query states | loading/empty/error/unavailable and no-discovery tests |
+| Metadata/provenance detail, no preview | fixed detail fields and security notice | content/credential absence assertions |
+| Desktop/narrow journey | isolated preview on port 8011 | `l5-m02-browser-e2e.json` and Drive screenshots |
+
+Evidence: `integration/layer5/evidence/connector-aware-assets-ui-2026-10-23.md`.

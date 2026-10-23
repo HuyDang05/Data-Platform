@@ -369,7 +369,7 @@ components:
         configuration: {type: object, additionalProperties: true}
         configuration_versions: {type: array, items: {type: object, additionalProperties: true}}
         allowed_actions: {type: array, items: {type: string}}
-        assets: {type: array, items: {type: object, additionalProperties: true}}
+        assets: {type: array, items: {$ref: '#/components/schemas/Asset'}}
         activity: {type: array, items: {type: object, additionalProperties: true}}
         publication_state: {type: string}
       additionalProperties: true
@@ -396,7 +396,7 @@ components:
         run_id: {type: string}
         source_id: {type: string}
         kind: {type: string, enum: [validate, discover]}
-        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]}
+        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, PARTIAL, EXPIRED]}
         progress: {type: integer, minimum: 0, maximum: 100}
         current_step: {type: string}
         created_at: {type: string}
@@ -421,15 +421,26 @@ components:
       additionalProperties: false
     Asset:
       type: object
-      required: [asset_id, source_id, hierarchy, technical_metadata, eligibility_state, fact_origin]
+      required: [asset_id, source_id, kind, identity, hierarchy, technical_metadata, eligibility_state, eligibility_reason, fact_origin, provenance, candidate_id, candidate_checksum, candidate_version, candidate_created_at, policy_version]
       properties:
         asset_id: {type: string}
         source_id: {type: string}
+        kind: {type: string, enum: [DATABASE, COLLECTION, INDEX, DRIVE, ROOT, FOLDER, FILE]}
+        identity: {type: string}
+        parent: {type: [string, 'null']}
         hierarchy: {type: array, items: {type: object, additionalProperties: true}}
         technical_metadata: {type: object, additionalProperties: true}
         eligibility_state: {type: string, enum: [ELIGIBLE, NEEDS_REVIEW, OUT_OF_SCOPE]}
         eligibility_reason: {type: string}
         fact_origin: {type: string, enum: [DISCOVERED, INFERRED, USER_CONFIRMED, REJECTED, MISSING]}
+        provenance: {type: object, additionalProperties: true}
+        publishable_asset: {type: boolean}
+        candidate_id: {type: string}
+        candidate_checksum: {type: string}
+        candidate_version: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
+        candidate_created_at: {type: string, format: date-time}
+        policy_version: {type: string}
+        candidate_provenance: {type: object, additionalProperties: true}
       additionalProperties: true
     AssetPage:
       type: object
@@ -446,6 +457,13 @@ components:
         assets: {type: array, items: {$ref: '#/components/schemas/Asset'}}
         expected_manifest_version: {type: integer, minimum: 0}
         publication_gate: {type: string}
+        config_version_id: {type: string}
+        discovery_run_id: {type: string}
+        change_type: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
+        checksum: {type: string}
+        created_at: {type: string, format: date-time}
+        policy_version: {type: string}
+        provenance: {type: object, additionalProperties: true}
       additionalProperties: true
     CandidatePage:
       type: object

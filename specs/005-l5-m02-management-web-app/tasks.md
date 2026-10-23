@@ -169,3 +169,14 @@ localStorage/sessionStorage persistence of credentials.
 
 **Dependency**: T072 → T073 → T074 → T075. The mapping is provider-neutral and does not contact
 MongoDB during page load or bypass the explicit-action policy.
+
+## Phase 16: Connector-aware data model and assets
+
+- [X] T076 [C] Extend the generated API/browser model with stable node identity, hierarchy, eligibility, provenance and candidate metadata.
+- [X] T077 [S] Replace dynamic key tables with Drive and MongoDB tree presentations and connector-specific technical details.
+- [X] T078 [A] Add name/MIME/eligibility/folder/review filters, asset detail and explicit loading/empty/error/unavailable states without automatic discovery.
+- [X] T079 [T] Add UI tree/filter/detail, no-content security and MongoDB regression coverage.
+- [X] T080 [T] Prove Drive create/validate/discover/tree and restart-safe refresh on desktop and narrow browser profiles.
+- [X] T081 [E] Record browser evidence and screenshots without claiming publication readiness.
+
+**Dependency**: T076 → T077/T078 → T079/T080 → T081.

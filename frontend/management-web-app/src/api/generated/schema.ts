@@ -525,9 +525,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
             allowed_actions: string[];
-            assets?: {
-                [key: string]: unknown;
-            }[];
+            assets?: components["schemas"]["Asset"][];
             activity?: {
                 [key: string]: unknown;
             }[];
@@ -554,7 +552,7 @@ export interface components {
             /** @enum {string} */
             kind: "validate" | "discover";
             /** @enum {string} */
-            state: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+            state: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "PARTIAL" | "EXPIRED";
             progress: number;
             current_step: string;
             created_at: string;
@@ -576,6 +574,10 @@ export interface components {
         Asset: {
             asset_id: string;
             source_id: string;
+            /** @enum {string} */
+            kind: "DATABASE" | "COLLECTION" | "INDEX" | "DRIVE" | "ROOT" | "FOLDER" | "FILE";
+            identity: string;
+            parent?: string | null;
             hierarchy: {
                 [key: string]: unknown;
             }[];
@@ -584,9 +586,23 @@ export interface components {
             };
             /** @enum {string} */
             eligibility_state: "ELIGIBLE" | "NEEDS_REVIEW" | "OUT_OF_SCOPE";
-            eligibility_reason?: string;
+            eligibility_reason: string;
             /** @enum {string} */
             fact_origin: "DISCOVERED" | "INFERRED" | "USER_CONFIRMED" | "REJECTED" | "MISSING";
+            provenance: {
+                [key: string]: unknown;
+            };
+            publishable_asset?: boolean;
+            candidate_id: string;
+            candidate_checksum: string;
+            /** @enum {string} */
+            candidate_version: "INITIAL" | "NO_CHANGE" | "CONFIG_ONLY" | "NON_BREAKING" | "BREAKING";
+            /** Format: date-time */
+            candidate_created_at: string;
+            policy_version: string;
+            candidate_provenance?: {
+                [key: string]: unknown;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -601,6 +617,17 @@ export interface components {
             assets: components["schemas"]["Asset"][];
             expected_manifest_version: number;
             publication_gate: string;
+            config_version_id?: string;
+            discovery_run_id?: string;
+            /** @enum {string} */
+            change_type?: "INITIAL" | "NO_CHANGE" | "CONFIG_ONLY" | "NON_BREAKING" | "BREAKING";
+            checksum?: string;
+            /** Format: date-time */
+            created_at?: string;
+            policy_version?: string;
+            provenance?: {
+                [key: string]: unknown;
+            };
         } & {
             [key: string]: unknown;
         };

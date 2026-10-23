@@ -298,3 +298,14 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [X] T170 [E] Record CP-L1-C automated evidence and keep the live checkpoint `PENDING_EXTERNAL`.
 
 **Dependency**: T166 → T167 → T168 → T169 → T170.
+
+## Phase 14: Durable provider-aware candidates
+
+- [X] T171 [D] Bind every candidate immutably to source/configuration/discovery run, adapter pin, fact origin, provenance and eligibility policy.
+- [X] T172 [A] Compare the latest durable candidate/manifest and classify INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING or BREAKING before persistence.
+- [X] T173 [I] Persist candidate assets/provenance across restart and fail explicitly when the current 10 MiB durable boundary is exceeded.
+- [X] T174 [S] Prevent candidate writes for cancelled, expired, partial or invalid runs and reject content/credential-shaped metadata.
+- [X] T175 [T] Prove deterministic checksum, diff classification, restart persistence, mixed eligibility and security invariants.
+- [X] T176 [E] Record sanitized candidate and automated evidence without claiming publication.
+
+**Dependency**: T171 → T172/T173/T174 → T175 → T176.

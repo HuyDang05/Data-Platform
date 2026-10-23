@@ -53,3 +53,11 @@ Before source registration, the gateway exchanges it for a UUID `credential_ref_
 server-managed encrypted vault. Source projections may expose only the opaque/masked reference.
 If registration fails, the newly created credential is revoked. Vault records are organization
 scoped, encrypted at rest and remain resolvable after server restart.
+
+## Connector-aware Asset projection (2026-10-23)
+
+`Asset` exposes stable identity, parent identity, connector/node kind, display metadata, technical
+metadata, eligibility and reason, review state, fact origin, provenance, policy version, candidate
+checksum/change type and timestamps. Drive assets form drive/root/folder/file trees; MongoDB assets
+form database/collection/index trees. The browser never derives eligibility or allowed actions and
+the projection has no provider content, document sample or credential field.

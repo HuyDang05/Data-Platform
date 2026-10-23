@@ -11,6 +11,7 @@ from data_platform.layer1.connector_adapters.domain.drive_traversal import (
     DriveTraversalCheckpointV1,
 )
 from data_platform.layer1.connector_adapters.domain.errors import ProviderMetadataError
+from data_platform.layer1.connector_adapters.domain.technical_metadata import TechnicalItemKind
 from data_platform.layer1.connector_adapters.infrastructure import google_drive as drive_runtime
 from data_platform.layer1.connector_adapters.infrastructure.google_drive import (
     DRIVE_METADATA_READONLY_SCOPE,
@@ -245,7 +246,14 @@ class _TraversalClient:
                         "name": "b.csv",
                         "mimeType": "text/csv",
                         "driveId": "shared-1",
-                    }
+                    },
+                    {
+                        "id": "trashed-file",
+                        "name": "deleted.txt",
+                        "mimeType": "text/plain",
+                        "driveId": "shared-1",
+                        "trashed": True,
+                    },
                 ]
             }
         return {
@@ -274,9 +282,11 @@ def test_bfs_resumes_pages_traverses_multiple_roots_and_deduplicates_by_stable_i
     assert adapter.validate()[1] is None
     checkpoint = adapter.initial_checkpoint()
     identities: list[str] = []
+    kinds: dict[str, TechnicalItemKind] = {}
     while not checkpoint.complete:
         page = adapter.discover_checkpoint(checkpoint, page_size=2)
         identities.extend(item.qualified_name for item in page.items)
+        kinds.update({item.qualified_name: item.kind for item in page.items})
         checkpoint = page.checkpoint
 
     assert identities.count("gdrive://shared-1/file-1") == 1
@@ -287,3 +297,7 @@ def test_bfs_resumes_pages_traverses_multiple_roots_and_deduplicates_by_stable_i
         for call in client.calls
     )
     assert checkpoint.processed_pages == 4
+    assert checkpoint.excluded_trashed_items == 1
+    assert "gdrive://shared-1/trashed-file" not in identities
+    assert kinds["gdrive://shared-1/folder"] is TechnicalItemKind.FOLDER
+    assert kinds["gdrive://shared-1/file-1"] is TechnicalItemKind.FILE

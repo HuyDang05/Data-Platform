@@ -256,3 +256,13 @@ remain last. No provider infrastructure, frontend or migration task is authorize
 - [X] T109 [E] Retain Google Drive as development-gated until live evidence is supplied.
 
 **Dependency**: T105 → T106 → T107 → T108 → T109.
+
+## Phase 13: Provider-aware normalized assets and eligibility v1
+
+- [X] T110 [D] Normalize Drive root/folder/file and MongoDB database/collection/index with stable provider identity, UTC timestamps, nullable metadata and deterministic ordering.
+- [X] T111 [C] Implement table-driven `asset-eligibility-v1` without filename/extension inference and keep folders non-publishable.
+- [X] T112 [I] Exclude trashed Drive items with metrics and enforce metadata-only/no-content provider boundaries.
+- [X] T113 [T] Prove MIME decisions, folder/file mapping, stable identity, deterministic output and MongoDB metadata-only regression.
+- [X] T114 [E] Record sanitized automated evidence while retaining the production Drive gate.
+
+**Dependency**: T110/T111 → T112 → T113 → T114.

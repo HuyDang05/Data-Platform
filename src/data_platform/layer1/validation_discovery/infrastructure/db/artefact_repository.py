@@ -25,6 +25,18 @@ class SqlArtefactRepository:
     def save_candidate(self, candidate: ManifestCandidate) -> None:
         self._session.merge(candidate_to_row(candidate, self._organization_id))
 
+    def latest_candidate(self, source_id: UUID) -> ManifestCandidate | None:
+        row = self._session.scalar(
+            select(ManifestCandidateRow)
+            .where(
+                ManifestCandidateRow.organization_id == self._organization_id,
+                ManifestCandidateRow.source_id == source_id,
+            )
+            .order_by(ManifestCandidateRow.created_at.desc())
+            .limit(1)
+        )
+        return row_to_candidate(row) if row is not None else None
+
     def current(self, source_id: UUID) -> SourceManifest | None:
         row = self._session.scalar(
             select(SourceManifestRow)

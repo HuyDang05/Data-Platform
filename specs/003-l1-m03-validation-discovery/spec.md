@@ -474,3 +474,21 @@ defaults to `NEEDS_REVIEW`; clearly structured or unsupported files are `OUT_OF_
 
 The local browser profile demonstrates restart-safe JSON polling projections, but production M03
 SQL/worker composition is not yet wired to the Wave A adapters. No CP03-v2 PASS is claimed.
+
+## Durable candidate and provenance delta (2026-10-23)
+
+- A candidate binds immutably to source, configuration, discovery run and exact connector adapter;
+  it carries technical metadata, fact origin, per-item and candidate provenance, eligibility state
+  and reason, canonical ordered structure, checksum, creation time and policy version.
+- Candidate creation is permitted only after a valid completed discovery. Cancelled, expired,
+  partial or otherwise invalid runs produce no candidate.
+- Comparison against the latest durable candidate/manifest classifies `INITIAL`, `NO_CHANGE`,
+  `CONFIG_ONLY`, `NON_BREAKING` or `BREAKING` before the new candidate is persisted.
+- Candidate, asset projection and provenance are durable across restart. Empty/placeholder
+  configuration or content is rejected; payloads above the current 10 MiB durable boundary fail
+  explicitly with `L1-CANDIDATE-STORAGE-LIMIT` rather than silently losing data.
+- Candidate and asset projections reject provider content and credential-shaped fields. Layer 1
+  stores metadata and evidence only.
+
+This delta does not publish a manifest, does not complete CP03-v2 and does not replace the pending
+live-provider/restart acceptance checkpoint.

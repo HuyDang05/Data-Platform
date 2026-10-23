@@ -1,9 +1,10 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import {Alert, Button, Card, Descriptions, Empty, Space, Table, Tabs, Tag, Typography} from 'antd';
+import {Alert, Button, Card, Descriptions, Space, Tabs, Tag, Typography} from 'antd';
 import {useCallback, useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {getSource, requestRun} from '../../api/management';
 import {RunStatusPanel} from './RunStatusPanel';
+import {ConnectorAssetExplorer} from './ConnectorAssetExplorer';
 export function SourceDetailPage(){
   const {sourceId=''}=useParams();const cache=useQueryClient();const [runId,setRunId]=useState<string>();
   const query=useQuery({queryKey:['source',sourceId],queryFn:()=>getSource(sourceId)});
@@ -16,7 +17,7 @@ export function SourceDetailPage(){
     {key:'overview',label:'Tổng quan',children:<Descriptions bordered column={2}><Descriptions.Item label="Lifecycle"><Tag>{source.lifecycle}</Tag></Descriptions.Item><Descriptions.Item label="Owner">{source.technical_owner_id}</Descriptions.Item><Descriptions.Item label="Validation">{source.validation_state}</Descriptions.Item><Descriptions.Item label="Discovery">{source.discovery_state}</Descriptions.Item><Descriptions.Item label="Credential reference">{source.credential_ref}</Descriptions.Item><Descriptions.Item label="Cập nhật">{new Date(source.updated_at).toLocaleString('vi-VN')}</Descriptions.Item></Descriptions>},
     {key:'configs',label:'Phiên bản cấu hình',children:<pre>{JSON.stringify(source.configuration_versions??[],null,2)}</pre>},
     {key:'validation',label:'Validation',children:<Tag>{source.validation_state}</Tag>},{key:'discovery',label:'Discovery',children:<Tag>{source.discovery_state}</Tag>},
-    {key:'assets',label:'Data model / Assets',children:assets.length?<Table rowKey={(row)=>String(row.file_id??row.collection??JSON.stringify(row))} dataSource={assets} pagination={false} columns={Object.keys(assets[0]??{}).slice(0,7).map(key=>({title:key,dataIndex:key,render:value=>typeof value==='object'?JSON.stringify(value):String(value??'—')}))}/>:<Empty description="Chưa discover metadata"/>},
+    {key:'assets',label:'Data model / Assets',children:<ConnectorAssetExplorer connectorKey={source.connector_key} assets={assets}/>},
     {key:'publication',label:'Publication',children:<Tag>{source.publication_state??'NOT_PUBLISHED'}</Tag>},{key:'activity',label:'Activity / Audit',children:<pre>{JSON.stringify(source.activity??[],null,2)}</pre>},
   ]}/></Space>;
 }

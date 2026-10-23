@@ -225,8 +225,11 @@ class PersistentWaveAManager:
     def list_assets(self) -> tuple[list[dict[str, Any]], str | None]:
         values: list[dict[str, Any]] = []
         for source in self._state["sources"].values():
-            for position, asset in enumerate(source.get("assets", [])):
-                values.append(self._asset_projection(source, asset, position))
+            values.extend(
+                dict(asset)
+                for asset in source.get("assets", [])
+                if isinstance(asset, dict) and asset.get("asset_id")
+            )
         return values, None
 
     def asset(self, asset_id: str) -> dict[str, Any]:
@@ -427,10 +430,16 @@ class PersistentWaveAManager:
     def _create_candidate(self, source: dict[str, Any], run: dict[str, Any]) -> None:
         candidate_id = str(uuid4())
         config_id = source["configuration_versions"][-1]["config_version_id"]
-        assets = [
-            self._asset_projection(source, item, index)
-            for index, item in enumerate(source["assets"])
+        created_at = datetime.now(UTC).isoformat()
+        raw_assets = [
+            item.get("technical_metadata", item) if isinstance(item, dict) else item
+            for item in source["assets"]
         ]
+        assets = [
+            self._asset_projection(source, item, index, candidate_id, created_at)
+            for index, item in enumerate(raw_assets)
+        ]
+        source["assets"] = assets
         current_version = len(self._state["manifests"].get(source["source_id"], []))
         self._state["candidates"][candidate_id] = {
             "candidate_id": candidate_id,
@@ -449,7 +458,7 @@ class PersistentWaveAManager:
             "publication_gate": "BLOCKED_REVIEW"
             if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
             else "READY_FOR_APPROVAL",
-            "created_at": datetime.now(UTC).isoformat(),
+            "created_at": created_at,
         }
         source["candidate_id"] = candidate_id
 
@@ -465,25 +474,60 @@ class PersistentWaveAManager:
         return cast(dict[str, Any], candidate)
 
     def _asset_projection(
-        self, source: dict[str, Any], asset: dict[str, Any], position: int
+        self,
+        source: dict[str, Any],
+        asset: dict[str, Any],
+        position: int,
+        candidate_id: str,
+        created_at: str,
     ) -> dict[str, Any]:
         asset_id = hashlib.sha256(f"{source['source_id']}:{position}".encode()).hexdigest()[:24]
         fact_origin = (
             "DISCOVERED" if asset.get("observation_level") != "BOUNDED_SAMPLE" else "INFERRED"
         )
+        kind = str(asset.get("kind") or "FILE")
+        identity = (
+            f"{asset.get('database')}.{asset.get('collection')}"
+            if kind == "COLLECTION"
+            else f"gdrive://{asset.get('drive_id', 'my-drive')}/{asset.get('file_id', asset_id)}"
+        )
+        parent = (
+            str(asset.get("database"))
+            if kind == "COLLECTION"
+            else f"gdrive://{asset.get('drive_id', 'my-drive')}/{asset.get('parent_id', 'root')}"
+        )
+        checksum = hashlib.sha256(
+            json.dumps(asset, sort_keys=True, default=str).encode()
+        ).hexdigest()
         return {
             "asset_id": asset_id,
             "source_id": source["source_id"],
             "config_version_id": source["configuration_versions"][-1]["config_version_id"],
             "run_id": source.get("last_run"),
             "connector_key": source["connector_key"],
+            "kind": kind,
+            "identity": identity,
+            "parent": parent,
             "hierarchy": self._hierarchy(source, asset),
             "technical_metadata": asset,
             "eligibility_state": asset.get("eligibility_state", "ELIGIBLE"),
             "eligibility_reason": asset.get(
                 "eligibility_reason", "NoSQL collection is in thesis scope"
             ),
-            "provenance": asset.get("provenance", "metadata-only discovery"),
+            "provenance": {
+                "provider_identity": identity,
+                "source_id": source["source_id"],
+                "config_version_id": source["configuration_versions"][-1]["config_version_id"],
+                "discovery_run_id": source.get("last_run"),
+                "connector_key": source["connector_key"],
+                "policy_version": "asset-eligibility-v1",
+            },
+            "publishable_asset": asset.get("eligibility_state", "ELIGIBLE") == "ELIGIBLE",
+            "candidate_id": candidate_id,
+            "candidate_checksum": checksum,
+            "candidate_version": "INITIAL",
+            "candidate_created_at": created_at,
+            "policy_version": "asset-eligibility-v1",
             "last_observed_at": source["updated_at"],
             "confidence": "MEDIUM" if fact_origin == "INFERRED" else "HIGH",
             "evidence": asset.get(
@@ -498,19 +542,27 @@ class PersistentWaveAManager:
 
     @staticmethod
     def _hierarchy(source: dict[str, Any], asset: dict[str, Any]) -> list[dict[str, str]]:
+        del source
         if asset.get("kind") == "COLLECTION":
+            database = str(asset.get("database", "unknown"))
+            collection = str(asset.get("collection", "unknown"))
             return [
-                {"kind": "SOURCE", "label": source["display_name"]},
-                {"kind": "DATABASE", "label": str(asset.get("database", "unknown"))},
-                {"kind": "COLLECTION", "label": str(asset.get("collection", "unknown"))},
-                {"kind": "FIELD", "label": str(asset.get("field_path", "unknown"))},
+                {"kind": "DATABASE", "identity": database},
+                {"kind": "COLLECTION", "identity": f"{database}.{collection}"},
             ]
-        return [
-            {"kind": "SOURCE", "label": source["display_name"]},
-            {"kind": "CONTAINER", "label": str(asset.get("container", source["connector_key"]))},
-            {"kind": "FOLDER", "label": str(asset.get("folder", "."))},
-            {"kind": "FILE", "label": str(asset.get("path", "unknown"))},
+        drive_id = str(asset.get("drive_id", "my-drive"))
+        file_id = str(asset.get("file_id", "unknown"))
+        parent_id = str(asset.get("parent_id", "root"))
+        values = [
+            {"kind": "DRIVE", "identity": f"gdrive://{drive_id}"},
+            {"kind": "ROOT", "identity": f"gdrive://{drive_id}/root"},
         ]
+        if asset.get("kind") != "FOLDER":
+            values.append({"kind": "FOLDER", "identity": f"gdrive://{drive_id}/{parent_id}"})
+        values.append(
+            {"kind": str(asset.get("kind", "FILE")), "identity": f"gdrive://{drive_id}/{file_id}"}
+        )
+        return values
 
     @staticmethod
     def _public_run(run: dict[str, Any]) -> dict[str, Any]:
@@ -555,51 +607,92 @@ class PersistentWaveAManager:
                     "kind": "COLLECTION",
                     "database": "sample",
                     "collection": "orders",
-                    "field_path": "customer.email",
-                    "observed_type": "string",
-                    "nullable": True,
-                    "array": False,
-                    "observation_level": "BOUNDED_SAMPLE",
+                    "observed_schema": {"required": ["order_id"]},
+                    "observation_level": "DECLARED_VALIDATOR",
                     "document_count_estimate": 120,
-                    "coverage": "sampled 100 documents",
-                    "provenance": "mongodb metadata adapter",
+                    "eligibility_state": "ELIGIBLE",
+                    "eligibility_reason": "MONGODB_COLLECTION_HANDOFF_READY",
                 }
             ]
-        path = str(
-            source.get("configuration", {}).get("scope", {}).get("path", "documents/report.pdf")
-        )
-        extension = Path(path).suffix.lower()
-        mime = (
-            "application/pdf"
-            if extension == ".pdf"
-            else "text/csv"
-            if extension == ".csv"
-            else "application/octet-stream"
-        )
-        eligibility = (
-            "ELIGIBLE"
-            if extension in {".pdf", ".docx", ".txt"}
-            else "OUT_OF_SCOPE"
-            if extension in {".csv", ".parquet"}
-            else "NEEDS_REVIEW"
-        )
+        if source["connector_key"] == "s3-compatible":
+            mime = str(
+                source.get("configuration", {}).get("scope", {}).get(
+                    "mime_type", "application/pdf"
+                )
+            )
+            eligible = mime in {
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "text/plain",
+            }
+            return [
+                {
+                    "kind": "FILE",
+                    "drive_id": "s3-compatible",
+                    "parent_id": "root",
+                    "file_id": "object-1",
+                    "name": "report.pdf",
+                    "path": "documents/report.pdf",
+                    "mime_type": mime,
+                    "modified_at": datetime.now(UTC).isoformat(),
+                    "eligibility_state": "ELIGIBLE" if eligible else "OUT_OF_SCOPE",
+                    "eligibility_reason": (
+                        "MIME_ALLOWED_FOR_LAYER2_HANDOFF"
+                        if eligible
+                        else "STRUCTURED_OR_DUMP_DATA_OUT_OF_SCOPE"
+                    ),
+                }
+            ]
+        common = {
+            "drive_id": "my-drive",
+            "parent_id": "root",
+            "folder": "documents",
+            "modified_at": datetime.now(UTC).isoformat(),
+        }
         return [
             {
+                **common,
+                "kind": "FOLDER",
+                "file_id": "folder-1",
+                "name": "documents",
+                "path": "root/documents",
+                "mime_type": "application/vnd.google-apps.folder",
+                "eligibility_state": "OUT_OF_SCOPE",
+                "eligibility_reason": "CONTAINER_NODE_NOT_PUBLISHABLE",
+            },
+            {
+                **common,
+                "parent_id": "folder-1",
                 "kind": "FILE",
-                "container": source["connector_key"],
-                "folder": str(Path(path).parent),
-                "path": path,
-                "file_id": "file-001",
-                "mime_type": mime,
-                "extension": extension,
-                "size": 42000,
-                "modified_at": datetime.now(UTC).isoformat(),
-                "checksum": "metadata-etag-001",
-                "version": "1",
-                "eligibility_state": eligibility,
-                "eligibility_reason": "bounded MIME/extension inspection",
-                "evidence": {"mime_type": mime, "extension": extension},
-            }
+                "file_id": "file-pdf",
+                "name": "report.pdf",
+                "path": "root/documents/report.pdf",
+                "mime_type": "application/pdf",
+                "eligibility_state": "ELIGIBLE",
+                "eligibility_reason": "MIME_ALLOWED_FOR_LAYER2_HANDOFF",
+            },
+            {
+                **common,
+                "parent_id": "folder-1",
+                "kind": "FILE",
+                "file_id": "file-unknown",
+                "name": "unknown",
+                "path": "root/documents/unknown",
+                "mime_type": "application/x-unknown",
+                "eligibility_state": "NEEDS_REVIEW",
+                "eligibility_reason": "MIME_TYPE_UNRECOGNIZED",
+            },
+            {
+                **common,
+                "parent_id": "folder-1",
+                "kind": "FILE",
+                "file_id": "file-image",
+                "name": "diagram.png",
+                "path": "root/documents/diagram.png",
+                "mime_type": "image/png",
+                "eligibility_state": "OUT_OF_SCOPE",
+                "eligibility_reason": "IMAGE_REQUIRES_LAYER2_OCR_CONTRACT",
+            },
         ]
 
     @staticmethod

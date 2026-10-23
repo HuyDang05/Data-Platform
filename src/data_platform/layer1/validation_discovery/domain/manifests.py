@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from .eligibility import EligibilityDecision, require_publishable
@@ -49,6 +50,8 @@ class ManifestCandidate:
     created_at: datetime
     state: CandidateState = CandidateState.READY
     asset_eligibility: tuple[EligibilityDecision, ...] = ()
+    provenance: dict[str, Any] | None = None
+    policy_version: str = ""
 
     def publish(self) -> ManifestCandidate:
         if self.state is not CandidateState.READY:

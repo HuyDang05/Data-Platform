@@ -69,7 +69,11 @@ def test_manager_persists_sources_runs_and_two_golden_result_shapes(tmp_path: Pa
     assert len(restored.list_sources()[0]) == 3
     assert restored.source(mongo["source_id"])["assets"][0]["kind"] == "COLLECTION"
     assert restored.source(pdf["source_id"])["assets"][0]["eligibility_state"] == "ELIGIBLE"
-    assert restored.source(csv["source_id"])["assets"][0]["eligibility_state"] == "OUT_OF_SCOPE"
+    assert {item["eligibility_state"] for item in restored.source(csv["source_id"])["assets"]} == {
+        "ELIGIBLE",
+        "NEEDS_REVIEW",
+        "OUT_OF_SCOPE",
+    }
 
 
 def test_manager_guards_catalog_secrets_duplicates_and_terminal_actions(tmp_path: Path) -> None:
@@ -162,14 +166,20 @@ def test_review_and_publication_negative_gates(tmp_path: Path) -> None:
         manager.decide_candidate(
             candidate["candidate_id"], action="APPROVE", actor="steward", reason="too soon"
         )
+    review_asset = next(
+        item for item in candidate["assets"] if item["eligibility_state"] == "NEEDS_REVIEW"
+    )
     reviewed = manager.review_asset(
         candidate["candidate_id"],
-        candidate["assets"][0]["asset_id"],
+        review_asset["asset_id"],
         decision="ELIGIBLE",
         actor="steward",
         reason="bounded inspection confirmed",
     )
-    assert reviewed["assets"][0]["review"]["audit_evidence"]
+    reviewed_asset = next(
+        item for item in reviewed["assets"] if item["asset_id"] == review_asset["asset_id"]
+    )
+    assert reviewed_asset["review"]["audit_evidence"]
     manager.decide_candidate(
         candidate["candidate_id"], action="APPROVE", actor="steward", reason="review complete"
     )
@@ -183,7 +193,9 @@ def test_review_and_publication_negative_gates(tmp_path: Path) -> None:
         )
     assert stale.value.code == "M03-STALE-CANDIDATE"
 
-    csv = manager.create_source(_body("s3-compatible", "structured", "tables/data.csv"))
+    csv_body = _body("s3-compatible", "structured", "tables/data.csv")
+    csv_body["scope"]["mime_type"] = "text/csv"
+    csv = manager.create_source(csv_body)
     _complete_discovery(manager, csv["source_id"])
     out = manager.list_candidates()[0][0]
     manager.decide_candidate(

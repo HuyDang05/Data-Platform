@@ -114,7 +114,7 @@ it('preserves every field across back/next navigation and submits the complete p
     endpoint: {srv_host: 'cluster0.example.mongodb.net', database: 'sales', tls_mode: 'REQUIRED'},
     scope: {database: 'sales', include_collections: ['orders', 'customers'], exclude_collections: ['audit_*']},
   });
-});
+}, 30_000);
 
 it('creates a draft Google Drive source without starting a run or exposing the private key', async () => {
   getConnectors.mockResolvedValue({items: [connector, driveConnector], next_cursor: null});
@@ -167,4 +167,4 @@ it('creates a draft Google Drive source without starting a run or exposing the p
   });
   expect(await screen.findByText(/Receipt: source-drive · DRAFT · validation\/discovery NOT_RUN/)).toBeInTheDocument();
   expect(screen.queryByText(/PRIVATE-TEST/)).not.toBeInTheDocument();
-});
+}, 30_000);

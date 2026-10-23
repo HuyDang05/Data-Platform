@@ -639,3 +639,22 @@ are not live-provider or final regression evidence. Therefore all three Wave A d
 the canonical policy until live or approved reference-environment evidence and the 85% quality gate
 pass. PostgreSQL remains catalog-only and unchanged.
 
+## Provider-aware asset normalization delta (2026-10-23)
+
+- Google Drive discovery preserves the provider hierarchy `drive/root -> folder -> file`. Folders
+  are container nodes and are never published as file assets; file identity is based on the stable
+  provider identifier, while name and path remain display metadata.
+- Provider timestamps are normalized to UTC, nullable provider metadata remains nullable, and the
+  normalized item sequence is canonical before downstream checksumming.
+- Eligibility policy `asset-eligibility-v1` classifies PDF, DOCX and TXT as `ELIGIBLE`; shortcuts
+  and unconfirmed/unknown MIME as `NEEDS_REVIEW`; and Google-native documents, images, CSV,
+  spreadsheets, database dumps and other unsupported data as `OUT_OF_SCOPE`. Eligibility means
+  handoff eligibility only and never proves that content was read.
+- Trashed Drive items are excluded from candidates and counted in discovery metrics. The adapter
+  remains metadata-only and makes no download, export, thumbnail or content call.
+- MongoDB retains `database -> collection -> index`, uses declared technical metadata only and
+  never reads documents or sample content.
+
+This delta is automated contract evidence only. Google Drive remains development-gated and no
+production promotion or live-provider acceptance is claimed.
+

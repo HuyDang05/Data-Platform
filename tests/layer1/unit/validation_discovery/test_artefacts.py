@@ -13,6 +13,10 @@ from data_platform.layer1.validation_discovery.domain.manifests import (
 )
 from data_platform.layer1.validation_discovery.domain.references import issue_reference
 from data_platform.layer1.validation_discovery.domain.values import ChangeType
+from data_platform.layer1.validation_discovery.infrastructure.db.mappers import (
+    candidate_to_row,
+    row_to_candidate,
+)
 
 
 @pytest.mark.unit
@@ -57,3 +61,28 @@ def test_inline_boundary_and_reference_lifecycle(now: datetime) -> None:
     assert candidate.publish().state is CandidateState.PUBLISHED
     manifest = SourceManifest(UUID(int=8), UUID(int=2), 1, candidate.candidate_id, "a" * 64, now)
     assert not manifest.supersede(now).current
+
+
+def test_candidate_binding_provenance_survives_database_row_round_trip(now: datetime) -> None:
+    candidate = ManifestCandidate(
+        UUID(int=21),
+        UUID(int=22),
+        UUID(int=23),
+        UUID(int=24),
+        StructureLocation(4, "b" * 64, inline=b"[{}]"),
+        "b" * 64,
+        ChangeType.NO_CHANGE,
+        now,
+        provenance={
+            "source_id": str(UUID(int=22)),
+            "config_version_id": str(UUID(int=23)),
+            "discovery_run_id": str(UUID(int=24)),
+            "connector_key": "google-drive",
+        },
+        policy_version="asset-eligibility-v1",
+    )
+
+    restored = row_to_candidate(candidate_to_row(candidate, "thesis-org"))
+
+    assert restored == candidate
+    assert restored.structure.inline == b"[{}]"

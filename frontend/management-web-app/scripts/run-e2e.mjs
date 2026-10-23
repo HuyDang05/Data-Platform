@@ -8,6 +8,7 @@ import {chromium} from '@playwright/test';
 const root = resolve('../..');
 const evidenceDir = resolve(root, 'integration/layer5/evidence');
 const screenshotDir = resolve(evidenceDir, 'screenshots');
+const apiUrl = 'http://127.0.0.1:8011/api/management/v1/dashboard';
 mkdirSync(screenshotDir, {recursive: true});
 
 async function reachable(url) {
@@ -23,17 +24,17 @@ async function waitFor(url) {
 }
 
 const children = [];
-if (!await reachable('http://127.0.0.1:8000/api/management/v1/dashboard')) {
-  children.push(spawn(resolve(root, '.venv/Scripts/python.exe'), [resolve(root, 'scripts/run_management_gateway_preview.py')], {cwd: root, stdio: 'ignore'}));
+if (!await reachable(apiUrl)) {
+  children.push(spawn(resolve(root, '.venv/Scripts/python.exe'), [resolve(root, 'scripts/run_management_gateway_preview.py')], {cwd: root, stdio: 'ignore', env: {...process.env, MANAGEMENT_PREVIEW_PORT: '8011'}}));
 }
 if (!await reachable('http://127.0.0.1:4173/dashboard')) {
-  children.push(spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1'], {cwd: process.cwd(), stdio: 'ignore'}));
+  children.push(spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1'], {cwd: process.cwd(), stdio: 'ignore', env: {...process.env, MANAGEMENT_API_TARGET: 'http://127.0.0.1:8011'}}));
 }
 
 let browser;
 const evidence = {status: 'failed', viewports: [], network: []};
 try {
-  await Promise.all([waitFor('http://127.0.0.1:8000/api/management/v1/dashboard'), waitFor('http://127.0.0.1:4173/dashboard')]);
+  await Promise.all([waitFor(apiUrl), waitFor('http://127.0.0.1:4173/dashboard')]);
   browser = await chromium.launch({headless: true});
   for (const profile of [{name: 'desktop', width: 1440, height: 1000}, {name: 'narrow', width: 390, height: 844}]) {
     const context = await browser.newContext({viewport: {width: profile.width, height: profile.height}});
@@ -103,8 +104,8 @@ try {
     await page.goto('http://127.0.0.1:4173/sources');
     await page.getByRole('button', {name: 'Tạo nguồn'}).click();
     await page.getByRole('heading', {name: 'Tạo nguồn dữ liệu'}).waitFor();
-    await page.getByLabel('Connector').click();
-    await page.getByText('Google Drive · Google', {exact: true}).click();
+    await page.locator('.ant-select-content').click();
+    await page.locator('.ant-select-item-option', {hasText: 'Google Drive'}).click();
     await page.getByRole('button', {name: /Tiếp tục/}).click();
     await page.locator('[aria-label="Mã nguồn"]').fill(`drive-e2e-${profile.name}`);
     await page.locator('[aria-label="Tên hiển thị"]').fill(`Drive E2E ${profile.name}`);
@@ -132,10 +133,35 @@ try {
     await page.reload();
     await page.getByText(`drive-e2e-${profile.name}`, {exact: false}).waitFor();
     assert.equal(await page.getByText(/BROWSER-SYNTHETIC/).count(), 0);
+    const validationAccepted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/actions/validate'));
     await page.getByRole('button', {name: 'Validate'}).click();
-    await page.getByText('SUCCEEDED', {exact: true}).first().waitFor({timeout: 10_000});
+    const validationRun = await (await validationAccepted).json();
+    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`)).json()).state === 'SUCCEEDED', validationRun.run_id);
+    await page.reload();
+    const discoveryAccepted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/actions/discover'));
     await page.getByRole('button', {name: 'Discover'}).click();
-    await page.getByText('SUCCEEDED', {exact: true}).first().waitFor({timeout: 10_000});
+    const discoveryRun = await (await discoveryAccepted).json();
+    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`)).json()).state === 'SUCCEEDED', discoveryRun.run_id);
+    await page.waitForFunction(async () => {
+      const sourceId = globalThis.location.pathname.split('/').at(-1);
+      const response = await fetch(`/api/management/v1/sources/${sourceId}`);
+      const source = await response.json();
+      return Array.isArray(source.assets) && source.assets.length > 0;
+    });
+    await page.reload();
+    await page.getByRole('tab', {name: 'Data model / Assets'}).evaluate(element => element.click());
+    await page.getByText('Google Drive metadata tree', {exact: true}).waitFor();
+    assert.ok(await page.getByText('ELIGIBLE', {exact: true}).count() > 0);
+    assert.ok(await page.getByText('NEEDS_REVIEW', {exact: true}).count() > 0);
+    assert.ok(await page.getByText('OUT_OF_SCOPE', {exact: true}).count() > 0);
+    await page.getByText('report.pdf', {exact: true}).click();
+    await page.getByText('MIME_ALLOWED_FOR_LAYER2_HANDOFF', {exact: true}).waitFor();
+    assert.equal(await page.getByText(/BROWSER-SYNTHETIC/).count(), 0);
+    await page.screenshot({path: resolve(screenshotDir, `drive-assets-${profile.name}.png`), fullPage: true});
+    await page.reload();
+    await page.getByRole('tab', {name: 'Data model / Assets'}).evaluate(element => element.click());
+    await page.getByText('Google Drive metadata tree', {exact: true}).waitFor();
+    assert.ok(await page.getByText('report.pdf', {exact: true}).count() > 0);
     for (const operational of [
       {path: 'assets', heading: 'Tài sản dữ liệu chưa khả dụng'},
       {path: 'operations/runs', heading: 'Vận hành / Runs chưa khả dụng'},
@@ -158,7 +184,7 @@ try {
   }
   evidence.status = 'passed';
   writeFileSync(resolve(evidenceDir, 'l5-m02-browser-e2e.json'), `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management requests; 18 screenshots.`);
+  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management requests; 20 screenshots.`);
 } finally {
   if (browser) await browser.close();
   for (const child of children) child.kill();

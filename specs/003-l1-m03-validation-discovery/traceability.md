@@ -83,3 +83,17 @@ No live Drive run or CP03-v2 completion is claimed.
 | Live provider restart/cancel | user-owned Drive environment | `PENDING_EXTERNAL` |
 
 This automated delta does not promote CP03-v2.
+
+## 2026-10-23 durable candidate and provenance delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Immutable source/config/run/adapter binding | `ManifestCandidate`; `build_candidate`; SQL mappers | candidate round-trip and exact-binding tests | PASS |
+| Eligibility/fact origin/provenance/policy | provider-aware candidate projection | mixed-state and sanitized projection tests | PASS |
+| Deterministic structure/checksum | canonical ordered candidate items | repeat-order checksum tests | PASS |
+| Five-way diff classification | latest durable candidate comparison | INITIAL/NO_CHANGE/CONFIG_ONLY/NON_BREAKING/BREAKING cases | PASS |
+| Valid terminal discovery only | management runtime candidate guard | cancel/expire/partial/invalid no-write tests | PASS |
+| Restart persistence and bounded storage | SQL artefacts and restart-safe preview projection | reload/restart and explicit oversize-failure tests | PASS |
+| Publication checkpoint | manifest publication and Layer 2 handoff | CP03-v2 | NOT PASS |
+
+Evidence: `integration/layer1/evidence/l1-asset-candidate-model-2026-10-23.md`.

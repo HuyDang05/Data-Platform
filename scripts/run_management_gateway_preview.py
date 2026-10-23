@@ -1,5 +1,6 @@
 """Run a dependency-free local L5-M01 preview for L5-M02 browser verification."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -36,4 +37,9 @@ def create_preview_app() -> FastAPI:
 
 
 if __name__ == "__main__":
-    uvicorn.run(create_preview_app(), host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run(
+        create_preview_app(),
+        host="127.0.0.1",
+        port=int(os.environ.get("MANAGEMENT_PREVIEW_PORT", "8000")),
+        log_level="warning",
+    )

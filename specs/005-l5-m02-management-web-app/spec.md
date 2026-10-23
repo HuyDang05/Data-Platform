@@ -239,3 +239,18 @@ Live acceptance against a user-owned Atlas project remains an environment-specif
 
 Acceptance remains partial until production M03 composition replaces the local persistent preview,
 Wave A has executable provider evidence, and both full browser mutation journeys pass.
+
+## Connector-aware data model and assets delta (2026-10-23)
+
+- Source detail reads persisted backend assets and never starts discovery on load or refresh.
+- Google Drive renders a `drive/root -> folder -> file` tree with explicit node kinds and filters
+  for MIME, eligibility, folder, review state and name. MongoDB renders
+  `database -> collection -> index` with technical metadata and no document/sample content.
+- Asset detail shows metadata, provenance, eligibility reason, policy version, candidate checksum
+  and change classification. Layer 1 exposes no content preview.
+- Loading, empty, error and unavailable states are explicit, and allowed actions remain
+  server-authoritative.
+- Desktop and narrow browser evidence covers create, validate, discover, tree display, mixed
+  eligibility states, refresh persistence and absence of browser provider/content requests.
+
+This UI delta is ready for review but does not constitute publication completion.

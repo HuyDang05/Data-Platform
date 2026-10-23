@@ -80,3 +80,16 @@ items T095/T096/T098 and does not change L1-CP02 status.
 | Production promotion | default-false activation flag | configuration/catalog fail-closed tests | `PENDING_EXTERNAL` |
 
 Evidence: `integration/layer1/evidence/l1-google-drive-onboarding-2026-10-23.md`.
+
+## 2026-10-23 provider-aware asset policy delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Drive root/folder/file and stable identity | `drive_traversal.py`; `management_runtime.py` | folder/file mapping and stable-ID tests | PASS |
+| MIME policy v1 | `validation_discovery/domain/asset_policy.py` | table-driven MIME/shortcut/native/image/structured-data cases | PASS |
+| Deterministic metadata-only output | canonical candidate items and UTC normalization | ordering/checksum and forbidden-content tests | PASS |
+| Trashed item behavior | Drive traversal metrics/checkpoint | exclusion plus `excluded_trashed_items` assertions | PASS |
+| MongoDB regression | Wave A Mongo metadata projection | database/collection/index and no-document tests | PASS |
+| Live Drive acceptance | development-gated runtime | user-owned provider run | `PENDING_EXTERNAL` |
+
+Evidence: `integration/layer1/evidence/l1-asset-candidate-model-2026-10-23.md`.

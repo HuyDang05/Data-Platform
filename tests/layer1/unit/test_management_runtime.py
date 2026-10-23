@@ -160,6 +160,9 @@ def test_descriptor_owner_and_safe_projection_helpers() -> None:
     assert (
         runtime.Layer1ManagementFacade._safe_provider_code(RuntimeError()) == "L1-PROVIDER-FAILED"
     )
+    assert runtime.Layer1ManagementFacade._safe_provider_code(
+        ValueError("candidate structure exceeds the durable inline storage limit")
+    ) == "L1-CANDIDATE-STORAGE-LIMIT"
     assert run.snapshot.connector_key == "mongodb"
 
 
@@ -237,7 +240,9 @@ def test_discovery_worker_persists_metadata_candidate(
     monkeypatch.setattr(
         runtime,
         "SqlArtefactRepository",
-        lambda session, organization: SimpleNamespace(save_candidate=saved.append),
+        lambda session, organization: SimpleNamespace(
+            latest_candidate=lambda source_id: None, save_candidate=saved.append
+        ),
     )
 
     facade.execute_discovery(run.run_id)
@@ -288,6 +293,48 @@ def test_candidate_asset_and_row_projections_are_browser_safe() -> None:
     assert runtime.Layer1ManagementFacade._json_safe({"id": source_id, "items": (now,)})
 
 
+def test_candidate_item_has_binding_provenance_and_normalized_utc_metadata() -> None:
+    run = _run()
+    item = TechnicalItem(
+        TechnicalItemKind.FILE,
+        "gdrive://drive/file-1",
+        "gdrive://drive/root",
+        {
+            "name": "report.pdf",
+            "mime_type": "application/pdf",
+            "modified_at": "2026-10-23T16:00:00+07:00",
+            "created_at": None,
+        },
+    )
+    drive_run = RunAggregate(
+        run.run_id,
+        RunSnapshot(
+            run.snapshot.organization_id,
+            run.snapshot.source_id,
+            run.snapshot.config_version_id,
+            run.snapshot.config_hash,
+            AdapterSnapshot("google-drive-metadata", "1.0.0", "d" * 64, "google-drive"),
+            "google-drive-metadata-v1",
+            run.snapshot.budget,
+            run.snapshot.queued_at,
+        ),
+    )
+
+    value = runtime.Layer1ManagementFacade._candidate_item(drive_run, item)
+
+    assert value["identity"] == "gdrive://drive/file-1"
+    assert value["eligibility_state"] == "ELIGIBLE"
+    assert value["technical_metadata"]["modified_at"] == "2026-10-23T09:00:00Z"
+    assert value["technical_metadata"]["created_at"] is None
+    assert value["provenance"]["config_version_id"] == str(run.snapshot.config_version_id)
+
+
+@pytest.mark.parametrize("forbidden", ["content", "body", "password", "private_key", "token"])
+def test_candidate_metadata_rejects_content_and_credentials(forbidden: str) -> None:
+    with pytest.raises(ValueError, match="content and credential"):
+        runtime.Layer1ManagementFacade._normalize_metadata({forbidden: "must-not-persist"})
+
+
 def test_provider_native_hierarchy_uses_stable_identity_not_display_path() -> None:
     assert runtime.Layer1ManagementFacade._hierarchy(
         {
@@ -314,7 +361,7 @@ def test_provider_native_hierarchy_uses_stable_identity_not_display_path() -> No
         }
     ) == [
         {"kind": "DRIVE", "identity": "gdrive://drive-1"},
-        {"kind": "ROOT", "identity": "gdrive://root-1"},
+        {"kind": "ROOT", "identity": "gdrive://drive-1/root-1"},
         {"kind": "FOLDER", "identity": "gdrive://folder-1"},
         {"kind": "FILE", "identity": "gdrive://file-1"},
     ]
@@ -387,7 +434,9 @@ def test_checkpointed_discovery_saves_every_page_and_resumes_without_partial_can
 
     facade = _facade(run)
     facade._drive_checkpoints = Store()
-    facade._save_candidate = lambda current, items: setattr(facade, "saved_items", items)
+    facade._save_candidate = lambda current, items, **kwargs: setattr(
+        facade, "saved_items", items
+    )
     result = facade._execute_checkpointed_discovery(run, Adapter())
 
     assert result.state is RunState.SUCCEEDED

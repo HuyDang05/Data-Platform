@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
@@ -70,15 +71,16 @@ from data_platform.layer1.validation_discovery.application.commands.build_candid
 from data_platform.layer1.validation_discovery.application.durable_workflow import (
     DurableRunCoordinator,
 )
+from data_platform.layer1.validation_discovery.domain.asset_policy import (
+    ELIGIBILITY_POLICY_VERSION,
+    evaluate_asset,
+)
 from data_platform.layer1.validation_discovery.domain.runs import RunAggregate
 from data_platform.layer1.validation_discovery.domain.values import (
     AdapterSnapshot,
     ExecutionBudget,
     RunSnapshot,
     RunState,
-)
-from data_platform.layer1.validation_discovery.infrastructure.artefacts.store import (
-    InMemoryArtefactStore,
 )
 from data_platform.layer1.validation_discovery.infrastructure.db.artefact_repository import (
     SqlArtefactRepository,
@@ -98,6 +100,23 @@ GOOGLE_DRIVE_ADAPTER_CHECKSUM = hashlib.sha256(b"google-drive-metadata-adapter:1
 MONGODB_FACADE_COMPATIBILITY_REMOVAL = "2.0"
 # Compatibility re-export for callers that historically imported this enum from the facade.
 SourceType = AdapterSourceType
+
+
+class _RejectingExternalArtefactStore:
+    """Make the current durable inline-only management boundary fail explicitly."""
+
+    def put_immutable(self, chunks: Iterable[bytes], checksum: str) -> str:
+        del chunks, checksum
+        raise ValueError("candidate structure exceeds the durable inline storage limit")
+
+    def get(self, uri: str) -> Iterable[bytes]:
+        raise ValueError(f"external candidate artefact is unavailable: {uri}")
+
+    def checksum(self, uri: str) -> str:
+        raise ValueError(f"external candidate artefact is unavailable: {uri}")
+
+    def delete_candidate(self, uri: str) -> None:
+        raise ValueError(f"external candidate artefact is unavailable: {uri}")
 
 
 class _MetadataRuntime(Protocol):
@@ -326,6 +345,21 @@ class Layer1ManagementFacade:
                 return item
         raise LookupError("asset was not found")
 
+    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]:
+        with self._database.session_factory() as session:
+            rows = session.execute(
+                select(ManifestCandidateRow).order_by(ManifestCandidateRow.created_at.desc())
+            ).scalars()
+            values = [self._candidate_projection(row) for row in rows]
+        return values, None
+
+    def candidate(self, candidate_id: str) -> dict[str, Any]:
+        with self._database.session_factory() as session:
+            row = session.get(ManifestCandidateRow, UUID(candidate_id))
+            if row is None:
+                raise LookupError("candidate was not found")
+            return self._candidate_projection(row)
+
     def cancel(self, run_id: str) -> dict[str, Any]:
         identifier = UUID(run_id)
         for kind in ("validation", "discovery"):
@@ -389,23 +423,20 @@ class Layer1ManagementFacade:
                         run, cast(_CheckpointedMetadataRuntime, runtime)
                     )
                 while True:
+                    current = self._runs.get("discovery", run.run_id)
+                    now = datetime.now(UTC)
+                    if current is not None and current.state is RunState.CANCELLED:
+                        return run.finish(
+                            RunState.CANCELLED, now=now, code="CANCELLED_BY_CALLER"
+                        )
+                    if now >= run.snapshot.deadline:
+                        return run.finish(RunState.EXPIRED, now=now, code="DEADLINE_EXPIRED")
                     page = runtime.discover(cursor, page_size=200)
-                    items.extend(
-                        {
-                            "kind": item.kind.value,
-                            "identity": item.qualified_name,
-                            "parent": item.parent_qualified_name,
-                            "technical_metadata": item.attributes,
-                            "eligibility_state": self._eligibility_state(
-                                run.snapshot.connector_key, item.attributes
-                            ),
-                            "eligibility_reason": self._eligibility_reason(
-                                run.snapshot.connector_key, item.attributes
-                            ),
-                            "fact_origin": "DISCOVERED",
-                        }
-                        for item in page.items
-                    )
+                    items.extend(self._candidate_item(run, item) for item in page.items)
+                    if len(items) > run.snapshot.budget.max_items:
+                        return run.finish(
+                            RunState.PARTIAL, now=datetime.now(UTC), code="MAX_ITEMS_EXCEEDED"
+                        )
                     cursor = page.next_cursor
                     if cursor is None:
                         break
@@ -450,42 +481,127 @@ class Layer1ManagementFacade:
                 return run.finish(RunState.PARTIAL, now=now, code="MAX_BYTES_EXCEEDED")
 
             page = runtime.discover_checkpoint(checkpoint, page_size=200)
-            page_items = [
-                {
-                    "kind": item.kind.value,
-                    "identity": item.qualified_name,
-                    "parent": item.parent_qualified_name,
-                    "technical_metadata": item.attributes,
-                    "eligibility_state": self._eligibility_state(
-                        run.snapshot.connector_key, item.attributes
-                    ),
-                    "eligibility_reason": self._eligibility_reason(
-                        run.snapshot.connector_key, item.attributes
-                    ),
-                    "fact_origin": "DISCOVERED",
-                }
-                for item in page.items
-            ]
+            page_items = [self._candidate_item(run, item) for item in page.items]
             items.extend(page_items)
             checkpoint = page.checkpoint
             self._drive_checkpoints.save(run.run_id, checkpoint, items, datetime.now(UTC))
 
-        self._save_candidate(run, items)
+        self._save_candidate(
+            run,
+            items,
+            discovery_metrics={"trashed_items_excluded": checkpoint.excluded_trashed_items},
+        )
         return run.finish(RunState.SUCCEEDED, now=datetime.now(UTC))
 
-    def _save_candidate(self, run: RunAggregate, items: list[dict[str, object]]) -> None:
-        candidate = build_candidate(
-            candidate_id=uuid4(),
-            source_id=run.snapshot.source_id,
-            config_version_id=run.snapshot.config_version_id,
-            discovery_run_id=run.run_id,
-            items=items,
-            previous=None,
-            created_at=datetime.now(UTC),
-            artefacts=InMemoryArtefactStore(),
-        )
+    def _save_candidate(
+        self,
+        run: RunAggregate,
+        items: list[dict[str, object]],
+        *,
+        discovery_metrics: dict[str, int] | None = None,
+    ) -> None:
+        if not items:
+            raise ValueError("empty discovery cannot produce a candidate")
+        now = datetime.now(UTC)
+        persisted_run = self._runs.get("discovery", run.run_id)
+        if (
+            run.state is not RunState.RUNNING
+            or (
+                persisted_run is not None
+                and persisted_run.state
+                in {RunState.CANCELLED, RunState.EXPIRED, RunState.FAILED, RunState.PARTIAL}
+            )
+            or now >= run.snapshot.deadline
+        ):
+            raise ValueError("candidate requires a live, valid discovery run")
         with self._database.session_factory.begin() as session:
-            SqlArtefactRepository(session, run.snapshot.organization_id).save_candidate(candidate)
+            repository = SqlArtefactRepository(session, run.snapshot.organization_id)
+            previous_candidate = repository.latest_candidate(run.snapshot.source_id)
+            previous = None
+            if previous_candidate is not None:
+                if previous_candidate.structure.inline is None:
+                    raise ValueError("previous candidate structure is not durably readable")
+                previous = json.loads(previous_candidate.structure.inline)
+            candidate = build_candidate(
+                candidate_id=uuid4(),
+                source_id=run.snapshot.source_id,
+                config_version_id=run.snapshot.config_version_id,
+                discovery_run_id=run.run_id,
+                items=items,
+                previous=previous,
+                config_changed=(
+                    previous_candidate is not None
+                    and previous_candidate.config_version_id != run.snapshot.config_version_id
+                ),
+                created_at=now,
+                artefacts=_RejectingExternalArtefactStore(),
+                policy_version=ELIGIBILITY_POLICY_VERSION,
+                provenance={
+                    "source_id": str(run.snapshot.source_id),
+                    "config_version_id": str(run.snapshot.config_version_id),
+                    "discovery_run_id": str(run.run_id),
+                    "connector_key": run.snapshot.connector_key,
+                    "adapter": {
+                        "key": run.snapshot.adapter.key,
+                        "version": run.snapshot.adapter.version,
+                        "checksum": run.snapshot.adapter.checksum,
+                    },
+                    "config_hash": run.snapshot.config_hash,
+                    "fact_origin": "DISCOVERED",
+                    "metrics": discovery_metrics or {},
+                },
+            )
+            repository.save_candidate(candidate)
+
+    @staticmethod
+    def _candidate_item(run: RunAggregate, item: Any) -> dict[str, object]:
+        metadata = Layer1ManagementFacade._normalize_metadata(dict(item.attributes))
+        decision = evaluate_asset(run.snapshot.connector_key, item.kind.value, metadata)
+        return {
+            "kind": item.kind.value,
+            "identity": item.qualified_name,
+            "parent": item.parent_qualified_name,
+            "technical_metadata": metadata,
+            "eligibility_state": decision.state,
+            "eligibility_reason": decision.reason,
+            "publishable_asset": decision.publishable_asset,
+            "fact_origin": "DISCOVERED",
+            "provenance": {
+                "provider_identity": item.qualified_name,
+                "source_id": str(run.snapshot.source_id),
+                "config_version_id": str(run.snapshot.config_version_id),
+                "discovery_run_id": str(run.run_id),
+                "connector_key": run.snapshot.connector_key,
+                "policy_version": ELIGIBILITY_POLICY_VERSION,
+            },
+        }
+
+    @classmethod
+    def _normalize_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
+        forbidden = {
+            "body",
+            "bytes",
+            "content",
+            "credential",
+            "credentials",
+            "password",
+            "private_key",
+            "secret",
+            "token",
+        }
+        if forbidden & {key.lower() for key in value}:
+            raise ValueError("content and credential fields are forbidden in candidate metadata")
+        normalized: dict[str, Any] = {}
+        for key in sorted(value):
+            item = value[key]
+            if key in {"created_at", "modified_at"} and isinstance(item, str) and item:
+                try:
+                    parsed = datetime.fromisoformat(item.replace("Z", "+00:00"))
+                    item = parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+                except ValueError:
+                    item = None
+            normalized[key] = cls._json_safe(item)
+        return normalized
 
     def _runtime_for(self, run: RunAggregate) -> tuple[ConnectorRuntimeBinding, _MetadataRuntime]:
         pin = AdapterPin(
@@ -547,12 +663,40 @@ class Layer1ManagementFacade:
                 ).hexdigest()[:32],
                 "source_id": str(row.source_id),
                 "hierarchy": Layer1ManagementFacade._hierarchy(item),
+                "candidate_id": str(row.candidate_id),
+                "candidate_checksum": getattr(row, "fingerprint", ""),
+                "candidate_version": getattr(row, "change_type", ""),
+                "candidate_created_at": getattr(row, "created_at", datetime.min).isoformat(),
+                "policy_version": str(
+                    getattr(row, "provenance", {}).get("policy_version") or ""
+                ),
+                "candidate_provenance": getattr(row, "provenance", {}),
                 "eligibility_reason": item.get(
                     "eligibility_reason", "Metadata eligibility has not been evaluated."
                 ),
             }
             for item in values
         ]
+
+    @classmethod
+    def _candidate_projection(cls, row: ManifestCandidateRow) -> dict[str, Any]:
+        assets = cls._candidate_assets(row)
+        review_required = any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+        return {
+            "candidate_id": str(row.candidate_id),
+            "source_id": str(row.source_id),
+            "config_version_id": str(row.config_version_id),
+            "discovery_run_id": str(row.discovery_run_id),
+            "state": row.state,
+            "change_type": row.change_type,
+            "checksum": row.fingerprint,
+            "created_at": row.created_at.isoformat(),
+            "policy_version": str(row.provenance.get("policy_version") or ""),
+            "provenance": row.provenance,
+            "assets": assets,
+            "expected_manifest_version": 0,
+            "publication_gate": "REVIEW_REQUIRED" if review_required else "READY_FOR_REVIEW",
+        }
 
     @staticmethod
     def _run_projection(kind: str, run: RunAggregate) -> dict[str, Any]:
@@ -606,6 +750,11 @@ class Layer1ManagementFacade:
 
     @staticmethod
     def _safe_provider_code(error: Exception) -> str:
+        message = str(error).lower()
+        if "durable inline storage limit" in message:
+            return "L1-CANDIDATE-STORAGE-LIMIT"
+        if "empty discovery" in message:
+            return "L1-CANDIDATE-EMPTY"
         name = type(error).__name__.upper()
         if "AUTH" in name or "OPERATIONFAILURE" in name:
             return "L1-CREDENTIAL-FAILED"
@@ -658,8 +807,13 @@ class Layer1ManagementFacade:
             if drive_id:
                 values.append({"kind": "DRIVE", "identity": f"gdrive://{drive_id}"})
             if root_id:
-                values.append({"kind": "ROOT", "identity": f"gdrive://{root_id}"})
-            if parent and parent not in {f"gdrive://{root_id}", identity}:
+                values.append(
+                    {"kind": "ROOT", "identity": f"gdrive://{drive_id or 'my-drive'}/{root_id}"}
+                )
+            if parent and parent not in {
+                f"gdrive://{drive_id or 'my-drive'}/{root_id}",
+                identity,
+            }:
                 values.append({"kind": "FOLDER", "identity": parent})
         elif kind in {"COLLECTION", "INDEX"}:
             parts = identity.split(".")
@@ -677,30 +831,6 @@ class Layer1ManagementFacade:
 
         values.append({"kind": kind, "identity": identity})
         return values
-
-    @staticmethod
-    def _eligibility_state(connector_key: str, metadata: dict[str, Any]) -> str:
-        if connector_key != "google-drive":
-            return "ELIGIBLE"
-        mime = str(metadata.get("mime_type") or "")
-        if mime == "application/vnd.google-apps.shortcut":
-            return "NEEDS_REVIEW"
-        if mime in {
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "text/plain",
-        }:
-            return "ELIGIBLE"
-        return "OUT_OF_SCOPE"
-
-    @classmethod
-    def _eligibility_reason(cls, connector_key: str, metadata: dict[str, Any]) -> str:
-        state = cls._eligibility_state(connector_key, metadata)
-        return {
-            "ELIGIBLE": "Metadata matches the connector eligibility policy.",
-            "NEEDS_REVIEW": "Shortcut metadata requires an explicit review decision.",
-            "OUT_OF_SCOPE": "Metadata type is outside the current connector contract.",
-        }[state]
 
     def _publication_state(self, source_id: UUID) -> str:
         with self._database.session_factory() as session:

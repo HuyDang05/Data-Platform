@@ -22,6 +22,8 @@ def build_candidate(
     created_at: datetime,
     artefacts: ArtefactPort,
     config_changed: bool = False,
+    provenance: dict[str, object] | None = None,
+    policy_version: str = "",
 ) -> ManifestCandidate:
     ordered = canonical_structure(items)
     payload = canonical_json(ordered)
@@ -41,4 +43,6 @@ def build_candidate(
         checksum,
         diff.change_type,
         created_at,
+        provenance=provenance,
+        policy_version=policy_version,
     )

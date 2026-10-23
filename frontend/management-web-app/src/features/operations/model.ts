@@ -5,9 +5,10 @@ export type Asset = components['schemas']['Asset'];
 export type Candidate = components['schemas']['Candidate'];
 
 export const assetSchema: z.ZodType<Asset> = z.object({
-  asset_id: z.string(), source_id: z.string(), hierarchy: z.array(z.record(z.string(), z.unknown())),
+  asset_id: z.string(), source_id: z.string(), kind: z.enum(['DATABASE','COLLECTION','INDEX','DRIVE','ROOT','FOLDER','FILE']), identity: z.string(), parent: z.string().nullable().optional(), hierarchy: z.array(z.record(z.string(), z.unknown())),
   technical_metadata: z.record(z.string(), z.unknown()), eligibility_state: z.enum(['ELIGIBLE', 'NEEDS_REVIEW', 'OUT_OF_SCOPE']),
-  eligibility_reason: z.string().optional(), fact_origin: z.enum(['DISCOVERED', 'INFERRED', 'USER_CONFIRMED', 'REJECTED', 'MISSING']),
+  eligibility_reason: z.string(), fact_origin: z.enum(['DISCOVERED', 'INFERRED', 'USER_CONFIRMED', 'REJECTED', 'MISSING']), provenance: z.record(z.string(), z.unknown()),
+  publishable_asset: z.boolean().optional(), candidate_id: z.string(), candidate_checksum: z.string(), candidate_version: z.enum(['INITIAL','NO_CHANGE','CONFIG_ONLY','NON_BREAKING','BREAKING']), candidate_created_at: z.string(), policy_version: z.string(), candidate_provenance: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 export const assetPageSchema = z.object({items: z.array(assetSchema), next_cursor: z.string().nullable().optional()});
 export const candidateSchema: z.ZodType<Candidate> = z.object({

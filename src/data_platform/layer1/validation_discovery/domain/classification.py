@@ -48,8 +48,8 @@ def _identities(items: list[dict[str, Any]]) -> tuple[str, ...]:
 
 
 def _breaking_edit(before: dict[str, Any], after: dict[str, Any]) -> bool:
-    before_attributes = before.get("attributes", {})
-    after_attributes = after.get("attributes", {})
+    before_attributes = before.get("attributes", before.get("technical_metadata", {}))
+    after_attributes = after.get("attributes", after.get("technical_metadata", {}))
     return (
         before.get("kind") != after.get("kind")
         or before_attributes.get("native_type") != after_attributes.get("native_type")
