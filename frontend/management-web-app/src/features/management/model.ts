@@ -12,10 +12,10 @@ export const dashboardSchema: z.ZodType<DashboardSummary> = z.object({
   available_connector_count: z.number().int().nonnegative(),
   source_summary: availabilitySchema,
   run_summary: availabilitySchema,
-  asset_summary: availabilitySchema.optional(),
-  approval_summary: availabilitySchema.optional(),
-  platform_health: availabilitySchema.optional(),
-  recent_activity: z.array(z.record(z.string(), z.unknown())).optional(),
+  asset_summary: availabilitySchema,
+  approval_summary: availabilitySchema,
+  platform_health: availabilitySchema,
+  recent_activity: z.array(z.record(z.string(), z.unknown())),
 });
 
 export const connectorSchema: z.ZodType<ConnectorDefinition> = z.object({

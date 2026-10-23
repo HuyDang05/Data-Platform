@@ -9,7 +9,7 @@ function jsonResponse(body: unknown, status = 200, contentType = 'application/js
 
 describe('management API', () => {
   it('uses same-origin read endpoints only', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({connector_count: 15, available_connector_count: 0, source_summary: {status: 'UNAVAILABLE'}, run_summary: {status: 'UNAVAILABLE'}}));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({connector_count: 15, available_connector_count: 0, source_summary: {status: 'UNAVAILABLE'}, run_summary: {status: 'UNAVAILABLE'}, asset_summary: {status: 'UNAVAILABLE'}, approval_summary: {status: 'UNAVAILABLE'}, platform_health: {status: 'UNAVAILABLE'}, recent_activity: []}));
     vi.stubGlobal('fetch', fetchMock);
     await getDashboard();
     const request = fetchMock.mock.calls[0]?.[0] as Request;

@@ -57,7 +57,9 @@ def test_uncomposed_operational_queries_fail_closed_with_problem_details() -> No
     client = _client()
 
     for path in ("assets", "runs", "candidates", "audit"):
-        response = client.get(f"/api/management/v1/{path}")
+        response = client.get(
+            f"/api/management/v1/{path}", headers={"X-Organization-ID": "org"}
+        )
         assert response.status_code == 503
         assert response.headers["content-type"].startswith("application/problem+json")
         assert response.json()["code"] == "MANAGEMENT_DEPENDENCY_UNAVAILABLE"
@@ -161,15 +163,21 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "X-Roles": "PLATFORM_ADMIN",
     }
     assert client.get("/api/management/v1/sources", headers=headers).json()["items"]
-    assert client.get(f"/api/management/v1/sources/{source_id}").status_code == 200
+    assert client.get(
+        f"/api/management/v1/sources/{source_id}", headers=OPERATOR_HEADERS
+    ).status_code == 200
     accepted = client.post(
         f"/api/management/v1/sources/{source_id}/actions/discover",
         headers={**OPERATOR_HEADERS, "Idempotency-Key": "discover-1"},
     )
     assert accepted.status_code == 202 and accepted.headers["retry-after"] == "1"
     run_id = accepted.json()["run_id"]
-    assert client.get(f"/api/management/v1/runs/{run_id}").json()["state"] == "RUNNING"
-    assert client.get(f"/api/management/v1/runs/{run_id}").json()["state"] == "SUCCEEDED"
+    assert client.get(
+        f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS
+    ).json()["state"] == "RUNNING"
+    assert client.get(
+        f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS
+    ).json()["state"] == "SUCCEEDED"
     retry = client.post(f"/api/management/v1/runs/{run_id}/actions/retry", headers=OPERATOR_HEADERS)
     assert retry.status_code == 202 and retry.json()["run_id"] != run_id
 
@@ -237,18 +245,20 @@ def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
         run = manager.request_run(source["source_id"], kind)
         manager.run(run["run_id"])
         manager.run(run["run_id"])
-    candidate = client.get("/api/management/v1/candidates").json()["items"][0]
+    candidate = client.get("/api/management/v1/candidates", headers=OPERATOR_HEADERS).json()[
+        "items"
+    ][0]
     forbidden = client.post(
         f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/approve",
-        headers={"X-Principal-ID": "viewer", "X-Roles": "VIEWER"},
-        json={"reason": "not authorized"},
+        headers={"X-Organization-ID": "org", "X-Principal-ID": "viewer", "X-Roles": "VIEWER"},
+        json={"reason": "not authorized", "expected_version": 0},
     )
     assert forbidden.status_code == 403
-    actor = {"X-Principal-ID": "steward", "X-Roles": "DATA_STEWARD"}
+    actor = {"X-Organization-ID": "org", "X-Principal-ID": "steward", "X-Roles": "DATA_STEWARD"}
     approved = client.post(
         f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/approve",
         headers=actor,
-        json={"reason": "evidence accepted"},
+        json={"reason": "evidence accepted", "expected_version": 0},
     )
     assert approved.status_code == 200
     published = client.post(
@@ -258,8 +268,15 @@ def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
     )
     assert published.status_code == 200
     manifest_id = published.json()["manifest_id"]
-    assert client.get(f"/api/management/v1/manifests/{manifest_id}/handoff").status_code == 200
-    assert client.get(f"/api/management/v1/sources/{source['source_id']}/manifests").json()["items"]
-    assert client.get("/api/management/v1/assets").json()["items"]
-    assert client.get("/api/management/v1/runs").json()["items"]
-    assert client.get("/api/management/v1/audit").json()["items"]
+    assert (
+        client.get(
+            f"/api/management/v1/manifests/{manifest_id}/handoff", headers=OPERATOR_HEADERS
+        ).status_code
+        == 200
+    )
+    assert client.get(
+        f"/api/management/v1/sources/{source['source_id']}/manifests", headers=OPERATOR_HEADERS
+    ).json()["items"]
+    assert client.get("/api/management/v1/assets", headers=OPERATOR_HEADERS).json()["items"]
+    assert client.get("/api/management/v1/runs", headers=OPERATOR_HEADERS).json()["items"]
+    assert client.get("/api/management/v1/audit", headers=OPERATOR_HEADERS).json()["items"]

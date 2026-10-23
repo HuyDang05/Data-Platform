@@ -2,9 +2,15 @@ from data_platform.layer5.management_gateway.domain import require_page_size, sa
 
 
 def test_redacts_secret_fields_recursively() -> None:
-    assert sanitize_projection({"safe": 1, "nested": {"token": "canary"}}) == {
+    assert sanitize_projection(
+        {"safe": 1, "nested": {"token": "canary", "private_key": "key", "content": "body"}}
+    ) == {
         "safe": 1,
-        "nested": {"token": "[REDACTED]"},
+        "nested": {
+            "token": "[REDACTED]",
+            "private_key": "[REDACTED]",
+            "content": "[REDACTED]",
+        },
     }
 
 

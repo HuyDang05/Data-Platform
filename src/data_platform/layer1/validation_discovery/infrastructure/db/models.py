@@ -6,7 +6,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Integer, MetaData, String, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -156,6 +166,43 @@ class ManifestCandidateRow(Base):
     change_type: Mapped[str] = mapped_column(String(16), nullable=False)
     provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     state: Mapped[str] = mapped_column(String(16), nullable=False)
+    decision_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CandidateReviewRow(Base):
+    __tablename__ = "m03_candidate_reviews"
+    __table_args__ = (
+        Index("ix_m03_review_candidate_time", "organization_id", "candidate_id", "occurred_at"),
+        Index("uq_m03_review_version", "candidate_id", "decision_version", unique=True),
+    )
+    review_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    candidate_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    asset_id: Mapped[str | None] = mapped_column(String(64))
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False)
+    decision_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    correlation_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ImmutableArtefactRow(Base):
+    __tablename__ = "m03_immutable_artefacts"
+    __table_args__ = (
+        Index("uq_m03_artefact_checksum_org", "organization_id", "checksum", unique=True),
+        Index("ix_m03_artefact_source_time", "organization_id", "source_id", "created_at"),
+        CheckConstraint("byte_length > 0", name="artefact_nonempty"),
+    )
+    artefact_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    config_version_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    byte_length: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    serialized_content: Mapped[str] = mapped_column(Text, nullable=False)
+    retention_state: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

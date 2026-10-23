@@ -492,3 +492,20 @@ SQL/worker composition is not yet wired to the Wave A adapters. No CP03-v2 PASS 
 
 This delta does not publish a manifest, does not complete CP03-v2 and does not replace the pending
 live-provider/restart acceptance checkpoint.
+
+## Production review, publication and Layer 2 handoff delta (2026-10-23)
+
+- Review and candidate decisions are organization-scoped, role-gated and optimistic-concurrency
+  controlled. Every append-only decision records actor, reason, decision version, correlation ID
+  and timestamp; historical evidence survives reject/request-changes.
+- Publication requires an approved candidate, successful terminal discovery, current source/config
+  binding, zero unresolved reviews and an idempotency key. One SQL transaction invokes the M01
+  publication participant and writes manifest, reference, audit, outbox and receipt.
+- Manifest history contains exact source/config/run/candidate/policy/adapter bindings, accepted
+  assets, provenance and checksum. Source publication state is repository-derived.
+- Layer 2 handoff exposes only published eligible assets and an expiring, revocable,
+  organization-bound read reference. It contains an opaque credential reference, never material.
+- Candidate structures above the inline limit use the PostgreSQL immutable artefact store with
+  checksum deduplication and retention state.
+
+No extraction, OCR or parsing is added to Layer 1.

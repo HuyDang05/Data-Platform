@@ -18,7 +18,7 @@ def test_only_foundation_migration_is_executable() -> None:
     layer1 = ScriptDirectory.from_config(Config("alembic-layer1.ini"))
 
     assert foundation.get_heads() == ["f000_0001"]
-    assert layer1.get_heads() == ["l1m03_0001"]
+    assert layer1.get_heads() == ["l1m03_0002"]
 
 
 @pytest.mark.integration

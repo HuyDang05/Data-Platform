@@ -180,3 +180,14 @@ MongoDB during page load or bypass the explicit-action policy.
 - [X] T081 [E] Record browser evidence and screenshots without claiming publication readiness.
 
 **Dependency**: T076 → T077/T078 → T079/T080 → T081.
+
+## Phase 17: Production review and publication workflow
+
+- [X] T082 [C] Regenerate candidate review/publication contracts with organization and version headers.
+- [X] T083 [A] Send expected versions and idempotency keys and render safe conflict/error feedback.
+- [X] T084 [S] Drive review/decision/publish buttons exclusively from backend `allowed_actions`.
+- [X] T085 [S] Display manifest history, publication receipt and Layer 2 handoff state.
+- [X] T086 [T] Preserve component, accessibility, API drift and browser regression coverage.
+- [X] T087 [E] Link UI evidence to CP-L1-D/E without treating preview state as production storage proof.
+
+**Dependency**: T082 → T083/T084 → T085 → T086 → T087.

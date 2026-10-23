@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -13,6 +14,9 @@ from data_platform.layer1.validation_discovery.domain.manifests import (
 )
 from data_platform.layer1.validation_discovery.domain.references import issue_reference
 from data_platform.layer1.validation_discovery.domain.values import ChangeType
+from data_platform.layer1.validation_discovery.infrastructure.artefacts import (
+    SqlImmutableArtefactStore,
+)
 from data_platform.layer1.validation_discovery.infrastructure.db.mappers import (
     candidate_to_row,
     row_to_candidate,
@@ -86,3 +90,33 @@ def test_candidate_binding_provenance_survives_database_row_round_trip(now: date
 
     assert restored == candidate
     assert restored.structure.inline == b"[{}]"
+
+
+class _ArtefactSession:
+    def __init__(self) -> None:
+        self.row = None
+
+    def scalar(self, _statement: object) -> object | None:
+        return self.row
+
+    def add(self, row: object) -> None:
+        self.row = row
+
+    def flush(self) -> None:
+        return None
+
+
+def test_sql_artefact_store_is_immutable_deduplicated_and_restart_readable() -> None:
+    session = _ArtefactSession()
+    content = b'[{"identity":"gdrive://drive/file-1"}]'
+    checksum = hashlib.sha256(content).hexdigest()
+    store = SqlImmutableArtefactStore(session, "org-a", UUID(int=31), UUID(int=32))
+
+    uri = store.put_immutable((content,), checksum)
+    restarted = SqlImmutableArtefactStore(session, "org-a", UUID(int=31), UUID(int=32))
+
+    assert restarted.put_immutable((content,), checksum) == uri
+    assert b"".join(restarted.get(uri)) == content
+    assert restarted.checksum(uri) == checksum
+    with pytest.raises(ValueError, match="checksum"):
+        restarted.put_immutable((b"changed",), checksum)

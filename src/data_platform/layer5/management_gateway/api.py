@@ -34,8 +34,11 @@ def create_management_router() -> APIRouter:
     router = APIRouter(prefix="/api/management/v1", tags=["Management Gateway"])
 
     @router.get("/dashboard")
-    def dashboard(service: Service) -> dict[str, Any]:
-        return service.dashboard()
+    def dashboard(
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.dashboard(organization_id)
 
     @router.get("/connectors", response_model=Page)
     def connectors(service: Service) -> Page:
@@ -91,8 +94,12 @@ def create_management_router() -> APIRouter:
         )
 
     @router.get("/sources/{source_id}")
-    def source(source_id: str, service: Service) -> dict[str, Any]:
-        return service.source(source_id)
+    def source(
+        source_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.source(source_id, organization_id)
 
     @router.post("/sources/{source_id}/actions/{kind}", status_code=202)
     def request_run(
@@ -123,12 +130,19 @@ def create_management_router() -> APIRouter:
         )
 
     @router.get("/runs/{run_id}")
-    def run(run_id: str, service: Service) -> dict[str, Any]:
-        return service.run(run_id)
+    def run(
+        run_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.run(run_id, organization_id)
 
     @router.get("/runs", response_model=Page)
-    def runs(service: Service) -> Page:
-        items, cursor = service.page("runs")
+    def runs(
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        items, cursor = service.page("runs", organization_id)
         return Page(items=items, next_cursor=cursor)
 
     @router.post("/runs/{run_id}/actions/cancel")
@@ -137,9 +151,10 @@ def create_management_router() -> APIRouter:
         service: Service,
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
     ) -> dict[str, Any]:
         _actor(principal_id, roles, frozenset({"OPERATOR"}))
-        return service.cancel_run(run_id)
+        return service.cancel_run(run_id, organization_id)
 
     @router.post("/runs/{run_id}/actions/retry", status_code=202)
     def retry_run(
@@ -147,31 +162,44 @@ def create_management_router() -> APIRouter:
         service: Service,
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
     ) -> JSONResponse:
         _actor(principal_id, roles, frozenset({"OPERATOR"}))
-        run = service.retry_run(run_id)
+        run = service.retry_run(run_id, organization_id)
         location = f"/api/management/v1/runs/{run['run_id']}"
         return JSONResponse(
             run, status_code=202, headers={"Location": location, "Retry-After": "1"}
         )
 
     @router.get("/assets", response_model=Page)
-    def assets(service: Service) -> Page:
-        items, cursor = service.page("assets")
+    def assets(
+        service: Service, organization_id: Annotated[str, Header(alias="X-Organization-ID")]
+    ) -> Page:
+        items, cursor = service.page("assets", organization_id)
         return Page(items=items, next_cursor=cursor)
 
     @router.get("/assets/{asset_id}")
-    def asset(asset_id: str, service: Service) -> dict[str, Any]:
-        return service.asset(asset_id)
+    def asset(
+        asset_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.asset(asset_id, organization_id)
 
     @router.get("/candidates", response_model=Page)
-    def candidates(service: Service) -> Page:
-        items, cursor = service.page("candidates")
+    def candidates(
+        service: Service, organization_id: Annotated[str, Header(alias="X-Organization-ID")]
+    ) -> Page:
+        items, cursor = service.page("candidates", organization_id)
         return Page(items=items, next_cursor=cursor)
 
     @router.get("/candidates/{candidate_id}")
-    def candidate(candidate_id: str, service: Service) -> dict[str, Any]:
-        return service.candidate(candidate_id)
+    def candidate(
+        candidate_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.candidate(candidate_id, organization_id)
 
     @router.post("/candidates/{candidate_id}/assets/{asset_id}/review")
     def review_asset(
@@ -181,11 +209,13 @@ def create_management_router() -> APIRouter:
         body: Annotated[dict[str, Any], Body()],
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        correlation_id: Annotated[str | None, Header(alias="X-Correlation-ID")] = None,
     ) -> dict[str, Any]:
         return service.review_asset(
             candidate_id,
             asset_id,
-            body,
+            {**body, "organization_id": organization_id, "correlation_id": correlation_id},
             _actor(principal_id, roles, frozenset({"APPROVER", "DATA_STEWARD"})),
         )
 
@@ -197,7 +227,9 @@ def create_management_router() -> APIRouter:
         body: Annotated[dict[str, Any], Body()],
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         idempotency_key: Annotated[str, Header(alias="Idempotency-Key")] = "",
+        correlation_id: Annotated[str | None, Header(alias="X-Correlation-ID")] = None,
     ) -> dict[str, Any]:
         actor = _actor(principal_id, roles, frozenset({"APPROVER", "DATA_STEWARD"}))
         if action == "publish":
@@ -205,23 +237,43 @@ def create_management_router() -> APIRouter:
                 raise GatewayUnavailable(
                     "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
                 )
-            return service.publish_candidate(candidate_id, body, actor, idempotency_key)
+            return service.publish_candidate(
+                candidate_id,
+                {**body, "organization_id": organization_id, "correlation_id": correlation_id},
+                actor,
+                idempotency_key,
+            )
         if action not in {"approve", "reject", "request-changes"}:
             raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid candidate action", 422)
-        return service.decide_candidate(candidate_id, action.replace("-", "_").upper(), body, actor)
+        return service.decide_candidate(
+            candidate_id,
+            action.replace("-", "_").upper(),
+            {**body, "organization_id": organization_id, "correlation_id": correlation_id},
+            actor,
+        )
 
     @router.get("/sources/{source_id}/manifests", response_model=Page)
-    def manifests(source_id: str, service: Service) -> Page:
-        items, cursor = service.manifests(source_id)
+    def manifests(
+        source_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        items, cursor = service.manifests(source_id, organization_id)
         return Page(items=items, next_cursor=cursor)
 
     @router.get("/manifests/{manifest_id}/handoff")
-    def handoff(manifest_id: str, service: Service) -> dict[str, Any]:
-        return service.handoff(manifest_id)
+    def handoff(
+        manifest_id: str,
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.handoff(manifest_id, organization_id)
 
     @router.get("/audit", response_model=Page)
-    def audit(service: Service) -> Page:
-        items, cursor = service.page("audit")
+    def audit(
+        service: Service, organization_id: Annotated[str, Header(alias="X-Organization-ID")]
+    ) -> Page:
+        items, cursor = service.page("audit", organization_id)
         return Page(items=items, next_cursor=cursor)
 
     @router.get("/{capability:path}")

@@ -1,22 +1,45 @@
-import {ApiOutlined, CheckCircleOutlined, ClockCircleOutlined, DatabaseOutlined, FileSearchOutlined, SyncOutlined, TeamOutlined} from '@ant-design/icons';
-import {Alert, Button, Card, Col, Empty, Row, Space, Statistic, Tag, Typography} from 'antd';
+import {
+  ApiOutlined, CheckCircleOutlined, ClockCircleOutlined, DatabaseOutlined,
+  FileSearchOutlined, SyncOutlined, TeamOutlined,
+} from '@ant-design/icons';
+import {Alert, Button, Card, Col, Empty, List, Row, Space, Statistic, Tag, Typography} from 'antd';
 import {useQuery} from '@tanstack/react-query';
 import {getDashboard} from '../../api/management';
 import {ErrorState, LoadingState} from '../../components/AsyncState';
 
 const {Title, Paragraph, Text} = Typography;
+type Summary = {status: 'AVAILABLE' | 'UNAVAILABLE'} & Record<string, unknown>;
 
-function SummaryCard({title, status, icon}: {title: string; status?: string; icon: React.ReactNode}) {
-  const available = status === 'AVAILABLE';
-  return (
-    <Card className="summary-card">
-      <Space orientation="vertical" size={12}>
-        <span className="summary-icon">{icon}</span>
-        <Text type="secondary">{title}</Text>
-        <Tag color={available ? 'success' : 'default'}>{available ? 'Có dữ liệu' : 'Chưa khả dụng'}</Tag>
-      </Space>
-    </Card>
-  );
+function numeric(summary: Summary | undefined, key: string) {
+  const value = summary?.[key];
+  return typeof value === 'number' ? value : undefined;
+}
+
+function mapEntries(summary: Summary | undefined, key: string) {
+  const value = summary?.[key];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  return Object.entries(value as Record<string, unknown>)
+    .filter((entry): entry is [string, number | string] => ['number', 'string'].includes(typeof entry[1]));
+}
+
+function SummaryCard({title, summary, icon, valueKey = 'total'}: {
+  title: string;
+  summary?: Summary;
+  icon: React.ReactNode;
+  valueKey?: string;
+}) {
+  if (!summary || summary.status === 'UNAVAILABLE') {
+    return <Card className="summary-card"><Space orientation="vertical" size={12}>
+      <span className="summary-icon">{icon}</span><Text type="secondary">{title}</Text>
+      <Tag>UNAVAILABLE</Tag>
+    </Space></Card>;
+  }
+  const value = numeric(summary, valueKey);
+  return <Card className="summary-card">
+    {value === undefined
+      ? <Space orientation="vertical" size={12}><span className="summary-icon">{icon}</span><Text type="secondary">{title}</Text><Tag color="success">AVAILABLE</Tag></Space>
+      : <Statistic title={title} value={value} prefix={icon} />}
+  </Card>;
 }
 
 export function DashboardPage() {
@@ -24,25 +47,39 @@ export function DashboardPage() {
   if (query.isPending) return <LoadingState label="Đang tải tổng quan" />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
-  return (
-    <div className="page-stack">
-      <header className="page-heading">
-        <div><Text className="eyebrow">TRUNG TÂM VẬN HÀNH</Text><Title level={1}>Tổng quan nền tảng</Title><Paragraph>Nắm bắt sức khỏe và mức độ sẵn sàng, không trộn quy trình cấu hình nguồn vào dashboard.</Paragraph></div>
-        <Button icon={<SyncOutlined spin={query.isFetching} />} onClick={() => void query.refetch()}>Làm mới</Button>
-      </header>
-      {query.isFetching && <Alert type="info" showIcon title="Dữ liệu đang được làm mới; thông tin bên dưới có thể đã cũ." />}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tổng connectors" value={data.connector_count} prefix={<ApiOutlined />} /></Card></Col>
-        <Col xs={24} sm={12} xl={6}><Card><Statistic title="Connectors sẵn sàng" value={data.available_connector_count} prefix={<CheckCircleOutlined />} /></Card></Col>
-        <Col xs={24} sm={12} xl={6}><SummaryCard title="Nguồn theo vòng đời" status={data.source_summary.status} icon={<DatabaseOutlined />} /></Col>
-        <Col xs={24} sm={12} xl={6}><SummaryCard title="Runs gần đây" status={data.run_summary.status} icon={<ClockCircleOutlined />} /></Col>
-        <Col xs={24} sm={12} xl={6}><SummaryCard title="Asset eligibility" status={data.asset_summary?.status} icon={<FileSearchOutlined />} /></Col>
-        <Col xs={24} sm={12} xl={6}><SummaryCard title="Chờ phê duyệt" status={data.approval_summary?.status} icon={<TeamOutlined />} /></Col>
-        <Col xs={24} sm={12} xl={6}><SummaryCard title="Sức khỏe nền tảng" status={data.platform_health?.status} icon={<CheckCircleOutlined />} /></Col>
-      </Row>
-      <Card title="Hoạt động gần đây" extra={<Tag>Read-only</Tag>}>
-        {data.recent_activity?.length ? data.recent_activity.map((entry, index) => <pre key={index}>{JSON.stringify(entry)}</pre>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Gateway chưa cung cấp hoạt động gần đây." />}
-      </Card>
-    </div>
-  );
+  const source = data.source_summary as Summary;
+  const runs = data.run_summary as Summary;
+  const assets = data.asset_summary as Summary | undefined;
+  const approvals = data.approval_summary as Summary | undefined;
+  const health = data.platform_health as Summary | undefined;
+  const healthLabel = typeof health?.health === 'string' ? health.health : 'UNAVAILABLE';
+  return <div className="page-stack">
+    <header className="page-heading">
+      <div><Text className="eyebrow">TRUNG TÂM VẬN HÀNH</Text><Title level={1}>Tổng quan nền tảng</Title><Paragraph>Số liệu thật theo tổ chức; capability chưa có được hiển thị là UNAVAILABLE.</Paragraph></div>
+      <Button icon={<SyncOutlined spin={query.isFetching} />} onClick={() => void query.refetch()}>Làm mới</Button>
+    </header>
+    {query.isFetching && <Alert type="info" showIcon title="Đang làm mới; dữ liệu đang hiển thị có thể đã cũ." />}
+    <Row gutter={[16, 16]}>
+      <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tổng connectors" value={data.connector_count} prefix={<ApiOutlined />} /></Card></Col>
+      <Col xs={24} sm={12} xl={6}><Card><Statistic title="Connectors AVAILABLE" value={data.available_connector_count} prefix={<CheckCircleOutlined />} /></Card></Col>
+      <Col xs={24} sm={12} xl={6}><SummaryCard title="Nguồn dữ liệu" summary={source} icon={<DatabaseOutlined />} /></Col>
+      <Col xs={24} sm={12} xl={6}><SummaryCard title="Validation / discovery runs" summary={runs} icon={<ClockCircleOutlined />} /></Col>
+      <Col xs={24} sm={12} xl={6}><SummaryCard title="Assets" summary={assets} icon={<FileSearchOutlined />} /></Col>
+      <Col xs={24} sm={12} xl={6}><SummaryCard title="Candidate chờ review" summary={approvals} valueKey="awaiting_review" icon={<TeamOutlined />} /></Col>
+      <Col xs={24} sm={12} xl={6}><Card><Statistic title="Platform health" value={healthLabel} prefix={<CheckCircleOutlined />} /></Card></Col>
+    </Row>
+    <Row gutter={[16, 16]}>
+      <Col xs={24} lg={8}><Card title="Source lifecycle">{source.status === 'AVAILABLE' ? <Space wrap>{mapEntries(source, 'by_lifecycle').map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}</Space> : <Tag>UNAVAILABLE</Tag>}</Card></Col>
+      <Col xs={24} lg={8}><Card title="Run states">{runs.status === 'AVAILABLE' ? <Space wrap>{mapEntries(runs, 'by_state').map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}</Space> : <Tag>UNAVAILABLE</Tag>}</Card></Col>
+      <Col xs={24} lg={8}><Card title="Asset eligibility">{assets?.status === 'AVAILABLE' ? <Space wrap>{mapEntries(assets, 'by_eligibility').map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}</Space> : <Tag>UNAVAILABLE</Tag>}</Card></Col>
+    </Row>
+    <Card title="Hoạt động gần đây" extra={<Tag>Metadata only</Tag>}>
+      {data.recent_activity?.length
+        ? <List dataSource={data.recent_activity} renderItem={(entry) => {
+          const item = entry as Record<string, unknown>;
+          return <List.Item><List.Item.Meta title={`${String(item.action ?? 'UNKNOWN')} · ${String(item.outcome ?? '')}`} description={`${String(item.timestamp ?? '')} · ${String(item.resource ?? '')}`} /></List.Item>;
+        }} />
+        : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có hoạt động gần đây." />}
+    </Card>
+  </div>;
 }

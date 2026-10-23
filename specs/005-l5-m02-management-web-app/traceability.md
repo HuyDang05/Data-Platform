@@ -99,3 +99,16 @@ projection changed to `SUCCEEDED`.
 | Desktop/narrow journey | isolated preview on port 8011 | `l5-m02-browser-e2e.json` and Drive screenshots |
 
 Evidence: `integration/layer5/evidence/connector-aware-assets-ui-2026-10-23.md`.
+
+## Production review/publication delta (2026-10-23)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Optimistic review/decision | generated client sends `expected_version` | conflict and component regression |
+| Backend-authoritative buttons | approval detail consumes `allowed_actions` | TypeScript/component/browser gates |
+| Explicit idempotent publish | generated publish operation and receipt UI | gateway replay/conflict tests |
+| Manifest and handoff state | manifest-history table and publication receipt | desktop/narrow E2E plus API tests |
+| Credential safety | browser-safe handoff projection only | contract/security assertions |
+
+Production PostgreSQL migration/restore evidence remains linked from
+`integration/layer1/evidence/l1-m03-review-publication-handoff-2026-10-23.md`.

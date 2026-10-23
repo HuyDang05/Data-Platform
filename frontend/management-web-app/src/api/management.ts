@@ -18,6 +18,8 @@ const problemSchema = z.object({
   correlation_id: z.string().optional(),
 }).passthrough();
 
+const actorHeaders = {'X-Organization-ID': 'thesis-org', 'X-Principal-ID': 'operator', 'X-Roles': 'PLATFORM_ADMIN'};
+
 export class ManagementApiError extends Error {
   constructor(
     message: string,
@@ -37,7 +39,7 @@ function toApiError(error: unknown) {
 }
 
 export async function getDashboard() {
-  const {data, error} = await client.GET('/api/management/v1/dashboard');
+  const {data, error} = await client.GET('/api/management/v1/dashboard', {params: {header: {'X-Organization-ID': actorHeaders['X-Organization-ID']}}});
   if (error || !data) throw toApiError(error);
   return dashboardSchema.parse(data);
 }
@@ -56,8 +58,6 @@ export async function getConnector(connectorKey: string) {
   return connectorSchema.parse(data);
 }
 
-const actorHeaders = {'X-Organization-ID': 'thesis-org', 'X-Principal-ID': 'operator', 'X-Roles': 'PLATFORM_ADMIN'};
-
 export async function getSources() {
   const {data, error} = await client.GET('/api/management/v1/sources', {params: {header: actorHeaders}});
   if (error || !data) throw toApiError(error);
@@ -65,7 +65,7 @@ export async function getSources() {
 }
 
 export async function getSource(sourceId: string) {
-  const {data, error} = await client.GET('/api/management/v1/sources/{source_id}', {params: {path: {source_id: sourceId}}});
+  const {data, error} = await client.GET('/api/management/v1/sources/{source_id}', {params: {path: {source_id: sourceId}, header: {'X-Organization-ID': actorHeaders['X-Organization-ID']}}});
   if (error || !data) throw toApiError(error);
   return sourceSchema.parse(data);
 }
@@ -85,21 +85,24 @@ export async function requestRun(sourceId: string, kind: 'validate' | 'discover'
 }
 
 export async function getRun(runId: string) {
-  const {data, error} = await client.GET('/api/management/v1/runs/{run_id}', {params: {path: {run_id: runId}}});
+  const {data, error} = await client.GET('/api/management/v1/runs/{run_id}', {params: {path: {run_id: runId}, header: {'X-Organization-ID': actorHeaders['X-Organization-ID']}}});
   if (error || !data) throw toApiError(error);
   return runSchema.parse(data);
 }
 
-export async function getRuns() { const {data,error}=await client.GET('/api/management/v1/runs'); if(error||!data) throw toApiError(error); return runPageSchema.parse(data); }
-export async function getAssets() { const {data,error}=await client.GET('/api/management/v1/assets'); if(error||!data) throw toApiError(error); return assetPageSchema.parse(data); }
-export async function getAsset(assetId:string) { const {data,error}=await client.GET('/api/management/v1/assets/{asset_id}',{params:{path:{asset_id:assetId}}}); if(error||!data) throw toApiError(error); return assetSchema.parse(data); }
-export async function getCandidates() { const {data,error}=await client.GET('/api/management/v1/candidates'); if(error||!data) throw toApiError(error); return candidatePageSchema.parse(data); }
-export async function getCandidate(candidateId:string) { const {data,error}=await client.GET('/api/management/v1/candidates/{candidate_id}',{params:{path:{candidate_id:candidateId}}}); if(error||!data) throw toApiError(error); return candidateSchema.parse(data); }
-export async function reviewCandidateAsset(candidateId:string, assetId:string, decision:'ELIGIBLE'|'OUT_OF_SCOPE', reason:string) { const {data,error}=await client.POST('/api/management/v1/candidates/{candidate_id}/assets/{asset_id}/review',{params:{path:{candidate_id:candidateId,asset_id:assetId},header:{'X-Principal-ID':'operator','X-Roles':'DATA_STEWARD'}},body:{decision,reason}}); if(error||!data) throw toApiError(error); return candidateSchema.parse(data); }
-export async function decideCandidate(candidateId:string, action:'approve'|'reject'|'request-changes', reason:string) {
-  const common={params:{path:{candidate_id:candidateId},header:{'X-Principal-ID':'operator','X-Roles':'DATA_STEWARD'}},body:{reason}} as const;
+export async function getRuns() { const {data,error}=await client.GET('/api/management/v1/runs',{params:{header:{'X-Organization-ID':actorHeaders['X-Organization-ID']}}}); if(error||!data) throw toApiError(error); return runPageSchema.parse(data); }
+export async function cancelRun(runId:string) { const {data,error}=await client.POST('/api/management/v1/runs/{run_id}/actions/cancel',{params:{path:{run_id:runId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return runSchema.parse(data); }
+export async function retryRun(runId:string) { const {data,error}=await client.POST('/api/management/v1/runs/{run_id}/actions/retry',{params:{path:{run_id:runId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return runSchema.parse(data); }
+export async function getAssets() { const {data,error}=await client.GET('/api/management/v1/assets',{params:{header:actorHeaders}}); if(error||!data) throw toApiError(error); return assetPageSchema.parse(data); }
+export async function getAsset(assetId:string) { const {data,error}=await client.GET('/api/management/v1/assets/{asset_id}',{params:{path:{asset_id:assetId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return assetSchema.parse(data); }
+export async function getCandidates() { const {data,error}=await client.GET('/api/management/v1/candidates',{params:{header:actorHeaders}}); if(error||!data) throw toApiError(error); return candidatePageSchema.parse(data); }
+export async function getCandidate(candidateId:string) { const {data,error}=await client.GET('/api/management/v1/candidates/{candidate_id}',{params:{path:{candidate_id:candidateId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return candidateSchema.parse(data); }
+export async function reviewCandidateAsset(candidateId:string, assetId:string, decision:'ELIGIBLE'|'OUT_OF_SCOPE', reason:string, expectedVersion:number) { const {data,error}=await client.POST('/api/management/v1/candidates/{candidate_id}/assets/{asset_id}/review',{params:{path:{candidate_id:candidateId,asset_id:assetId},header:{...actorHeaders,'X-Roles':'DATA_STEWARD'}},body:{decision,reason,expected_version:expectedVersion}}); if(error||!data) throw toApiError(error); return candidateSchema.parse(data); }
+export async function decideCandidate(candidateId:string, action:'approve'|'reject'|'request-changes', reason:string, expectedVersion:number) {
+  const common={params:{path:{candidate_id:candidateId},header:{...actorHeaders,'X-Roles':'DATA_STEWARD'}},body:{reason,expected_version:expectedVersion}} as const;
   const response=action==='approve'?await client.POST('/api/management/v1/candidates/{candidate_id}/actions/approve',common):action==='reject'?await client.POST('/api/management/v1/candidates/{candidate_id}/actions/reject',common):await client.POST('/api/management/v1/candidates/{candidate_id}/actions/request-changes',common);
   if(response.error||!response.data) throw toApiError(response.error); return candidateSchema.parse(response.data);
 }
-export async function publishCandidate(candidateId:string, expectedVersion:number, reason:string) { const {data,error}=await client.POST('/api/management/v1/candidates/{candidate_id}/actions/publish',{params:{path:{candidate_id:candidateId},header:{'X-Principal-ID':'operator','X-Roles':'DATA_STEWARD','Idempotency-Key':crypto.randomUUID()}},body:{reason,expected_version:expectedVersion}}); if(error||!data) throw toApiError(error); return data; }
-export async function getAudit() { const {data,error}=await client.GET('/api/management/v1/audit'); if(error||!data) throw toApiError(error); return genericPageSchema.parse(data); }
+export async function publishCandidate(candidateId:string, expectedVersion:number, reason:string) { const {data,error}=await client.POST('/api/management/v1/candidates/{candidate_id}/actions/publish',{params:{path:{candidate_id:candidateId},header:{...actorHeaders,'X-Roles':'DATA_STEWARD','Idempotency-Key':crypto.randomUUID()}},body:{reason,expected_version:expectedVersion}}); if(error||!data) throw toApiError(error); return data; }
+export async function getAudit() { const {data,error}=await client.GET('/api/management/v1/audit',{params:{header:actorHeaders}}); if(error||!data) throw toApiError(error); return genericPageSchema.parse(data); }
+export async function getManifests(sourceId:string) { const {data,error}=await client.GET('/api/management/v1/sources/{source_id}/manifests',{params:{path:{source_id:sourceId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return genericPageSchema.parse(data); }

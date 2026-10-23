@@ -8,7 +8,7 @@ import {chromium} from '@playwright/test';
 const root = resolve('../..');
 const evidenceDir = resolve(root, 'integration/layer5/evidence');
 const screenshotDir = resolve(evidenceDir, 'screenshots');
-const apiUrl = 'http://127.0.0.1:8011/api/management/v1/dashboard';
+const apiUrl = 'http://127.0.0.1:8011/api/management/v1/connectors';
 mkdirSync(screenshotDir, {recursive: true});
 
 async function reachable(url) {
@@ -136,15 +136,15 @@ try {
     const validationAccepted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/actions/validate'));
     await page.getByRole('button', {name: 'Validate'}).click();
     const validationRun = await (await validationAccepted).json();
-    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`)).json()).state === 'SUCCEEDED', validationRun.run_id);
+    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`, {headers: {'X-Organization-ID': 'thesis-org'}})).json()).state === 'SUCCEEDED', validationRun.run_id);
     await page.reload();
     const discoveryAccepted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/actions/discover'));
     await page.getByRole('button', {name: 'Discover'}).click();
     const discoveryRun = await (await discoveryAccepted).json();
-    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`)).json()).state === 'SUCCEEDED', discoveryRun.run_id);
+    await page.waitForFunction(async runId => (await (await fetch(`/api/management/v1/runs/${runId}`, {headers: {'X-Organization-ID': 'thesis-org'}})).json()).state === 'SUCCEEDED', discoveryRun.run_id);
     await page.waitForFunction(async () => {
       const sourceId = globalThis.location.pathname.split('/').at(-1);
-      const response = await fetch(`/api/management/v1/sources/${sourceId}`);
+      const response = await fetch(`/api/management/v1/sources/${sourceId}`, {headers: {'X-Organization-ID': 'thesis-org'}});
       const source = await response.json();
       return Array.isArray(source.assets) && source.assets.length > 0;
     });

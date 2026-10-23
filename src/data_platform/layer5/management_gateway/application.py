@@ -25,13 +25,14 @@ class SourceReader(Protocol):
         self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
     ) -> tuple[list[dict[str, Any]], str | None]: ...
 
-    def source(self, source_id: str) -> dict[str, Any]: ...
+    def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]: ...
+    def dashboard_summary(self, organization_id: str) -> dict[str, Any]: ...
     def create_source(self, body: dict[str, Any]) -> dict[str, Any]: ...
     def request_run(self, source_id: str, kind: str, context: dict[str, Any]) -> dict[str, Any]: ...
-    def run(self, run_id: str) -> dict[str, Any]: ...
-    def cancel(self, run_id: str) -> dict[str, Any]: ...
-    def retry(self, run_id: str) -> dict[str, Any]: ...
-    def list_runs(self) -> tuple[list[dict[str, Any]], str | None]: ...
+    def run(self, run_id: str, organization_id: str = "") -> dict[str, Any]: ...
+    def cancel(self, run_id: str, organization_id: str = "") -> dict[str, Any]: ...
+    def retry(self, run_id: str, organization_id: str = "") -> dict[str, Any]: ...
+    def list_runs(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]: ...
     def list_assets(self) -> tuple[list[dict[str, Any]], str | None]: ...
     def asset(self, asset_id: str) -> dict[str, Any]: ...
     def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]: ...
@@ -107,16 +108,29 @@ class GatewayService:
             self.unavailable(capability)
         return cast(Callable[..., Any], method)
 
-    def dashboard(self) -> dict[str, Any]:
+    def dashboard(self, organization_id: str = "") -> dict[str, Any]:
         definitions = self._catalog.list_definitions()
-        return {
+        result: dict[str, Any] = {
             "connector_count": len(definitions),
             "available_connector_count": sum(
                 item.runtime_status.value == "AVAILABLE" for item in definitions
             ),
             "source_summary": {"status": "UNAVAILABLE"},
             "run_summary": {"status": "UNAVAILABLE"},
+            "asset_summary": {"status": "UNAVAILABLE"},
+            "approval_summary": {"status": "UNAVAILABLE"},
+            "platform_health": {"status": "UNAVAILABLE"},
+            "recent_activity": [],
         }
+        reader = self._source_reader
+        summary = getattr(reader, "dashboard_summary", None) if reader is not None else None
+        if callable(summary) and organization_id:
+            try:
+                result.update(cast(dict[str, Any], sanitize_projection(summary(organization_id))))
+            except Exception:
+                # Dashboard remains useful and honest when an optional aggregate is unavailable.
+                pass
+        return result
 
     def connectors(self) -> list[dict[str, Any]]:
         return [sanitize_projection(asdict(item)) for item in self._catalog.list_definitions()]
@@ -134,10 +148,15 @@ class GatewayService:
         items, cursor = method(organization_id, principal_id, roles, page_size)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
-    def source(self, source_id: str) -> dict[str, Any]:
+    def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("source", "source detail")
         try:
-            return cast(dict[str, Any], sanitize_projection(method(source_id)))
+            args = (
+                (source_id, organization_id)
+                if len(signature(method).parameters) > 1
+                else (source_id,)
+            )
+            return cast(dict[str, Any], sanitize_projection(method(*args)))
         except Exception as error:
             self._raise_safe(error)
 
@@ -225,30 +244,41 @@ class GatewayService:
         except Exception as error:
             self._raise_safe(error)
 
-    def run(self, run_id: str) -> dict[str, Any]:
+    def run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("run", "runs")
-        return cast(dict[str, Any], sanitize_projection(method(run_id)))
+        args = (run_id, organization_id) if len(signature(method).parameters) > 1 else (run_id,)
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
-    def cancel_run(self, run_id: str) -> dict[str, Any]:
+    def cancel_run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("cancel", "run cancellation")
-        return cast(dict[str, Any], sanitize_projection(method(run_id)))
+        args = (run_id, organization_id) if len(signature(method).parameters) > 1 else (run_id,)
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
-    def retry_run(self, run_id: str) -> dict[str, Any]:
+    def retry_run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("retry", "run retry")
-        return cast(dict[str, Any], sanitize_projection(method(run_id)))
+        args = (run_id, organization_id) if len(signature(method).parameters) > 1 else (run_id,)
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
-    def page(self, capability: str) -> tuple[list[dict[str, Any]], str | None]:
+    def page(
+        self, capability: str, organization_id: str = ""
+    ) -> tuple[list[dict[str, Any]], str | None]:
         method = self._reader_method(f"list_{capability}", capability)
-        items, cursor = method()
+        items, cursor = method(organization_id) if len(signature(method).parameters) else method()
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
-    def asset(self, asset_id: str) -> dict[str, Any]:
+    def asset(self, asset_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("asset", "assets")
-        return cast(dict[str, Any], sanitize_projection(method(asset_id)))
+        args = (asset_id, organization_id) if len(signature(method).parameters) > 1 else (asset_id,)
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
-    def candidate(self, candidate_id: str) -> dict[str, Any]:
+    def candidate(self, candidate_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("candidate", "candidates")
-        return cast(dict[str, Any], sanitize_projection(method(candidate_id)))
+        args = (
+            (candidate_id, organization_id)
+            if len(signature(method).parameters) > 1
+            else (candidate_id,)
+        )
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
     def review_asset(
         self, candidate_id: str, asset_id: str, body: dict[str, Any], actor: str
@@ -260,6 +290,9 @@ class GatewayService:
             decision=str(body.get("decision", "")),
             actor=actor,
             reason=str(body.get("reason", "")),
+            expected_version=int(body.get("expected_version", -1)),
+            organization_id=str(body.get("organization_id", "")),
+            correlation_id=str(body.get("correlation_id", "")) or None,
         )
         return cast(dict[str, Any], sanitize_projection(result))
 
@@ -268,7 +301,13 @@ class GatewayService:
     ) -> dict[str, Any]:
         method = self._reader_method("decide_candidate", "candidate decision")
         result = method(
-            candidate_id, action=action, actor=actor, reason=str(body.get("reason", ""))
+            candidate_id,
+            action=action,
+            actor=actor,
+            reason=str(body.get("reason", "")),
+            expected_version=int(body.get("expected_version", -1)),
+            organization_id=str(body.get("organization_id", "")),
+            correlation_id=str(body.get("correlation_id", "")) or None,
         )
         return cast(dict[str, Any], sanitize_projection(result))
 
@@ -282,17 +321,29 @@ class GatewayService:
             reason=str(body.get("reason", "")),
             expected_version=int(body.get("expected_version", -1)),
             idempotency_key=idempotency_key,
+            organization_id=str(body.get("organization_id", "")),
+            correlation_id=str(body.get("correlation_id", "")) or None,
         )
         return cast(dict[str, Any], sanitize_projection(result))
 
-    def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]:
+    def manifests(
+        self, source_id: str, organization_id: str = ""
+    ) -> tuple[list[dict[str, Any]], str | None]:
         method = self._reader_method("manifests", "manifests")
-        items, cursor = method(source_id)
+        args = (
+            (source_id, organization_id) if len(signature(method).parameters) > 1 else (source_id,)
+        )
+        items, cursor = method(*args)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
 
-    def handoff(self, manifest_id: str) -> dict[str, Any]:
+    def handoff(self, manifest_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("handoff", "handoff")
-        return cast(dict[str, Any], sanitize_projection(method(manifest_id)))
+        args = (
+            (manifest_id, organization_id)
+            if len(signature(method).parameters) > 1
+            else (manifest_id,)
+        )
+        return cast(dict[str, Any], sanitize_projection(method(*args)))
 
     @staticmethod
     def unavailable(capability: str) -> NoReturn:

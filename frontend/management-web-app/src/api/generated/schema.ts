@@ -180,7 +180,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/management/v1/runs/{run_id}/actions/resume": {
+    "/api/management/v1/runs/{run_id}/actions/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -189,7 +189,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["resumeRun"];
+        post: operations["retryRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -403,10 +403,10 @@ export interface components {
             available_connector_count: number;
             source_summary: components["schemas"]["AvailabilitySummary"];
             run_summary: components["schemas"]["AvailabilitySummary"];
-            asset_summary?: components["schemas"]["AvailabilitySummary"];
-            approval_summary?: components["schemas"]["AvailabilitySummary"];
-            platform_health?: components["schemas"]["AvailabilitySummary"];
-            recent_activity?: {
+            asset_summary: components["schemas"]["AvailabilitySummary"];
+            approval_summary: components["schemas"]["AvailabilitySummary"];
+            platform_health: components["schemas"]["AvailabilitySummary"];
+            recent_activity: {
                 [key: string]: unknown;
             }[];
         };
@@ -616,6 +616,8 @@ export interface components {
             state: string;
             assets: components["schemas"]["Asset"][];
             expected_manifest_version: number;
+            decision_version: number;
+            allowed_actions: string[];
             publication_gate: string;
             config_version_id?: string;
             discovery_run_id?: string;
@@ -639,9 +641,11 @@ export interface components {
             /** @enum {string} */
             decision: "ELIGIBLE" | "OUT_OF_SCOPE";
             reason: string;
+            expected_version: number;
         };
         DecisionRequest: {
             reason: string;
+            expected_version: number;
         };
         PublishRequest: {
             reason: string;
@@ -671,7 +675,9 @@ export interface operations {
     getDashboardSummary: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -743,9 +749,9 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                "X-Organization-ID": string;
                 "X-Principal-ID": string;
                 "X-Roles": string;
+                "X-Organization-ID": string;
             };
             path?: never;
             cookie?: never;
@@ -796,7 +802,9 @@ export interface operations {
     getSource: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 source_id: string;
             };
@@ -892,7 +900,9 @@ export interface operations {
     listRuns: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -912,7 +922,9 @@ export interface operations {
     getRun: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 run_id: string;
             };
@@ -935,6 +947,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "X-Organization-ID": string;
                 "X-Principal-ID": string;
                 "X-Roles": string;
             };
@@ -961,11 +974,17 @@ export interface operations {
             };
         };
     };
-    resumeRun: {
+    retryRun: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "X-Organization-ID": string;
+                "X-Principal-ID": string;
+                "X-Roles": string;
+            };
+            path: {
+                run_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -975,7 +994,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
             };
             /** @description Conflict */
             409: {
@@ -989,7 +1010,9 @@ export interface operations {
     listAssets: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1009,7 +1032,9 @@ export interface operations {
     getAsset: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 asset_id: string;
             };
@@ -1031,7 +1056,9 @@ export interface operations {
     listCandidates: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1051,7 +1078,9 @@ export interface operations {
     getCandidate: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 candidate_id: string;
             };
@@ -1106,6 +1135,7 @@ export interface operations {
             header: {
                 "X-Principal-ID": string;
                 "X-Roles": string;
+                "X-Organization-ID": string;
             };
             path: {
                 candidate_id: string;
@@ -1142,6 +1172,7 @@ export interface operations {
             header: {
                 "X-Principal-ID": string;
                 "X-Roles": string;
+                "X-Organization-ID": string;
                 "Idempotency-Key": string;
             };
             path: {
@@ -1179,6 +1210,7 @@ export interface operations {
             header: {
                 "X-Principal-ID": string;
                 "X-Roles": string;
+                "X-Organization-ID": string;
             };
             path: {
                 candidate_id: string;
@@ -1208,6 +1240,7 @@ export interface operations {
             header: {
                 "X-Principal-ID": string;
                 "X-Roles": string;
+                "X-Organization-ID": string;
             };
             path: {
                 candidate_id: string;
@@ -1234,7 +1267,9 @@ export interface operations {
     listManifests: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 source_id: string;
             };
@@ -1256,7 +1291,9 @@ export interface operations {
     getLayer2Handoff: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path: {
                 manifest_id: string;
             };
@@ -1278,7 +1315,9 @@ export interface operations {
     listAudit: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Organization-ID": string;
+            };
             path?: never;
             cookie?: never;
         };

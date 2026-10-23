@@ -253,8 +253,18 @@ class PersistentWaveAManager:
             ) from None
 
     def review_asset(
-        self, candidate_id: str, asset_id: str, *, decision: str, actor: str, reason: str
+        self,
+        candidate_id: str,
+        asset_id: str,
+        *,
+        decision: str,
+        actor: str,
+        reason: str,
+        expected_version: int = -1,
+        organization_id: str = "",
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
+        del expected_version, organization_id, correlation_id
         candidate = self._candidate_for_action(candidate_id)
         if decision not in {"ELIGIBLE", "OUT_OF_SCOPE"} or not reason.strip():
             raise GatewayUnavailable(
@@ -278,13 +288,25 @@ class PersistentWaveAManager:
                 "audit_evidence": str(uuid4()),
             },
         )
+        candidate["decision_version"] = int(candidate.get("decision_version", 0)) + 1
+        if not any(item["eligibility_state"] == "NEEDS_REVIEW" for item in candidate["assets"]):
+            candidate["allowed_actions"] = ["APPROVE", "REJECT", "REQUEST_CHANGES"]
         self._audit("ASSET_REVIEWED", asset_id, actor, "COMMITTED", reason)
         self._save()
         return dict(candidate)
 
     def decide_candidate(
-        self, candidate_id: str, *, action: str, actor: str, reason: str
+        self,
+        candidate_id: str,
+        *,
+        action: str,
+        actor: str,
+        reason: str,
+        expected_version: int = -1,
+        organization_id: str = "",
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
+        del expected_version, organization_id, correlation_id
         candidate = self._candidate_for_action(candidate_id)
         if not reason.strip() or action not in {"APPROVE", "REJECT", "REQUEST_CHANGES"}:
             raise GatewayUnavailable(
@@ -303,6 +325,8 @@ class PersistentWaveAManager:
         }[action]
         now = datetime.now(UTC).isoformat()
         candidate.update(state=state, decision={"actor": actor, "timestamp": now, "reason": reason})
+        candidate["decision_version"] = int(candidate.get("decision_version", 0)) + 1
+        candidate["allowed_actions"] = ["PUBLISH"] if state == "APPROVED" else []
         self._audit(f"CANDIDATE_{state}", candidate_id, actor, "COMMITTED", reason)
         self._save()
         return dict(candidate)
@@ -315,7 +339,10 @@ class PersistentWaveAManager:
         reason: str,
         expected_version: int,
         idempotency_key: str,
+        organization_id: str = "",
+        correlation_id: str | None = None,
     ) -> dict[str, Any]:
+        del organization_id, correlation_id
         receipt_key = f"publish:{idempotency_key}"
         if receipt_key in self._state["receipts"]:
             return {**self._state["receipts"][receipt_key], "replayed": True}
@@ -398,6 +425,7 @@ class PersistentWaveAManager:
         }
         self._state["handoffs"][manifest_id] = handoff
         self._state["candidates"][candidate_id]["state"] = "PUBLISHED"
+        self._state["candidates"][candidate_id]["allowed_actions"] = []
         receipt = {
             "receipt_id": str(uuid4()),
             "candidate_id": candidate_id,
@@ -449,6 +477,12 @@ class PersistentWaveAManager:
             "state": "PENDING_APPROVAL",
             "change_status": "ADDED" if current_version == 0 else "CHANGED",
             "expected_manifest_version": current_version,
+            "decision_version": 0,
+            "allowed_actions": (
+                ["REVIEW_ASSET", "REJECT", "REQUEST_CHANGES"]
+                if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+                else ["APPROVE", "REJECT", "REQUEST_CHANGES"]
+            ),
             "data_kind": source["data_kind"],
             "warnings": ["Human review required"]
             if any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
@@ -616,9 +650,7 @@ class PersistentWaveAManager:
             ]
         if source["connector_key"] == "s3-compatible":
             mime = str(
-                source.get("configuration", {}).get("scope", {}).get(
-                    "mime_type", "application/pdf"
-                )
+                source.get("configuration", {}).get("scope", {}).get("mime_type", "application/pdf")
             )
             eligible = mime in {
                 "application/pdf",

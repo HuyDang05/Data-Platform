@@ -309,3 +309,15 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [X] T176 [E] Record sanitized candidate and automated evidence without claiming publication.
 
 **Dependency**: T171 → T172/T173/T174 → T175 → T176.
+
+## Phase 15: Production review, publication and handoff
+
+- [X] T177 [C] Extend the management contract with organization context, optimistic versions, backend allowed actions, manifest history and handoff state.
+- [X] T178 [D] Enforce review resolution, candidate decision, publication binding and read-reference validity invariants.
+- [X] T179 [A] Implement production facade candidate/review/decision/publish/manifest/handoff/audit capabilities.
+- [X] T180 [I] Add PostgreSQL immutable artefacts, review history, idempotent receipts, manifest/reference, audit and outbox writes.
+- [X] T181 [S] Update UI decisions to consume backend `allowed_actions`, surface conflicts and render manifest/handoff history.
+- [X] T182 [T] Cover role, stale version, unresolved review, idempotency, tenant isolation, immutable artefact and Layer 2 credential-safety behavior.
+- [X] T183 [E] Record automated CP-L1-D/E evidence and keep live PostgreSQL/provider dependencies explicit.
+
+**Dependency**: T177 → T178/T179 → T180 → T181/T182 → T183.

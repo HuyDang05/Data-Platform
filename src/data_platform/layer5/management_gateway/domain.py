@@ -6,7 +6,24 @@ from collections.abc import Mapping
 from typing import Any
 
 SENSITIVE_KEYS = frozenset(
-    {"password", "secret", "token", "authorization", "credential_material", "raw_payload"}
+    {
+        "password",
+        "secret",
+        "token",
+        "access_token",
+        "refresh_token",
+        "authorization",
+        "credential_material",
+        "service_account_json",
+        "private_key",
+        "private_key_id",
+        "raw_payload",
+        "content",
+        "file_content",
+        "document_content",
+        "sample",
+        "sample_document",
+    }
 )
 
 

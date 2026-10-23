@@ -4,9 +4,9 @@ from data_platform.layer1.validation_discovery.infrastructure.db.models import B
 
 
 @pytest.mark.integration
-def test_thirteen_owned_tables_and_ownership_prefix() -> None:
+def test_fifteen_owned_tables_and_ownership_prefix() -> None:
     tables = tuple(Base.metadata.tables.values())
-    assert len(tables) == 13
+    assert len(tables) == 15
     assert all(table.schema == "layer1_integration" for table in tables)
     assert all(table.name.startswith("m03_") for table in tables)
     names = {index.name for table in tables for index in table.indexes}

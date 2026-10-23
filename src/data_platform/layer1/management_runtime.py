@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from data_platform.foundation.infrastructure.db.session import DatabaseRuntime
 from data_platform.layer1.connector_adapters.application.descriptor_reader import (
@@ -54,6 +53,7 @@ from data_platform.layer1.source_registry.infrastructure.credentials import (
     EncryptedFileCredentialVault,
 )
 from data_platform.layer1.source_registry.infrastructure.db.m03_gateway import (
+    SqlM03SourcePublicationParticipant,
     SqlM03SourceRegistryGateway,
 )
 from data_platform.layer1.source_registry.infrastructure.db.models import (
@@ -71,6 +71,10 @@ from data_platform.layer1.validation_discovery.application.commands.build_candid
 from data_platform.layer1.validation_discovery.application.durable_workflow import (
     DurableRunCoordinator,
 )
+from data_platform.layer1.validation_discovery.contracts.v1 import (
+    AdapterPinV1,
+    M03PublicationFactV1,
+)
 from data_platform.layer1.validation_discovery.domain.asset_policy import (
     ELIGIBILITY_POLICY_VERSION,
     evaluate_asset,
@@ -82,6 +86,9 @@ from data_platform.layer1.validation_discovery.domain.values import (
     RunSnapshot,
     RunState,
 )
+from data_platform.layer1.validation_discovery.infrastructure.artefacts import (
+    SqlImmutableArtefactStore,
+)
 from data_platform.layer1.validation_discovery.infrastructure.db.artefact_repository import (
     SqlArtefactRepository,
 )
@@ -89,8 +96,13 @@ from data_platform.layer1.validation_discovery.infrastructure.db.drive_checkpoin
     SqlDriveCheckpointStore,
 )
 from data_platform.layer1.validation_discovery.infrastructure.db.models import (
+    AuditEventRow,
+    CandidateReviewRow,
+    CommandReceiptRow,
     DiscoveryRunRow,
     ManifestCandidateRow,
+    OutboxEventRow,
+    ReadReferenceRow,
     SourceManifestRow,
     ValidationRunRow,
 )
@@ -102,21 +114,12 @@ MONGODB_FACADE_COMPATIBILITY_REMOVAL = "2.0"
 SourceType = AdapterSourceType
 
 
-class _RejectingExternalArtefactStore:
-    """Make the current durable inline-only management boundary fail explicitly."""
+class ManagementConflict(ValueError):
+    status = 409
 
-    def put_immutable(self, chunks: Iterable[bytes], checksum: str) -> str:
-        del chunks, checksum
-        raise ValueError("candidate structure exceeds the durable inline storage limit")
-
-    def get(self, uri: str) -> Iterable[bytes]:
-        raise ValueError(f"external candidate artefact is unavailable: {uri}")
-
-    def checksum(self, uri: str) -> str:
-        raise ValueError(f"external candidate artefact is unavailable: {uri}")
-
-    def delete_candidate(self, uri: str) -> None:
-        raise ValueError(f"external candidate artefact is unavailable: {uri}")
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class _MetadataRuntime(Protocol):
@@ -189,7 +192,116 @@ class Layer1ManagementFacade:
         page = self._list.execute(
             SourceFilter(organization_id=organization_id, page_size=page_size), context
         )
-        return [self.source(str(item.source_id)) for item in page.items], page.next_cursor
+        return [
+            self.source(str(item.source_id), organization_id) for item in page.items
+        ], page.next_cursor
+
+    def dashboard_summary(self, organization_id: str) -> dict[str, Any]:
+        """Compose organization-scoped operational counts without inventing missing signals."""
+        with self._database.session_factory() as session:
+            sources = list(
+                session.execute(
+                    select(SourceRow).where(SourceRow.organization_id == organization_id)
+                ).scalars()
+            )
+            validation_rows = list(
+                session.execute(
+                    select(ValidationRunRow).where(
+                        ValidationRunRow.organization_id == organization_id
+                    )
+                ).scalars()
+            )
+            discovery_rows = list(
+                session.execute(
+                    select(DiscoveryRunRow).where(
+                        DiscoveryRunRow.organization_id == organization_id
+                    )
+                ).scalars()
+            )
+            candidates = list(
+                session.execute(
+                    select(ManifestCandidateRow)
+                    .where(ManifestCandidateRow.organization_id == organization_id)
+                    .order_by(ManifestCandidateRow.created_at.desc())
+                ).scalars()
+            )
+            latest_candidates: dict[UUID, ManifestCandidateRow] = {}
+            for candidate in candidates:
+                latest_candidates.setdefault(candidate.source_id, candidate)
+            eligibility: dict[str, int] = {}
+            for candidate in latest_candidates.values():
+                for asset in self._candidate_assets(session, candidate):
+                    state = str(asset["eligibility_state"])
+                    eligibility[state] = eligibility.get(state, 0) + 1
+            recent_rows = list(
+                session.execute(
+                    select(AuditEventRow)
+                    .where(AuditEventRow.organization_id == organization_id)
+                    .order_by(AuditEventRow.occurred_at.desc())
+                    .limit(10)
+                ).scalars()
+            )
+
+        def counts(values: list[Any], field: str) -> dict[str, int]:
+            result: dict[str, int] = {}
+            for value in values:
+                key = str(getattr(value, field))
+                result[key] = result.get(key, 0) + 1
+            return result
+
+        run_rows = [*validation_rows, *discovery_rows]
+        return {
+            "source_summary": {
+                "status": "AVAILABLE",
+                "total": len(sources),
+                "by_lifecycle": counts(sources, "lifecycle"),
+            },
+            "run_summary": {
+                "status": "AVAILABLE",
+                "total": len(run_rows),
+                "by_state": counts(run_rows, "state"),
+                "validation_by_state": counts(validation_rows, "state"),
+                "discovery_by_state": counts(discovery_rows, "state"),
+            },
+            "asset_summary": {
+                "status": "AVAILABLE",
+                "total": sum(eligibility.values()),
+                "by_eligibility": eligibility,
+            },
+            "approval_summary": {
+                "status": "AVAILABLE",
+                "awaiting_review": sum(
+                    candidate.state in {"READY", "PENDING_APPROVAL"}
+                    for candidate in candidates
+                ),
+                "approved_not_published": sum(
+                    candidate.state == "APPROVED" for candidate in candidates
+                ),
+            },
+            "platform_health": {
+                "status": "AVAILABLE",
+                "health": "DEGRADED",
+                "checks": {
+                    "postgresql": "AVAILABLE",
+                    "redis": "UNAVAILABLE",
+                    "worker": "UNAVAILABLE",
+                },
+                "detail": (
+                    "Database query succeeded; broker and worker health are not exposed "
+                    "by this read model."
+                ),
+            },
+            "recent_activity": [
+                {
+                    "timestamp": row.occurred_at.isoformat(),
+                    "action": row.action,
+                    "resource": str(row.source_id or ""),
+                    "outcome": row.result,
+                    "correlation_id": str(row.correlation_id),
+                }
+                for row in recent_rows
+            ],
+        }
 
     def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
         connector_key = str(body.get("connector_key", ""))
@@ -222,13 +334,13 @@ class Layer1ManagementFacade:
                 occurred_at=datetime.now(UTC),
             ),
         )
-        return self.source(str(result.body["source_id"]))
+        return self.source(str(result.body["source_id"]), organization_id)
 
-    def source(self, source_id: str) -> dict[str, Any]:
+    def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]:
         identifier = UUID(source_id)
         with self._database.session_factory() as session:
             source = session.get(SourceRow, identifier)
-            if source is None:
+            if source is None or (organization_id and source.organization_id != organization_id):
                 raise LookupError("source was not found")
             query = SqlSourceQueryRepository(session)
             history = list(query.config_history(source.organization_id, identifier))
@@ -309,71 +421,448 @@ class Layer1ManagementFacade:
         persisted = self._runs.request(
             durable_kind, snapshot, run_id, str(context["idempotency_key"])
         )
-        return self.run(str(persisted))
+        return self.run(str(persisted), organization_id)
 
-    def run(self, run_id: str) -> dict[str, Any]:
+    def run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         identifier = UUID(run_id)
         for kind in ("validation", "discovery"):
             run = self._runs.get(kind, identifier)
             if run is not None:
+                if organization_id and run.snapshot.organization_id != organization_id:
+                    raise LookupError("run was not found")
                 return self._run_projection(kind, run)
         raise LookupError("run was not found")
 
-    def list_runs(self) -> tuple[list[dict[str, Any]], str | None]:
+    def list_runs(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
         with self._database.session_factory() as session:
             values: list[dict[str, Any]] = []
             for kind, row_type in (("validate", ValidationRunRow), ("discover", DiscoveryRunRow)):
+                statement = select(row_type)
+                if organization_id:
+                    statement = statement.where(row_type.organization_id == organization_id)
                 rows = session.execute(
-                    select(row_type).order_by(row_type.queued_at.desc()).limit(100)
+                    statement.order_by(row_type.queued_at.desc()).limit(100)
                 ).scalars()
                 values.extend(self._row_projection(kind, row) for row in rows)
         values.sort(key=lambda item: str(item["created_at"]), reverse=True)
         return values, None
 
-    def list_assets(self) -> tuple[list[dict[str, Any]], str | None]:
+    def list_assets(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
         with self._database.session_factory() as session:
+            statement = select(ManifestCandidateRow)
+            if organization_id:
+                statement = statement.where(ManifestCandidateRow.organization_id == organization_id)
             rows = session.execute(
-                select(ManifestCandidateRow).order_by(ManifestCandidateRow.created_at.desc())
+                statement.order_by(ManifestCandidateRow.created_at.desc())
             ).scalars()
-            assets = [asset for row in rows for asset in self._candidate_assets(row)]
+            assets = [asset for row in rows for asset in self._candidate_assets(session, row)]
         return assets, None
 
-    def asset(self, asset_id: str) -> dict[str, Any]:
-        items, _ = self.list_assets()
+    def asset(self, asset_id: str, organization_id: str = "") -> dict[str, Any]:
+        items, _ = self.list_assets(organization_id)
         for item in items:
             if item["asset_id"] == asset_id:
                 return item
         raise LookupError("asset was not found")
 
-    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]:
+    def list_candidates(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
         with self._database.session_factory() as session:
+            statement = select(ManifestCandidateRow)
+            if organization_id:
+                statement = statement.where(ManifestCandidateRow.organization_id == organization_id)
             rows = session.execute(
-                select(ManifestCandidateRow).order_by(ManifestCandidateRow.created_at.desc())
+                statement.order_by(ManifestCandidateRow.created_at.desc())
             ).scalars()
-            values = [self._candidate_projection(row) for row in rows]
+            values = [self._candidate_projection(session, row) for row in rows]
         return values, None
 
-    def candidate(self, candidate_id: str) -> dict[str, Any]:
+    def candidate(self, candidate_id: str, organization_id: str = "") -> dict[str, Any]:
         with self._database.session_factory() as session:
             row = session.get(ManifestCandidateRow, UUID(candidate_id))
-            if row is None:
+            if row is None or (organization_id and row.organization_id != organization_id):
                 raise LookupError("candidate was not found")
-            return self._candidate_projection(row)
+            return self._candidate_projection(session, row)
 
-    def cancel(self, run_id: str) -> dict[str, Any]:
+    def publish(
+        self,
+        candidate_id: str,
+        *,
+        actor: str,
+        reason: str,
+        expected_version: int,
+        idempotency_key: str,
+        organization_id: str = "thesis-org",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        if not idempotency_key.strip() or not reason.strip():
+            raise ValueError("publication idempotency key and reason are required")
+        request = {
+            "candidate_id": candidate_id,
+            "expected_version": expected_version,
+            "reason": reason,
+        }
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        now = datetime.now(UTC)
+        with self._database.session_factory.begin() as session:
+            existing = session.scalar(
+                select(CommandReceiptRow).where(
+                    CommandReceiptRow.organization_id == organization_id,
+                    CommandReceiptRow.command_kind == "PUBLISH_CANDIDATE",
+                    CommandReceiptRow.key == idempotency_key,
+                )
+            )
+            if existing is not None:
+                if existing.request_hash != request_hash:
+                    raise ManagementConflict(
+                        "M03-IDEMPOTENCY-CONFLICT", "idempotency key payload differs"
+                    )
+                return {**existing.result, "replayed": True}
+            row = self._locked_candidate(session, candidate_id, organization_id)
+            if row.state != "APPROVED":
+                raise ManagementConflict(
+                    "M03-CANDIDATE-NOT-APPROVED", "candidate approval is required"
+                )
+            if self._unresolved_assets(session, row):
+                raise ManagementConflict(
+                    "M03-ELIGIBILITY-REVIEW-REQUIRED", "all reviews must be resolved"
+                )
+            discovery = session.get(DiscoveryRunRow, row.discovery_run_id)
+            source = session.get(SourceRow, row.source_id)
+            config = session.get(ConfigVersionRow, row.config_version_id)
+            if discovery is None or discovery.state != "SUCCEEDED":
+                raise ManagementConflict(
+                    "M03-PUBLICATION-GATE-FAILED", "successful discovery is required"
+                )
+            if source is None or config is None or source.organization_id != organization_id:
+                raise LookupError("candidate was not found")
+            if source.lifecycle in {"DISABLED", "ARCHIVED"} or config.source_id != source.source_id:
+                raise ManagementConflict(
+                    "M03-BINDING-INVALID", "source/config binding is no longer active"
+                )
+            current = session.scalar(
+                select(SourceManifestRow)
+                .where(
+                    SourceManifestRow.organization_id == organization_id,
+                    SourceManifestRow.source_id == row.source_id,
+                    SourceManifestRow.status == "CURRENT",
+                )
+                .with_for_update()
+            )
+            current_version = current.manifest_version if current else 0
+            if expected_version != current_version:
+                raise ManagementConflict("M03-STALE-CANDIDATE", "manifest version has changed")
+            assets = [
+                item
+                for item in self._candidate_assets(session, row)
+                if item["eligibility_state"] == "ELIGIBLE"
+            ]
+            if not assets:
+                raise ManagementConflict(
+                    "M03-NO-ELIGIBLE-ASSETS", "candidate has no eligible assets"
+                )
+            adapter = dict(discovery.adapter_snapshot)
+            fact = M03PublicationFactV1(
+                organization_id=organization_id,
+                source_id=row.source_id,
+                config_version_id=row.config_version_id,
+                validation_run_id=discovery.validation_run_id,
+                discovery_run_id=discovery.run_id,
+                candidate_id=row.candidate_id,
+                candidate_observed_at=row.created_at,
+                config_hash=discovery.config_hash,
+                structure_fingerprint=row.fingerprint,
+                change_type=cast(Any, row.change_type),
+                adapter_pin=AdapterPinV1(
+                    key=adapter["key"], version=adapter["version"], checksum=adapter["checksum"]
+                ),
+                adapter_status="ENABLED",
+                validation_policy_version=discovery.policy_version,
+                discovery_policy_version=discovery.policy_version,
+                breaking_acknowledgement_required=row.change_type == "BREAKING",
+                breaking_acknowledged=True,
+            )
+            SqlM03SourcePublicationParticipant().prepare(fact, session)
+            if current is not None:
+                current.status, current.superseded_at = "SUPERSEDED", now
+            manifest_id, reference_id, receipt_id = uuid4(), uuid4(), uuid4()
+            version = current_version + 1
+            manifest_content = {
+                "source_id": str(row.source_id),
+                "config_version_id": str(row.config_version_id),
+                "discovery_run_id": str(row.discovery_run_id),
+                "candidate_id": str(row.candidate_id),
+                "policy_version": row.provenance.get("policy_version"),
+                "adapter": adapter,
+                "assets": assets,
+                "provenance": row.provenance,
+            }
+            manifest_checksum = hashlib.sha256(
+                json.dumps(
+                    manifest_content, sort_keys=True, separators=(",", ":"), default=str
+                ).encode()
+            ).hexdigest()
+            session.add(
+                SourceManifestRow(
+                    manifest_id=manifest_id,
+                    organization_id=organization_id,
+                    source_id=row.source_id,
+                    config_version_id=row.config_version_id,
+                    candidate_id=row.candidate_id,
+                    manifest_version=version,
+                    content=manifest_content,
+                    fingerprint=manifest_checksum,
+                    status="CURRENT",
+                    published_at=now,
+                    superseded_at=None,
+                )
+            )
+            session.add(
+                ReadReferenceRow(
+                    reference_id=reference_id,
+                    organization_id=organization_id,
+                    source_id=row.source_id,
+                    config_version_id=row.config_version_id,
+                    manifest_id=manifest_id,
+                    binding={
+                        "audience": "layer2-ingestion",
+                        "credential_ref_id": str(config.credential_ref_id),
+                        "allowed_operations": ["READ_PUBLISHED_ASSET"],
+                        "asset_ids": [a["asset_id"] for a in assets],
+                    },
+                    status="ACTIVE",
+                    aggregate_version=1,
+                    issued_at=now,
+                    expires_at=now + timedelta(hours=24),
+                    terminal_reason=None,
+                )
+            )
+            row.state, row.decision_version = "PUBLISHED", row.decision_version + 1
+            handoff = self._handoff_projection(
+                manifest_id, version, row, assets, reference_id, now, manifest_checksum
+            )
+            receipt = {
+                "receipt_id": str(receipt_id),
+                "candidate_id": candidate_id,
+                "manifest_id": str(manifest_id),
+                "manifest_version": version,
+                "published_at": now.isoformat(),
+                "handoff": handoff,
+                "replayed": False,
+            }
+            session.add(
+                CommandReceiptRow(
+                    receipt_id=receipt_id,
+                    organization_id=organization_id,
+                    command_kind="PUBLISH_CANDIDATE",
+                    key=idempotency_key,
+                    request_hash=request_hash,
+                    result=receipt,
+                    created_at=now,
+                    expires_at=now + timedelta(hours=24),
+                )
+            )
+            session.add(
+                OutboxEventRow(
+                    event_id=uuid4(),
+                    aggregate_id=manifest_id,
+                    aggregate_version=version,
+                    event_type="Layer1ManifestPublishedV1",
+                    payload=handoff,
+                    state="PENDING",
+                    attempts=0,
+                    lease_owner=None,
+                    leased_until=None,
+                    next_attempt_at=now,
+                    occurred_at=now,
+                )
+            )
+            self._append_audit(session, row, actor, "MANIFEST_PUBLISHED", reason, correlation_id)
+            return receipt
+
+    def manifests(
+        self, source_id: str, organization_id: str = ""
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        with self._database.session_factory() as session:
+            statement = select(SourceManifestRow).where(
+                SourceManifestRow.source_id == UUID(source_id)
+            )
+            if organization_id:
+                statement = statement.where(SourceManifestRow.organization_id == organization_id)
+            rows = session.execute(
+                statement.order_by(SourceManifestRow.manifest_version.desc())
+            ).scalars()
+            return [self._manifest_projection(session, row) for row in rows], None
+
+    def handoff(self, manifest_id: str, organization_id: str = "") -> dict[str, Any]:
+        with self._database.session_factory() as session:
+            manifest = session.get(SourceManifestRow, UUID(manifest_id))
+            if manifest is None or (
+                organization_id and manifest.organization_id != organization_id
+            ):
+                raise LookupError("manifest was not found")
+            reference = session.scalar(
+                select(ReadReferenceRow).where(ReadReferenceRow.manifest_id == manifest.manifest_id)
+            )
+            if reference is None:
+                raise LookupError("read reference was not found")
+            source = session.get(SourceRow, manifest.source_id)
+            if (
+                source is None
+                or source.lifecycle in {"DISABLED", "ARCHIVED"}
+                or reference.status != "ACTIVE"
+                or datetime.now(UTC) >= reference.expires_at
+            ):
+                raise ManagementConflict(
+                    "M03-REFERENCE-UNAVAILABLE", "read reference is no longer valid"
+                )
+            candidate = session.get(ManifestCandidateRow, manifest.candidate_id)
+            if candidate is None:
+                raise LookupError("candidate was not found")
+            return self._handoff_projection(
+                manifest.manifest_id,
+                manifest.manifest_version,
+                candidate,
+                list(manifest.content.get("assets", [])),
+                reference.reference_id,
+                manifest.published_at,
+                manifest.fingerprint,
+                reference,
+            )
+
+    def list_audit(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
+        with self._database.session_factory() as session:
+            statement = select(AuditEventRow)
+            if organization_id:
+                statement = statement.where(AuditEventRow.organization_id == organization_id)
+            rows = session.execute(
+                statement.order_by(AuditEventRow.occurred_at.desc()).limit(200)
+            ).scalars()
+            return [
+                {
+                    "audit_id": str(r.event_id),
+                    "actor": r.metadata_json.get("actor"),
+                    "action": r.action,
+                    "resource": str(r.source_id or ""),
+                    "timestamp": r.occurred_at.isoformat(),
+                    "correlation_id": str(r.correlation_id),
+                    "outcome": r.result,
+                    "reason": r.metadata_json.get("reason"),
+                }
+                for r in rows
+            ], None
+
+    def review_asset(
+        self,
+        candidate_id: str,
+        asset_id: str,
+        *,
+        decision: str,
+        actor: str,
+        reason: str,
+        expected_version: int = -1,
+        organization_id: str = "thesis-org",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        if decision not in {"ELIGIBLE", "OUT_OF_SCOPE"} or not reason.strip():
+            raise ValueError("review decision and reason are required")
+        with self._database.session_factory.begin() as session:
+            row = self._locked_candidate(session, candidate_id, organization_id)
+            if row.state not in {"READY", "PENDING_APPROVAL"}:
+                raise ValueError("candidate is terminal")
+            if expected_version != row.decision_version:
+                raise ManagementConflict("M03-STALE-CANDIDATE", "candidate version has changed")
+            assets = self._candidate_assets(session, row)
+            asset = next((item for item in assets if item["asset_id"] == asset_id), None)
+            if asset is None:
+                raise LookupError("candidate asset was not found")
+            if asset["eligibility_state"] != "NEEDS_REVIEW":
+                raise ManagementConflict("M03-REVIEW-CONFLICT", "asset review is already resolved")
+            row.decision_version += 1
+            session.add(
+                CandidateReviewRow(
+                    review_id=uuid4(),
+                    organization_id=organization_id,
+                    candidate_id=row.candidate_id,
+                    asset_id=asset_id,
+                    actor_id=actor,
+                    decision=decision,
+                    reason=reason.strip(),
+                    decision_version=row.decision_version,
+                    correlation_id=UUID(correlation_id) if correlation_id else uuid4(),
+                    occurred_at=datetime.now(UTC),
+                )
+            )
+            self._append_audit(session, row, actor, "ASSET_REVIEWED", reason, correlation_id)
+            session.flush()
+            return self._candidate_projection(session, row)
+
+    def decide_candidate(
+        self,
+        candidate_id: str,
+        *,
+        action: str,
+        actor: str,
+        reason: str,
+        expected_version: int = -1,
+        organization_id: str = "thesis-org",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        states = {
+            "APPROVE": "APPROVED",
+            "REJECT": "REJECTED",
+            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+        }
+        if action not in states or not reason.strip():
+            raise ValueError("candidate decision and reason are required")
+        with self._database.session_factory.begin() as session:
+            row = self._locked_candidate(session, candidate_id, organization_id)
+            if expected_version != row.decision_version:
+                raise ManagementConflict("M03-STALE-CANDIDATE", "candidate version has changed")
+            if action == "APPROVE" and self._unresolved_assets(session, row):
+                raise ManagementConflict(
+                    "M03-ELIGIBILITY-REVIEW-REQUIRED", "all reviews must be resolved"
+                )
+            row.decision_version += 1
+            row.state = states[action]
+            session.add(
+                CandidateReviewRow(
+                    review_id=uuid4(),
+                    organization_id=organization_id,
+                    candidate_id=row.candidate_id,
+                    asset_id=None,
+                    actor_id=actor,
+                    decision=action,
+                    reason=reason.strip(),
+                    decision_version=row.decision_version,
+                    correlation_id=UUID(correlation_id) if correlation_id else uuid4(),
+                    occurred_at=datetime.now(UTC),
+                )
+            )
+            self._append_audit(
+                session, row, actor, f"CANDIDATE_{states[action]}", reason, correlation_id
+            )
+            session.flush()
+            return self._candidate_projection(session, row)
+
+    def cancel(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         identifier = UUID(run_id)
         for kind in ("validation", "discovery"):
-            if self._runs.get(kind, identifier) is not None:
+            current = self._runs.get(kind, identifier)
+            if current is not None:
+                if organization_id and current.snapshot.organization_id != organization_id:
+                    raise LookupError("run was not found")
                 return self._run_projection(
                     kind, self._runs.cancel(kind, identifier, datetime.now(UTC))
                 )
         raise LookupError("run was not found")
 
-    def retry(self, run_id: str) -> dict[str, Any]:
+    def retry(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         """Resume only a durable PARTIAL discovery with its original immutable snapshot."""
         identifier = UUID(run_id)
         discovery = self._runs.get("discovery", identifier)
         if discovery is None:
+            raise LookupError("run was not found")
+        if organization_id and discovery.snapshot.organization_id != organization_id:
             raise LookupError("run was not found")
         if discovery.state is not RunState.PARTIAL:
             raise ValueError("only a partial discovery run can resume")
@@ -426,9 +915,7 @@ class Layer1ManagementFacade:
                     current = self._runs.get("discovery", run.run_id)
                     now = datetime.now(UTC)
                     if current is not None and current.state is RunState.CANCELLED:
-                        return run.finish(
-                            RunState.CANCELLED, now=now, code="CANCELLED_BY_CALLER"
-                        )
+                        return run.finish(RunState.CANCELLED, now=now, code="CANCELLED_BY_CALLER")
                     if now >= run.snapshot.deadline:
                         return run.finish(RunState.EXPIRED, now=now, code="DEADLINE_EXPIRED")
                     page = runtime.discover(cursor, page_size=200)
@@ -534,7 +1021,12 @@ class Layer1ManagementFacade:
                     and previous_candidate.config_version_id != run.snapshot.config_version_id
                 ),
                 created_at=now,
-                artefacts=_RejectingExternalArtefactStore(),
+                artefacts=SqlImmutableArtefactStore(
+                    session,
+                    run.snapshot.organization_id,
+                    run.snapshot.source_id,
+                    run.snapshot.config_version_id,
+                ),
                 policy_version=ELIGIBILITY_POLICY_VERSION,
                 provenance={
                     "source_id": str(run.snapshot.source_id),
@@ -647,14 +1139,39 @@ class Layer1ManagementFacade:
             .order_by(ManifestCandidateRow.created_at.desc())
             .limit(1)
         )
-        return self._candidate_assets(row) if row is not None else []
+        return self._candidate_assets(session, row) if row is not None else []
 
     @staticmethod
-    def _candidate_assets(row: ManifestCandidateRow) -> list[dict[str, Any]]:
+    def _candidate_assets(
+        session: Any, row: ManifestCandidateRow | None = None
+    ) -> list[dict[str, Any]]:
+        if row is None:
+            row = cast(ManifestCandidateRow, session)
+            session = None
         inline = row.structure.get("inline")
         if inline is None:
-            return []
+            if session is None:
+                return []
+            uri = str(row.structure.get("artefact_uri") or "")
+            store = SqlImmutableArtefactStore(
+                session, row.organization_id, row.source_id, row.config_version_id
+            )
+            inline = b"".join(store.get(uri)).decode()
         values = json.loads(str(inline))
+        reviews = (
+            session.execute(
+                select(CandidateReviewRow)
+                .where(
+                    CandidateReviewRow.organization_id == row.organization_id,
+                    CandidateReviewRow.candidate_id == row.candidate_id,
+                    CandidateReviewRow.asset_id.is_not(None),
+                )
+                .order_by(CandidateReviewRow.decision_version)
+            ).scalars()
+            if session is not None
+            else ()
+        )
+        resolved = {review.asset_id: review for review in reviews}
         return [
             {
                 **item,
@@ -667,21 +1184,62 @@ class Layer1ManagementFacade:
                 "candidate_checksum": getattr(row, "fingerprint", ""),
                 "candidate_version": getattr(row, "change_type", ""),
                 "candidate_created_at": getattr(row, "created_at", datetime.min).isoformat(),
-                "policy_version": str(
-                    getattr(row, "provenance", {}).get("policy_version") or ""
-                ),
+                "policy_version": str(getattr(row, "provenance", {}).get("policy_version") or ""),
                 "candidate_provenance": getattr(row, "provenance", {}),
                 "eligibility_reason": item.get(
                     "eligibility_reason", "Metadata eligibility has not been evaluated."
+                ),
+                **(
+                    {
+                        "eligibility_state": resolved[
+                            hashlib.sha256(
+                                f"{row.candidate_id}:{item['identity']}".encode()
+                            ).hexdigest()[:32]
+                        ].decision,
+                        "eligibility_reason": resolved[
+                            hashlib.sha256(
+                                f"{row.candidate_id}:{item['identity']}".encode()
+                            ).hexdigest()[:32]
+                        ].reason,
+                        "review": {
+                            "actor": resolved[
+                                hashlib.sha256(
+                                    f"{row.candidate_id}:{item['identity']}".encode()
+                                ).hexdigest()[:32]
+                            ].actor_id,
+                            "timestamp": resolved[
+                                hashlib.sha256(
+                                    f"{row.candidate_id}:{item['identity']}".encode()
+                                ).hexdigest()[:32]
+                            ].occurred_at.isoformat(),
+                        },
+                    }
+                    if hashlib.sha256(
+                        f"{row.candidate_id}:{item['identity']}".encode()
+                    ).hexdigest()[:32]
+                    in resolved
+                    else {}
                 ),
             }
             for item in values
         ]
 
     @classmethod
-    def _candidate_projection(cls, row: ManifestCandidateRow) -> dict[str, Any]:
-        assets = cls._candidate_assets(row)
+    def _candidate_projection(cls, session: Any, row: ManifestCandidateRow) -> dict[str, Any]:
+        assets = cls._candidate_assets(session, row)
         review_required = any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+        current_version = session.scalar(
+            select(func.coalesce(func.max(SourceManifestRow.manifest_version), 0)).where(
+                SourceManifestRow.source_id == row.source_id
+            )
+        )
+        allowed: list[str] = []
+        if row.state in {"READY", "PENDING_APPROVAL"}:
+            allowed = ["REVIEW_ASSET", "REJECT", "REQUEST_CHANGES"]
+            if not review_required:
+                allowed.append("APPROVE")
+        elif row.state == "APPROVED":
+            allowed = ["PUBLISH"]
         return {
             "candidate_id": str(row.candidate_id),
             "source_id": str(row.source_id),
@@ -694,8 +1252,125 @@ class Layer1ManagementFacade:
             "policy_version": str(row.provenance.get("policy_version") or ""),
             "provenance": row.provenance,
             "assets": assets,
-            "expected_manifest_version": 0,
-            "publication_gate": "REVIEW_REQUIRED" if review_required else "READY_FOR_REVIEW",
+            "decision_version": row.decision_version,
+            "expected_manifest_version": int(current_version or 0),
+            "publication_gate": "REVIEW_REQUIRED"
+            if review_required
+            else "READY_FOR_PUBLICATION"
+            if row.state == "APPROVED"
+            else "READY_FOR_REVIEW",
+            "allowed_actions": allowed,
+        }
+
+    @staticmethod
+    def _locked_candidate(
+        session: Any, candidate_id: str, organization_id: str
+    ) -> ManifestCandidateRow:
+        row = session.scalar(
+            select(ManifestCandidateRow)
+            .where(
+                ManifestCandidateRow.candidate_id == UUID(candidate_id),
+                ManifestCandidateRow.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise LookupError("candidate was not found")
+        return cast(ManifestCandidateRow, row)
+
+    @classmethod
+    def _unresolved_assets(cls, session: Any, row: ManifestCandidateRow) -> bool:
+        return any(
+            item["eligibility_state"] == "NEEDS_REVIEW"
+            for item in cls._candidate_assets(session, row)
+        )
+
+    @staticmethod
+    def _append_audit(
+        session: Any,
+        row: ManifestCandidateRow,
+        actor: str,
+        action: str,
+        reason: str,
+        correlation_id: str | None,
+    ) -> None:
+        session.add(
+            AuditEventRow(
+                event_id=uuid4(),
+                organization_id=row.organization_id,
+                source_id=row.source_id,
+                action=action,
+                result="COMMITTED",
+                metadata_json={"actor": actor, "reason": reason},
+                request_id=uuid4(),
+                correlation_id=UUID(correlation_id) if correlation_id else uuid4(),
+                occurred_at=datetime.now(UTC),
+            )
+        )
+
+    @staticmethod
+    def _manifest_projection(session: Any, row: SourceManifestRow) -> dict[str, Any]:
+        reference = session.scalar(
+            select(ReadReferenceRow).where(ReadReferenceRow.manifest_id == row.manifest_id)
+        )
+        return {
+            "manifest_id": str(row.manifest_id),
+            "manifest_version": row.manifest_version,
+            "source_id": str(row.source_id),
+            "config_version_id": str(row.config_version_id),
+            "candidate_id": str(row.candidate_id),
+            "checksum": row.fingerprint,
+            "status": row.status,
+            "published_at": row.published_at.isoformat(),
+            "handoff_state": reference.status if reference is not None else "UNAVAILABLE",
+            **row.content,
+        }
+
+    @staticmethod
+    def _handoff_projection(
+        manifest_id: UUID,
+        version: int,
+        candidate: ManifestCandidateRow,
+        assets: list[dict[str, Any]],
+        reference_id: UUID,
+        published_at: datetime,
+        checksum: str,
+        reference: ReadReferenceRow | None = None,
+    ) -> dict[str, Any]:
+        state = "ACTIVE"
+        expires_at = (published_at + timedelta(hours=24)).isoformat()
+        if reference is not None:
+            state, expires_at = reference.status, reference.expires_at.isoformat()
+        return {
+            "handoff_id": str(manifest_id),
+            "manifest_identity": str(manifest_id),
+            "manifest_version": version,
+            "source_reference": str(candidate.source_id),
+            "config_reference": str(candidate.config_version_id),
+            "eligible_assets": [
+                {
+                    "asset_id": a["asset_id"],
+                    "file_id": a.get("technical_metadata", {}).get("file_id"),
+                    "mime_type": a.get("technical_metadata", {}).get("mime_type"),
+                    "parent": a.get("parent"),
+                    "path": a.get("technical_metadata", {}).get("path"),
+                    "checksum": a.get("candidate_checksum"),
+                    "provenance": a.get("provenance"),
+                    "eligibility": a.get("eligibility_state"),
+                    "read_reference_id": str(reference_id),
+                }
+                for a in assets
+            ],
+            "read_reference": {
+                "reference_id": str(reference_id),
+                "audience": "layer2-ingestion",
+                "allowed_operation": "READ_PUBLISHED_ASSET",
+                "expires_at": expires_at,
+                "revocation_state": state,
+            },
+            "publication_timestamp": published_at.isoformat(),
+            "integrity_checksum": checksum,
+            "delivery_state": "PENDING_OUTBOX",
         }
 
     @staticmethod
@@ -712,9 +1387,13 @@ class Layer1ManagementFacade:
             "updated_at": (run.completed_at or run.snapshot.queued_at).isoformat(),
             "completed_at": run.completed_at.isoformat() if run.completed_at else None,
             "correlation_id": str(run.run_id),
-            "allowed_actions": ["CANCEL"]
-            if run.state in {RunState.QUEUED, RunState.RUNNING}
-            else [],
+            "allowed_actions": (
+                ["CANCEL"]
+                if run.state in {RunState.QUEUED, RunState.RUNNING}
+                else ["RETRY"]
+                if run.state is RunState.PARTIAL
+                else []
+            ),
         }
 
     @staticmethod
@@ -731,7 +1410,13 @@ class Layer1ManagementFacade:
             "updated_at": (row.completed_at or row.queued_at).isoformat(),
             "completed_at": row.completed_at.isoformat() if row.completed_at else None,
             "correlation_id": str(row.run_id),
-            "allowed_actions": ["CANCEL"] if row.state in {"QUEUED", "RUNNING"} else [],
+            "allowed_actions": (
+                ["CANCEL"]
+                if row.state in {"QUEUED", "RUNNING"}
+                else ["RETRY"]
+                if row.state == "PARTIAL"
+                else []
+            ),
         }
 
     @staticmethod

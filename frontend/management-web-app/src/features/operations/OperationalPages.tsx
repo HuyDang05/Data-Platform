@@ -6,8 +6,8 @@ import {
 import {useMemo, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {
-  decideCandidate, getAsset, getAssets, getAudit, getCandidate, getCandidates,
-  getRun, getRuns, publishCandidate, reviewCandidateAsset,
+  cancelRun, decideCandidate, getAsset, getAssets, getAudit, getCandidate, getCandidates,
+  getManifests, getRun, getRuns, publishCandidate, retryRun, reviewCandidateAsset,
 } from '../../api/management';
 
 const color = (value: string) => value === 'ELIGIBLE' || value === 'SUCCEEDED' || value === 'APPROVED'
@@ -83,7 +83,14 @@ export function RunListPage() {
 
 export function RunDetailPage() {
   const {runId = ''} = useParams();
+  const queryClient = useQueryClient();
   const query = useQuery({queryKey: ['runs', runId], queryFn: () => getRun(runId), refetchInterval: q => ['QUEUED', 'RUNNING'].includes(q.state.data?.state ?? '') ? 1500 : false});
+  const command = useMutation({
+    mutationFn: (action: 'CANCEL' | 'RETRY') => action === 'CANCEL' ? cancelRun(runId) : retryRun(runId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({queryKey: ['runs']});
+    },
+  });
   if (query.isError) return failure(query.error);
   if (!query.data) return <Card loading />;
   const run = query.data;
@@ -98,7 +105,14 @@ export function RunDetailPage() {
         {key: 'source', label: 'Source', children: run.source_id},
         {key: 'correlation', label: 'Correlation ID', children: run.correlation_id},
       ]} />
+      <Space wrap>
+        <Button danger disabled={!run.allowed_actions.includes('CANCEL')} loading={command.isPending} onClick={() => command.mutate('CANCEL')}>Cancel</Button>
+        <Button type="primary" disabled={!run.allowed_actions.includes('RETRY')} loading={command.isPending} onClick={() => command.mutate('RETRY')}>Retry</Button>
+      </Space>
+      {command.isError && failure(command.error)}
+      {run.allowed_actions.includes('LEGACY_LOCK_NOTICE') && (
       <Alert type="info" showIcon title="Action đang khóa" description="Cancel/retry chỉ được bật sau khi identity đến từ phiên đăng nhập tin cậy, không từ role header do browser tự khai báo." />
+      )}
     </Card>
     <Card title="Lịch sử bước"><Timeline items={history.map(item => ({children: `${item.step} · ${new Date(item.at).toLocaleString('vi-VN')}`}))} /></Card>
   </Space>;
@@ -124,9 +138,10 @@ export function ApprovalDetailPage() {
   const client = useQueryClient();
   const [reason, setReason] = useState('Đã kiểm tra evidence kỹ thuật');
   const query = useQuery({queryKey: ['candidates', candidateId], queryFn: () => getCandidate(candidateId)});
+  const manifests = useQuery({queryKey: ['manifests', query.data?.source_id], queryFn: () => getManifests(query.data?.source_id ?? ''), enabled: Boolean(query.data?.source_id)});
   const refresh = () => client.invalidateQueries({queryKey: ['candidates']});
-  const mutation = useMutation({mutationFn: (action: 'approve' | 'reject' | 'request-changes') => decideCandidate(candidateId, action, reason), onSuccess: refresh});
-  const review = useMutation({mutationFn: ({assetId, decision}: {assetId: string; decision: 'ELIGIBLE' | 'OUT_OF_SCOPE'}) => reviewCandidateAsset(candidateId, assetId, decision, reason), onSuccess: refresh});
+  const mutation = useMutation({mutationFn: (action: 'approve' | 'reject' | 'request-changes') => decideCandidate(candidateId, action, reason, query.data?.decision_version ?? -1), onSuccess: refresh});
+  const review = useMutation({mutationFn: ({assetId, decision}: {assetId: string; decision: 'ELIGIBLE' | 'OUT_OF_SCOPE'}) => reviewCandidateAsset(candidateId, assetId, decision, reason, query.data?.decision_version ?? -1), onSuccess: refresh});
   const publication = useMutation({mutationFn: () => publishCandidate(candidateId, query.data?.expected_manifest_version ?? -1, reason), onSuccess: refresh});
   if (query.isError) return failure(query.error);
   if (!query.data) return <Card loading />;
@@ -146,13 +161,21 @@ export function ApprovalDetailPage() {
     ]} />
     <Input aria-label="Lý do quyết định" value={reason} onChange={event => setReason(event.target.value)} />
     <Space wrap>
-      <Button type="primary" disabled={candidate.state !== 'PENDING_APPROVAL'} loading={mutation.isPending} onClick={() => mutation.mutate('approve')}>Phê duyệt</Button>
-      <Button disabled={candidate.state !== 'PENDING_APPROVAL'} onClick={() => mutation.mutate('request-changes')}>Yêu cầu chỉnh sửa</Button>
-      <Button danger disabled={candidate.state !== 'PENDING_APPROVAL'} onClick={() => mutation.mutate('reject')}>Từ chối</Button>
-      <Button type="primary" disabled={candidate.state !== 'APPROVED'} loading={publication.isPending} onClick={() => publication.mutate()}>Publish manifest</Button>
+      <Button type="primary" disabled={!candidate.allowed_actions?.includes('APPROVE')} loading={mutation.isPending} onClick={() => mutation.mutate('approve')}>Phê duyệt</Button>
+      <Button disabled={!candidate.allowed_actions?.includes('REQUEST_CHANGES')} onClick={() => mutation.mutate('request-changes')}>Yêu cầu chỉnh sửa</Button>
+      <Button danger disabled={!candidate.allowed_actions?.includes('REJECT')} onClick={() => mutation.mutate('reject')}>Từ chối</Button>
+      <Button type="primary" disabled={!candidate.allowed_actions?.includes('PUBLISH')} loading={publication.isPending} onClick={() => publication.mutate()}>Publish manifest</Button>
     </Space>
     {(mutation.error || review.error || publication.error) && failure((mutation.error || review.error || publication.error) as Error)}
     {publication.data && <Alert type="success" showIcon title={`Manifest v${publication.data.manifest_version} đã publish`} description={`Receipt: ${publication.data.receipt_id} · Layer 2: ${publication.data.handoff.delivery_state}`} />}
+    <Card title="Manifest history">
+      <Table rowKey={item => String(item.manifest_id)} loading={manifests.isLoading} dataSource={manifests.data?.items ?? []} pagination={false} columns={[
+        {title: 'Version', dataIndex: 'manifest_version'},
+        {title: 'Status', dataIndex: 'status', render: value => <Tag>{String(value)}</Tag>},
+        {title: 'Handoff', dataIndex: 'handoff_state', render: value => <Tag>{String(value ?? 'UNAVAILABLE')}</Tag>},
+        {title: 'Published', dataIndex: 'published_at', render: value => new Date(String(value)).toLocaleString('vi-VN')},
+      ]} />
+    </Card>
   </Space>;
 }
 

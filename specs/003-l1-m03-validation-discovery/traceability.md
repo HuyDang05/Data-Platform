@@ -97,3 +97,15 @@ This automated delta does not promote CP03-v2.
 | Publication checkpoint | manifest publication and Layer 2 handoff | CP03-v2 | NOT PASS |
 
 Evidence: `integration/layer1/evidence/l1-asset-candidate-model-2026-10-23.md`.
+
+## 2026-10-23 production review/publication/handoff delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| HITL history and optimistic concurrency | `CandidateReviewRow`; production facade | stale/unresolved/terminal/role tests | AUTOMATED PASS |
+| Atomic idempotent publication | M01 participant plus M03 SQL transaction | replay/payload conflict and rollback-oriented tests | AUTOMATED PASS |
+| Immutable durable artefacts | `SqlImmutableArtefactStore`; `l1m03_0002` | checksum/dedup/restart-read tests | AUTOMATED PASS |
+| Manifest/reference/handoff | manifest, reference, outbox and receipt rows | Layer 2 stub and secret-scan assertions | AUTOMATED PASS |
+| Live PostgreSQL migration/backup/restore | deployment database | fresh/upgrade/restore execution | PENDING_EXTERNAL |
+
+Evidence: `integration/layer1/evidence/l1-m03-review-publication-handoff-2026-10-23.md`.

@@ -6,6 +6,8 @@ paths:
   /api/management/v1/dashboard:
     get:
       operationId: getDashboardSummary
+      parameters:
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
       responses:
         '200':
           description: Sanitized management summary
@@ -44,9 +46,9 @@ paths:
     get:
       operationId: listSources
       parameters:
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
         - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
         - {name: X-Roles, in: header, required: true, schema: {type: string}}
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
       responses:
         '200': {description: Source page, content: {application/json: {schema: {$ref: '#/components/schemas/SourcePage'}}}}
     post:
@@ -62,7 +64,7 @@ paths:
   /api/management/v1/sources/{source_id}:
     get:
       operationId: getSource
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Source detail, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}}
   /api/management/v1/sources/{source_id}/config-versions:
     post: {operationId: createConfigVersion, responses: {'201': {description: Version created}}}
@@ -77,32 +79,35 @@ paths:
       parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs:
-    get: {operationId: listRuns, responses: {'200': {description: Run page, content: {application/json: {schema: {$ref: '#/components/schemas/RunPage'}}}}}}
+    get: {operationId: listRuns, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Run page, content: {application/json: {schema: {$ref: '#/components/schemas/RunPage'}}}}}}
   /api/management/v1/runs/{run_id}:
     get:
       operationId: getRun
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Run detail, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
   /api/management/v1/runs/{run_id}/actions/cancel:
     post:
       operationId: cancelRun
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Cancelled}, '409': {description: Conflict}}
-  /api/management/v1/runs/{run_id}/actions/resume:
-    post: {operationId: resumeRun, responses: {'202': {description: Queued}, '409': {description: Conflict}}}
+  /api/management/v1/runs/{run_id}/actions/retry:
+    post:
+      operationId: retryRun
+      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      responses: {'202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}, '409': {description: Conflict}}
   /api/management/v1/assets:
-    get: {operationId: listAssets, responses: {'200': {description: Asset/model page, content: {application/json: {schema: {$ref: '#/components/schemas/AssetPage'}}}}}}
+    get: {operationId: listAssets, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Asset/model page, content: {application/json: {schema: {$ref: '#/components/schemas/AssetPage'}}}}}}
   /api/management/v1/assets/{asset_id}:
     get:
       operationId: getAsset
-      parameters: [{name: asset_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: asset_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Asset detail, content: {application/json: {schema: {$ref: '#/components/schemas/Asset'}}}}}
   /api/management/v1/candidates:
-    get: {operationId: listCandidates, responses: {'200': {description: Candidate page, content: {application/json: {schema: {$ref: '#/components/schemas/CandidatePage'}}}}}}
+    get: {operationId: listCandidates, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Candidate page, content: {application/json: {schema: {$ref: '#/components/schemas/CandidatePage'}}}}}}
   /api/management/v1/candidates/{candidate_id}:
     get:
       operationId: getCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Candidate detail, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}}
   /api/management/v1/candidates/{candidate_id}/assets/{asset_id}/review:
     post:
@@ -117,13 +122,13 @@ paths:
   /api/management/v1/candidates/{candidate_id}/actions/approve:
     post:
       operationId: approveCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
       responses: {'200': {description: Approved, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}, '409': {description: Conflict}}
   /api/management/v1/candidates/{candidate_id}/actions/publish:
     post:
       operationId: publishCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PublishRequest'}}}}
       responses: {'200': {description: Receipt, content: {application/json: {schema: {$ref: '#/components/schemas/PublicationReceipt'}}}}, '409': {description: Conflict}}
   /api/management/v1/candidates/{candidate_id}/actions/reject:
@@ -133,6 +138,7 @@ paths:
         - {name: candidate_id, in: path, required: true, schema: {type: string}}
         - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
         - {name: X-Roles, in: header, required: true, schema: {type: string}}
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
       responses:
         '200': {description: Rejected, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}
@@ -143,24 +149,26 @@ paths:
         - {name: candidate_id, in: path, required: true, schema: {type: string}}
         - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
         - {name: X-Roles, in: header, required: true, schema: {type: string}}
+        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
       responses:
         '200': {description: Changes requested, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}
   /api/management/v1/sources/{source_id}/manifests:
     get:
       operationId: listManifests
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses:
         '200': {description: Manifest page, content: {application/json: {schema: {$ref: '#/components/schemas/GenericPage'}}}}
   /api/management/v1/manifests/{manifest_id}/handoff:
     get:
       operationId: getLayer2Handoff
-      parameters: [{name: manifest_id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: manifest_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses:
         '200': {description: Layer 2 handoff, content: {application/json: {schema: {$ref: '#/components/schemas/Handoff'}}}}
   /api/management/v1/audit:
     get:
       operationId: listAudit
+      parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses:
         '200': {description: Audit page, content: {application/json: {schema: {$ref: '#/components/schemas/GenericPage'}}}}
 components:
@@ -175,7 +183,7 @@ components:
       additionalProperties: true
     DashboardSummary:
       type: object
-      required: [connector_count, available_connector_count, source_summary, run_summary]
+      required: [connector_count, available_connector_count, source_summary, run_summary, asset_summary, approval_summary, platform_health, recent_activity]
       properties:
         connector_count: {type: integer, minimum: 0}
         available_connector_count: {type: integer, minimum: 0}
@@ -449,13 +457,15 @@ components:
       additionalProperties: false
     Candidate:
       type: object
-      required: [candidate_id, source_id, state, assets, expected_manifest_version, publication_gate]
+      required: [candidate_id, source_id, state, assets, decision_version, expected_manifest_version, publication_gate, allowed_actions]
       properties:
         candidate_id: {type: string}
         source_id: {type: string}
         state: {type: string}
         assets: {type: array, items: {$ref: '#/components/schemas/Asset'}}
         expected_manifest_version: {type: integer, minimum: 0}
+        decision_version: {type: integer, minimum: 0}
+        allowed_actions: {type: array, items: {type: string}}
         publication_gate: {type: string}
         config_version_id: {type: string}
         discovery_run_id: {type: string}
@@ -472,13 +482,13 @@ components:
       additionalProperties: false
     ReviewRequest:
       type: object
-      required: [decision, reason]
-      properties: {decision: {type: string, enum: [ELIGIBLE, OUT_OF_SCOPE]}, reason: {type: string, minLength: 1}}
+      required: [decision, reason, expected_version]
+      properties: {decision: {type: string, enum: [ELIGIBLE, OUT_OF_SCOPE]}, reason: {type: string, minLength: 1}, expected_version: {type: integer, minimum: 0}}
       additionalProperties: false
     DecisionRequest:
       type: object
-      required: [reason]
-      properties: {reason: {type: string, minLength: 1}}
+      required: [reason, expected_version]
+      properties: {reason: {type: string, minLength: 1}, expected_version: {type: integer, minimum: 0}}
       additionalProperties: false
     PublishRequest:
       type: object

@@ -13,7 +13,8 @@ export const assetSchema: z.ZodType<Asset> = z.object({
 export const assetPageSchema = z.object({items: z.array(assetSchema), next_cursor: z.string().nullable().optional()});
 export const candidateSchema: z.ZodType<Candidate> = z.object({
   candidate_id: z.string(), source_id: z.string(), state: z.string(), assets: z.array(assetSchema),
-  expected_manifest_version: z.number(), publication_gate: z.string(),
+  expected_manifest_version: z.number(), decision_version: z.number().default(0), publication_gate: z.string(),
+  allowed_actions: z.array(z.string()).default([]),
 }).passthrough();
 export const candidatePageSchema = z.object({items: z.array(candidateSchema), next_cursor: z.string().nullable().optional()});
 export const genericPageSchema = z.object({items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable().optional()});

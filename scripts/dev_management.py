@@ -110,7 +110,7 @@ def run() -> None:
         subprocess.Popen(frontend, cwd=FRONTEND, env=environment),  # noqa: S603
     ]
     try:
-        _wait_ready("http://127.0.0.1:8000/api/management/v1/dashboard")
+        _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
         print("Management runtime ready: http://127.0.0.1:5173/dashboard")
         for process in processes:
             process.wait()

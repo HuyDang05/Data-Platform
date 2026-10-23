@@ -10,6 +10,17 @@ from data_platform.layer5.management_gateway.application import GatewayService, 
 
 
 class SourceReader:
+    def dashboard_summary(self, organization_id: str) -> dict[str, Any]:
+        assert organization_id == "org-one"
+        return {
+            "source_summary": {"status": "AVAILABLE", "total": 2},
+            "run_summary": {"status": "AVAILABLE", "total": 3},
+            "asset_summary": {"status": "AVAILABLE", "total": 5},
+            "approval_summary": {"status": "AVAILABLE", "awaiting_review": 1},
+            "platform_health": {"status": "AVAILABLE", "health": "DEGRADED"},
+            "recent_activity": [{"action": "DISCOVERY_SUCCEEDED", "content": "forbidden"}],
+        }
+
     def list_sources(
         self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
     ) -> tuple[list[dict[str, Any]], str | None]:
@@ -75,6 +86,17 @@ def test_gateway_maps_public_source_reader_and_redacts() -> None:
     items, cursor = service.sources("org-one", "operator-one", frozenset({"PLATFORM_ADMIN"}), 50)
     assert cursor is None
     assert items == [{"source_id": "source-one", "token": "[REDACTED]"}]
+
+
+def test_dashboard_composes_real_reader_metrics_and_redacts_activity() -> None:
+    service = GatewayService(build_connector_catalog_service(), SourceReader())
+
+    result = service.dashboard("org-one")
+
+    assert result["connector_count"] == 15
+    assert result["source_summary"] == {"status": "AVAILABLE", "total": 2}
+    assert result["approval_summary"]["awaiting_review"] == 1
+    assert result["recent_activity"][0]["content"] == "[REDACTED]"
 
 
 def test_create_source_exchanges_one_time_secret_for_reference() -> None:
