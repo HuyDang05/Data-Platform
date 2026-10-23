@@ -73,8 +73,10 @@ backend API, worker and Vite frontend together:
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
 
-Use `--dry-run` to inspect the four commands without starting processes. Ctrl+C terminates only the
-three child processes started by this entry point; it does not delete data or volumes.
+Use `--dry-run` to inspect the four commands without starting processes. On Windows, Ctrl+C now
+terminates the complete API, worker and Vite process trees (including executable wrappers); it does
+not delete data or volumes. Startup fails explicitly when port 8000 or 5173 is already occupied, so
+a stale runtime cannot be mistaken for the newly started code.
 
 Start the main API on `127.0.0.1:8000`, then run:
 

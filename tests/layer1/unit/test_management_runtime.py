@@ -82,6 +82,29 @@ class _Coordinator:
         return self.run
 
 
+class _RequestCoordinator(_Coordinator):
+    def __init__(self, run: RunAggregate) -> None:
+        super().__init__(run)
+        self.requested_kind: str | None = None
+
+    def request(
+        self,
+        kind: str,
+        snapshot: RunSnapshot,
+        run_id: Any,
+        idempotency_key: str,
+    ) -> Any:
+        assert idempotency_key == "validate-source-1"
+        self.requested_kind = kind
+        self.run = RunAggregate(run_id, snapshot)
+        return run_id
+
+    def get(self, kind: str, run_id: Any) -> RunAggregate | None:
+        if kind != self.requested_kind:
+            return None
+        return self.run if self.run.run_id == run_id else None
+
+
 class _Adapter:
     def __init__(self, *, fail: bool = False) -> None:
         self.fail = fail
@@ -138,6 +161,46 @@ def test_descriptor_owner_and_safe_projection_helpers() -> None:
         runtime.Layer1ManagementFacade._safe_provider_code(RuntimeError()) == "L1-PROVIDER-FAILED"
     )
     assert run.snapshot.connector_key == "mongodb"
+
+
+@pytest.mark.parametrize(
+    ("browser_action", "durable_kind"),
+    (("validate", "validation"), ("discover", "discovery")),
+)
+def test_request_run_translates_browser_action_to_canonical_durable_kind(
+    browser_action: str, durable_kind: str
+) -> None:
+    seed = _run()
+    coordinator = _RequestCoordinator(seed)
+    config = SimpleNamespace(
+        source_type="MONGODB",
+        config_version_id=seed.snapshot.config_version_id,
+        canonical_hash=seed.snapshot.config_hash,
+        adapter_pin={
+            "key": seed.snapshot.adapter.key,
+            "version": seed.snapshot.adapter.version,
+            "checksum": seed.snapshot.adapter.checksum,
+        },
+    )
+    session = SimpleNamespace(scalar=lambda _: config)
+    facade = object.__new__(runtime.Layer1ManagementFacade)
+    facade._database = SimpleNamespace(session_factory=lambda: nullcontext(session))
+    facade._runs = coordinator
+    facade._runtimes = SimpleNamespace(
+        resolve_exact=lambda *_: SimpleNamespace(policy_version="mongodb-metadata-v1")
+    )
+
+    projection = facade.request_run(
+        str(seed.snapshot.source_id),
+        browser_action,
+        {
+            "organization_id": seed.snapshot.organization_id,
+            "idempotency_key": "validate-source-1",
+        },
+    )
+
+    assert coordinator.requested_kind == durable_kind
+    assert projection["kind"] == browser_action
 
 
 def test_validation_worker_succeeds_and_normalizes_timeout() -> None:

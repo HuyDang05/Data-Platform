@@ -72,3 +72,17 @@ still `PENDING_EXTERNAL`.
 | Connector-specific wizard | `SourceCreatePage.tsx`, conditional Zod validation | Mongo regression plus Drive component journey |
 | Secret-safe DRAFT creation | one-time paste/upload, masked review, post-success clear, no automatic run | component and desktop/narrow browser assertions |
 | Explicit runtime journey | source detail refresh, Validate and Discover commands | ephemeral preview browser E2E; no browser provider/content request |
+
+## Durable run action compatibility fix (2026-10-23)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Explicit Validate/Discover action | Browser actions are translated at `Layer1ManagementFacade.request_run` to the canonical M03 durable kinds | `test_request_run_translates_browser_action_to_canonical_durable_kind` covers both actions and their browser-safe response projection |
+
+This corrects the production-only `422 unknown run kind` failure that occurred before the MongoDB
+adapter was invoked. Provider connection failures remain separate, normalized run outcomes.
+
+Live verification after replacing the stale Windows process tree: source
+`01a166a4-3dda-7830-acfc-7f071e37b16c` returned HTTP `202` for Validate; durable run
+`ca0ddf74-ee87-4b91-89a7-7039ceb60e51` reached `SUCCEEDED`, and the persisted source validation
+projection changed to `SUCCEEDED`.

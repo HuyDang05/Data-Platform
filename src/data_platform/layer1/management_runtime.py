@@ -251,6 +251,10 @@ class Layer1ManagementFacade:
         }
 
     def request_run(self, source_id: str, kind: str, context: dict[str, Any]) -> dict[str, Any]:
+        try:
+            durable_kind = {"validate": "validation", "discover": "discovery"}[kind]
+        except KeyError as error:
+            raise ValueError("unknown run action") from error
         source_uuid = UUID(source_id)
         organization_id = str(context["organization_id"])
         with self._database.session_factory() as session:
@@ -283,7 +287,9 @@ class Layer1ManagementFacade:
             now,
         )
         run_id = uuid4()
-        persisted = self._runs.request(kind, snapshot, run_id, str(context["idempotency_key"]))
+        persisted = self._runs.request(
+            durable_kind, snapshot, run_id, str(context["idempotency_key"])
+        )
         return self.run(str(persisted))
 
     def run(self, run_id: str) -> dict[str, Any]:

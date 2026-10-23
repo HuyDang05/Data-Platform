@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "management-web-app"
+MANAGEMENT_PORTS = (8000, 5173)
 
 
 def commands() -> tuple[tuple[str, ...], ...]:
@@ -39,7 +41,49 @@ def _wait_ready(url: str, attempts: int = 40) -> None:
     raise RuntimeError(f"management API did not become ready: {url}")
 
 
+def _port_is_listening(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.2):
+            return True
+    except OSError:
+        return False
+
+
+def _require_free_management_ports() -> None:
+    occupied = [port for port in MANAGEMENT_PORTS if _port_is_listening("127.0.0.1", port)]
+    if occupied:
+        rendered = ", ".join(str(port) for port in occupied)
+        raise RuntimeError(
+            f"Management ports {rendered} are already in use by a previous runtime. "
+            "Stop the existing dev_management process with Ctrl+C, then start it again."
+        )
+
+
+def _terminate_process_tree(
+    process: subprocess.Popen[bytes], *, platform: str = os.name
+) -> None:
+    if process.poll() is not None:
+        return
+    if platform == "nt":
+        taskkill = shutil.which("taskkill")
+        if taskkill is not None:
+            subprocess.run(  # noqa: S603 - resolved Windows binary and numeric child PID
+                (taskkill, "/PID", str(process.pid), "/T", "/F"),
+                check=False,
+                capture_output=True,
+                timeout=10,
+            )
+            return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
 def run() -> None:
+    _require_free_management_ports()
     migration, api, worker, frontend = commands()
     environment = os.environ.copy()
     git = shutil.which("git")
@@ -73,9 +117,8 @@ def run() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        for process in processes:
-            if process.poll() is None:
-                process.terminate()
+        for process in reversed(processes):
+            _terminate_process_tree(process)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -86,7 +129,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         for command in commands():
             print(" ".join(command))
         return 0
-    run()
+    try:
+        run()
+    except RuntimeError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
     return 0
 
 

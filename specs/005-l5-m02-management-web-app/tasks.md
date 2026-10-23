@@ -155,3 +155,17 @@ localStorage/sessionStorage persistence of credentials.
 - [X] T071 [E] Record CP-L1-B/CP-L1-C UI evidence and live acceptance steps.
 
 **Dependency**: T067 → T068/T069 → T070 → T071. Production remains fail-closed until release approval.
+
+## Phase 15: Browser action to durable-run compatibility
+
+- [X] T072 [A] Translate the browser-safe `validate` and `discover` source actions to the canonical
+  durable-run kinds `validation` and `discovery` at the Layer 1 management facade boundary.
+- [X] T073 [T] Add a production-orchestration regression test proving both source actions enqueue
+  the correct durable run kind and retain the browser-safe response kind.
+- [X] T074 [I] Make the Windows development launcher terminate complete API/worker/Vite process
+  trees and reject occupied management ports instead of accepting readiness from a stale runtime.
+- [X] T075 [E] Re-run the real source command through the Vite proxy and record its accepted and
+  terminal durable-run evidence without exposing the Atlas credential.
+
+**Dependency**: T072 → T073 → T074 → T075. The mapping is provider-neutral and does not contact
+MongoDB during page load or bypass the explicit-action policy.

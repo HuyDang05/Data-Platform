@@ -26,6 +26,10 @@ then execute:
 The command supplies local build identity automatically, migrates the database, and starts the API,
 durable worker and Vite application. Open `http://127.0.0.1:5173/connectors`.
 
+If port 8000 or 5173 is already occupied, the launcher stops with a clear stale-runtime message.
+Return to the previous `dev_management.py` terminal, press Ctrl+C, and run the command again. Do not
+continue against an older API process because its in-memory code does not update with source files.
+
 ## Create and validate the source
 
 1. Open **MongoDB** and choose **Tạo kết nối**, or open **Nguồn dữ liệu → Tạo nguồn**.
