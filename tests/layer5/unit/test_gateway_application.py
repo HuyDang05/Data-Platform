@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -32,6 +33,9 @@ CREDENTIAL_ID = uuid4()
 @dataclass(frozen=True)
 class Receipt:
     reference_id: UUID
+    credential_type: str = "USERNAME_PASSWORD"
+    masked_identifier: str = "r****r"
+    created_at: datetime = datetime(2026, 10, 23, tzinfo=UTC)
 
 
 class CredentialVault:
@@ -40,14 +44,29 @@ class CredentialVault:
 
     def store_username_password(self, **values: str) -> Receipt:
         self.stored = (
-            values["organization_id"], values["username"], values["password"],
-            values["auth_source"], values["actor"],
+            values["organization_id"],
+            values["username"],
+            values["password"],
+            values["auth_source"],
+            values["actor"],
         )
         return Receipt(CREDENTIAL_ID)
 
-    def revoke(
-        self, reference_id: UUID, organization_id: str, *, actor: str, reason: str
-    ) -> None:
+    def store_service_account(self, **values: str) -> Receipt:
+        self.stored = (
+            values["organization_id"],
+            values["service_account_json"],
+            "",
+            "",
+            values["actor"],
+        )
+        return Receipt(
+            CREDENTIAL_ID,
+            "SERVICE_ACCOUNT",
+            "dri•••@example.test",
+        )
+
+    def revoke(self, reference_id: UUID, organization_id: str, *, actor: str, reason: str) -> None:
         self.revoked = (reference_id, organization_id, actor, reason)
 
 
@@ -62,15 +81,55 @@ def test_create_source_exchanges_one_time_secret_for_reference() -> None:
     vault = CredentialVault()
     service = GatewayService(build_connector_catalog_service(), SourceReader(), vault)
 
-    result = service.create_source({
-        "connector_key": "mongodb",
-        "organization_id": "org-one",
-        "requested_by": "operator-one",
-        "credential": {"username": "reader", "password": "raw-secret", "auth_source": "admin"},
-    })
+    result = service.create_source(
+        {
+            "connector_key": "mongodb",
+            "organization_id": "org-one",
+            "requested_by": "operator-one",
+            "credential": {"username": "reader", "password": "raw-secret", "auth_source": "admin"},
+        }
+    )
 
     assert vault.stored == ("org-one", "reader", "raw-secret", "admin", "operator-one")
-    assert result == {"source_id": "source-one", "credential_ref": str(CREDENTIAL_ID)}
+    assert result == {
+        "source_id": "source-one",
+        "credential_ref": str(CREDENTIAL_ID),
+        "credential_receipt": {
+            "reference_id": str(CREDENTIAL_ID),
+            "credential_type": "USERNAME_PASSWORD",
+            "masked_identifier": "r****r",
+            "created_at": "2026-10-23T00:00:00+00:00",
+        },
+    }
+
+
+def test_google_drive_registration_rolls_back_vault_reference_on_failure() -> None:
+    class FailingReader(SourceReader):
+        def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
+            assert "service_account_json" not in str(body)
+            raise RuntimeError("registration failed")
+
+    vault = CredentialVault()
+    service = GatewayService(build_connector_catalog_service(), FailingReader(), vault)
+    raw = '{"type":"service_account","private_key":"secret"}'
+
+    with pytest.raises(GatewayUnavailable):
+        service.create_source(
+            {
+                "connector_key": "google-drive",
+                "organization_id": "org-one",
+                "requested_by": "operator-one",
+                "credential": {"service_account_json": raw},
+            }
+        )
+
+    assert vault.stored == ("org-one", raw, "", "", "operator-one")
+    assert vault.revoked == (
+        CREDENTIAL_ID,
+        "org-one",
+        "operator-one",
+        "source registration did not complete",
+    )
 
 
 @pytest.mark.parametrize("capability", ["assets", "runs", "candidates", "audit"])

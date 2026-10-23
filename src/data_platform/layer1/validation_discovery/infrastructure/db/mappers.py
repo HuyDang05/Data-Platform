@@ -28,6 +28,7 @@ def run_to_row(run: RunAggregate) -> ValidationRunRow:
             "key": run.snapshot.adapter.key,
             "version": run.snapshot.adapter.version,
             "checksum": run.snapshot.adapter.checksum,
+            "connector_key": run.snapshot.connector_key,
         },
         policy_version=run.snapshot.policy_version,
         budget={

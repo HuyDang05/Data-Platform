@@ -1,12 +1,15 @@
 """Run a dependency-free local L5-M01 preview for L5-M02 browser verification."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import uvicorn
 from fastapi import FastAPI
 
-from data_platform.layer1.connector_adapters.application.catalog import ConnectorCatalogService
-from data_platform.layer1.connector_adapters.domain.catalog import canonical_connector_catalog
+from data_platform.layer1.connector_adapters.composition import build_connector_catalog_service
+from data_platform.layer1.source_registry.infrastructure.credentials import (
+    EncryptedFileCredentialVault,
+)
 from data_platform.layer5.management_gateway.api import (
     create_management_router,
     gateway_error_response,
@@ -14,12 +17,19 @@ from data_platform.layer5.management_gateway.api import (
 from data_platform.layer5.management_gateway.application import GatewayService, GatewayUnavailable
 from data_platform.layer5.management_gateway.wave_a import PersistentWaveAManager
 
+_PREVIEW_ROOT = TemporaryDirectory(prefix="data-platform-l5-preview-")
+
 
 def create_preview_app() -> FastAPI:
     app = FastAPI(title="L5-M01 Management Gateway Preview")
-    catalog = ConnectorCatalogService(canonical_connector_catalog())
-    manager = PersistentWaveAManager(catalog, Path("artifacts/l5m02-wave-a-preview.json"))
-    app.state.management_gateway = GatewayService(catalog, manager)
+    root = Path(_PREVIEW_ROOT.name)
+    catalog = build_connector_catalog_service({"mongodb", "google-drive"})
+    manager = PersistentWaveAManager(catalog, root / "gateway.json")
+    app.state.management_gateway = GatewayService(
+        catalog,
+        manager,
+        EncryptedFileCredentialVault(root / "secrets"),
+    )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())
     return app

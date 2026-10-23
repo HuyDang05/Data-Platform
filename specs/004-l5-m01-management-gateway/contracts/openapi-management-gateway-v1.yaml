@@ -252,16 +252,37 @@ components:
         correlation_id: {type: string, format: uuid}
       additionalProperties: false
     SourceCreateRequest:
+      oneOf:
+        - {$ref: '#/components/schemas/MongoDBSourceCreateRequest'}
+        - {$ref: '#/components/schemas/GoogleDriveSourceCreateRequest'}
+      discriminator:
+        propertyName: connector_key
+        mapping:
+          mongodb: '#/components/schemas/MongoDBSourceCreateRequest'
+          google-drive: '#/components/schemas/GoogleDriveSourceCreateRequest'
+    MongoDBSourceCreateRequest:
       type: object
       required: [connector_key, source_key, display_name, credential, technical_owner_id, endpoint, scope]
       properties:
-        connector_key: {type: string, enum: [mongodb]}
+        connector_key: {type: string, const: mongodb}
         source_key: {type: string}
         display_name: {type: string}
         credential: {$ref: '#/components/schemas/MongoDBCredentialInput'}
         technical_owner_id: {type: string}
         endpoint: {$ref: '#/components/schemas/MongoDBEndpointInput'}
         scope: {$ref: '#/components/schemas/MongoDBScopeInput'}
+      additionalProperties: false
+    GoogleDriveSourceCreateRequest:
+      type: object
+      required: [connector_key, source_key, display_name, credential, technical_owner_id, endpoint, scope]
+      properties:
+        connector_key: {type: string, const: google-drive}
+        source_key: {type: string}
+        display_name: {type: string}
+        credential: {$ref: '#/components/schemas/GoogleServiceAccountCredentialInput'}
+        technical_owner_id: {type: string}
+        endpoint: {$ref: '#/components/schemas/GoogleDriveEndpointInput'}
+        scope: {$ref: '#/components/schemas/GoogleDriveScopeInput'}
       additionalProperties: false
     MongoDBCredentialInput:
       type: object
@@ -287,6 +308,47 @@ components:
         include_collections: {type: array, items: {type: string}}
         exclude_collections: {type: array, items: {type: string}}
       additionalProperties: false
+    GoogleServiceAccountCredentialInput:
+      type: object
+      required: [service_account_json]
+      properties:
+        service_account_json:
+          type: string
+          minLength: 2
+          maxLength: 65536
+          format: password
+          writeOnly: true
+      additionalProperties: false
+    GoogleDriveEndpointInput:
+      type: object
+      properties:
+        shared_drive_id: {type: [string, 'null'], minLength: 1, maxLength: 256}
+      additionalProperties: false
+    GoogleDriveScopeInput:
+      type: object
+      required:
+        - root_folder_ids
+        - recursive
+        - include_mime_types
+        - include_shared_drives
+        - include_shortcuts
+        - max_depth
+      properties:
+        root_folder_ids:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 256}
+        recursive: {type: boolean}
+        include_mime_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 256}
+        include_shared_drives: {type: boolean}
+        include_shortcuts: {type: boolean}
+        max_depth: {type: integer, minimum: 1, maximum: 100}
+      additionalProperties: false
     Source:
       type: object
       required: [source_id, source_key, display_name, connector_key, lifecycle, validation_state, discovery_state, technical_owner_id, updated_at, allowed_actions]
@@ -303,6 +365,7 @@ components:
         technical_owner_id: {type: string}
         updated_at: {type: string}
         credential_ref: {type: string}
+        credential_receipt: {$ref: '#/components/schemas/CredentialReceipt'}
         configuration: {type: object, additionalProperties: true}
         configuration_versions: {type: array, items: {type: object, additionalProperties: true}}
         allowed_actions: {type: array, items: {type: string}}
@@ -310,6 +373,15 @@ components:
         activity: {type: array, items: {type: object, additionalProperties: true}}
         publication_state: {type: string}
       additionalProperties: true
+    CredentialReceipt:
+      type: object
+      required: [reference_id, credential_type, masked_identifier, created_at]
+      properties:
+        reference_id: {type: string, format: uuid}
+        credential_type: {type: string, enum: [USERNAME_PASSWORD, SERVICE_ACCOUNT]}
+        masked_identifier: {type: string}
+        created_at: {type: string, format: date-time}
+      additionalProperties: false
     SourcePage:
       type: object
       required: [items]

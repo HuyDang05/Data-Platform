@@ -200,6 +200,15 @@ The artifact set preserves one module owner, versioned public boundaries, framew
 
 No constitution exception or ADR is required.
 
+## 2026-10-22 runtime-registry delta
+
+Provider construction is selected by an immutable exact-pin registry entry. Each entry binds the
+connector key, adapter key/version/checksum, configuration schema/parser, credential resolver,
+factory, policy and cleanup callback. MongoDB is executable through its factory. Google Drive
+metadata is contract-locked at 1.0.0 but its factory is executable only when both the development
+flag and an injected client factory are present; production defaults remain fail-closed. Common
+orchestration imports neither PyMongo nor a Google SDK.
+
 ### Delivery sequence
 
 1. Add catalog/action/eligibility vocabulary contracts and compatibility examples.

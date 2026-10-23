@@ -106,3 +106,11 @@ Architecture checks must recognize nested module domains, forbid cross-module in
 - Migrations are forward/repeatable and verified from empty; production rollback is application-compatible, never destructive downgrade.
 - No performance/security completion claim is made until deferred NFR clarification.
 - Layer 1 stays disconnected from bootstrap if CP01 fails; data remains for diagnosis.
+
+## 2026-10-22 multi-connector delta
+
+M01 continues to own source configuration and opaque credential references only. Google Drive uses
+`shared_drive_id` plus bounded discovery scope and a `SERVICE_ACCOUNT` reference; credential JSON
+is encrypted by the vault and excluded from endpoint/scope/projections. The change is additive in
+versioned JSON storage, so no relational migration is introduced. Runtime availability remains an
+M02/composition decision and must not be inferred from successful registration.

@@ -60,3 +60,26 @@ audited HITL decisions, optimistic/idempotent publication, immutable history, re
 credential-free Layer 2 handoff for MongoDB and S3 PDF. This is supporting evidence only. T150–T155
 remain open until these behaviors are exposed by the canonical M03 application/infrastructure and
 proven in the production composition. It does not promote CP03-v2.
+
+## 2026-10-22 provider-neutral snapshot delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Frozen connector and adapter identity | `RunSnapshot` / M03 row mapper | persistence round-trip and legacy compatibility tests | PASS |
+| Retry/resume determinism | `Layer1ManagementFacade` exact registry resolution | original-snapshot retry test | PASS |
+| Provider-native hierarchy | management technical projection | Mongo database/collection/index and Drive root/folder/file unit cases | PASS (deterministic) |
+| Actual publication/runtime state | current manifest lookup and registry availability | safe projection/fail-closed tests | PASS |
+
+No live Drive run or CP03-v2 completion is claimed.
+
+## 2026-10-23 durable Drive checkpoint delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Credential-free checkpoint | `DriveTraversalCheckpointV1` | round-trip/forbidden-field tests | PASS |
+| Save and restart resume | `SqlDriveCheckpointStore`, `Layer1ManagementFacade` | page-save/resume unit journey | PASS |
+| Pre-call controls | cancellation/deadline/page/item/byte checks plus adapter depth | cancel-before-call and budget logic tests | PASS |
+| Candidate atomicity | save only after complete traversal | partial-timeout test asserts no candidate | PASS |
+| Live provider restart/cancel | user-owned Drive environment | `PENDING_EXTERNAL` |
+
+This automated delta does not promote CP03-v2.

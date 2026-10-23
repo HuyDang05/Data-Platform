@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import datetime
 from inspect import signature
 from typing import Any, NoReturn, Protocol, cast
 from uuid import UUID
@@ -57,6 +58,9 @@ class SourceReader(Protocol):
 
 class CredentialReceipt(Protocol):
     reference_id: UUID
+    credential_type: str
+    masked_identifier: str
+    created_at: datetime
 
 
 class CredentialVault(Protocol):
@@ -67,6 +71,14 @@ class CredentialVault(Protocol):
         username: str,
         password: str,
         auth_source: str,
+        actor: str,
+    ) -> CredentialReceipt: ...
+
+    def store_service_account(
+        self,
+        *,
+        organization_id: str,
+        service_account_json: str,
         actor: str,
     ) -> CredentialReceipt: ...
 
@@ -137,26 +149,45 @@ class GatewayService:
             self.unavailable("credential vault")
         if not isinstance(credential, dict):
             raise GatewayUnavailable(
-                "MANAGEMENT_CREDENTIAL_INVALID", "MongoDB credential is required", 422
+                "MANAGEMENT_CREDENTIAL_INVALID", "Connector credential is required", 422
             )
         organization_id = str(body.get("organization_id", "")).strip()
         actor = str(body.get("requested_by", "")).strip()
-        username = str(credential.get("username", "")).strip()
-        password = str(credential.get("password", ""))
-        auth_source = str(credential.get("auth_source", "admin")).strip()
-        if not all((organization_id, actor, username, password, auth_source)):
+        connector_key = str(body.get("connector_key", "")).strip()
+        if not organization_id or not actor:
             raise GatewayUnavailable(
-                "MANAGEMENT_CREDENTIAL_INVALID", "MongoDB credential fields are required", 422
+                "MANAGEMENT_CREDENTIAL_INVALID", "Credential context is required", 422
             )
         try:
-            receipt = vault.store_username_password(
-                organization_id=organization_id,
-                username=username,
-                password=password,
-                auth_source=auth_source,
-                actor=actor,
-            )
-        except (OSError, ValueError) as error:
+            if connector_key == "mongodb":
+                username = str(credential.get("username", "")).strip()
+                password = str(credential.get("password", ""))
+                auth_source = str(credential.get("auth_source", "admin")).strip()
+                if not all((username, password, auth_source)):
+                    raise ValueError("MongoDB credential fields are required")
+                receipt = vault.store_username_password(
+                    organization_id=organization_id,
+                    username=username,
+                    password=password,
+                    auth_source=auth_source,
+                    actor=actor,
+                )
+            elif connector_key == "google-drive":
+                service_account_json = str(credential.get("service_account_json", ""))
+                if not service_account_json:
+                    raise ValueError("Google Drive service account is required")
+                receipt = vault.store_service_account(
+                    organization_id=organization_id,
+                    service_account_json=service_account_json,
+                    actor=actor,
+                )
+            else:
+                raise ValueError("Connector credential contract is not available")
+        except ValueError as error:
+            raise GatewayUnavailable(
+                "MANAGEMENT_CREDENTIAL_INVALID", "Connector credential is invalid", 422
+            ) from error
+        except OSError as error:
             raise GatewayUnavailable(
                 "MANAGEMENT_CREDENTIAL_STORE_FAILED", "Credential could not be stored", 503
             ) from error
@@ -172,7 +203,14 @@ class GatewayService:
                 reason="source registration did not complete",
             )
             self._raise_safe(error)
-        return cast(dict[str, Any], sanitize_projection(result))
+        response = cast(dict[str, Any], sanitize_projection(result))
+        response["credential_receipt"] = {
+            "reference_id": str(receipt.reference_id),
+            "credential_type": receipt.credential_type,
+            "masked_identifier": receipt.masked_identifier,
+            "created_at": receipt.created_at.isoformat(),
+        }
+        return response
 
     def request_run(
         self, source_id: str, kind: str, context: dict[str, Any] | None = None

@@ -39,7 +39,10 @@ class SqlM03SourceRegistryGateway:
             source = session.get(SourceRow, source_id)
             if row is None or source is None or source.organization_id != row.organization_id:
                 raise LookupError("source configuration was not found")
-            if row.source_type not in {"POSTGRESQL", "MONGODB"} or row.adapter_pin is None:
+            if (
+                row.source_type not in {"POSTGRESQL", "MONGODB", "GOOGLE_DRIVE"}
+                or row.adapter_pin is None
+            ):
                 raise ValueError("the source configuration has no supported exact adapter pin")
             return OperationalSourceConfigV1(
                 organization_id=row.organization_id,

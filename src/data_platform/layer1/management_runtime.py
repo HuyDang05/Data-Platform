@@ -1,4 +1,4 @@
-"""Production management facade for MongoDB source onboarding and durable runs."""
+"""Provider-neutral production facade for Layer 1 management and durable runs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import hashlib
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -15,18 +15,25 @@ from data_platform.foundation.infrastructure.db.session import DatabaseRuntime
 from data_platform.layer1.connector_adapters.application.descriptor_reader import (
     CatalogDescriptorReader,
 )
+from data_platform.layer1.connector_adapters.application.runtime_registry import (
+    ConnectorRuntimeBinding,
+    ConnectorRuntimeRegistry,
+    ConnectorRuntimeUnavailable,
+)
 from data_platform.layer1.connector_adapters.domain.descriptors import (
     AdapterBinding,
     AdapterCapability,
     AdapterDescriptor,
+    AdapterPin,
     AdapterStatus,
 )
 from data_platform.layer1.connector_adapters.domain.descriptors import (
     SourceType as AdapterSourceType,
 )
+from data_platform.layer1.connector_adapters.domain.drive_traversal import (
+    DriveTraversalCheckpointV1,
+)
 from data_platform.layer1.connector_adapters.domain.registry import AdapterCatalog
-from data_platform.layer1.connector_adapters.infrastructure.mongodb import PyMongoMetadataClient
-from data_platform.layer1.connector_adapters.infrastructure.wave_a import MongoDBMetadataAdapter
 from data_platform.layer1.source_registry.application.commands.register_source import RegisterSource
 from data_platform.layer1.source_registry.application.models import (
     AccessContext,
@@ -34,14 +41,14 @@ from data_platform.layer1.source_registry.application.models import (
     ConfigurationInput,
     RegisterSourceInput,
 )
-from data_platform.layer1.source_registry.application.ports.facts import OwnerFact
+from data_platform.layer1.source_registry.application.ports.facts import (
+    AdapterDescriptorReader,
+    OwnerFact,
+)
 from data_platform.layer1.source_registry.application.ports.persistence import UnitOfWorkFactory
 from data_platform.layer1.source_registry.application.projections import SourceFilter
 from data_platform.layer1.source_registry.application.queries.sources import ListSources
-from data_platform.layer1.source_registry.domain.endpoints import MongoDBEndpoint
-from data_platform.layer1.source_registry.domain.enums import SourceType, TlsMode
 from data_platform.layer1.source_registry.domain.identifiers import DisplayName, OwnerId, SourceKey
-from data_platform.layer1.source_registry.domain.scopes import MongoDBScope
 from data_platform.layer1.source_registry.infrastructure.credentials import (
     EncryptedFileCredentialVault,
 )
@@ -76,13 +83,34 @@ from data_platform.layer1.validation_discovery.infrastructure.artefacts.store im
 from data_platform.layer1.validation_discovery.infrastructure.db.artefact_repository import (
     SqlArtefactRepository,
 )
+from data_platform.layer1.validation_discovery.infrastructure.db.drive_checkpoint_store import (
+    SqlDriveCheckpointStore,
+)
 from data_platform.layer1.validation_discovery.infrastructure.db.models import (
     DiscoveryRunRow,
     ManifestCandidateRow,
+    SourceManifestRow,
     ValidationRunRow,
 )
 
 MONGODB_ADAPTER_CHECKSUM = hashlib.sha256(b"mongodb-metadata-adapter:1.0.0").hexdigest()
+GOOGLE_DRIVE_ADAPTER_CHECKSUM = hashlib.sha256(b"google-drive-metadata-adapter:1.0.0").hexdigest()
+MONGODB_FACADE_COMPATIBILITY_REMOVAL = "2.0"
+# Compatibility re-export for callers that historically imported this enum from the facade.
+SourceType = AdapterSourceType
+
+
+class _MetadataRuntime(Protocol):
+    def validate(self) -> tuple[tuple[object, ...], Any | None]: ...
+    def discover(self, cursor: str | None = None, page_size: int = 100) -> Any: ...
+    def close(self) -> None: ...
+
+
+class _CheckpointedMetadataRuntime(Protocol):
+    def initial_checkpoint(self) -> DriveTraversalCheckpointV1: ...
+    def discover_checkpoint(
+        self, checkpoint: DriveTraversalCheckpointV1, *, page_size: int = 100
+    ) -> Any: ...
 
 
 def mongodb_descriptor_reader() -> CatalogDescriptorReader:
@@ -110,7 +138,7 @@ class _RequestOwnerDirectory:
         return OwnerFact(owner_id, self._organization_id, True)
 
 
-class MongoManagementFacade:
+class Layer1ManagementFacade:
     """Maps browser-safe management requests to the canonical M01 and M03 modules."""
 
     def __init__(
@@ -118,12 +146,16 @@ class MongoManagementFacade:
         database: DatabaseRuntime,
         vault: EncryptedFileCredentialVault,
         durable_runs: DurableRunCoordinator,
+        runtime_registry: ConnectorRuntimeRegistry,
+        descriptor_reader: AdapterDescriptorReader | None = None,
     ) -> None:
         self._database = database
         self._vault = vault
         self._runs = durable_runs
         self._m03_source = SqlM03SourceRegistryGateway(database.session_factory)
-        self._descriptors = mongodb_descriptor_reader()
+        self._drive_checkpoints = SqlDriveCheckpointStore(database.session_factory)
+        self._runtimes = runtime_registry
+        self._descriptors = descriptor_reader or self._descriptor_reader(runtime_registry)
 
         def new_uow() -> SqlUnitOfWork:
             return SqlUnitOfWork(database.session_factory)
@@ -141,15 +173,13 @@ class MongoManagementFacade:
         return [self.source(str(item.source_id)) for item in page.items], page.next_cursor
 
     def create_source(self, body: dict[str, Any]) -> dict[str, Any]:
-        if body.get("connector_key") != "mongodb":
-            raise ValueError("only the available MongoDB connector can create a source")
+        connector_key = str(body.get("connector_key", ""))
+        binding = self._runtimes.for_connector(connector_key)
         organization_id = str(body["organization_id"])
         actor = str(body["requested_by"])
         roles = frozenset(
             item.strip() for item in str(body.get("roles", "")).split(",") if item.strip()
         )
-        endpoint = cast(dict[str, Any], body["endpoint"])
-        scope = cast(dict[str, Any], body["scope"])
         owner_id = str(body["technical_owner_id"])
         register = RegisterSource(
             self._uow_factory,
@@ -163,20 +193,7 @@ class MongoManagementFacade:
             RegisterSourceInput(
                 source_key=SourceKey.parse(str(body["source_key"])),
                 display_name=DisplayName.parse(str(body["display_name"])),
-                configuration=ConfigurationInput(
-                    source_type=SourceType.MONGODB,
-                    endpoint=MongoDBEndpoint(
-                        database=str(endpoint["database"]),
-                        tls_mode=TlsMode.REQUIRE,
-                        srv_host=str(endpoint["srv_host"]),
-                    ),
-                    scope=MongoDBScope(
-                        database=str(scope["database"]),
-                        include_collections=tuple(scope.get("include_collections") or ()),
-                        exclude_collections=tuple(scope.get("exclude_collections") or ()),
-                    ),
-                    credential_ref_id=UUID(str(body["credential_ref"])),
-                ),
+                configuration=cast(ConfigurationInput, binding.parse_configuration(body)),
                 technical_owner_id=OwnerId(owner_id),
                 business_owner_id=None,
             ),
@@ -213,9 +230,7 @@ class MongoManagementFacade:
             "source_key": source.source_key,
             "display_name": source.display_name,
             "connector_key": connector_key,
-            "connector_name": (
-                "MongoDB Atlas" if connector_key == "mongodb" else source.source_type
-            ),
+            "connector_name": connector_key,
             "lifecycle": source.lifecycle,
             "validation_state": validation.state if validation else "NOT_RUN",
             "discovery_state": discovery.state if discovery else "NOT_RUN",
@@ -227,10 +242,12 @@ class MongoManagementFacade:
             "credential_ref": str(history[-1]["credential_ref_id"]) if history else "",
             "configuration": history[-1] if history else {},
             "configuration_versions": history,
-            "allowed_actions": self._source_actions(source.source_type, validation, discovery),
+            "allowed_actions": self._source_actions(
+                self._runtime_available(connector_key), validation, discovery
+            ),
             "assets": assets,
             "activity": [self._json_safe(item) for item in activity],
-            "publication_state": "NOT_PUBLISHED",
+            "publication_state": self._publication_state(identifier),
         }
 
     def request_run(self, source_id: str, kind: str, context: dict[str, Any]) -> dict[str, Any]:
@@ -248,18 +265,20 @@ class MongoManagementFacade:
             )
             if config is None or config.adapter_pin is None:
                 raise LookupError("source configuration was not found")
-            if config.source_type != "MONGODB":
-                raise ValueError(
-                    "the selected source is historical and cannot execute provider runs"
-                )
+            connector_key = self._connector_key(config.source_type)
+            pin = AdapterSnapshot(**config.adapter_pin, connector_key=connector_key)
+            binding = self._runtimes.resolve_exact(
+                connector_key,
+                AdapterPin(pin.key, pin.version, pin.checksum),
+            )
         now = datetime.now(UTC)
         snapshot = RunSnapshot(
             organization_id,
             source_uuid,
             config.config_version_id,
             config.canonical_hash,
-            AdapterSnapshot(**config.adapter_pin),
-            "mongodb-metadata-v1",
+            pin,
+            binding.policy_version,
             ExecutionBudget(max_pages=100, max_items=100_000, max_bytes=50_000_000),
             now,
         )
@@ -310,12 +329,24 @@ class MongoManagementFacade:
                 )
         raise LookupError("run was not found")
 
+    def retry(self, run_id: str) -> dict[str, Any]:
+        """Resume only a durable PARTIAL discovery with its original immutable snapshot."""
+        identifier = UUID(run_id)
+        discovery = self._runs.get("discovery", identifier)
+        if discovery is None:
+            raise LookupError("run was not found")
+        if discovery.state is not RunState.PARTIAL:
+            raise ValueError("only a partial discovery run can resume")
+        resumed = self._runs.resume(identifier, discovery.snapshot)
+        return self._run_projection("discovery", resumed)
+
     def execute_validation(self, run_id: UUID) -> None:
         def handler(run: RunAggregate) -> RunAggregate:
-            adapter: MongoDBMetadataAdapter | None = None
+            runtime: _MetadataRuntime | None = None
+            binding: ConnectorRuntimeBinding | None = None
             try:
-                adapter = self._adapter_for(run)
-                _, failure = adapter.validate()
+                binding, runtime = self._runtime_for(run)
+                _, failure = runtime.validate()
                 return run.finish(
                     RunState.FAILED if failure else RunState.SUCCEEDED,
                     now=datetime.now(UTC),
@@ -328,33 +359,43 @@ class MongoManagementFacade:
                     code=self._safe_provider_code(error),
                 )
             finally:
-                if adapter is not None:
-                    adapter.close()
+                if runtime is not None and binding is not None:
+                    binding.cleanup(runtime)
 
         self._runs.execute(
             "validation",
             run_id,
-            worker_id="mongodb-validation-worker",
+            worker_id=self._worker_id(run_id, "validation"),
             now=datetime.now(UTC),
             handler=handler,
         )
 
     def execute_discovery(self, run_id: UUID) -> None:
         def handler(run: RunAggregate) -> RunAggregate:
-            adapter: MongoDBMetadataAdapter | None = None
+            runtime: _MetadataRuntime | None = None
+            binding: ConnectorRuntimeBinding | None = None
             items: list[dict[str, object]] = []
             cursor: str | None = None
             try:
-                adapter = self._adapter_for(run)
+                binding, runtime = self._runtime_for(run)
+                if callable(getattr(runtime, "discover_checkpoint", None)):
+                    return self._execute_checkpointed_discovery(
+                        run, cast(_CheckpointedMetadataRuntime, runtime)
+                    )
                 while True:
-                    page = adapter.discover(cursor, page_size=200)
+                    page = runtime.discover(cursor, page_size=200)
                     items.extend(
                         {
                             "kind": item.kind.value,
                             "identity": item.qualified_name,
                             "parent": item.parent_qualified_name,
                             "technical_metadata": item.attributes,
-                            "eligibility_state": "ELIGIBLE",
+                            "eligibility_state": self._eligibility_state(
+                                run.snapshot.connector_key, item.attributes
+                            ),
+                            "eligibility_reason": self._eligibility_reason(
+                                run.snapshot.connector_key, item.attributes
+                            ),
                             "fact_origin": "DISCOVERED",
                         }
                         for item in page.items
@@ -362,58 +403,96 @@ class MongoManagementFacade:
                     cursor = page.next_cursor
                     if cursor is None:
                         break
-                candidate = build_candidate(
-                    candidate_id=uuid4(),
-                    source_id=run.snapshot.source_id,
-                    config_version_id=run.snapshot.config_version_id,
-                    discovery_run_id=run.run_id,
-                    items=items,
-                    previous=None,
-                    created_at=datetime.now(UTC),
-                    artefacts=InMemoryArtefactStore(),
-                )
-                with self._database.session_factory.begin() as session:
-                    SqlArtefactRepository(session, run.snapshot.organization_id).save_candidate(
-                        candidate
-                    )
+                self._save_candidate(run, items)
                 return run.finish(RunState.SUCCEEDED, now=datetime.now(UTC))
             except Exception as error:
+                checkpoint = self._drive_checkpoints.load(run.run_id)
                 return run.finish(
-                    RunState.FAILED,
+                    RunState.PARTIAL if checkpoint is not None else RunState.FAILED,
                     now=datetime.now(UTC),
                     code=self._safe_provider_code(error),
                 )
             finally:
-                if adapter is not None:
-                    adapter.close()
+                if runtime is not None and binding is not None:
+                    binding.cleanup(runtime)
 
         self._runs.execute(
             "discovery",
             run_id,
-            worker_id="mongodb-discovery-worker",
+            worker_id=self._worker_id(run_id, "discovery"),
             now=datetime.now(UTC),
             handler=handler,
         )
 
-    def _adapter_for(self, run: RunAggregate) -> MongoDBMetadataAdapter:
+    def _execute_checkpointed_discovery(
+        self, run: RunAggregate, runtime: _CheckpointedMetadataRuntime
+    ) -> RunAggregate:
+        stored = self._drive_checkpoints.load(run.run_id)
+        checkpoint, items = stored if stored is not None else (runtime.initial_checkpoint(), [])
+        while not checkpoint.complete:
+            now = datetime.now(UTC)
+            persisted = self._runs.get("discovery", run.run_id)
+            if persisted is not None and persisted.state is RunState.CANCELLED:
+                return run.finish(RunState.CANCELLED, now=now, code="CANCELLED_BY_CALLER")
+            if now >= run.snapshot.deadline:
+                return run.finish(RunState.EXPIRED, now=now, code="DEADLINE_EXPIRED")
+            if checkpoint.processed_pages >= run.snapshot.budget.max_pages:
+                return run.finish(RunState.PARTIAL, now=now, code="MAX_PAGES_EXCEEDED")
+            if checkpoint.processed_items >= run.snapshot.budget.max_items:
+                return run.finish(RunState.PARTIAL, now=now, code="MAX_ITEMS_EXCEEDED")
+            if checkpoint.processed_bytes >= run.snapshot.budget.max_bytes:
+                return run.finish(RunState.PARTIAL, now=now, code="MAX_BYTES_EXCEEDED")
+
+            page = runtime.discover_checkpoint(checkpoint, page_size=200)
+            page_items = [
+                {
+                    "kind": item.kind.value,
+                    "identity": item.qualified_name,
+                    "parent": item.parent_qualified_name,
+                    "technical_metadata": item.attributes,
+                    "eligibility_state": self._eligibility_state(
+                        run.snapshot.connector_key, item.attributes
+                    ),
+                    "eligibility_reason": self._eligibility_reason(
+                        run.snapshot.connector_key, item.attributes
+                    ),
+                    "fact_origin": "DISCOVERED",
+                }
+                for item in page.items
+            ]
+            items.extend(page_items)
+            checkpoint = page.checkpoint
+            self._drive_checkpoints.save(run.run_id, checkpoint, items, datetime.now(UTC))
+
+        self._save_candidate(run, items)
+        return run.finish(RunState.SUCCEEDED, now=datetime.now(UTC))
+
+    def _save_candidate(self, run: RunAggregate, items: list[dict[str, object]]) -> None:
+        candidate = build_candidate(
+            candidate_id=uuid4(),
+            source_id=run.snapshot.source_id,
+            config_version_id=run.snapshot.config_version_id,
+            discovery_run_id=run.run_id,
+            items=items,
+            previous=None,
+            created_at=datetime.now(UTC),
+            artefacts=InMemoryArtefactStore(),
+        )
+        with self._database.session_factory.begin() as session:
+            SqlArtefactRepository(session, run.snapshot.organization_id).save_candidate(candidate)
+
+    def _runtime_for(self, run: RunAggregate) -> tuple[ConnectorRuntimeBinding, _MetadataRuntime]:
+        pin = AdapterPin(
+            run.snapshot.adapter.key,
+            run.snapshot.adapter.version,
+            run.snapshot.adapter.checksum,
+        )
+        binding = self._runtimes.resolve_exact(run.snapshot.connector_key, pin)
         config = self._m03_source.operational_config(
             run.snapshot.source_id, run.snapshot.config_version_id
         )
-        credential = self._vault.resolve_username_password(
-            config.credential_ref_id, config.organization_id
-        )
-        endpoint, scope = config.endpoint, config.scope
-        return MongoDBMetadataAdapter(
-            PyMongoMetadataClient(
-                srv_host=str(endpoint["srv_host"]),
-                database=str(endpoint["database"]),
-                username=credential.username,
-                password=credential.password,
-                auth_source=credential.auth_source,
-                include_collections=tuple(scope.get("include_collections") or ()),
-                exclude_collections=tuple(scope.get("exclude_collections") or ()),
-            )
-        )
+        runtime = self._runtimes.create_runtime(binding, config)
+        return binding, cast(_MetadataRuntime, runtime)
 
     @staticmethod
     def _context(organization_id: str, principal_id: str, roles: frozenset[str]) -> AccessContext:
@@ -429,8 +508,8 @@ class MongoManagementFacade:
         )
 
     @staticmethod
-    def _source_actions(source_type: str, validation: Any, discovery: Any) -> list[str]:
-        if source_type != "MONGODB":
+    def _source_actions(runtime_available: bool, validation: Any, discovery: Any) -> list[str]:
+        if not runtime_available:
             return []
         actions = ["VALIDATE"]
         if validation is not None and validation.state == "SUCCEEDED":
@@ -461,8 +540,10 @@ class MongoManagementFacade:
                     f"{row.candidate_id}:{item['identity']}".encode()
                 ).hexdigest()[:32],
                 "source_id": str(row.source_id),
-                "hierarchy": [part for part in str(item["identity"]).split(".")],
-                "eligibility_reason": "MongoDB catalog metadata was observed directly.",
+                "hierarchy": Layer1ManagementFacade._hierarchy(item),
+                "eligibility_reason": item.get(
+                    "eligibility_reason", "Metadata eligibility has not been evaluated."
+                ),
             }
             for item in values
         ]
@@ -525,3 +606,116 @@ class MongoManagementFacade:
         if "TIMEOUT" in name or "SELECTION" in name:
             return "L1-PROVIDER-TIMEOUT"
         return "L1-PROVIDER-FAILED"
+
+    @staticmethod
+    def _descriptor_reader(registry: ConnectorRuntimeRegistry) -> CatalogDescriptorReader:
+        bindings = tuple(
+            AdapterBinding(binding.descriptor, object) for binding in registry.bindings()
+        )
+        return CatalogDescriptorReader(AdapterCatalog(bindings))
+
+    @staticmethod
+    def _connector_key(source_type: str) -> str:
+        mapping = {
+            "MONGODB": "mongodb",
+            "GOOGLE_DRIVE": "google-drive",
+            "S3_COMPATIBLE": "s3-compatible",
+            "POSTGRESQL": "postgresql",
+        }
+        return mapping.get(source_type, source_type.lower().replace("_", "-"))
+
+    def _runtime_available(self, connector_key: str) -> bool:
+        try:
+            self._runtimes.for_connector(connector_key)
+        except ConnectorRuntimeUnavailable:
+            return False
+        return True
+
+    def _worker_id(self, run_id: UUID, kind: str) -> str:
+        getter = getattr(self._runs, "get", None)
+        run = getter(kind, run_id) if callable(getter) else None
+        connector_key = run.snapshot.connector_key if run is not None else "connector"
+        return f"{connector_key}-{kind}-{run_id}"
+
+    @staticmethod
+    def _hierarchy(item: dict[str, Any]) -> list[dict[str, str]]:
+        identity = str(item.get("identity", ""))
+        kind = str(item.get("kind", "ASSET"))
+        parent = str(item.get("parent") or "")
+        metadata = item.get("technical_metadata")
+        facts = metadata if isinstance(metadata, dict) else {}
+        values: list[dict[str, str]] = []
+
+        if identity.startswith("gdrive://"):
+            drive_id = str(facts.get("drive_id") or "")
+            root_id = str(facts.get("root_folder_id") or "")
+            if drive_id:
+                values.append({"kind": "DRIVE", "identity": f"gdrive://{drive_id}"})
+            if root_id:
+                values.append({"kind": "ROOT", "identity": f"gdrive://{root_id}"})
+            if parent and parent not in {f"gdrive://{root_id}", identity}:
+                values.append({"kind": "FOLDER", "identity": parent})
+        elif kind in {"COLLECTION", "INDEX"}:
+            parts = identity.split(".")
+            database = str(facts.get("database") or (parts[0] if parts else ""))
+            if database:
+                values.append({"kind": "DATABASE", "identity": database})
+            collection = str(
+                facts.get("collection")
+                or (parent if kind == "INDEX" else identity if len(parts) > 1 else "")
+            )
+            if kind == "INDEX" and collection:
+                values.append({"kind": "COLLECTION", "identity": collection})
+        elif parent:
+            values.append({"kind": "CONTAINER", "identity": parent})
+
+        values.append({"kind": kind, "identity": identity})
+        return values
+
+    @staticmethod
+    def _eligibility_state(connector_key: str, metadata: dict[str, Any]) -> str:
+        if connector_key != "google-drive":
+            return "ELIGIBLE"
+        mime = str(metadata.get("mime_type") or "")
+        if mime == "application/vnd.google-apps.shortcut":
+            return "NEEDS_REVIEW"
+        if mime in {
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "text/plain",
+        }:
+            return "ELIGIBLE"
+        return "OUT_OF_SCOPE"
+
+    @classmethod
+    def _eligibility_reason(cls, connector_key: str, metadata: dict[str, Any]) -> str:
+        state = cls._eligibility_state(connector_key, metadata)
+        return {
+            "ELIGIBLE": "Metadata matches the connector eligibility policy.",
+            "NEEDS_REVIEW": "Shortcut metadata requires an explicit review decision.",
+            "OUT_OF_SCOPE": "Metadata type is outside the current connector contract.",
+        }[state]
+
+    def _publication_state(self, source_id: UUID) -> str:
+        with self._database.session_factory() as session:
+            current = session.scalar(
+                select(SourceManifestRow.manifest_id).where(
+                    SourceManifestRow.source_id == source_id,
+                    SourceManifestRow.status == "CURRENT",
+                )
+            )
+        return "PUBLISHED" if current is not None else "UNAVAILABLE"
+
+
+# Temporary import compatibility for consumers outside this repository. Remove in contract v2.
+MongoManagementFacade = Layer1ManagementFacade
+
+
+__all__ = [
+    "GOOGLE_DRIVE_ADAPTER_CHECKSUM",
+    "MONGODB_ADAPTER_CHECKSUM",
+    "MONGODB_FACADE_COMPATIBILITY_REMOVAL",
+    "Layer1ManagementFacade",
+    "MongoManagementFacade",
+    "mongodb_descriptor_reader",
+]

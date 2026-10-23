@@ -32,7 +32,7 @@
       "additionalProperties": false,
       "required": ["kind", "qualified_name", "attributes"],
       "properties": {
-        "kind": {"enum": ["RELATION", "COLUMN", "CONSTRAINT", "INDEX", "COLLECTION", "OBJECT", "FILE", "API_OPERATION", "API_SCHEMA", "MCP_RESOURCE", "MCP_TOOL", "MCP_PROMPT"]},
+        "kind": {"enum": ["DATABASE", "DRIVE", "FOLDER", "RELATION", "COLUMN", "CONSTRAINT", "INDEX", "COLLECTION", "OBJECT", "FILE", "API_OPERATION", "API_SCHEMA", "MCP_RESOURCE", "MCP_TOOL", "MCP_PROMPT"]},
         "qualified_name": {"type": "string", "minLength": 1},
         "parent_qualified_name": {"type": ["string", "null"]},
         "attributes": {

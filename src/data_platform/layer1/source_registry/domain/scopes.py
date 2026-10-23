@@ -90,6 +90,9 @@ class GoogleDriveScope:
     root_folder_ids: tuple[str, ...]
     include_mime_types: tuple[str, ...]
     include_shared_drives: bool
+    recursive: bool = True
+    include_shortcuts: bool = False
+    max_depth: int = 20
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -102,6 +105,10 @@ class GoogleDriveScope:
             "include_mime_types",
             _items(self.include_mime_types, "scope.include_mime_types", required=True),
         )
+        if not 1 <= self.max_depth <= 100:
+            raise validation_error(
+                "L1-INVALID-SCOPE", "max_depth must be between 1 and 100", "scope.max_depth"
+            )
 
 
 @dataclass(frozen=True, slots=True)

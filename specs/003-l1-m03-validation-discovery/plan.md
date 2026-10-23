@@ -200,3 +200,20 @@ specs/003-l1-m03-validation-discovery/
 ## Post-design constitution re-check
 
 The design preserves a single M03 owner, contract-first boundaries, framework-free domain logic, module-owned writes, forward migration ownership, bounded recoverable work, and evidence-before-claims. The shared PostgreSQL transaction coordinates public module participants without granting cross-module repository access. No unresolved clarification, constitutional exception, or checkpoint claim remains.
+
+## 2026-10-22 provider-neutral execution delta
+
+Every new run freezes connector identity together with its exact adapter pin, configuration ID/hash,
+policy and budget. Retry/resume reuse that snapshot and resolve the same registry entry; there is no
+latest-version selection. Technical projection now models provider-native identity and hierarchy for
+MongoDB and Drive. File eligibility is conservative and does not reuse MongoDB rules. These changes
+do not alter the NOT PASS status of CP03-v2.
+
+## 2026-10-23 durable Google Drive traversal delta
+
+Google Drive discovery persists a credential-free BFS checkpoint in the existing M03 checkpoint
+row after every provider page. The immutable state includes current folder/page token, pending
+queue, visited folders, stable-ID dedup set and page/item/byte counters. Restart resumes that state;
+cancellation, deadline and execution budgets are checked before another provider call, and only a
+complete traversal may create a candidate. Automated CP-L1-C evidence passes; live provider
+acceptance remains `PENDING_EXTERNAL` and does not promote CP03-v2.

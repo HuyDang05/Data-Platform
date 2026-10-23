@@ -42,3 +42,37 @@ def test_frontend_reads_have_typed_response_contracts() -> None:
             "schema": {"type": "string"},
         }
     ]
+
+
+def test_source_create_is_a_secret_safe_discriminated_union() -> None:
+    document = yaml.safe_load(
+        (
+            ROOT
+            / "specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml"
+        ).read_text()
+    )
+    schemas = document["components"]["schemas"]
+    request = schemas["SourceCreateRequest"]
+    assert request["discriminator"]["propertyName"] == "connector_key"
+    assert set(request["discriminator"]["mapping"]) == {"mongodb", "google-drive"}
+    assert request["oneOf"] == [
+        {"$ref": "#/components/schemas/MongoDBSourceCreateRequest"},
+        {"$ref": "#/components/schemas/GoogleDriveSourceCreateRequest"},
+    ]
+    drive = schemas["GoogleDriveSourceCreateRequest"]
+    assert drive["properties"]["connector_key"] == {"type": "string", "const": "google-drive"}
+    assert drive["properties"]["endpoint"]["$ref"].endswith("GoogleDriveEndpointInput")
+    assert drive["properties"]["scope"]["$ref"].endswith("GoogleDriveScopeInput")
+    assert schemas["GoogleServiceAccountCredentialInput"]["properties"]["service_account_json"][
+        "writeOnly"
+    ]
+    assert "credential" not in schemas["Source"]["properties"]
+    assert schemas["Source"]["properties"]["credential_receipt"] == {
+        "$ref": "#/components/schemas/CredentialReceipt"
+    }
+    assert set(schemas["CredentialReceipt"]["properties"]) == {
+        "reference_id",
+        "credential_type",
+        "masked_identifier",
+        "created_at",
+    }

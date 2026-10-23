@@ -54,8 +54,15 @@ from .helpers import uuid7
         ),
         (
             SourceType.GOOGLE_DRIVE,
-            GoogleDriveEndpoint(drive_id="drive-1"),
-            GoogleDriveScope(("folder-1",), ("application/pdf",), True),
+            GoogleDriveEndpoint(shared_drive_id="drive-1"),
+            GoogleDriveScope(
+                ("folder-1",),
+                ("application/pdf",),
+                True,
+                recursive=True,
+                include_shortcuts=False,
+                max_depth=20,
+            ),
             CredentialType.SERVICE_ACCOUNT,
         ),
         (

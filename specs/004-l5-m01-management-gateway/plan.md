@@ -60,3 +60,11 @@ Activation is additive and gated by dependency/readiness checks. Rollback unmoun
 Layer 1 worker queues while preserving migrations and immutable state. No downgrade/delete is run.
 Catalog runtime status can remain NOT_IMPLEMENTED, causing explicit 503/409 instead of fake data.
 Post-design constitution review: PASS; no exception/ADR is required.
+
+## 2026-10-22 source-create contract delta
+
+The gateway source-create body is a discriminated union keyed by `connector_key`. Provider-specific
+credential input is write-only, immediately converted to a vault reference and excluded from M01
+configuration and responses. Generated frontend types are derived from this OpenAPI contract.
+Google Drive contract acceptance is distinct from runtime availability and returns the reviewed
+fail-closed problem when execution is not enabled.

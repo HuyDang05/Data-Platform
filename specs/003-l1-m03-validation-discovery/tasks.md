@@ -278,3 +278,23 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [ ] T160 [E] Produce final CP03-v2 evidence while leaving the checkpoint NOT PASS until both real golden paths and every gate pass per H08/H09 (missing).
 
 **Dependency**: T150–T155 → T156 → T157 → T158/T159 → T160.
+
+## Phase 12: Provider-neutral run snapshots and projections
+
+- [X] T161 [C] Extend the durable run snapshot with connector identity while retaining the exact adapter pin, configuration identity/hash, policy and execution budget.
+- [X] T162 [A] Replace MongoDB-specific dispatch branches with exact registry resolution and reuse the original immutable snapshot for retry/resume.
+- [X] T163 [D] Generalize technical projection identity and hierarchy for database/collection/index and drive/root/folder/file without applying MongoDB eligibility rules to files.
+- [X] T164 [T] Prove snapshot persistence/round-trip, retry identity, provider-neutral worker identity and common-orchestration import boundaries.
+- [X] T165 [E] Record `UNAVAILABLE` publication/provider outcomes honestly; CP03-v2 remains NOT PASS.
+
+**Dependency**: T161 → T162/T163 → T164 → T165. Historical snapshots without `connector_key` retain the documented MongoDB compatibility default.
+
+## Phase 13: Durable Google Drive traversal
+
+- [X] T166 [C] Define credential-free `DriveTraversalCheckpointV1` and its serialization/budget invariants.
+- [X] T167 [I] Persist the traversal checkpoint after every provider page using M03-owned checkpoint storage and resume it after worker restart.
+- [X] T168 [A] Enforce cancellation/deadline/page/item/byte/depth limits before the next provider call and never publish a partial candidate.
+- [X] T169 [T] Prove checkpoint save/resume, cancel-before-call, partial failure, duplicate/cycle handling and immutable run snapshot behavior.
+- [X] T170 [E] Record CP-L1-C automated evidence and keep the live checkpoint `PENDING_EXTERNAL`.
+
+**Dependency**: T166 → T167 → T168 → T169 → T170.

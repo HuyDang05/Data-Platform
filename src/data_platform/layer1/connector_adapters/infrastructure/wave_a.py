@@ -7,12 +7,14 @@ adapter only invokes the reviewed metadata operations listed by each protocol.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from ..application.ports import ValidationProviderFact
-from ..domain.errors import AdapterFailure, ErrorCategory
+from ..domain.drive_traversal import DriveFolderWorkV1, DriveTraversalCheckpointV1
+from ..domain.errors import AdapterFailure, ErrorCategory, ProviderMetadataError
 from ..domain.technical_metadata import TechnicalItem, TechnicalItemKind, canonical_order
 
 
@@ -30,7 +32,9 @@ class S3MetadataClient(Protocol):
 
 
 class DriveMetadataClient(Protocol):
+    def get_file(self, **kwargs: Any) -> Mapping[str, Any]: ...
     def list_files(self, **kwargs: Any) -> Mapping[str, Any]: ...
+    def close(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +44,35 @@ class DiscoveryPage:
     operations: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class CheckpointDiscoveryPage:
+    items: tuple[TechnicalItem, ...]
+    checkpoint: DriveTraversalCheckpointV1
+    operations: tuple[str, ...]
+
+
 def _failure(provider: str, operation: str, error: Exception, attempt: int = 1) -> AdapterFailure:
+    if isinstance(error, ProviderMetadataError):
+        category = {
+            "L1-CREDENTIAL-FAILED": ErrorCategory.AUTHENTICATION,
+            "L1-PROVIDER-FORBIDDEN": ErrorCategory.AUTHORIZATION,
+            "L1-SCOPE-NOT-FOUND": ErrorCategory.CONFIG,
+            "L1-INVALID-SCOPE": ErrorCategory.CONFIG,
+            "L1-PROVIDER-RATE-LIMIT": ErrorCategory.RATE_LIMIT,
+            "L1-PROVIDER-QUOTA": ErrorCategory.RATE_LIMIT,
+            "L1-PROVIDER-TIMEOUT": ErrorCategory.TIMEOUT,
+            "L1-PROVIDER-UNAVAILABLE": ErrorCategory.NETWORK,
+        }.get(error.code, ErrorCategory.INTERNAL)
+        fingerprint = hashlib.sha256(f"{provider}:{error.code}:{error.status}".encode()).hexdigest()
+        return AdapterFailure(
+            error.code,
+            category,
+            "Provider metadata operation failed safely",
+            operation,
+            attempt,
+            fingerprint,
+            error.status,
+        )
     text = str(error).lower()
     category, code, message = (
         ErrorCategory.INTERNAL,
@@ -197,53 +229,229 @@ class GoogleDriveMetadataAdapter:
     """Uses files.list metadata only; no media, export, thumbnail or content methods exist."""
 
     FIELDS = (
-        "nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,"
-        "version,parents,driveId)"
+        "nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,md5Checksum,"
+        "version,parents,driveId,trashed,shortcutDetails,capabilities(canDownload))"
     )
+    ROOT_FIELDS = "id,name,mimeType,parents,driveId,trashed,capabilities(canDownload)"
+    FOLDER_MIME = "application/vnd.google-apps.folder"
+    SHORTCUT_MIME = "application/vnd.google-apps.shortcut"
 
-    def __init__(self, client: DriveMetadataClient, folder_id: str = "root") -> None:
-        self._client, self._folder_id = client, folder_id
+    def __init__(
+        self,
+        client: DriveMetadataClient,
+        root_folder_ids: tuple[str, ...] | str = ("root",),
+        *,
+        shared_drive_id: str | None = None,
+        recursive: bool = True,
+        include_mime_types: tuple[str, ...] = (),
+        include_shortcuts: bool = False,
+        max_depth: int = 20,
+    ) -> None:
+        roots = (root_folder_ids,) if isinstance(root_folder_ids, str) else root_folder_ids
+        if not roots or max_depth < 1:
+            raise ValueError("Google Drive traversal scope is invalid")
+        self._client = client
+        self._root_folder_ids = tuple(dict.fromkeys(roots))
+        self._shared_drive_id = shared_drive_id
+        self._recursive = recursive
+        self._include_mime_types = frozenset(include_mime_types)
+        self._include_shortcuts = include_shortcuts
+        self._max_depth = max_depth
 
     def validate(self) -> tuple[tuple[ValidationProviderFact, ...], AdapterFailure | None]:
         try:
-            self._client.list_files(
-                q=f"'{self._folder_id}' in parents", pageSize=1, fields=self.FIELDS
-            )
-            return (ValidationProviderFact("metadata_access", "AVAILABLE"),), None
+            facts: list[ValidationProviderFact] = []
+            for root_id in self._root_folder_ids:
+                item = self._client.get_file(
+                    fileId=root_id,
+                    fields=self.ROOT_FIELDS,
+                    supportsAllDrives=True,
+                )
+                if item.get("mimeType") != self.FOLDER_MIME:
+                    return (), _failure(
+                        "google-drive",
+                        "VALIDATE_CONNECTION",
+                        ProviderMetadataError(400, "L1-INVALID-SCOPE"),
+                    )
+                if item.get("trashed") is True:
+                    return (), _failure(
+                        "google-drive",
+                        "VALIDATE_CONNECTION",
+                        ProviderMetadataError(404, "L1-SCOPE-NOT-FOUND"),
+                    )
+                drive_id = str(item.get("driveId") or "")
+                if self._shared_drive_id and drive_id != self._shared_drive_id:
+                    return (), _failure(
+                        "google-drive",
+                        "VALIDATE_CONNECTION",
+                        ProviderMetadataError(400, "L1-INVALID-SCOPE"),
+                    )
+                facts.append(ValidationProviderFact(f"root:{root_id}", "AVAILABLE"))
+            return tuple(facts), None
         except Exception as error:
             return (), _failure("google-drive", "VALIDATE_CONNECTION", error)
 
     def discover(self, cursor: str | None = None, page_size: int = 100) -> DiscoveryPage:
+        """Compatibility page reader for one root; durable workers use checkpoint discovery."""
         try:
-            response = self._client.list_files(
-                q=f"'{self._folder_id}' in parents",
-                pageSize=min(page_size, 1000),
-                pageToken=cursor,
-                fields=self.FIELDS,
+            checkpoint = self.initial_checkpoint()
+            checkpoint = DriveTraversalCheckpointV1(
+                checkpoint.current_folder,
+                cursor,
+                checkpoint.pending_folders,
+                checkpoint.visited_folder_ids,
+                checkpoint.seen_item_keys,
             )
-            items = [
-                TechnicalItem(
-                    TechnicalItemKind.FILE,
-                    f"gdrive://{item['id']}",
-                    f"gdrive://{self._folder_id}",
-                    {
-                        "file_id": item["id"],
-                        "path": item.get("name"),
-                        "mime_type": item.get("mimeType"),
-                        "size": int(item["size"]) if item.get("size") else None,
-                        "modified_at": item.get("modifiedTime"),
-                        "checksum": item.get("md5Checksum"),
-                        "version_id": item.get("version"),
-                        "drive_id": item.get("driveId"),
-                    },
-                )
-                for item in response.get("files", [])
-            ]
+            page = self.discover_checkpoint(checkpoint, page_size=page_size)
             return DiscoveryPage(
-                canonical_order(items), response.get("nextPageToken"), ("files.list",)
+                page.items,
+                page.checkpoint.current_page_token,
+                page.operations,
             )
         except Exception as error:
             raise RuntimeError(_failure("google-drive", "DISCOVER_STRUCTURE", error).code) from None
+
+    def initial_checkpoint(self) -> DriveTraversalCheckpointV1:
+        queue = tuple(DriveFolderWorkV1(root, root, 0) for root in self._root_folder_ids)
+        first, pending = queue[0], queue[1:]
+        return DriveTraversalCheckpointV1(first, None, pending, (), ())
+
+    def discover_checkpoint(
+        self, checkpoint: DriveTraversalCheckpointV1, *, page_size: int = 100
+    ) -> CheckpointDiscoveryPage:
+        current, pending, visited = self._select_current(checkpoint)
+        if current is None:
+            completed = DriveTraversalCheckpointV1(
+                current_folder=None,
+                current_page_token=None,
+                pending_folders=(),
+                visited_folder_ids=tuple(sorted(visited)),
+                seen_item_keys=checkpoint.seen_item_keys,
+                processed_pages=checkpoint.processed_pages,
+                processed_items=checkpoint.processed_items,
+                processed_bytes=checkpoint.processed_bytes,
+            )
+            return CheckpointDiscoveryPage((), completed, ())
+        request: dict[str, Any] = {
+            "q": f"trashed = false and '{current.folder_id}' in parents",
+            "pageSize": min(page_size, 1000),
+            "fields": self.FIELDS,
+            "supportsAllDrives": True,
+            "includeItemsFromAllDrives": True,
+        }
+        if checkpoint.current_page_token:
+            request["pageToken"] = checkpoint.current_page_token
+        if self._shared_drive_id:
+            request.update({"corpora": "drive", "driveId": self._shared_drive_id})
+        response = self._client.list_files(**request)
+        seen = set(checkpoint.seen_item_keys)
+        items: list[TechnicalItem] = []
+        next_pending = list(pending)
+        page_bytes = 0
+        drive_name = self._shared_drive_id or "my-drive"
+        for raw in response.get("files", []):
+            if not isinstance(raw, Mapping) or raw.get("trashed") is True:
+                continue
+            file_id = str(raw.get("id") or "")
+            if not file_id:
+                continue
+            drive_id = str(raw.get("driveId") or drive_name)
+            item_key = f"{drive_id}:{file_id}"
+            if item_key in seen:
+                continue
+            seen.add(item_key)
+            mime = str(raw.get("mimeType") or "")
+            is_folder = mime == self.FOLDER_MIME
+            is_shortcut = mime == self.SHORTCUT_MIME
+            child_path = f"{current.path}/{raw.get('name') or file_id!s}"
+            if (
+                is_folder
+                and self._recursive
+                and current.depth < self._max_depth
+                and file_id not in visited
+            ):
+                next_pending.append(DriveFolderWorkV1(file_id, child_path, current.depth + 1))
+            include = (
+                is_folder
+                or (is_shortcut and self._include_shortcuts)
+                or (
+                    not is_shortcut
+                    and (not self._include_mime_types or mime in self._include_mime_types)
+                )
+            )
+            if not include:
+                continue
+            item = self._technical_item(raw, current, drive_id, child_path)
+            items.append(item)
+            page_bytes += len(json.dumps(item.attributes, sort_keys=True, default=str).encode())
+
+        next_token = str(response["nextPageToken"]) if response.get("nextPageToken") else None
+        if next_token:
+            next_current = current
+        elif next_pending:
+            next_current, next_pending = next_pending[0], next_pending[1:]
+        else:
+            next_current = None
+        updated = DriveTraversalCheckpointV1(
+            current_folder=next_current,
+            current_page_token=next_token,
+            pending_folders=tuple(next_pending),
+            visited_folder_ids=tuple(sorted(visited | {current.folder_id})),
+            seen_item_keys=tuple(sorted(seen)),
+            processed_pages=checkpoint.processed_pages + 1,
+            processed_items=checkpoint.processed_items + len(items),
+            processed_bytes=checkpoint.processed_bytes + page_bytes,
+        )
+        return CheckpointDiscoveryPage(canonical_order(items), updated, ("files.list",))
+
+    @staticmethod
+    def _select_current(
+        checkpoint: DriveTraversalCheckpointV1,
+    ) -> tuple[DriveFolderWorkV1 | None, tuple[DriveFolderWorkV1, ...], set[str]]:
+        current = checkpoint.current_folder
+        pending = checkpoint.pending_folders
+        visited = set(checkpoint.visited_folder_ids)
+        while (
+            current is not None
+            and current.folder_id in visited
+            and not checkpoint.current_page_token
+        ):
+            if not pending:
+                return None, (), visited
+            current, pending = pending[0], pending[1:]
+        return current, pending, visited
+
+    def _technical_item(
+        self,
+        raw: Mapping[str, Any],
+        parent: DriveFolderWorkV1,
+        drive_id: str,
+        display_path: str,
+    ) -> TechnicalItem:
+        file_id = str(raw["id"])
+        mime = str(raw.get("mimeType") or "")
+        container = drive_id or "my-drive"
+        return TechnicalItem(
+            TechnicalItemKind.FOLDER if mime == self.FOLDER_MIME else TechnicalItemKind.FILE,
+            f"gdrive://{container}/{file_id}",
+            f"gdrive://{container}/{parent.folder_id}",
+            {
+                "file_id": file_id,
+                "path": display_path,
+                "name": raw.get("name"),
+                "mime_type": mime,
+                "size": int(raw["size"]) if raw.get("size") else None,
+                "modified_at": raw.get("modifiedTime"),
+                "created_at": raw.get("createdTime"),
+                "checksum": raw.get("md5Checksum"),
+                "version_id": raw.get("version"),
+                "drive_id": drive_id,
+                "root_folder_id": self._root_folder_ids[0],
+                "trashed": raw.get("trashed", False),
+                "shortcut_details": raw.get("shortcutDetails"),
+                "capabilities": raw.get("capabilities"),
+            },
+        )
 
     def close(self) -> None:
         close = getattr(self._client, "close", None)

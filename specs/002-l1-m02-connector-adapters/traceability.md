@@ -55,3 +55,28 @@ tests and the shared six-core conformance test. DynamoDB/Cassandra/SharePoint ar
 `AVAILABLE`; live credential/provider/rate-limit/deadline/cancellation proof remains T096/T098.
 The authoritative support/evidence matrix is
 `integration/layer1/evidence/l1-m02-six-connector-conformance.md`.
+
+## 2026-10-22 exact runtime-registry delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Exact binding, no latest fallback | `application/runtime_registry.py` | registry exact-resolution and mismatch tests | PASS |
+| Provider ownership boundary | `infrastructure/runtime_factories.py`; `layer1/composition.py` | architecture import gate | PASS |
+| MongoDB operational regression | `MongoDBRuntimeFactory` | management runtime and adapter regression tests | PASS |
+| Google Drive metadata contract | `google-drive-metadata` 1.0.0 descriptor and Drive adapter | shared-drive, payload exclusion and paging tests | CONTRACT PASS |
+| Google Drive availability | development flag plus injected client factory | fail-closed registry test | `BETA`; production `UNAVAILABLE` |
+
+This delta does not satisfy the pending live-provider, cancellation, deadline or production-promotion
+items T095/T096/T098 and does not change L1-CP02 status.
+
+## 2026-10-23 restricted Google Drive runtime
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Metadata-only auth/client | `infrastructure/google_drive.py` | allow-list/scope/no-native-retry tests | PASS (automated) |
+| Explicit root validation | `GoogleDriveMetadataAdapter.validate` | type/trash/shared-drive and safe failure tests | PASS (automated) |
+| BFS discovery | `discover_checkpoint` | multi-root, page-token, nested, dedup/cycle/depth/shared-drive tests | PASS (automated) |
+| Provider resilience | bounded retry and normalized errors | 401/403/404/429/5xx/timeout tests | PASS (automated) |
+| Production promotion | default-false activation flag | configuration/catalog fail-closed tests | `PENDING_EXTERNAL` |
+
+Evidence: `integration/layer1/evidence/l1-google-drive-onboarding-2026-10-23.md`.

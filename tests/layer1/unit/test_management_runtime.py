@@ -1,4 +1,4 @@
-"""Focused production-orchestration tests for MongoDB management runtime."""
+"""Focused production-orchestration tests for the provider-neutral management runtime."""
 
 from __future__ import annotations
 
@@ -12,17 +12,28 @@ from uuid import uuid4
 import pytest
 
 from data_platform.layer1 import management_runtime as runtime
+from data_platform.layer1.connector_adapters.domain.drive_traversal import (
+    DriveFolderWorkV1,
+    DriveTraversalCheckpointV1,
+)
 from data_platform.layer1.connector_adapters.domain.technical_metadata import (
     TechnicalItem,
     TechnicalItemKind,
 )
-from data_platform.layer1.connector_adapters.infrastructure.wave_a import DiscoveryPage
+from data_platform.layer1.connector_adapters.infrastructure.wave_a import (
+    CheckpointDiscoveryPage,
+    DiscoveryPage,
+)
 from data_platform.layer1.validation_discovery.domain.runs import RunAggregate
 from data_platform.layer1.validation_discovery.domain.values import (
     AdapterSnapshot,
     ExecutionBudget,
     RunSnapshot,
     RunState,
+)
+from data_platform.layer1.validation_discovery.infrastructure.db.mappers import (
+    row_to_run,
+    run_to_row,
 )
 
 
@@ -35,7 +46,12 @@ def _run() -> RunAggregate:
             uuid4(),
             uuid4(),
             "a" * 64,
-            AdapterSnapshot("mongodb-metadata", "1.0.0", runtime.MONGODB_ADAPTER_CHECKSUM),
+            AdapterSnapshot(
+                "mongodb-metadata",
+                "1.0.0",
+                runtime.MONGODB_ADAPTER_CHECKSUM,
+                "mongodb",
+            ),
             "mongodb-metadata-v1",
             ExecutionBudget(),
             now,
@@ -54,6 +70,15 @@ class _Coordinator:
             expires_at=self.run.snapshot.deadline,
         )
         self.run = kwargs["handler"](claimed)
+        return self.run
+
+    def get(self, kind: str, run_id: Any) -> RunAggregate | None:
+        del kind
+        return self.run if self.run.run_id == run_id else None
+
+    def resume(self, run_id: Any, snapshot: RunSnapshot) -> RunAggregate:
+        assert run_id == self.run.run_id
+        self.run = self.run.resume_partial(snapshot=snapshot)
         return self.run
 
 
@@ -86,8 +111,8 @@ class _Adapter:
         self.closed = True
 
 
-def _facade(run: RunAggregate) -> runtime.MongoManagementFacade:
-    value = object.__new__(runtime.MongoManagementFacade)
+def _facade(run: RunAggregate) -> runtime.Layer1ManagementFacade:
+    value = object.__new__(runtime.Layer1ManagementFacade)
     value._runs = _Coordinator(run)
     return value
 
@@ -102,21 +127,25 @@ def test_descriptor_owner_and_safe_projection_helpers() -> None:
     assert owners.get_owner("unknown") is None
 
     run = _run().finish(RunState.SUCCEEDED, now=datetime.now(UTC))
-    projection = runtime.MongoManagementFacade._run_projection("validation", run)
+    projection = runtime.Layer1ManagementFacade._run_projection("validation", run)
     assert projection["kind"] == "validate" and projection["progress"] == 100
-    assert runtime.MongoManagementFacade._source_actions("POSTGRESQL", None, None) == []
-    assert runtime.MongoManagementFacade._source_actions("MONGODB", None, None) == ["VALIDATE"]
+    assert runtime.Layer1ManagementFacade._source_actions(True, None, None) == ["VALIDATE"]
+    assert runtime.Layer1ManagementFacade._source_actions(False, None, None) == []
     assert (
-        runtime.MongoManagementFacade._safe_provider_code(TimeoutError()) == "L1-PROVIDER-TIMEOUT"
+        runtime.Layer1ManagementFacade._safe_provider_code(TimeoutError()) == "L1-PROVIDER-TIMEOUT"
     )
-    assert runtime.MongoManagementFacade._safe_provider_code(RuntimeError()) == "L1-PROVIDER-FAILED"
+    assert (
+        runtime.Layer1ManagementFacade._safe_provider_code(RuntimeError()) == "L1-PROVIDER-FAILED"
+    )
+    assert run.snapshot.connector_key == "mongodb"
 
 
 def test_validation_worker_succeeds_and_normalizes_timeout() -> None:
     run = _run()
     facade = _facade(run)
     adapter = _Adapter()
-    facade._adapter_for = lambda _: adapter
+    binding = SimpleNamespace(cleanup=lambda value: value.close())
+    facade._runtime_for = lambda _: (binding, adapter)
     facade.execute_validation(run.run_id)
     assert facade._runs.run.state is RunState.SUCCEEDED
     assert adapter.closed
@@ -124,7 +153,7 @@ def test_validation_worker_succeeds_and_normalizes_timeout() -> None:
     failed_run = _run()
     failed = _facade(failed_run)
     failed_adapter = _Adapter(fail=True)
-    failed._adapter_for = lambda _: failed_adapter
+    failed._runtime_for = lambda _: (binding, failed_adapter)
     failed.execute_validation(failed_run.run_id)
     assert failed._runs.run.state is RunState.FAILED
     assert failed._runs.run.terminal_code == "L1-PROVIDER-TIMEOUT"
@@ -137,7 +166,8 @@ def test_discovery_worker_persists_metadata_candidate(
     run = _run()
     facade = _facade(run)
     adapter = _Adapter()
-    facade._adapter_for = lambda _: adapter
+    binding = SimpleNamespace(cleanup=lambda value: value.close())
+    facade._runtime_for = lambda _: (binding, adapter)
     facade._database = SimpleNamespace(
         session_factory=SimpleNamespace(begin=lambda: nullcontext(object()))
     )
@@ -174,9 +204,12 @@ def test_candidate_asset_and_row_projections_are_browser_safe() -> None:
             )
         },
     )
-    assets = runtime.MongoManagementFacade._candidate_assets(row)
+    assets = runtime.Layer1ManagementFacade._candidate_assets(row)
     assert assets[0]["source_id"] == str(source_id)
-    assert assets[0]["hierarchy"] == ["sales", "orders"]
+    assert assets[0]["hierarchy"] == [
+        {"kind": "DATABASE", "identity": "sales"},
+        {"kind": "COLLECTION", "identity": "sales.orders"},
+    ]
 
     now = datetime.now(UTC)
     run_row = SimpleNamespace(
@@ -187,6 +220,164 @@ def test_candidate_asset_and_row_projections_are_browser_safe() -> None:
         queued_at=now,
         completed_at=None,
     )
-    projection = runtime.MongoManagementFacade._row_projection("discover", run_row)
+    projection = runtime.Layer1ManagementFacade._row_projection("discover", run_row)
     assert projection["progress"] == 50 and projection["allowed_actions"] == ["CANCEL"]
-    assert runtime.MongoManagementFacade._json_safe({"id": source_id, "items": (now,)})
+    assert runtime.Layer1ManagementFacade._json_safe({"id": source_id, "items": (now,)})
+
+
+def test_provider_native_hierarchy_uses_stable_identity_not_display_path() -> None:
+    assert runtime.Layer1ManagementFacade._hierarchy(
+        {
+            "kind": "INDEX",
+            "identity": "sales.orders.customer_id_1",
+            "parent": "sales.orders",
+            "technical_metadata": {"keys": {"customer_id": 1}},
+        }
+    ) == [
+        {"kind": "DATABASE", "identity": "sales"},
+        {"kind": "COLLECTION", "identity": "sales.orders"},
+        {"kind": "INDEX", "identity": "sales.orders.customer_id_1"},
+    ]
+    assert runtime.Layer1ManagementFacade._hierarchy(
+        {
+            "kind": "FILE",
+            "identity": "gdrive://file-1",
+            "parent": "gdrive://folder-1",
+            "technical_metadata": {
+                "drive_id": "drive-1",
+                "root_folder_id": "root-1",
+                "path": "Quarterly report.pdf",
+            },
+        }
+    ) == [
+        {"kind": "DRIVE", "identity": "gdrive://drive-1"},
+        {"kind": "ROOT", "identity": "gdrive://root-1"},
+        {"kind": "FOLDER", "identity": "gdrive://folder-1"},
+        {"kind": "FILE", "identity": "gdrive://file-1"},
+    ]
+
+
+def test_legacy_mongodb_facade_alias_has_removal_marker() -> None:
+    assert runtime.MongoManagementFacade is runtime.Layer1ManagementFacade
+    assert runtime.MONGODB_FACADE_COMPATIBILITY_REMOVAL == "2.0"
+
+
+def test_retry_resumes_with_the_original_exact_snapshot() -> None:
+    partial = _run().finish(RunState.PARTIAL, now=datetime.now(UTC))
+    facade = _facade(partial)
+    original = partial.snapshot
+
+    projected = facade.retry(str(partial.run_id))
+
+    assert facade._runs.run.snapshot is original
+    assert projected["state"] == "QUEUED"
+
+
+def test_connector_identity_round_trips_inside_immutable_run_snapshot() -> None:
+    original = _run()
+    row = run_to_row(original)
+
+    restored = row_to_run(row)
+
+    assert row.adapter_snapshot["connector_key"] == "mongodb"
+    assert restored.snapshot == original.snapshot
+
+
+def test_checkpointed_discovery_saves_every_page_and_resumes_without_partial_candidate() -> None:
+    run = _run().claim(owner="worker", now=datetime.now(UTC), expires_at=_run().snapshot.deadline)
+    initial = DriveTraversalCheckpointV1(DriveFolderWorkV1("root", "root", 0), None, (), (), ())
+    after_first = DriveTraversalCheckpointV1(
+        DriveFolderWorkV1("root", "root", 0), "p2", (), ("root",), ("d:file-1",), 1, 1, 10
+    )
+    complete = DriveTraversalCheckpointV1(
+        None, None, (), ("root",), ("d:file-1", "d:file-2"), 2, 2, 20
+    )
+    existing = [{"kind": "FILE", "identity": "gdrive://d/file-1"}]
+
+    class Store:
+        def __init__(self) -> None:
+            self.saved: list[tuple[DriveTraversalCheckpointV1, list[dict[str, object]]]] = []
+
+        def load(
+            self, run_id: object
+        ) -> tuple[DriveTraversalCheckpointV1, list[dict[str, object]]]:
+            del run_id
+            return after_first, list(existing)
+
+        def save(self, run_id: object, checkpoint: object, items: object, now: object) -> None:
+            del run_id, now
+            self.saved.append((checkpoint, list(items)))
+
+    class Adapter:
+        calls = 0
+
+        def initial_checkpoint(self) -> DriveTraversalCheckpointV1:
+            return initial
+
+        def discover_checkpoint(
+            self, checkpoint: object, *, page_size: int
+        ) -> CheckpointDiscoveryPage:
+            assert checkpoint == after_first and page_size == 200
+            self.calls += 1
+            item = TechnicalItem(TechnicalItemKind.FILE, "gdrive://d/file-2", "gdrive://d/root", {})
+            return CheckpointDiscoveryPage((item,), complete, ("files.list",))
+
+    facade = _facade(run)
+    facade._drive_checkpoints = Store()
+    facade._save_candidate = lambda current, items: setattr(facade, "saved_items", items)
+    result = facade._execute_checkpointed_discovery(run, Adapter())
+
+    assert result.state is RunState.SUCCEEDED
+    assert len(facade._drive_checkpoints.saved) == 1
+    assert [item["identity"] for item in facade.saved_items] == [
+        "gdrive://d/file-1",
+        "gdrive://d/file-2",
+    ]
+
+
+def test_checkpointed_discovery_checks_cancellation_before_provider_call() -> None:
+    run = _run().claim(owner="worker", now=datetime.now(UTC), expires_at=_run().snapshot.deadline)
+    checkpoint = DriveTraversalCheckpointV1(DriveFolderWorkV1("root", "root", 0), None, (), (), ())
+
+    class Adapter:
+        def discover_checkpoint(
+            self, checkpoint: object, *, page_size: int
+        ) -> CheckpointDiscoveryPage:
+            raise AssertionError("provider must not be called after cancellation")
+
+    facade = _facade(run)
+    facade._runs.run = run.finish(RunState.CANCELLED, now=datetime.now(UTC))
+    facade._drive_checkpoints = SimpleNamespace(load=lambda _: (checkpoint, []))
+    result = facade._execute_checkpointed_discovery(run, Adapter())
+
+    assert result.state is RunState.CANCELLED
+
+
+def test_checkpointed_failure_after_a_saved_page_is_partial_and_has_no_candidate() -> None:
+    run = _run()
+    checkpoint = DriveTraversalCheckpointV1(
+        DriveFolderWorkV1("root", "root", 0), "p2", (), ("root",), (), 1, 0, 0
+    )
+
+    class Adapter:
+        def discover_checkpoint(
+            self, checkpoint: object, *, page_size: int
+        ) -> CheckpointDiscoveryPage:
+            del checkpoint, page_size
+            raise TimeoutError("provider timeout")
+
+        def close(self) -> None:
+            return None
+
+    facade = _facade(run)
+    facade._drive_checkpoints = SimpleNamespace(load=lambda _: (checkpoint, []))
+    facade._runtime_for = lambda _: (
+        SimpleNamespace(cleanup=lambda value: value.close()),
+        Adapter(),
+    )
+    facade._save_candidate = lambda *_: pytest.fail("partial discovery must not save a candidate")
+
+    facade.execute_discovery(run.run_id)
+
+    assert facade._runs.run.state is RunState.PARTIAL
+    assert facade._runs.run.terminal_code == "L1-PROVIDER-TIMEOUT"

@@ -50,3 +50,25 @@ desktop/narrow browser run whose network log contains only dashboard, connector 
 MongoDB is now the sole core connector with production create/validate/discover actions. The
 synchronous Wave A preview manager remains transition reference only and is not composed by
 `build_layer1_composition`.
+
+## Generated multi-connector boundary (2026-10-22)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Discriminated source-create client | generated `schema.ts` from L5-M01 OpenAPI | API drift check and TypeScript typecheck |
+| MongoDB compatibility | existing wizard submits the MongoDB union member | component/unit regression suite |
+| Drive activation safety | no selectable Drive wizard path while backend status is `BETA` | catalog/action policy plus production build |
+
+The generated file is not hand-maintained. Production remains unavailable; a development/test-only
+Google Drive wizard and automated browser journey are now covered by
+`integration/layer5/evidence/google-drive-ui-onboarding-2026-10-23.md`. Live provider acceptance is
+still `PENDING_EXTERNAL`.
+
+## Google Drive onboarding delta (2026-10-23)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Drive generated request/receipt | OpenAPI discriminated union and `CredentialReceipt`; generated `schema.ts` | contract drift, TypeScript and gateway contract tests |
+| Connector-specific wizard | `SourceCreatePage.tsx`, conditional Zod validation | Mongo regression plus Drive component journey |
+| Secret-safe DRAFT creation | one-time paste/upload, masked review, post-success clear, no automatic run | component and desktop/narrow browser assertions |
+| Explicit runtime journey | source detail refresh, Validate and Discover commands | ephemeral preview browser E2E; no browser provider/content request |

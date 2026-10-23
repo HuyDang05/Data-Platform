@@ -28,6 +28,14 @@ const connector = {
   disabled_reason: null,
 };
 
+const driveConnector = {
+  ...connector,
+  key: 'google-drive',
+  name_en: 'Google Drive',
+  provider: 'Google',
+  native_category: 'DOCUMENT_STORAGE',
+};
+
 function renderPage() {
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
@@ -106,4 +114,57 @@ it('preserves every field across back/next navigation and submits the complete p
     endpoint: {srv_host: 'cluster0.example.mongodb.net', database: 'sales', tls_mode: 'REQUIRED'},
     scope: {database: 'sales', include_collections: ['orders', 'customers'], exclude_collections: ['audit_*']},
   });
+});
+
+it('creates a draft Google Drive source without starting a run or exposing the private key', async () => {
+  getConnectors.mockResolvedValue({items: [connector, driveConnector], next_cursor: null});
+  createSource.mockResolvedValue({
+    source_id: 'source-drive', source_key: 'drive-finance', display_name: 'Drive Finance',
+    connector_key: 'google-drive', lifecycle: 'DRAFT', validation_state: 'NOT_RUN',
+    discovery_state: 'NOT_RUN', technical_owner_id: 'data-team', updated_at: '2026-10-23T00:00:00Z',
+    credential_ref: 'cred-safe-reference', allowed_actions: ['VALIDATE'],
+  });
+  renderPage();
+
+  await screen.findByText('MongoDB · MongoDB Inc.');
+  fireEvent.mouseDown(screen.getByLabelText('Connector'));
+  fireEvent.click(await screen.findByText('Google Drive · Google'));
+  fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+  fireEvent.change(await screen.findByLabelText('Mã nguồn'), {target: {value: 'drive-finance'}});
+  fireEvent.change(screen.getByLabelText('Tên hiển thị'), {target: {value: 'Drive Finance'}});
+  fireEvent.change(screen.getByLabelText('Technical owner'), {target: {value: 'data-team'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+
+  const privateKey = '-----BEGIN PRIVATE KEY-----\\nPRIVATE-TEST\\n-----END PRIVATE KEY-----\\n';
+  const serviceAccount = JSON.stringify({
+    type: 'service_account', client_email: 'drive-reader@example.test', private_key: privateKey,
+    token_uri: 'https://oauth2.googleapis.com/token',
+  });
+  fireEvent.change(await screen.findByLabelText('Service Account JSON'), {target: {value: serviceAccount}});
+  expect(screen.getByText(/client_email: drive-reader@example.test/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+
+  fireEvent.change(await screen.findByLabelText('Root folder IDs'), {target: {value: 'root-a, root-b'}});
+  fireEvent.change(screen.getByLabelText('Shared Drive ID'), {target: {value: 'shared-1'}});
+  fireEvent.change(screen.getByLabelText('MIME types'), {target: {value: 'application/pdf, text/csv'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+
+  await screen.findByText('Review cấu hình đã che thông tin nhạy cảm');
+  expect(screen.getByText('dri•••@example.test')).toBeInTheDocument();
+  expect(screen.queryByText(/PRIVATE-TEST/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: 'Tạo nguồn'}));
+
+  await waitFor(() => expect(createSource).toHaveBeenCalledTimes(1));
+  expect(createSource).toHaveBeenCalledWith({
+    connector_key: 'google-drive', source_key: 'drive-finance', display_name: 'Drive Finance',
+    credential: {service_account_json: serviceAccount}, technical_owner_id: 'data-team',
+    endpoint: {shared_drive_id: 'shared-1'},
+    scope: {
+      root_folder_ids: ['root-a', 'root-b'], recursive: true,
+      include_mime_types: ['application/pdf', 'text/csv'], include_shared_drives: true,
+      include_shortcuts: false, max_depth: 20,
+    },
+  });
+  expect(await screen.findByText(/Receipt: source-drive · DRAFT · validation\/discovery NOT_RUN/)).toBeInTheDocument();
+  expect(screen.queryByText(/PRIVATE-TEST/)).not.toBeInTheDocument();
 });

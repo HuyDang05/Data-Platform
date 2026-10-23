@@ -16,6 +16,9 @@ from .validation import Availability
 
 
 class TechnicalItemKind(StrEnum):
+    DATABASE = "DATABASE"
+    DRIVE = "DRIVE"
+    FOLDER = "FOLDER"
     RELATION = "RELATION"
     COLUMN = "COLUMN"
     CONSTRAINT = "CONSTRAINT"

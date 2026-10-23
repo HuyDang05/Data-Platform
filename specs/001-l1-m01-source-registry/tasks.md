@@ -251,3 +251,20 @@ self-attestation as evidence.
 - [ ] T109 [E] Record M01 security/migration/cutover evidence without activating Layer 1 in `integration/layer1/evidence/l1-m01-hardening.md` per H07–H09 (missing).
 
 **Dependency**: T102–T106 → T107 → T108 → T109.
+
+## Phase 13: Multi-connector configuration contract
+
+- [X] T110 [C] Lock the Google Drive source configuration contract to a service-account credential reference, optional shared drive endpoint, bounded roots, recursion, MIME filters, shortcut policy and maximum depth in the M01 JSON Schema and runtime models.
+- [X] T111 [A] Accept Google Drive through the existing M01 registration boundary while persisting only an opaque `SERVICE_ACCOUNT` credential reference and retaining MongoDB compatibility.
+- [X] T112 [T] Prove Drive configuration validation, encrypted service-account storage and raw-secret exclusion in M01 unit and gateway registration tests.
+- [X] T113 [E] Link this delta to the multi-connector evidence without claiming Google Drive production availability.
+
+**Dependency**: T110 → T111 → T112 → T113. No migration is required because endpoint, scope and adapter snapshots are versioned JSON payloads.
+
+## Phase 14: Google Drive credential hardening
+
+- [X] T114 [D] Restrict Service Account JSON to the reviewed field whitelist, safe receipt metadata, tenant isolation and encrypted-at-rest storage in `source_registry/infrastructure/credentials.py`.
+- [X] T115 [T] Prove parse limits, unknown-field rejection, redaction, restart resolution, revoke and organization isolation in `tests/layer1/unit/source_registry/`.
+- [X] T116 [E] Record CP-L1-B credential evidence and rollback without retaining private-key material.
+
+**Dependency**: T114 → T115 → T116.

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -29,6 +30,12 @@ class UsernamePasswordMaterial:
     username: str
     password: str
     auth_source: str
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceAccountMaterial:
+    client_email: str
+    info: dict[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +93,73 @@ class EncryptedFileCredentialVault:
             created_at,
         )
 
+    def store_service_account(
+        self,
+        *,
+        organization_id: str,
+        service_account_json: str,
+        actor: str,
+    ) -> CredentialReceipt:
+        organization, normalized_actor = organization_id.strip(), actor.strip()
+        if not organization or not normalized_actor:
+            raise ValueError("service account context is required")
+        if not service_account_json or len(service_account_json.encode("utf-8")) > 65_536:
+            raise ValueError("service account JSON is invalid")
+        try:
+            parsed = json.loads(service_account_json)
+        except json.JSONDecodeError as error:
+            raise ValueError("service account JSON is invalid") from error
+        if not isinstance(parsed, dict):
+            raise ValueError("service account JSON is invalid")
+        required = {"type", "client_email", "private_key", "token_uri"}
+        allowed = {
+            "type",
+            "project_id",
+            "private_key_id",
+            "private_key",
+            "client_email",
+            "client_id",
+            "auth_uri",
+            "token_uri",
+            "auth_provider_x509_cert_url",
+            "client_x509_cert_url",
+            "universe_domain",
+        }
+        if parsed.keys() - allowed:
+            raise ValueError("service account JSON is invalid")
+        if required - parsed.keys() or parsed.get("type") != "service_account":
+            raise ValueError("service account JSON is invalid")
+        info = {key: str(value).strip() for key, value in parsed.items() if isinstance(value, str)}
+        if any(not info.get(key) for key in required):
+            raise ValueError("service account JSON is invalid")
+        if "BEGIN PRIVATE KEY" not in info["private_key"]:
+            raise ValueError("service account JSON is invalid")
+        token = urlsplit(info["token_uri"])
+        if token.scheme != "https" or not token.netloc or "@" not in info["client_email"]:
+            raise ValueError("service account JSON is invalid")
+
+        reference_id, created_at = uuid4(), datetime.now(UTC)
+        payload: dict[str, Any] = {
+            "schema_version": "1.0",
+            "reference_id": str(reference_id),
+            "organization_id": organization,
+            "credential_type": CredentialType.SERVICE_ACCOUNT.value,
+            "service_account": info,
+            "active": True,
+            "created_by": normalized_actor,
+            "created_at": created_at.isoformat(),
+            "revoked_by": None,
+            "revoked_at": None,
+            "revoke_reason": None,
+        }
+        self._write(reference_id, payload)
+        return CredentialReceipt(
+            reference_id,
+            CredentialType.SERVICE_ACCOUNT.value,
+            self._mask_email(info["client_email"]),
+            created_at,
+        )
+
     def get_credential(self, reference_id: UUID) -> CredentialFact | None:
         try:
             payload, encrypted = self._read(reference_id)
@@ -115,9 +189,25 @@ class EncryptedFileCredentialVault:
             auth_source=str(payload["auth_source"]),
         )
 
-    def revoke(
-        self, reference_id: UUID, organization_id: str, *, actor: str, reason: str
-    ) -> None:
+    def resolve_service_account(
+        self, reference_id: UUID, organization_id: str
+    ) -> ServiceAccountMaterial:
+        payload, _ = self._read(reference_id)
+        if (
+            payload.get("organization_id") != organization_id
+            or payload.get("credential_type") != CredentialType.SERVICE_ACCOUNT.value
+            or payload.get("active") is not True
+            or not isinstance(payload.get("service_account"), dict)
+        ):
+            raise CredentialVaultError("credential reference is not available")
+        info = {
+            str(key): str(value)
+            for key, value in payload["service_account"].items()
+            if isinstance(key, str) and isinstance(value, str)
+        }
+        return ServiceAccountMaterial(client_email=info["client_email"], info=info)
+
+    def revoke(self, reference_id: UUID, organization_id: str, *, actor: str, reason: str) -> None:
         if not actor.strip() or not reason.strip():
             raise ValueError("actor and reason are required")
         payload, _ = self._read(reference_id)
@@ -189,10 +279,18 @@ class EncryptedFileCredentialVault:
             return "*" * len(value)
         return f"{value[0]}{'*' * (len(value) - 2)}{value[-1]}"
 
+    @classmethod
+    def _mask_email(cls, value: str) -> str:
+        local, separator, domain = value.partition("@")
+        if not separator:
+            return cls._mask(value)
+        return f"{cls._mask(local)}@{domain}"
+
 
 __all__ = [
     "CredentialReceipt",
     "CredentialVaultError",
     "EncryptedFileCredentialVault",
+    "ServiceAccountMaterial",
     "UsernamePasswordMaterial",
 ]

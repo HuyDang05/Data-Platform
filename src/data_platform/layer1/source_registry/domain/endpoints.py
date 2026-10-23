@@ -80,15 +80,28 @@ class S3Endpoint:
 
 @dataclass(frozen=True, slots=True)
 class GoogleDriveEndpoint:
+    shared_drive_id: str | None = None
+    # Legacy v1 fields remain readable while new producers emit shared_drive_id only.
     drive_id: str | None = None
     root_folder_id: str | None = None
 
     def __post_init__(self) -> None:
-        if bool(self.drive_id) == bool(self.root_folder_id):
+        values = tuple(
+            value.strip()
+            for value in (self.shared_drive_id, self.drive_id, self.root_folder_id)
+            if value and value.strip()
+        )
+        if len(values) > 1:
             raise validation_error(
                 "L1-INVALID-ENDPOINT",
-                "exactly one of drive_id or root_folder_id is required",
+                "shared drive identifiers are mutually exclusive",
                 "endpoint",
+            )
+        if self.shared_drive_id is not None:
+            object.__setattr__(
+                self,
+                "shared_drive_id",
+                _required(self.shared_drive_id, "endpoint.shared_drive_id"),
             )
 
 

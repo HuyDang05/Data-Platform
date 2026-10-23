@@ -39,7 +39,9 @@ try {
     const context = await browser.newContext({viewport: {width: profile.width, height: profile.height}});
     const page = await context.newPage();
     const requests = [];
+    const browserRequests = [];
     page.on('request', (request) => {
+      browserRequests.push(request.url());
       if (request.url().includes('/api/')) requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
     });
     await page.goto('http://127.0.0.1:4173/dashboard');
@@ -66,10 +68,11 @@ try {
 
     await page.goto('http://127.0.0.1:4173/sources');
     await page.getByRole('heading', {name: 'Nguồn dữ liệu'}).waitFor();
-    await page.getByText('Chưa có nguồn dữ liệu').waitFor();
     assert.equal(await page.getByRole('button', {name: 'Tạo nguồn'}).isEnabled(), true);
     await page.screenshot({path: resolve(screenshotDir, `sources-${profile.name}.png`), fullPage: true});
-    await page.goto('http://127.0.0.1:4173/sources/new');
+    await page.goto('http://127.0.0.1:4173/sources');
+    await page.getByRole('button', {name: 'Tạo nguồn'}).click();
+    await page.getByRole('heading', {name: 'Tạo nguồn dữ liệu'}).waitFor();
     await page.locator('.ant-steps').waitFor();
     assert.equal(await page.getByRole('button', {name: 'Tiếp tục'}).isEnabled(), true);
     await page.screenshot({path: resolve(screenshotDir, `source-wizard-${profile.name}.png`), fullPage: true});
@@ -96,6 +99,43 @@ try {
     assert.equal(await page.locator('[aria-label="Atlas SRV host"]').inputValue(), 'cluster0.example.mongodb.net');
     assert.equal(await page.locator('[aria-label="Database"]').inputValue(), 'sales');
     assert.equal(await page.locator('[aria-label="Chỉ include collections"]').inputValue(), 'orders,customers');
+
+    await page.goto('http://127.0.0.1:4173/sources');
+    await page.getByRole('button', {name: 'Tạo nguồn'}).click();
+    await page.getByRole('heading', {name: 'Tạo nguồn dữ liệu'}).waitFor();
+    await page.getByLabel('Connector').click();
+    await page.getByText('Google Drive · Google', {exact: true}).click();
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('[aria-label="Mã nguồn"]').fill(`drive-e2e-${profile.name}`);
+    await page.locator('[aria-label="Tên hiển thị"]').fill(`Drive E2E ${profile.name}`);
+    await page.locator('[aria-label="Technical owner"]').fill('data-team');
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    const serviceAccount = JSON.stringify({
+      type: 'service_account',
+      client_email: 'drive-reader@example.test',
+      private_key: '-----BEGIN PRIVATE KEY-----\nBROWSER-SYNTHETIC\n-----END PRIVATE KEY-----\n',
+      token_uri: 'https://oauth2.googleapis.com/token',
+    });
+    await page.locator('[aria-label="Service Account JSON"]').fill(serviceAccount);
+    await page.getByText(/client_email: drive-reader@example.test/).waitFor();
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('[aria-label="Root folder IDs"]').fill('root-a,root-b');
+    await page.locator('[aria-label="Shared Drive ID"]').fill('shared-e2e');
+    await page.locator('[aria-label="MIME types"]').fill('application/pdf,text/csv');
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    assert.equal(await page.getByText(/BROWSER-SYNTHETIC/).count(), 0);
+    await page.getByRole('button', {name: 'Tạo nguồn'}).click();
+    await page.getByText(/DRAFT · validation\/discovery NOT_RUN/).waitFor();
+    assert.equal(await page.getByText(/BROWSER-SYNTHETIC/).count(), 0);
+    await page.getByRole('button', {name: 'Mở chi tiết nguồn'}).click();
+    await page.getByText(`drive-e2e-${profile.name}`, {exact: false}).waitFor();
+    await page.reload();
+    await page.getByText(`drive-e2e-${profile.name}`, {exact: false}).waitFor();
+    assert.equal(await page.getByText(/BROWSER-SYNTHETIC/).count(), 0);
+    await page.getByRole('button', {name: 'Validate'}).click();
+    await page.getByText('SUCCEEDED', {exact: true}).first().waitFor({timeout: 10_000});
+    await page.getByRole('button', {name: 'Discover'}).click();
+    await page.getByText('SUCCEEDED', {exact: true}).first().waitFor({timeout: 10_000});
     for (const operational of [
       {path: 'assets', heading: 'Tài sản dữ liệu chưa khả dụng'},
       {path: 'operations/runs', heading: 'Vận hành / Runs chưa khả dụng'},
@@ -110,15 +150,15 @@ try {
       assert.deepEqual(audit.violations.filter((item) => ['serious', 'critical'].includes(item.impact || '')), []);
       await page.screenshot({path: resolve(screenshotDir, `${operational.path.replace('/', '-')}-${profile.name}.png`), fullPage: true});
     }
-    assert.ok(requests.every((request) => request.startsWith('GET /api/management/v1/')));
-    assert.ok(!requests.some((request) => /discover|validate|publish/.test(request)));
+    assert.ok(requests.every((request) => request.includes('/api/management/v1/')));
+    assert.ok(!browserRequests.some((request) => /googleapis|download|export|alt=media/i.test(request)));
     evidence.viewports.push(profile.name);
     evidence.network.push(...requests);
     await context.close();
   }
   evidence.status = 'passed';
   writeFileSync(resolve(evidenceDir, 'l5-m02-browser-e2e.json'), `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management GET requests; 18 screenshots.`);
+  console.log(`Browser E2E PASS: ${evidence.viewports.join(', ')}; ${evidence.network.length} management requests; 18 screenshots.`);
 } finally {
   if (browser) await browser.close();
   for (const child of children) child.kill();

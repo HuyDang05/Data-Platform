@@ -25,11 +25,40 @@ export const runSchema: z.ZodType<Run> = z.object({
 export const runPageSchema = z.object({items: z.array(runSchema), next_cursor: z.string().nullable().optional()});
 
 export const sourceFormSchema = z.object({
-  connector_key: z.literal('mongodb'),
+  connector_key: z.enum(['mongodb', 'google-drive']),
   source_key: z.string().min(3).regex(/^[a-z0-9-]+$/), display_name: z.string().min(3),
-  username: z.string().min(1), password: z.string().min(1), auth_source: z.string().min(1),
   technical_owner_id: z.string().min(2),
-  srv_host: z.string().min(1).refine(value => !value.includes('://') && !value.includes('@'), 'Chỉ nhập SRV hostname, không nhập URI hoặc credential'),
-  database: z.string().min(1), include_collections: z.string().optional(), exclude_collections: z.string().optional(),
+  username: z.string(), password: z.string(), auth_source: z.string(),
+  srv_host: z.string(), database: z.string(), include_collections: z.string(), exclude_collections: z.string(),
+  service_account_json: z.string(), root_folder_ids: z.string(), shared_drive_id: z.string(),
+  recursive: z.boolean(), include_mime_types: z.string(), include_shortcuts: z.boolean(),
+  max_depth: z.number().int().min(1).max(100),
+}).superRefine((value, context) => {
+  if (value.connector_key === 'mongodb') {
+    for (const field of ['username', 'password', 'auth_source', 'srv_host', 'database'] as const) {
+      if (!value[field].trim()) context.addIssue({code: 'custom', path: [field], message: 'Trường này là bắt buộc'});
+    }
+    if (value.srv_host.includes('://') || value.srv_host.includes('@')) {
+      context.addIssue({code: 'custom', path: ['srv_host'], message: 'Chỉ nhập SRV hostname, không nhập URI hoặc credential'});
+    }
+    return;
+  }
+  if (!value.service_account_json.trim()) {
+    context.addIssue({code: 'custom', path: ['service_account_json'], message: 'Service Account JSON là bắt buộc'});
+  } else {
+    try {
+      const parsed = JSON.parse(value.service_account_json) as Record<string, unknown>;
+      const required = ['client_email', 'private_key', 'token_uri'] as const;
+      if (parsed.type !== 'service_account' || required.some(key => {
+        const item = parsed[key];
+        return typeof item !== 'string' || !item.trim();
+      })) throw new Error('invalid');
+    } catch {
+      context.addIssue({code: 'custom', path: ['service_account_json'], message: 'Service Account JSON không hợp lệ'});
+    }
+  }
+  if (!value.root_folder_ids.split(',').some(item => item.trim())) {
+    context.addIssue({code: 'custom', path: ['root_folder_ids'], message: 'Cần ít nhất một root folder ID'});
+  }
 });
 export type SourceForm = z.infer<typeof sourceFormSchema>;

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -83,3 +84,101 @@ def test_empty_material_is_rejected(
             auth_source=auth_source,
             actor="operator",
         )
+
+
+def test_service_account_is_validated_encrypted_and_restart_safe(tmp_path: Path) -> None:
+    vault = EncryptedFileCredentialVault(tmp_path)
+    raw = json.dumps(
+        {
+            "type": "service_account",
+            "project_id": "thesis-project",
+            "private_key_id": "key-id",
+            "private_key": "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n",
+            "client_email": "drive-reader@thesis-project.iam.gserviceaccount.com",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+    )
+
+    receipt = vault.store_service_account(
+        organization_id="thesis-org",
+        service_account_json=raw,
+        actor="operator",
+    )
+
+    assert receipt.credential_type == "SERVICE_ACCOUNT"
+    assert receipt.masked_identifier.endswith("@thesis-project.iam.gserviceaccount.com")
+    written = b"".join(path.read_bytes() for path in tmp_path.rglob("*") if path.is_file())
+    assert b"drive-reader" not in written and b"BEGIN PRIVATE KEY" not in written
+    material = EncryptedFileCredentialVault(tmp_path).resolve_service_account(
+        receipt.reference_id, "thesis-org"
+    )
+    assert material.client_email == "drive-reader@thesis-project.iam.gserviceaccount.com"
+    assert material.info["private_key_id"] == "key-id"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "not-json",
+        "{}",
+        '{"type":"authorized_user"}',
+        '{"type":"service_account","client_email":"reader@example.com"}',
+    ],
+)
+def test_invalid_service_account_is_rejected_without_echo(tmp_path: Path, value: str) -> None:
+    vault = EncryptedFileCredentialVault(tmp_path)
+    with pytest.raises(ValueError, match="service account") as failure:
+        vault.store_service_account(
+            organization_id="thesis-org",
+            service_account_json=value,
+            actor="operator",
+        )
+    assert value not in str(failure.value)
+
+
+def test_service_account_rejects_unknown_fields_and_is_tenant_scoped(tmp_path: Path) -> None:
+    raw = json.dumps(
+        {
+            "type": "service_account",
+            "private_key": "-----BEGIN PRIVATE KEY-----\nSYNTHETIC\n-----END PRIVATE KEY-----\n",
+            "client_email": "reader@example.test",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "unexpected_secret": "must-not-be-accepted",
+        }
+    )
+    vault = EncryptedFileCredentialVault(tmp_path)
+    with pytest.raises(ValueError, match="service account") as failure:
+        vault.store_service_account(
+            organization_id="thesis-org", service_account_json=raw, actor="operator"
+        )
+    assert "unexpected_secret" not in str(failure.value)
+
+    valid = json.dumps(
+        {
+            "type": "service_account",
+            "private_key": "-----BEGIN PRIVATE KEY-----\nSYNTHETIC\n-----END PRIVATE KEY-----\n",
+            "client_email": "reader@example.test",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+    )
+    receipt = vault.store_service_account(
+        organization_id="thesis-org", service_account_json=valid, actor="operator"
+    )
+    with pytest.raises(CredentialVaultError, match="not available"):
+        vault.resolve_service_account(receipt.reference_id, "other-org")
+    vault.revoke(receipt.reference_id, "thesis-org", actor="operator", reason="rollback")
+    with pytest.raises(CredentialVaultError, match="not available"):
+        vault.resolve_service_account(receipt.reference_id, "thesis-org")
+
+
+def test_service_account_input_size_is_bounded_before_json_parse(tmp_path: Path) -> None:
+    oversized = "{" + ("x" * 65_536) + "}"
+
+    with pytest.raises(ValueError, match="service account") as failure:
+        EncryptedFileCredentialVault(tmp_path).store_service_account(
+            organization_id="thesis-org",
+            service_account_json=oversized,
+            actor="operator",
+        )
+
+    assert oversized not in str(failure.value)

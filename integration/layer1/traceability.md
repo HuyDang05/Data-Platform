@@ -25,6 +25,18 @@ deployment, and production activation remain deferred.
 | GW-FR-002/006–009/013 | L5-M01 browser gateway | `src/data_platform/layer5/management_gateway/`; `tests/layer5/` | same evidence | DRAFT / FAIL-CLOSED |
 | GW-FR-003–005/011 | M03 durable transition | durable coordinator/store, Celery registration and tests | same evidence | PARTIAL — provider success pending |
 
+## 2026-10-22 multi-connector foundation delta
+
+| Scope | Contract/code | Verification | Honest status |
+| --- | --- | --- | --- |
+| M01 Drive configuration and credential reference | M01 v1 schema/runtime, encrypted service-account vault | configuration, vault, registration and secret-canary tests | implemented; no runtime claim |
+| M02 exact runtime binding | runtime registry and provider-owned factories | exact/fail-closed/architecture tests | MongoDB executable; Drive dev-gated |
+| M03 immutable connector snapshot | run value and mapper; neutral management facade | round-trip/retry/projection tests | deterministic evidence only |
+| L5 source-create union | OpenAPI discriminator and generated TypeScript | contract parity, API drift and frontend gates | contract synchronized |
+| Google Drive provider | `google-drive-metadata` 1.0.0 | injected-client metadata tests only | `BETA`, production `UNAVAILABLE` |
+
+Evidence: `evidence/l1-multi-connector-drive-contract-2026-10-22.md`. CP03-v2 remains NOT PASS.
+
 | GW-FR-001/010/012/014 | L5-M01 operational composition | main bootstrap, Layer 1 composition, ordered migrations, architecture/process tests | `evidence/l5-m01-operational-composition.md` | PARTIAL OPERATIONAL |
 | GW-FR-002/006–009/013 | L5-M01 browser gateway | `src/data_platform/layer5/management_gateway/`; `tests/layer5/` | same evidence | DRAFT / FAIL-CLOSED |
 | GW-FR-003–005/011 | M03 durable transition | durable coordinator/store, Celery registration and tests | same evidence | PARTIAL — provider success pending |

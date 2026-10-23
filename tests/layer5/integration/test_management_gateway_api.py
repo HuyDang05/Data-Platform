@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -73,7 +74,12 @@ def test_source_onboarding_exchanges_password_for_opaque_reference() -> None:
     class Vault:
         def store_username_password(self, **values: str) -> SimpleNamespace:
             assert values["password"] == "one-time-password"  # noqa: S105
-            return SimpleNamespace(reference_id=reference_id)
+            return SimpleNamespace(
+                reference_id=reference_id,
+                credential_type="USERNAME_PASSWORD",
+                masked_identifier="a**********r",
+                created_at=datetime(2026, 10, 23, tzinfo=UTC),
+            )
 
         def revoke(
             self, reference_id: UUID, organization_id: str, *, actor: str, reason: str

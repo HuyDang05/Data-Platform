@@ -89,11 +89,7 @@ def test_managed_broker_configuration_uses_file_backed_credentials(tmp_path: Pat
 
     settings = EnvironmentConfiguration(_env_file=None, **values)
 
-    expected_broker_url = (
-        "rediss://default:"
-        "broker%20value%3A%40%2F%25@"
-        "redis.example.com:16379/0"
-    )
+    expected_broker_url = "rediss://default:broker%20value%3A%40%2F%25@redis.example.com:16379/0"
     assert settings.broker_connection_url().get_secret_value() == expected_broker_url
     assert "broker value" not in repr(settings)
     assert "broker value" not in str(settings.broker_connection_url())
@@ -155,4 +151,14 @@ def test_budget_relationships_are_finite_and_bounded(
     values.update(overrides)
 
     with pytest.raises(ValidationError, match=message):
+        EnvironmentConfiguration(_env_file=None, **values)
+
+
+@pytest.mark.unit
+def test_google_drive_runtime_is_fail_closed_outside_development_or_test(tmp_path: Path) -> None:
+    values = _valid_settings(tmp_path)
+    assert EnvironmentConfiguration(_env_file=None, **values).enable_google_drive_runtime is False
+
+    values.update({"profile": "ci", "enable_google_drive_runtime": True})
+    with pytest.raises(ValidationError, match="Google Drive runtime"):
         EnvironmentConfiguration(_env_file=None, **values)

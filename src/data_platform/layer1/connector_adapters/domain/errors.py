@@ -42,3 +42,12 @@ class AdapterFailure:
     def __post_init__(self) -> None:
         if not self.code.startswith("L1-") or self.attempt < 1 or len(self.cause_fingerprint) != 64:
             raise ValueError("invalid normalized adapter failure")
+
+
+class ProviderMetadataError(RuntimeError):
+    """Sanitized provider failure carrying status only, never a native response body."""
+
+    def __init__(self, status: int | None, code: str) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code

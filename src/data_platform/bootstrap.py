@@ -174,7 +174,10 @@ def build_runtime(
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
     )
     layer1 = build_layer1_composition(
-        database=database, celery=celery, secret_root=runtime_settings.secret_root
+        database=database,
+        celery=celery,
+        secret_root=runtime_settings.secret_root,
+        enable_google_drive_runtime=runtime_settings.enable_google_drive_runtime,
     )
     return RuntimeContainer(
         settings=runtime_settings,

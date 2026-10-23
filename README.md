@@ -1,9 +1,10 @@
 # Data Platform — capability-gated Layer 1 transition
 
 This repository contains the executable foundation runtime and a partially assembled Layer 1.
-The main API exposes browser-safe management catalog/read surfaces and the worker registers durable
-run task names, but provider execution fails closed while all six thesis-core connectors remain
-`BETA`. Layer 1 is therefore **not operational or complete** and CP03-v2 remains NOT PASS.
+The main API exposes browser-safe management surfaces and provider-neutral durable run orchestration.
+MongoDB is executable through an exact-pinned runtime binding; Google Drive has a locked metadata
+contract but remains `BETA` and production `UNAVAILABLE`. Layer 1 is therefore **not complete** and
+CP03-v2 remains NOT PASS.
 
 ## Executable scope
 
@@ -15,10 +16,11 @@ Globally executable capabilities include:
 - browser-safe management catalog/source reads; and
 - foundation plus Layer 1 migration chains through the supported process role.
 
-Layer 1 has contracts, domain/application code, SQLAlchemy mappings, migrations, six injected-client
-metadata adapter implementations and durable run plumbing. The production composition intentionally
-does not execute providers: submitted runs fail with `CONNECTOR_NOT_AVAILABLE`, and no connector
-offers a create action until live evidence supports `AVAILABLE`. CP03-v2 is NOT PASS. Contract
+Layer 1 has contracts, domain/application code, SQLAlchemy mappings, migrations, provider-owned
+runtime factories and durable run plumbing. The production composition executes MongoDB through
+its exact adapter pin. Connectors without an enabled exact binding fail with
+`L1-CONNECTOR-NOT-AVAILABLE`; Google Drive execution additionally requires an explicit development
+flag and injected client factory, and is disabled by default. CP03-v2 is NOT PASS. Contract
 maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
 [P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable

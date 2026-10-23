@@ -106,13 +106,18 @@ class S3Scope(StrictContract):
 
 
 class GoogleDriveEndpoint(StrictContract):
+    shared_drive_id: NonEmpty | None = None
+    # Retained only for reading historical v1 records.
     drive_id: NonEmpty | None = None
     root_folder_id: NonEmpty | None = None
 
     @model_validator(mode="after")
-    def drive_xor_root(self) -> GoogleDriveEndpoint:
-        if bool(self.drive_id) == bool(self.root_folder_id):
-            raise ValueError("exactly one of drive_id or root_folder_id is required")
+    def one_drive_locator(self) -> GoogleDriveEndpoint:
+        if (
+            sum(bool(item) for item in (self.shared_drive_id, self.drive_id, self.root_folder_id))
+            > 1
+        ):
+            raise ValueError("Google Drive endpoint identifiers are mutually exclusive")
         return self
 
 
@@ -120,6 +125,9 @@ class GoogleDriveScope(StrictContract):
     root_folder_ids: Annotated[list[NonEmpty], Field(min_length=1)]
     include_mime_types: Annotated[list[NonEmpty], Field(min_length=1)]
     include_shared_drives: bool
+    recursive: bool = True
+    include_shortcuts: bool = False
+    max_depth: int = Field(default=20, ge=1, le=100)
 
 
 class RestOpenApiEndpoint(StrictContract):

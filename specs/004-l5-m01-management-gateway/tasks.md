@@ -89,3 +89,21 @@ independent files after their input checkpoint. Migration precedes integration; 
 - [ ] T040 [E] Record security scan and production-route/no-placeholder evidence before cutover per H07/H08 (missing).
 
 **Dependency**: T036 → T037/T038 → T039 → T040.
+
+## Phase 10: Discriminated source-create contract
+
+- [X] T041 [C] Replace the monomorphic create payload with `MongoDBSourceCreateRequest | GoogleDriveSourceCreateRequest` and an explicit `connector_key` discriminator mapping.
+- [X] T042 [A] Route one-time MongoDB and Google Drive credentials through the server-managed vault, revoke on failed registration and never return raw credential material.
+- [X] T043 [T] Verify discriminator structure, runtime/schema parity, Drive registration, secret absence and MongoDB backward compatibility.
+- [X] T044 [E] Synchronize generated consumers and record that the Drive request contract is accepted while its production runtime is fail-closed.
+
+**Dependency**: T041 → T042 → T043/T044. The gateway does not promote connector maturity.
+
+## Phase 11: Google Drive onboarding and durable actions
+
+- [X] T045 [A] Complete Google Drive source onboarding with one-time credential exchange, rollback/revoke on failed registration and DRAFT/NOT_RUN response semantics.
+- [X] T046 [S] Expose explicit validate/discover commands only; source creation and GET/refresh must not start provider work or expose Service Account JSON.
+- [X] T047 [T] Prove rollback, redaction, no-auto-run and durable command receipt behavior through gateway tests.
+- [X] T048 [E] Record CP-L1-B gateway evidence and development activation limitations.
+
+**Dependency**: T045 → T046 → T047 → T048.

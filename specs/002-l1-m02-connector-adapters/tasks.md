@@ -236,3 +236,23 @@ remain last. No provider infrastructure, frontend or migration task is authorize
 - [X] T099 [E] Record exact Wave B rollback and retain non-passing connectors as locked `BETA`/`NOT_IMPLEMENTED` in M02 traceability per H07/H08.
 
 **Dependency**: T093 → T094 → T095/T096/T098 → T097/T099. No provider receives a separate spec.
+
+## Phase 11: Exact runtime registry and Google Drive metadata contract
+
+- [X] T100 [D] Add an exact-pin `ConnectorRuntimeRegistry` binding connector, adapter version/checksum, config schema/parser, credential resolver, runtime factory, policy and cleanup.
+- [X] T101 [I] Move MongoDB construction into `MongoDBRuntimeFactory` and add a dependency-injected, development-gated `GoogleDriveRuntimeFactory` with no Google SDK dependency in common orchestration.
+- [X] T102 [C] Lock `google-drive-metadata` 1.0.0 and the Drive/folder/file metadata vocabulary while retaining catalog status `BETA`.
+- [X] T103 [T] Prove duplicate rejection, exact resolution, fail-closed `L1-CONNECTOR-NOT-AVAILABLE`, shared-drive metadata requests and architecture boundaries.
+- [X] T104 [E] Record runtime support separately from catalog maturity; production Google Drive remains unavailable by default.
+
+**Dependency**: T100 → T101/T102 → T103 → T104. There is no implicit latest-adapter fallback.
+
+## Phase 12: Restricted Google Drive provider runtime
+
+- [X] T105 [C] Define reviewed Google Drive metadata-only client and traversal contracts, including safe normalized provider failures.
+- [X] T106 [I] Add pinned Google auth/API dependencies and implement the restricted Drive v3 client with only `files.get` and `files.list`, metadata-readonly scope and bounded transient retry.
+- [X] T107 [D] Implement root validation plus BFS discovery for My Drive/Shared Drive, pagination, deduplication, depth and shortcut-cycle protection.
+- [X] T108 [T] Prove operation allow-list, field mask, root validation, multi-level traversal, pagination, shared-drive parameters and 401/403/404/429/5xx/timeout normalization.
+- [X] T109 [E] Retain Google Drive as development-gated until live evidence is supplied.
+
+**Dependency**: T105 → T106 → T107 → T108 → T109.

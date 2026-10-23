@@ -3,10 +3,16 @@
 import pytest
 
 from data_platform.layer1.source_registry.application.commands.register_source import RegisterSource
-from data_platform.layer1.source_registry.application.models import RegisterSourceInput
+from data_platform.layer1.source_registry.application.models import (
+    ConfigurationInput,
+    RegisterSourceInput,
+)
 from data_platform.layer1.source_registry.application.ports.facts import AdapterDescriptorStatus
+from data_platform.layer1.source_registry.domain.endpoints import GoogleDriveEndpoint
+from data_platform.layer1.source_registry.domain.enums import CredentialType, SourceType
 from data_platform.layer1.source_registry.domain.errors import SourceRegistryError
 from data_platform.layer1.source_registry.domain.identifiers import DisplayName, OwnerId, SourceKey
+from data_platform.layer1.source_registry.domain.scopes import GoogleDriveScope
 
 from .fakes import (
     AdapterDescriptorFake,
@@ -97,3 +103,46 @@ def test_adapter_failure_is_atomic_before_draft_construction() -> None:
     with pytest.raises(SourceRegistryError, match="not enabled"):
         service.execute(command(), metadata())
     assert not state.sources and not state.receipts and not state.outbox
+
+
+def test_google_drive_contract_persists_without_credential_material() -> None:
+    state = MemoryState()
+    service = RegisterSource(
+        MemoryUoWFactory(state),
+        OwnerDirectoryFake(),
+        CredentialDirectoryFake(credential_type=CredentialType.SERVICE_ACCOUNT),
+        UuidSequence(),
+        AdapterDescriptorFake(),
+    )
+    request = RegisterSourceInput(
+        SourceKey.parse("drive-documents"),
+        DisplayName.parse("Drive Documents"),
+        ConfigurationInput(
+            SourceType.GOOGLE_DRIVE,
+            GoogleDriveEndpoint(shared_drive_id="shared-drive-1"),
+            GoogleDriveScope(
+                ("folder-1",),
+                (
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "text/plain",
+                ),
+                True,
+                recursive=True,
+                include_shortcuts=False,
+                max_depth=20,
+            ),
+            configuration_input().credential_ref_id,
+        ),
+        OwnerId("team-integrations"),
+        OwnerId("owner-crm"),
+    )
+
+    created = service.execute(request, metadata(key="drive-create"))
+
+    persisted = next(iter(state.sources.values())).versions[1].configuration
+    assert created.status_code == 201
+    assert persisted.source_type is SourceType.GOOGLE_DRIVE
+    assert persisted.credential.credential_type is CredentialType.SERVICE_ACCOUNT
+    assert persisted.endpoint.shared_drive_id == "shared-drive-1"
+    assert persisted.scope.max_depth == 20

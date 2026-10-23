@@ -32,7 +32,7 @@ class DescriptorOperation(StrEnum):
 class AdapterDescriptorV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     adapter_key: Literal[
-        "postgresql", "mongodb", "s3-compatible", "google-drive", "rest-openapi", "mcp"
+        "postgresql", "mongodb", "s3-compatible", "google-drive-metadata", "rest-openapi", "mcp"
     ]
     adapter_version: str = Field(
         pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?$"

@@ -78,3 +78,18 @@ JSON. The contract is refined additively before generation and protected by drif
 changes the selected static root only after build and browser gates pass. Rollback selects
 `frontend/management-console` again; no database, connector or Layer 1 state is changed. The two
 frontends are never mounted at the same production root.
+
+## 2026-10-22 generated-client delta
+
+The generated API boundary now represents MongoDB and Google Drive create payloads as a
+`connector_key` discriminated union. The existing source wizard deliberately narrows its submission
+to MongoDB because the Drive runtime is not production `AVAILABLE`. Google Drive must not appear as
+a selectable creation path until backend catalog/action policy is promoted with live evidence.
+
+## 2026-10-23 development Google Drive wizard delta
+
+The wizard renders Google Drive only when the backend catalog explicitly returns it as `AVAILABLE`
+with `CREATE_SOURCE`; default production composition remains fail-closed. Development/test
+activation supports one-time Service Account paste/upload, reviewed Drive scope, masked review and
+DRAFT/NOT_RUN completion. Refresh never starts a run; Validate and Discover are separate commands.
+Component and browser journeys cover this path without promoting live-provider evidence.

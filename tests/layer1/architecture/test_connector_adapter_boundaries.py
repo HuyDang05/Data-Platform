@@ -43,3 +43,16 @@ def test_canonical_catalog_key_set_has_one_backend_owner() -> None:
         if "CATALOG_KEYS =" in path.read_text(encoding="utf-8"):
             owners.append(path.as_posix())
     assert owners == ["src/data_platform/layer1/connector_adapters/domain/catalog.py"]
+
+
+def test_common_management_orchestration_imports_no_provider_sdk_or_adapter() -> None:
+    content = Path("src/data_platform/layer1/management_runtime.py").read_text(encoding="utf-8")
+    for forbidden in (
+        "infrastructure.mongodb",
+        "infrastructure.wave_a",
+        "pymongo",
+        "googleapiclient",
+        'worker_id="mongodb-',
+        '"mongodb-metadata-v1"',
+    ):
+        assert forbidden not in content

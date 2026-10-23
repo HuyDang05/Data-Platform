@@ -51,6 +51,15 @@ class S3Client:
 class DriveClient:
     calls = []
 
+    def get_file(self, **kwargs):
+        self.calls.append(kwargs)
+        return {
+            "id": kwargs["fileId"],
+            "name": "root",
+            "mimeType": "application/vnd.google-apps.folder",
+            "trashed": False,
+        }
+
     def list_files(self, **kwargs):
         self.calls.append(kwargs)
         return {
@@ -86,6 +95,11 @@ def test_drive_uses_files_list_with_bounded_fields():
     page = adapter.discover()
     assert page.items[0].attributes["file_id"] == "f1"
     assert all("fields" in call and "content" not in call["fields"] for call in client.calls)
+    list_calls = [call for call in client.calls if "q" in call]
+    assert all(
+        call["supportsAllDrives"] and call["includeItemsFromAllDrives"] for call in list_calls
+    )
+    assert all("trashed = false" in call["q"] for call in list_calls)
 
 
 def test_failures_are_normalized_without_secret_text():

@@ -137,3 +137,21 @@
 
 **Dependency**: T061 → T062/T063. State retention is limited to the open wizard and does not authorize
 localStorage/sessionStorage persistence of credentials.
+
+## Phase 13: Multi-connector generated API boundary
+
+- [X] T064 [C] Consume the gateway `connector_key` discriminator and generated MongoDB/Google Drive source-create union without hand-editing generated TypeScript.
+- [X] T065 [T] Regenerate the API client and pass drift check, strict TypeScript compilation, lint, unit/component tests and production build while keeping the visible wizard MongoDB-only.
+- [X] T066 [E] Record that Google Drive UI activation remains out of scope until the backend connector is production `AVAILABLE`.
+
+**Dependency**: T064 → T065 → T066. Contract support does not make the Drive option selectable.
+
+## Phase 14: Google Drive source wizard and run journey
+
+- [X] T067 [C] Extend the browser model and route contract for a development-gated Google Drive onboarding path.
+- [X] T068 [S] Split MongoDB and Google Drive wizard fields, including Service Account upload/paste, roots, Shared Drive, recursion, MIME filters, shortcuts, max depth, masked review and sharing instructions.
+- [X] T069 [A] Submit the generated discriminated union once, clear credential input after completion and navigate to source detail without starting a run.
+- [X] T070 [T] Add component/browser journeys for create → refresh → validate → discover and assert no provider/content operation from the browser.
+- [X] T071 [E] Record CP-L1-B/CP-L1-C UI evidence and live acceptance steps.
+
+**Dependency**: T067 → T068/T069 → T070 → T071. Production remains fail-closed until release approval.

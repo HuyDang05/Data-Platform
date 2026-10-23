@@ -33,3 +33,19 @@
   open; adapter-level DDL/mapping/UoW/locking tests must not be represented as that proof.
 - Deferred NFR IDs remain outside completion claims until their dedicated clarification adds
   measurable verification.
+
+## 2026-10-22 multi-connector configuration delta
+
+| Requirement | Contract / implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Drive source configuration | `source-config-version-v1.schema.json`; Drive endpoint/scope runtime values | configuration schema/domain tests | PASS |
+| Service-account isolation | encrypted credential vault; opaque M01 credential reference | vault restart/invalid-input and registration secret-canary tests | PASS |
+| Persistence compatibility | existing versioned JSON endpoint/scope and adapter snapshot columns | migration check; no relational migration required | PASS |
+| Drive execution | M02 runtime registry/composition | production default | `UNAVAILABLE` / not promoted |
+
+## 2026-10-23 Service Account hardening
+
+The typed Service Account vault now enforces the reviewed required fields, whitelist and 64 KiB
+limit, encrypts once, resolves/revokes by organization, records actor context, and returns only a
+safe receipt. Unit and gateway tests cover restart, isolation, unknown fields, redaction and failed
+registration rollback. See `integration/layer1/evidence/l1-google-drive-onboarding-2026-10-23.md`.

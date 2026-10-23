@@ -443,8 +443,12 @@ export interface components {
             /** Format: uuid */
             correlation_id: string;
         };
-        SourceCreateRequest: {
-            /** @enum {string} */
+        SourceCreateRequest: components["schemas"]["MongoDBSourceCreateRequest"] | components["schemas"]["GoogleDriveSourceCreateRequest"];
+        MongoDBSourceCreateRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
             connector_key: "mongodb";
             source_key: string;
             display_name: string;
@@ -452,6 +456,19 @@ export interface components {
             technical_owner_id: string;
             endpoint: components["schemas"]["MongoDBEndpointInput"];
             scope: components["schemas"]["MongoDBScopeInput"];
+        };
+        GoogleDriveSourceCreateRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            connector_key: "google-drive";
+            source_key: string;
+            display_name: string;
+            credential: components["schemas"]["GoogleServiceAccountCredentialInput"];
+            technical_owner_id: string;
+            endpoint: components["schemas"]["GoogleDriveEndpointInput"];
+            scope: components["schemas"]["GoogleDriveScopeInput"];
         };
         MongoDBCredentialInput: {
             username: string;
@@ -472,6 +489,21 @@ export interface components {
             include_collections?: string[];
             exclude_collections?: string[];
         };
+        GoogleServiceAccountCredentialInput: {
+            /** Format: password */
+            service_account_json: string;
+        };
+        GoogleDriveEndpointInput: {
+            shared_drive_id?: string | null;
+        };
+        GoogleDriveScopeInput: {
+            root_folder_ids: string[];
+            recursive: boolean;
+            include_mime_types: string[];
+            include_shared_drives: boolean;
+            include_shortcuts: boolean;
+            max_depth: number;
+        };
         Source: {
             source_id: string;
             source_key: string;
@@ -485,6 +517,7 @@ export interface components {
             technical_owner_id: string;
             updated_at: string;
             credential_ref?: string;
+            credential_receipt?: components["schemas"]["CredentialReceipt"];
             configuration?: {
                 [key: string]: unknown;
             };
@@ -501,6 +534,15 @@ export interface components {
             publication_state?: string;
         } & {
             [key: string]: unknown;
+        };
+        CredentialReceipt: {
+            /** Format: uuid */
+            reference_id: string;
+            /** @enum {string} */
+            credential_type: "USERNAME_PASSWORD" | "SERVICE_ACCOUNT";
+            masked_identifier: string;
+            /** Format: date-time */
+            created_at: string;
         };
         SourcePage: {
             items: components["schemas"]["Source"][];

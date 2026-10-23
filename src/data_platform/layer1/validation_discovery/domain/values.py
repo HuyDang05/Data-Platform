@@ -46,6 +46,7 @@ class AdapterSnapshot:
     key: str
     version: str
     checksum: str
+    connector_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +79,18 @@ class RunSnapshot:
     policy_version: str
     budget: ExecutionBudget
     queued_at: datetime
+
+    @property
+    def connector_key(self) -> str:
+        """Connector identity retained with new snapshots; derive only for legacy rows."""
+        if self.adapter.connector_key:
+            return self.adapter.connector_key
+        legacy = {
+            "mongodb-metadata": "mongodb",
+            "google-drive-metadata": "google-drive",
+            "postgresql": "postgresql",
+        }
+        return legacy.get(self.adapter.key, self.adapter.key)
 
     @property
     def deadline(self) -> datetime:
