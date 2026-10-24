@@ -40,3 +40,12 @@ gateway and management web application. Their generated artifacts and status are
 
 Architecture rules are executable in `scripts/check_architecture.py` and
 `tests/architecture/test_boundaries.py`.
+
+## Layer 1 management release boundary
+
+The browser talks only to the L5 management gateway. L5 owns browser-safe composition and
+redaction; it does not call provider SDKs or persist Layer 1 state. Layer 1 owns connector runtime
+selection, metadata-only provider calls, durable runs/candidates/reviews/manifests/references and
+their organization scope. Layer 2 receives only an expiring read reference and eligible asset
+metadata after explicit publication. GET, refresh and polling paths are read-only. MongoDB document
+reads and Google Drive content/download/export calls are outside this boundary.

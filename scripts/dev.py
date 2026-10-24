@@ -24,7 +24,7 @@ COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
 EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
-LAYER1_MIGRATION_HEAD = "l1m03_0001"
+LAYER1_MIGRATION_HEAD = "l1m03_0002"
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{2,62}$")
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)(?:_FILE)?$")
@@ -229,7 +229,7 @@ def _prepare_secrets(config: ProfileConfig) -> None:
 
 
 def migration_check() -> dict[str, object]:
-    """Verify the executable foundation head and the empty Layer 1 namespace."""
+    """Verify the executable foundation and Layer 1 migration heads."""
     foundation = ScriptDirectory.from_config(Config(str(PROJECT_ROOT / "alembic.ini"))).get_heads()
     layer1 = ScriptDirectory.from_config(
         Config(str(PROJECT_ROOT / "alembic-layer1.ini"))
@@ -247,7 +247,7 @@ def quality() -> None:
         ("uv", "run", "mypy"),
         ("uv", "run", "python", "scripts/check_architecture.py"),
         ("uv", "run", "python", "scripts/verify_contracts.py"),
-        ("uv", "run", "pytest", "-m", "not integration and not e2e"),
+        ("uv", "run", "pytest"),
     )
     for command in commands:
         run_command(command)
@@ -302,7 +302,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if arguments.command == "verify":
         quality()
-        run_command(("uv", "run", "pytest", "-m", "integration", "--no-cov"))
         print(json.dumps({"ok": True, "command": arguments.command}))
         return 0
     config = ProfileConfig.for_profile(

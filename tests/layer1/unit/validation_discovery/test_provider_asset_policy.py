@@ -40,9 +40,7 @@ from data_platform.layer1.validation_discovery.domain.asset_policy import evalua
         ),
     ],
 )
-def test_google_drive_mime_policy_v1(
-    kind: str, mime: str | None, state: str, reason: str
-) -> None:
+def test_google_drive_mime_policy_v1(kind: str, mime: str | None, state: str, reason: str) -> None:
     result = evaluate_asset("google-drive", kind, {"mime_type": mime})
     assert (result.state, result.reason) == (state, reason)
     assert result.publishable_asset is (state == "ELIGIBLE")

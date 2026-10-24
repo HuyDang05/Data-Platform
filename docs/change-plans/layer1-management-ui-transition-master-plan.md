@@ -813,7 +813,7 @@ Thesis document tabs inspected:
 | git diff --check -- master plan | no whitespace errors; Windows LF-to-CRLF warning only |
 | python scripts/check_architecture.py --json | PASS, zero violations |
 | python scripts/verify_contracts.py --json | PASS, 31 schemas, 11 executable registry entries, runtime paths limited to foundation |
-| python scripts/dev.py migration-check | PASS, heads f000_0001 and l1m03_0001 |
+| python scripts/dev.py migration-check | PASS, heads f000_0001 and l1m03_0002 |
 | ruff check . | PASS |
 | ruff format --check . | FAIL: three pre-existing files would be reformatted |
 | mypy | PASS, 412 source files |

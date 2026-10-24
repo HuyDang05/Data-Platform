@@ -1,5 +1,9 @@
 # Management runtime cutover report
 
+> Historical decision from 2026-10-16. Superseded quality numbers are retained below for audit.
+> Current release-gate evidence is
+> `integration/layer1/evidence/l1-final-release-gate-2026-10-24.md`.
+
 Date: 2026-10-16. Decision: **NO-GO / NOT CUT OVER**.
 
 The React application and L5-M01 routes are implemented and browser-tested, but production parity
@@ -32,3 +36,15 @@ No legacy component was deleted in this checkpoint.
   no approved performance budget/result exists.
 
 Accordingly, neither `LAYER1_IMPLEMENTED = True` nor `L1-CP03-v2 PASS` is authorized.
+
+## 2026-10-24 addendum
+
+The automated gate now passes with 461 backend tests and 85.10% branch coverage; the management
+routes, Drive metadata candidate workflow, review/publication/handoff and migration head
+`l1m03_0002` are composed. The cutover decision remains **NO-GO / PENDING_EXTERNAL** because live
+Atlas, live owner-controlled Drive and recovery/backup evidence have not been supplied.
+
+The additive migration rollback is operational, not destructive: stop traffic, disable the new
+connector/action capability and restore the previous application build while retaining all rows.
+Do not downgrade `l1m03_0002` or delete candidate/manifest/reference tables during incident
+response. A schema downgrade requires a separately reviewed data-retention plan and backup proof.

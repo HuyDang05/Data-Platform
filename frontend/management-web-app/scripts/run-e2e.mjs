@@ -163,13 +163,13 @@ try {
     await page.getByText('Google Drive metadata tree', {exact: true}).waitFor();
     assert.ok(await page.getByText('report.pdf', {exact: true}).count() > 0);
     for (const operational of [
-      {path: 'assets', heading: 'Tài sản dữ liệu chưa khả dụng'},
-      {path: 'operations/runs', heading: 'Vận hành / Runs chưa khả dụng'},
-      {path: 'approvals', heading: 'Phê duyệt chưa khả dụng'},
-      {path: 'audit', heading: 'Nhật ký kiểm toán chưa khả dụng'},
+      {path: 'assets', heading: 'Tài sản & mô hình dữ liệu'},
+      {path: 'operations/runs', heading: 'Vận hành / Runs'},
+      {path: 'approvals', heading: 'Phê duyệt publication'},
+      {path: 'audit', heading: 'Nhật ký kiểm toán'},
     ]) {
       await page.goto(`http://127.0.0.1:4173/${operational.path}`);
-      await page.getByText(operational.heading, {exact: true}).waitFor();
+      await page.getByRole('heading', {name: operational.heading, exact: true}).waitFor();
       await page.keyboard.press('Tab');
       assert.notEqual(await page.evaluate(() => globalThis.document.activeElement?.tagName), 'BODY');
       audit = await new AxeBuilder({page}).analyze();

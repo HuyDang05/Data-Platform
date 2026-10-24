@@ -73,7 +73,7 @@ export function RunListPage() {
         {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/operations/runs/${value}`}>{String(value).slice(0, 12)}</Link>},
         {title: 'Loại', dataIndex: 'kind'},
         {title: 'Trạng thái', dataIndex: 'state', render: value => <Tag color={color(value)}>{value}</Tag>},
-        {title: 'Tiến độ', dataIndex: 'progress', render: value => <Progress percent={value} size="small" />},
+        {title: 'Tiến độ', dataIndex: 'progress', render: (value, item) => <Progress aria-label={`Tiến độ run ${item.run_id}`} percent={value} size="small" />},
         {title: 'Bắt đầu', dataIndex: 'created_at', render: value => new Date(value).toLocaleString('vi-VN')},
         {title: 'Correlation ID', dataIndex: 'correlation_id'},
       ]} />
@@ -98,7 +98,7 @@ export function RunDetailPage() {
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
     <Typography.Title level={2}>Run {run.run_id.slice(0, 12)}</Typography.Title>
     <Card>
-      <Progress percent={run.progress} status={run.state === 'FAILED' ? 'exception' : run.state === 'SUCCEEDED' ? 'success' : 'active'} />
+      <Progress aria-label={`Tiến độ run ${run.run_id}`} percent={run.progress} status={run.state === 'FAILED' ? 'exception' : run.state === 'SUCCEEDED' ? 'success' : 'active'} />
       <Descriptions column={1} items={[
         {key: 'state', label: 'Trạng thái', children: run.state},
         {key: 'step', label: 'Bước hiện tại', children: run.current_step},
@@ -110,9 +110,6 @@ export function RunDetailPage() {
         <Button type="primary" disabled={!run.allowed_actions.includes('RETRY')} loading={command.isPending} onClick={() => command.mutate('RETRY')}>Retry</Button>
       </Space>
       {command.isError && failure(command.error)}
-      {run.allowed_actions.includes('LEGACY_LOCK_NOTICE') && (
-      <Alert type="info" showIcon title="Action đang khóa" description="Cancel/retry chỉ được bật sau khi identity đến từ phiên đăng nhập tin cậy, không từ role header do browser tự khai báo." />
-      )}
     </Card>
     <Card title="Lịch sử bước"><Timeline items={history.map(item => ({children: `${item.step} · ${new Date(item.at).toLocaleString('vi-VN')}`}))} /></Card>
   </Space>;

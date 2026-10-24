@@ -57,9 +57,7 @@ def test_uncomposed_operational_queries_fail_closed_with_problem_details() -> No
     client = _client()
 
     for path in ("assets", "runs", "candidates", "audit"):
-        response = client.get(
-            f"/api/management/v1/{path}", headers={"X-Organization-ID": "org"}
-        )
+        response = client.get(f"/api/management/v1/{path}", headers={"X-Organization-ID": "org"})
         assert response.status_code == 503
         assert response.headers["content-type"].startswith("application/problem+json")
         assert response.json()["code"] == "MANAGEMENT_DEPENDENCY_UNAVAILABLE"
@@ -163,21 +161,24 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "X-Roles": "PLATFORM_ADMIN",
     }
     assert client.get("/api/management/v1/sources", headers=headers).json()["items"]
-    assert client.get(
-        f"/api/management/v1/sources/{source_id}", headers=OPERATOR_HEADERS
-    ).status_code == 200
+    assert (
+        client.get(f"/api/management/v1/sources/{source_id}", headers=OPERATOR_HEADERS).status_code
+        == 200
+    )
     accepted = client.post(
         f"/api/management/v1/sources/{source_id}/actions/discover",
         headers={**OPERATOR_HEADERS, "Idempotency-Key": "discover-1"},
     )
     assert accepted.status_code == 202 and accepted.headers["retry-after"] == "1"
     run_id = accepted.json()["run_id"]
-    assert client.get(
-        f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS
-    ).json()["state"] == "RUNNING"
-    assert client.get(
-        f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS
-    ).json()["state"] == "SUCCEEDED"
+    assert (
+        client.get(f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS).json()["state"]
+        == "RUNNING"
+    )
+    assert (
+        client.get(f"/api/management/v1/runs/{run_id}", headers=OPERATOR_HEADERS).json()["state"]
+        == "SUCCEEDED"
+    )
     retry = client.post(f"/api/management/v1/runs/{run_id}/actions/retry", headers=OPERATOR_HEADERS)
     assert retry.status_code == 202 and retry.json()["run_id"] != run_id
 

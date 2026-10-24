@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -160,10 +161,88 @@ def test_descriptor_owner_and_safe_projection_helpers() -> None:
     assert (
         runtime.Layer1ManagementFacade._safe_provider_code(RuntimeError()) == "L1-PROVIDER-FAILED"
     )
-    assert runtime.Layer1ManagementFacade._safe_provider_code(
-        ValueError("candidate structure exceeds the durable inline storage limit")
-    ) == "L1-CANDIDATE-STORAGE-LIMIT"
+    assert (
+        runtime.Layer1ManagementFacade._safe_provider_code(
+            ValueError("candidate structure exceeds the durable inline storage limit")
+        )
+        == "L1-CANDIDATE-STORAGE-LIMIT"
+    )
     assert run.snapshot.connector_key == "mongodb"
+
+
+def test_run_reads_are_organization_scoped_and_partial_runs_are_retryable() -> None:
+    partial = _run().finish(RunState.PARTIAL, now=datetime.now(UTC), code="TRANSIENT")
+    facade = _facade(partial)
+
+    assert facade.run(str(partial.run_id), "thesis-org")["allowed_actions"] == ["RETRY"]
+    with pytest.raises(LookupError, match="run was not found"):
+        facade.run(str(partial.run_id), "another-org")
+
+
+def test_dashboard_summary_composes_organization_scoped_operational_counts() -> None:
+    now = datetime.now(UTC)
+    source_id = uuid4()
+    candidate = SimpleNamespace(
+        source_id=source_id,
+        candidate_id=uuid4(),
+        organization_id="thesis-org",
+        structure={
+            "inline": json.dumps(
+                [
+                    {
+                        "kind": "COLLECTION",
+                        "identity": "sales.orders",
+                        "technical_metadata": {"collection": "orders"},
+                        "eligibility_state": "ELIGIBLE",
+                        "fact_origin": "DISCOVERED",
+                    }
+                ]
+            )
+        },
+        fingerprint="a" * 64,
+        change_type="INITIAL",
+        provenance={"policy_version": "mongodb-metadata-v1"},
+        state="READY",
+        created_at=now,
+    )
+    rows = deque(
+        [
+            [SimpleNamespace(lifecycle="ACTIVE")],
+            [SimpleNamespace(state="SUCCEEDED")],
+            [SimpleNamespace(state="RUNNING")],
+            [candidate],
+            [],
+            [
+                SimpleNamespace(
+                    occurred_at=now,
+                    action="DISCOVERY_COMPLETED",
+                    source_id=source_id,
+                    result="COMMITTED",
+                    correlation_id=uuid4(),
+                )
+            ],
+        ]
+    )
+
+    class Result:
+        def __init__(self, values: list[Any]) -> None:
+            self.values = values
+
+        def scalars(self) -> list[Any]:
+            return self.values
+
+    session = SimpleNamespace(execute=lambda _: Result(rows.popleft()))
+    facade = object.__new__(runtime.Layer1ManagementFacade)
+    facade._database = SimpleNamespace(session_factory=lambda: nullcontext(session))
+
+    summary = facade.dashboard_summary("thesis-org")
+
+    assert summary["source_summary"]["by_lifecycle"] == {"ACTIVE": 1}
+    assert summary["run_summary"]["by_state"] == {"SUCCEEDED": 1, "RUNNING": 1}
+    assert summary["asset_summary"]["by_eligibility"] == {"ELIGIBLE": 1}
+    assert summary["approval_summary"]["awaiting_review"] == 1
+    assert summary["platform_health"]["checks"]["redis"] == "UNAVAILABLE"
+    assert summary["recent_activity"][0]["action"] == "DISCOVERY_COMPLETED"
 
 
 @pytest.mark.parametrize(
@@ -434,9 +513,7 @@ def test_checkpointed_discovery_saves_every_page_and_resumes_without_partial_can
 
     facade = _facade(run)
     facade._drive_checkpoints = Store()
-    facade._save_candidate = lambda current, items, **kwargs: setattr(
-        facade, "saved_items", items
-    )
+    facade._save_candidate = lambda current, items, **kwargs: setattr(facade, "saved_items", items)
     result = facade._execute_checkpointed_discovery(run, Adapter())
 
     assert result.state is RunState.SUCCEEDED

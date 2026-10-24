@@ -99,11 +99,7 @@ def test_celery_shell_uses_managed_broker_credentials_from_file(tmp_path: Path) 
 
     app = create_celery_app(managed)
 
-    expected_broker_url = (
-        "rediss://default:"
-        "synthetic%20broker%20value@"
-        "redis.example.com:16379/0"
-    )
+    expected_broker_url = "rediss://default:synthetic%20broker%20value@redis.example.com:16379/0"
     assert app.conf.broker_url == expected_broker_url
 
 

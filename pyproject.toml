@@ -84,7 +84,7 @@ exclude_also = [
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = ["tests/gate_fixtures"]
+extend-exclude = ["tests/gate_fixtures", ".pytest-*", ".tmp"]
 
 [tool.ruff.format]
 docstring-code-format = true

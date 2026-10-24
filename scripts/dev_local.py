@@ -17,7 +17,7 @@ from data_platform.demo.seed_data import prepare_demo_business_data
 from data_platform.foundation.infrastructure.db.migrations import MigrationRunner
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-LAYER1_DEMO_HEAD = "l1m03_0001"
+LAYER1_DEMO_HEAD = "l1m03_0002"
 
 
 def prepare_demo(

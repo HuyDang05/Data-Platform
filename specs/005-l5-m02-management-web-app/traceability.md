@@ -112,3 +112,15 @@ Evidence: `integration/layer5/evidence/connector-aware-assets-ui-2026-10-23.md`.
 
 Production PostgreSQL migration/restore evidence remains linked from
 `integration/layer1/evidence/l1-m03-review-publication-handoff-2026-10-23.md`.
+
+## Final release-gate delta (2026-10-24)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Real dashboard and operational navigation | organization-scoped durable summary; Assets/Runs/Approvals/Audit routes | gateway/runtime tests and desktop/narrow E2E |
+| Complete source detail | sanitized config, runs, assets, candidate, manifest/handoff and audit queries | source-detail component tests; refresh-safe browser journey |
+| Backend-authoritative actions | cancel/retry/review/approve/publish consume `allowed_actions` | runtime/gateway tests; operational page tests |
+| Durable publication boundary | manifest, read reference, receipt, outbox and audit rows | `test_management_runtime_release_paths.py` and SQL boundary tests |
+| Recovery/security | restart/redelivery/cancel/stale/expiry tests; redaction and org isolation | full suite + security marker; final evidence report |
+| Repository quality | frozen lock, migration, Ruff, mypy, architecture/contracts, backend/frontend/E2E | 461 backend tests, 85.10% branch coverage; `l1-final-release-gate-2026-10-24.md` |
+| Live acceptance | owner-run Atlas/Drive and recovery rehearsal | `docs/runbooks/layer1-live-acceptance.md`; `PENDING_EXTERNAL` |

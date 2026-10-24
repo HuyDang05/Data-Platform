@@ -42,12 +42,15 @@ class DriveTraversalCheckpointV1:
     def __post_init__(self) -> None:
         if self.schema_version != "1.0":
             raise ValueError("unsupported Drive traversal checkpoint")
-        if min(
-            self.processed_pages,
-            self.processed_items,
-            self.processed_bytes,
-            self.excluded_trashed_items,
-        ) < 0:
+        if (
+            min(
+                self.processed_pages,
+                self.processed_items,
+                self.processed_bytes,
+                self.excluded_trashed_items,
+            )
+            < 0
+        ):
             raise ValueError("Drive traversal counters must be non-negative")
         if len(set(self.visited_folder_ids)) != len(self.visited_folder_ids):
             raise ValueError("visited Drive folders must be unique")

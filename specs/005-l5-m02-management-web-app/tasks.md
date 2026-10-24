@@ -191,3 +191,22 @@ MongoDB during page load or bypass the explicit-action policy.
 - [X] T087 [E] Link UI evidence to CP-L1-D/E without treating preview state as production storage proof.
 
 **Dependency**: T082 → T083/T084 → T085 → T086 → T087.
+
+## Phase 18: Layer 1 final release gate
+
+- [X] T088 [A] Compose organization-scoped dashboard metrics and honest platform-health
+  availability from durable backend state.
+- [X] T089 [S] Enable Assets, Runs, Approvals and Audit production routes and use backend
+  `allowed_actions` for cancel/retry/review/publication.
+- [X] T090 [T] Add release-path persistence, idempotency, review-gate and SQL adapter tests and
+  restore repository branch coverage to at least 85% without exclusions.
+- [X] T091 [T] Run Ruff, mypy, architecture, contracts, backend, frontend, accessibility, API drift,
+  security and desktop/narrow browser gates.
+- [X] T092 [D] Update migration head, local/Drive/live runbooks, traceability and checkpoint
+  evidence with an honest pending-external decision.
+- [ ] T093 [E] Execute owner-credential MongoDB Atlas and Google Drive live acceptance, recovery,
+  backup/restore and failure-injection rehearsal.
+- [ ] T094 [E] Approve CP-L1-A…F and production Google Drive activation against an exact commit.
+
+**Dependency**: T088/T089 → T090/T091 → T092 → T093 → T094. T093/T094 require project-owner
+credentials and infrastructure and are intentionally not simulated.

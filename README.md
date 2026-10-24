@@ -1,10 +1,11 @@
 # Data Platform — capability-gated Layer 1 transition
 
-This repository contains the executable foundation runtime and a partially assembled Layer 1.
+This repository contains the executable foundation runtime and a release-candidate Layer 1.
 The main API exposes browser-safe management surfaces and provider-neutral durable run orchestration.
-MongoDB is executable through an exact-pinned runtime binding; Google Drive has a locked metadata
-contract but remains `BETA` and production `UNAVAILABLE`. Layer 1 is therefore **not complete** and
-CP03-v2 remains NOT PASS.
+MongoDB and Google Drive have exact-pinned metadata runtimes, durable candidate/review/publication
+state and Layer 2 handoff projections. Google Drive remains disabled by default outside development
+and test until owner-supplied live acceptance is recorded. Layer 1 is therefore **not complete** and
+CP03-v2 remains NOT PASS (`LAYER1_PENDING_COMPLETION`).
 
 ## Executable scope
 
@@ -19,8 +20,10 @@ Globally executable capabilities include:
 Layer 1 has contracts, domain/application code, SQLAlchemy mappings, migrations, provider-owned
 runtime factories and durable run plumbing. The production composition executes MongoDB through
 its exact adapter pin. Connectors without an enabled exact binding fail with
-`L1-CONNECTOR-NOT-AVAILABLE`; Google Drive execution additionally requires an explicit development
-flag and injected client factory, and is disabled by default. CP03-v2 is NOT PASS. Contract
+`L1-CONNECTOR-NOT-AVAILABLE`; Google Drive execution additionally requires an explicit activation
+flag and service-account credential reference, and is disabled by default in production. The
+dashboard, source detail, connector-aware assets, runs, approvals, audit, publication and handoff
+read models are composed from durable backend state. CP03-v2 is NOT PASS. Contract
 maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
 [P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable
@@ -62,9 +65,10 @@ against already configured PostgreSQL/Redis, use:
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
 
-This is a development entry point, not cutover evidence. MongoDB Atlas source creation,
-validation and metadata-only discovery are enabled; the other core connectors remain locked until
-their own executable evidence is complete.
+This is a development entry point, not cutover evidence. MongoDB Atlas and feature-gated Google
+Drive source creation, validation and metadata-only discovery are implemented. DynamoDB,
+Cassandra, S3-compatible and SharePoint remain BETA/view-only; the nine extended connectors are
+catalog/read-only. See the [live acceptance runbook](docs/runbooks/layer1-live-acceptance.md).
 
 `down` never removes volumes. The reset did not connect to, migrate, truncate or delete any
 pre-existing database or Docker volume.
@@ -72,7 +76,8 @@ pre-existing database or Docker volume.
 ## Quality contract
 
 The local gate verifies the frozen environment, formatting, lint, strict typing, architecture,
-the executable contract registry, and non-integration tests. The architecture gate enforces:
+the executable contract registry, and the complete repository test suite with the configured
+branch-coverage threshold. The architecture gate enforces:
 
 - foundation/shared do not import layers;
 - Layer 1 domain remains framework-free;

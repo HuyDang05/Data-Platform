@@ -271,8 +271,7 @@ class Layer1ManagementFacade:
             "approval_summary": {
                 "status": "AVAILABLE",
                 "awaiting_review": sum(
-                    candidate.state in {"READY", "PENDING_APPROVAL"}
-                    for candidate in candidates
+                    candidate.state in {"READY", "PENDING_APPROVAL"} for candidate in candidates
                 ),
                 "approved_not_published": sum(
                     candidate.state == "APPROVED" for candidate in candidates

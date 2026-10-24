@@ -59,9 +59,7 @@ def _require_free_management_ports() -> None:
         )
 
 
-def _terminate_process_tree(
-    process: subprocess.Popen[bytes], *, platform: str = os.name
-) -> None:
+def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str = os.name) -> None:
     if process.poll() is not None:
         return
     if platform == "nt":

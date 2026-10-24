@@ -18,14 +18,14 @@ production code and are not Spec-Kit modules.
   bootstrap, deployment, and production activation remain pending; this is not checkpoint PASS.
 - `L1-CP03-v1 — Legacy PostgreSQL`: **SUPERSEDED / HISTORICAL / NOT PASS FOR CURRENT SCOPE**.
   Its PostgreSQL evidence remains regression/reference evidence only.
-- `L1-CP03-v2 — Thesis-Core Operational E2E`: **NOT PASS (2026-10-16)**. Six core adapter shapes
-  and browser-safe catalog/read surfaces exist, but all six remain `BETA`; no live NoSQL plus
-  unstructured-file UI-to-handoff journey has passed, repository coverage is 81.43% (<85%), and
-  trusted session-derived RBAC, production provider execution, recovery/performance and cutover
-  evidence remain incomplete.
+- `L1-CP03-v2 — Thesis-Core Operational E2E`: **NOT PASS / PENDING_EXTERNAL (2026-10-24)**.
+  MongoDB and feature-gated Google Drive now have automated UI-to-handoff paths; repository branch
+  coverage is 85.10% and the deterministic quality gates pass. Owner-controlled live Atlas and
+  Drive journeys plus live restart/outage/backup recovery evidence are still missing. DynamoDB,
+  Cassandra, S3-compatible and SharePoint remain BETA/view-only and the nine extended connectors
+  remain catalog/read-only. See `evidence/l1-final-release-gate-2026-10-24.md`.
 
-The global composition now exposes capability-gated management reads and durable run plumbing, but
-provider execution deliberately fails closed while no connector is `AVAILABLE`. This is partial
-assembly, not Layer 1 activation or CP03-v2 completion. Production activation stays gated on the
-outstanding evidence and separate approval; see `evidence/l1-cp03-postgresql-layer1.md`.
+The global composition exposes capability-gated management reads, durable runs, candidates,
+publication and handoff. Production Google Drive activation stays fail-closed pending the external
+evidence and separate approval. This is a release candidate, not CP03-v2 completion.
 

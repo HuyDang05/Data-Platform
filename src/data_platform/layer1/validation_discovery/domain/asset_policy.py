@@ -43,18 +43,14 @@ _FOLDER_MIME = "application/vnd.google-apps.folder"
 _SHORTCUT_MIME = "application/vnd.google-apps.shortcut"
 
 
-def evaluate_asset(
-    connector_key: str, kind: str, metadata: dict[str, Any]
-) -> EligibilityResult:
+def evaluate_asset(connector_key: str, kind: str, metadata: dict[str, Any]) -> EligibilityResult:
     """Return an explicit, reason-coded decision without filename inference."""
     if connector_key == "google-drive":
         return _evaluate_google_drive(kind, metadata)
     if connector_key == "mongodb":
         if kind == "COLLECTION":
             return EligibilityResult("ELIGIBLE", "MONGODB_COLLECTION_HANDOFF_READY", True)
-        return EligibilityResult(
-            "OUT_OF_SCOPE", "MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE", False
-        )
+        return EligibilityResult("OUT_OF_SCOPE", "MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE", False)
     return EligibilityResult("NEEDS_REVIEW", "CONNECTOR_POLICY_NOT_DEFINED", False)
 
 

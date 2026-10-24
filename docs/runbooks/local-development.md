@@ -1,7 +1,8 @@
-# Foundation local development
+# Foundation and Layer 1 local development
 
-The Architecture Reset baseline runs only the foundation. Layer 1 is a non-implemented
-skeleton and must not be enabled by configuration.
+The default production profile keeps incomplete connector capabilities fail-closed. The current
+Layer 1 release candidate composes MongoDB and feature-gated Google Drive metadata runtimes plus
+the management UI; this does not by itself authorize production activation.
 
 ## Inspect and verify
 
@@ -12,8 +13,9 @@ uv run python scripts/dev.py quality
 uv run python scripts/dev.py verify
 ```
 
-`doctor` is read-only. `migration-check` expects foundation head `f000_0001` and an empty
-Layer 1 revision chain.
+`doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
+`l1m03_0002`. `quality` and `verify` run the same complete deterministic repository gate; neither
+performs live provider acceptance.
 
 ## Start and stop
 
@@ -88,15 +90,19 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
-`/api/management` to L5-M01. The canonical production composition currently enables Dashboard,
-Connectors, the Sources list, MongoDB Atlas source creation/detail, and explicit MongoDB
-validation/discovery. Assets discovered for a MongoDB source are visible on its detail page.
-Approvals, publication, Audit and Settings remain visibly disabled where their production
-projection is not composed. No page load starts validation, discovery or publication.
+`/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Runs, Approvals and Audit use
+real backend projections. Settings remains unavailable. Source detail exposes sanitized config
+history, validation/discovery history, connector-aware metadata trees, candidate review,
+publication/manifest history, handoff and activity. No page load, refresh or polling request starts
+validation, discovery or publication; commands require an explicit allowed action.
 
 For Atlas onboarding, follow [mongodb-atlas-ui-onboarding.md](mongodb-atlas-ui-onboarding.md).
 The UI accepts the credential once, stores only an encrypted server-side reference, and never
 requires editing `.env` or a source file.
+
+For Google Drive setup, follow [google-drive-setup.md](google-drive-setup.md). For the owner-run
+release proof covering both live providers and restart/recovery, follow
+[layer1-live-acceptance.md](layer1-live-acceptance.md).
 
 After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
 the sole frontend root. A successful `npm run build` alone does not authorize that switch. Do not

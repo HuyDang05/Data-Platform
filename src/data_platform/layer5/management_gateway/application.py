@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import asdict
 from datetime import datetime
 from inspect import signature
@@ -125,11 +126,8 @@ class GatewayService:
         reader = self._source_reader
         summary = getattr(reader, "dashboard_summary", None) if reader is not None else None
         if callable(summary) and organization_id:
-            try:
+            with suppress(Exception):
                 result.update(cast(dict[str, Any], sanitize_projection(summary(organization_id))))
-            except Exception:
-                # Dashboard remains useful and honest when an optional aggregate is unavailable.
-                pass
         return result
 
     def connectors(self) -> list[dict[str, Any]]:

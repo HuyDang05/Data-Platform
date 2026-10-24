@@ -38,7 +38,7 @@ def test_prepare_runs_safe_migrations_then_seeds_and_checks_health(monkeypatch: 
 
     assert calls == ["foundation", "layer1", "compatible", "business-data", "seed"]
     assert report["health"] == "healthy"
-    assert report["layer1_migration"] == "l1m03_0001"
+    assert report["layer1_migration"] == "l1m03_0002"
     assert report["demo_rows"] == {"demo_customers": 3}
 
 

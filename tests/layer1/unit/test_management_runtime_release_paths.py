@@ -1,0 +1,370 @@
+"""Release-path tests for the durable Layer 1 management facade."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import deque
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+
+from data_platform.layer1 import management_runtime as runtime
+from data_platform.layer1.source_registry.infrastructure.db.models import (
+    ConfigVersionRow,
+    SourceRow,
+)
+from data_platform.layer1.validation_discovery.infrastructure.db.models import (
+    AuditEventRow,
+    CandidateReviewRow,
+    CommandReceiptRow,
+    DiscoveryRunRow,
+    ManifestCandidateRow,
+    OutboxEventRow,
+    ReadReferenceRow,
+    SourceManifestRow,
+)
+
+
+class _Result:
+    def __init__(self, values: list[Any]) -> None:
+        self._values = values
+
+    def scalars(self) -> list[Any]:
+        return self._values
+
+
+class _Session:
+    def __init__(
+        self,
+        *,
+        scalars: list[Any] | None = None,
+        executes: list[list[Any]] | None = None,
+        gets: dict[tuple[type[Any], UUID], Any] | None = None,
+    ) -> None:
+        self.scalar_values = deque(scalars or [])
+        self.execute_values = deque(executes or [])
+        self.get_values = gets or {}
+        self.added: list[Any] = []
+
+    def scalar(self, _statement: Any) -> Any:
+        return self.scalar_values.popleft() if self.scalar_values else None
+
+    def execute(self, _statement: Any) -> _Result:
+        if self.execute_values:
+            return _Result(self.execute_values.popleft())
+        return _Result([item for item in self.added if isinstance(item, CandidateReviewRow)])
+
+    def get(self, row_type: type[Any], identifier: UUID, **_kwargs: Any) -> Any:
+        return self.get_values.get((row_type, identifier))
+
+    def add(self, value: Any) -> None:
+        self.added.append(value)
+
+    def flush(self) -> None:
+        return None
+
+
+class _SessionFactory:
+    def __init__(self, session: _Session) -> None:
+        self.session = session
+
+    def __call__(self) -> Any:
+        return nullcontext(self.session)
+
+    def begin(self) -> Any:
+        return nullcontext(self.session)
+
+
+def _facade(session: _Session) -> runtime.Layer1ManagementFacade:
+    value = object.__new__(runtime.Layer1ManagementFacade)
+    value._database = SimpleNamespace(session_factory=_SessionFactory(session))
+    return value
+
+
+def _asset(identity: str = "gdrive://drive-1/file-1", state: str = "ELIGIBLE") -> dict[str, Any]:
+    return {
+        "kind": "FILE",
+        "identity": identity,
+        "parent": "gdrive://drive-1/root",
+        "technical_metadata": {
+            "drive_id": "drive-1",
+            "root_folder_id": "root",
+            "file_id": "file-1",
+            "mime_type": "application/pdf",
+            "path": "/Policy.pdf",
+        },
+        "eligibility_state": state,
+        "eligibility_reason": "MIME policy v1",
+        "fact_origin": "DISCOVERED",
+        "provenance": {"provider": "google-drive", "content_read": False},
+    }
+
+
+def _candidate(*, state: str = "APPROVED", eligibility: str = "ELIGIBLE") -> Any:
+    now = datetime.now(UTC)
+    return SimpleNamespace(
+        candidate_id=uuid4(),
+        organization_id="thesis-org",
+        source_id=uuid4(),
+        config_version_id=uuid4(),
+        discovery_run_id=uuid4(),
+        structure={"inline": json.dumps([_asset(state=eligibility)])},
+        fingerprint="a" * 64,
+        change_type="INITIAL",
+        provenance={
+            "policy_version": "google-drive-mime-v1",
+            "source_binding": "immutable",
+        },
+        state=state,
+        decision_version=0,
+        created_at=now,
+    )
+
+
+def _asset_id(candidate: Any) -> str:
+    return hashlib.sha256(f"{candidate.candidate_id}:gdrive://drive-1/file-1".encode()).hexdigest()[
+        :32
+    ]
+
+
+def test_publish_creates_manifest_reference_receipt_outbox_and_audit(monkeypatch: Any) -> None:
+    candidate = _candidate()
+    discovery = SimpleNamespace(
+        state="SUCCEEDED",
+        run_id=candidate.discovery_run_id,
+        validation_run_id=uuid4(),
+        config_hash="b" * 64,
+        policy_version="google-drive-mime-v1",
+        adapter_snapshot={"key": "google-drive-metadata", "version": "1.0.0", "checksum": "c" * 64},
+    )
+    source = SimpleNamespace(
+        source_id=candidate.source_id,
+        organization_id="thesis-org",
+        lifecycle="ACTIVE",
+    )
+    config = SimpleNamespace(
+        config_version_id=candidate.config_version_id,
+        source_id=candidate.source_id,
+        credential_ref_id=uuid4(),
+    )
+    session = _Session(
+        scalars=[None, candidate, None],
+        executes=[[], []],
+        gets={
+            (DiscoveryRunRow, candidate.discovery_run_id): discovery,
+            (SourceRow, candidate.source_id): source,
+            (ConfigVersionRow, candidate.config_version_id): config,
+        },
+    )
+    prepared: list[Any] = []
+    monkeypatch.setattr(
+        runtime,
+        "SqlM03SourcePublicationParticipant",
+        lambda: SimpleNamespace(prepare=lambda fact, _session: prepared.append(fact)),
+    )
+
+    receipt = _facade(session).publish(
+        str(candidate.candidate_id),
+        actor="reviewer",
+        reason="approved for Layer 2",
+        expected_version=0,
+        idempotency_key="publish-1",
+        organization_id="thesis-org",
+    )
+
+    assert receipt["manifest_version"] == 1
+    assert receipt["handoff"]["eligible_assets"][0]["mime_type"] == "application/pdf"
+    assert receipt["handoff"]["eligible_assets"][0]["provenance"]["content_read"] is False
+    assert candidate.state == "PUBLISHED" and candidate.decision_version == 1
+    assert prepared[0].candidate_id == candidate.candidate_id
+    assert any(isinstance(item, SourceManifestRow) for item in session.added)
+    assert any(isinstance(item, ReadReferenceRow) for item in session.added)
+    assert any(isinstance(item, CommandReceiptRow) for item in session.added)
+    assert any(isinstance(item, OutboxEventRow) for item in session.added)
+    assert any(isinstance(item, AuditEventRow) for item in session.added)
+
+
+def test_publish_replays_matching_receipt_and_rejects_key_reuse() -> None:
+    candidate_id = str(uuid4())
+    request = {
+        "candidate_id": candidate_id,
+        "expected_version": 2,
+        "reason": "release",
+    }
+    request_hash = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+    existing = SimpleNamespace(request_hash=request_hash, result={"manifest_version": 3})
+
+    replay = _facade(_Session(scalars=[existing])).publish(
+        candidate_id,
+        actor="reviewer",
+        reason="release",
+        expected_version=2,
+        idempotency_key="publish-2",
+    )
+    assert replay == {"manifest_version": 3, "replayed": True}
+
+    with pytest.raises(runtime.ManagementConflict, match="idempotency key payload differs"):
+        _facade(_Session(scalars=[SimpleNamespace(request_hash="different")])).publish(
+            candidate_id,
+            actor="reviewer",
+            reason="release",
+            expected_version=2,
+            idempotency_key="publish-2",
+        )
+
+
+def test_review_asset_resolves_needs_review_and_records_audit() -> None:
+    candidate = _candidate(state="READY", eligibility="NEEDS_REVIEW")
+    session = _Session(scalars=[candidate, 0], executes=[[]])
+
+    projection = _facade(session).review_asset(
+        str(candidate.candidate_id),
+        _asset_id(candidate),
+        decision="ELIGIBLE",
+        actor="reviewer",
+        reason="verified MIME from provider metadata",
+        expected_version=0,
+        organization_id="thesis-org",
+    )
+
+    assert projection["assets"][0]["eligibility_state"] == "ELIGIBLE"
+    assert projection["assets"][0]["review"]["actor"] == "reviewer"
+    assert "APPROVE" in projection["allowed_actions"]
+    assert candidate.decision_version == 1
+    assert any(isinstance(item, AuditEventRow) for item in session.added)
+
+
+def test_candidate_decision_enforces_review_gate_then_approves() -> None:
+    blocked = _candidate(state="READY", eligibility="NEEDS_REVIEW")
+    with pytest.raises(runtime.ManagementConflict, match="all reviews must be resolved"):
+        _facade(_Session(scalars=[blocked], executes=[[]])).decide_candidate(
+            str(blocked.candidate_id),
+            action="APPROVE",
+            actor="reviewer",
+            reason="approve",
+            expected_version=0,
+        )
+
+    candidate = _candidate(state="READY")
+    session = _Session(scalars=[candidate, 0], executes=[[], []])
+    projection = _facade(session).decide_candidate(
+        str(candidate.candidate_id),
+        action="APPROVE",
+        actor="reviewer",
+        reason="all assets checked",
+        expected_version=0,
+    )
+    assert projection["state"] == "APPROVED"
+    assert projection["allowed_actions"] == ["PUBLISH"]
+
+
+def test_read_models_return_runs_assets_candidates_manifests_and_audit() -> None:
+    now = datetime.now(UTC)
+    candidate = _candidate()
+    validation = SimpleNamespace(
+        run_id=uuid4(),
+        source_id=candidate.source_id,
+        state="SUCCEEDED",
+        terminal_code=None,
+        queued_at=now - timedelta(minutes=2),
+        completed_at=now - timedelta(minutes=1),
+    )
+    discovery = SimpleNamespace(
+        run_id=candidate.discovery_run_id,
+        source_id=candidate.source_id,
+        state="PARTIAL",
+        terminal_code="PAGE_LIMIT",
+        queued_at=now,
+        completed_at=now,
+    )
+    manifest = SimpleNamespace(
+        manifest_id=uuid4(),
+        manifest_version=1,
+        source_id=candidate.source_id,
+        config_version_id=candidate.config_version_id,
+        candidate_id=candidate.candidate_id,
+        fingerprint="d" * 64,
+        status="CURRENT",
+        published_at=now,
+        content={"assets": [_asset()]},
+    )
+    reference = SimpleNamespace(status="ACTIVE")
+    audit = SimpleNamespace(
+        event_id=uuid4(),
+        metadata_json={"actor": "reviewer", "reason": "verified"},
+        action="CANDIDATE_APPROVED",
+        source_id=candidate.source_id,
+        occurred_at=now,
+        correlation_id=uuid4(),
+        result="COMMITTED",
+    )
+
+    runs, _ = _facade(_Session(executes=[[validation], [discovery]])).list_runs("thesis-org")
+    assert [item["kind"] for item in runs] == ["discover", "validate"]
+    assert runs[0]["allowed_actions"] == ["RETRY"]
+
+    assets, _ = _facade(_Session(executes=[[candidate], []])).list_assets("thesis-org")
+    assert assets[0]["asset_id"] == _asset_id(candidate)
+    assert assets[0]["hierarchy"][0]["kind"] == "DRIVE"
+
+    candidate_session = _Session(executes=[[candidate], []], scalars=[0])
+    candidates, _ = _facade(candidate_session).list_candidates("thesis-org")
+    assert candidates[0]["publication_gate"] == "READY_FOR_PUBLICATION"
+
+    manifest_session = _Session(executes=[[manifest]], scalars=[reference])
+    manifests, _ = _facade(manifest_session).manifests(str(candidate.source_id), "thesis-org")
+    assert manifests[0]["handoff_state"] == "ACTIVE"
+
+    audits, _ = _facade(_Session(executes=[[audit]])).list_audit("thesis-org")
+    assert audits[0]["actor"] == "reviewer"
+    assert audits[0]["reason"] == "verified"
+
+
+def test_handoff_requires_active_unexpired_reference() -> None:
+    now = datetime.now(UTC)
+    candidate = _candidate(state="PUBLISHED")
+    published_asset = runtime.Layer1ManagementFacade._candidate_assets(candidate)[0]
+    manifest = SimpleNamespace(
+        manifest_id=uuid4(),
+        manifest_version=1,
+        source_id=candidate.source_id,
+        config_version_id=candidate.config_version_id,
+        candidate_id=candidate.candidate_id,
+        fingerprint="e" * 64,
+        published_at=now,
+        content={"assets": [published_asset]},
+        organization_id="thesis-org",
+    )
+    reference = SimpleNamespace(
+        reference_id=uuid4(), status="ACTIVE", expires_at=now + timedelta(hours=1)
+    )
+    source = SimpleNamespace(lifecycle="ACTIVE")
+    session = _Session(
+        scalars=[reference],
+        gets={
+            (SourceManifestRow, manifest.manifest_id): manifest,
+            (SourceRow, candidate.source_id): source,
+            (ManifestCandidateRow, candidate.candidate_id): candidate,
+        },
+    )
+    handoff = _facade(session).handoff(str(manifest.manifest_id), "thesis-org")
+    assert handoff["read_reference"]["revocation_state"] == "ACTIVE"
+    assert handoff["eligible_assets"][0]["eligibility"] == "ELIGIBLE"
+
+    expired = SimpleNamespace(
+        reference_id=uuid4(), status="ACTIVE", expires_at=now - timedelta(seconds=1)
+    )
+    expired_session = _Session(
+        scalars=[expired],
+        gets={
+            (SourceManifestRow, manifest.manifest_id): manifest,
+            (SourceRow, candidate.source_id): source,
+        },
+    )
+    with pytest.raises(runtime.ManagementConflict, match="no longer valid"):
+        _facade(expired_session).handoff(str(manifest.manifest_id), "thesis-org")

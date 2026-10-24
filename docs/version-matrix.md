@@ -21,7 +21,7 @@
 | openapi-typescript / openapi-fetch | 7.13.0 / 0.17.0 |
 | Vitest / Playwright | 4.1.11 / 1.64.1 |
 | Foundation migration | `f000_0001` |
-| Layer 1 migration head | `l1m03_0001`; fresh/upgrade cutover evidence pending |
+| Layer 1 migration head | `l1m03_0002`; automated head check passes; fresh/upgrade live cutover evidence pending |
 | Layer 1 contracts | Mixed DRAFT/implemented; see `integration/layer1/contract-registry.md` |
 | Six core connector adapters | Injected-client metadata adapters; all `BETA`, VIEW-only |
 | Layer 2 runtime | absent |
