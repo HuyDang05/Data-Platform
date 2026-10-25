@@ -29,6 +29,7 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
         project_root=tmp_path,
     )
     environment = {**os.environ, **config.compose_environment()}
+    assert environment["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == ("f000_0001,l1m03_0002")
     completed = subprocess.run(  # noqa: S603
         [*compose_command(config, "config", "--services")],
         cwd=Path.cwd(),
@@ -40,3 +41,19 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
     )
 
     assert set(completed.stdout.splitlines()) == {"operational-db", "redis", "api", "worker"}
+
+    compose = Path("infra/compose.yml").read_text(encoding="utf-8")
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    assert "DATA_PLATFORM_CREDENTIAL_STORE_ROOT: /var/lib/data-platform/credentials" in compose
+    assert "credential-data:/var/lib/data-platform/credentials" in compose
+    assert "credential-data:" in compose
+    assert (
+        'DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS}"'
+        in compose
+    )
+    assert (
+        "DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME: "
+        '"${DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME:-false}"' in compose
+    )
+    assert "SUPPORTED_MIGRATION_HEADS=f000_0001,l1m03_0002" in dockerfile
+    assert "chown -R app:app /var/lib/data-platform" in dockerfile

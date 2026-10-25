@@ -11,7 +11,7 @@ def test_main_composition_registers_real_durable_run_tasks_without_demo(tmp_path
     celery = Celery("layer1-composition-test", broker="memory://")
 
     composition = build_layer1_composition(
-        database=database, celery=celery, secret_root=tmp_path / "secrets"
+        database=database, celery=celery, credential_store_root=tmp_path / "credentials"
     )
 
     assert composition.ready

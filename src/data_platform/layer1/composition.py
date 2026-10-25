@@ -104,7 +104,7 @@ def build_layer1_composition(
     *,
     database: DatabaseRuntime,
     celery: Celery,
-    secret_root: Path | None = None,
+    credential_store_root: Path | None = None,
     enable_google_drive_runtime: bool = False,
     google_drive_client_factory: Callable[
         [ServiceAccountMaterial, OperationalSourceConfigV1], DriveMetadataClient
@@ -114,9 +114,9 @@ def build_layer1_composition(
     catalog = build_connector_catalog_service(
         frozenset({"google-drive"}) if enable_google_drive_runtime else frozenset()
     )
-    if secret_root is None:
-        raise ValueError("secret_root is required for production source management")
-    credential_vault = EncryptedFileCredentialVault(secret_root)
+    if credential_store_root is None:
+        raise ValueError("credential_store_root is required for production source management")
+    credential_vault = EncryptedFileCredentialVault(credential_store_root)
     durable_runs = DurableRunCoordinator(
         SqlDurableRunStore(database.session_factory), CeleryRunDispatcher(celery)
     )

@@ -37,7 +37,16 @@ deployment, and production activation remain deferred.
 
 Evidence: `evidence/l1-multi-connector-drive-contract-2026-10-22.md`. CP03-v2 remains NOT PASS.
 
-| GW-FR-001/010/012/014 | L5-M01 operational composition | main bootstrap, Layer 1 composition, ordered migrations, architecture/process tests | `evidence/l5-m01-operational-composition.md` | PARTIAL OPERATIONAL |
-| GW-FR-002/006–009/013 | L5-M01 browser gateway | `src/data_platform/layer5/management_gateway/`; `tests/layer5/` | same evidence | DRAFT / FAIL-CLOSED |
-| GW-FR-003–005/011 | M03 durable transition | durable coordinator/store, Celery registration and tests | same evidence | PARTIAL — provider success pending |
+## 2026-10-24 closure reconciliation
+
+| Scope | Code/test/evidence | Result |
+| --- | --- | --- |
+| M01 source/config/vault and tenant-safe projections | source-registry suites; management runtime release paths | AUTOMATED PASS; live Atlas restart remains PENDING_EXTERNAL |
+| M02 MongoDB/Drive exact-pinned metadata runtimes | runtime registry, MongoDB/Drive adapter and provider-boundary suites | AUTOMATED PASS; Drive production activation remains PENDING_EXTERNAL |
+| M03 durable candidate/review/publication/handoff | `l1m03_0002`; release-path, SQL-boundary and security suites | AUTOMATED PASS; live provider/recovery/restore remains PENDING_EXTERNAL |
+| L5-M01 gateway and L5-M02 UI | generated API, component/a11y/build and desktop/narrow E2E | AUTOMATED PASS; browser evidence is synthetic |
+| Repository gate | `quality` and `verify`: 464 tests, 85.10% branch coverage | PASS on `READY_FOR_FINAL_COMMIT` tree |
+
+Evidence: `evidence/l1-final-release-gate-2026-10-24.md` and
+`evidence/l1-recovery-backup-2026-10-24.md`. No row promotes CP03-v2.
 

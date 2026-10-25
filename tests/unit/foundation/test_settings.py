@@ -71,6 +71,18 @@ def test_settings_load_secrets_only_from_scoped_files(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+def test_credential_store_is_separate_from_read_only_secret_inputs(tmp_path: Path) -> None:
+    values = _valid_settings(tmp_path)
+    credential_store = tmp_path / "durable-credentials"
+    values["credential_store_root"] = credential_store
+
+    settings = EnvironmentConfiguration(_env_file=None, **values)
+
+    assert settings.credential_store_root == credential_store
+    assert settings.credential_store_root != settings.secret_root
+
+
+@pytest.mark.unit
 def test_managed_broker_configuration_uses_file_backed_credentials(tmp_path: Path) -> None:
     values = _valid_settings(tmp_path)
     secret_root = values["secret_root"]

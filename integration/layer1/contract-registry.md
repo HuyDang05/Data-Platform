@@ -75,9 +75,3 @@ additive to the v1 contracts and does not change the meaning of `ELIGIBLE`: the 
 Layer 2 handoff, not content-validated. Contract/API drift and automated browser gates pass, but
 maturity remains `LIVE_ACCEPTANCE_PENDING` until owner-run Atlas and Drive evidence is approved.
 
-The 2026-10-24 release-candidate delta composes durable provider-aware candidates, per-asset review,
-manifest publication and expiring Layer 2 read references through the L5 management gateway. It is
-additive to the v1 contracts and does not change the meaning of `ELIGIBLE`: the asset is eligible for
-Layer 2 handoff, not content-validated. Contract/API drift and automated browser gates pass, but
-maturity remains `LIVE_ACCEPTANCE_PENDING` until owner-run Atlas and Drive evidence is approved.
-

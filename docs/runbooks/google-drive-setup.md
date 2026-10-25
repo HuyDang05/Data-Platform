@@ -20,8 +20,16 @@ screenshots or evidence.
 
 ## Configure and run locally
 
-Start the management stack as described in `local-development.md`. Set the documented Google Drive
-activation flag only in the development/test process environment. In the UI:
+Start the management stack as described in `local-development.md`. Enable the runtime only for the
+development/test Compose invocation, then leave the credential entry to the UI:
+
+```powershell
+$env:DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME = "true"
+.venv\Scripts\python.exe scripts/dev.py up --profile development
+```
+
+The Compose default remains `false`; this command does not enable Google Drive in production. In
+the UI:
 
 1. Open **Connectors → Google Drive → Tạo nguồn**.
 2. Paste or upload the service-account JSON once. The review step must show only masked identity

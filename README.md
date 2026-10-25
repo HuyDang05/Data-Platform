@@ -37,7 +37,7 @@ change any checkpoint status.
 src/data_platform/
 ├── foundation/        # executable platform foundation
 ├── shared/            # stable cross-module kernel/contracts/observability
-├── layer1/            # partially assembled, provider execution capability-gated
+├── layer1/            # release candidate, provider execution capability-gated
 └── bootstrap.py       # foundation plus guarded management composition root
 ```
 

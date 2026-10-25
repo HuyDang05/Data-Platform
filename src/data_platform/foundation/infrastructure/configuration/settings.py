@@ -68,6 +68,7 @@ class EnvironmentConfiguration(BaseSettings):
     operational_identity: DatabaseIdentity
     operational_user: str = Field(min_length=1, max_length=63)
     secret_root: Path
+    credential_store_root: Path | None = None
     operational_password_file: Path
     dev_token_file: Path
     broker_url: str | None = None

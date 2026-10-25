@@ -7,7 +7,7 @@ x-app: &app
       APP_VERSION: "${DATA_PLATFORM_APP_VERSION:?application version is required}"
       SOURCE_REVISION: "${DATA_PLATFORM_SOURCE_REVISION:?source revision is required}"
       BUILT_AT: "${DATA_PLATFORM_BUILT_AT:?build time is required}"
-      SUPPORTED_MIGRATION_HEAD: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEAD:?migration head is required}"
+      SUPPORTED_MIGRATION_HEADS: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS:?migration heads are required}"
   environment: &app-environment
     DATA_PLATFORM_PROFILE: "${DATA_PLATFORM_PROFILE:?profile is required}"
     DATA_PLATFORM_ENVIRONMENT_ID: "${DATA_PLATFORM_ENVIRONMENT_ID:?environment is required}"
@@ -20,16 +20,20 @@ x-app: &app
     DATA_PLATFORM_OPERATIONAL_IDENTITY__DATABASE: "${DATA_PLATFORM_OPERATIONAL_DATABASE:?operational database is required}"
     DATA_PLATFORM_OPERATIONAL_USER: "${DATA_PLATFORM_OPERATIONAL_USER:?operational user is required}"
     DATA_PLATFORM_SECRET_ROOT: /run/secrets
+    DATA_PLATFORM_CREDENTIAL_STORE_ROOT: /var/lib/data-platform/credentials
     DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE: /run/secrets/operational-password
     DATA_PLATFORM_DEV_TOKEN_FILE: /run/secrets/dev-token
     DATA_PLATFORM_BROKER_URL: redis://redis:6379/0
     DATA_PLATFORM_APP_VERSION: "${DATA_PLATFORM_APP_VERSION}"
     DATA_PLATFORM_SOURCE_REVISION: "${DATA_PLATFORM_SOURCE_REVISION}"
     DATA_PLATFORM_BUILT_AT: "${DATA_PLATFORM_BUILT_AT}"
-    DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEAD}"
+    DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS: "${DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS}"
+    DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME: "${DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME:-false}"
   secrets:
     - operational-password
     - dev-token
+  volumes:
+    - credential-data:/var/lib/data-platform/credentials
   depends_on:
     operational-db:
       condition: service_healthy
@@ -132,6 +136,7 @@ secrets:
 
 volumes:
   operational-data:
+  credential-data:
 
 networks:
   core:

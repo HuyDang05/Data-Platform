@@ -61,7 +61,7 @@ from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 
 
@@ -176,7 +176,9 @@ def build_runtime(
     layer1 = build_layer1_composition(
         database=database,
         celery=celery,
-        secret_root=runtime_settings.secret_root,
+        credential_store_root=(
+            runtime_settings.credential_store_root or runtime_settings.secret_root
+        ),
         enable_google_drive_runtime=runtime_settings.enable_google_drive_runtime,
     )
     return RuntimeContainer(

@@ -49,3 +49,11 @@ The typed Service Account vault now enforces the reviewed required fields, white
 limit, encrypts once, resolves/revokes by organization, records actor context, and returns only a
 safe receipt. Unit and gateway tests cover restart, isolation, unknown fields, redaction and failed
 registration rollback. See `integration/layer1/evidence/l1-google-drive-onboarding-2026-10-23.md`.
+
+## 2026-10-24 closure status
+
+The canonical management composition now uses durable source/config rows, an encrypted
+organization-scoped credential-reference vault and sanitized source/detail projections. The full
+461-test gate and security marker pass. Atlas create/discover persistence after API/worker restart,
+real database reconnect/concurrency and cutover evidence remain `PENDING_EXTERNAL`; M01 does not
+independently promote CP03-v2.

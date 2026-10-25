@@ -93,3 +93,11 @@ Evidence: `integration/layer1/evidence/l1-google-drive-onboarding-2026-10-23.md`
 | Live Drive acceptance | development-gated runtime | user-owned provider run | `PENDING_EXTERNAL` |
 
 Evidence: `integration/layer1/evidence/l1-asset-candidate-model-2026-10-23.md`.
+
+## 2026-10-24 closure status
+
+MongoDB and development-gated Google Drive exact runtime bindings pass adapter, registry,
+metadata-only, retry/error, deterministic asset and security regression suites. Zod/Vitest patch
+updates do not change connector contracts. Live Atlas/Drive provider audit and Drive production
+promotion remain `PENDING_EXTERNAL`; S3-compatible, DynamoDB, Cassandra and SharePoint remain
+BETA/view-only and the extended connectors remain catalog-only.

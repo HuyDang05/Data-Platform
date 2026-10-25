@@ -124,3 +124,8 @@ Production PostgreSQL migration/restore evidence remains linked from
 | Recovery/security | restart/redelivery/cancel/stale/expiry tests; redaction and org isolation | full suite + security marker; final evidence report |
 | Repository quality | frozen lock, migration, Ruff, mypy, architecture/contracts, backend/frontend/E2E | 461 backend tests, 85.10% branch coverage; `l1-final-release-gate-2026-10-24.md` |
 | Live acceptance | owner-run Atlas/Drive and recovery rehearsal | `docs/runbooks/layer1-live-acceptance.md`; `PENDING_EXTERNAL` |
+
+The 2026-10-24 closure rerun patched Zod to 4.6.7 and Vitest to 4.1.12. `npm ci`, API drift,
+typecheck, lint, 22 unit/component tests, accessibility, production build, desktop/narrow E2E and
+`npm audit` all pass; audit reports zero vulnerabilities. The run used unsupported Node 23.7.0, so
+supported-Node release sign-off plus T093/T094 remain pending.

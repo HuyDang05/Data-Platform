@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from scripts.dev import ProfileConfig, collect_doctor_report, compose_command, run_command
+from scripts.dev import ProfileConfig, collect_doctor_report, compose_command, run_command, up
 
 from data_platform.bootstrap import build_runtime, create_api_process
 from data_platform.foundation.api.app import create_app
@@ -147,6 +147,15 @@ def test_safe_command_dispatcher_uses_exact_project_and_no_shell(tmp_path: Path)
 
 
 @pytest.mark.unit
+def test_profile_advertises_all_independent_migration_heads(tmp_path: Path) -> None:
+    config = ProfileConfig.for_profile("test", run_id="headset", project_root=tmp_path)
+
+    assert config.compose_environment()["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
+        "f000_0001,l1m03_0002"
+    )
+
+
+@pytest.mark.unit
 def test_doctor_accepts_pinned_uv_version_from_standard_version_output() -> None:
     outputs = {
         ("uv", "--version"): "uv 0.12.7 (build metadata)\n",
@@ -160,3 +169,20 @@ def test_doctor_accepts_pinned_uv_version_from_standard_version_output() -> None
     assert checks["uv"].passed is True
     assert checks["docker-compose"].passed is True
     assert checks["docker-daemon"].passed is True
+
+
+@pytest.mark.unit
+def test_up_builds_application_image_before_running_migrations(tmp_path: Path) -> None:
+    config = ProfileConfig.for_profile("test", run_id="buildbeforemigrate", project_root=tmp_path)
+
+    with patch("scripts.dev.run_command") as run:
+        up(config)
+
+    commands = [call.args[0] for call in run.call_args_list]
+    assert commands == [
+        compose_command(config, "config", "--quiet"),
+        compose_command(config, "up", "--detach", "operational-db", "redis"),
+        compose_command(config, "build", "api", "worker"),
+        compose_command(config, "run", "--rm", "api", "migrate"),
+        compose_command(config, "up", "--detach", "api", "worker"),
+    ]

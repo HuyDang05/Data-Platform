@@ -13,6 +13,8 @@ Status: **L1-M03 MODULE-LOCAL IMPLEMENTED / L1-CP03 NOT PASS**.
 - [L1-CP03 PostgreSQL checkpoint](l1-cp03-postgresql-layer1.md)
 - [Multi-connector foundation and Google Drive contract (2026-10-22)](l1-multi-connector-drive-contract-2026-10-22.md)
 - [Google Drive onboarding and durable metadata discovery (2026-10-23)](l1-google-drive-onboarding-2026-10-23.md)
+- [Layer 1 final release gate (2026-10-24)](l1-final-release-gate-2026-10-24.md)
+- [Layer 1 recovery and backup matrix (2026-10-24)](l1-recovery-backup-2026-10-24.md)
 
 M03 evidence was observed on 2026-10-12 (Asia/Saigon) from base commit
 `2ecbd33097464dbb50b3cf01e2c4346c6dd5ce91` in a dirty Windows/Python 3.12.11 worktree and an

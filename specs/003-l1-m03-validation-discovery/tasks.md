@@ -171,11 +171,11 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [ ] T127 [P] [T] Inject failure at every mandatory M01/M03 publication effect plus lost response/dispatcher sent-mark crash to prove one commit, total rollback, one receipt/outbox row, and exactly-once consumer effect in `tests/layer1/integration/validation_discovery/test_atomicity_and_delivery.py` (AC10/13).
 - [ ] T128 [P] [T] Exercise all 14 routes, roles/audiences, statuses, headers, pagination, allowed actions, 410 states, safe problems, payload limits, and unknown-field rejection through the module-local app in `tests/layer1/integration/validation_discovery/test_management_api.py`.
 - [ ] T129 [P] [T] Verify the M02 PostgreSQL adapter uses metadata-only least-privilege statements, stable bounded pages, TLS, normalized errors, cleanup, and no business-table query in `tests/layer1/integration/connector_adapters/test_postgresql_validation_discovery.py` (AC02–03/07/12, CP03).
-- [ ] T130 [P] [T] Verify Celery redelivery, durable lease authority, run wake-up, revoke inbox, expiry/retention batching, and outbox retry/release with no provider work in commit transactions in `tests/layer1/integration/validation_discovery/test_workers.py` (AC01/09/11/13–14).
-- [ ] T131 [P] [T] Prove tenant/role/audience isolation, non-disclosure, TLS/egress fail-closed behavior, credential-after-TLS, canary absence across DB/log/trace/audit/outbox/contracts/artefacts/API, and prohibited operations in `tests/layer1/security/validation_discovery/test_isolation_and_sanitization.py` (AC02–03/12).
-- [ ] T132 [P] [T] Measure healthy validation p95, each six-source reference discovery volume, page/memory bounds, 32 KiB/1 MiB/10 MiB limits, queue/outbox behavior, and telemetry cardinality in `tests/layer1/performance/validation_discovery/test_budgets.py`.
-- [ ] T133 [P] [T] Verify 90-day evidence cleanup boundaries, lifetime history, immutable artefact checksum, fingerprint recomputation, backup/restore referential integrity, and retention audit in `tests/layer1/integration/validation_discovery/test_retention_and_restore.py` (BR14, AC14).
-- [ ] T134 [T] Execute the real PostgreSQL source/config → validate → discover → canonicalize/classify → atomic publish → manifest/reference/outbox → Layer 2 resolve → replacement/redelivery journey in `tests/layer1/e2e/checkpoints/test_cp03_postgresql_layer1.py` with no business-row query or secret returned by M03 (BR01–14, AC01–14).
+- [ ] T130 [P] [T] PENDING_EXTERNAL — deterministic worker/redelivery coverage passes in `tests/layer1/integration/validation_discovery/test_workers.py`; real Redis/Celery redelivery, durable lease and outage rehearsal remains CP-L1-F evidence (AC01/09/11/13–14).
+- [ ] T131 [P] [T] PENDING_EXTERNAL — the 12-test security marker and sanitization suite pass; deployment TLS/egress plus cross-sink canary evidence still requires the reference environment (AC02–03/12).
+- [ ] T132 [P] [T] OUT_OF_CURRENT_SCOPE for six-provider performance sign-off — the current completion scope measures MongoDB and Google Drive only. Deterministic payload/budget tests pass; thesis-scale live p95/resource evidence is retained under CP-L1-F.
+- [ ] T133 [P] [T] PENDING_EXTERNAL — retention/checksum round-trip tests pass, but a real recoverable PostgreSQL backup/restore rehearsal and retained audit evidence are missing (BR14, AC14).
+- [ ] T134 [T] SUPERSEDED — the PostgreSQL golden path is CP03-v1 historical evidence. CP03-v2 now requires independent live MongoDB Atlas and Google Drive UI-to-recovery journeys tracked by L5-M02 T093/T094 and CP-L1-A through CP-L1-F.
 
 **Test checkpoint**: T110–T134 must pass with no skip, xfail, placeholder, fake PostgreSQL checkpoint, or hidden provider retry. Unit/application branch coverage for M03 is at least 90%; repository-wide coverage remains at least the configured threshold.
 
@@ -321,3 +321,11 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [X] T183 [E] Record automated CP-L1-D/E evidence and keep live PostgreSQL/provider dependencies explicit.
 
 **Dependency**: T177 → T178/T179 → T180 → T181/T182 → T183.
+
+## 2026-10-24 closure reconciliation
+
+T145–T160 are historical convergence rows and are `SUPERSEDED` where T161–T183 provide the
+provider-neutral run, durable Drive checkpoint, candidate and production review/publication
+implementation. They remain unchecked because their original wording includes live provider,
+broker and PostgreSQL recovery evidence that is still `PENDING_EXTERNAL`. The authoritative
+remaining acceptance work is L5-M02 T093/T094 plus CP-L1-A through CP-L1-F.

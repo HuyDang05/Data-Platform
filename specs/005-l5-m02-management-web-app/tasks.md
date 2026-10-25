@@ -210,3 +210,11 @@ MongoDB during page load or bypass the explicit-action policy.
 
 **Dependency**: T088/T089 → T090/T091 → T092 → T093 → T094. T093/T094 require project-owner
 credentials and infrastructure and are intentionally not simulated.
+
+## 2026-10-24 closure reconciliation
+
+T028/T034/T035/T039/T043/T045/T046/T049 are superseded where later phases T055–T092 provide the
+same source, asset, run, review, responsive and evidence behavior. Thesis-scale performance,
+default cutover, owner-credential live acceptance, recovery and approval remain open under
+T047/T048/T060/T093/T094. The automated frontend gate passes; it does not satisfy those external
+tasks.

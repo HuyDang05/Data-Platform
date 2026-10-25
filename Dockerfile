@@ -5,7 +5,7 @@ FROM python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f14
 ARG APP_VERSION=0.1.0
 ARG SOURCE_REVISION=0000000000000000000000000000000000000000
 ARG BUILT_AT=1970-01-01T00:00:00Z
-ARG SUPPORTED_MIGRATION_HEAD=f000_0001
+ARG SUPPORTED_MIGRATION_HEADS=f000_0001,l1m03_0002
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -33,7 +33,7 @@ ARG APP_GID=10001
 ARG APP_VERSION=0.1.0
 ARG SOURCE_REVISION=0000000000000000000000000000000000000000
 ARG BUILT_AT=1970-01-01T00:00:00Z
-ARG SUPPORTED_MIGRATION_HEAD=f000_0001
+ARG SUPPORTED_MIGRATION_HEADS=f000_0001,l1m03_0002
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -41,16 +41,18 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     DATA_PLATFORM_APP_VERSION="${APP_VERSION}" \
     DATA_PLATFORM_SOURCE_REVISION="${SOURCE_REVISION}" \
     DATA_PLATFORM_BUILT_AT="${BUILT_AT}" \
-    DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS="${SUPPORTED_MIGRATION_HEAD}"
+    DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS="${SUPPORTED_MIGRATION_HEADS}"
 
 LABEL org.opencontainers.image.title="KLTN Data Platform" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.created="${BUILT_AT}" \
-      io.kltn.data-platform.migration-head="${SUPPORTED_MIGRATION_HEAD}"
+      io.kltn.data-platform.migration-heads="${SUPPORTED_MIGRATION_HEADS}"
 
 RUN groupadd --gid "${APP_GID}" app \
-    && useradd --uid "${APP_UID}" --gid app --create-home --shell /usr/sbin/nologin app
+    && useradd --uid "${APP_UID}" --gid app --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /var/lib/data-platform/credentials \
+    && chown -R app:app /var/lib/data-platform
 
 WORKDIR /app
 

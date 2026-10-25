@@ -109,3 +109,12 @@ Evidence: `integration/layer1/evidence/l1-asset-candidate-model-2026-10-23.md`.
 | Live PostgreSQL migration/backup/restore | deployment database | fresh/upgrade/restore execution | PENDING_EXTERNAL |
 
 Evidence: `integration/layer1/evidence/l1-m03-review-publication-handoff-2026-10-23.md`.
+
+## 2026-10-24 closure status
+
+Durable candidates, mixed eligibility, review concurrency, idempotent publication, immutable
+manifest/reference/handoff, restart-safe projections and secret-safe automated paths pass in the
+461-test gate. M03 T130–T134 are explicitly classified in `tasks.md`: automated portions pass, the
+PostgreSQL golden path is superseded, and real broker/provider/backup-restore proof remains
+`PENDING_EXTERNAL`. Evidence: `integration/layer1/evidence/l1-final-release-gate-2026-10-24.md`
+and `integration/layer1/evidence/l1-recovery-backup-2026-10-24.md`.

@@ -250,6 +250,14 @@ self-attestation as evidence.
 - [ ] T108 [T] Prove concurrent commands, database reconnect, fresh/upgrade migration failure handling and tenant non-disclosure in `tests/layer1/integration/source_registry/` per H03/H05/H09 (missing).
 - [ ] T109 [E] Record M01 security/migration/cutover evidence without activating Layer 1 in `integration/layer1/evidence/l1-m01-hardening.md` per H07–H09 (missing).
 
+## 2026-10-24 closure reconciliation
+
+T102–T106 are functionally superseded by the production source/vault/runtime work referenced by
+L5-M02 T055–T059 and the final release evidence; their old unchecked boxes are retained as history,
+not as a claim that the code is absent. T089–T092 and T107–T109 remain `PENDING_EXTERNAL` where they
+require real PostgreSQL concurrency/reconnect/cutover proof. Automated M01 regressions pass in the
+461-test gate; no live checkpoint is promoted.
+
 **Dependency**: T102–T106 → T107 → T108 → T109.
 
 ## Phase 13: Multi-connector configuration contract

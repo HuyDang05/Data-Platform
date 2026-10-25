@@ -111,7 +111,9 @@ class ProfileConfig:
             "DATA_PLATFORM_APP_VERSION": __version__,
             "DATA_PLATFORM_SOURCE_REVISION": revision,
             "DATA_PLATFORM_BUILT_AT": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-            "DATA_PLATFORM_SUPPORTED_MIGRATION_HEAD": FOUNDATION_MIGRATION_HEAD,
+            "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS": ",".join(
+                (FOUNDATION_MIGRATION_HEAD, LAYER1_MIGRATION_HEAD)
+            ),
         }
 
 
@@ -259,9 +261,10 @@ def up(config: ProfileConfig) -> None:
     environment = compose_environment(config)
     run_command(compose_command(config, "config", "--quiet"), env=environment)
     run_command(
-        compose_command(config, "up", "--detach", "--build", "operational-db", "redis"),
+        compose_command(config, "up", "--detach", "operational-db", "redis"),
         env=environment,
     )
+    run_command(compose_command(config, "build", "api", "worker"), env=environment)
     run_command(compose_command(config, "run", "--rm", "api", "migrate"), env=environment)
     run_command(compose_command(config, "up", "--detach", "api", "worker"), env=environment)
 

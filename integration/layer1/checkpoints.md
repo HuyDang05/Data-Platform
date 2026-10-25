@@ -29,3 +29,9 @@ The global composition exposes capability-gated management reads, durable runs, 
 publication and handoff. Production Google Drive activation stays fail-closed pending the external
 evidence and separate approval. This is a release candidate, not CP03-v2 completion.
 
+The 2026-10-24 closure rerun is `READY_FOR_FINAL_COMMIT` against base
+`9e6baf4ab6ab6e110485ee3bc9abd56a30ebb4b2`. Automated backend/frontend/security gates pass, but
+Docker services, owner credentials, supported-Node release sign-off and CP-L1-A through CP-L1-F
+live evidence are unavailable in the current environment. This does not change the checkpoint
+decision.
+

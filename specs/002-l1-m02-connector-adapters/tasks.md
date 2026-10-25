@@ -266,3 +266,10 @@ remain last. No provider infrastructure, frontend or migration task is authorize
 - [X] T114 [E] Record sanitized automated evidence while retaining the production Drive gate.
 
 **Dependency**: T110/T111 → T112 → T113 → T114.
+
+## 2026-10-24 closure reconciliation
+
+The earlier Wave A rows T085–T092 are `SUPERSEDED` by T100–T114 for MongoDB and Google Drive.
+S3-compatible execution is `OUT_OF_CURRENT_SCOPE` and remains BETA/view-only. T095/T098 have
+deterministic conformance/security/budget coverage but are not six-provider live evidence; T096
+remains `PENDING_EXTERNAL`. Production Google Drive activation is not authorized.

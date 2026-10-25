@@ -107,3 +107,12 @@ independent files after their input checkpoint. Migration precedes integration; 
 - [X] T048 [E] Record CP-L1-B gateway evidence and development activation limitations.
 
 **Dependency**: T045 → T046 → T047 → T048.
+
+## 2026-10-24 closure reconciliation
+
+The final production composition now supplies durable M01/M02/M03 facades, gateway routes,
+organization-scoped projections, backend allowed actions, workers and deterministic
+restart/idempotency/security tests. Earlier unchecked T010/T012/T014–T017/T021/T024/T027/T029/T032
+and T036–T040 are retained as historical convergence rows; implementation portions are superseded
+by the later release phases, while deployment-profile CSRF/CORS, real broker/database recovery and
+cutover evidence remain `PENDING_EXTERNAL`. See `l1-final-release-gate-2026-10-24.md`.

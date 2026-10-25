@@ -28,6 +28,10 @@ uv run python scripts/dev.py down
 runs the forward foundation migration, then starts API and worker. `down` is scoped to the
 validated Compose project and never passes `--volumes`.
 
+Provider credentials are encrypted in the separate durable `credential-data` volume. Docker
+secrets remain read-only under `/run/secrets`; the runtime never writes vault keys or encrypted
+credential records into that mount. `down` preserves both operational and credential volumes.
+
 The active services are exactly `operational-db`, `redis`, `api`, and `worker`.
 Existing volumes from the superseded architecture are not adopted or deleted.
 
