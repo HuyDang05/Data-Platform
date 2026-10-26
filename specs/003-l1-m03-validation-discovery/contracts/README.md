@@ -1,6 +1,7 @@
-# L1-M03 DRAFT Contract Candidates
+# L1-M03 Contract Registry
 
-These machine-readable contracts are Phase 1 design outputs. They are not runtime contracts, an implementation baseline, or evidence that L1-CP03 passed.
+Most entries remain draft. The 2026-10-26 L1→L2 bridge subset is a local implementation baseline,
+not evidence that L1-CP03 passed.
 
 | File | Contract / owner | Consumers |
 | --- | --- | --- |
@@ -13,6 +14,7 @@ These machine-readable contracts are Phase 1 design outputs. They are not runtim
 | `m03-publication-fact-v1.schema.json` | publication fact / M03 | M01 publication participant |
 | `reference-revoke-outcome-v2.schema.json` | revoke outcome / M03 | M01, L5 |
 | `event-envelope-v1.schema.json` | six M03 event types / M03 | Layer 2, L5, audit consumers |
+| `asset-read-boundary-v1.schema.json` | MongoDB/Drive content-read boundary / M02 | Layer 2 contract consumers |
 | `problem-details-v2.schema.json` | Layer 1 error successor / Layer 1 API owner | API clients, L5 |
 | `openapi-management-v1.yaml` | management and Layer 2 control surface / operation owner | L5 and Layer 2 services |
 
@@ -39,6 +41,9 @@ remains DRAFT even when machine verification passes.
 Example inventory: validation and discovery results, technical discovery page, observed health,
 inline source manifest, active connector reference, publication fact, revoke outcome v2,
 Problem Details v2, and all six event payload/type pairs.
+
+The manifest-published event embeds the existing canonical manifest/reference contracts plus
+reviewed asset descriptors. It never embeds MongoDB records or Drive bytes.
 
 ## Publication participant boundary
 

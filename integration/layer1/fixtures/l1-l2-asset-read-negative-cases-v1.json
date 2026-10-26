@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"case": "expired-reference", "expected_code": "L1-ASSET-REFERENCE-INACTIVE"},
+    {"case": "revoked-reference", "expected_code": "L1-ASSET-REFERENCE-INACTIVE"},
+    {"case": "wrong-organization", "expected_code": "L1-ASSET-BINDING-MISMATCH"},
+    {"case": "wrong-asset", "expected_code": "L1-ASSET-BINDING-MISMATCH"},
+    {"case": "manifest-mismatch", "expected_code": "L1-ASSET-BINDING-MISMATCH"},
+    {"case": "config-mismatch", "expected_code": "L1-ASSET-BINDING-MISMATCH"},
+    {"case": "adapter-mismatch", "expected_code": "L1-ASSET-BINDING-MISMATCH"},
+    {"case": "unsupported-data-kind", "expected_code": "L1-ASSET-DATA-KIND-UNSUPPORTED"},
+    {"case": "metadata-only-capability", "expected_code": "L1-ASSET-CAPABILITY-DENIED"}
+  ]
+}

@@ -9,7 +9,7 @@
   "manifest_version": 1,
   "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
   "public_connection": {"host": "postgres.test", "port": 5432, "database": "warehouse", "base_url": null, "bucket": null, "drive_id": null, "server_name": "postgres.test"},
-  "sanitized_scope": {"entries": ["public"]},
+  "sanitized_scope": {"entries": ["public"], "namespaces": ["public"], "paths": [], "resource_patterns": [], "operation_ids": []},
   "credential_ref_id": "018f0000-0000-7000-8000-000000000012",
   "tls_profile_ref_id": "tls-test",
   "capabilities": ["READ"],

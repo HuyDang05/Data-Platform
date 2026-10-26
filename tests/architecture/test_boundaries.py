@@ -8,6 +8,7 @@ import pytest
 from scripts.check_architecture import check_file, check_paths
 
 from data_platform.foundation import contracts as foundation_contracts
+from data_platform.layer1 import contracts as layer1_contracts
 from data_platform.shared import contracts as shared_contracts
 
 FIXTURES = Path("tests/architecture/fixtures")
@@ -109,3 +110,24 @@ def test_contract_packages_export_only_stable_public_types() -> None:
     forbidden = {"Base", "Celery", "DatabaseRuntime", "SmokeRun", "SqlSmokeRepository"}
     assert forbidden.isdisjoint(foundation_contracts.__all__)
     assert forbidden.isdisjoint(shared_contracts.__all__)
+    assert {
+        "AssetReadRequestV1",
+        "ConnectorReadReferenceV1",
+        "EventEnvelopeV1",
+        "PublishedAssetReaderV1",
+        "PublishedAssetV1",
+        "SourceManifestV1",
+        "StructuredBatchV1",
+    } <= set(layer1_contracts.__all__)
+    assert forbidden.isdisjoint(layer1_contracts.__all__)
+
+
+@pytest.mark.architecture
+def test_manifest_publication_has_one_active_event_name() -> None:
+    source_root = Path("src/data_platform")
+    sources = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(source_root.rglob("*.py"))
+    )
+
+    assert "Layer1ManifestPublishedV1" not in sources
+    assert "layer1.source-manifest.published.v1" in sources

@@ -50,3 +50,16 @@ Evidence: `evidence/l1-multi-connector-drive-contract-2026-10-22.md`. CP03-v2 re
 Evidence: `evidence/l1-final-release-gate-2026-10-24.md` and
 `evidence/l1-recovery-backup-2026-10-24.md`. No row promotes CP03-v2.
 
+## 2026-10-26 L1→L2 contract bridge
+
+| Requirement | Contract/code | Verification | Evidence status |
+| --- | --- | --- | --- |
+| One canonical publication event | `EventEnvelopeV1`; management outbox producer | shared fixture round-trip; legacy name absent from active source | AUTOMATED LOCAL PASS |
+| Canonical manifest/reference/assets | canonical models plus `PublishedAssetV1` | binding validators; shared producer/consumer fixture | AUTOMATED LOCAL PASS |
+| MongoDB published collection read | `MongoPublishedAssetReader`; `StructuredBatchV1` | batch/checkpoint/checksum/provenance and mismatch matrix | FIXTURE PASS; LIVE PENDING |
+| Drive PDF/DOCX/TXT read | `GoogleDrivePublishedAssetReader`; descriptor/handle/chunk v1 | immutable metadata and ranged-byte fixture | FIXTURE PASS; LIVE PENDING |
+| Fail closed and secret safety | `authorize_asset_read`; vault resolution | wrong bindings, revoked/expired, unsupported kind, event payload scan | AUTOMATED LOCAL PASS |
+| UI compatibility | management projection adapters | management and Layer 5 regression suites | PENDING FINAL GATE |
+
+This maps only to CP-L2-00 and does not create Layer 2 business orchestration or promote CP03-v2.
+

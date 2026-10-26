@@ -32,7 +32,8 @@
   },
   "$defs": {
     "adapterPin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
-    "scope": {"type": "object", "additionalProperties": false, "required": ["namespaces", "paths", "resource_patterns", "operation_ids"], "properties": {
+    "scope": {"type": "object", "additionalProperties": false, "required": ["entries", "namespaces", "paths", "resource_patterns", "operation_ids"], "properties": {
+      "entries": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 2048}},
       "namespaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 512}},
       "paths": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 2048}},
       "resource_patterns": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 2048}},

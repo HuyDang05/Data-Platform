@@ -6,8 +6,11 @@ does not claim a deployed or published runtime. Operational provider contracts r
 
 | Contract | Owner | Intended consumers | Maturity |
 | --- | --- | --- | --- |
-| `SourceManifestV1` | L1-M03 | Layer 2 orchestrator; L5 projections | DRAFT |
-| `ConnectorReadReferenceV1` | L1-M03 lifecycle; L1-M02 reader capability; L1-M01 revoke authority through intent | Layer 2 readers | REVIEWED_DEPENDENCY |
+| `SourceManifestV1` | L1-M03 | Layer 2 contract consumers; L5 projection adapter | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
+| `ConnectorReadReferenceV1` | L1-M03 lifecycle; L1-M02 reader capability; L1-M01 revoke authority through intent | Layer 2 readers | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
+| `EventEnvelopeV1` + `layer1.source-manifest.published.v1` | L1-M03 | Layer 2 contract consumers | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
+| `ManifestPublishedPayloadV1` + `PublishedAssetV1` | L1-M03 | Layer 2 contract consumers; L1-M02 readers | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
+| Asset-read boundary v1 | L1-M02 | Layer 2 ingestion/extraction adapters | IMPLEMENTATION_BASELINE / DETERMINISTIC_PROVIDER_FIXTURE |
 | `SourceRegistrationV1` (L1-C01) | L1-M01 | L1-M02, L1-M03, L5 | IMPLEMENTATION_BASELINE |
 | `SourceConfigVersionV1` (L1-C02) | L1-M01 | L1-M02, L1-M03 | IMPLEMENTATION_BASELINE |
 | Management API v1 | L1-M01 by operation | L5-M01 gateway | IMPLEMENTATION_BASELINE |
@@ -20,7 +23,7 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `M03PublicationFactV1` | L1-M03 | L1-M01 publication participant | DRAFT |
 | `OperationalSourceConfigV1` | L1-M03 consumer contract; L1-M01 producer | L1-M03 synchronous workflow | DRAFT |
 | `ReferenceRevokeOutcomeV2` | L1-M03 | L1-M01 projection; L5 | DRAFT (v1 remains readable) |
-| M03 event envelope v1 (six event types) | L1-M03 | Layer 2; L5; audit consumers | DRAFT |
+| Other M03 event envelope v1 event types | L1-M03 | L5; audit consumers | DRAFT |
 | `ProblemDetailsV2` | Layer 1 API contract owner | L5/API clients | DRAFT (v1 remains readable) |
 | M03 management and Layer 2 control API v1 | L1-M03 by operation | L5; Layer 2 services | DRAFT |
 | `AdapterDescriptorV1` (L1-C03) | L1-M02 | L1-M01 registry; L1-M03 validation/discovery | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
@@ -28,13 +31,12 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `TechnicalValidationV1` (L1-C04) and normalized error | L1-M02 | L1-M03 | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
 | `TechnicalDiscoveryV1` (L1-C05 candidate) | L1-M03 | L1-M02 producer; L1-M03 consumer | DRAFT CONSUMER CANDIDATE |
 | Provider cursor / compatibility report v1 | L1-M02 | L1-M03; release tooling | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
-| Public connector SDK v1 (L1-C10) | L1-M02 | Layer 2 | IMPLEMENTATION_BASELINE / BUSINESS_LOGIC_ONLY |
+| Legacy generic public connector SDK v1 (L1-C10) | L1-M02 | Compatibility callers | DEPRECATED FOR L1→L2 CONTENT READ; use asset-read boundary v1 |
 | `ConnectorDefinitionV1` / `ConnectorCatalogV1` | L1-M02 | L1-M01 policy consumer; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
 | `ConnectorCapabilityDecisionV1` | L1-M02 | L1-M01; L1-M03 action guards; future L5-M01 | DRAFT / BUSINESS_LOGIC_ONLY |
 | `AssetEligibilityDecisionV1` | L1-M03 | M03 publication; future L5 review projection | DRAFT / BUSINESS_LOGIC_ONLY |
 | L5-M01 Management Gateway OpenAPI / Problem / Page / Command Context v1 | L5-M01 | L5-M02 generated browser client | DRAFT / OPERATIONAL_COMPOSITION |
-| Provider-aware candidate/review/manifest/handoff projection v1 | L1-M03 | L5-M01; Layer 2 ingestion | RELEASE_CANDIDATE / LIVE_ACCEPTANCE_PENDING |
-| Provider-aware candidate/review/manifest/handoff projection v1 | L1-M03 | L5-M01; Layer 2 ingestion | RELEASE_CANDIDATE / LIVE_ACCEPTANCE_PENDING |
+| Provider-aware candidate/review/manifest/handoff projection v1 | L1-M03 | L5-M01 UI only | RELEASE_CANDIDATE / LIVE_ACCEPTANCE_PENDING / NOT AN INTEGRATION CONTRACT |
 
 The reviewed L1-M01 baseline fixes strict schema version `1.0`, `/api/v1`, safe Problem Details,
 and Disable `202/PENDING`. M01 commits lifecycle, audit and durable revoke intent only; it never
@@ -74,4 +76,16 @@ manifest publication and expiring Layer 2 read references through the L5 managem
 additive to the v1 contracts and does not change the meaning of `ELIGIBLE`: the asset is eligible for
 Layer 2 handoff, not content-validated. Contract/API drift and automated browser gates pass, but
 maturity remains `LIVE_ACCEPTANCE_PENDING` until owner-run Atlas and Drive evidence is approved.
+
+## 2026-10-26 L1→L2 bridge convergence
+
+ADR-L1-L2-001 removes the unregistered legacy producer name. Active publication now serializes
+`EventEnvelopeV1` with canonical manifest/reference contracts and reviewed published assets.
+`M03EventEnvelopeV1` is a deprecated alias to the same class, not a second representation. The L5
+handoff remains explicitly non-contract.
+
+`READ_PUBLISHED_ASSET` is required for content reads. MongoDB returns structured batches and Drive
+returns a verified immutable descriptor plus ranged byte chunks. Both adapters resolve credentials
+internally and fail closed on binding/state/kind errors. Local tests are complete; live acceptance
+remains pending and no Layer 1 checkpoint is promoted.
 

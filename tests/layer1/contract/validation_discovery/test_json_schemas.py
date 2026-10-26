@@ -15,6 +15,7 @@ CONTRACT_ROOT = (
 )
 
 EXAMPLES: dict[str, tuple[str, str | None]] = {
+    "asset-read-boundary-v1.schema.json": ("asset-read-boundary-v1.json", None),
     "asset-eligibility-v1.schema.json": ("asset-eligibility-v1.json", None),
     "validation-result-v1.schema.json": ("run-results-v1.json", "validation"),
     "discovery-result-v1.schema.json": ("run-results-v1.json", "discovery"),
@@ -66,7 +67,9 @@ def test_canonical_example_matches_schema(
 def test_all_event_examples_match_schema() -> None:
     schema = _load(CONTRACT_ROOT / "event-envelope-v1.schema.json")
     events = _load(CONTRACT_ROOT / "examples" / "event-envelope-v1.json")["events"]
-    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    validator = Draft202012Validator(
+        schema, registry=_registry(), format_checker=FormatChecker()
+    )
     assert isinstance(events, list) and len(events) == 6
     for event in events:
         validator.validate(event)

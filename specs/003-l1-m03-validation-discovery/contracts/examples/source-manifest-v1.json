@@ -9,7 +9,7 @@
   "config_version_no": 1,
   "config_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "adapter_pin": {"key": "postgresql", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
-  "sanitized_scope": {"namespaces": ["public"], "paths": [], "resource_patterns": [], "operation_ids": []},
+  "sanitized_scope": {"entries": ["public"], "namespaces": ["public"], "paths": [], "resource_patterns": [], "operation_ids": []},
   "capabilities": ["DISCOVER", "READ"],
   "protocol_revision": "15",
   "discovery_run_id": "018f0000-0000-7000-8000-000000000006",

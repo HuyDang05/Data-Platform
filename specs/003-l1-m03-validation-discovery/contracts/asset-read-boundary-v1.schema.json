@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:asset-read-boundary:1.0",
+  "title": "Layer1AssetReadBoundaryExamplesV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["request", "structured_batch", "file_handle"],
+  "properties": {
+    "request": {"$ref": "#/$defs/request"},
+    "structured_batch": {"$ref": "#/$defs/structuredBatch"},
+    "file_handle": {"$ref": "#/$defs/fileHandle"}
+  },
+  "$defs": {
+    "pin": {"type": "object", "additionalProperties": false, "required": ["key", "version", "checksum"], "properties": {"key": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "range": {"type": ["object", "null"], "additionalProperties": false, "required": ["start", "end_exclusive"], "properties": {"start": {"type": "integer", "minimum": 0}, "end_exclusive": {"type": "integer", "minimum": 1}}},
+    "request": {"type": "object", "additionalProperties": false, "required": ["schema_version", "organization_id", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "asset_id", "adapter_pin", "cursor", "byte_range"], "properties": {"schema_version": {"const": "1.0"}, "organization_id": {"type": "string", "minLength": 1}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "manifest_id": {"type": "string", "format": "uuid"}, "manifest_version": {"type": "integer", "minimum": 1}, "reference_id": {"type": "string", "format": "uuid"}, "asset_id": {"type": "string", "minLength": 1}, "adapter_pin": {"$ref": "#/$defs/pin"}, "cursor": {"type": ["string", "null"]}, "byte_range": {"$ref": "#/$defs/range"}}},
+    "provenance": {"type": "object", "additionalProperties": false, "required": ["organization_id", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "asset_id", "adapter_pin", "provider_asset_id", "provider_version"], "properties": {"organization_id": {"type": "string"}, "source_id": {"type": "string", "format": "uuid"}, "config_version_id": {"type": "string", "format": "uuid"}, "manifest_id": {"type": "string", "format": "uuid"}, "manifest_version": {"type": "integer", "minimum": 1}, "reference_id": {"type": "string", "format": "uuid"}, "asset_id": {"type": "string"}, "adapter_pin": {"$ref": "#/$defs/pin"}, "provider_asset_id": {"type": "string"}, "provider_version": {"type": "string"}}},
+    "structuredBatch": {"type": "object", "additionalProperties": false, "required": ["schema_version", "message_type", "batch_id", "records", "next_cursor", "checkpoint", "source_observed_at", "checksum", "provenance"], "properties": {"schema_version": {"const": "1.0"}, "message_type": {"const": "STRUCTURED_BATCH"}, "batch_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "records": {"type": "array", "items": {"type": "object"}}, "next_cursor": {"type": ["string", "null"]}, "checkpoint": {"type": "string", "minLength": 1}, "source_observed_at": {"type": "string", "format": "date-time"}, "checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "provenance": {"$ref": "#/$defs/provenance"}}},
+    "descriptor": {"type": "object", "additionalProperties": false, "required": ["schema_version", "file_id", "provider_version", "mime_type", "size", "checksum", "etag", "provenance"], "properties": {"schema_version": {"const": "1.0"}, "file_id": {"type": "string"}, "provider_version": {"type": "string"}, "mime_type": {"enum": ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"]}, "size": {"type": "integer", "minimum": 0}, "checksum": {"type": ["string", "null"]}, "etag": {"type": ["string", "null"]}, "provenance": {"$ref": "#/$defs/provenance"}}},
+    "fileHandle": {"type": "object", "additionalProperties": false, "required": ["schema_version", "message_type", "handle_id", "descriptor"], "properties": {"schema_version": {"const": "1.0"}, "message_type": {"const": "FILE_READ_HANDLE"}, "handle_id": {"type": "string", "format": "uuid"}, "descriptor": {"$ref": "#/$defs/descriptor"}}}
+  }
+}

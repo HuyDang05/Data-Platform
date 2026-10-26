@@ -1,0 +1,63 @@
+{
+  "request": {
+    "schema_version": "1.0",
+    "organization_id": "acme-data",
+    "source_id": "018f0000-0000-7000-8000-000000000002",
+    "config_version_id": "018f0000-0000-7000-8000-000000000003",
+    "manifest_id": "018f0000-0000-7000-8000-000000000010",
+    "manifest_version": 1,
+    "reference_id": "018f0000-0000-7000-8000-000000000011",
+    "asset_id": "asset-orders",
+    "adapter_pin": {"key": "mongodb-content", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "cursor": null,
+    "byte_range": null
+  },
+  "structured_batch": {
+    "schema_version": "1.0",
+    "message_type": "STRUCTURED_BATCH",
+    "batch_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "records": [{"_id": "order-1", "customer_id": "customer-1"}],
+    "next_cursor": "1",
+    "checkpoint": "1",
+    "source_observed_at": "2026-10-12T00:01:00Z",
+    "checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "provenance": {
+      "organization_id": "acme-data",
+      "source_id": "018f0000-0000-7000-8000-000000000002",
+      "config_version_id": "018f0000-0000-7000-8000-000000000003",
+      "manifest_id": "018f0000-0000-7000-8000-000000000010",
+      "manifest_version": 1,
+      "reference_id": "018f0000-0000-7000-8000-000000000011",
+      "asset_id": "asset-orders",
+      "adapter_pin": {"key": "mongodb-content", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+      "provider_asset_id": "sales.orders",
+      "provider_version": "7"
+    }
+  },
+  "file_handle": {
+    "schema_version": "1.0",
+    "message_type": "FILE_READ_HANDLE",
+    "handle_id": "018f0000-0000-7000-8000-000000000020",
+    "descriptor": {
+      "schema_version": "1.0",
+      "file_id": "file-1",
+      "provider_version": "7",
+      "mime_type": "application/pdf",
+      "size": 8,
+      "checksum": "provider-md5",
+      "etag": "etag-7",
+      "provenance": {
+        "organization_id": "acme-data",
+        "source_id": "018f0000-0000-7000-8000-000000000002",
+        "config_version_id": "018f0000-0000-7000-8000-000000000003",
+        "manifest_id": "018f0000-0000-7000-8000-000000000010",
+        "manifest_version": 1,
+        "reference_id": "018f0000-0000-7000-8000-000000000011",
+        "asset_id": "asset-file-1",
+        "adapter_pin": {"key": "google-drive-content", "version": "1.0.0", "checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},
+        "provider_asset_id": "file-1",
+        "provider_version": "7"
+      }
+    }
+  }
+}

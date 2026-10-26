@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from data_platform.layer1 import management_runtime as runtime
+from data_platform.layer1.contracts.v1 import EventEnvelopeV1
 from data_platform.layer1.source_registry.infrastructure.db.models import (
     ConfigVersionRow,
     SourceRow,
@@ -186,6 +187,9 @@ def test_publish_creates_manifest_reference_receipt_outbox_and_audit(monkeypatch
     assert any(isinstance(item, ReadReferenceRow) for item in session.added)
     assert any(isinstance(item, CommandReceiptRow) for item in session.added)
     assert any(isinstance(item, OutboxEventRow) for item in session.added)
+    outbox = next(item for item in session.added if isinstance(item, OutboxEventRow))
+    assert outbox.event_type == "layer1.source-manifest.published.v1"
+    assert EventEnvelopeV1.model_validate(outbox.payload).payload.kind == "MANIFEST_PUBLISHED"
     assert any(isinstance(item, AuditEventRow) for item in session.added)
 
 

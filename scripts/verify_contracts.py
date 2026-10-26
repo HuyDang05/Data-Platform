@@ -200,6 +200,7 @@ def _validate_m03_candidates() -> int:
         Draft202012Validator.check_schema(schema)
         registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
     example_bindings: Mapping[str, tuple[str, str | None]] = {
+        "asset-read-boundary-v1.schema.json": ("asset-read-boundary-v1.json", None),
         "validation-result-v1.schema.json": ("run-results-v1.json", "validation"),
         "discovery-result-v1.schema.json": ("run-results-v1.json", "discovery"),
         "technical-discovery-page-v1.schema.json": ("technical-discovery-page-v1.json", None),
@@ -234,7 +235,9 @@ def _validate_m03_candidates() -> int:
     if not isinstance(events, list) or len(events) != 6:
         raise ContractViolation("event-envelope-v1.json must contain six event variants")
     event_validator = Draft202012Validator(
-        schemas["event-envelope-v1.schema.json"], format_checker=FormatChecker()
+        schemas["event-envelope-v1.schema.json"],
+        registry=registry,
+        format_checker=FormatChecker(),
     )
     for event in events:
         event_validator.validate(event)

@@ -6,8 +6,10 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from .common import StrictContract
+from .common import AdapterPinV1, StrictContract
 from .health import ObservedHealthStatus
+from .manifests import SourceManifestV1
+from .references import ConnectorReadReferenceV1
 
 EVENT_KINDS = {
     "layer1.connection.validation-completed.v1": "VALIDATION_COMPLETED",
@@ -42,13 +44,69 @@ class DiscoveryCompletedPayloadV1(StrictContract):
 
 class ManifestPublishedPayloadV1(StrictContract):
     kind: Literal["MANIFEST_PUBLISHED"]
+    manifest: SourceManifestV1
+    read_reference: ConnectorReadReferenceV1
+    published_assets: tuple["PublishedAssetV1", ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def bindings_match(self) -> "ManifestPublishedPayloadV1":
+        manifest = self.manifest
+        reference = self.read_reference
+        expected = (
+            manifest.organization_id,
+            manifest.source_id,
+            manifest.config_version_id,
+            manifest.manifest_id,
+            manifest.manifest_version,
+            manifest.adapter_pin,
+        )
+        actual = (
+            reference.organization_id,
+            reference.source_id,
+            reference.config_version_id,
+            reference.manifest_id,
+            reference.manifest_version,
+            reference.adapter_pin,
+        )
+        if actual != expected:
+            raise ValueError("manifest and read reference bindings do not match")
+        if "READ_PUBLISHED_ASSET" not in reference.capabilities:
+            raise ValueError("read reference lacks READ_PUBLISHED_ASSET")
+        for asset in self.published_assets:
+            if asset.binding_key != expected:
+                raise ValueError("published asset binding does not match manifest")
+        return self
+
+
+class PublishedAssetV1(StrictContract):
+    schema_version: Literal["1.0"] = "1.0"
+    asset_id: str = Field(min_length=1, max_length=128)
+    organization_id: str = Field(min_length=1, max_length=64)
     source_id: UUID
     config_version_id: UUID
     manifest_id: UUID
     manifest_version: int = Field(ge=1)
-    reference_id: UUID
-    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    change_type: Literal["INITIAL", "CONFIG_ONLY", "NON_BREAKING", "BREAKING"]
+    adapter_pin: AdapterPinV1
+    provider_asset_id: str = Field(min_length=1, max_length=2048)
+    data_kind: Literal["MONGODB_DOCUMENTS", "FILE_BYTES"]
+    provider_version: str = Field(min_length=1, max_length=512)
+    mime_type: str | None = Field(default=None, max_length=256)
+    size: int | None = Field(default=None, ge=0)
+    checksum: str | None = Field(default=None, max_length=512)
+    etag: str | None = Field(default=None, max_length=512)
+    eligibility_decision: Literal["ELIGIBLE"]
+    provenance: dict[str, str]
+
+    @property
+    def binding_key(self) -> tuple[object, ...]:
+        return (
+            self.organization_id,
+            self.source_id,
+            self.config_version_id,
+            self.manifest_id,
+            self.manifest_version,
+            self.adapter_pin,
+        )
 
 
 class ChangeDetectedPayloadV1(StrictContract):
@@ -88,7 +146,7 @@ EventPayloadV1 = Annotated[
 ]
 
 
-class M03EventEnvelopeV1(StrictContract):
+class EventEnvelopeV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     event_id: UUID
     event_type: Literal[
@@ -110,7 +168,11 @@ class M03EventEnvelopeV1(StrictContract):
     payload: EventPayloadV1
 
     @model_validator(mode="after")
-    def payload_matches_event(self) -> "M03EventEnvelopeV1":
+    def payload_matches_event(self) -> "EventEnvelopeV1":
         if EVENT_KINDS[self.event_type] != self.payload.kind:
             raise ValueError("event type and payload kind do not match")
         return self
+
+
+# Deprecated import alias. It is the same runtime type, not a second representation.
+M03EventEnvelopeV1 = EventEnvelopeV1

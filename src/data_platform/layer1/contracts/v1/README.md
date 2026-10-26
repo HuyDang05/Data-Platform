@@ -1,6 +1,9 @@
 # Layer 1 contracts v1
 
-Status: **DRAFT / NOT_IMPLEMENTED**. This directory is reserved for the six contracts named in
-`integration/layer1/contract-registry.md`. Their names in documentation do not constitute a
-schema, compatibility promise, published package or successful implementation.
+Status: **IMPLEMENTED PUBLIC FACADE; MATURITY IS PER CONTRACT**.
+
+`EventEnvelopeV1`, `SourceManifestV1`, `ConnectorReadReferenceV1`, `PublishedAssetV1` and the
+asset-read v1 types are the supported Layer 1→Layer 2 boundary. `M03EventEnvelopeV1` is a deprecated
+alias to `EventEnvelopeV1`, not a distinct contract. Management projections and provider SDK types
+are intentionally not exported.
 

@@ -11,7 +11,8 @@ The runtime is a modular monolith with three owners:
 - `layer5`: browser-safe management gateway plus React/Vite development application; no production
   frontend cutover has been approved.
 
-No Layer 2 source package is present.
+No Layer 2 source package or business runtime is present. The only Layer 2-facing artifacts are
+versioned Layer 1 contracts and synthetic consumer fixtures.
 
 ## Dependency rules
 
@@ -24,6 +25,10 @@ No Layer 2 source package is present.
    cutover remain fail-closed until approved Layer 1 checkpoints.
 7. New code follows module slices, not historical feature-number slices.
 8. A DRAFT contract is not executable, published or backward-compatibility baseline.
+9. Layer 2 may import only `data_platform.layer1.contracts.*`; Layer 1 domain, application,
+   repository, ORM, infrastructure and management-runtime imports are forbidden.
+10. Layer 2 must not query Layer 1 tables or UI projections. Missing data is fixed and versioned at
+    the Layer 1 owner; a cross-owner SQL join is not a compatibility adapter.
 
 ## Layer 1 build order
 
@@ -45,7 +50,11 @@ Architecture rules are executable in `scripts/check_architecture.py` and
 
 The browser talks only to the L5 management gateway. L5 owns browser-safe composition and
 redaction; it does not call provider SDKs or persist Layer 1 state. Layer 1 owns connector runtime
-selection, metadata-only provider calls, durable runs/candidates/reviews/manifests/references and
-their organization scope. Layer 2 receives only an expiring read reference and eligible asset
-metadata after explicit publication. GET, refresh and polling paths are read-only. MongoDB document
-reads and Google Drive content/download/export calls are outside this boundary.
+selection, metadata discovery, durable runs/candidates/reviews/manifests/references and their
+organization scope. Layer 2 receives `EventEnvelopeV1` containing `SourceManifestV1`,
+`ConnectorReadReferenceV1` and reviewed `PublishedAssetV1` entries after explicit publication.
+MongoDB documents and Google Drive bytes are read only through asset-read v1. Credentials resolve
+inside provider infrastructure; raw records and bytes never enter the event or outbox.
+
+The L5 handoff remains an optimized management projection. It is not an inter-layer contract and a
+Layer 2 consumer must not deserialize it.

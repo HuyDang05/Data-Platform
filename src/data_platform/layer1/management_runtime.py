@@ -73,8 +73,21 @@ from data_platform.layer1.validation_discovery.application.durable_workflow impo
 )
 from data_platform.layer1.validation_discovery.contracts.v1 import (
     AdapterPinV1,
+    CanonicalAttributesV1,
+    ConnectorReadReferenceV1,
+    EventEnvelopeV1,
     M03PublicationFactV1,
+    ManifestPublishedPayloadV1,
+    PublishedAssetV1,
+    SanitizedScopeV1,
+    SourceManifestV1,
 )
+from data_platform.layer1.validation_discovery.contracts.v1.manifests import (
+    CanonicalItemV1,
+    InlineStructureV1,
+    ManifestProvenanceV1,
+)
+from data_platform.layer1.validation_discovery.contracts.v1.references import PublicConnectionV1
 from data_platform.layer1.validation_discovery.domain.asset_policy import (
     ELIGIBILITY_POLICY_VERSION,
     evaluate_asset,
@@ -585,21 +598,88 @@ class Layer1ManagementFacade:
                 current.status, current.superseded_at = "SUPERSEDED", now
             manifest_id, reference_id, receipt_id = uuid4(), uuid4(), uuid4()
             version = current_version + 1
-            manifest_content = {
-                "source_id": str(row.source_id),
-                "config_version_id": str(row.config_version_id),
-                "discovery_run_id": str(row.discovery_run_id),
-                "candidate_id": str(row.candidate_id),
-                "policy_version": row.provenance.get("policy_version"),
-                "adapter": adapter,
-                "assets": assets,
-                "provenance": row.provenance,
-            }
+            scope = self._sanitized_scope(getattr(config, "scope", {}))
+            adapter_pin = AdapterPinV1(**adapter)
+            canonical_items = tuple(
+                self._canonical_item(item, index) for index, item in enumerate(assets)
+            )
+            structure_bytes = json.dumps(
+                [item.model_dump(mode="json", by_alias=True) for item in canonical_items],
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+            source_type = str(
+                getattr(source, "source_type", "")
+                or ("GOOGLE_DRIVE" if adapter["key"].startswith("google-drive") else "MONGODB")
+            )
+            manifest = SourceManifestV1(
+                manifest_id=manifest_id,
+                manifest_version=version,
+                organization_id=organization_id,
+                source_id=row.source_id,
+                source_type=cast(Any, source_type),
+                config_version_id=row.config_version_id,
+                config_version_no=int(getattr(config, "version_no", 1)),
+                config_hash=str(getattr(config, "canonical_hash", discovery.config_hash)),
+                adapter_pin=adapter_pin,
+                sanitized_scope=scope,
+                capabilities=("DISCOVER_STRUCTURE", "READ_METADATA", "READ_PUBLISHED_ASSET"),
+                protocol_revision=None,
+                discovery_run_id=discovery.run_id,
+                canonical_structure=InlineStructureV1(
+                    byte_size=len(structure_bytes),
+                    checksum=hashlib.sha256(structure_bytes).hexdigest(),
+                    items=canonical_items,
+                ),
+                structure_fingerprint=row.fingerprint,
+                discovery_policy_version=discovery.policy_version,
+                change_type=cast(Any, row.change_type),
+                provenance=ManifestProvenanceV1(
+                    validation_run_id=discovery.validation_run_id,
+                    discovery_run_id=discovery.run_id,
+                    discovery_attempt=1,
+                    candidate_id=row.candidate_id,
+                    config_hash=discovery.config_hash,
+                    adapter_checksum=adapter["checksum"],
+                    validation_policy_version=discovery.policy_version,
+                    discovery_policy_version=discovery.policy_version,
+                ),
+                generated_at=now,
+                status="CURRENT",
+                superseded_at=None,
+            )
+            manifest_content = manifest.model_dump(mode="json", by_alias=True)
             manifest_checksum = hashlib.sha256(
-                json.dumps(
-                    manifest_content, sort_keys=True, separators=(",", ":"), default=str
-                ).encode()
+                json.dumps(manifest_content, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()
+            reference = ConnectorReadReferenceV1(
+                reference_id=reference_id,
+                aggregate_version=1,
+                organization_id=organization_id,
+                source_id=row.source_id,
+                config_version_id=row.config_version_id,
+                manifest_id=manifest_id,
+                manifest_version=version,
+                adapter_pin=adapter_pin,
+                public_connection=self._public_connection(getattr(config, "endpoint", {})),
+                sanitized_scope=scope,
+                credential_ref_id=config.credential_ref_id,
+                tls_profile_ref_id=getattr(config, "tls_profile_ref", None),
+                capabilities=("READ_PUBLISHED_ASSET",),
+                issued_at=now,
+                expires_at=now + timedelta(hours=24),
+                status="ACTIVE",
+                revoked_at=None,
+                revoke_reason=None,
+            )
+            published_assets = tuple(
+                self._published_asset(
+                    item,
+                    manifest=manifest,
+                    reference_id=reference_id,
+                )
+                for item in assets
+            )
             session.add(
                 SourceManifestRow(
                     manifest_id=manifest_id,
@@ -624,9 +704,9 @@ class Layer1ManagementFacade:
                     manifest_id=manifest_id,
                     binding={
                         "audience": "layer2-ingestion",
-                        "credential_ref_id": str(config.credential_ref_id),
                         "allowed_operations": ["READ_PUBLISHED_ASSET"],
                         "asset_ids": [a["asset_id"] for a in assets],
+                        "canonical_reference": reference.model_dump(mode="json"),
                     },
                     status="ACTIVE",
                     aggregate_version=1,
@@ -660,13 +740,30 @@ class Layer1ManagementFacade:
                     expires_at=now + timedelta(hours=24),
                 )
             )
+            event_id = uuid4()
+            event = EventEnvelopeV1(
+                event_id=event_id,
+                event_type="layer1.source-manifest.published.v1",
+                occurred_at=now,
+                organization_id=organization_id,
+                aggregate_id=manifest_id,
+                aggregate_version=version,
+                correlation_id=UUID(correlation_id) if correlation_id else event_id,
+                causation_id=None,
+                payload=ManifestPublishedPayloadV1(
+                    kind="MANIFEST_PUBLISHED",
+                    manifest=manifest,
+                    read_reference=reference,
+                    published_assets=published_assets,
+                ),
+            )
             session.add(
                 OutboxEventRow(
-                    event_id=uuid4(),
+                    event_id=event_id,
                     aggregate_id=manifest_id,
                     aggregate_version=version,
-                    event_type="Layer1ManifestPublishedV1",
-                    payload=handoff,
+                    event_type="layer1.source-manifest.published.v1",
+                    payload=event.model_dump(mode="json", by_alias=True),
                     state="PENDING",
                     attempts=0,
                     lease_owner=None,
@@ -721,7 +818,7 @@ class Layer1ManagementFacade:
                 manifest.manifest_id,
                 manifest.manifest_version,
                 candidate,
-                list(manifest.content.get("assets", [])),
+                self._candidate_assets(session, candidate),
                 reference.reference_id,
                 manifest.published_at,
                 manifest.fingerprint,
@@ -1312,6 +1409,13 @@ class Layer1ManagementFacade:
         reference = session.scalar(
             select(ReadReferenceRow).where(ReadReferenceRow.manifest_id == row.manifest_id)
         )
+        content = dict(row.content)
+        canonical_structure = content.get("canonical_structure", {})
+        items = (
+            canonical_structure.get("items", [])
+            if isinstance(canonical_structure, dict)
+            else []
+        )
         return {
             "manifest_id": str(row.manifest_id),
             "manifest_version": row.manifest_version,
@@ -1322,8 +1426,108 @@ class Layer1ManagementFacade:
             "status": row.status,
             "published_at": row.published_at.isoformat(),
             "handoff_state": reference.status if reference is not None else "UNAVAILABLE",
-            **row.content,
+            "adapter": content.get("adapter_pin"),
+            "assets": items,
+            "provenance": content.get("provenance", {}),
+            "canonical_manifest": content,
         }
+
+    @staticmethod
+    def _sanitized_scope(value: object) -> SanitizedScopeV1:
+        scope = value if isinstance(value, dict) else {}
+
+        def values(*keys: str) -> tuple[str, ...]:
+            result: list[str] = []
+            for key in keys:
+                raw = scope.get(key)
+                if isinstance(raw, str):
+                    result.append(raw)
+                elif isinstance(raw, (list, tuple)):
+                    result.extend(str(item) for item in raw if str(item))
+            return tuple(dict.fromkeys(result))
+
+        return SanitizedScopeV1(
+            entries=values("entries", "collections", "root_folder_ids"),
+            namespaces=values("namespaces", "database", "collections"),
+            paths=values("paths", "root_folder_ids"),
+            resource_patterns=values("resource_patterns", "include_collections"),
+            operation_ids=values("operation_ids"),
+        )
+
+    @staticmethod
+    def _public_connection(value: object) -> PublicConnectionV1:
+        endpoint = value if isinstance(value, dict) else {}
+        host = endpoint.get("host") or endpoint.get("srv_host")
+        return PublicConnectionV1(
+            host=str(host) if host else None,
+            port=int(endpoint["port"]) if endpoint.get("port") else None,
+            database=str(endpoint["database"]) if endpoint.get("database") else None,
+            base_url=str(endpoint["base_url"]) if endpoint.get("base_url") else None,
+            bucket=str(endpoint["bucket"]) if endpoint.get("bucket") else None,
+            drive_id=str(endpoint["drive_id"]) if endpoint.get("drive_id") else None,
+            server_name=str(host) if host else None,
+        )
+
+    @staticmethod
+    def _canonical_item(item: dict[str, Any], ordinal: int) -> CanonicalItemV1:
+        metadata = item.get("technical_metadata", {})
+        modified_at = metadata.get("modified_at")
+        return CanonicalItemV1(
+            kind=str(item.get("kind") or "OBJECT"),
+            identity=str(item["identity"]),
+            parent_identity=str(item["parent"]) if item.get("parent") else None,
+            ordinal=ordinal,
+            attributes=CanonicalAttributesV1(
+                relation_kind=str(metadata["relation_kind"])
+                if metadata.get("relation_kind")
+                else None,
+                size=int(metadata["size"]) if metadata.get("size") is not None else None,
+                version_id=str(metadata["version_id"])
+                if metadata.get("version_id") is not None
+                else None,
+                etag=str(metadata["etag"]) if metadata.get("etag") else None,
+                checksum=str(metadata["checksum"]) if metadata.get("checksum") else None,
+                mime_type=str(metadata["mime_type"]) if metadata.get("mime_type") else None,
+                modified_at=modified_at,
+            ),
+        )
+
+    @staticmethod
+    def _published_asset(
+        item: dict[str, Any], *, manifest: SourceManifestV1, reference_id: UUID
+    ) -> PublishedAssetV1:
+        del reference_id
+        metadata = item.get("technical_metadata", {})
+        is_drive = manifest.source_type.value == "GOOGLE_DRIVE"
+        provider_asset_id = (
+            str(metadata.get("file_id") or "") if is_drive else str(item["identity"])
+        )
+        provider_version = str(
+            metadata.get("version_id") or metadata.get("checksum") or manifest.structure_fingerprint
+        )
+        provenance = {
+            str(key): str(value)
+            for key, value in dict(item.get("provenance") or {}).items()
+            if value is not None
+        }
+        return PublishedAssetV1(
+            asset_id=str(item["asset_id"]),
+            organization_id=manifest.organization_id,
+            source_id=manifest.source_id,
+            config_version_id=manifest.config_version_id,
+            manifest_id=manifest.manifest_id,
+            manifest_version=manifest.manifest_version,
+            adapter_pin=manifest.adapter_pin,
+            provider_asset_id=provider_asset_id,
+            data_kind="FILE_BYTES" if is_drive else "MONGODB_DOCUMENTS",
+            provider_version=provider_version,
+            mime_type=str(metadata["mime_type"]) if metadata.get("mime_type") else None,
+            size=int(metadata["size"]) if metadata.get("size") is not None else None,
+            checksum=str(metadata["checksum"]) if metadata.get("checksum") else None,
+            etag=str(metadata["etag"]) if metadata.get("etag") else None,
+            eligibility_decision="ELIGIBLE",
+            provenance=provenance,
+        )
 
     @staticmethod
     def _handoff_projection(
