@@ -1,0 +1,15 @@
+{
+  "fixture_version":"1.0",
+  "provider":"GOOGLE_DRIVE",
+  "immutable_id":"drive-file:docx-001:version-3",
+  "file_id":"docx-001",
+  "provider_version":"3",
+  "mime_type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "size":879,
+  "checksum_sha256":"d25d4f8925726d67664b414dbec79e9b381c73d53b0856809dceca472da6b471",
+  "content_base64":"UEsDBBQAAAAIAKlGWl26d6ScywAAAFMBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbJWQvVLDQAyEX+XmWiYnQ0HB2E4BtEDBC2jOsn3D/c1JCeHtkRNIQUcp7Wq/HfX7U4rmSI1DyYO9dZ3dj/37VyU2qmQe7CpSHwDYr5SQXamUVZlLSyg6tgUq+g9cCO667h58yUJZdrJl2LF/ohkPUczzSdcXSqPI1jxejBtrsFhrDB5FdTjm6Q9l90Nwenn28Boq36jBwti/av0WJjJv2OQFk8bBZ2kTTMUfkiLcZvwXr8xz8HS939JqK56YQ15SdFclYci/PeD8tvEbUEsDBBQAAAAIAKlGWl1fM5VSlQAAAAcBAAALAAAAX3JlbHMvLnJlbHONzzsOwjAMBuCrRD5AnTIwoKZdWLoiLhAlblPRPOSE1+3JwEARA6N///osd8PDr+JGnJcYFLSNhKHvTrTqUoPslpRFbYSswJWSDojZOPI6NzFRqJspsteljjxj0uaiZ8KdlHvkTwO2phitAh5tC+L8TPSPHadpMXSM5uoplB8nvhpV1jxTUXCPbNG+46aygH2Hmxf7F1BLAwQUAAAACACpRlpdV43+vLcAAAD7AAAAEQAAAHdvcmQvZG9jdW1lbnQueG1sRY+xbsMwDER/hfBuS+4QoIbjIAg6Bl3yA4rMJkZNUaDoOvn7Ss6Q5R14R/DA/vCgGf5Q0sRhX7WNrQ5Dv3Yj+4UwKOQ4pG7dV3fV2BmT/B3JpYYjhpz9sJDTPMrNrCxjFPaY0hRuNJsPa3eG3BSqcvLK47NoLJACHY6n8xekJUYWzUrk5NmBX5IyocCptrYFwRLjCDr5X1S41O3Lnt3mMuTivP1df2a/6U25XCgb48ZXu3l/NvwDUEsBAhQAFAAAAAgAqUZaXbp3pJzLAAAAUwEAABMAAAAAAAAAAAAAAAAAAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAAUAAAACACpRlpdXzOVUpUAAAAHAQAACwAAAAAAAAAAAAAAAAD8AAAAX3JlbHMvLnJlbHNQSwECFAAUAAAACACpRlpdV43+vLcAAAD7AAAAEQAAAAAAAAAAAAAAAAC6AQAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAMAAwC5AAAAoAIAAAAA",
+  "expected_citations":["drive://docx-001@3#word/document.xml:p1"],
+  "expected_entities":["CUSTOMER:C-001","ORDER:O-9001","TICKET:T-1001"],
+  "expected_relations":["CUSTOMER:C-001 REPORTED TICKET:T-1001"],
+  "edge_cases":["OOXML package","relationship part","paragraph citation"]
+}

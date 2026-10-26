@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from scripts.check_architecture import check_file, check_paths
 
 from data_platform.foundation import contracts as foundation_contracts
 from data_platform.layer1 import contracts as layer1_contracts
+from data_platform.layer2 import contracts as layer2_contracts
 from data_platform.shared import contracts as shared_contracts
 
 FIXTURES = Path("tests/architecture/fixtures")
@@ -68,7 +70,69 @@ def test_layer1_has_a_gated_production_composition() -> None:
     composition = (root / "composition.py").read_text(encoding="utf-8")
     assert "build_layer1_composition" in composition
     assert "DemoManagementService" not in composition
-    assert not Path("src/data_platform/layer2").exists()
+
+
+@pytest.mark.architecture
+def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
+    root = Path("src/data_platform/layer2")
+    modules = {
+        "processing_workflow",
+        "nosql_ingestion",
+        "document_extraction",
+        "cleaning_normalization",
+        "entity_resolution",
+        "semantic_enrichment",
+        "chunking_embedding",
+        "quality_review",
+    }
+    assert {item.name for item in root.iterdir() if (item / "domain").is_dir()} == modules
+    for module in modules:
+        assert all(
+            (root / module / area / "__init__.py").is_file()
+            for area in ("domain", "application", "ports", "infrastructure", "public")
+        )
+        assert (root / module / "infrastructure/adapters/__init__.py").is_file()
+        for area in (
+            "",
+            ".domain",
+            ".application",
+            ".ports",
+            ".infrastructure",
+            ".infrastructure.adapters",
+            ".public",
+        ):
+            package = import_module(f"data_platform.layer2.{module}{area}")
+            assert package.__all__ == ()
+
+
+@pytest.mark.architecture
+def test_layer2_domain_framework_and_provider_sdks_are_rejected() -> None:
+    violations = check_file(FIXTURES / "layer2/domain/forbidden_framework.py")
+    assert {(item.rule, item.evidence) for item in violations} == {
+        ("ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", "fastapi"),
+        ("ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", "pymongo"),
+        ("ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", "sqlalchemy"),
+    }
+
+
+@pytest.mark.architecture
+def test_layer2_dependency_direction_and_module_internals_are_enforced() -> None:
+    reverse = check_file(FIXTURES / "layer2/application/reverse_dependency.py")
+    internal = check_file(FIXTURES / "layer2/modules/forbidden_internal_import.py")
+    allowed = check_file(FIXTURES / "layer2/modules/allowed_public_import.py")
+    assert [(item.rule, item.evidence) for item in reverse] == [
+        (
+            "ARCH016_LAYER2_DEPENDENCY_DIRECTION",
+            "data_platform.layer2.nosql_ingestion.infrastructure",
+        )
+    ]
+    assert [(item.rule, item.evidence) for item in internal] == [
+        (
+            "ARCH015_LAYER2_MODULE_INTERNAL_IMPORT",
+            "data_platform.layer2.document_extraction.domain",
+        )
+    ]
+    assert allowed == ()
 
 
 @pytest.mark.architecture
@@ -120,6 +184,14 @@ def test_contract_packages_export_only_stable_public_types() -> None:
         "StructuredBatchV1",
     } <= set(layer1_contracts.__all__)
     assert forbidden.isdisjoint(layer1_contracts.__all__)
+    assert {
+        "ArtifactReceiptV1",
+        "ImmutableArtifactReferenceV1",
+        "ProblemDetailsV1",
+        "ProcessingContextV1",
+        "StageArtifactRequestV1",
+    } <= set(layer2_contracts.__all__)
+    assert forbidden.isdisjoint(layer2_contracts.__all__)
 
 
 @pytest.mark.architecture

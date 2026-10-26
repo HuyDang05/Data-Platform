@@ -27,6 +27,31 @@ _FRAMEWORK_ROOTS = frozenset(
     }
 )
 _CONTRACT_ORM_ROOTS = frozenset({"sqlalchemy", "psycopg"})
+_LAYER2_MODULES = frozenset(
+    {
+        "processing_workflow",
+        "nosql_ingestion",
+        "document_extraction",
+        "cleaning_normalization",
+        "entity_resolution",
+        "semantic_enrichment",
+        "chunking_embedding",
+        "quality_review",
+    }
+)
+_LAYER2_DOMAIN_FORBIDDEN_ROOTS = frozenset(
+    {
+        "alembic",
+        "boto3",
+        "celery",
+        "fastapi",
+        "google",
+        "googleapiclient",
+        "pymongo",
+        "sqlalchemy",
+        "starlette",
+    }
+)
 _FORBIDDEN_LAYER1_CODE_TERMS = (
     "ProcessingPlan",
     "ProcessingPlanView",
@@ -117,12 +142,16 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     owner = logical_parts[0] if logical_parts else None
     area = logical_parts[1] if len(logical_parts) > 1 else None
     layer1_module = None
+    layer2_module = None
     if owner == "layer1" and area in {
         "source_registry",
         "connector_adapters",
         "validation_discovery",
     }:
         layer1_module = area
+        area = logical_parts[2] if len(logical_parts) > 2 else None
+    if owner == "layer2" and area in _LAYER2_MODULES:
+        layer2_module = area
         area = logical_parts[2] if len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
@@ -137,6 +166,12 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH003_LAYER1_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if owner == "layer2" and area == "domain" and root in _LAYER2_DOMAIN_FORBIDDEN_ROOTS:
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", imported
                 )
             )
         if (
@@ -197,6 +232,60 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                         relative, line, "ARCH004_CROSS_LAYER_INTERNAL_IMPORT", imported
                     )
                 )
+        if owner == "layer2" and layer2_module and imported.startswith("data_platform.layer2."):
+            imported_parts = imported.split(".")
+            target_module = imported_parts[2] if len(imported_parts) > 2 else None
+            if target_module in _LAYER2_MODULES and target_module != layer2_module:
+                public_import = len(imported_parts) > 3 and imported_parts[3] == "public"
+                if not public_import:
+                    violations.append(
+                        ArchitectureViolation(
+                            relative,
+                            line,
+                            "ARCH015_LAYER2_MODULE_INTERNAL_IMPORT",
+                            imported,
+                        )
+                    )
+        if owner == "layer2" and layer2_module:
+            own_prefix = f"data_platform.layer2.{layer2_module}."
+            forbidden_areas: tuple[str, ...] = ()
+            if area == "domain":
+                forbidden_areas = (
+                    "application",
+                    "ports",
+                    "infrastructure",
+                    "api",
+                    "workers",
+                    "composition",
+                )
+            elif area == "application":
+                forbidden_areas = ("infrastructure", "api", "workers", "composition")
+            elif area == "ports":
+                forbidden_areas = (
+                    "application",
+                    "infrastructure",
+                    "api",
+                    "workers",
+                    "composition",
+                )
+            if any(imported.startswith(own_prefix + item) for item in forbidden_areas):
+                violations.append(
+                    ArchitectureViolation(
+                        relative, line, "ARCH016_LAYER2_DEPENDENCY_DIRECTION", imported
+                    )
+                )
+        if (
+            owner == "layer2"
+            and area == "contracts"
+            and any(
+                imported.startswith(f"data_platform.layer2.{item}.") for item in _LAYER2_MODULES
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH017_LAYER2_CONTRACT_OWNS_NO_BUSINESS_MODULE", imported
+                )
+            )
         if area == "contracts" and root in _CONTRACT_ORM_ROOTS:
             violations.append(
                 ArchitectureViolation(relative, line, "ARCH008_CONTRACTS_HAVE_NO_ORM", imported)
@@ -226,15 +315,6 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                             line_text.strip(),
                         )
                     )
-    if path.name == "bootstrap.py":
-        for index, line_text in enumerate(source.splitlines(), start=1):
-            if "data_platform.layer2" in line_text:
-                violations.append(
-                    ArchitectureViolation(
-                        relative, index, "ARCH006_BOOTSTRAP_FOUNDATION_ONLY", "layer2"
-                    )
-                )
-
     if area == "contracts" and owner is not None:
         contract_root = SOURCE_ROOT / owner
         if layer1_module is not None:

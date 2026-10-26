@@ -1,0 +1,24 @@
+{
+  "fixture_version": "1.0",
+  "provider": "MONGODB",
+  "asset_id": "gold-mongodb-crm-v1",
+  "provider_version": "snapshot-2026-10-26T00:00:00Z",
+  "collections": {
+    "customers": [
+      {"immutable_id":"customer:C-001:v1","canonical_json":"{\"_id\":\"C-001\",\"email\":\"an@example.test\",\"name\":\"An Nguyen\",\"region\":\"VN\"}","checksum_sha256":"5dd994cbb05c495b4d6d1b61ed7ee3fe9927c186e63f6d2e327fd3088063f01b"},
+      {"immutable_id":"customer:C-002:v1","canonical_json":"{\"_id\":\"C-002\",\"email\":null,\"name\":\"Binh Tran\",\"region\":\"VN\"}","checksum_sha256":"5c0f71abdef5254514c99b0ec1b5123aecc10ffe7b0adb82627b6d57c82a0b68"}
+    ],
+    "orders": [
+      {"immutable_id":"order:O-9001:v1","canonical_json":"{\"_id\":\"O-9001\",\"customer_id\":\"C-001\",\"status\":\"DELAYED\",\"total\":125.5}","checksum_sha256":"185e0c2914cf97ac601eb43aa5e676a5f7b2777f378548e2786f5d8a7eb8d64b"},
+      {"immutable_id":"order:O-9002:v1","canonical_json":"{\"_id\":\"O-9002\",\"customer_id\":\"C-002\",\"status\":\"DELIVERED\",\"total\":49.0}","checksum_sha256":"0bce921f9d2e0f58c798a2e632fa0f2c4843af343c295e55f08e89c90ede641d"}
+    ],
+    "tickets": [
+      {"immutable_id":"ticket:T-1001:v1","canonical_json":"{\"_id\":\"T-1001\",\"customer_id\":\"C-001\",\"order_id\":\"O-9001\",\"reason\":\"late delivery\",\"sentiment\":\"negative\"}","checksum_sha256":"a93d9aad0f6b451cb03f3c0818cef389d4a1905ec2c1e38b9eccd70b8916ccb8"},
+      {"immutable_id":"ticket:T-1002:v1","canonical_json":"{\"_id\":\"T-1002\",\"customer_id\":\"C-002\",\"order_id\":\"O-9002\",\"reason\":\"damaged item\",\"sentiment\":\"negative\"}","checksum_sha256":"168a6dc4ddd2f4dc23de2af664ae53308c8a8272be11179318ef2dec5b0a97e5"}
+    ]
+  },
+  "expected_entities": ["CUSTOMER:C-001","CUSTOMER:C-002","ORDER:O-9001","ORDER:O-9002","TICKET:T-1001","TICKET:T-1002"],
+  "expected_relations": ["CUSTOMER:C-001 PLACED ORDER:O-9001","TICKET:T-1001 CONCERNS ORDER:O-9001","CUSTOMER:C-002 PLACED ORDER:O-9002","TICKET:T-1002 CONCERNS ORDER:O-9002"],
+  "expected_citations": ["mongodb://gold_crm.customers/C-001","mongodb://gold_crm.orders/O-9001","mongodb://gold_crm.tickets/T-1001"],
+  "edge_cases": ["nullable customer email","decimal order amount","cross-collection linkage","negative complaint sentiment"]
+}

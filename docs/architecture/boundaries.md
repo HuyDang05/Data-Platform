@@ -11,8 +11,9 @@ The runtime is a modular monolith with three owners:
 - `layer5`: browser-safe management gateway plus React/Vite development application; no production
   frontend cutover has been approved.
 
-No Layer 2 source package or business runtime is present. The only Layer 2-facing artifacts are
-versioned Layer 1 contracts and synthetic consumer fixtures.
+Layer 2 now has an importable foundation skeleton, eight module ownership boundaries, versioned
+technical contracts, an independent migration namespace and deterministic fixtures. It has no
+business consumer, worker, API, persistence model or M01–M08 algorithm in the active runtime.
 
 ## Dependency rules
 
@@ -29,6 +30,23 @@ versioned Layer 1 contracts and synthetic consumer fixtures.
    repository, ORM, infrastructure and management-runtime imports are forbidden.
 10. Layer 2 must not query Layer 1 tables or UI projections. Missing data is fixed and versioned at
     the Layer 1 owner; a cross-owner SQL join is not a compatibility adapter.
+11. Layer 2 domain code must not depend on FastAPI, SQLAlchemy, Celery or provider SDKs.
+12. A Layer 2 module may consume another Layer 2 module only through that module's `public`
+    surface. Domain/ports/application must not reverse-depend on infrastructure, API, workers or
+    composition.
+13. `foundation` and `shared` remain independent of Layer 2. Global bootstrap must not mount a
+    Layer 2 consumer/worker before its integration gate is approved.
+
+## Layer 2 ownership and order
+
+The eight owners and dependency order are documented in
+[`integration/layer2/dependency-graph.md`](../../integration/layer2/dependency-graph.md):
+M01 → M02/M03 → M04 → M05/M06/M07 → M08. The shared Layer 2 contracts contain only technical
+context, error and immutable reference conventions; business contracts remain module-owned.
+
+`Layer3ArtifactPortV1` is the outbound development boundary for immutable artifacts. The local
+filesystem adapter is checkpoint-only, replaceable and forbidden in the production profile. It
+does not claim Layer 3 ownership or establish long-term catalog/search/vector schemas.
 
 ## Layer 1 build order
 

@@ -1,0 +1,15 @@
+{
+  "fixture_version":"1.0",
+  "provider":"GOOGLE_DRIVE",
+  "immutable_id":"drive-file:pdf-001:version-7",
+  "file_id":"pdf-001",
+  "provider_version":"7",
+  "mime_type":"application/pdf",
+  "size":110,
+  "checksum_sha256":"0ccd4a1f3084d5d80ff344c1865847176d9fcda06151b160562ae44ca86b66eb",
+  "content_base64":"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCiUgQUNNRSBjb21wbGFpbnQgVC0xMDAxIGRlbGF5ZWQgb3JkZXIgTy05MDAxIGZvciBjdXN0b21lciBDLTAwMQolJUVPRgo=",
+  "expected_citations":["drive://pdf-001@7#byte=42-102"],
+  "expected_entities":["CUSTOMER:C-001","ORDER:O-9001","TICKET:T-1001"],
+  "expected_relations":["TICKET:T-1001 CONCERNS ORDER:O-9001"],
+  "edge_cases":["compact PDF object stream","byte-range citation"]
+}

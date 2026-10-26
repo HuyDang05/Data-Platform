@@ -2,7 +2,7 @@
 
 The reset baseline is a foundation application with health, diagnostic smoke, audit,
 redaction, safe configuration, PostgreSQL migration and Celery/Redis support. Layer 1 exists
-only as a module-first ownership skeleton. Layer 2 has no active package, migration, worker or
+only as a module-first ownership skeleton. Layer 2 has no business migration, worker or
 route. The Control Plane web application is reserved in architecture documentation and is not
 scaffolded.
 

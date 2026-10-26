@@ -1,6 +1,7 @@
 # Layer 2 integration contract registry
 
-This registry covers the pre-M01 L1→L2 bridge only. It is not a ninth module or a feature spec.
+This registry covers the L1→L2 bridge and Layer 2 foundation. It is not a ninth module or a
+feature spec.
 
 | Contract | Owner | Consumer | Maturity |
 | --- | --- | --- | --- |
@@ -11,7 +12,14 @@ This registry covers the pre-M01 L1→L2 bridge only. It is not a ninth module o
 | `AssetReadRequestV1` | L1-M02 | Future L2 infrastructure adapters | BASELINE / LOCAL FIXTURE VERIFIED |
 | `StructuredBatchV1` | L1-M02 | Future L2-M02 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
 | Drive descriptor/handle/chunk v1 | L1-M02 | Future L2-M03 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
+| Layer 2 common/context/error/reference contracts v1 | Layer 2 foundation | L2-M01…M08 public boundaries | FOUNDATION / LOCAL VERIFIED |
+| Stage/commit/`ArtifactReceiptV1` | Layer 2 boundary | `Layer3ArtifactPortV1` implementations | DEVELOPMENT BASELINE / LOCAL VERIFIED |
+| `Layer3ArtifactPortV1` | Layer 2 boundary | L2 module application services | PORT BASELINE / NO PRODUCTION ADAPTER |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
 is pending and is not implied by `BASELINE`.
+
+`LocalArtifactSinkAdapter` is replaceable checkpoint infrastructure behind
+`Layer3ArtifactPortV1`. It is forbidden in the production composition profile and is not a Layer 3
+production implementation, catalog, search index or vector-store schema.

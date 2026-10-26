@@ -1,0 +1,15 @@
+{
+  "fixture_version":"1.0",
+  "provider":"GOOGLE_DRIVE",
+  "immutable_id":"drive-file:txt-001:version-2",
+  "file_id":"txt-001",
+  "provider_version":"2",
+  "mime_type":"text/plain",
+  "size":74,
+  "checksum_sha256":"e66bb1480cb7f0273063bff7b539f3b81cd2b214858685b989bb421cda6f88bd",
+  "content_base64":"Q3VzdG9tZXIgQy0wMDIgcGxhY2VkIG9yZGVyIE8tOTAwMi4gVGlja2V0IFQtMTAwMiByZXBvcnRzIGEgZGFtYWdlZCBpdGVtLgo=",
+  "expected_citations":["drive://txt-001@2#line=1"],
+  "expected_entities":["CUSTOMER:C-002","ORDER:O-9002","TICKET:T-1002"],
+  "expected_relations":["CUSTOMER:C-002 PLACED ORDER:O-9002","TICKET:T-1002 CONCERNS ORDER:O-9002"],
+  "edge_cases":["single-line multi-sentence text","relation across sentences"]
+}

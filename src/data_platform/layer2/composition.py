@@ -1,0 +1,43 @@
+"""Capability-gated Layer 2 foundation composition with no business runtime wiring."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, cast
+
+from data_platform.layer2.infrastructure import LocalArtifactSinkAdapter
+from data_platform.layer2.ports import Layer3ArtifactPortV1
+
+
+@dataclass(frozen=True, slots=True)
+class Layer2CapabilityGate:
+    contract_bridge_passed: bool
+    profile: Literal["development", "checkpoint", "production"]
+    enable_local_artifact_sink: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Layer2FoundationComposition:
+    artifact_port: Layer3ArtifactPortV1 | None
+    business_runtime_mounted: bool = False
+
+
+def build_layer2_foundation_composition(
+    gate: Layer2CapabilityGate, *, local_artifact_root: Path | None = None
+) -> Layer2FoundationComposition:
+    if not gate.contract_bridge_passed:
+        raise ValueError("CP-L2-00 contract bridge capability is required")
+    if gate.enable_local_artifact_sink and gate.profile == "production":
+        raise ValueError("local artifact sink is forbidden in the production profile")
+    if gate.enable_local_artifact_sink and local_artifact_root is None:
+        raise ValueError("local_artifact_root is required when the local sink is enabled")
+    artifact_port: Layer3ArtifactPortV1 | None = None
+    if gate.enable_local_artifact_sink:
+        artifact_port = LocalArtifactSinkAdapter(cast(Path, local_artifact_root))
+    return Layer2FoundationComposition(artifact_port=artifact_port)
+
+
+__all__ = [
+    "Layer2CapabilityGate",
+    "Layer2FoundationComposition",
+    "build_layer2_foundation_composition",
+]
