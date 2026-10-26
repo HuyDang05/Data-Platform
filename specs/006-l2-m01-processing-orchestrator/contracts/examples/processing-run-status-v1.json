@@ -1,0 +1,21 @@
+{
+  "schema_version":"1.0",
+  "run_id":"00000000-0000-4000-8000-000000006001",
+  "run_kind":"ORIGINAL",
+  "root_run_id":"00000000-0000-4000-8000-000000006001",
+  "replay_of_run_id":null,
+  "organization_id":"org-gold",
+  "source_id":"00000000-0000-4000-8000-000000006801",
+  "config_version_id":"00000000-0000-4000-8000-000000006802",
+  "manifest_id":"00000000-0000-4000-8000-000000006803",
+  "manifest_version":1,
+  "state":"RUNNING",
+  "revision":4,
+  "snapshot_id":"00000000-0000-4000-8000-000000006010",
+  "snapshot_checksum":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "step_counts":{"total":4,"pending":2,"active":1,"succeeded":1,"failed":0,"skipped":0,"cancelled":0,"quarantined":0},
+  "terminal_reason_code":null,
+  "created_at":"2026-10-26T00:00:01Z",
+  "updated_at":"2026-10-26T00:02:00Z",
+  "correlation":{"correlation_id":"00000000-0000-4000-8000-000000006900","causation_id":"00000000-0000-4000-8000-000000006701"}
+}

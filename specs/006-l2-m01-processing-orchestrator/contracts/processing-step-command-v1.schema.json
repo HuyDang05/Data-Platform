@@ -1,0 +1,33 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m01:processing-step-command:1.0",
+  "title":"ProcessingStepCommandV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","message_type","command_id","target_module","operation","context","attempt","max_attempts","fencing_token","lease_expires_at","idempotency_key","semantic_effect_key","source_handoff","input_artifacts","checkpoint"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"message_type":{"const":"PROCESSING_STEP_COMMAND"},
+    "command_id":{"type":"string","format":"uuid"},
+    "target_module":{"enum":["L2-M02","L2-M03","L2-M04","L2-M05","L2-M06","L2-M07","L2-M08"]},
+    "operation":{"enum":["INGEST_MONGODB","EXTRACT_DOCUMENT","NORMALIZE_DATA","RESOLVE_ENTITIES","EXTRACT_SEMANTICS","CHUNK_AND_EMBED","VALIDATE_QUALITY"]},
+    "context":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/workflowContext"},
+    "attempt":{"type":"integer","minimum":1},"max_attempts":{"type":"integer","minimum":1},
+    "fencing_token":{"type":"integer","minimum":1},"lease_expires_at":{"type":"string","format":"date-time"},
+    "idempotency_key":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/sha256"},
+    "semantic_effect_key":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/sha256"},
+    "source_handoff":{
+      "oneOf":[
+        {"type":"null"},
+        {"type":"object","additionalProperties":false,"required":["read_reference","published_asset"],"properties":{
+          "read_reference":{"$ref":"urn:data-platform:layer1:m03:connector-read-reference:1.0"},
+          "published_asset":{"$ref":"urn:data-platform:layer1:m03:event-envelope:1.0#/$defs/publishedAsset"}
+        }}
+      ]
+    },
+    "input_artifacts":{"type":"array","maxItems":64,"items":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/artifactReference"}},
+    "checkpoint":{"oneOf":[{"type":"null"},{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/checkpointReference"}]}
+  },
+  "allOf":[
+    {"if":{"properties":{"target_module":{"enum":["L2-M02","L2-M03"]}}},"then":{"properties":{"source_handoff":{"type":"object"}}}},
+    {"if":{"properties":{"target_module":{"enum":["L2-M04","L2-M05","L2-M06","L2-M07","L2-M08"]}}},"then":{"properties":{"source_handoff":{"type":"null"},"input_artifacts":{"minItems":1}}}}
+  ]
+}

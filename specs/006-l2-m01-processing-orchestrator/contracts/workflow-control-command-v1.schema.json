@@ -1,0 +1,16 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m01:workflow-control-command:1.0",
+  "title":"WorkflowControlCommandV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","message_type","command_id","organization_id","run_id","action","expected_revision","actor_id","reason_code","requested_at","correlation"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"message_type":{"const":"WORKFLOW_CONTROL_COMMAND"},
+    "command_id":{"type":"string","format":"uuid"},"organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "run_id":{"type":"string","format":"uuid"},"action":{"enum":["PAUSE","RESUME","CANCEL","REPLAY"]},
+    "expected_revision":{"type":"integer","minimum":1},"actor_id":{"type":"string","minLength":1,"maxLength":128},
+    "reason_code":{"type":"string","pattern":"^L2-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+    "requested_at":{"type":"string","format":"date-time"},
+    "correlation":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/correlation"}
+  }
+}

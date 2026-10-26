@@ -1,0 +1,46 @@
+# ruff: noqa: ANN001
+
+import pytest
+
+from data_platform.layer2.composition import (
+    Layer2CapabilityGate,
+    build_layer2_foundation_composition,
+)
+from data_platform.layer2.processing_workflow.composition import (
+    ProcessingWorkflowGate,
+    build_processing_workflow_composition,
+)
+from data_platform.layer2.processing_workflow.workers import processing_workflow_registration
+from data_platform.layer2.processing_workflow.workers.tasks import consume_manifest_task
+
+
+def test_module_composition_requires_explicit_checkpoint_approval() -> None:
+    with pytest.raises(ValueError, match="CP-L2-01"):
+        build_processing_workflow_composition(ProcessingWorkflowGate(True, True, False))
+
+
+def test_layer2_composition_remains_not_globally_mounted() -> None:
+    composition = build_layer2_foundation_composition(
+        Layer2CapabilityGate(
+            True,
+            "checkpoint",
+            enable_processing_workflow=True,
+            processing_workflow_checkpoint_approved=True,
+        )
+    )
+    assert composition.processing_workflow is not None
+    assert composition.business_runtime_mounted is False
+
+
+def test_worker_registration_is_inert_without_both_gates() -> None:
+    assert not processing_workflow_registration(
+        checkpoint_approved=False, runtime_enabled=True
+    ).enabled
+
+
+def test_worker_entrypoint_delegates_to_application(workflow_composition, manifest_event) -> None:
+    receipt = consume_manifest_task(
+        workflow_composition, manifest_event.model_dump_json().encode("utf-8")
+    )
+    assert receipt.outcome == "ACCEPTED"
+    assert processing_workflow_registration(checkpoint_approved=True, runtime_enabled=True).enabled

@@ -102,7 +102,8 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             ".public",
         ):
             package = import_module(f"data_platform.layer2.{module}{area}")
-            assert package.__all__ == ()
+            if module != "processing_workflow":
+                assert package.__all__ == ()
 
 
 @pytest.mark.architecture
@@ -203,3 +204,17 @@ def test_manifest_publication_has_one_active_event_name() -> None:
 
     assert "Layer1ManifestPublishedV1" not in sources
     assert "layer1.source-manifest.published.v1" in sources
+
+
+@pytest.mark.architecture
+def test_m01_has_no_provider_reader_or_layer1_internal_dependency() -> None:
+    root = Path("src/data_platform/layer2/processing_workflow")
+    sources = "\n".join(path.read_text(encoding="utf-8") for path in root.rglob("*.py"))
+    assert "PublishedAssetReaderV1" not in sources
+    assert "pymongo" not in sources
+    assert "googleapiclient" not in sources
+    assert "data_platform.layer1.contracts.v1" in sources
+    assert "data_platform.layer1.source_registry" not in sources
+    assert "data_platform.layer1.validation_discovery" not in sources
+    bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
+    assert "data_platform.layer2" not in bootstrap

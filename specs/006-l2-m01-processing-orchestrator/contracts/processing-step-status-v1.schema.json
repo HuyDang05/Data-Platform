@@ -1,0 +1,27 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m01:processing-step-status:1.0",
+  "title":"ProcessingStepStatusV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","message_type","status_id","command_id","organization_id","run_id","step_run_id","producer_module","state","attempt","fencing_token","retryable","reason_code","checkpoint","output_artifacts","evidence","effect_receipt_id","occurred_at","correlation"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"message_type":{"const":"PROCESSING_STEP_STATUS"},
+    "status_id":{"type":"string","format":"uuid"},"command_id":{"type":"string","format":"uuid"},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "run_id":{"type":"string","format":"uuid"},"step_run_id":{"type":"string","format":"uuid"},
+    "producer_module":{"enum":["L2-M02","L2-M03","L2-M04","L2-M05","L2-M06","L2-M07","L2-M08"]},
+    "state":{"enum":["RUNNING","CHECKPOINTED","SUCCEEDED","RETRYABLE_FAILED","NON_RETRYABLE_FAILED","CANCELLED","QUARANTINED","REFERENCE_REVOKED"]},
+    "attempt":{"type":"integer","minimum":1},"fencing_token":{"type":"integer","minimum":1},
+    "retryable":{"type":"boolean"},"reason_code":{"type":["string","null"],"pattern":"^L2-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+    "checkpoint":{"oneOf":[{"type":"null"},{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/checkpointReference"}]},
+    "output_artifacts":{"type":"array","maxItems":64,"items":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/artifactReference"}},
+    "evidence":{"type":"array","maxItems":64,"items":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/evidenceReference"}},
+    "effect_receipt_id":{"type":["string","null"],"pattern":"^[a-f0-9]{64}$"},
+    "occurred_at":{"type":"string","format":"date-time"},
+    "correlation":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/correlation"}
+  },
+  "allOf":[
+    {"if":{"properties":{"state":{"const":"SUCCEEDED"}}},"then":{"properties":{"effect_receipt_id":{"type":"string"}}}},
+    {"if":{"properties":{"state":{"enum":["RETRYABLE_FAILED","NON_RETRYABLE_FAILED","QUARANTINED","REFERENCE_REVOKED"]}}},"then":{"properties":{"reason_code":{"type":"string"}}}}
+  ]
+}

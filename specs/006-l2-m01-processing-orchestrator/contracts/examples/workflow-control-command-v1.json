@@ -1,0 +1,13 @@
+{
+  "schema_version":"1.0",
+  "message_type":"WORKFLOW_CONTROL_COMMAND",
+  "command_id":"00000000-0000-4000-8000-000000006501",
+  "organization_id":"org-gold",
+  "run_id":"00000000-0000-4000-8000-000000006001",
+  "action":"PAUSE",
+  "expected_revision":4,
+  "actor_id":"operator-fixture",
+  "reason_code":"L2-OPERATOR-REQUEST",
+  "requested_at":"2026-10-26T00:02:00Z",
+  "correlation":{"correlation_id":"00000000-0000-4000-8000-000000006900","causation_id":null}
+}

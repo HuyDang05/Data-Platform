@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m01:manifest-intake-receipt:1.0",
+  "title":"ManifestIntakeReceiptV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","message_type","receipt_id","organization_id","event_id","semantic_intake_key","outcome","processing_run_id","reason_code","received_at","correlation"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"message_type":{"const":"MANIFEST_INTAKE_RECEIPT"},
+    "receipt_id":{"type":"string","format":"uuid"},"organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "event_id":{"type":"string","format":"uuid"},
+    "semantic_intake_key":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/sha256"},
+    "outcome":{"enum":["ACCEPTED","DUPLICATE","QUARANTINED"]},
+    "processing_run_id":{"type":["string","null"],"format":"uuid"},
+    "reason_code":{"type":["string","null"],"pattern":"^L2-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+    "received_at":{"type":"string","format":"date-time"},
+    "correlation":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/correlation"}
+  },
+  "allOf":[
+    {"if":{"properties":{"outcome":{"enum":["ACCEPTED","DUPLICATE"]}}},"then":{"properties":{"processing_run_id":{"type":"string"}}}},
+    {"if":{"properties":{"outcome":{"const":"QUARANTINED"}}},"then":{"properties":{"reason_code":{"type":"string"}}}}
+  ]
+}

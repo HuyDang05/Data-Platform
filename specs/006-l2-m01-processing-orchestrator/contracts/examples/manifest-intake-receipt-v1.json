@@ -1,0 +1,13 @@
+{
+  "schema_version":"1.0",
+  "message_type":"MANIFEST_INTAKE_RECEIPT",
+  "receipt_id":"00000000-0000-4000-8000-000000006601",
+  "organization_id":"org-gold",
+  "event_id":"00000000-0000-4000-8000-000000006701",
+  "semantic_intake_key":"2222222222222222222222222222222222222222222222222222222222222222",
+  "outcome":"ACCEPTED",
+  "processing_run_id":"00000000-0000-4000-8000-000000006001",
+  "reason_code":null,
+  "received_at":"2026-10-26T00:00:01Z",
+  "correlation":{"correlation_id":"00000000-0000-4000-8000-000000006900","causation_id":"00000000-0000-4000-8000-000000006701"}
+}

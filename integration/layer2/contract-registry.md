@@ -15,6 +15,11 @@ feature spec.
 | Layer 2 common/context/error/reference contracts v1 | Layer 2 foundation | L2-M01…M08 public boundaries | FOUNDATION / LOCAL VERIFIED |
 | Stage/commit/`ArtifactReceiptV1` | Layer 2 boundary | `Layer3ArtifactPortV1` implementations | DEVELOPMENT BASELINE / LOCAL VERIFIED |
 | `Layer3ArtifactPortV1` | Layer 2 boundary | L2 module application services | PORT BASELINE / NO PRODUCTION ADAPTER |
+| `ManifestIntakeReceiptV1` | L2-M01 | L1 delivery/operations consumers | DRAFT / LOCAL CONTRACT VERIFIED |
+| `ProcessingStepCommandV1` | L2-M01 | L2-M02…M08 protocol consumers | DRAFT / LOCAL PROTOCOL FIXTURE VERIFIED |
+| `ProcessingStepStatusV1` | L2-M02…M08 | L2-M01 | DRAFT / LOCAL PROTOCOL FIXTURE VERIFIED |
+| `WorkflowControlCommandV1` | authorized control surface | L2-M01 | DRAFT / LOCAL CONTRACT VERIFIED |
+| `ProcessingRunStatusV1` | L2-M01 | operations/L5 consumers | DRAFT / LOCAL CONTRACT VERIFIED |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance

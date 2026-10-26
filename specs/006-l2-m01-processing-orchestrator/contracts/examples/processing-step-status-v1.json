@@ -1,0 +1,21 @@
+{
+  "schema_version":"1.0",
+  "message_type":"PROCESSING_STEP_STATUS",
+  "status_id":"00000000-0000-4000-8000-000000006301",
+  "command_id":"00000000-0000-4000-8000-000000006101",
+  "organization_id":"org-gold",
+  "run_id":"00000000-0000-4000-8000-000000006001",
+  "step_run_id":"00000000-0000-4000-8000-000000006104",
+  "producer_module":"L2-M04",
+  "state":"SUCCEEDED",
+  "attempt":1,
+  "fencing_token":1,
+  "retryable":false,
+  "reason_code":null,
+  "checkpoint":null,
+  "output_artifacts":[{"schema_version":"1.0","artifact_id":"00000000-0000-4000-8000-000000006202","artifact_kind":"NORMALIZED_RECORDS","artifact_version":1,"checksum_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}],
+  "evidence":[{"schema_version":"1.0","evidence_id":"00000000-0000-4000-8000-000000006401","evidence_kind":"NORMALIZATION_REPORT","checksum_sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","uri":"local-artifact://committed/normalization-report-v1"}],
+  "effect_receipt_id":"1111111111111111111111111111111111111111111111111111111111111111",
+  "occurred_at":"2026-10-26T00:01:00Z",
+  "correlation":{"correlation_id":"00000000-0000-4000-8000-000000006900","causation_id":"00000000-0000-4000-8000-000000006101"}
+}

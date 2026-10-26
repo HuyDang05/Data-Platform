@@ -1,3 +1,19 @@
-"""Reserved ports boundary; intentionally empty."""
+"""Application-facing M01 ports."""
 
-__all__: tuple[str, ...] = ()
+from .audit import AuditSink
+from .clock import Clock, IdGenerator
+from .messaging import CommandPublisher, DeliveryStore
+from .persistence import UnitOfWork, UnitOfWorkFactory, WorkflowStore
+from .policy import WorkflowPolicyResolver
+
+__all__ = [
+    "AuditSink",
+    "Clock",
+    "CommandPublisher",
+    "DeliveryStore",
+    "IdGenerator",
+    "UnitOfWork",
+    "UnitOfWorkFactory",
+    "WorkflowPolicyResolver",
+    "WorkflowStore",
+]

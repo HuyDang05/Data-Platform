@@ -23,5 +23,18 @@
 | Shared MongoDB/Drive gold corpus | `integration/layer2/fixtures/gold-v1` | byte/document checksum/readability tests | PASS |
 | Global runtime remains unwired | `src/data_platform/bootstrap.py` | source architecture assertion | PASS |
 
-The Layer 2 package is now a foundation skeleton. No business worker, consumer, API, ORM model,
-business migration revision or M01–M08 algorithm was created.
+## L2-M01 implementation traceability
+
+| Requirement area | Owner artifact | Verification | Status |
+| --- | --- | --- | --- |
+| Canonical intake and dedupe | `processing_workflow.application.commands.consume_manifest` | contract/unit/CP-L2-01 local tests | PASS LOCAL |
+| Immutable route snapshot | `processing_workflow.domain.snapshots` | MongoDB/Drive DAG and policy-stability tests | PASS LOCAL |
+| Run/step control and recovery | `processing_workflow.domain.runs`, `steps` and application commands | state, replay, lease/fence tests | PASS LOCAL |
+| Reference-only command/status boundary | `processing_workflow.public.v1` | schema drift, prohibited-content and protocol-consumer tests | DRAFT / PASS LOCAL |
+| Durable persistence | `layer2_processing.m01_*` migration and DB adapters | metadata, offline DDL and local UoW tests | PARTIAL — LIVE POSTGRES PENDING |
+| Runtime activation | module-local composition/registration | capability and no-global-mount tests | CLOSED BY DESIGN |
+
+Detailed evidence is in
+`integration/layer2/evidence/cp-l2-01-processing-orchestrator-2026-10-26.md`. M01 is implemented
+for local deterministic verification, but CP-L2-01 remains in progress until the PostgreSQL and
+real transport blockers recorded there are closed. No M02–M08 business algorithm was created.

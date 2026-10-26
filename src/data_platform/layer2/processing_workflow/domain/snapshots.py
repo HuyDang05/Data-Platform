@@ -1,0 +1,133 @@
+"""Deterministic immutable workflow snapshots."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from hashlib import sha256
+from uuid import UUID
+
+from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, PublishedAssetV1
+
+from .policy import WorkflowPolicy
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotNode:
+    node_key: str
+    asset_id: str
+    target_module: str
+    operation: str
+    activation_mode: str
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotEdge:
+    predecessor: str
+    successor: str
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowSnapshot:
+    snapshot_id: UUID
+    policy_id: str
+    policy_version: str
+    policy_checksum: str
+    deadline_at: datetime
+    max_attempts_per_step: int
+    max_total_attempts: int
+    read_reference: ConnectorReadReferenceV1
+    assets: tuple[PublishedAssetV1, ...]
+    nodes: tuple[SnapshotNode, ...]
+    edges: tuple[SnapshotEdge, ...]
+    checksum: str
+
+
+def build_snapshot(
+    *,
+    snapshot_id: UUID,
+    assets: tuple[PublishedAssetV1, ...],
+    read_reference: ConnectorReadReferenceV1,
+    policy: WorkflowPolicy,
+    started_at: datetime,
+) -> WorkflowSnapshot:
+    nodes: list[SnapshotNode] = []
+    edges: list[SnapshotEdge] = []
+    for asset in sorted(assets, key=lambda item: item.asset_id):
+        reader_module, reader_op = (
+            ("L2-M02", "INGEST_MONGODB")
+            if asset.data_kind == "MONGODB_DOCUMENTS"
+            else ("L2-M03", "EXTRACT_DOCUMENT")
+        )
+        reader = f"{asset.asset_id}:read"
+        normalize = f"{asset.asset_id}:normalize"
+        nodes.extend(
+            (
+                SnapshotNode(reader, asset.asset_id, reader_module, reader_op, "ALWAYS"),
+                SnapshotNode(normalize, asset.asset_id, "L2-M04", "NORMALIZE_DATA", "ALWAYS"),
+            )
+        )
+        edges.append(SnapshotEdge(reader, normalize))
+        branches: list[str] = []
+        for enabled, suffix, module, operation in (
+            (policy.enable_m05, "entities", "L2-M05", "RESOLVE_ENTITIES"),
+            (policy.enable_m06, "semantics", "L2-M06", "EXTRACT_SEMANTICS"),
+            (policy.enable_m07, "embedding", "L2-M07", "CHUNK_AND_EMBED"),
+        ):
+            key = f"{asset.asset_id}:{suffix}"
+            nodes.append(
+                SnapshotNode(
+                    key, asset.asset_id, module, operation, "CONDITIONAL" if enabled else "DISABLED"
+                )
+            )
+            edges.append(SnapshotEdge(normalize, key))
+            if enabled:
+                branches.append(key)
+        gate = f"{asset.asset_id}:quality"
+        nodes.append(SnapshotNode(gate, asset.asset_id, "L2-M08", "VALIDATE_QUALITY", "GATE"))
+        for predecessor in branches or [normalize]:
+            edges.append(SnapshotEdge(predecessor, gate))
+    material = {
+        "policy_id": policy.policy_id,
+        "policy_version": policy.version,
+        "policy_checksum": policy.checksum,
+        "deadline_at": (started_at + policy.deadline).isoformat(),
+        "max_attempts_per_step": policy.max_attempts_per_step,
+        "max_total_attempts": policy.max_total_attempts,
+        "reference_id": str(read_reference.reference_id),
+        "reference_expires_at": read_reference.expires_at.isoformat(),
+        "assets": [
+            {
+                "asset_id": asset.asset_id,
+                "data_kind": asset.data_kind,
+                "mime_type": asset.mime_type,
+                "provider_version": asset.provider_version,
+                "checksum": asset.checksum,
+                "etag": asset.etag,
+            }
+            for asset in sorted(assets, key=lambda item: item.asset_id)
+        ],
+        "nodes": [asdict(node) for node in nodes],
+        "edges": [asdict(edge) for edge in edges],
+    }
+    checksum = sha256(
+        json.dumps(material, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return WorkflowSnapshot(
+        snapshot_id,
+        policy.policy_id,
+        policy.version,
+        policy.checksum,
+        started_at + policy.deadline,
+        policy.max_attempts_per_step,
+        policy.max_total_attempts,
+        read_reference,
+        tuple(sorted(assets, key=lambda item: item.asset_id)),
+        tuple(nodes),
+        tuple(edges),
+        checksum,
+    )
+
+
+__all__ = ["SnapshotEdge", "SnapshotNode", "WorkflowSnapshot", "build_snapshot"]

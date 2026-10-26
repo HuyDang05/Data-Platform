@@ -28,12 +28,20 @@ from data_platform.layer1.contracts.v1 import (
     SourceLifecycleEventV1,
     SourceRegistrationV1,
 )
+from data_platform.layer2.processing_workflow.public.v1 import (
+    ManifestIntakeReceiptV1,
+    ProcessingRunStatusV1,
+    ProcessingStepCommandV1,
+    ProcessingStepStatusV1,
+    WorkflowControlCommandV1,
+)
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
+L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -244,6 +252,39 @@ def _validate_m03_candidates() -> int:
     return len(schemas)
 
 
+def _validate_l2_m01_candidates() -> int:
+    schemas = {
+        path.name: _json_object(path) for path in sorted(L2_M01_CONTRACT_ROOT.glob("*.schema.json"))
+    }
+    registry: Registry[Any] = Registry()
+    for root in (M03_CONTRACT_ROOT, L2_M01_CONTRACT_ROOT):
+        for path in sorted(root.glob("*.schema.json")):
+            schema = _json_object(path)
+            if "$id" in schema:
+                registry = registry.with_resource(
+                    str(schema["$id"]), Resource.from_contents(schema)
+                )
+    runtime: Mapping[str, type[BaseModel]] = {
+        "manifest-intake-receipt-v1.schema.json": ManifestIntakeReceiptV1,
+        "processing-step-command-v1.schema.json": ProcessingStepCommandV1,
+        "processing-step-status-v1.schema.json": ProcessingStepStatusV1,
+        "workflow-control-command-v1.schema.json": WorkflowControlCommandV1,
+        "processing-run-status-v1.schema.json": ProcessingRunStatusV1,
+    }
+    for schema_name, model in runtime.items():
+        schema = schemas[schema_name]
+        Draft202012Validator.check_schema(schema)
+        example_path = (
+            L2_M01_CONTRACT_ROOT / "examples" / schema_name.replace(".schema.json", ".json")
+        )
+        example = _json_object(example_path)
+        Draft202012Validator(schema, registry=registry, format_checker=FormatChecker()).validate(
+            example
+        )
+        model.model_validate(example)
+    return len(schemas)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -255,6 +296,7 @@ def verify_contracts() -> ContractReport:
     _validate_m01_candidates()
     m02_schema_count = _validate_m02_candidates()
     m03_schema_count = _validate_m03_candidates()
+    l2_m01_schema_count = _validate_l2_m01_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -279,7 +321,7 @@ def verify_contracts() -> ContractReport:
         status="passed",
         registry_entries=tuple(sorted(CONTRACT_REGISTRY)),
         paths=tuple(sorted(paths)),
-        schema_count=len(schemas) + m02_schema_count + m03_schema_count,
+        schema_count=len(schemas) + m02_schema_count + m03_schema_count + l2_m01_schema_count,
     )
 
 

@@ -1,3 +1,32 @@
-"""Reserved domain boundary; intentionally empty."""
+"""Framework-free L2-M01 domain surface."""
 
-__all__: tuple[str, ...] = ()
+from .decisions import OrchestrationDecision
+from .errors import (
+    BudgetExceededError,
+    ConflictError,
+    QuarantineError,
+    TransitionError,
+    WorkflowError,
+)
+from .identifiers import command_idempotency_key, semantic_effect_key, semantic_intake_key
+from .policy import WorkflowPolicy
+from .runs import ProcessingRun
+from .snapshots import WorkflowSnapshot, build_snapshot
+from .steps import StepRun
+
+__all__ = [
+    "BudgetExceededError",
+    "ConflictError",
+    "OrchestrationDecision",
+    "ProcessingRun",
+    "QuarantineError",
+    "StepRun",
+    "TransitionError",
+    "WorkflowError",
+    "WorkflowPolicy",
+    "WorkflowSnapshot",
+    "build_snapshot",
+    "command_idempotency_key",
+    "semantic_effect_key",
+    "semantic_intake_key",
+]

@@ -1,0 +1,79 @@
+"""Idempotent pause, resume, cancel and replay commands."""
+
+from dataclasses import replace
+from hashlib import sha256
+
+from data_platform.layer2.processing_workflow.application.models import ControlOutcome
+from data_platform.layer2.processing_workflow.domain.errors import ConflictError, WorkflowError
+from data_platform.layer2.processing_workflow.ports import IdGenerator, UnitOfWorkFactory
+from data_platform.layer2.processing_workflow.public.v1 import WorkflowControlCommandV1
+
+
+class ControlRun:
+    def __init__(self, uow_factory: UnitOfWorkFactory, ids: IdGenerator) -> None:
+        self._uow_factory, self._ids = uow_factory, ids
+
+    def __call__(self, command: WorkflowControlCommandV1) -> ControlOutcome:
+        digest = sha256(command.model_dump_json(exclude_none=False).encode()).hexdigest()
+        with self._uow_factory() as uow:
+            prior = uow.store.get_control(command.organization_id, command.command_id)
+            if prior is not None:
+                if prior.command_digest != digest:
+                    raise ConflictError("L2-M01-CONTROL-ID-CONFLICT")
+                return prior
+            run = uow.store.get_run(command.organization_id, command.run_id)
+            if run is None:
+                raise WorkflowError("L2-M01-NOT-FOUND", "NON_RETRYABLE")
+            old_revision = run.revision
+            if command.action == "PAUSE":
+                changed = run.transition(
+                    "PAUSE_REQUESTED", expected_revision=command.expected_revision
+                )
+            elif command.action == "RESUME":
+                changed = run.transition("RUNNING", expected_revision=command.expected_revision)
+            elif command.action == "CANCEL":
+                changed = run.transition(
+                    "CANCEL_REQUESTED", expected_revision=command.expected_revision
+                )
+            else:
+                changed = run.replay(self._ids.new(), expected_revision=command.expected_revision)
+            if command.action == "REPLAY":
+                replay_steps = tuple(
+                    replace(
+                        step,
+                        step_run_id=self._ids.new(),
+                        run_id=changed.run_id,
+                        state=(
+                            "SUCCEEDED"
+                            if uow.store.effect_receipt(
+                                command.organization_id, step.semantic_effect_key
+                            )
+                            else "PENDING"
+                        ),
+                        revision=1,
+                        attempt=0,
+                        fencing_token=0,
+                        lease_owner=None,
+                        lease_expires_at=None,
+                    )
+                    for step in uow.store.list_steps(command.organization_id, run.run_id)
+                )
+                uow.store.add_replay(changed, replay_steps)
+            else:
+                uow.store.save_run(changed, expected_revision=old_revision)
+            outcome = ControlOutcome(
+                command.organization_id,
+                command.command_id,
+                digest,
+                run.run_id,
+                command.action,
+                "ACCEPTED",
+                changed.revision,
+                changed.run_id,
+            )
+            uow.store.add_control(outcome)
+            uow.commit()
+            return outcome
+
+
+__all__ = ["ControlRun"]

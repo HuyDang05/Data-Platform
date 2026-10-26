@@ -6,6 +6,11 @@ from typing import Literal, cast
 
 from data_platform.layer2.infrastructure import LocalArtifactSinkAdapter
 from data_platform.layer2.ports import Layer3ArtifactPortV1
+from data_platform.layer2.processing_workflow.composition import (
+    ProcessingWorkflowComposition,
+    ProcessingWorkflowGate,
+    build_processing_workflow_composition,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,11 +18,14 @@ class Layer2CapabilityGate:
     contract_bridge_passed: bool
     profile: Literal["development", "checkpoint", "production"]
     enable_local_artifact_sink: bool = False
+    enable_processing_workflow: bool = False
+    processing_workflow_checkpoint_approved: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Layer2FoundationComposition:
     artifact_port: Layer3ArtifactPortV1 | None
+    processing_workflow: ProcessingWorkflowComposition | None = None
     business_runtime_mounted: bool = False
 
 
@@ -33,7 +41,20 @@ def build_layer2_foundation_composition(
     artifact_port: Layer3ArtifactPortV1 | None = None
     if gate.enable_local_artifact_sink:
         artifact_port = LocalArtifactSinkAdapter(cast(Path, local_artifact_root))
-    return Layer2FoundationComposition(artifact_port=artifact_port)
+    processing_workflow = None
+    if gate.enable_processing_workflow:
+        processing_workflow = build_processing_workflow_composition(
+            ProcessingWorkflowGate(
+                contract_bridge_passed=gate.contract_bridge_passed,
+                runtime_enabled=True,
+                checkpoint_approved=gate.processing_workflow_checkpoint_approved,
+            )
+        )
+    return Layer2FoundationComposition(
+        artifact_port=artifact_port,
+        processing_workflow=processing_workflow,
+        business_runtime_mounted=False,
+    )
 
 
 __all__ = [

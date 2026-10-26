@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m01:processing-run-status:1.0",
+  "title":"ProcessingRunStatusV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","run_id","run_kind","root_run_id","replay_of_run_id","organization_id","source_id","config_version_id","manifest_id","manifest_version","state","revision","snapshot_id","snapshot_checksum","step_counts","terminal_reason_code","created_at","updated_at","correlation"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"run_id":{"type":"string","format":"uuid"},
+    "run_kind":{"enum":["ORIGINAL","REPLAY"]},"root_run_id":{"type":"string","format":"uuid"},
+    "replay_of_run_id":{"type":["string","null"],"format":"uuid"},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "source_id":{"type":"string","format":"uuid"},"config_version_id":{"type":"string","format":"uuid"},
+    "manifest_id":{"type":"string","format":"uuid"},"manifest_version":{"type":"integer","minimum":1},
+    "state":{"enum":["PLANNED","RUNNING","PAUSE_REQUESTED","PAUSED","CANCEL_REQUESTED","SUCCEEDED","FAILED","CANCELLED","QUARANTINED"]},
+    "revision":{"type":"integer","minimum":1},"snapshot_id":{"type":"string","format":"uuid"},
+    "snapshot_checksum":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/sha256"},
+    "step_counts":{"type":"object","additionalProperties":false,"required":["total","pending","active","succeeded","failed","skipped","cancelled","quarantined"],"properties":{"total":{"type":"integer","minimum":0},"pending":{"type":"integer","minimum":0},"active":{"type":"integer","minimum":0},"succeeded":{"type":"integer","minimum":0},"failed":{"type":"integer","minimum":0},"skipped":{"type":"integer","minimum":0},"cancelled":{"type":"integer","minimum":0},"quarantined":{"type":"integer","minimum":0}}},
+    "terminal_reason_code":{"type":["string","null"],"pattern":"^L2-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+    "created_at":{"type":"string","format":"date-time"},"updated_at":{"type":"string","format":"date-time"},
+    "correlation":{"$ref":"urn:data-platform:layer2:m01:workflow-common:1.0#/$defs/correlation"}
+  }
+}

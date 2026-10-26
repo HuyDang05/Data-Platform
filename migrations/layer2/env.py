@@ -9,6 +9,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer2.processing_workflow.infrastructure.db.models import Base
 
 LAYER2_SCHEMA = "layer2_processing"
 VERSION_TABLE = "alembic_version_layer2"
@@ -18,8 +19,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Business modules add only their own approved metadata. Foundation creates no business tables.
-target_metadata = None
+# M01 is the first approved owner in this independent namespace.
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:
