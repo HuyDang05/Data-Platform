@@ -1,3 +1,4 @@
-"""Reserved public boundary; intentionally empty."""
+"""Public L2-M03 surface."""
 
-__all__: tuple[str, ...] = ()
+from .v1 import *  # noqa: F403
+from .v1 import __all__ as __all__

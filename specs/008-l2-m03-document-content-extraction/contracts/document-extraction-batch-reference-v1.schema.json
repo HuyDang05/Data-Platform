@@ -1,0 +1,12 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m03:document-extraction-batch-reference:1.0",
+  "title":"DocumentExtractionBatchReferenceV1","type":"object","additionalProperties":false,
+  "required":["schema_version","organization_id","run_id","step_run_id","source_id","config_version_id","manifest_id","manifest_version","reference_id","asset_id","batch_reference_id","artifact","document_version_id","completeness","element_count","page_count","table_count","cell_count","canonical_size_bytes","output_checksum","root_checksum","terminal_checkpoint_reference_id"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"organization_id":{"type":"string","minLength":1,"maxLength":64},"run_id":{"$ref":"#/$defs/uuid"},"step_run_id":{"$ref":"#/$defs/uuid"},"source_id":{"$ref":"#/$defs/uuid"},"config_version_id":{"$ref":"#/$defs/uuid"},"manifest_id":{"$ref":"#/$defs/uuid"},"manifest_version":{"type":"integer","minimum":1},"reference_id":{"$ref":"#/$defs/uuid"},"asset_id":{"type":"string","minLength":1,"maxLength":128},"batch_reference_id":{"$ref":"#/$defs/uuid"},
+    "artifact":{"type":"object","additionalProperties":false,"required":["schema_version","artifact_id","artifact_kind","artifact_version","checksum_sha256"],"properties":{"schema_version":{"const":"1.0"},"artifact_id":{"$ref":"#/$defs/uuid"},"artifact_kind":{"const":"DOCUMENT_EXTRACTION_BATCH"},"artifact_version":{"const":1},"checksum_sha256":{"$ref":"#/$defs/sha256"}}},
+    "document_version_id":{"$ref":"#/$defs/sha256"},"completeness":{"const":"COMPLETE"},"element_count":{"type":"integer","minimum":1,"maximum":1000000},"page_count":{"type":"integer","minimum":0,"maximum":10000},"table_count":{"type":"integer","minimum":0,"maximum":1000000},"cell_count":{"type":"integer","minimum":0,"maximum":1000000},"canonical_size_bytes":{"type":"integer","minimum":1},"output_checksum":{"$ref":"#/$defs/sha256"},"root_checksum":{"$ref":"#/$defs/sha256"},"terminal_checkpoint_reference_id":{"$ref":"#/$defs/uuid"}
+  },
+  "$defs":{"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"uuid":{"type":"string","format":"uuid"}}
+}

@@ -28,6 +28,20 @@ from data_platform.layer1.contracts.v1 import (
     SourceLifecycleEventV1,
     SourceRegistrationV1,
 )
+from data_platform.layer1.contracts.v2 import (
+    FileAssetReadRequestV2,
+    FileByteChunkV2,
+    FileReadHandleV2,
+)
+from data_platform.layer2.document_extraction.public.v1 import (
+    CitationLocatorV1,
+    DocumentElementV1,
+    DocumentExtractionBatchReadRequestV1,
+    DocumentExtractionBatchReferenceV1,
+    DocumentExtractionPageV1,
+    DocumentVersionV1,
+    ExtractionCheckpointV1,
+)
 from data_platform.layer2.nosql_ingestion.public.v1 import (
     IngestionCheckpointV1,
     RawEnvelopeBatchReadRequestV1,
@@ -50,6 +64,9 @@ M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
 L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
 L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-l2-m02-nosql-ingestion" / "contracts"
+L2_M03_CONTRACT_ROOT = (
+    PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
+)
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -290,9 +307,19 @@ def _validate_l2_m01_candidates() -> int:
             example
         )
         model.model_validate(example)
-    ProcessingStepCommandV1.model_validate(_json_object(
-        L2_M01_CONTRACT_ROOT / "examples" / "processing-step-command-m02-resume-v1.json"
-    ))
+    ProcessingStepCommandV1.model_validate(
+        _json_object(
+            L2_M01_CONTRACT_ROOT / "examples" / "processing-step-command-m02-resume-v1.json"
+        )
+    )
+    ProcessingStepCommandV1.model_validate(
+        _json_object(L2_M01_CONTRACT_ROOT / "examples" / "processing-step-command-m03-v1.json")
+    )
+    ProcessingStepCommandV1.model_validate(
+        _json_object(
+            L2_M01_CONTRACT_ROOT / "examples" / "processing-step-command-m03-resume-v1.json"
+        )
+    )
     return len(schemas)
 
 
@@ -323,9 +350,50 @@ def _validate_l2_m02_candidates() -> int:
     l1_schema = _json_object(M03_CONTRACT_ROOT / "asset-read-boundary-v2.schema.json")
     l1_example = _json_object(M03_CONTRACT_ROOT / "examples" / "asset-read-boundary-v2.json")
     Draft202012Validator.check_schema(l1_schema)
-    Draft202012Validator(l1_schema, format_checker=FormatChecker()).validate({
-        "request": l1_example["request"], "batch": l1_example["batch"]
-    })
+    Draft202012Validator(l1_schema, format_checker=FormatChecker()).validate(
+        {"request": l1_example["request"], "batch": l1_example["batch"]}
+    )
+    return len(runtime) + 1
+
+
+def _validate_l2_m03_candidates() -> int:
+    runtime: Mapping[str, type[BaseModel]] = {
+        "citation-locator-v1.schema.json": CitationLocatorV1,
+        "document-element-v1.schema.json": DocumentElementV1,
+        "document-extraction-batch-read-request-v1.schema.json": (
+            DocumentExtractionBatchReadRequestV1
+        ),
+        "document-extraction-batch-reference-v1.schema.json": (DocumentExtractionBatchReferenceV1),
+        "document-extraction-page-v1.schema.json": DocumentExtractionPageV1,
+        "document-version-v1.schema.json": DocumentVersionV1,
+        "extraction-checkpoint-v1.schema.json": ExtractionCheckpointV1,
+    }
+    schemas = {
+        path.name: _json_object(path) for path in sorted(L2_M03_CONTRACT_ROOT.glob("*.schema.json"))
+    }
+    registry: Registry[Any] = Registry()
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
+    for schema_name, model in runtime.items():
+        example_path = (
+            L2_M03_CONTRACT_ROOT / "examples" / schema_name.replace(".schema.json", ".json")
+        )
+        example = _json_object(example_path)
+        Draft202012Validator(
+            schemas[schema_name], registry=registry, format_checker=FormatChecker()
+        ).validate(example)
+        model.model_validate(example)
+
+    file_schema = _json_object(M03_CONTRACT_ROOT / "file-asset-read-boundary-v2.schema.json")
+    file_example = _json_object(M03_CONTRACT_ROOT / "examples" / "file-asset-read-boundary-v2.json")
+    Draft202012Validator.check_schema(file_schema)
+    Draft202012Validator(file_schema, format_checker=FormatChecker()).validate(
+        {name: file_example[name] for name in ("request", "handle", "chunk")}
+    )
+    FileAssetReadRequestV2.model_validate(file_example["request"])
+    FileReadHandleV2.model_validate(file_example["handle"])
+    FileByteChunkV2.model_validate(file_example["chunk"])
     return len(runtime) + 1
 
 
@@ -342,6 +410,7 @@ def verify_contracts() -> ContractReport:
     m03_schema_count = _validate_m03_candidates()
     l2_m01_schema_count = _validate_l2_m01_candidates()
     l2_m02_schema_count = _validate_l2_m02_candidates()
+    l2_m03_schema_count = _validate_l2_m03_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -372,6 +441,7 @@ def verify_contracts() -> ContractReport:
             + m03_schema_count
             + l2_m01_schema_count
             + l2_m02_schema_count
+            + l2_m03_schema_count
         ),
     )
 

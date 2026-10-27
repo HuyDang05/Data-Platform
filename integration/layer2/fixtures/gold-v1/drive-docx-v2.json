@@ -1,0 +1,8 @@
+{
+  "fixture_version":"2.0","format":"DOCX","file_id":"docx-001","provider_version":"3",
+  "raw_sha256":"d25d4f8925726d67664b414dbec79e9b381c73d53b0856809dceca472da6b471",
+  "parser":{"name":"python-docx","version":"1.2.0","policy":"document-extraction-mvp/1.0"},
+  "expected_kinds":["HEADING","PARAGRAPH","TABLE","CELL"],
+  "part":"word/document.xml","citation_version":"L2-M03-CITATION-1",
+  "canonicalization":"L2-M03-CANONICAL-JSON-V1"
+}

@@ -172,8 +172,9 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
     assert "version_table = alembic_version_layer2" in config
     assert "version_table_schema = layer2_processing" in config
     assert 'LAYER2_SCHEMA = "layer2_processing"' in environment
-    assert "target_metadata = [M01Base.metadata, M02Base.metadata]" in environment
+    assert "target_metadata = [M01Base.metadata, M02Base.metadata, M03Base.metadata]" in environment
     assert sorted(path.name for path in revisions) == [
         "l2m01_0001_processing_workflow.py",
         "l2m02_0001_nosql_ingestion.py",
+        "l2m03_0001_document_extraction.py",
     ]

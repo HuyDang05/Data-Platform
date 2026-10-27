@@ -21,3 +21,14 @@ M02 receives only `ProcessingStepCommandV1` from M01 and reads MongoDB through L
 checkpoints and the committed-batch reader. M04 may consume those envelopes only through
 `RawEnvelopeBatchReaderV1`; it may not import M02 repositories/content adapters. M02 does not call
 the Layer 3 artifact port.
+
+M03 receives only an M01 `ProcessingStepCommandV1` targeted to `L2-M03`, then reads a published
+Google Drive file through Layer 1's public immutable file-reader v2. M03 owns raw-file verification,
+parser provenance, `DocumentVersionV1`, ordered `DocumentElementV1`, `CitationLocatorV1`, extraction
+checkpoints and the complete sealed-root reader. M04 may consume only that reader and must preserve
+the M03 citation/source/raw/parser lineage; it may not import M03 repositories, parsers or content
+adapters. M04 owns normalization, and M06 owns semantic enrichment—neither meaning belongs to M03.
+
+The M03→M04 edge is locally contract-tested but does not mark CP-L2-02 PASS. Downstream M06 citation
+lineage is `M06 result → M04 normalized element → M03 element/citation → immutable raw file and
+published source binding`.

@@ -36,6 +36,15 @@ from data_platform.layer1.contracts.v1.asset_read import (
     StructuredRecordV2,
     authorize_asset_read,
 )
+from data_platform.layer1.contracts.v2 import (
+    CurrentPublishedFileAuthorizationV2,
+    FileAssetReadRequestV2,
+    FileByteChunkV2,
+    FileReadHandleV2,
+    ImmutableFileDescriptorV2,
+    PublishedFileSnapshotV2,
+    immutable_file_binding_digest,
+)
 from data_platform.layer1.source_registry.infrastructure.credentials import (
     EncryptedFileCredentialVault,
     ServiceAccountMaterial,
@@ -114,11 +123,7 @@ class PyMongoDocumentClient:
         self, database: str, collection: str, *, offset: int, limit: int
     ) -> tuple[dict[str, Any], ...]:
         cursor = (
-            self._client[database][collection]
-            .find({})
-            .sort("_id", 1)
-            .skip(offset)
-            .limit(limit)
+            self._client[database][collection].find({}).sort("_id", 1).skip(offset).limit(limit)
         )
         return tuple(dict(item) for item in cursor)
 
@@ -172,7 +177,7 @@ class GoogleDriveContentClient:
             .get(
                 fileId=file_id,
                 fields=(
-                    "id,driveId,mimeType,size,md5Checksum,version,etag,trashed,"
+                    "id,driveId,mimeType,size,md5Checksum,version,modifiedTime,etag,trashed,"
                     "capabilities(canDownload)"
                 ),
                 supportsAllDrives=True,
@@ -352,9 +357,7 @@ class MongoPublishedAssetReader:
                 raise AssetReadDenied("L1-ASSET-SOURCE-UNAVAILABLE") from error
             observation_fn = getattr(keyset_client, "observation_boundary", None)
             boundary = (
-                str(observation_fn())
-                if callable(observation_fn)
-                else "mongodb-read-complete"
+                str(observation_fn()) if callable(observation_fn) else "mongodb-read-complete"
             )
         finally:
             client.close()
@@ -389,9 +392,7 @@ class MongoPublishedAssetReader:
         )
         next_cursor = None
         if accepted and has_more:
-            next_cursor = _encode_keyset_cursor(
-                accepted[-1][0]["_id"], binding, page_sequence + 1
-            )
+            next_cursor = _encode_keyset_cursor(accepted[-1][0]["_id"], binding, page_sequence + 1)
         checksum_material = b"".join(record.raw_bson for record in records)
         checksum = hashlib.sha256(checksum_material).hexdigest()
         checkpoint = next_cursor or _encode_eof_checkpoint(binding, page_sequence, checksum)
@@ -489,10 +490,99 @@ class GoogleDrivePublishedAssetReader:
         *,
         client_factory: Callable[[ServiceAccountMaterial], DriveContentClient] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        current_file_authorizer: CurrentPublishedFileAuthorizationV2 | None = None,
     ) -> None:
         self._vault = vault
         self._factory = client_factory or GoogleDriveContentClient.from_material
         self._clock = clock
+        self._current_file_authorizer = current_file_authorizer
+
+    def _v2_client_and_metadata(
+        self, request: FileAssetReadRequestV2
+    ) -> tuple[
+        DriveContentClient, ConnectorReadReferenceV1, PublishedFileSnapshotV2, Mapping[str, Any]
+    ]:
+        if self._current_file_authorizer is None:
+            raise AssetReadDenied("L1-ASSET-FILE-V2-AUTHORIZER-MISSING")
+        reference, snapshot = self._current_file_authorizer(request)
+        material = self._vault.resolve_service_account(
+            reference.credential_ref_id, request.organization_id
+        )
+        client = self._factory(material)
+        metadata = client.file_metadata(snapshot.provider_file_id)
+        observed = (
+            str(metadata.get("id") or ""),
+            str(metadata.get("version") or ""),
+            str(metadata.get("modifiedTime") or ""),
+            str(metadata.get("mimeType") or ""),
+            int(metadata.get("size") or 0),
+            str(metadata.get("md5Checksum") or ""),
+            str(metadata.get("etag")) if metadata.get("etag") is not None else None,
+        )
+        expected = (
+            snapshot.provider_file_id,
+            snapshot.provider_version,
+            snapshot.provider_modified_at.isoformat().replace("+00:00", "Z"),
+            snapshot.mime_type,
+            snapshot.size,
+            snapshot.provider_checksum,
+            snapshot.etag,
+        )
+        if (
+            observed != expected
+            or metadata.get("trashed") is True
+            or metadata.get("capabilities", {}).get("canDownload") is False
+        ):
+            client.close()
+            raise AssetReadDenied("L1-ASSET-PROVIDER-BINDING-MISMATCH")
+        return client, reference, snapshot, metadata
+
+    def open_file_v2(self, request: FileAssetReadRequestV2) -> FileReadHandleV2:
+        client, _reference, snapshot, _metadata = self._v2_client_and_metadata(request)
+        client.close()
+        digest = immutable_file_binding_digest(snapshot)
+        descriptor = ImmutableFileDescriptorV2(
+            snapshot=snapshot,
+            immutable_binding_digest=digest,
+            metadata_observed_at=self._clock(),
+            read_policy_version=request.read_policy_version,
+        )
+        return FileReadHandleV2(
+            handle_id=uuid5(NAMESPACE_URL, f"l1-file-v2:{digest}"),
+            descriptor=descriptor,
+        )
+
+    def read_file_chunk_v2(
+        self, request: FileAssetReadRequestV2, handle: FileReadHandleV2
+    ) -> FileByteChunkV2:
+        if request.byte_range is None:
+            raise AssetReadDenied("L1-ASSET-RANGE-REQUIRED")
+        client, _reference, snapshot, _metadata = self._v2_client_and_metadata(request)
+        if (
+            handle.descriptor.snapshot != snapshot
+            or handle.descriptor.immutable_binding_digest != immutable_file_binding_digest(snapshot)
+            or request.byte_range.end_exclusive > snapshot.size
+        ):
+            client.close()
+            raise AssetReadDenied("L1-ASSET-HANDLE-MISMATCH")
+        try:
+            content = client.read_range(
+                snapshot.provider_file_id,
+                request.byte_range.start,
+                request.byte_range.end_exclusive,
+            )
+        finally:
+            client.close()
+        if len(content) != request.byte_range.end_exclusive - request.byte_range.start:
+            raise AssetReadDenied("L1-ASSET-RANGE-INCOMPLETE")
+        return FileByteChunkV2(
+            handle_id=handle.handle_id,
+            immutable_binding_digest=handle.descriptor.immutable_binding_digest,
+            byte_range=request.byte_range,
+            content=b64encode(content),
+            checksum_sha256=hashlib.sha256(content).hexdigest(),
+            eof=request.byte_range.end_exclusive == snapshot.size,
+        )
 
     def _client_and_metadata(
         self,

@@ -1,0 +1,5 @@
+{
+  "schema_version":"1.0","organization_id":"acme-data","run_id":"11111111-1111-4111-8111-111111111111","step_run_id":"22222222-2222-4222-8222-222222222222","source_id":"33333333-3333-4333-8333-333333333333","config_version_id":"44444444-4444-4444-8444-444444444444","manifest_id":"55555555-5555-4555-8555-555555555555","manifest_version":1,"reference_id":"66666666-6666-4666-8666-666666666666","asset_id":"drive-txt-001","batch_reference_id":"99999999-9999-4999-8999-999999999999",
+  "artifact":{"schema_version":"1.0","artifact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","artifact_kind":"DOCUMENT_EXTRACTION_BATCH","artifact_version":1,"checksum_sha256":"3434343434343434343434343434343434343434343434343434343434343434"},
+  "document_version_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","completeness":"COMPLETE","element_count":1,"page_count":0,"table_count":0,"cell_count":0,"canonical_size_bytes":512,"output_checksum":"9999999999999999999999999999999999999999999999999999999999999999","root_checksum":"3434343434343434343434343434343434343434343434343434343434343434","terminal_checkpoint_reference_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+}

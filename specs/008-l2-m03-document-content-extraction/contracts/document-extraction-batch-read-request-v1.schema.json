@@ -1,0 +1,10 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m03:document-extraction-batch-read-request:1.0",
+  "title":"DocumentExtractionBatchReadRequestV1","type":"object","additionalProperties":false,
+  "required":["schema_version","organization_id","consumer_module","artifact_id","artifact_version","artifact_checksum","manifest_id","manifest_version","asset_id","document_version_id","cursor","max_elements","max_canonical_bytes"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"organization_id":{"type":"string","minLength":1,"maxLength":64},"consumer_module":{"const":"L2-M04"},"artifact_id":{"$ref":"#/$defs/uuid"},"artifact_version":{"const":1},"artifact_checksum":{"$ref":"#/$defs/sha256"},"manifest_id":{"$ref":"#/$defs/uuid"},"manifest_version":{"type":"integer","minimum":1},"asset_id":{"type":"string","minLength":1,"maxLength":128},"document_version_id":{"$ref":"#/$defs/sha256"},"cursor":{"type":["string","null"],"maxLength":4096},"max_elements":{"type":"integer","minimum":1,"maximum":500},"max_canonical_bytes":{"type":"integer","minimum":1,"maximum":8388608}
+  },
+  "$defs":{"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"uuid":{"type":"string","format":"uuid"}}
+}

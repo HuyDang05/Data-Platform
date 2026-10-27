@@ -1,0 +1,7 @@
+{
+  "fixture_version":"2.0","format":"PDF","file_id":"pdf-001","provider_version":"7",
+  "raw_sha256":"0ccd4a1f3084d5d80ff344c1865847176d9fcda06151b160562ae44ca86b66eb",
+  "parser":{"name":"pypdf","version":"6.21.2","policy":"document-extraction-mvp/1.0"},
+  "expected":[{"kind":"TEXT_BLOCK","reading_order":1,"location":{"page":1,"block":1}}],
+  "citation_version":"L2-M03-CITATION-1","canonicalization":"L2-M03-CANONICAL-JSON-V1"
+}

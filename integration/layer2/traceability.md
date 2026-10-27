@@ -54,3 +54,23 @@ real transport blockers recorded there are closed.
 Evidence is recorded in `evidence/cp-l2-01-m02-nosql-ingestion-2026-10-26.md` and its Layer 1/M01
 addenda. CP-L2-01 remains in progress; no M04 normalization behavior or Layer 3 production storage
 is claimed.
+
+## L2-M03 implementation traceability
+
+| Requirement area | Owner artifact | Verification | Status |
+| --- | --- | --- | --- |
+| M01 command and exact Drive binding | `document_extraction.application.commands.consume_step`; Layer 1 file-reader v2 | contract compatibility, binding matrix, 100-delivery dedupe | PASS LOCAL; LIVE DRIVE PENDING |
+| Deterministic PDF/DOCX/TXT routing | `route_file`, immutable policy and parser registry | MIME/signature/extension conflict and unsupported-format tests | PASS LOCAL |
+| Structural document/citation output | `document_extraction.domain` and `public.v1` | three golden fixtures, stable identifiers/order/checksums | PASS LOCAL |
+| Checkpoint/resume and complete-only visibility | M03 session/raw/unit/root domains and UoW ports | crash, timeout, redelivery, checkpoint and sealed-reader tests | PASS LOCAL; LIVE POSTGRES PENDING |
+| Parser/file safety | infrastructure parsers and child runner | encrypted/corrupt/ZIP/XML/encoding/prompt/bound tests | PASS LOCAL |
+| M03→M04 boundary | `DocumentExtractionBatchReaderV1` | sealed-root protocol consumer with citation/provenance preservation | PASS M03 BOUNDARY; M04/CP-L2-02 PENDING |
+| Runtime activation | M03 module composition/registration | capability/local-vs-production/no-global-mount tests | CLOSED BY DESIGN |
+
+M03 owns content verification, structural extraction, parser provenance and extraction checkpoints.
+M04 owns cleaning/normalization; M06 owns semantic enrichment and must trace through M04 to M03
+citations. M03 does not infer business meaning, call an LLM or write a production Layer 3 artifact.
+Detailed per-requirement mapping is in
+`../../specs/008-l2-m03-document-content-extraction/traceability.md`; dated evidence is in
+`evidence/cp-l2-01-m03-document-extraction-2026-10-27.md` and
+`evidence/cp-l2-02-m03-boundary-2026-10-27.md`.

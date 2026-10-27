@@ -1,0 +1,27 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m03:citation-locator:1.0",
+  "title":"CitationLocatorV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","locator_id","document_version_id","element_id","raw_file_sha256","provider_version","locator_format_version","location"],
+  "properties":{
+    "schema_version":{"const":"1.0"},
+    "locator_id":{"$ref":"#/$defs/sha256"},
+    "document_version_id":{"$ref":"#/$defs/sha256"},
+    "element_id":{"$ref":"#/$defs/sha256"},
+    "raw_file_sha256":{"$ref":"#/$defs/sha256"},
+    "provider_version":{"type":"string","minLength":1,"maxLength":512},
+    "locator_format_version":{"const":"L2-M03-CITATION-1"},
+    "location":{"oneOf":[
+      {"$ref":"#/$defs/pdfLocation"},{"$ref":"#/$defs/docxLocation"},{"$ref":"#/$defs/txtLocation"}
+    ]}
+  },
+  "$defs":{
+    "sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "byteRange":{"type":"object","additionalProperties":false,"required":["start","end_exclusive"],"properties":{"start":{"type":"integer","minimum":0},"end_exclusive":{"type":"integer","minimum":1}}},
+    "fixedBox":{"type":"object","additionalProperties":false,"required":["scale","x0","y0","x1","y1"],"properties":{"scale":{"const":1000},"x0":{"type":"integer"},"y0":{"type":"integer"},"x1":{"type":"integer"},"y1":{"type":"integer"}}},
+    "pdfLocation":{"type":"object","additionalProperties":false,"required":["format","page","block_ordinal"],"properties":{"format":{"const":"PDF"},"page":{"type":"integer","minimum":1},"block_ordinal":{"type":"integer","minimum":1},"box":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/fixedBox"}]},"proven_byte_range":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/byteRange"}]}}},
+    "docxLocation":{"type":"object","additionalProperties":false,"required":["format","part_name","block_ordinal","paragraph_ordinal","heading_level","table_ordinal","row_ordinal","cell_ordinal"],"properties":{"format":{"const":"DOCX"},"part_name":{"const":"word/document.xml"},"block_ordinal":{"type":"integer","minimum":1},"paragraph_ordinal":{"type":["integer","null"],"minimum":1},"heading_level":{"type":["integer","null"],"minimum":1,"maximum":9},"table_ordinal":{"type":["integer","null"],"minimum":1},"row_ordinal":{"type":["integer","null"],"minimum":1},"cell_ordinal":{"type":["integer","null"],"minimum":1}},"allOf":[{"oneOf":[{"required":["paragraph_ordinal"],"properties":{"paragraph_ordinal":{"type":"integer"},"table_ordinal":{"type":"null"},"row_ordinal":{"type":"null"},"cell_ordinal":{"type":"null"}}},{"required":["table_ordinal","row_ordinal","cell_ordinal"],"properties":{"paragraph_ordinal":{"type":"null"},"heading_level":{"type":"null"},"table_ordinal":{"type":"integer"},"row_ordinal":{"type":"integer"},"cell_ordinal":{"type":"integer"}}}]}]},
+    "txtLocation":{"type":"object","additionalProperties":false,"required":["format","byte_start","byte_end_exclusive","line_start","line_end","block_ordinal","paragraph_ordinal"],"properties":{"format":{"const":"TXT"},"byte_start":{"type":"integer","minimum":0},"byte_end_exclusive":{"type":"integer","minimum":1},"line_start":{"type":"integer","minimum":1},"line_end":{"type":"integer","minimum":1},"block_ordinal":{"type":"integer","minimum":1},"paragraph_ordinal":{"type":"integer","minimum":1}}}
+  }
+}

@@ -25,6 +25,10 @@ feature spec.
 | `IngestionCheckpointV1` | L2-M02 | L2-M01 recovery and M02 resume | DRAFT / LOCAL CHECKPOINT REDELIVERY VERIFIED |
 | `RawEnvelopeBatchReadRequestV1` / `RawEnvelopeBatchReaderV1` | L2-M02 | L2-M04 protocol consumer | DRAFT / LOCAL COMMITTED-ONLY READ VERIFIED |
 | `SchemaDriftObservationV1` | L2-M02 | evidence/review consumers | DRAFT / LOCAL VERIFIED |
+| Layer 1 immutable file descriptor/handle/chunk v2 | L1-M02 | L2-M03 only | IMPLEMENTATION BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE DRIVE PENDING |
+| `DocumentVersionV1` / `DocumentElementV1` / `CitationLocatorV1` | L2-M03 | L2-M04 and lineage consumers | IMPLEMENTATION BASELINE / LOCAL CONTRACT+GOLD VERIFIED |
+| `ExtractionCheckpointV1` | L2-M03 | L2-M01 recovery and M03 resume | IMPLEMENTATION BASELINE / LOCAL CHECKPOINT+REDELIVERY VERIFIED |
+| M03 sealed batch reference/read request/page | L2-M03 | L2-M04 protocol consumer | IMPLEMENTATION BASELINE / LOCAL COMPLETE-ONLY PROTOCOL VERIFIED / M04 OWNER PENDING |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
@@ -37,3 +41,7 @@ live Atlas acceptance remain pending, so these entries do not promote CP-L2-01.
 `LocalArtifactSinkAdapter` is replaceable checkpoint infrastructure behind
 `Layer3ArtifactPortV1`. It is forbidden in the production composition profile and is not a Layer 3
 production implementation, catalog, search index or vector-store schema.
+
+The M03 entries are implementation baselines proven by local owner/consumer, recovery, security and
+golden-corpus tests. They do not promote CP-L2-01 or CP-L2-02: live Drive, live PostgreSQL, real
+transport, production content storage and the M04 owner implementation remain separate gates.

@@ -11,8 +11,7 @@ does not claim a deployed or published runtime. Operational provider contracts r
 | `EventEnvelopeV1` + `layer1.source-manifest.published.v1` | L1-M03 | Layer 2 contract consumers | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
 | `ManifestPublishedPayloadV1` + `PublishedAssetV1` | L1-M03 | Layer 2 contract consumers; L1-M02 readers | IMPLEMENTATION_BASELINE / LOCAL_FIXTURE_VERIFIED |
 | Asset-read boundary v1 | L1-M02 | Layer 2 ingestion/extraction adapters | IMPLEMENTATION_BASELINE / DETERMINISTIC_PROVIDER_FIXTURE |
-| MongoDB structured asset-read boundary v2 | L1-M02 | L2-M02 infrastructure adapter | IMPLEMENTATION_BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE ATLAS PENDING |
-| MongoDB structured asset-read boundary v2 | L1-M02 | L2-M02 infrastructure adapter | IMPLEMENTATION_BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE ATLAS PENDING |
+| Google Drive immutable file descriptor/handle/chunk v2 | L1-M02 | L2-M03 only | IMPLEMENTATION_BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE DRIVE PENDING |
 | MongoDB structured asset-read boundary v2 | L1-M02 | L2-M02 infrastructure adapter | IMPLEMENTATION_BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE ATLAS PENDING |
 | `SourceRegistrationV1` (L1-C01) | L1-M01 | L1-M02, L1-M03, L5 | IMPLEMENTATION_BASELINE |
 | `SourceConfigVersionV1` (L1-C02) | L1-M01 | L1-M02, L1-M03 | IMPLEMENTATION_BASELINE |
@@ -100,19 +99,9 @@ for new M02 ingestion. Current authorization is re-evaluated through the Layer 1
 each enabled runtime read. This is local producer/consumer evidence only; Atlas acceptance remains
 pending.
 
-The 2026-10-27 MongoDB convergence adds the owner-versioned structured-reader v2 without changing
-the Drive/file v1 boundary. V2 uses simple-collation `_id` keyset traversal, raw BSON records,
-count/byte bounds, provider observations and a cursor bound to source, manifest, asset, adapter and
-policy. The v1 offset-shaped structured batch remains readable for compatibility but is deprecated
-for new M02 ingestion. Current authorization is re-evaluated through the Layer 1-owned resolver on
-each enabled runtime read. This is local producer/consumer evidence only; Atlas acceptance remains
-pending.
-
-The 2026-10-27 MongoDB convergence adds the owner-versioned structured-reader v2 without changing
-the Drive/file v1 boundary. V2 uses simple-collation `_id` keyset traversal, raw BSON records,
-count/byte bounds, provider observations and a cursor bound to source, manifest, asset, adapter and
-policy. The v1 offset-shaped structured batch remains readable for compatibility but is deprecated
-for new M02 ingestion. Current authorization is re-evaluated through the Layer 1-owned resolver on
-each enabled runtime read. This is local producer/consumer evidence only; Atlas acceptance remains
-pending.
+The 2026-10-27 Google Drive file-reader v2 delta is additive: file-reader v1 remains readable while
+M03 uses v2 exclusively. V2 requires current authorization on open and every chunk, exact binding,
+provider version/modified time/size/MD5 and immutable handle evidence. Local producer/consumer and
+v1 regression tests pass. Live Drive remains pending; see
+`evidence/l1-l2-google-drive-file-reader-v2-2026-10-27.md`.
 

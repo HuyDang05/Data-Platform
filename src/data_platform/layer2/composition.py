@@ -4,6 +4,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 
+from data_platform.layer1.contracts.v2 import PublishedFileAssetReaderV2
+from data_platform.layer2.document_extraction.composition import (
+    DocumentExtractionComposition,
+    DocumentExtractionGate,
+    build_document_extraction_composition,
+)
+from data_platform.layer2.document_extraction.ports import (
+    ExtractionContentStore,
+    ParserRegistry,
+    UnitOfWorkFactory,
+)
 from data_platform.layer2.infrastructure import LocalArtifactSinkAdapter
 from data_platform.layer2.nosql_ingestion.composition import (
     NoSqlIngestionComposition,
@@ -28,6 +39,9 @@ class Layer2CapabilityGate:
     processing_workflow_checkpoint_approved: bool = False
     enable_nosql_ingestion: bool = False
     nosql_ingestion_checkpoint_approved: bool = False
+    enable_document_extraction: bool = False
+    document_extraction_checkpoint_approved: bool = False
+    file_reader_v2_enabled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +49,7 @@ class Layer2FoundationComposition:
     artifact_port: Layer3ArtifactPortV1 | None
     processing_workflow: ProcessingWorkflowComposition | None = None
     nosql_ingestion: NoSqlIngestionComposition | None = None
+    document_extraction: DocumentExtractionComposition | None = None
     business_runtime_mounted: bool = False
 
 
@@ -44,6 +59,11 @@ def build_layer2_foundation_composition(
     local_artifact_root: Path | None = None,
     nosql_reader: PublishedStructuredAssetReader | None = None,
     nosql_content_root: Path | None = None,
+    document_reader: PublishedFileAssetReaderV2 | None = None,
+    document_parsers: ParserRegistry | None = None,
+    document_uow: UnitOfWorkFactory | None = None,
+    document_content: ExtractionContentStore | None = None,
+    document_content_root: Path | None = None,
 ) -> Layer2FoundationComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -77,10 +97,29 @@ def build_layer2_foundation_composition(
             reader=nosql_reader,
             local_content_root=nosql_content_root,
         )
+    document_extraction = None
+    if gate.enable_document_extraction:
+        if document_reader is None or document_parsers is None or document_uow is None:
+            raise ValueError("M03 reader, parsers and unit of work are required when enabled")
+        document_extraction = build_document_extraction_composition(
+            DocumentExtractionGate(
+                contract_bridge_passed=gate.contract_bridge_passed,
+                file_reader_v2_enabled=gate.file_reader_v2_enabled,
+                runtime_enabled=True,
+                checkpoint_approved=gate.document_extraction_checkpoint_approved,
+                profile=gate.profile,
+            ),
+            reader=document_reader,
+            parsers=document_parsers,
+            uow=document_uow,
+            content=document_content,
+            local_content_root=document_content_root,
+        )
     return Layer2FoundationComposition(
         artifact_port=artifact_port,
         processing_workflow=processing_workflow,
         nosql_ingestion=nosql_ingestion,
+        document_extraction=document_extraction,
         business_runtime_mounted=False,
     )
 

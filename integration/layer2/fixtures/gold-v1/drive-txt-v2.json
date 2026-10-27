@@ -1,0 +1,7 @@
+{
+  "fixture_version":"2.0","format":"TXT","file_id":"txt-001","provider_version":"2",
+  "raw_sha256":"e66bb1480cb7f0273063bff7b539f3b81cd2b214858685b989bb421cda6f88bd",
+  "parser":{"name":"m03-strict-utf8","version":"1.0.0","policy":"document-extraction-mvp/1.0"},
+  "expected":[{"reading_order":1,"byte_start":0,"byte_end_exclusive":74,"line_start":1,"line_end":1,"paragraph":1}],
+  "citation_version":"L2-M03-CITATION-1","canonicalization":"L2-M03-CANONICAL-JSON-V1"
+}

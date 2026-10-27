@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m03:extraction-checkpoint:1.0",
+  "title":"ExtractionCheckpointV1","type":"object","additionalProperties":false,
+  "required":["schema_version","checkpoint_reference_id","organization_id","session_id","run_id","step_run_id","manifest_id","manifest_version","asset_id","sequence","prior_checkpoint_reference_id","source_binding_digest","raw_file_identity_digest","parser_policy_digest","phase","next_position","unit_batch_id","is_terminal","committed_at","checksum_sha256"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"checkpoint_reference_id":{"$ref":"#/$defs/uuid"},"organization_id":{"type":"string","minLength":1,"maxLength":64},"session_id":{"$ref":"#/$defs/uuid"},"run_id":{"$ref":"#/$defs/uuid"},"step_run_id":{"$ref":"#/$defs/uuid"},"manifest_id":{"$ref":"#/$defs/uuid"},"manifest_version":{"type":"integer","minimum":1},"asset_id":{"type":"string","minLength":1,"maxLength":128},"sequence":{"type":"integer","minimum":1},"prior_checkpoint_reference_id":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/uuid"}]},"source_binding_digest":{"$ref":"#/$defs/sha256"},"raw_file_identity_digest":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/sha256"}]},"parser_policy_digest":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/sha256"}]},"phase":{"enum":["MATERIALIZING","PARSING","TERMINAL"]},"next_position":{"oneOf":[{"$ref":"#/$defs/materializingPosition"},{"$ref":"#/$defs/pdfPosition"},{"$ref":"#/$defs/docxPosition"},{"$ref":"#/$defs/txtPosition"},{"$ref":"#/$defs/terminalPosition"}]},"unit_batch_id":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/sha256"}]},"is_terminal":{"type":"boolean"},"committed_at":{"type":"string","format":"date-time"},"checksum_sha256":{"$ref":"#/$defs/sha256"}
+  },
+  "allOf":[
+    {"if":{"properties":{"phase":{"const":"MATERIALIZING"}}},"then":{"properties":{"next_position":{"$ref":"#/$defs/materializingPosition"},"is_terminal":{"const":false},"parser_policy_digest":{"type":"null"},"unit_batch_id":{"type":"null"}}}},
+    {"if":{"properties":{"phase":{"const":"PARSING"}}},"then":{"properties":{"next_position":{"oneOf":[{"$ref":"#/$defs/pdfPosition"},{"$ref":"#/$defs/docxPosition"},{"$ref":"#/$defs/txtPosition"}]},"raw_file_identity_digest":{"type":"string"},"parser_policy_digest":{"type":"string"},"is_terminal":{"const":false}}}},
+    {"if":{"properties":{"phase":{"const":"TERMINAL"}}},"then":{"properties":{"next_position":{"$ref":"#/$defs/terminalPosition"},"raw_file_identity_digest":{"type":"string"},"parser_policy_digest":{"type":"string"},"unit_batch_id":{"type":"string"},"is_terminal":{"const":true}}}}
+  ],
+  "$defs":{
+    "sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"uuid":{"type":"string","format":"uuid"},
+    "materializingPosition":{"type":"object","additionalProperties":false,"required":["kind","next_byte_offset"],"properties":{"kind":{"const":"RAW_BYTES"},"next_byte_offset":{"type":"integer","minimum":0,"maximum":104857600}}},
+    "pdfPosition":{"type":"object","additionalProperties":false,"required":["kind","next_page","next_block"],"properties":{"kind":{"const":"PDF"},"next_page":{"type":"integer","minimum":1,"maximum":10001},"next_block":{"type":"integer","minimum":1}}},
+    "docxPosition":{"type":"object","additionalProperties":false,"required":["kind","next_part","next_block"],"properties":{"kind":{"const":"DOCX"},"next_part":{"const":"word/document.xml"},"next_block":{"type":"integer","minimum":1,"maximum":1000001}}},
+    "txtPosition":{"type":"object","additionalProperties":false,"required":["kind","next_byte_offset","next_block","next_line"],"properties":{"kind":{"const":"TXT"},"next_byte_offset":{"type":"integer","minimum":0,"maximum":104857600},"next_block":{"type":"integer","minimum":1,"maximum":1000001},"next_line":{"type":"integer","minimum":1}}},
+    "terminalPosition":{"type":"object","additionalProperties":false,"required":["kind"],"properties":{"kind":{"const":"EOF"}}}
+  }
+}

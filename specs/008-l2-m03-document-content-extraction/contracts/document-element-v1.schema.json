@@ -1,0 +1,11 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:m03:document-element:1.0",
+  "title":"DocumentElementV1","type":"object","additionalProperties":false,
+  "required":["schema_version","message_type","document_version_id","element_id","kind","parent_element_id","reading_order","format_ordinal","text","citation","element_checksum","canonicalization_version"],
+  "properties":{
+    "schema_version":{"const":"1.0"},"message_type":{"const":"DOCUMENT_ELEMENT"},
+    "document_version_id":{"$ref":"#/$defs/sha256"},"element_id":{"$ref":"#/$defs/sha256"},"kind":{"enum":["TEXT_BLOCK","HEADING","PARAGRAPH","TABLE","TABLE_ROW","TABLE_CELL"]},"parent_element_id":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/sha256"}]},"reading_order":{"type":"integer","minimum":1,"maximum":1000000},"format_ordinal":{"type":"integer","minimum":1,"maximum":1000000},"text":{"type":["string","null"],"maxLength":8388608},"citation":{"$ref":"urn:data-platform:layer2:m03:citation-locator:1.0"},"element_checksum":{"$ref":"#/$defs/sha256"},"canonicalization_version":{"const":"L2-M03-CANONICAL-JSON-V1"}
+  },
+  "$defs":{"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}}
+}

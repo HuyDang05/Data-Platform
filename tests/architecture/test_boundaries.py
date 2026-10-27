@@ -102,7 +102,7 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             ".public",
         ):
             package = import_module(f"data_platform.layer2.{module}{area}")
-            if module not in {"processing_workflow", "nosql_ingestion"}:
+            if module not in {"processing_workflow", "nosql_ingestion", "document_extraction"}:
                 assert package.__all__ == ()
 
 
@@ -242,3 +242,31 @@ def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
     assert "data_platform.layer2.nosql_ingestion" not in Path(
         "src/data_platform/bootstrap.py"
     ).read_text(encoding="utf-8")
+
+
+@pytest.mark.architecture
+def test_document_extraction_domain_and_public_boundary_are_framework_free() -> None:
+    root = Path("src/data_platform/layer2/document_extraction")
+    domain_and_public = list((root / "domain").glob("*.py")) + list((root / "public").rglob("*.py"))
+    forbidden = (
+        "import sqlalchemy",
+        "from sqlalchemy",
+        "import googleapiclient",
+        "from googleapiclient",
+        "import pypdf",
+        "from pypdf",
+        "import docx",
+        "from docx",
+        "import celery",
+        "from celery",
+        "import openai",
+        "from openai",
+    )
+    for path in domain_and_public:
+        source = path.read_text(encoding="utf-8")
+        assert not any(token in source for token in forbidden), path
+    application = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
+    )
+    assert "document_extraction.infrastructure" not in application
+    assert "layer3" not in application.lower()
