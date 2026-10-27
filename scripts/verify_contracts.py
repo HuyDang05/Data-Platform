@@ -28,6 +28,13 @@ from data_platform.layer1.contracts.v1 import (
     SourceLifecycleEventV1,
     SourceRegistrationV1,
 )
+from data_platform.layer2.nosql_ingestion.public.v1 import (
+    IngestionCheckpointV1,
+    RawEnvelopeBatchReadRequestV1,
+    RawEnvelopeBatchReferenceV1,
+    RawEnvelopeV1,
+    SchemaDriftObservationV1,
+)
 from data_platform.layer2.processing_workflow.public.v1 import (
     ManifestIntakeReceiptV1,
     ProcessingRunStatusV1,
@@ -42,6 +49,7 @@ M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "con
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
 L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
+L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-l2-m02-nosql-ingestion" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -282,7 +290,43 @@ def _validate_l2_m01_candidates() -> int:
             example
         )
         model.model_validate(example)
+    ProcessingStepCommandV1.model_validate(_json_object(
+        L2_M01_CONTRACT_ROOT / "examples" / "processing-step-command-m02-resume-v1.json"
+    ))
     return len(schemas)
+
+
+def _validate_l2_m02_candidates() -> int:
+    runtime: Mapping[str, type[BaseModel]] = {
+        "raw-envelope-v1.schema.json": RawEnvelopeV1,
+        "raw-envelope-batch-reference-v1.schema.json": RawEnvelopeBatchReferenceV1,
+        "raw-envelope-batch-read-request-v1.schema.json": RawEnvelopeBatchReadRequestV1,
+        "ingestion-checkpoint-v1.schema.json": IngestionCheckpointV1,
+        "schema-drift-observation-v1.schema.json": SchemaDriftObservationV1,
+    }
+    for schema_name, model in runtime.items():
+        schema = _json_object(L2_M02_CONTRACT_ROOT / schema_name)
+        Draft202012Validator.check_schema(schema)
+        example = _json_object(
+            L2_M02_CONTRACT_ROOT / "examples" / schema_name.replace(".schema.json", ".json")
+        )
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(example)
+        model.model_validate(example)
+        required = set(schema.get("required", []))
+        runtime_required = {
+            name
+            for name, field in model.model_fields.items()
+            if field.is_required() or field.default is not None
+        }
+        if not required.issubset(runtime_required):
+            raise ContractViolation(f"M02 runtime/schema required-field drift: {schema_name}")
+    l1_schema = _json_object(M03_CONTRACT_ROOT / "asset-read-boundary-v2.schema.json")
+    l1_example = _json_object(M03_CONTRACT_ROOT / "examples" / "asset-read-boundary-v2.json")
+    Draft202012Validator.check_schema(l1_schema)
+    Draft202012Validator(l1_schema, format_checker=FormatChecker()).validate({
+        "request": l1_example["request"], "batch": l1_example["batch"]
+    })
+    return len(runtime) + 1
 
 
 def verify_contracts() -> ContractReport:
@@ -297,6 +341,7 @@ def verify_contracts() -> ContractReport:
     m02_schema_count = _validate_m02_candidates()
     m03_schema_count = _validate_m03_candidates()
     l2_m01_schema_count = _validate_l2_m01_candidates()
+    l2_m02_schema_count = _validate_l2_m02_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -321,7 +366,13 @@ def verify_contracts() -> ContractReport:
         status="passed",
         registry_entries=tuple(sorted(CONTRACT_REGISTRY)),
         paths=tuple(sorted(paths)),
-        schema_count=len(schemas) + m02_schema_count + m03_schema_count + l2_m01_schema_count,
+        schema_count=(
+            len(schemas)
+            + m02_schema_count
+            + m03_schema_count
+            + l2_m01_schema_count
+            + l2_m02_schema_count
+        ),
     )
 
 

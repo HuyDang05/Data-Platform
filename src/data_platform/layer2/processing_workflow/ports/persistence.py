@@ -14,7 +14,10 @@ from data_platform.layer2.processing_workflow.domain import (
     WorkflowSnapshot,
 )
 from data_platform.layer2.processing_workflow.ports.messaging import DeliveryIntent
-from data_platform.layer2.processing_workflow.public.v1 import ManifestIntakeReceiptV1
+from data_platform.layer2.processing_workflow.public.v1 import (
+    CheckpointReferenceV1,
+    ManifestIntakeReceiptV1,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +75,12 @@ class WorkflowStore(Protocol):
     def list_deliveries(self, organization_id: str, run_id: UUID) -> tuple[DeliveryIntent, ...]: ...
     def effect_receipt(self, organization_id: str, effect_key: str) -> str | None: ...
     def link_effect(self, organization_id: str, effect_key: str, receipt_id: str) -> None: ...
+    def save_checkpoint(
+        self, organization_id: str, step_run_id: UUID, checkpoint: CheckpointReferenceV1
+    ) -> None: ...
+    def get_checkpoint(
+        self, organization_id: str, checkpoint_reference_id: UUID
+    ) -> CheckpointReferenceV1 | None: ...
     def page_runs(self, organization_id: str, *, cursor: str | None, limit: int) -> Page: ...
 
 

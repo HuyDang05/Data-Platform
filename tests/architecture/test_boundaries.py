@@ -102,7 +102,7 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             ".public",
         ):
             package = import_module(f"data_platform.layer2.{module}{area}")
-            if module != "processing_workflow":
+            if module not in {"processing_workflow", "nosql_ingestion"}:
                 assert package.__all__ == ()
 
 
@@ -218,3 +218,27 @@ def test_m01_has_no_provider_reader_or_layer1_internal_dependency() -> None:
     assert "data_platform.layer1.validation_discovery" not in sources
     bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
     assert "data_platform.layer2" not in bootstrap
+
+
+@pytest.mark.architecture
+def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
+    root = Path("src/data_platform/layer2/nosql_ingestion")
+    domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").rglob("*.py"))
+    application = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
+    )
+    infrastructure = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "infrastructure").rglob("*.py")
+    )
+    for prohibited in ("fastapi", "sqlalchemy", "celery", "pymongo", "googleapiclient"):
+        assert prohibited not in domain
+    for prohibited in ("sqlalchemy", "pymongo", "googleapiclient"):
+        assert prohibited not in application
+    assert "pymongo" not in infrastructure
+    assert "from bson" in infrastructure
+    assert "data_platform.layer1.contracts.v1" in infrastructure
+    assert "data_platform.layer1.source_registry" not in infrastructure
+    assert "Layer3ArtifactPortV1" not in (domain + application + infrastructure)
+    assert "data_platform.layer2.nosql_ingestion" not in Path(
+        "src/data_platform/bootstrap.py"
+    ).read_text(encoding="utf-8")

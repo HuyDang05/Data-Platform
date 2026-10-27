@@ -5,6 +5,12 @@ from pathlib import Path
 from typing import Literal, cast
 
 from data_platform.layer2.infrastructure import LocalArtifactSinkAdapter
+from data_platform.layer2.nosql_ingestion.composition import (
+    NoSqlIngestionComposition,
+    NoSqlIngestionGate,
+    build_nosql_ingestion_composition,
+)
+from data_platform.layer2.nosql_ingestion.ports import PublishedStructuredAssetReader
 from data_platform.layer2.ports import Layer3ArtifactPortV1
 from data_platform.layer2.processing_workflow.composition import (
     ProcessingWorkflowComposition,
@@ -20,17 +26,24 @@ class Layer2CapabilityGate:
     enable_local_artifact_sink: bool = False
     enable_processing_workflow: bool = False
     processing_workflow_checkpoint_approved: bool = False
+    enable_nosql_ingestion: bool = False
+    nosql_ingestion_checkpoint_approved: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Layer2FoundationComposition:
     artifact_port: Layer3ArtifactPortV1 | None
     processing_workflow: ProcessingWorkflowComposition | None = None
+    nosql_ingestion: NoSqlIngestionComposition | None = None
     business_runtime_mounted: bool = False
 
 
 def build_layer2_foundation_composition(
-    gate: Layer2CapabilityGate, *, local_artifact_root: Path | None = None
+    gate: Layer2CapabilityGate,
+    *,
+    local_artifact_root: Path | None = None,
+    nosql_reader: PublishedStructuredAssetReader | None = None,
+    nosql_content_root: Path | None = None,
 ) -> Layer2FoundationComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -50,9 +63,24 @@ def build_layer2_foundation_composition(
                 checkpoint_approved=gate.processing_workflow_checkpoint_approved,
             )
         )
+    nosql_ingestion = None
+    if gate.enable_nosql_ingestion:
+        if nosql_reader is None:
+            raise ValueError("nosql_reader is required when M02 is enabled")
+        nosql_ingestion = build_nosql_ingestion_composition(
+            NoSqlIngestionGate(
+                contract_bridge_passed=gate.contract_bridge_passed,
+                runtime_enabled=True,
+                checkpoint_approved=gate.nosql_ingestion_checkpoint_approved,
+                profile=gate.profile,
+            ),
+            reader=nosql_reader,
+            local_content_root=nosql_content_root,
+        )
     return Layer2FoundationComposition(
         artifact_port=artifact_port,
         processing_workflow=processing_workflow,
+        nosql_ingestion=nosql_ingestion,
         business_runtime_mounted=False,
     )
 

@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "checkpoint_reference_id": "018f0000-0000-7000-8000-000000000105",
+  "organization_id": "org-demo",
+  "session_id": "018f0000-0000-7000-8000-000000000106",
+  "run_id": "018f0000-0000-7000-8000-000000000101",
+  "step_run_id": "018f0000-0000-7000-8000-000000000102",
+  "manifest_id": "018f0000-0000-7000-8000-000000000003",
+  "manifest_version": 1,
+  "asset_id": "mongodb:gold_crm.customers",
+  "sequence": 1,
+  "prior_checkpoint_reference_id": null,
+  "opaque_cursor": "l1-bound-keyset-cursor-v2:example",
+  "cursor_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+  "binding_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+  "batch_reference_id": "018f0000-0000-7000-8000-000000000107",
+  "read_policy_version": "mongodb-read-policy-1",
+  "ordering_version": "mongodb-id-keyset-1",
+  "is_terminal": false,
+  "committed_at": "2026-10-26T00:00:01Z",
+  "checksum_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+}

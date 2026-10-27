@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer2:m02:raw-envelope-batch-read-request:1.0",
+  "title": "RawEnvelopeBatchReadRequestV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "organization_id", "consumer_module", "artifact_id", "artifact_version", "artifact_checksum", "manifest_id", "manifest_version", "asset_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "consumer_module": {"const": "L2-M04"},
+    "artifact_id": {"type": "string", "format": "uuid"},
+    "artifact_version": {"const": 1},
+    "artifact_checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "manifest_id": {"type": "string", "format": "uuid"},
+    "manifest_version": {"type": "integer", "minimum": 1},
+    "asset_id": {"type": "string", "minLength": 1, "maxLength": 128}
+  }
+}

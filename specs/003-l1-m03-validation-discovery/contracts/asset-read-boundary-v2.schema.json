@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer1:asset-read-boundary:2.0",
+  "title": "Layer1StructuredAssetReadBoundaryV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["request", "batch"],
+  "properties": {
+    "request": {"$ref": "#/$defs/request"},
+    "batch": {"$ref": "#/$defs/batch"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "uuid": {"type": "string", "format": "uuid"},
+    "adapterPin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "version", "checksum"],
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "organization_id", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "asset_id", "adapter_pin", "cursor", "max_records", "max_raw_bytes", "read_policy_version", "ordering_version", "observation_mode"],
+      "properties": {
+        "schema_version": {"const": "2.0"},
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "source_id": {"$ref": "#/$defs/uuid"},
+        "config_version_id": {"$ref": "#/$defs/uuid"},
+        "manifest_id": {"$ref": "#/$defs/uuid"},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "reference_id": {"$ref": "#/$defs/uuid"},
+        "asset_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+        "cursor": {"type": ["string", "null"], "maxLength": 4096},
+        "max_records": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "max_raw_bytes": {"type": "integer", "minimum": 1, "maximum": 16777216},
+        "read_policy_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "ordering_version": {"const": "MONGODB_ID_ASC_SIMPLE_V1"},
+        "observation_mode": {"enum": ["BATCH_OBSERVED", "PROVIDER_SNAPSHOT"]}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["organization_id", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "asset_id", "adapter_pin", "provider_asset_id", "provider_version"],
+      "properties": {
+        "organization_id": {"type": "string"}, "source_id": {"$ref": "#/$defs/uuid"},
+        "config_version_id": {"$ref": "#/$defs/uuid"}, "manifest_id": {"$ref": "#/$defs/uuid"},
+        "manifest_version": {"type": "integer", "minimum": 1}, "reference_id": {"$ref": "#/$defs/uuid"},
+        "asset_id": {"type": "string"}, "adapter_pin": {"$ref": "#/$defs/adapterPin"},
+        "provider_asset_id": {"type": "string"}, "provider_version": {"type": "string"}
+      }
+    },
+    "record": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ordinal", "raw_bson", "raw_bson_size", "record_checksum"],
+      "properties": {
+        "ordinal": {"type": "integer", "minimum": 0},
+        "raw_bson": {"type": "string", "contentEncoding": "base64"},
+        "raw_bson_size": {"type": "integer", "minimum": 1, "maximum": 16777216},
+        "record_checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "batch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "message_type", "batch_id", "records", "raw_bson_bytes", "next_cursor", "checkpoint", "observation", "checksum", "provenance", "complete"],
+      "properties": {
+        "schema_version": {"const": "2.0"}, "message_type": {"const": "STRUCTURED_BATCH"},
+        "batch_id": {"$ref": "#/$defs/sha256"},
+        "records": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/record"}},
+        "raw_bson_bytes": {"type": "integer", "minimum": 0, "maximum": 16777216},
+        "next_cursor": {"type": ["string", "null"], "maxLength": 4096},
+        "checkpoint": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "observation": {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "observed_at", "boundary"],
+          "properties": {"mode": {"enum": ["BATCH_OBSERVED", "PROVIDER_SNAPSHOT"]}, "observed_at": {"type": "string", "format": "date-time"}, "boundary": {"type": "string", "minLength": 1}}
+        },
+        "checksum": {"$ref": "#/$defs/sha256"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "complete": {"const": true}
+      }
+    }
+  }
+}

@@ -49,6 +49,12 @@ class ApplyStepStatus:
                     step.semantic_effect_key,
                     status.effect_receipt_id,
                 )
+            if status.checkpoint is not None:
+                uow.store.save_checkpoint(
+                    status.organization_id,
+                    status.step_run_id,
+                    status.checkpoint,
+                )
             uow.store.save_step(status.organization_id, changed, expected_revision=step.revision)
             uow.commit()
             return True

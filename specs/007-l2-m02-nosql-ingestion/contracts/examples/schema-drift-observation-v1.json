@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "organization_id": "org-demo",
+  "batch_reference_id": "018f0000-0000-7000-8000-000000000107",
+  "manifest_id": "018f0000-0000-7000-8000-000000000003",
+  "manifest_version": 1,
+  "asset_id": "mongodb:gold_crm.customers",
+  "drift_class": "TYPE_CHANGED",
+  "field_path": "score",
+  "field_path_hash": "5555555555555555555555555555555555555555555555555555555555555555",
+  "prior_type_signature": "INT32",
+  "current_type_signature": "INT64",
+  "affected_record_count": 1,
+  "first_ordinal": 0,
+  "last_ordinal": 0,
+  "observed_at": "2026-10-26T00:00:00Z",
+  "truncated_observation_count": 0
+}

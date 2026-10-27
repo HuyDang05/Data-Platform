@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "message_type": "PROCESSING_STEP_COMMAND",
+  "command_id": "00000000-0000-4000-8000-000000006202",
+  "target_module": "L2-M02",
+  "operation": "INGEST_MONGODB",
+  "context": {
+    "organization_id": "acme-data",
+    "run_id": "00000000-0000-4000-8000-000000006001",
+    "step_run_id": "00000000-0000-4000-8000-000000006102",
+    "snapshot_id": "00000000-0000-4000-8000-000000006010",
+    "snapshot_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "policy_id": "default-processing-policy",
+    "policy_version": "1.0",
+    "deadline_at": "2026-10-27T01:00:00Z",
+    "correlation": {
+      "correlation_id": "00000000-0000-4000-8000-000000006900",
+      "causation_id": "00000000-0000-4000-8000-000000006099"
+    }
+  },
+  "attempt": 2,
+  "max_attempts": 3,
+  "fencing_token": 2,
+  "lease_expires_at": "2026-10-27T00:05:00Z",
+  "idempotency_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "semantic_effect_key": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "source_handoff": {
+    "read_reference": {
+      "schema_version": "1.0",
+      "reference_id": "018f0000-0000-7000-8000-000000000011",
+      "aggregate_version": 1,
+      "organization_id": "acme-data",
+      "source_id": "018f0000-0000-7000-8000-000000000002",
+      "config_version_id": "018f0000-0000-7000-8000-000000000003",
+      "manifest_id": "018f0000-0000-7000-8000-000000000010",
+      "manifest_version": 1,
+      "adapter_pin": {"key": "mongodb-content", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+      "public_connection": {"host": "cluster.example.test", "port": null, "database": "sales", "base_url": null, "bucket": null, "drive_id": null, "server_name": "cluster.example.test"},
+      "sanitized_scope": {"entries": ["sales.orders"], "namespaces": ["sales"], "paths": [], "resource_patterns": [], "operation_ids": []},
+      "credential_ref_id": "018f0000-0000-7000-8000-000000000012",
+      "tls_profile_ref_id": "tls-test",
+      "capabilities": ["READ_PUBLISHED_ASSET"],
+      "issued_at": "2026-10-12T00:00:10Z",
+      "expires_at": "2026-11-13T00:00:10Z",
+      "status": "ACTIVE",
+      "revoked_at": null,
+      "revoke_reason": null
+    },
+    "published_asset": {
+      "schema_version": "1.0",
+      "asset_id": "asset-orders",
+      "organization_id": "acme-data",
+      "source_id": "018f0000-0000-7000-8000-000000000002",
+      "config_version_id": "018f0000-0000-7000-8000-000000000003",
+      "manifest_id": "018f0000-0000-7000-8000-000000000010",
+      "manifest_version": 1,
+      "adapter_pin": {"key": "mongodb-content", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+      "provider_asset_id": "sales.orders",
+      "data_kind": "MONGODB_DOCUMENTS",
+      "provider_version": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "mime_type": null,
+      "size": null,
+      "checksum": null,
+      "etag": null,
+      "eligibility_decision": "ELIGIBLE",
+      "provenance": {"provider": "mongodb", "id_bson_type": "string"}
+    }
+  },
+  "input_artifacts": [],
+  "checkpoint": {
+    "checkpoint_reference_id": "00000000-0000-4000-8000-000000006302",
+    "owner_module": "L2-M02",
+    "checkpoint_version": "1.0",
+    "checkpoint_id": "m02:session:1",
+    "checksum_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  }
+}

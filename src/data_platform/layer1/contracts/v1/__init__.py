@@ -8,8 +8,13 @@ from data_platform.layer1.contracts.v1.asset_read import (
     FileByteChunkV1,
     FileReadHandleV1,
     ImmutableFileDescriptorV1,
+    ProviderObservationV2,
     PublishedAssetReaderV1,
+    PublishedStructuredAssetReaderV2,
+    StructuredAssetReadRequestV2,
     StructuredBatchV1,
+    StructuredBatchV2,
+    StructuredRecordV2,
     authorize_asset_read,
 )
 from data_platform.layer1.contracts.v1.problems import (
@@ -31,6 +36,7 @@ from data_platform.layer1.contracts.v1.source_registry import (
     SourceType,
 )
 from data_platform.layer1.validation_discovery.contracts.v1 import (
+    AdapterPinV1,
     ConnectorReadReferenceV1,
     EventEnvelopeV1,
     ManifestPublishedPayloadV1,
@@ -39,6 +45,7 @@ from data_platform.layer1.validation_discovery.contracts.v1 import (
 )
 
 __all__ = [
+    "AdapterPinV1",
     "AssetReadDenied",
     "AssetReadProvenanceV1",
     "AssetReadRequestV1",
@@ -51,8 +58,10 @@ __all__ = [
     "ImmutableFileDescriptorV1",
     "ManifestPublishedPayloadV1",
     "ProblemDetailsV1",
+    "ProviderObservationV2",
     "PublishedAssetReaderV1",
     "PublishedAssetV1",
+    "PublishedStructuredAssetReaderV2",
     "ReferenceRevokeOutcomeV1",
     "ReferenceRevokeRequestedV1",
     "SourceConfigVersionV1",
@@ -63,7 +72,10 @@ __all__ = [
     "SourceRegistrationV1",
     "SourceRegistryErrorCode",
     "SourceType",
+    "StructuredAssetReadRequestV2",
     "StructuredBatchV1",
+    "StructuredBatchV2",
+    "StructuredRecordV2",
     "ViolationV1",
     "authorize_asset_read",
 ]

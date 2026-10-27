@@ -9,8 +9,9 @@ feature spec.
 | `SourceManifestV1` | L1-M03 | Future L2-M01/M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
 | `ConnectorReadReferenceV1` | L1-M03 lifecycle; L1-M02 capability | Future L2 infrastructure adapters | BASELINE / LOCAL FIXTURE VERIFIED |
 | `PublishedAssetV1` | L1-M03 | Future L2-M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
-| `AssetReadRequestV1` | L1-M02 | Future L2 infrastructure adapters | BASELINE / LOCAL FIXTURE VERIFIED |
-| `StructuredBatchV1` | L1-M02 | Future L2-M02 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
+| `AssetReadRequestV1` | L1-M02 | L2-M03 and compatibility readers | BASELINE / LOCAL FIXTURE VERIFIED |
+| `StructuredBatchV1` | L1-M02 | compatibility consumers | DEPRECATED FOR NEW M02 READS / LOCAL FIXTURE VERIFIED |
+| `StructuredAssetReadRequestV2` / `StructuredBatchV2` | L1-M02 | L2-M02 infrastructure adapter | IMPLEMENTATION BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE ATLAS PENDING |
 | Drive descriptor/handle/chunk v1 | L1-M02 | Future L2-M03 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
 | Layer 2 common/context/error/reference contracts v1 | Layer 2 foundation | L2-M01…M08 public boundaries | FOUNDATION / LOCAL VERIFIED |
 | Stage/commit/`ArtifactReceiptV1` | Layer 2 boundary | `Layer3ArtifactPortV1` implementations | DEVELOPMENT BASELINE / LOCAL VERIFIED |
@@ -20,10 +21,18 @@ feature spec.
 | `ProcessingStepStatusV1` | L2-M02…M08 | L2-M01 | DRAFT / LOCAL PROTOCOL FIXTURE VERIFIED |
 | `WorkflowControlCommandV1` | authorized control surface | L2-M01 | DRAFT / LOCAL CONTRACT VERIFIED |
 | `ProcessingRunStatusV1` | L2-M01 | operations/L5 consumers | DRAFT / LOCAL CONTRACT VERIFIED |
+| `RawEnvelopeV1` / `RawEnvelopeBatchReferenceV1` | L2-M02 | L2-M04 through the M02 reader | DRAFT / LOCAL CONTRACT AND GOLD FIXTURE VERIFIED |
+| `IngestionCheckpointV1` | L2-M02 | L2-M01 recovery and M02 resume | DRAFT / LOCAL CHECKPOINT REDELIVERY VERIFIED |
+| `RawEnvelopeBatchReadRequestV1` / `RawEnvelopeBatchReaderV1` | L2-M02 | L2-M04 protocol consumer | DRAFT / LOCAL COMMITTED-ONLY READ VERIFIED |
+| `SchemaDriftObservationV1` | L2-M02 | evidence/review consumers | DRAFT / LOCAL VERIFIED |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
 is pending and is not implied by `BASELINE`.
+
+M02 consumes only the Layer 1 public structured-reader v2 and M01 public step contracts. Its local
+content-addressed store is checkpoint infrastructure, not Layer 3. PostgreSQL, real transport and
+live Atlas acceptance remain pending, so these entries do not promote CP-L2-01.
 
 `LocalArtifactSinkAdapter` is replaceable checkpoint infrastructure behind
 `Layer3ArtifactPortV1`. It is forbidden in the production composition profile and is not a Layer 3

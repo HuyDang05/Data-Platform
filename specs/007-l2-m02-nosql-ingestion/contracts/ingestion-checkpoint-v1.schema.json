@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer2:m02:ingestion-checkpoint:1.0",
+  "title": "IngestionCheckpointV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "checkpoint_reference_id", "organization_id", "session_id", "run_id", "step_run_id", "manifest_id", "manifest_version", "asset_id", "sequence", "prior_checkpoint_reference_id", "opaque_cursor", "cursor_digest", "binding_digest", "batch_reference_id", "read_policy_version", "ordering_version", "is_terminal", "committed_at", "checksum_sha256"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "checkpoint_reference_id": {"type": "string", "format": "uuid"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "session_id": {"type": "string", "format": "uuid"},
+    "run_id": {"type": "string", "format": "uuid"},
+    "step_run_id": {"type": "string", "format": "uuid"},
+    "manifest_id": {"type": "string", "format": "uuid"},
+    "manifest_version": {"type": "integer", "minimum": 1},
+    "asset_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "sequence": {"type": "integer", "minimum": 1},
+    "prior_checkpoint_reference_id": {"type": ["string", "null"], "format": "uuid"},
+    "opaque_cursor": {"type": ["string", "null"], "maxLength": 4096},
+    "cursor_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "binding_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "batch_reference_id": {"type": "string", "format": "uuid"},
+    "read_policy_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "ordering_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "is_terminal": {"type": "boolean"},
+    "committed_at": {"type": "string", "format": "date-time"},
+    "checksum_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

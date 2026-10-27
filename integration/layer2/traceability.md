@@ -37,4 +37,20 @@
 Detailed evidence is in
 `integration/layer2/evidence/cp-l2-01-processing-orchestrator-2026-10-26.md`. M01 is implemented
 for local deterministic verification, but CP-L2-01 remains in progress until the PostgreSQL and
-real transport blockers recorded there are closed. No M02–M08 business algorithm was created.
+real transport blockers recorded there are closed.
+
+## L2-M02 implementation traceability
+
+| Requirement area | Owner artifact | Verification | Status |
+| --- | --- | --- | --- |
+| Published MongoDB read | Layer 1 structured-reader v2/current authorization | L1/M02 compatibility suite | PASS LOCAL; ATLAS PENDING |
+| Lossless raw envelopes | `nosql_ingestion.domain`, `public.v1` | BSON/unit/contract/gold tests | PASS LOCAL |
+| Intake/dedupe/checkpoint | M02 application/session/persistence ports | unit, recovery and M01 checkpoint tests | PASS LOCAL |
+| Committed batch handoff | `RawEnvelopeBatchReaderV1` | M04 protocol consumer and content visibility tests | PASS LOCAL; M04 NOT IMPLEMENTED |
+| SQL persistence | `layer2_processing.m02_*`, `l2m02_0001` | metadata/local UoW tests | PARTIAL — LIVE POSTGRES PENDING |
+| Status transport | reference-only serializer/outbox | deterministic messaging tests | PARTIAL — REAL TRANSPORT PENDING |
+| Runtime activation | M02 composition/registration | capability/no-global-mount tests | CLOSED BY DESIGN |
+
+Evidence is recorded in `evidence/cp-l2-01-m02-nosql-ingestion-2026-10-26.md` and its Layer 1/M01
+addenda. CP-L2-01 remains in progress; no M04 normalization behavior or Layer 3 production storage
+is claimed.

@@ -1,0 +1,50 @@
+{
+  "request": {
+    "schema_version": "2.0",
+    "organization_id": "acme-data",
+    "source_id": "11111111-1111-4111-8111-111111111111",
+    "config_version_id": "22222222-2222-4222-8222-222222222222",
+    "manifest_id": "33333333-3333-4333-8333-333333333333",
+    "manifest_version": 1,
+    "reference_id": "44444444-4444-4444-8444-444444444444",
+    "asset_id": "asset-orders",
+    "adapter_pin": {"key": "mongodb", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "cursor": null,
+    "max_records": 500,
+    "max_raw_bytes": 8388608,
+    "read_policy_version": "m02-atlas-v1",
+    "ordering_version": "MONGODB_ID_ASC_SIMPLE_V1",
+    "observation_mode": "BATCH_OBSERVED"
+  },
+  "batch": {
+    "schema_version": "2.0",
+    "message_type": "STRUCTURED_BATCH",
+    "batch_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "records": [],
+    "raw_bson_bytes": 0,
+    "next_cursor": null,
+    "checkpoint": "EOF2:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "observation": {"mode": "BATCH_OBSERVED", "observed_at": "2026-10-26T00:00:00Z", "boundary": "mongodb-operation-time:1"},
+    "checksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "provenance": {
+      "organization_id": "acme-data",
+      "source_id": "11111111-1111-4111-8111-111111111111",
+      "config_version_id": "22222222-2222-4222-8222-222222222222",
+      "manifest_id": "33333333-3333-4333-8333-333333333333",
+      "manifest_version": 1,
+      "reference_id": "44444444-4444-4444-8444-444444444444",
+      "asset_id": "asset-orders",
+      "adapter_pin": {"key": "mongodb", "version": "1.0.0", "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+      "provider_asset_id": "sales.orders",
+      "provider_version": "publication-1"
+    },
+    "complete": true
+  },
+  "scenarios": [
+    {"name": "first-page", "expected": "bounded-keyset-page"},
+    {"name": "resumed-page", "expected": "same-binding-cursor-only"},
+    {"name": "eof", "expected": "immutable-eof-checkpoint"},
+    {"name": "revoked-reference", "expected_error": "L1-ASSET-REFERENCE-INACTIVE"},
+    {"name": "oversized-page", "expected_error": "L1-ASSET-PAGE-BYTES-EXCEEDED"}
+  ]
+}

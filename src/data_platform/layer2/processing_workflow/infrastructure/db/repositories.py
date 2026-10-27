@@ -23,6 +23,7 @@ from data_platform.layer2.processing_workflow.ports.persistence import (
     IntakeBundle,
     Page,
 )
+from data_platform.layer2.processing_workflow.public.v1 import CheckpointReferenceV1
 
 from .models import ProcessingRunRow, StepRunRow
 
@@ -41,6 +42,7 @@ class InMemoryWorkflowStore:
         self.deliveries: dict[tuple[str, UUID], DeliveryIntent] = {}
         self.effects: dict[tuple[str, str], str] = {}
         self.decisions: list[OrchestrationDecision] = []
+        self.checkpoints: dict[tuple[str, UUID], CheckpointReferenceV1] = {}
 
     def get_inbox(self, organization_id: str, event_id: UUID) -> InboxRecord | None:
         return self.inbox.get((organization_id, event_id))
@@ -152,6 +154,24 @@ class InMemoryWorkflowStore:
         if prior is not None and prior != receipt_id:
             raise ConflictError("L2-M01-EFFECT-RECEIPT-CONFLICT")
         self.effects[key] = receipt_id
+
+    def save_checkpoint(
+        self, organization_id: str, step_run_id: UUID, checkpoint: CheckpointReferenceV1
+    ) -> None:
+        allowed_owners = {
+            "L2-M02", "L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M07", "L2-M08"
+        }
+        if checkpoint.owner_module not in allowed_owners:
+            raise ConflictError("L2-M01-CHECKPOINT-OWNER-INVALID")
+        step = self.get_step(organization_id, step_run_id)
+        if step is None:
+            raise ConflictError("L2-M01-CHECKPOINT-STEP-MISSING")
+        self.checkpoints[(organization_id, checkpoint.checkpoint_reference_id)] = checkpoint
+
+    def get_checkpoint(
+        self, organization_id: str, checkpoint_reference_id: UUID
+    ) -> CheckpointReferenceV1 | None:
+        return self.checkpoints.get((organization_id, checkpoint_reference_id))
 
     def page_runs(self, organization_id: str, *, cursor: str | None, limit: int) -> Page:
         ordered = sorted(

@@ -111,6 +111,13 @@ class DispatchReadySteps:
                         read_reference=snapshot.read_reference,
                         published_asset=assets[node.asset_id],
                     )
+                checkpoint = None
+                if claimed.checkpoint_reference_id is not None:
+                    checkpoint = uow.store.get_checkpoint(
+                        organization_id, claimed.checkpoint_reference_id
+                    )
+                    if checkpoint is None:
+                        raise WorkflowError("L2-M01-CHECKPOINT-NOT-FOUND", "QUARANTINED")
                 command = ProcessingStepCommandV1(
                     command_id=command_id,
                     target_module=cast(ModuleId, node.target_module),
@@ -141,7 +148,7 @@ class DispatchReadySteps:
                     semantic_effect_key=claimed.semantic_effect_key,
                     source_handoff=source_handoff,
                     input_artifacts=artifacts,
-                    checkpoint=None,
+                    checkpoint=checkpoint,
                 )
                 intent = DeliveryIntent(
                     organization_id,

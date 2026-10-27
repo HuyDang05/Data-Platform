@@ -1,0 +1,37 @@
+{
+  "schema_version": "2.0",
+  "fixture_id": "l2-m02-mongodb-gold-v2",
+  "sensitivity": "SYNTHETIC_NON_SENSITIVE",
+  "id_bson_type": "string",
+  "assets": [
+    {
+      "asset_id": "mongodb:gold_crm.customers",
+      "provider_asset_id": "gold_crm.customers",
+      "documents": [
+        {"_id": "C-001", "name": "An Nguyen", "segment": "gold", "active": true},
+        {"_id": "C-002", "name": "Binh Tran", "segment": "support", "active": false}
+      ],
+      "expected_entities": ["C-001", "C-002"],
+      "expected_citation": "customer:C-001"
+    },
+    {
+      "asset_id": "mongodb:gold_sales.orders",
+      "provider_asset_id": "gold_sales.orders",
+      "documents": [
+        {"_id": "O-001", "customer_id": "C-001", "total": 120.5, "currency": "USD"}
+      ],
+      "expected_relations": [{"from": "C-001", "type": "PLACED", "to": "O-001"}],
+      "expected_citation": "order:O-001"
+    },
+    {
+      "asset_id": "mongodb:gold_support.tickets",
+      "provider_asset_id": "gold_support.tickets",
+      "documents": [
+        {"_id": "T-001", "customer_id": "C-001", "kind": "complaint", "text": "Synthetic delayed delivery complaint."},
+        {"_id": "T-002", "customer_id": "C-002", "kind": "question", "new_optional_field": 7}
+      ],
+      "edge_cases": ["FIELD_ADDED", "FIELD_REMOVED", "TYPE_CHANGED", "MIXED_SHAPE"],
+      "expected_citation": "ticket:T-001"
+    }
+  ]
+}

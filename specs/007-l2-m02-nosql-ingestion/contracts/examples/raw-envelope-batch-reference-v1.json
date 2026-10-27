@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "organization_id": "org-demo",
+  "run_id": "018f0000-0000-7000-8000-000000000101",
+  "step_run_id": "018f0000-0000-7000-8000-000000000102",
+  "source_id": "018f0000-0000-7000-8000-000000000001",
+  "config_version_id": "018f0000-0000-7000-8000-000000000002",
+  "manifest_id": "018f0000-0000-7000-8000-000000000003",
+  "manifest_version": 1,
+  "reference_id": "018f0000-0000-7000-8000-000000000004",
+  "asset_id": "mongodb:gold_crm.customers",
+  "batch_reference_id": "018f0000-0000-7000-8000-000000000107",
+  "batch_sequence": 1,
+  "artifact": {
+    "artifact_id": "018f0000-0000-7000-8000-000000000108",
+    "artifact_kind": "RAW_ENVELOPE_BATCH",
+    "artifact_version": 1,
+    "checksum_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "record_count": 1,
+  "canonical_size_bytes": 1024,
+  "batch_checksum": "4444444444444444444444444444444444444444444444444444444444444444",
+  "format_version": "M02-RAW-BATCH-1",
+  "checkpoint_reference_id": "018f0000-0000-7000-8000-000000000105",
+  "source_observed_from": "2026-10-26T00:00:00Z",
+  "source_observed_to": "2026-10-26T00:00:00Z"
+}

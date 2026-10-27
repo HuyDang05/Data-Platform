@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "organization_id": "org-demo",
+  "consumer_module": "L2-M04",
+  "artifact_id": "018f0000-0000-7000-8000-000000000108",
+  "artifact_version": 1,
+  "artifact_checksum": "4444444444444444444444444444444444444444444444444444444444444444",
+  "manifest_id": "018f0000-0000-7000-8000-000000000003",
+  "manifest_version": 1,
+  "asset_id": "mongodb:gold_crm.customers"
+}

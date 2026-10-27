@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:layer2:m02:raw-envelope-batch-reference:1.0",
+  "title": "RawEnvelopeBatchReferenceV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "organization_id", "run_id", "step_run_id", "source_id", "config_version_id", "manifest_id", "manifest_version", "reference_id", "asset_id", "batch_reference_id", "batch_sequence", "artifact", "record_count", "canonical_size_bytes", "batch_checksum", "format_version", "checkpoint_reference_id", "source_observed_from", "source_observed_to"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "run_id": {"type": "string", "format": "uuid"},
+    "step_run_id": {"type": "string", "format": "uuid"},
+    "source_id": {"type": "string", "format": "uuid"},
+    "config_version_id": {"type": "string", "format": "uuid"},
+    "manifest_id": {"type": "string", "format": "uuid"},
+    "manifest_version": {"type": "integer", "minimum": 1},
+    "reference_id": {"type": "string", "format": "uuid"},
+    "asset_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "batch_reference_id": {"type": "string", "format": "uuid"},
+    "batch_sequence": {"type": "integer", "minimum": 1},
+    "artifact": {"$ref": "#/$defs/artifact"},
+    "record_count": {"type": "integer", "minimum": 0, "maximum": 1000},
+    "canonical_size_bytes": {"type": "integer", "minimum": 0, "maximum": 33554432},
+    "batch_checksum": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "format_version": {"const": "M02-RAW-BATCH-1"},
+    "checkpoint_reference_id": {"type": "string", "format": "uuid"},
+    "source_observed_from": {"type": "string", "format": "date-time"},
+    "source_observed_to": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_id", "artifact_kind", "artifact_version", "checksum_sha256"],
+      "properties": {
+        "artifact_id": {"type": "string", "format": "uuid"},
+        "artifact_kind": {"const": "RAW_ENVELOPE_BATCH"},
+        "artifact_version": {"const": 1},
+        "checksum_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 The feature-first specifications were removed from the active tree and remain recoverable at
 `pre-architecture-reset-c6713968`. The reset itself implemented no Layer 1 module; subsequent
-module-first cycles have populated the three canonical specification directories below.
+module-first cycles have populated the canonical specification directories below.
 
 Canonical identifiers, in dependency order:
 
@@ -12,6 +12,7 @@ Canonical identifiers, in dependency order:
 4. `004-l5-m01-management-gateway`
 5. `005-l5-m02-management-web-app`
 6. `006-l2-m01-processing-orchestrator` — DRAFT; first canonical Layer 2 module specification
+7. `007-l2-m02-nosql-ingestion` — DRAFT; MongoDB Atlas-only MVP ingestion specification
 
 Layer 1 operational gaps are listed in `integration/layer1/layer1-operational-gap-report.md`.
 Layer 2 specifications remain DRAFT until their own planning, implementation and evidence gates.

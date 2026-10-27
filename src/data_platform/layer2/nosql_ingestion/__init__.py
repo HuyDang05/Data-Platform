@@ -1,3 +1,11 @@
-"""L2-M02 NoSQL Ingestion ownership boundary."""
+"""L2-M02 NoSQL Ingestion public and composition surface."""
 
-__all__: tuple[str, ...] = ()
+from .composition import (
+    NoSqlIngestionComposition,
+    NoSqlIngestionGate,
+    build_nosql_ingestion_composition,
+)
+
+__all__ = [
+    "NoSqlIngestionComposition", "NoSqlIngestionGate", "build_nosql_ingestion_composition",
+]

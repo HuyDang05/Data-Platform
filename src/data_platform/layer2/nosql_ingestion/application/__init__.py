@@ -1,3 +1,10 @@
-"""Reserved application boundary; intentionally empty."""
+"""Application surface for L2-M02."""
 
-__all__: tuple[str, ...] = ()
+from .commands import CommitBatch, ConsumeStep, IngestNextBatch, RecoverIngestion
+from .models import IngestionResult, IntakeResult
+from .queries import ReadRawBatch
+
+__all__ = [
+    "CommitBatch", "ConsumeStep", "IngestNextBatch", "IngestionResult", "IntakeResult",
+    "ReadRawBatch", "RecoverIngestion",
+]
