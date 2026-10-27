@@ -218,3 +218,8 @@ same source, asset, run, review, responsive and evidence behavior. Thesis-scale 
 default cutover, owner-credential live acceptance, recovery and approval remain open under
 T047/T048/T060/T093/T094. The automated frontend gate passes; it does not satisfy those external
 tasks.
+
+## Phase 19: Connector-aware source-wizard maintenance
+
+- [X] T095 [S] Preserve the selected connector when navigating from connector detail to source
+  creation, and add Google Drive/MongoDB regression coverage for the wizard entry point.

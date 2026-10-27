@@ -162,7 +162,12 @@ def compose_command(config: ProfileConfig, *arguments: str) -> tuple[str, ...]:
 
 def compose_environment(config: ProfileConfig) -> dict[str, str]:
     """Merge non-secret Compose settings into a copy of the process environment."""
-    return {**os.environ, **config.compose_environment()}
+    environment = {**os.environ, **config.compose_environment()}
+    environment.setdefault(
+        "DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME",
+        "true" if config.profile in {"development", "test"} else "false",
+    )
+    return environment
 
 
 def validate_environment_file(path: Path) -> tuple[str, ...]:

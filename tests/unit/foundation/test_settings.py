@@ -169,7 +169,15 @@ def test_budget_relationships_are_finite_and_bounded(
 @pytest.mark.unit
 def test_google_drive_runtime_is_fail_closed_outside_development_or_test(tmp_path: Path) -> None:
     values = _valid_settings(tmp_path)
-    assert EnvironmentConfiguration(_env_file=None, **values).enable_google_drive_runtime is False
+    development = EnvironmentConfiguration(_env_file=None, **values)
+    assert development.enable_google_drive_runtime is None
+    assert development.google_drive_runtime_enabled is True
+
+    values.update({"enable_google_drive_runtime": False})
+    assert EnvironmentConfiguration(_env_file=None, **values).google_drive_runtime_enabled is False
+
+    values.update({"profile": "ci", "enable_google_drive_runtime": None})
+    assert EnvironmentConfiguration(_env_file=None, **values).google_drive_runtime_enabled is False
 
     values.update({"profile": "ci", "enable_google_drive_runtime": True})
     with pytest.raises(ValidationError, match="Google Drive runtime"):

@@ -129,3 +129,11 @@ The 2026-10-24 closure rerun patched Zod to 4.6.7 and Vitest to 4.1.12. `npm ci`
 typecheck, lint, 22 unit/component tests, accessibility, production build, desktop/narrow E2E and
 `npm audit` all pass; audit reports zero vulnerabilities. The run used unsupported Node 23.7.0, so
 supported-Node release sign-off plus T093/T094 remain pending.
+
+## Connector-aware wizard-entry fix (2026-10-27)
+
+| Requirement | Implementation | Verification / evidence |
+| --- | --- | --- |
+| Google Drive detail opens the Google Drive wizard | connector detail carries `connector=google-drive`; source creation validates and consumes the requested connector | `ConnectorDetailPage.test.tsx` and `SourceCreatePage.test.tsx` |
+| Generic source creation keeps its existing behavior | absent or unknown connector values fall back to MongoDB | existing MongoDB source-wizard component tests |
+| Frontend regression safety | connector-specific link and first wizard step are asserted without issuing provider/content requests | 24 unit/component tests, TypeScript, ESLint and production build pass |

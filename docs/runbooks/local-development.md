@@ -79,6 +79,9 @@ backend API, worker and Vite frontend together:
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
 
+The local `development` profile enables both MongoDB and Google Drive runtimes automatically; no
+feature-flag command is required. CI and production remain fail-closed for Google Drive.
+
 Use `--dry-run` to inspect the four commands without starting processes. On Windows, Ctrl+C now
 terminates the complete API, worker and Vite process trees (including executable wrappers); it does
 not delete data or volumes. Startup fails explicitly when port 8000 or 5173 is already occupied, so

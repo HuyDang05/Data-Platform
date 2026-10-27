@@ -101,3 +101,9 @@ metadata-only, retry/error, deterministic asset and security regression suites. 
 updates do not change connector contracts. Live Atlas/Drive provider audit and Drive production
 promotion remain `PENDING_EXTERNAL`; S3-compatible, DynamoDB, Cassandra and SharePoint remain
 BETA/view-only and the extended connectors remain catalog-only.
+
+## 2026-10-27 local usability delta
+
+| Requirement | Implementation | Verification | Status |
+| --- | --- | --- | --- |
+| Google Drive requires no separate feature-flag command in local development | Profile-aware Foundation settings, bootstrap effective flag, and `scripts/dev.py` Compose environment | 25 focused Foundation settings/process/topology tests; live local catalog reports `AVAILABLE` with create/validate/discover actions | AUTOMATED PASS / local runtime PASS |

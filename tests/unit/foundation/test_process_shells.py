@@ -7,7 +7,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from scripts.dev import ProfileConfig, collect_doctor_report, compose_command, run_command, up
+from scripts.dev import (
+    ProfileConfig,
+    collect_doctor_report,
+    compose_command,
+    compose_environment,
+    run_command,
+    up,
+)
 
 from data_platform.bootstrap import build_runtime, create_api_process
 from data_platform.foundation.api.app import create_app
@@ -153,6 +160,25 @@ def test_profile_advertises_all_independent_migration_heads(tmp_path: Path) -> N
     assert config.compose_environment()["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
         "f000_0001,l1m03_0002"
     )
+
+
+@pytest.mark.unit
+def test_local_profiles_enable_drive_without_manual_environment_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME", raising=False)
+    monkeypatch.setattr("scripts.dev._capture", lambda *args, **kwargs: "a" * 40)
+
+    development = ProfileConfig.for_profile(
+        "development", run_id="driveauto", project_root=tmp_path
+    )
+    ci = ProfileConfig.for_profile("ci", run_id="driveci", project_root=tmp_path)
+
+    assert compose_environment(development)["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "true"
+    assert compose_environment(ci)["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "false"
+
+    monkeypatch.setenv("DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME", "false")
+    assert compose_environment(development)["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "false"
 
 
 @pytest.mark.unit

@@ -179,7 +179,7 @@ def build_runtime(
         credential_store_root=(
             runtime_settings.credential_store_root or runtime_settings.secret_root
         ),
-        enable_google_drive_runtime=runtime_settings.enable_google_drive_runtime,
+        enable_google_drive_runtime=runtime_settings.google_drive_runtime_enabled,
     )
     return RuntimeContainer(
         settings=runtime_settings,

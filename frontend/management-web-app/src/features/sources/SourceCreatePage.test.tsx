@@ -1,7 +1,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
-import {beforeEach, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {SourceCreatePage} from './SourceCreatePage';
 
 const {createSource, getConnectors} = vi.hoisted(() => ({
@@ -36,16 +36,26 @@ const driveConnector = {
   native_category: 'DOCUMENT_STORAGE',
 };
 
-function renderPage() {
+function renderPage(initialEntry = '/sources/new') {
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <QueryClientProvider client={queryClient}>
         <SourceCreatePage />
       </QueryClientProvider>
     </MemoryRouter>,
   );
 }
+
+it('preselects the connector requested by the connector-detail deep link', async () => {
+  getConnectors.mockResolvedValue({items: [connector, driveConnector], next_cursor: null});
+
+  renderPage('/sources/new?connector=google-drive');
+
+  expect(await screen.findByText('Google Drive · Google')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+  expect(await screen.findByPlaceholderText('drive-finance')).toBeInTheDocument();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -57,6 +67,8 @@ beforeEach(() => {
     allowed_actions: ['VALIDATE'],
   });
 });
+
+afterEach(cleanup);
 
 it('preserves every field across back/next navigation and submits the complete payload', async () => {
   renderPage();

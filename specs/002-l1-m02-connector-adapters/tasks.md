@@ -273,3 +273,10 @@ The earlier Wave A rows T085–T092 are `SUPERSEDED` by T100–T114 for MongoDB 
 S3-compatible execution is `OUT_OF_CURRENT_SCOPE` and remains BETA/view-only. T095/T098 have
 deterministic conformance/security/budget coverage but are not six-provider live evidence; T096
 remains `PENDING_EXTERNAL`. Production Google Drive activation is not authorized.
+
+## 2026-10-27 local usability delta
+
+- [X] T115 [I] [T] Enable the Google Drive runtime automatically for ordinary `development` and
+  `test` launchers, retain explicit-disable support and CI fail-closed behavior, and prove the
+  profile matrix in `src/data_platform/foundation/infrastructure/configuration/settings.py`,
+  `scripts/dev.py`, and the Foundation settings/process/topology tests.

@@ -3,7 +3,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {Alert, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Result, Select, Space, Steps, Typography, Upload} from 'antd';
 import {useState} from 'react';
 import {Controller, useForm, useWatch} from 'react-hook-form';
-import {Link, useNavigate} from 'react-router-dom';
+import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import {createSource, getConnectors} from '../../api/management';
 import {sourceFormSchema, type SourceCreateRequest, type SourceForm} from './model';
 
@@ -52,6 +52,9 @@ function toSourceRequest(values: SourceForm): SourceCreateRequest {
 
 export function SourceCreatePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedConnector = searchParams.get('connector');
+  const initialConnector = requestedConnector === 'google-drive' ? 'google-drive' : 'mongodb';
   const [step, setStep] = useState(0);
   const connectors = useQuery({queryKey: ['connectors'], queryFn: getConnectors});
   const available = (connectors.data?.items ?? []).filter(item => item.project_scope === 'THESIS_CORE'
@@ -59,7 +62,7 @@ export function SourceCreatePage() {
   const {control, handleSubmit, trigger, resetField, setValue, formState: {errors}} = useForm<SourceForm>({
     resolver: zodResolver(sourceFormSchema), shouldUnregister: false,
     defaultValues: {
-      connector_key: 'mongodb', source_key: '', display_name: '', technical_owner_id: 'operator',
+      connector_key: initialConnector, source_key: '', display_name: '', technical_owner_id: 'operator',
       username: '', password: '', auth_source: 'admin', srv_host: '', database: '', include_collections: '',
       exclude_collections: '', service_account_json: '', root_folder_ids: '', shared_drive_id: '', recursive: true,
       include_mime_types: '', include_shortcuts: false, max_depth: 20,

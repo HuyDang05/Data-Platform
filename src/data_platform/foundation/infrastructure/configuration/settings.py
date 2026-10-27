@@ -89,7 +89,14 @@ class EnvironmentConfiguration(BaseSettings):
     graceful_shutdown_seconds: float = 30.0
     max_execution_attempts: int = Field(default=3, ge=1, le=5)
     result_retention_hours: float = 24.0
-    enable_google_drive_runtime: bool = False
+    enable_google_drive_runtime: bool | None = None
+
+    @property
+    def google_drive_runtime_enabled(self) -> bool:
+        """Enable Drive automatically only for interactive local profiles."""
+        if self.enable_google_drive_runtime is not None:
+            return self.enable_google_drive_runtime
+        return self.profile in {"development", "test"}
 
     @field_validator("environment_id", "tenant_id", "compose_project")
     @classmethod
@@ -169,7 +176,10 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("worker soft < hard < broker visibility < smoke deadline is required")
         if self.result_retention_hours < 24:
             raise ValueError("result retention must be at least 24 hours")
-        if self.enable_google_drive_runtime and self.profile not in {"development", "test"}:
+        if self.enable_google_drive_runtime is True and self.profile not in {
+            "development",
+            "test",
+        }:
             raise ValueError("Google Drive runtime may be enabled only in development or test")
         managed_broker = (
             self.broker_host,

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from scripts.dev import ProfileConfig, compose_command
+from scripts.dev import ProfileConfig, compose_command, compose_environment
 
 
 @pytest.mark.integration
@@ -28,8 +27,9 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
         run_id="resetcheck01",
         project_root=tmp_path,
     )
-    environment = {**os.environ, **config.compose_environment()}
+    environment = compose_environment(config)
     assert environment["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == ("f000_0001,l1m03_0002")
+    assert environment["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "true"
     completed = subprocess.run(  # noqa: S603
         [*compose_command(config, "config", "--services")],
         cwd=Path.cwd(),
