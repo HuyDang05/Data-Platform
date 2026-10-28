@@ -10,6 +10,7 @@ vi.mock('../../api/management', () => ({getConnectors: vi.fn().mockResolvedValue
 it('renders exactly 15 governed cards without a create action', async () => {
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><ConnectorCatalogPage /></QueryClientProvider></MemoryRouter>);
   expect(await screen.findAllByTestId('connector-card')).toHaveLength(15);
+  expect(screen.getAllByTestId('connector-logo')).toHaveLength(15);
   expect(screen.queryByRole('button', {name: /tạo kết nối/i})).not.toBeInTheDocument();
   expect(screen.getByText('15 / 15 connectors')).toBeInTheDocument();
 });

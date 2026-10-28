@@ -43,4 +43,8 @@ it('links create connection to a wizard preselected for this connector', async (
     'href',
     '/sources/new?connector=google-drive',
   );
+  expect(screen.getByRole('img', {name: 'Google Drive logo'})).toHaveAttribute(
+    'data-connector-key',
+    'google-drive',
+  );
 });

@@ -2,6 +2,7 @@ import {ArrowRightOutlined, LockOutlined} from '@ant-design/icons';
 import {Card, Space, Tag, Typography} from 'antd';
 import {Link} from 'react-router-dom';
 import {canCreateSource, labels, type ConnectorDefinition} from '../management/model';
+import {ConnectorLogo} from './ConnectorLogo';
 
 const {Paragraph, Text, Title} = Typography;
 
@@ -9,7 +10,7 @@ export function ConnectorCard({connector}: {connector: ConnectorDefinition}) {
   return (
     <Card className="connector-card" data-testid="connector-card">
       <div className="connector-card-top">
-        <div className="connector-logo" aria-hidden="true">{connector.name_en.slice(0, 2).toUpperCase()}</div>
+        <ConnectorLogo connectorKey={connector.key} connectorName={connector.name_en} />
         <Space wrap><Tag color={connector.project_scope === 'THESIS_CORE' ? 'blue' : 'default'}>{labels.scope[connector.project_scope]}</Tag><Tag>{labels.status[connector.runtime_status]}</Tag></Space>
       </div>
       <Title level={3}>{connector.name_vi || connector.name_en}</Title>
