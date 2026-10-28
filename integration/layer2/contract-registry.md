@@ -33,6 +33,9 @@ feature spec.
 | `NormalizationPolicyV1` / `MappingPolicyV1` / closed normalized values | L2-M04 | M04 runtime and review consumers | DRAFT / LOCAL CONTRACT+GOLD VERIFIED |
 | `NormalizedRecordV1` / `NormalizedArtifactV1` / lineage and observations | L2-M04 | L2-M05/M06/M08 | DRAFT / LOCAL DETERMINISTIC VERIFIED |
 | `NormalizationCheckpointV1` / normalization batch reader | L2-M04 | L2-M01 recovery and downstream consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
+| M04 generic artifact resolver / `NormalizationBatchReferenceV1` | L2-M04 | L2-M05 | DRAFT / LOCAL OWNER-CONSUMER VERIFIED |
+| M05 policy/member/candidate/feature/conflict/decision/entity/relation/transition contracts | L2-M05 | M05 runtime and review tooling | DRAFT / LOCAL DETERMINISTIC VERIFIED |
+| M05 checkpoint and sealed resolution batch reader | L2-M05 | L2-M01 recovery and future M06/M08 consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
@@ -53,3 +56,7 @@ transport and production content storage remain separate gates.
 The M04 entries are DRAFT contracts with local owner/consumer, deterministic, recovery, security
 and bounded-work evidence dated 2026-10-28. They are not published contracts and do not assert live
 provider, PostgreSQL, broker, production content storage or downstream M06 acceptance.
+
+The M05 entries are DRAFT contracts with local deterministic, recovery, isolation and synthetic-gold
+evidence captured 2026-10-29. The M08 reviewed-outcome oracle is not published. Local adapters and
+fixtures do not establish live provider, production persistence/transport/index or M06/M07 acceptance.

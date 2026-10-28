@@ -63,6 +63,9 @@ class NormalizationStore(Protocol):
         *,
         expected_revision: int,
     ) -> None: ...
+    def get_batch(
+        self, organization_id: str, batch_id: UUID
+    ) -> NormalizationBatchReferenceV1 | None: ...
     def read_page(
         self, request: NormalizationBatchReadRequestV1
     ) -> NormalizationBatchPageV1 | None: ...

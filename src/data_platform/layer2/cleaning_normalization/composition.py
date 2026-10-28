@@ -14,6 +14,7 @@ from data_platform.layer2.cleaning_normalization.application import (
     ReadNormalizedPage,
     RecoverNormalization,
     ResolveInput,
+    ResolveNormalizationBatchReference,
     SealBatch,
 )
 from data_platform.layer2.cleaning_normalization.infrastructure.content import (
@@ -52,6 +53,7 @@ class CleaningNormalizationComposition:
     seal_batch: SealBatch
     recover_normalization: RecoverNormalization
     read_normalized_page: ReadNormalizedPage
+    resolve_normalization_batch_reference: ResolveNormalizationBatchReference
     store: InMemoryNormalizationStore
     content: LocalNormalizationContentStore
     runtime_mounted: bool = False
@@ -75,6 +77,7 @@ def build_cleaning_normalization_composition(
         seal_batch=SealBatch(factory),
         recover_normalization=RecoverNormalization(factory),
         read_normalized_page=ReadNormalizedPage(factory),
+        resolve_normalization_batch_reference=ResolveNormalizationBatchReference(factory),
         store=factory.store,
         content=content,
         runtime_mounted=False,

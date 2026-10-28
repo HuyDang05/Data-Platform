@@ -1,0 +1,42 @@
+"""Conflict classification with fatal precedence."""
+
+from dataclasses import dataclass
+
+from data_platform.layer2.entity_resolution.public.v1 import ConflictSeverity
+
+
+@dataclass(frozen=True, slots=True)
+class Conflict:
+    code: str
+    severity: ConflictSeverity
+    evidence_root: str
+
+
+def assess(
+    *,
+    trusted_identifier_conflict: bool = False,
+    incompatible_type: bool = False,
+    impossible_temporal: bool = False,
+    trusted_source_conflict: bool = False,
+) -> tuple[Conflict, ...]:
+    checks = (
+        (trusted_identifier_conflict, "TRUSTED_IDENTIFIER_CONFLICT", ConflictSeverity.FATAL),
+        (incompatible_type, "INCOMPATIBLE_ENTITY_TYPE", ConflictSeverity.FATAL),
+        (impossible_temporal, "IMPOSSIBLE_TEMPORAL_RELATION", ConflictSeverity.FATAL),
+        (trusted_source_conflict, "TRUSTED_SOURCE_CONFLICT", ConflictSeverity.REVIEWABLE),
+    )
+    return tuple(
+        Conflict(code, severity, "0" * 64) for enabled, code, severity in checks if enabled
+    )
+
+
+def highest_severity(conflicts: tuple[Conflict, ...]) -> ConflictSeverity:
+    values = {item.severity for item in conflicts}
+    if ConflictSeverity.FATAL in values:
+        return ConflictSeverity.FATAL
+    if ConflictSeverity.REVIEWABLE in values:
+        return ConflictSeverity.REVIEWABLE
+    return ConflictSeverity.NONE
+
+
+__all__ = ["Conflict", "assess", "highest_severity"]

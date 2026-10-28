@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m05:contracts:v1",
+  "title": "L2-M05 public contract bundle V1",
+  "oneOf": [
+    {"$ref":"#/$defs/policy"}, {"$ref":"#/$defs/member"}, {"$ref":"#/$defs/candidate"},
+    {"$ref":"#/$defs/feature_vector"}, {"$ref":"#/$defs/decision"},
+    {"$ref":"#/$defs/review_requirement"}, {"$ref":"#/$defs/snapshot"},
+    {"$ref":"#/$defs/relation"}, {"$ref":"#/$defs/transition"}, {"$ref":"#/$defs/evaluation"},
+    {"$ref":"#/$defs/checkpoint"}, {"$ref":"#/$defs/batch_reference"},
+    {"$ref":"#/$defs/read_request"}, {"$ref":"#/$defs/read_page"}
+  ],
+  "$defs": {
+    "id":{"type":"string","minLength":1,"maxLength":512},
+    "sha":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "bp":{"type":"integer","minimum":0,"maximum":10000},
+    "entity_type":{"enum":["CUSTOMER","ORDER","TICKET_COMPLAINT","DOCUMENT_MENTION"]},
+    "policy":{
+      "type":"object","additionalProperties":false,
+      "required":["message_type","schema_version","policy_id","policy_version","policy_checksum","blocking_version","feature_version","conflict_version","threshold_version","survivorship_version","auto_link_threshold_bp","review_threshold_bp","auto_link_enabled","limits"],
+      "properties":{
+        "message_type":{"const":"ENTITY_RESOLUTION_POLICY"},"schema_version":{"const":"1.0"},
+        "policy_id":{"$ref":"#/$defs/id"},"policy_version":{"$ref":"#/$defs/id"},"policy_checksum":{"$ref":"#/$defs/sha"},
+        "blocking_version":{"$ref":"#/$defs/id"},"feature_version":{"$ref":"#/$defs/id"},"conflict_version":{"$ref":"#/$defs/id"},"threshold_version":{"$ref":"#/$defs/id"},"survivorship_version":{"$ref":"#/$defs/id"},
+        "auto_link_threshold_bp":{"$ref":"#/$defs/bp"},"review_threshold_bp":{"$ref":"#/$defs/bp"},"auto_link_enabled":{"type":"boolean"},
+        "limits":{"type":"object","additionalProperties":false,"required":["max_candidates_per_member","max_similarity_block_candidates","max_pairs_per_unit","max_affected_heads","max_affected_members","max_impact_edges"],"properties":{
+          "max_candidates_per_member":{"type":"integer","minimum":1,"maximum":200},"max_similarity_block_candidates":{"type":"integer","minimum":1,"maximum":100},"max_pairs_per_unit":{"type":"integer","minimum":1,"maximum":20000},"max_affected_heads":{"type":"integer","minimum":1,"maximum":100},"max_affected_members":{"type":"integer","minimum":1,"maximum":1000},"max_impact_edges":{"type":"integer","minimum":1,"maximum":10000}
+        }}
+      }
+    },
+    "member":{
+      "type":"object","additionalProperties":false,
+      "required":["message_type","schema_version","organization_id","member_version_id","entity_type","normalized_output_id","normalized_output_version","normalized_output_checksum","evidence_root","member_checksum"],
+      "properties":{
+        "message_type":{"const":"ENTITY_MEMBER_VERSION"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"member_version_id":{"$ref":"#/$defs/sha"},"entity_type":{"$ref":"#/$defs/entity_type"},"normalized_output_id":{"$ref":"#/$defs/sha"},"normalized_output_version":{"type":"integer","minimum":1},"normalized_output_checksum":{"$ref":"#/$defs/sha"},"document_element_id":{"$ref":"#/$defs/id"},"citation_locator_id":{"$ref":"#/$defs/id"},"evidence_root":{"$ref":"#/$defs/sha"},"predecessor_member_version_id":{"$ref":"#/$defs/sha"},"member_checksum":{"$ref":"#/$defs/sha"}
+      }
+    },
+    "block":{
+      "type":"object","additionalProperties":false,"required":["block_code","block_version","priority","evidence_root"],
+      "properties":{"block_code":{"$ref":"#/$defs/id"},"block_version":{"$ref":"#/$defs/id"},"priority":{"type":"integer","minimum":0},"evidence_root":{"$ref":"#/$defs/sha"}}
+    },
+    "candidate":{
+      "type":"object","additionalProperties":false,
+      "required":["message_type","schema_version","organization_id","candidate_id","candidate_version","candidate_kind","left_member_version_id","right_member_version_id","admitted_by","policy_checksum","work_manifest_root","candidate_checksum"],
+      "properties":{
+        "message_type":{"const":"ENTITY_CANDIDATE"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"candidate_id":{"$ref":"#/$defs/sha"},"candidate_version":{"type":"integer","minimum":1},"candidate_kind":{"enum":["SAME_ENTITY","TYPED_RELATION"]},"relation_type":{"$ref":"#/$defs/id"},"left_member_version_id":{"$ref":"#/$defs/sha"},"right_member_version_id":{"$ref":"#/$defs/sha"},"admitted_by":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/$defs/block"}},"policy_checksum":{"$ref":"#/$defs/sha"},"work_manifest_root":{"$ref":"#/$defs/sha"},"predecessor_candidate_id":{"$ref":"#/$defs/sha"},"candidate_checksum":{"$ref":"#/$defs/sha"}
+      },
+      "allOf":[{"if":{"properties":{"candidate_kind":{"const":"TYPED_RELATION"}}},"then":{"required":["relation_type"]},"else":{"not":{"required":["relation_type"]}}}]
+    },
+    "feature":{
+      "type":"object","additionalProperties":false,"required":["feature_code","feature_version","availability","weight_bp","contribution","evidence_root"],
+      "properties":{"feature_code":{"$ref":"#/$defs/id"},"feature_version":{"$ref":"#/$defs/id"},"availability":{"enum":["OBSERVED","MISSING","UNKNOWN","INVALID","REDACTED","NOT_APPLICABLE"]},"value_bp":{"$ref":"#/$defs/bp"},"categorical_value":{"$ref":"#/$defs/id"},"weight_bp":{"$ref":"#/$defs/bp"},"contribution":{"type":"integer","minimum":-100000000,"maximum":100000000},"evidence_root":{"$ref":"#/$defs/sha"}},
+      "oneOf":[{"required":["value_bp"]},{"required":["categorical_value"]}]
+    },
+    "feature_vector":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","candidate_id","candidate_version","feature_profile_version","features","fixed_denominator","rounding_rule","pre_conflict_score_bp","feature_vector_checksum"],
+      "properties":{"message_type":{"const":"CANDIDATE_FEATURE_VECTOR"},"schema_version":{"const":"1.0"},"candidate_id":{"$ref":"#/$defs/sha"},"candidate_version":{"type":"integer","minimum":1},"feature_profile_version":{"$ref":"#/$defs/id"},"features":{"type":"array","maxItems":256,"items":{"$ref":"#/$defs/feature"}},"fixed_denominator":{"type":"integer","minimum":1},"rounding_rule":{"const":"HALF_EVEN"},"pre_conflict_score_bp":{"$ref":"#/$defs/bp"},"feature_vector_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "conflict":{
+      "type":"object","additionalProperties":false,"required":["conflict_code","severity","rule_version","evidence_root"],
+      "properties":{"conflict_code":{"$ref":"#/$defs/id"},"severity":{"enum":["NONE","REVIEWABLE","FATAL"]},"rule_version":{"$ref":"#/$defs/id"},"evidence_root":{"$ref":"#/$defs/sha"}}
+    },
+    "decision":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","decision_id","candidate_id","candidate_version","feature_vector_checksum","conflicts","pre_conflict_score_bp","auto_link_threshold_bp","review_threshold_bp","minimum_evidence_satisfied","decision_zone","policy_checksum","evidence_root","decision_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_LINK_DECISION"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"decision_id":{"$ref":"#/$defs/sha"},"candidate_id":{"$ref":"#/$defs/sha"},"candidate_version":{"type":"integer","minimum":1},"feature_vector_checksum":{"$ref":"#/$defs/sha"},"conflicts":{"type":"array","maxItems":64,"items":{"$ref":"#/$defs/conflict"}},"pre_conflict_score_bp":{"$ref":"#/$defs/bp"},"auto_link_threshold_bp":{"$ref":"#/$defs/bp"},"review_threshold_bp":{"$ref":"#/$defs/bp"},"minimum_evidence_satisfied":{"type":"boolean"},"decision_zone":{"enum":["AUTO_LINK","NEEDS_REVIEW","NO_LINK"]},"policy_checksum":{"$ref":"#/$defs/sha"},"review_outcome_checksum":{"$ref":"#/$defs/sha"},"reason_codes":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/id"}},"evidence_root":{"$ref":"#/$defs/sha"},"predecessor_decision_id":{"$ref":"#/$defs/sha"},"decision_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "review_requirement":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","review_requirement_id","candidate_id","candidate_version","candidate_checksum","feature_vector_checksum","conflict_root","threshold_policy_checksum","reason_codes","requirement_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_REVIEW_REQUIREMENT"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"review_requirement_id":{"$ref":"#/$defs/sha"},"candidate_id":{"$ref":"#/$defs/sha"},"candidate_version":{"type":"integer","minimum":1},"candidate_checksum":{"$ref":"#/$defs/sha"},"feature_vector_checksum":{"$ref":"#/$defs/sha"},"conflict_root":{"$ref":"#/$defs/sha"},"threshold_policy_checksum":{"$ref":"#/$defs/sha"},"reason_codes":{"type":"array","minItems":1,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},"requirement_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "snapshot":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","entity_id","entity_type","snapshot_id","snapshot_version","member_version_ids","attribute_root","relation_root","policy_checksum","snapshot_checksum"],
+      "properties":{"message_type":{"const":"CANONICAL_ENTITY_SNAPSHOT"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"entity_id":{"$ref":"#/$defs/id"},"entity_type":{"$ref":"#/$defs/entity_type"},"snapshot_id":{"$ref":"#/$defs/sha"},"snapshot_version":{"type":"integer","minimum":1},"member_version_ids":{"type":"array","minItems":1,"uniqueItems":true,"items":{"$ref":"#/$defs/sha"}},"attribute_root":{"$ref":"#/$defs/sha"},"relation_root":{"$ref":"#/$defs/sha"},"policy_checksum":{"$ref":"#/$defs/sha"},"predecessor_snapshot_id":{"$ref":"#/$defs/sha"},"transition_id":{"$ref":"#/$defs/sha"},"snapshot_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "relation":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","relation_id","relation_type","source_ref","target_ref","decision_id","evidence_root","relation_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_RELATION"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"relation_id":{"$ref":"#/$defs/sha"},"relation_type":{"enum":["PLACED","RAISED_BY","CONCERNS_ORDER","MENTIONS","COREFERS_WITH","MENTIONS_POLICY"]},"source_ref":{"$ref":"#/$defs/id"},"target_ref":{"$ref":"#/$defs/id"},"decision_id":{"$ref":"#/$defs/sha"},"evidence_root":{"$ref":"#/$defs/sha"},"predecessor_relation_id":{"$ref":"#/$defs/sha"},"relation_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "transition":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","transition_id","transition_kind","state","source_snapshot_ids","added_member_ids","removed_member_ids","successor_snapshot_ids","conservation_checksum","transition_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_TRANSITION"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"transition_id":{"$ref":"#/$defs/sha"},"transition_kind":{"enum":["ADD_MEMBER","REMOVE_MEMBER","MERGE","SPLIT","CORRECTION"]},"state":{"enum":["PROPOSED","APPROVED","REJECTED","APPLYING","APPLIED"]},"source_snapshot_ids":{"type":"array","minItems":1,"uniqueItems":true,"items":{"$ref":"#/$defs/sha"}},"added_member_ids":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/sha"}},"removed_member_ids":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/sha"}},"successor_snapshot_ids":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/sha"}},"review_outcome_checksum":{"$ref":"#/$defs/sha"},"conservation_checksum":{"$ref":"#/$defs/sha"},"transition_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "evaluation":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","evaluation_id","policy_checksum","calibration_fixture_checksum","held_out_fixture_checksum","segment_id","candidate_positive_total","candidate_positive_found","tp","fp","tn","fn","precision_numerator","precision_denominator","recall_numerator","recall_denominator","sample_sufficient","promotion_decision","evaluation_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_RESOLUTION_EVALUATION"},"schema_version":{"const":"1.0"},"evaluation_id":{"$ref":"#/$defs/sha"},"policy_checksum":{"$ref":"#/$defs/sha"},"calibration_fixture_checksum":{"$ref":"#/$defs/sha"},"held_out_fixture_checksum":{"$ref":"#/$defs/sha"},"segment_id":{"$ref":"#/$defs/id"},"candidate_positive_total":{"type":"integer","minimum":0},"candidate_positive_found":{"type":"integer","minimum":0},"tp":{"type":"integer","minimum":0},"fp":{"type":"integer","minimum":0},"tn":{"type":"integer","minimum":0},"fn":{"type":"integer","minimum":0},"precision_numerator":{"type":"integer","minimum":0},"precision_denominator":{"type":"integer","minimum":0},"recall_numerator":{"type":"integer","minimum":0},"recall_denominator":{"type":"integer","minimum":0},"pairwise_false_merge_bp":{"$ref":"#/$defs/bp"},"pairwise_false_split_bp":{"$ref":"#/$defs/bp"},"cluster_false_merge_bp":{"$ref":"#/$defs/bp"},"cluster_false_split_bp":{"$ref":"#/$defs/bp"},"sample_sufficient":{"type":"boolean"},"promotion_decision":{"enum":["PROMOTE_AUTO_LINK","REVIEW_ONLY","REJECT_POLICY"]},"reason_codes":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/id"}},"evaluation_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "checkpoint":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","checkpoint_id","checkpoint_kind","input_root","policy_root","review_binding_root","work_manifest_root","revision","checkpoint_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_RESOLUTION_CHECKPOINT"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"checkpoint_id":{"$ref":"#/$defs/id"},"checkpoint_kind":{"enum":["WORK_MANIFEST","CANDIDATE","DECISION","TRANSITION","TERMINAL"]},"input_root":{"$ref":"#/$defs/sha"},"policy_root":{"$ref":"#/$defs/sha"},"review_binding_root":{"$ref":"#/$defs/sha"},"work_manifest_root":{"$ref":"#/$defs/sha"},"revision":{"type":"integer","minimum":0},"next_ordinal":{"type":"integer","minimum":0},"last_receipt_id":{"$ref":"#/$defs/sha"},"sealed_root":{"$ref":"#/$defs/sha"},"predecessor_checkpoint_id":{"$ref":"#/$defs/id"},"checkpoint_checksum":{"$ref":"#/$defs/sha"}}
+    },
+    "batch_reference":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","batch_id","decision_count","entity_snapshot_count","relation_count","root_checksum","terminal_checkpoint_id"],
+      "properties":{"message_type":{"const":"ENTITY_RESOLUTION_BATCH_REFERENCE"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"batch_id":{"$ref":"#/$defs/id"},"decision_count":{"type":"integer","minimum":0},"entity_snapshot_count":{"type":"integer","minimum":0},"relation_count":{"type":"integer","minimum":0},"root_checksum":{"$ref":"#/$defs/sha"},"terminal_checkpoint_id":{"$ref":"#/$defs/id"}}
+    },
+    "read_request":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","consumer_module","batch_id","root_checksum","page_size"],
+      "properties":{"message_type":{"const":"READ_ENTITY_RESOLUTION_BATCH"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"consumer_module":{"enum":["L2-M06","L2-M08"]},"batch_id":{"$ref":"#/$defs/id"},"root_checksum":{"$ref":"#/$defs/sha"},"cursor":{"$ref":"#/$defs/id"},"page_size":{"type":"integer","minimum":1,"maximum":500}}
+    },
+    "read_page":{
+      "type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","batch_id","root_checksum","decision_ids","snapshot_ids","relation_ids","page_checksum"],
+      "properties":{"message_type":{"const":"ENTITY_RESOLUTION_BATCH_PAGE"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"batch_id":{"$ref":"#/$defs/id"},"root_checksum":{"$ref":"#/$defs/sha"},"decision_ids":{"type":"array","maxItems":500,"items":{"$ref":"#/$defs/sha"}},"snapshot_ids":{"type":"array","maxItems":500,"items":{"$ref":"#/$defs/sha"}},"relation_ids":{"type":"array","maxItems":500,"items":{"$ref":"#/$defs/sha"}},"next_cursor":{"$ref":"#/$defs/id"},"page_checksum":{"$ref":"#/$defs/sha"}}
+    }
+  }
+}

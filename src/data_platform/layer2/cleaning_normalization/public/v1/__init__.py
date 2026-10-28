@@ -1,6 +1,5 @@
 """L2-M04 DRAFT v1 public contracts."""
 
-
 from .checkpoints import CheckpointKind, NormalizationCheckpointV1
 from .common import (
     Completeness,
@@ -33,7 +32,9 @@ from .reader import (
     NormalizationBatchPageV1,
     NormalizationBatchReaderV1,
     NormalizationBatchReadRequestV1,
+    NormalizationBatchReferenceResolverV1,
     NormalizationBatchReferenceV1,
+    NormalizationBatchResolveRequestV1,
 )
 from .registry import SUPPORTED_CONTRACTS, supports
 from .values import (
@@ -60,7 +61,9 @@ __all__ = [
     "NormalizationBatchPageV1",
     "NormalizationBatchReadRequestV1",
     "NormalizationBatchReaderV1",
+    "NormalizationBatchReferenceResolverV1",
     "NormalizationBatchReferenceV1",
+    "NormalizationBatchResolveRequestV1",
     "NormalizationCheckpointV1",
     "NormalizationInputBindingV1",
     "NormalizationLimitsV1",

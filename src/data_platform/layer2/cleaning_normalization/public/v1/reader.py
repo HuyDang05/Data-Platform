@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import Field
 
 from data_platform.layer2.contracts.v1.common import Sha256, StrictContract
+from data_platform.layer2.contracts.v1.references import ImmutableArtifactReferenceV1
 
 from .common import OutputKind
 from .outputs import NormalizedOutputV1
@@ -20,6 +21,20 @@ class NormalizationBatchReferenceV1(StrictContract):
     output_count: int = Field(ge=0)
     root_checksum: Sha256
     terminal_checkpoint_id: UUID
+
+
+class NormalizationBatchResolveRequestV1(StrictContract):
+    schema_version: Literal["1.0"] = "1.0"
+    message_type: Literal["RESOLVE_NORMALIZATION_BATCH"] = "RESOLVE_NORMALIZATION_BATCH"
+    organization_id: str = Field(min_length=1, max_length=64)
+    consumer_module: Literal["L2-M05"] = "L2-M05"
+    artifact: ImmutableArtifactReferenceV1
+
+
+class NormalizationBatchReferenceResolverV1(Protocol):
+    def resolve(
+        self, request: NormalizationBatchResolveRequestV1
+    ) -> NormalizationBatchReferenceV1: ...
 
 
 class NormalizationBatchReadRequestV1(StrictContract):
@@ -52,5 +67,7 @@ __all__ = [
     "NormalizationBatchPageV1",
     "NormalizationBatchReadRequestV1",
     "NormalizationBatchReaderV1",
+    "NormalizationBatchReferenceResolverV1",
     "NormalizationBatchReferenceV1",
+    "NormalizationBatchResolveRequestV1",
 ]

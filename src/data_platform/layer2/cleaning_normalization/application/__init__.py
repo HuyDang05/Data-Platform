@@ -2,7 +2,7 @@
 
 from .commands import ConsumeStep, NormalizeNextUnit, RecoverNormalization, ResolveInput, SealBatch
 from .models import IntakeResult, ResolvedInput, SealResult, UnitResult
-from .queries import ReadNormalizedPage
+from .queries import ReadNormalizedPage, ResolveNormalizationBatchReference
 
 __all__ = [
     "ConsumeStep",
@@ -11,6 +11,7 @@ __all__ = [
     "ReadNormalizedPage",
     "RecoverNormalization",
     "ResolveInput",
+    "ResolveNormalizationBatchReference",
     "ResolvedInput",
     "SealBatch",
     "SealResult",

@@ -14,6 +14,8 @@ Canonical identifiers, in dependency order:
 6. `006-l2-m01-processing-orchestrator` — DRAFT; first canonical Layer 2 module specification
 7. `007-l2-m02-nosql-ingestion` — DRAFT; MongoDB Atlas-only MVP ingestion specification
 8. `008-l2-m03-document-content-extraction` — DRAFT; Google Drive PDF/DOCX/TXT extraction specification
+9. `009-data-cleaning-normalization` — DRAFT; normalized record/artifact and lineage specification
+10. `010-entity-resolution-linkage` — DRAFT; entity resolution and record linkage specification
 
 Layer 1 operational gaps are listed in `integration/layer1/layer1-operational-gap-report.md`.
 Layer 2 specifications remain DRAFT until their own planning, implementation and evidence gates.

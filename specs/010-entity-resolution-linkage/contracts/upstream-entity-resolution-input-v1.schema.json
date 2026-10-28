@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m05:upstream-input:v1",
+  "title": "M04 owner resolver for M05",
+  "oneOf": [{"$ref":"#/$defs/request"},{"$ref":"#/$defs/response"}],
+  "$defs": {
+    "id":{"type":"string","minLength":1,"maxLength":512},
+    "sha":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "artifact":{"type":"object","additionalProperties":false,"required":["artifact_id","artifact_kind","artifact_version","checksum_sha256"],"properties":{"artifact_id":{"$ref":"#/$defs/id"},"artifact_kind":{"const":"NORMALIZATION_BATCH"},"artifact_version":{"const":1},"checksum_sha256":{"$ref":"#/$defs/sha"}}},
+    "request":{"type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","consumer_module","artifact"],"properties":{"message_type":{"const":"RESOLVE_NORMALIZATION_BATCH"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"consumer_module":{"const":"L2-M05"},"artifact":{"$ref":"#/$defs/artifact"}}},
+    "response":{"type":"object","additionalProperties":false,"required":["message_type","schema_version","organization_id","batch_id","output_kind","output_count","root_checksum","terminal_checkpoint_id","artifact"],"properties":{"message_type":{"const":"NORMALIZATION_BATCH_RESOLUTION"},"schema_version":{"const":"1.0"},"organization_id":{"$ref":"#/$defs/id"},"batch_id":{"$ref":"#/$defs/id"},"output_kind":{"enum":["NORMALIZED_RECORD","NORMALIZED_ARTIFACT"]},"output_count":{"type":"integer","minimum":0},"root_checksum":{"$ref":"#/$defs/sha"},"terminal_checkpoint_id":{"$ref":"#/$defs/id"},"artifact":{"$ref":"#/$defs/artifact"}}}
+  }
+}

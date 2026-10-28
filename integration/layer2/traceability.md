@@ -90,3 +90,19 @@ Detailed per-requirement mapping is in
 Detailed mapping is in `../../specs/009-data-cleaning-normalization/traceability.md`; dated evidence
 is in `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md`. CP-L2-01 and CP-L2-02 remain in
 progress; fixture-only results are not live acceptance.
+
+## L2-M05 implementation traceability
+
+| Requirement area | Owner artifact | Verification | Status |
+| --- | --- | --- | --- |
+| Exact M04 input and immutable policy binding | M04 resolver, M05 upstream/policy ports | contract mutation and adapter tests | PASS LOCAL |
+| Bounded candidates, features, conflicts and decisions | M05 domain/matching | golden vectors, threshold boundaries and replay tests | PASS LOCAL |
+| Entity snapshots, relations and explicit transitions | M05 entity/transition domains | conservation, survivorship and supersession tests | PASS LOCAL |
+| Checkpoint, dedupe and complete-only batch | M05 application/persistence/reader | recovery, CAS, sealed-reference and e2e tests | PASS LOCAL |
+| Isolation, payload exclusion and bounded work | safe metadata/index/content boundaries | security, performance and architecture tests | PASS LOCAL |
+| Gold evaluation and promotion | deterministic evaluator | disjoint split/count/checksum tests | SYNTHETIC LOCAL ONLY |
+| Runtime activation and review | composition/capability gate | no-global-mount and closed-gate tests | CLOSED BY DESIGN |
+
+Detailed mapping is in `../../specs/010-entity-resolution-linkage/traceability.md`; evidence is in
+`evidence/l2-m05-entity-resolution-2026-10-28.md`. CP-L2-03 is only in progress; M06/M07, M08
+publication, approved gold calibration and production/live gates remain open.

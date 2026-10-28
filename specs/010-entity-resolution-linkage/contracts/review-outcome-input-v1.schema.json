@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m05:review-outcome-compatibility:v1",
+  "title": "Future M08 reviewed entity decision compatibility oracle",
+  "description": "Design-time consumer oracle only; not an M08-published contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["message_type","schema_version","organization_id","review_outcome_id","outcome","candidate_id","candidate_version","candidate_checksum","ordered_member_version_ids","feature_vector_checksum","conflict_policy_checksum","threshold_policy_checksum","reviewed_at","reviewer_reference","outcome_checksum"],
+  "properties": {
+    "message_type":{"const":"REVIEWED_ENTITY_DECISION"},"schema_version":{"const":"1.0"},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "review_outcome_id":{"type":"string","minLength":1,"maxLength":512},
+    "outcome":{"enum":["APPROVE_LINK","REJECT_LINK","APPROVE_MERGE","REJECT_MERGE","APPROVE_SPLIT","REJECT_SPLIT"]},
+    "candidate_id":{"type":"string","pattern":"^[a-f0-9]{64}$"},"candidate_version":{"type":"integer","minimum":1},
+    "candidate_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "ordered_member_version_ids":{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+    "feature_vector_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "conflict_policy_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "threshold_policy_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "reviewed_at":{"type":"string","format":"date-time"},"reviewer_reference":{"type":"string","minLength":1,"maxLength":512},
+    "reason_codes":{"type":"array","uniqueItems":true,"items":{"type":"string","pattern":"^[A-Z][A-Z0-9_]{2,127}$"}},
+    "outcome_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+  }
+}

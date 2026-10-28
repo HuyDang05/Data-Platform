@@ -22,7 +22,7 @@ claim production readiness. Live Atlas/Drive evidence remains pending.
 | CP-L2-FND | Layer 2 package/contracts/architecture/migration/fixtures/local sink | PASS — LOCAL FOUNDATION | `evidence/layer2-foundation-2026-10-26.md` | any M01–M08 business behavior or production Layer 3 |
 | CP-L2-01 | M01 plus M02/M03 intake paths | IN PROGRESS — LOCAL M01+M02+M03 VERIFIED; LIVE ATLAS/DRIVE/POSTGRES/TRANSPORT AND PRODUCTION CONTENT STORE PENDING | M01/M02 evidence plus `evidence/cp-l2-01-m01-m03-checkpoint-2026-10-27.md` and `evidence/cp-l2-01-m03-document-extraction-2026-10-27.md` | live providers, production persistence/broker/content store or downstream readiness |
 | CP-L2-02 | M04 normalized outputs | IN PROGRESS — LOCAL M04 VERIFIED; LIVE/PRODUCTION GATES PENDING | M03 boundary evidence plus `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md` | published contracts, live providers, production persistence/transport/content or downstream acceptance |
-| CP-L2-03 | M05/M06/M07 enriched outputs | NOT STARTED | none | entity, semantic or embedding completeness |
+| CP-L2-03 | M05/M06/M07 enriched outputs | IN PROGRESS — LOCAL M05 VERIFIED; M06/M07 AND LIVE/PRODUCTION GATES PENDING | `evidence/l2-m05-entity-resolution-2026-10-28.md` | semantic/embedding completeness, live providers or production readiness |
 | CP-L2-04 | M08 quality/review acceptance | NOT STARTED | none | Layer 2 release readiness |
 
 The 2026-10-27 M03 evidence adds local deterministic PDF/DOCX/TXT extraction, crash recovery,
@@ -34,3 +34,8 @@ The 2026-10-28 M04 evidence adds local deterministic normalization, typed M02/M0
 citation-preserving document output, checkpoint/recovery, security and bounded-work verification.
 CP-L2-02 remains in progress because local fixtures and checkpoint adapters do not satisfy the live
 provider, production PostgreSQL/transport/content-store and independent downstream gates.
+
+The 2026-10-29 M05 evidence adds deterministic candidate generation, conflict/threshold decisions,
+stable entity snapshots, explicit reviewed transitions, exact replay, isolation and synthetic-gold
+evaluation. CP-L2-03 remains in progress because M06/M07, approved gold calibration, live providers
+and production persistence/transport/index adapters remain outstanding. CP-L2-04 remains not started.

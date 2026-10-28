@@ -107,6 +107,7 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
                 "nosql_ingestion",
                 "document_extraction",
                 "cleaning_normalization",
+                    "entity_resolution",
             }:
                 assert package.__all__ == ()
 

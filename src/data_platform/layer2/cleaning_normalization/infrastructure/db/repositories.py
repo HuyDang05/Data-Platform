@@ -113,6 +113,11 @@ class InMemoryNormalizationStore:
             raise ValueError("cannot expose page before terminal batch seal")
         self.pages[(page.organization_id, page.batch_id, cursor)] = page
 
+    def get_batch(
+        self, organization_id: str, batch_id: UUID
+    ) -> NormalizationBatchReferenceV1 | None:
+        return self.batches.get((organization_id, batch_id))
+
     def read_page(
         self, request: NormalizationBatchReadRequestV1
     ) -> NormalizationBatchPageV1 | None:
