@@ -15,6 +15,13 @@ from data_platform.layer1.connector_adapters.application.catalog import Connecto
 from .domain import sanitize_projection
 
 
+def _optional_text(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized or None
+
+
 class GatewayUnavailable(RuntimeError):
     def __init__(self, code: str, detail: str, status_code: int = 503) -> None:
         super().__init__(detail)
@@ -290,7 +297,7 @@ class GatewayService:
             reason=str(body.get("reason", "")),
             expected_version=int(body.get("expected_version", -1)),
             organization_id=str(body.get("organization_id", "")),
-            correlation_id=str(body.get("correlation_id", "")) or None,
+            correlation_id=_optional_text(body.get("correlation_id")),
         )
         return cast(dict[str, Any], sanitize_projection(result))
 
@@ -305,7 +312,7 @@ class GatewayService:
             reason=str(body.get("reason", "")),
             expected_version=int(body.get("expected_version", -1)),
             organization_id=str(body.get("organization_id", "")),
-            correlation_id=str(body.get("correlation_id", "")) or None,
+            correlation_id=_optional_text(body.get("correlation_id")),
         )
         return cast(dict[str, Any], sanitize_projection(result))
 
@@ -313,15 +320,18 @@ class GatewayService:
         self, candidate_id: str, body: dict[str, Any], actor: str, idempotency_key: str
     ) -> dict[str, Any]:
         method = self._reader_method("publish", "candidate publication")
-        result = method(
-            candidate_id,
-            actor=actor,
-            reason=str(body.get("reason", "")),
-            expected_version=int(body.get("expected_version", -1)),
-            idempotency_key=idempotency_key,
-            organization_id=str(body.get("organization_id", "")),
-            correlation_id=str(body.get("correlation_id", "")) or None,
-        )
+        try:
+            result = method(
+                candidate_id,
+                actor=actor,
+                reason=str(body.get("reason", "")),
+                expected_version=int(body.get("expected_version", -1)),
+                idempotency_key=idempotency_key,
+                organization_id=str(body.get("organization_id", "")),
+                correlation_id=_optional_text(body.get("correlation_id")),
+            )
+        except Exception as error:
+            self._raise_safe(error)
         return cast(dict[str, Any], sanitize_projection(result))
 
     def manifests(

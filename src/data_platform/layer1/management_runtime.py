@@ -599,7 +599,11 @@ class Layer1ManagementFacade:
             manifest_id, reference_id, receipt_id = uuid4(), uuid4(), uuid4()
             version = current_version + 1
             scope = self._sanitized_scope(getattr(config, "scope", {}))
-            adapter_pin = AdapterPinV1(**adapter)
+            adapter_pin = AdapterPinV1(
+                key=adapter["key"],
+                version=adapter["version"],
+                checksum=adapter["checksum"],
+            )
             canonical_items = tuple(
                 self._canonical_item(item, index) for index, item in enumerate(assets)
             )
@@ -814,11 +818,16 @@ class Layer1ManagementFacade:
             candidate = session.get(ManifestCandidateRow, manifest.candidate_id)
             if candidate is None:
                 raise LookupError("candidate was not found")
+            eligible_assets = [
+                item
+                for item in self._candidate_assets(session, candidate)
+                if item["eligibility_state"] == "ELIGIBLE"
+            ]
             return self._handoff_projection(
                 manifest.manifest_id,
                 manifest.manifest_version,
                 candidate,
-                self._candidate_assets(session, candidate),
+                eligible_assets,
                 reference.reference_id,
                 manifest.published_at,
                 manifest.fingerprint,
@@ -906,7 +915,7 @@ class Layer1ManagementFacade:
         states = {
             "APPROVE": "APPROVED",
             "REJECT": "REJECTED",
-            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+            "REQUEST_CHANGES": "NEEDS_CHANGES",
         }
         if action not in states or not reason.strip():
             raise ValueError("candidate decision and reason are required")
@@ -1268,57 +1277,57 @@ class Layer1ManagementFacade:
             else ()
         )
         resolved = {review.asset_id: review for review in reviews}
-        return [
-            {
+        candidate_provenance = getattr(row, "provenance", {}) or {}
+        assets: list[dict[str, Any]] = []
+        for item in values:
+            asset_id = hashlib.sha256(
+                f"{row.candidate_id}:{item['identity']}".encode()
+            ).hexdigest()[:32]
+            item_provenance = item.get("provenance")
+            provenance = {
+                **candidate_provenance,
+                **(item_provenance if isinstance(item_provenance, dict) else {}),
+            }
+            # Candidates persisted before per-asset provenance was introduced still need to
+            # satisfy the public management contract. Rebuild the immutable binding from the
+            # candidate row instead of requiring a destructive data migration.
+            provenance.setdefault("source_id", str(row.source_id))
+            provenance.setdefault("candidate_id", str(row.candidate_id))
+            if config_version_id := getattr(row, "config_version_id", None):
+                provenance.setdefault("config_version_id", str(config_version_id))
+            if discovery_run_id := getattr(row, "discovery_run_id", None):
+                provenance.setdefault("discovery_run_id", str(discovery_run_id))
+
+            asset = {
                 **item,
-                "asset_id": hashlib.sha256(
-                    f"{row.candidate_id}:{item['identity']}".encode()
-                ).hexdigest()[:32],
+                "asset_id": asset_id,
                 "source_id": str(row.source_id),
                 "hierarchy": Layer1ManagementFacade._hierarchy(item),
+                "provenance": provenance,
                 "candidate_id": str(row.candidate_id),
                 "candidate_checksum": getattr(row, "fingerprint", ""),
                 "candidate_version": getattr(row, "change_type", ""),
                 "candidate_created_at": getattr(row, "created_at", datetime.min).isoformat(),
-                "policy_version": str(getattr(row, "provenance", {}).get("policy_version") or ""),
-                "candidate_provenance": getattr(row, "provenance", {}),
+                "policy_version": str(candidate_provenance.get("policy_version") or ""),
+                "candidate_provenance": candidate_provenance,
                 "eligibility_reason": item.get(
                     "eligibility_reason", "Metadata eligibility has not been evaluated."
                 ),
-                **(
+            }
+            review = resolved.get(asset_id)
+            if review is not None:
+                asset.update(
                     {
-                        "eligibility_state": resolved[
-                            hashlib.sha256(
-                                f"{row.candidate_id}:{item['identity']}".encode()
-                            ).hexdigest()[:32]
-                        ].decision,
-                        "eligibility_reason": resolved[
-                            hashlib.sha256(
-                                f"{row.candidate_id}:{item['identity']}".encode()
-                            ).hexdigest()[:32]
-                        ].reason,
+                        "eligibility_state": review.decision,
+                        "eligibility_reason": review.reason,
                         "review": {
-                            "actor": resolved[
-                                hashlib.sha256(
-                                    f"{row.candidate_id}:{item['identity']}".encode()
-                                ).hexdigest()[:32]
-                            ].actor_id,
-                            "timestamp": resolved[
-                                hashlib.sha256(
-                                    f"{row.candidate_id}:{item['identity']}".encode()
-                                ).hexdigest()[:32]
-                            ].occurred_at.isoformat(),
+                            "actor": review.actor_id,
+                            "timestamp": review.occurred_at.isoformat(),
                         },
                     }
-                    if hashlib.sha256(
-                        f"{row.candidate_id}:{item['identity']}".encode()
-                    ).hexdigest()[:32]
-                    in resolved
-                    else {}
-                ),
-            }
-            for item in values
-        ]
+                )
+            assets.append(asset)
+        return assets
 
     @classmethod
     def _candidate_projection(cls, session: Any, row: ManifestCandidateRow) -> dict[str, Any]:
@@ -1412,9 +1421,7 @@ class Layer1ManagementFacade:
         content = dict(row.content)
         canonical_structure = content.get("canonical_structure", {})
         items = (
-            canonical_structure.get("items", [])
-            if isinstance(canonical_structure, dict)
-            else []
+            canonical_structure.get("items", []) if isinstance(canonical_structure, dict) else []
         )
         return {
             "manifest_id": str(row.manifest_id),

@@ -321,7 +321,7 @@ class PersistentWaveAManager:
         state = {
             "APPROVE": "APPROVED",
             "REJECT": "REJECTED",
-            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+            "REQUEST_CHANGES": "NEEDS_CHANGES",
         }[action]
         now = datetime.now(UTC).isoformat()
         candidate.update(state=state, decision={"actor": actor, "timestamp": now, "reason": reason})

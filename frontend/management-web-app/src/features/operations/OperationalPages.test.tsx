@@ -2,13 +2,34 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {expect, it, vi} from 'vitest';
-import {ApprovalListPage, AssetExplorerPage, AuditPage, RunListPage} from './OperationalPages';
+import {ApprovalDetailPage, ApprovalListPage, AssetExplorerPage, AuditPage, RunListPage} from './OperationalPages';
+
+const {candidate} = vi.hoisted(() => ({candidate: {
+  candidate_id: 'candidate-1', source_id: 'source-1', state: 'READY', publication_gate: 'READY_FOR_REVIEW',
+  expected_manifest_version: 0, decision_version: 0, allowed_actions: ['APPROVE'],
+  assets: [{
+    asset_id: 'asset-1', source_id: 'source-1', kind: 'COLLECTION', identity: 'product-managements.accounts',
+    parent: 'product-managements', hierarchy: [
+      {kind: 'DATABASE', identity: 'product-managements'},
+      {kind: 'COLLECTION', identity: 'product-managements.accounts'},
+    ],
+    technical_metadata: {database: 'product-managements', collection: 'accounts'},
+    eligibility_state: 'ELIGIBLE', eligibility_reason: 'Metadata matches policy', fact_origin: 'DISCOVERED',
+    provenance: {discovery_run_id: 'run-1'}, candidate_id: 'candidate-1', candidate_checksum: 'a'.repeat(64),
+    candidate_version: 'INITIAL', candidate_created_at: '2026-10-23T00:00:00Z', policy_version: 'v1',
+  }],
+}}));
 
 vi.mock('../../api/management', () => ({
   getAssets: vi.fn().mockResolvedValue({items: []}),
   getRuns: vi.fn().mockResolvedValue({items: []}),
   getCandidates: vi.fn().mockResolvedValue({items: []}),
+  getCandidate: vi.fn().mockResolvedValue(candidate),
+  getManifests: vi.fn().mockResolvedValue({items: []}),
   getAudit: vi.fn().mockResolvedValue({items: []}),
+  decideCandidate: vi.fn(),
+  reviewCandidateAsset: vi.fn(),
+  publishCandidate: vi.fn(),
 }));
 
 function renderPage(page: React.ReactNode) {
@@ -24,4 +45,16 @@ it.each([
   renderPage(page);
   expect(screen.getByRole('heading', {name: heading})).toBeInTheDocument();
   expect(await screen.findByText(empty)).toBeInTheDocument();
+});
+
+it('renders a readable asset name and hierarchy in candidate review', async () => {
+  renderPage(<ApprovalDetailPage/>);
+
+  expect(await screen.findByRole('link', {name: 'accounts'})).toHaveAttribute('href', '/assets/asset-1');
+  expect(screen.getByText('product-managements / accounts')).toBeInTheDocument();
+  expect(screen.getByText('COLLECTION')).toBeInTheDocument();
+  expect(screen.getByText('Quyết định cấp candidate · 1 tài sản')).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: 'Phê duyệt candidate'})).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: 'Yêu cầu sửa candidate'})).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: 'Từ chối candidate'})).toBeInTheDocument();
 });

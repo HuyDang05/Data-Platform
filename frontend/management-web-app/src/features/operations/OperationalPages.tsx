@@ -1,6 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {
-  Alert, Button, Card, Descriptions, Empty, Input, Progress, Select, Space,
+  Alert, Button, Card, Descriptions, Empty, Input, Popconfirm, Progress, Select, Space,
   Table, Tag, Timeline, Typography,
 } from 'antd';
 import {useMemo, useState} from 'react';
@@ -9,6 +9,7 @@ import {
   cancelRun, decideCandidate, getAsset, getAssets, getAudit, getCandidate, getCandidates,
   getManifests, getRun, getRuns, publishCandidate, retryRun, reviewCandidateAsset,
 } from '../../api/management';
+import type {Asset} from './model';
 
 const color = (value: string) => value === 'ELIGIBLE' || value === 'SUCCEEDED' || value === 'APPROVED'
   ? 'green'
@@ -20,6 +21,46 @@ const failure = (error: Error) => (
   <Alert type="error" showIcon title="Không tải được dữ liệu" description={error.message} />
 );
 
+function readableValue(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function assetPath(asset: Asset) {
+  const explicitPath = readableValue(asset.technical_metadata.path);
+  if (explicitPath) return explicitPath;
+  const segments = asset.hierarchy.map(node => readableValue(node.label)
+    ?? readableValue(node.name)
+    ?? readableValue(node.identity)).filter((value): value is string => Boolean(value));
+  return segments.map((segment, index) => {
+    const parent = segments[index - 1];
+    if (!parent) return segment;
+    for (const separator of ['.', '/', ':']) {
+      const prefix = `${parent}${separator}`;
+      if (segment.startsWith(prefix)) return segment.slice(prefix.length);
+    }
+    return segment;
+  }).join(' / ') || asset.identity;
+}
+
+function assetName(asset: Asset) {
+  const metadata = asset.technical_metadata;
+  for (const key of ['name', 'file_name', 'collection', 'index_name', 'table', 'database']) {
+    const value = readableValue(metadata[key]);
+    if (value) return value;
+  }
+  const path = assetPath(asset);
+  return path.split(/[/\\]/).filter(Boolean).at(-1) ?? asset.identity;
+}
+
+function AssetIdentity({asset, link = false}: {asset: Asset; link?: boolean}) {
+  const name = assetName(asset);
+  const title = link ? <Link to={`/assets/${asset.asset_id}`}>{name}</Link> : name;
+  return <Space orientation="vertical" size={2}>
+    <Space size={4}><Tag variant="filled">{asset.kind}</Tag><Typography.Text strong>{title}</Typography.Text></Space>
+    <Typography.Text type="secondary">{assetPath(asset)}</Typography.Text>
+  </Space>;
+}
+
 export function AssetExplorerPage() {
   const query = useQuery({queryKey: ['assets'], queryFn: getAssets});
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
@@ -27,7 +68,7 @@ export function AssetExplorerPage() {
     <Typography.Text type="secondary">Metadata kỹ thuật; không hiển thị nội dung bản ghi hoặc tệp.</Typography.Text>
     {query.isError && failure(query.error)}
     <Table rowKey="asset_id" loading={query.isLoading} dataSource={query.data?.items ?? []} locale={{emptyText: <Empty description="Chưa có tài sản được discovery" />}} columns={[
-      {title: 'Hierarchy', render: (_, item) => <Link to={`/assets/${item.asset_id}`}>{item.hierarchy.map(node => String(node.label ?? '')).join(' / ')}</Link>},
+      {title: 'Hierarchy', render: (_, item) => <AssetIdentity asset={item} link />},
       {title: 'Fact', dataIndex: 'fact_origin', render: value => <Tag>{value}</Tag>},
       {title: 'Eligibility', dataIndex: 'eligibility_state', render: value => <Tag color={color(value)}>{value}</Tag>},
       {title: 'Lý do', dataIndex: 'eligibility_reason'},
@@ -44,7 +85,7 @@ export function AssetDetailPage() {
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
     <Typography.Title level={2}>Chi tiết tài sản</Typography.Title>
     <Descriptions bordered column={1} items={[
-      {key: 'path', label: 'Hierarchy', children: asset.hierarchy.map(node => String(node.label ?? '')).join(' / ')},
+      {key: 'path', label: 'Hierarchy', children: <AssetIdentity asset={asset} />},
       {key: 'eligibility', label: 'Eligibility', children: <Tag color={color(asset.eligibility_state)}>{asset.eligibility_state}</Tag>},
       {key: 'origin', label: 'Nguồn fact', children: asset.fact_origin},
       {key: 'reason', label: 'Evidence / lý do', children: asset.eligibility_reason ?? '—'},
@@ -143,6 +184,8 @@ export function ApprovalDetailPage() {
   if (query.isError) return failure(query.error);
   if (!query.data) return <Card loading />;
   const candidate = query.data;
+  const eligibleCount = candidate.assets.filter(item => item.eligibility_state === 'ELIGIBLE').length;
+  const outOfScopeCount = candidate.assets.filter(item => item.eligibility_state === 'OUT_OF_SCOPE').length;
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
     <Typography.Title level={2}>Candidate review</Typography.Title>
     <Descriptions bordered items={[
@@ -150,20 +193,32 @@ export function ApprovalDetailPage() {
       {key: 'gate', label: 'Publication gate', children: candidate.publication_gate},
       {key: 'source', label: 'Source', children: candidate.source_id},
     ]} />
+    <Alert type="info" showIcon title={`Quyết định cấp candidate · ${candidate.assets.length} tài sản`} description={
+      <>Ba nút quyết định bên dưới áp dụng cho <strong>toàn bộ candidate</strong>, không phải riêng một dòng. Phê duyệt sẽ cho phép publish {eligibleCount} tài sản ELIGIBLE; {outOfScopeCount} tài sản OUT_OF_SCOPE sẽ không được publish. Dùng cột HITL để xử lý riêng từng tài sản NEEDS_REVIEW.</>
+    } />
     <Table rowKey="asset_id" dataSource={candidate.assets} columns={[
-      {title: 'Asset', render: (_, item) => item.hierarchy.map(node => String(node.label ?? '')).join(' / ')},
+      {title: 'Tài sản', render: (_, item) => <AssetIdentity asset={item} link />},
       {title: 'Eligibility', dataIndex: 'eligibility_state', render: value => <Tag color={color(value)}>{value}</Tag>},
       {title: 'Fact', dataIndex: 'fact_origin'},
       {title: 'HITL', render: (_, item) => item.eligibility_state === 'NEEDS_REVIEW' ? <Space><Button size="small" onClick={() => review.mutate({assetId: item.asset_id, decision: 'ELIGIBLE'})}>Xác nhận</Button><Button size="small" danger onClick={() => review.mutate({assetId: item.asset_id, decision: 'OUT_OF_SCOPE'})}>Loại bỏ</Button></Space> : 'Đã phân loại'},
     ]} />
     <Input aria-label="Lý do quyết định" value={reason} onChange={event => setReason(event.target.value)} />
     <Space wrap>
-      <Button type="primary" disabled={!candidate.allowed_actions?.includes('APPROVE')} loading={mutation.isPending} onClick={() => mutation.mutate('approve')}>Phê duyệt</Button>
-      <Button disabled={!candidate.allowed_actions?.includes('REQUEST_CHANGES')} onClick={() => mutation.mutate('request-changes')}>Yêu cầu chỉnh sửa</Button>
-      <Button danger disabled={!candidate.allowed_actions?.includes('REJECT')} onClick={() => mutation.mutate('reject')}>Từ chối</Button>
+      <Popconfirm title="Phê duyệt toàn bộ candidate?" description={`${eligibleCount} tài sản ELIGIBLE sẽ đủ điều kiện publish.`} onConfirm={() => mutation.mutate('approve')} okText="Phê duyệt" cancelText="Hủy">
+        <Button type="primary" disabled={!candidate.allowed_actions?.includes('APPROVE')} loading={mutation.isPending}>Phê duyệt candidate</Button>
+      </Popconfirm>
+      <Popconfirm title="Yêu cầu chỉnh sửa candidate?" description="Candidate hiện tại sẽ kết thúc; cần điều chỉnh nguồn/cấu hình và chạy discovery mới." onConfirm={() => mutation.mutate('request-changes')} okText="Yêu cầu chỉnh sửa" cancelText="Hủy">
+        <Button disabled={!candidate.allowed_actions?.includes('REQUEST_CHANGES')} loading={mutation.isPending}>Yêu cầu sửa candidate</Button>
+      </Popconfirm>
+      <Popconfirm title="Từ chối toàn bộ candidate?" description="Không tài sản nào trong candidate này có thể được publish." onConfirm={() => mutation.mutate('reject')} okText="Từ chối" cancelText="Hủy">
+        <Button danger disabled={!candidate.allowed_actions?.includes('REJECT')} loading={mutation.isPending}>Từ chối candidate</Button>
+      </Popconfirm>
       <Button type="primary" disabled={!candidate.allowed_actions?.includes('PUBLISH')} loading={publication.isPending} onClick={() => publication.mutate()}>Publish manifest</Button>
     </Space>
-    {(mutation.error || review.error || publication.error) && failure((mutation.error || review.error || publication.error) as Error)}
+    {mutation.error && <Alert type="error" showIcon title="Không thực hiện được quyết định candidate" description={mutation.error.message} />}
+    {review.error && <Alert type="error" showIcon title="Không cập nhật được tài sản" description={review.error.message} />}
+    {publication.error && <Alert type="error" showIcon title="Không publish được manifest" description={publication.error.message} />}
+    {mutation.data && <Alert type="success" showIcon title={`Candidate đã chuyển sang ${mutation.data.state}`} />}
     {publication.data && <Alert type="success" showIcon title={`Manifest v${publication.data.manifest_version} đã publish`} description={`Receipt: ${publication.data.receipt_id} · Layer 2: ${publication.data.handoff.delivery_state}`} />}
     <Card title="Manifest history">
       <Table rowKey={item => String(item.manifest_id)} loading={manifests.isLoading} dataSource={manifests.data?.items ?? []} pagination={false} columns={[

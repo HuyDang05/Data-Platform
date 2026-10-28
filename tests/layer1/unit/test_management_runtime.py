@@ -353,6 +353,10 @@ def test_candidate_asset_and_row_projections_are_browser_safe() -> None:
     )
     assets = runtime.Layer1ManagementFacade._candidate_assets(row)
     assert assets[0]["source_id"] == str(source_id)
+    assert assets[0]["provenance"] == {
+        "source_id": str(source_id),
+        "candidate_id": str(candidate_id),
+    }
     assert assets[0]["hierarchy"] == [
         {"kind": "DATABASE", "identity": "sales"},
         {"kind": "COLLECTION", "identity": "sales.orders"},

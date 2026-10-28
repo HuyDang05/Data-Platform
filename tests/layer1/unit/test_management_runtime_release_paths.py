@@ -141,7 +141,12 @@ def test_publish_creates_manifest_reference_receipt_outbox_and_audit(monkeypatch
         validation_run_id=uuid4(),
         config_hash="b" * 64,
         policy_version="google-drive-mime-v1",
-        adapter_snapshot={"key": "google-drive-metadata", "version": "1.0.0", "checksum": "c" * 64},
+        adapter_snapshot={
+            "key": "google-drive-metadata",
+            "version": "1.0.0",
+            "checksum": "c" * 64,
+            "connector_key": "google-drive",
+        },
     )
     source = SimpleNamespace(
         source_id=candidate.source_id,
@@ -267,6 +272,23 @@ def test_candidate_decision_enforces_review_gate_then_approves() -> None:
     assert projection["allowed_actions"] == ["PUBLISH"]
 
 
+def test_request_changes_uses_persistable_terminal_state() -> None:
+    candidate = _candidate(state="READY")
+    session = _Session(scalars=[candidate, 0], executes=[[], []])
+
+    projection = _facade(session).decide_candidate(
+        str(candidate.candidate_id),
+        action="REQUEST_CHANGES",
+        actor="reviewer",
+        reason="scope must be narrowed",
+        expected_version=0,
+    )
+
+    assert projection["state"] == "NEEDS_CHANGES"
+    assert len(projection["state"]) <= 16
+    assert projection["allowed_actions"] == []
+
+
 def test_read_models_return_runs_assets_candidates_manifests_and_audit() -> None:
     now = datetime.now(UTC)
     candidate = _candidate()
@@ -332,6 +354,15 @@ def test_read_models_return_runs_assets_candidates_manifests_and_audit() -> None
 def test_handoff_requires_active_unexpired_reference() -> None:
     now = datetime.now(UTC)
     candidate = _candidate(state="PUBLISHED")
+    candidate_items = json.loads(candidate.structure["inline"])
+    candidate_items.append(
+        {
+            **candidate_items[0],
+            "identity": "gdrive://drive-1/file-out-of-scope",
+            "eligibility_state": "OUT_OF_SCOPE",
+        }
+    )
+    candidate.structure["inline"] = json.dumps(candidate_items)
     published_asset = runtime.Layer1ManagementFacade._candidate_assets(candidate)[0]
     manifest = SimpleNamespace(
         manifest_id=uuid4(),
@@ -358,6 +389,7 @@ def test_handoff_requires_active_unexpired_reference() -> None:
     )
     handoff = _facade(session).handoff(str(manifest.manifest_id), "thesis-org")
     assert handoff["read_reference"]["revocation_state"] == "ACTIVE"
+    assert len(handoff["eligible_assets"]) == 1
     assert handoff["eligible_assets"][0]["eligibility"] == "ELIGIBLE"
 
     expired = SimpleNamespace(

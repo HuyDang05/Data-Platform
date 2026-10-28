@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from data_platform.layer1.connector_adapters.composition import build_connector_catalog_service
+from data_platform.layer1.source_registry.domain.errors import SourceRegistryError
 from data_platform.layer5.management_gateway.application import GatewayService, GatewayUnavailable
 
 
@@ -164,3 +165,56 @@ def test_missing_reader_capability_fails_as_safe_service_unavailable(capability:
     assert captured.value.status_code == 503
     assert captured.value.code == "MANAGEMENT_DEPENDENCY_UNAVAILABLE"
     assert capability in captured.value.detail
+
+
+def test_candidate_command_preserves_missing_optional_correlation_id() -> None:
+    class DecisionReader(SourceReader):
+        received: dict[str, Any] | None = None
+
+        def decide_candidate(self, candidate_id: str, **values: Any) -> dict[str, Any]:
+            self.received = {"candidate_id": candidate_id, **values}
+            return {"candidate_id": candidate_id, "state": "APPROVED"}
+
+    reader = DecisionReader()
+    service = GatewayService(build_connector_catalog_service(), reader)
+
+    result = service.decide_candidate(
+        "candidate-one",
+        "APPROVE",
+        {
+            "organization_id": "org-one",
+            "expected_version": 0,
+            "reason": "all assets checked",
+            "correlation_id": None,
+        },
+        "steward-one",
+    )
+
+    assert result["state"] == "APPROVED"
+    assert reader.received is not None
+    assert reader.received["correlation_id"] is None
+
+
+def test_publication_precondition_is_returned_as_safe_conflict() -> None:
+    class PublicationReader(SourceReader):
+        def publish(self, candidate_id: str, **values: Any) -> dict[str, Any]:
+            del candidate_id, values
+            raise SourceRegistryError(
+                "L1-PUBLISH-PRECONDITION-FAILED",
+                "publication requires a business owner",
+                failed_gates=("BUSINESS_OWNER_REQUIRED",),
+            )
+
+    service = GatewayService(build_connector_catalog_service(), PublicationReader())
+
+    with pytest.raises(GatewayUnavailable) as captured:
+        service.publish_candidate(
+            "candidate-one",
+            {"organization_id": "org-one", "reason": "release", "expected_version": 0},
+            "steward-one",
+            "publish-one",
+        )
+
+    assert captured.value.status_code == 409
+    assert captured.value.code == "L1-PUBLISH-PRECONDITION-FAILED"
+    assert captured.value.detail == "publication requires a business owner"
