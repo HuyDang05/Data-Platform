@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m04:contracts:v1",
+  "title": "L2-M04 public contract bundle V1",
+  "oneOf": [
+    { "$ref": "#/$defs/policy" }, { "$ref": "#/$defs/mapping_policy" }, { "$ref": "#/$defs/output" },
+    { "$ref": "#/$defs/event" }, { "$ref": "#/$defs/observation" },
+    { "$ref": "#/$defs/checkpoint" }, { "$ref": "#/$defs/batch_reference" },
+    { "$ref": "#/$defs/read_request" }, { "$ref": "#/$defs/read_page" }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_id", "artifact_kind", "artifact_version", "checksum"],
+      "properties": {
+        "artifact_id": { "$ref": "#/$defs/id" },
+        "artifact_kind": { "enum": ["RAW_ENVELOPE_BATCH", "DOCUMENT_EXTRACTION_BATCH"] },
+        "artifact_version": { "$ref": "#/$defs/id" }, "checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["normalization_policy_id", "normalization_policy_version", "normalization_policy_checksum", "mapping_policy_id", "mapping_policy_version", "mapping_policy_checksum", "canonicalization_version"],
+      "properties": {
+        "normalization_policy_id": { "$ref": "#/$defs/id" }, "normalization_policy_version": { "$ref": "#/$defs/id" },
+        "normalization_policy_checksum": { "$ref": "#/$defs/sha256" }, "mapping_policy_id": { "$ref": "#/$defs/id" },
+        "mapping_policy_version": { "$ref": "#/$defs/id" }, "mapping_policy_checksum": { "$ref": "#/$defs/sha256" },
+        "canonicalization_version": { "const": "L2-M04-CANONICAL-JSON-V1" }
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["upstream_artifact", "source_identity", "source_path"],
+      "properties": {
+        "upstream_artifact": { "$ref": "#/$defs/artifact" }, "source_identity": { "$ref": "#/$defs/id" },
+        "source_path": { "$ref": "#/$defs/id" }, "raw_value_checksum": { "$ref": "#/$defs/sha256" },
+        "citation_locator_id": { "$ref": "#/$defs/id" }, "content_reference": { "$ref": "#/$defs/id" }
+      }
+    },
+    "value": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "const": "BOOLEAN" }, "value": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "const": "INTEGER" }, "value": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "const": "DECIMAL" }, "value": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "enum": ["TEXT", "DATE", "LOCAL_TIME", "LOCAL_DATETIME", "OFFSET_DATETIME", "INSTANT", "DURATION", "EMAIL", "PHONE", "CUSTOMER_CODE", "ENUM"] }, "value": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "amount", "currency"], "properties": { "kind": { "const": "MONEY" }, "amount": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$" }, "currency": { "type": "string", "pattern": "^[A-Z]{3}$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "amount", "unit"], "properties": { "kind": { "const": "QUANTITY" }, "amount": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$" }, "unit": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "items"], "properties": { "kind": { "const": "ARRAY" }, "items": { "type": "array", "items": { "$ref": "#/$defs/value" } } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "entries"], "properties": { "kind": { "const": "OBJECT" }, "entries": { "type": "array", "items": { "$ref": "#/$defs/object_entry" } } } }
+      ]
+    },
+    "object_entry": {
+      "type": "object", "additionalProperties": false, "required": ["key", "value"],
+      "properties": { "key": { "$ref": "#/$defs/id" }, "value": { "$ref": "#/$defs/value" } }
+    },
+    "field": {
+      "type": "object", "additionalProperties": false,
+      "required": ["field_id", "canonical_path", "state", "evidence", "transformation_reason", "event_ids", "observation_ids", "field_checksum"],
+      "properties": {
+        "field_id": { "$ref": "#/$defs/id" }, "canonical_path": { "$ref": "#/$defs/id" },
+        "state": { "enum": ["VALID", "MISSING", "EXPLICIT_NULL", "EMPTY", "UNKNOWN", "INVALID", "REDACTED"] },
+        "value": { "$ref": "#/$defs/value" }, "empty_subtype": { "enum": ["ZERO_LENGTH", "WHITESPACE_ONLY", "EMPTY_COLLECTION", "EMPTY_OBJECT"] },
+        "evidence": { "$ref": "#/$defs/evidence" }, "mapping_rule_id": { "$ref": "#/$defs/id" },
+        "transformation_reason": { "$ref": "#/$defs/id" }, "event_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "observation_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "contributor_field_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "field_checksum": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        { "if": { "properties": { "state": { "const": "VALID" } } }, "then": { "required": ["value"] }, "else": { "not": { "required": ["value"] } } },
+        { "if": { "properties": { "state": { "const": "EMPTY" } } }, "then": { "required": ["empty_subtype"] }, "else": { "not": { "required": ["empty_subtype"] } } }
+      ]
+    },
+    "document_element": {
+      "type": "object", "additionalProperties": false,
+      "required": ["document_element_id", "element_kind", "reading_order", "citation_locator_id", "fields", "element_checksum"],
+      "properties": {
+        "document_element_id": { "$ref": "#/$defs/id" },
+        "element_kind": { "enum": ["TEXT_BLOCK", "HEADING", "PARAGRAPH", "TABLE", "CELL"] },
+        "reading_order": { "type": "integer", "minimum": 1 },
+        "citation_locator_id": { "$ref": "#/$defs/id" },
+        "parent_element_id": { "$ref": "#/$defs/id" },
+        "table_row": { "type": "integer", "minimum": 0 },
+        "table_column": { "type": "integer", "minimum": 0 },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "element_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "output": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "output_id", "output_version", "input_artifact", "policy_binding", "completeness", "fields", "lineage_root", "observation_root", "output_checksum"],
+      "properties": {
+        "message_type": { "enum": ["NORMALIZED_RECORD", "NORMALIZED_ARTIFACT"] }, "contract_version": { "const": "1.0" },
+        "organization_id": { "$ref": "#/$defs/id" }, "output_id": { "$ref": "#/$defs/id" }, "output_version": { "$ref": "#/$defs/id" },
+        "input_artifact": { "$ref": "#/$defs/artifact" }, "policy_binding": { "$ref": "#/$defs/binding" },
+        "completeness": { "enum": ["COMPLETE", "REVIEW_REQUIRED"] }, "source_record_id": { "$ref": "#/$defs/id" },
+        "document_version_id": { "$ref": "#/$defs/id" }, "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "minItems": 1 },
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/document_element" }, "minItems": 1 },
+        "lineage_root": { "$ref": "#/$defs/sha256" }, "observation_root": { "$ref": "#/$defs/sha256" }, "output_checksum": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        { "if": { "properties": { "message_type": { "const": "NORMALIZED_RECORD" } } }, "then": { "required": ["source_record_id"] } },
+        { "if": { "properties": { "message_type": { "const": "NORMALIZED_ARTIFACT" } } }, "then": { "required": ["document_version_id", "elements"] } }
+      ]
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "policy_id", "policy_version", "policy_checksum", "canonicalization_version", "unicode_form", "whitespace_mode", "case_mode", "dependency_versions", "limits"],
+      "properties": {
+        "message_type": { "const": "NORMALIZATION_POLICY" }, "contract_version": { "const": "1.0" },
+        "policy_id": { "$ref": "#/$defs/id" }, "policy_version": { "$ref": "#/$defs/id" }, "policy_checksum": { "$ref": "#/$defs/sha256" },
+        "canonicalization_version": { "const": "L2-M04-CANONICAL-JSON-V1" }, "unicode_form": { "enum": ["NFC", "NFKC"] },
+        "whitespace_mode": { "enum": ["PRESERVE", "TRIM", "COLLAPSE"] }, "case_mode": { "enum": ["PRESERVE", "LOWER", "UPPER", "CASEFOLD"] },
+        "dependency_versions": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+        "limits": { "type": "object", "additionalProperties": false, "required": ["max_fields_per_unit", "max_canonical_bytes_per_unit", "max_seconds_per_unit"], "properties": { "max_fields_per_unit": { "type": "integer", "minimum": 1 }, "max_canonical_bytes_per_unit": { "type": "integer", "minimum": 1 }, "max_seconds_per_unit": { "type": "integer", "minimum": 1 } } }
+      }
+    },
+    "mapping_policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "policy_id", "policy_version", "policy_checksum", "input_kind", "rules", "unknown_field_action"],
+      "properties": {
+        "message_type": { "const": "MAPPING_POLICY" }, "contract_version": { "const": "1.0" },
+        "policy_id": { "$ref": "#/$defs/id" }, "policy_version": { "$ref": "#/$defs/id" }, "policy_checksum": { "$ref": "#/$defs/sha256" },
+        "input_kind": { "enum": ["RAW_ENVELOPE_BATCH", "DOCUMENT_EXTRACTION_BATCH"] },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/mapping_rule" }, "minItems": 1 },
+        "unknown_field_action": { "enum": ["OBSERVE_AND_REVIEW", "REJECT"] }
+      }
+    },
+    "mapping_rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["rule_id", "source_path", "canonical_path", "target_kind", "raw_value_preserved", "transformation_reason"],
+      "properties": {
+        "rule_id": { "$ref": "#/$defs/id" }, "source_path": { "$ref": "#/$defs/id" }, "canonical_path": { "$ref": "#/$defs/id" },
+        "target_kind": { "enum": ["TEXT", "BOOLEAN", "INTEGER", "DECIMAL", "DATE", "LOCAL_TIME", "LOCAL_DATETIME", "OFFSET_DATETIME", "INSTANT", "DURATION", "EMAIL", "PHONE", "CUSTOMER_CODE", "MONEY", "QUANTITY", "ENUM", "ARRAY", "OBJECT"] },
+        "enum_map": { "type": "object", "additionalProperties": { "type": "string" } },
+        "raw_value_preserved": { "const": true }, "transformation_reason": { "$ref": "#/$defs/id" }
+      }
+    },
+    "event": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "event_id", "field_id", "rule_id", "rule_version", "ordinal", "before_checksum", "after_checksum", "event_checksum"],
+      "properties": {
+        "message_type": { "const": "TRANSFORMATION_EVENT" }, "contract_version": { "const": "1.0" },
+        "event_id": { "$ref": "#/$defs/id" }, "field_id": { "$ref": "#/$defs/id" }, "rule_id": { "$ref": "#/$defs/id" },
+        "rule_version": { "$ref": "#/$defs/id" }, "ordinal": { "type": "integer", "minimum": 0 },
+        "before_checksum": { "$ref": "#/$defs/sha256" }, "after_checksum": { "$ref": "#/$defs/sha256" },
+        "contributor_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "event_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "observation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "observation_id", "code", "severity", "review_required", "source_path", "evidence_checksum", "observation_checksum"],
+      "properties": {
+        "message_type": { "const": "VALIDATION_OBSERVATION" }, "contract_version": { "const": "1.0" },
+        "observation_id": { "$ref": "#/$defs/id" }, "code": { "$ref": "#/$defs/id" }, "severity": { "enum": ["INFO", "WARNING", "ERROR"] },
+        "review_required": { "type": "boolean" }, "source_path": { "$ref": "#/$defs/id" },
+        "evidence_checksum": { "$ref": "#/$defs/sha256" }, "observation_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "checkpoint": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "checkpoint_id", "checkpoint_kind", "input_checksum", "policy_binding_digest", "revision", "checkpoint_checksum"],
+      "properties": {
+        "message_type": { "const": "NORMALIZATION_CHECKPOINT" }, "contract_version": { "const": "1.0" },
+        "checkpoint_id": { "$ref": "#/$defs/id" }, "checkpoint_kind": { "enum": ["RECORD", "DOCUMENT", "TERMINAL"] },
+        "input_checksum": { "$ref": "#/$defs/sha256" }, "policy_binding_digest": { "$ref": "#/$defs/sha256" },
+        "revision": { "type": "integer", "minimum": 0 }, "next_record_ordinal": { "type": "integer", "minimum": 0 },
+        "upstream_cursor_digest": { "$ref": "#/$defs/sha256" }, "next_reading_order": { "type": "integer", "minimum": 1 },
+        "sealed_root": { "$ref": "#/$defs/sha256" }, "checkpoint_checksum": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        { "if": { "properties": { "checkpoint_kind": { "const": "RECORD" } } }, "then": { "required": ["next_record_ordinal"] } },
+        { "if": { "properties": { "checkpoint_kind": { "const": "DOCUMENT" } } }, "then": { "required": ["upstream_cursor_digest", "next_reading_order"] } },
+        { "if": { "properties": { "checkpoint_kind": { "const": "TERMINAL" } } }, "then": { "required": ["sealed_root"] } }
+      ]
+    },
+    "batch_reference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "batch_id", "output_kind", "root_checksum", "terminal_checkpoint_id"],
+      "properties": { "message_type": { "const": "NORMALIZATION_BATCH_REFERENCE" }, "contract_version": { "const": "1.0" }, "organization_id": { "$ref": "#/$defs/id" }, "batch_id": { "$ref": "#/$defs/id" }, "output_kind": { "enum": ["NORMALIZED_RECORD", "NORMALIZED_ARTIFACT"] }, "root_checksum": { "$ref": "#/$defs/sha256" }, "terminal_checkpoint_id": { "$ref": "#/$defs/id" } }
+    },
+    "read_request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "batch_id", "root_checksum", "page_size"],
+      "properties": { "message_type": { "const": "READ_NORMALIZATION_BATCH" }, "contract_version": { "const": "1.0" }, "organization_id": { "$ref": "#/$defs/id" }, "batch_id": { "$ref": "#/$defs/id" }, "root_checksum": { "$ref": "#/$defs/sha256" }, "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }, "cursor": { "type": "string", "minLength": 1 } }
+    },
+    "read_page": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "batch_id", "root_checksum", "items", "page_checksum"],
+      "properties": { "message_type": { "const": "NORMALIZATION_BATCH_PAGE" }, "contract_version": { "const": "1.0" }, "organization_id": { "$ref": "#/$defs/id" }, "batch_id": { "$ref": "#/$defs/id" }, "root_checksum": { "$ref": "#/$defs/sha256" }, "items": { "type": "array", "items": { "$ref": "#/$defs/output" }, "maxItems": 500 }, "next_cursor": { "type": "string", "minLength": 1 }, "page_checksum": { "$ref": "#/$defs/sha256" } }
+    }
+  }
+}

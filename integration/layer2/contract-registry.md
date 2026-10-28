@@ -29,6 +29,10 @@ feature spec.
 | `DocumentVersionV1` / `DocumentElementV1` / `CitationLocatorV1` | L2-M03 | L2-M04 and lineage consumers | IMPLEMENTATION BASELINE / LOCAL CONTRACT+GOLD VERIFIED |
 | `ExtractionCheckpointV1` | L2-M03 | L2-M01 recovery and M03 resume | IMPLEMENTATION BASELINE / LOCAL CHECKPOINT+REDELIVERY VERIFIED |
 | M03 sealed batch reference/read request/page | L2-M03 | L2-M04 protocol consumer | IMPLEMENTATION BASELINE / LOCAL COMPLETE-ONLY PROTOCOL VERIFIED / M04 OWNER PENDING |
+| M02/M03 immutable artifact resolver requests and typed batch references | L2-M02/L2-M03 | L2-M04 | DRAFT / LOCAL OWNER-CONSUMER VERIFIED |
+| `NormalizationPolicyV1` / `MappingPolicyV1` / closed normalized values | L2-M04 | M04 runtime and review consumers | DRAFT / LOCAL CONTRACT+GOLD VERIFIED |
+| `NormalizedRecordV1` / `NormalizedArtifactV1` / lineage and observations | L2-M04 | L2-M05/M06/M08 | DRAFT / LOCAL DETERMINISTIC VERIFIED |
+| `NormalizationCheckpointV1` / normalization batch reader | L2-M04 | L2-M01 recovery and downstream consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
@@ -44,4 +48,8 @@ production implementation, catalog, search index or vector-store schema.
 
 The M03 entries are implementation baselines proven by local owner/consumer, recovery, security and
 golden-corpus tests. They do not promote CP-L2-01 or CP-L2-02: live Drive, live PostgreSQL, real
-transport, production content storage and the M04 owner implementation remain separate gates.
+transport and production content storage remain separate gates.
+
+The M04 entries are DRAFT contracts with local owner/consumer, deterministic, recovery, security
+and bounded-work evidence dated 2026-10-28. They are not published contracts and do not assert live
+provider, PostgreSQL, broker, production content storage or downstream M06 acceptance.

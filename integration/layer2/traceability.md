@@ -74,3 +74,19 @@ Detailed per-requirement mapping is in
 `../../specs/008-l2-m03-document-content-extraction/traceability.md`; dated evidence is in
 `evidence/cp-l2-01-m03-document-extraction-2026-10-27.md` and
 `evidence/cp-l2-02-m03-boundary-2026-10-27.md`.
+
+## L2-M04 implementation traceability
+
+| Requirement area | Owner artifact | Verification | Status |
+| --- | --- | --- | --- |
+| Exact M02/M03 input and policy binding | owner resolvers, M04 ports/catalog | contract mutation and adapter tests | PASS LOCAL; LIVE PROVIDERS PENDING |
+| Deterministic representation normalization | M04 domain and pinned adapters | golden unit vectors and checksum tests | PASS LOCAL |
+| Closed states and mapping drift | M04 public/domain contracts | exhaustive state, enum and observation tests | PASS LOCAL |
+| Record/document output and provenance | outputs, lineage and citation evidence | contract/unit/local CP-L2-02 scenarios | PASS LOCAL; DOWNSTREAM LIVE ACCEPTANCE PENDING |
+| Checkpoint, replay and complete-only reads | session/UoW/content/reader boundaries | recovery, redelivery, visibility and 100-delivery tests | PASS LOCAL; LIVE POSTGRES PENDING |
+| Safety and ownership | metadata models and module boundaries | security/performance/architecture gates | PASS LOCAL |
+| Runtime activation | M04 composition and worker registration | capability/no-global-mount tests | CLOSED BY DESIGN |
+
+Detailed mapping is in `../../specs/009-data-cleaning-normalization/traceability.md`; dated evidence
+is in `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md`. CP-L2-01 and CP-L2-02 remain in
+progress; fixture-only results are not live acceptance.

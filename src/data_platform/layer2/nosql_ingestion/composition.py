@@ -13,6 +13,7 @@ from data_platform.layer2.nosql_ingestion.application import (
     IngestNextBatch,
     ReadRawBatch,
     RecoverIngestion,
+    ResolveRawBatchReference,
 )
 from data_platform.layer2.nosql_ingestion.infrastructure.content import build_local_content_store
 from data_platform.layer2.nosql_ingestion.infrastructure.db import (
@@ -52,6 +53,7 @@ class NoSqlIngestionComposition:
     ingest_next_batch: IngestNextBatch
     recover_ingestion: RecoverIngestion
     read_raw_batch: ReadRawBatch
+    resolve_raw_batch_reference: ResolveRawBatchReference
     store: InMemoryIngestionStore
     runtime_mounted: bool = False
 
@@ -80,7 +82,12 @@ def build_nosql_ingestion_composition(
     consume = ConsumeStep(uow, clock, ids)
     ingest = IngestNextBatch(uow, reader, selected_content, policies, clock, ids)
     return NoSqlIngestionComposition(
-        consume, ingest, RecoverIngestion(ingest), ReadRawBatch(uow, selected_content), store,
+        consume,
+        ingest,
+        RecoverIngestion(ingest),
+        ReadRawBatch(uow, selected_content),
+        ResolveRawBatchReference(uow),
+        store,
     )
 
 

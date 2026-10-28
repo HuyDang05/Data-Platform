@@ -1,3 +1,3 @@
-"""Reserved public boundary; intentionally empty."""
+"""Public L2-M04 contracts."""
 
-__all__: tuple[str, ...] = ()
+from .v1 import *  # noqa: F403

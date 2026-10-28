@@ -1,0 +1,76 @@
+{
+  "policy": {
+    "message_type": "NORMALIZATION_POLICY",
+    "contract_version": "1.0",
+    "policy_id": "default-safe-normalization",
+    "policy_version": "1.0.0",
+    "policy_checksum": "1111111111111111111111111111111111111111111111111111111111111111",
+    "canonicalization_version": "L2-M04-CANONICAL-JSON-V1",
+    "unicode_form": "NFC",
+    "whitespace_mode": "PRESERVE",
+    "case_mode": "PRESERVE",
+    "dependency_versions": { "idna": "3.20", "phonenumbers": "9.0.41", "tzdata": "2026.5" },
+    "limits": { "max_fields_per_unit": 500, "max_canonical_bytes_per_unit": 8388608, "max_seconds_per_unit": 30 }
+  },
+  "record": {
+    "message_type": "NORMALIZED_RECORD",
+    "contract_version": "1.0",
+    "organization_id": "org-example",
+    "output_id": "record-output-001",
+    "output_version": "1",
+    "input_artifact": {
+      "artifact_id": "raw-batch-001",
+      "artifact_kind": "RAW_ENVELOPE_BATCH",
+      "artifact_version": "1",
+      "checksum": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "policy_binding": {
+      "normalization_policy_id": "default-safe-normalization",
+      "normalization_policy_version": "1.0.0",
+      "normalization_policy_checksum": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mapping_policy_id": "mongo-customer-map",
+      "mapping_policy_version": "1.0.0",
+      "mapping_policy_checksum": "3333333333333333333333333333333333333333333333333333333333333333",
+      "canonicalization_version": "L2-M04-CANONICAL-JSON-V1"
+    },
+    "completeness": "COMPLETE",
+    "source_record_id": "customer-0001",
+    "fields": [{
+      "field_id": "field-email-001",
+      "canonical_path": "customer.email",
+      "state": "VALID",
+      "value": { "kind": "EMAIL", "value": "User@example.com" },
+      "evidence": {
+        "upstream_artifact": {
+          "artifact_id": "raw-batch-001",
+          "artifact_kind": "RAW_ENVELOPE_BATCH",
+          "artifact_version": "1",
+          "checksum": "2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        "source_identity": "customer-0001",
+        "source_path": "email",
+        "raw_value_checksum": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "mapping_rule_id": "customer-email-v1",
+      "transformation_reason": "EMAIL_DOMAIN_CANONICALIZED",
+      "event_ids": ["event-email-001"],
+      "observation_ids": [],
+      "field_checksum": "5555555555555555555555555555555555555555555555555555555555555555"
+    }],
+    "lineage_root": "6666666666666666666666666666666666666666666666666666666666666666",
+    "observation_root": "7777777777777777777777777777777777777777777777777777777777777777",
+    "output_checksum": "8888888888888888888888888888888888888888888888888888888888888888"
+  },
+  "checkpoint": {
+    "message_type": "NORMALIZATION_CHECKPOINT",
+    "contract_version": "1.0",
+    "checkpoint_id": "checkpoint-record-001",
+    "checkpoint_kind": "RECORD",
+    "input_checksum": "2222222222222222222222222222222222222222222222222222222222222222",
+    "policy_binding_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+    "revision": 1,
+    "next_record_ordinal": 1,
+    "checkpoint_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+

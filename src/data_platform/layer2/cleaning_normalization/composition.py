@@ -1,0 +1,90 @@
+"""Capability-gated module-local composition for L2-M04."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+from uuid import UUID
+
+from uuid6 import uuid7
+
+from data_platform.layer2.cleaning_normalization.application import (
+    ConsumeStep,
+    NormalizeNextUnit,
+    ReadNormalizedPage,
+    RecoverNormalization,
+    ResolveInput,
+    SealBatch,
+)
+from data_platform.layer2.cleaning_normalization.infrastructure.content import (
+    LocalNormalizationContentStore,
+    build_local_content_store,
+)
+from data_platform.layer2.cleaning_normalization.infrastructure.db import (
+    InMemoryNormalizationStore,
+    InMemoryUnitOfWorkFactory,
+)
+
+
+class SystemClock:
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+
+class Uuid7Generator:
+    def new(self) -> UUID:
+        return uuid7()
+
+
+@dataclass(frozen=True, slots=True)
+class CleaningNormalizationGate:
+    contract_checkpoint_passed: bool
+    runtime_enabled: bool
+    checkpoint_approved: bool
+    profile: Literal["development", "checkpoint", "production"]
+
+
+@dataclass(frozen=True, slots=True)
+class CleaningNormalizationComposition:
+    consume_step: ConsumeStep
+    resolve_input: ResolveInput
+    normalize_next_unit: NormalizeNextUnit
+    seal_batch: SealBatch
+    recover_normalization: RecoverNormalization
+    read_normalized_page: ReadNormalizedPage
+    store: InMemoryNormalizationStore
+    content: LocalNormalizationContentStore
+    runtime_mounted: bool = False
+
+
+def build_cleaning_normalization_composition(
+    gate: CleaningNormalizationGate,
+    *,
+    local_content_root: Path,
+) -> CleaningNormalizationComposition:
+    if not gate.contract_checkpoint_passed:
+        raise ValueError("L2-M04 contract checkpoint is required")
+    if not gate.runtime_enabled or not gate.checkpoint_approved:
+        raise ValueError("L2-M04 runtime requires explicit capability approval")
+    content = build_local_content_store(gate.profile, local_content_root)
+    factory = InMemoryUnitOfWorkFactory()
+    return CleaningNormalizationComposition(
+        consume_step=ConsumeStep(factory, SystemClock(), Uuid7Generator()),
+        resolve_input=ResolveInput(),
+        normalize_next_unit=NormalizeNextUnit(factory, content),
+        seal_batch=SealBatch(factory),
+        recover_normalization=RecoverNormalization(factory),
+        read_normalized_page=ReadNormalizedPage(factory),
+        store=factory.store,
+        content=content,
+        runtime_mounted=False,
+    )
+
+
+__all__ = [
+    "CleaningNormalizationComposition",
+    "CleaningNormalizationGate",
+    "SystemClock",
+    "Uuid7Generator",
+    "build_cleaning_normalization_composition",
+]

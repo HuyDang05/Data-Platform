@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m04:upstream-normalization-input:v1",
+  "title": "Upstream normalization input resolver V1",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/raw_response" },
+    { "$ref": "#/$defs/document_response" }
+  ],
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "id": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "artifact_kind", "artifact_version", "checksum"],
+      "properties": {
+        "artifact_id": { "$ref": "#/$defs/id" },
+        "artifact_kind": { "enum": ["RAW_ENVELOPE_BATCH", "DOCUMENT_EXTRACTION_BATCH"] },
+        "artifact_version": { "$ref": "#/$defs/id" },
+        "checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "consumer_module", "artifact"],
+      "properties": {
+        "message_type": { "const": "RESOLVE_NORMALIZATION_INPUT" },
+        "contract_version": { "const": "1.0" },
+        "organization_id": { "$ref": "#/$defs/id" },
+        "consumer_module": { "const": "L2-M04" },
+        "artifact": { "$ref": "#/$defs/artifact" }
+      }
+    },
+    "raw_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "artifact", "manifest_id", "manifest_version", "asset_id", "batch_id", "batch_checksum"],
+      "properties": {
+        "message_type": { "const": "RAW_ENVELOPE_BATCH_RESOLVED" },
+        "contract_version": { "const": "1.0" },
+        "organization_id": { "$ref": "#/$defs/id" },
+        "artifact": { "$ref": "#/$defs/artifact" },
+        "manifest_id": { "$ref": "#/$defs/id" },
+        "manifest_version": { "$ref": "#/$defs/id" },
+        "asset_id": { "$ref": "#/$defs/id" },
+        "batch_id": { "$ref": "#/$defs/id" },
+        "batch_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "document_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message_type", "contract_version", "organization_id", "artifact", "manifest_id", "manifest_version", "asset_id", "document_version_id", "batch_id", "batch_checksum"],
+      "properties": {
+        "message_type": { "const": "DOCUMENT_EXTRACTION_BATCH_RESOLVED" },
+        "contract_version": { "const": "1.0" },
+        "organization_id": { "$ref": "#/$defs/id" },
+        "artifact": { "$ref": "#/$defs/artifact" },
+        "manifest_id": { "$ref": "#/$defs/id" },
+        "manifest_version": { "$ref": "#/$defs/id" },
+        "asset_id": { "$ref": "#/$defs/id" },
+        "document_version_id": { "$ref": "#/$defs/id" },
+        "batch_id": { "$ref": "#/$defs/id" },
+        "batch_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

@@ -64,6 +64,13 @@ class DocumentExtractionBatchReadRequestV1(StrictContract):
     max_canonical_bytes: int = Field(default=8 * 1024 * 1024, ge=1, le=8 * 1024 * 1024)
 
 
+class DocumentExtractionBatchResolveRequestV1(StrictContract):
+    schema_version: Literal["1.0"] = "1.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    consumer_module: Literal["L2-M04"] = "L2-M04"
+    artifact: ImmutableArtifactReferenceV1
+
+
 class DocumentExtractionPageV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["DOCUMENT_EXTRACTION_PAGE"] = "DOCUMENT_EXTRACTION_PAGE"
@@ -100,9 +107,17 @@ class DocumentExtractionBatchReaderV1(Protocol):
     ) -> DocumentExtractionPageV1: ...
 
 
+class DocumentExtractionBatchReferenceResolverV1(Protocol):
+    def resolve_reference(
+        self, request: DocumentExtractionBatchResolveRequestV1
+    ) -> DocumentExtractionBatchReferenceV1: ...
+
+
 __all__ = [
     "DocumentExtractionBatchReadRequestV1",
     "DocumentExtractionBatchReaderV1",
+    "DocumentExtractionBatchReferenceResolverV1",
     "DocumentExtractionBatchReferenceV1",
+    "DocumentExtractionBatchResolveRequestV1",
     "DocumentExtractionPageV1",
 ]

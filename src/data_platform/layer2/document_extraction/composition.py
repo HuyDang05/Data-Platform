@@ -11,8 +11,10 @@ from uuid6 import uuid7
 from data_platform.layer1.contracts.v2 import PublishedFileAssetReaderV2
 from data_platform.layer2.document_extraction.application import (
     ConsumeStep,
+    ExtractionReferenceProjection,
     ExtractNextUnit,
     MaterializeFile,
+    ResolveExtractionBatchReference,
     RouteFile,
 )
 from data_platform.layer2.document_extraction.infrastructure.content import (
@@ -51,6 +53,7 @@ class DocumentExtractionComposition:
     materialize_file: MaterializeFile
     route_file: RouteFile
     extract_next_unit: ExtractNextUnit
+    resolve_extraction_batch_reference: ResolveExtractionBatchReference | None = None
     runtime_mounted: bool = False
 
 
@@ -62,6 +65,7 @@ def build_document_extraction_composition(
     uow: UnitOfWorkFactory,
     content: ExtractionContentStore | None = None,
     local_content_root: Path | None = None,
+    reference_projection: ExtractionReferenceProjection | None = None,
 ) -> DocumentExtractionComposition:
     if not gate.contract_bridge_passed or not gate.file_reader_v2_enabled:
         raise ValueError("M03 requires the reviewed Layer 1 file-reader v2 bridge")
@@ -77,6 +81,11 @@ def build_document_extraction_composition(
         materialize_file=MaterializeFile(reader, selected),
         route_file=RouteFile(selected, parsers),
         extract_next_unit=ExtractNextUnit(parsers, IsolatedParserRunner()),
+        resolve_extraction_batch_reference=(
+            None
+            if reference_projection is None
+            else ResolveExtractionBatchReference(reference_projection)
+        ),
         runtime_mounted=False,
     )
 

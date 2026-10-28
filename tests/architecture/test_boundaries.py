@@ -102,7 +102,12 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             ".public",
         ):
             package = import_module(f"data_platform.layer2.{module}{area}")
-            if module not in {"processing_workflow", "nosql_ingestion", "document_extraction"}:
+            if module not in {
+                "processing_workflow",
+                "nosql_ingestion",
+                "document_extraction",
+                "cleaning_normalization",
+            }:
                 assert package.__all__ == ()
 
 
@@ -134,6 +139,23 @@ def test_layer2_dependency_direction_and_module_internals_are_enforced() -> None
         )
     ]
     assert allowed == ()
+
+
+@pytest.mark.architecture
+def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() -> None:
+    root = Path("src/data_platform/layer2/cleaning_normalization")
+    domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
+    application = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
+    )
+    workers = (root / "workers/registration.py").read_text(encoding="utf-8")
+    assert all(
+        name not in domain for name in ("sqlalchemy", "pymongo", "googleapiclient", "celery")
+    )
+    assert "nosql_ingestion.domain" not in application
+    assert "document_extraction.domain" not in application
+    assert all(name not in domain.lower() for name in ("openai", "llm", "entity_resolution"))
+    assert "REGISTERED_BY_DEFAULT = False" in workers
 
 
 @pytest.mark.architecture

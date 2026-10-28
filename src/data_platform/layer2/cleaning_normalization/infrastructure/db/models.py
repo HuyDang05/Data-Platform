@@ -1,0 +1,60 @@
+"""Safe metadata tables owned exclusively by L2-M04."""
+
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    LargeBinary,
+    MetaData,
+    String,
+    Table,
+)
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.schema import SchemaItem
+
+LAYER2_SCHEMA = "layer2_processing"
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        schema=LAYER2_SCHEMA,
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "pk": "pk_%(table_name)s",
+        },
+    )
+
+
+def _safe_table(name: str, *, payload: bool = False) -> Table:
+    columns: list[SchemaItem] = [
+        Column("organization_id", String(64), primary_key=True),
+        Column("identity", String(128), primary_key=True),
+        Column("session_id", String(36), nullable=True, index=True),
+        Column("state", String(32), nullable=False, default="ACTIVE"),
+        Column("checksum", String(64), nullable=False),
+        Column("revision", BigInteger, nullable=False, default=0),
+        Column("created_at", DateTime(timezone=True), nullable=False),
+    ]
+    if payload:
+        columns.append(Column("safe_payload", LargeBinary, nullable=False))
+    return Table(name, Base.metadata, *columns)
+
+
+COMMAND_INBOX = _safe_table("m04_command_inbox")
+SESSIONS = _safe_table("m04_sessions")
+POLICY_VERSIONS = _safe_table("m04_policy_versions")
+INPUT_RECEIPTS = _safe_table("m04_input_receipts")
+UNIT_RECEIPTS = _safe_table("m04_unit_receipts")
+FIELD_INDEX = _safe_table("m04_field_index")
+TRANSFORMATION_EVENTS = _safe_table("m04_transformation_events")
+LINEAGE_EDGES = _safe_table("m04_lineage_edges")
+VALIDATION_OBSERVATIONS = _safe_table("m04_validation_observations")
+DUPLICATE_GROUPS = _safe_table("m04_duplicate_groups")
+CHECKPOINTS = _safe_table("m04_checkpoints")
+OUTPUTS = _safe_table("m04_outputs")
+BATCH_RECEIPTS = _safe_table("m04_batch_receipts")
+STATUS_OUTBOX = _safe_table("m04_status_outbox", payload=True)
+CONTENT_STAGING = _safe_table("m04_content_staging")
+
+__all__ = ["LAYER2_SCHEMA", "Base"]

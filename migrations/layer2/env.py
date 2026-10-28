@@ -9,6 +9,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer2.cleaning_normalization.infrastructure.db.models import Base as M04Base
 from data_platform.layer2.document_extraction.infrastructure.db.models import Base as M03Base
 from data_platform.layer2.nosql_ingestion.infrastructure.db.models import Base as M02Base
 from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
@@ -22,7 +23,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # One deterministic Layer 2 lineage with module-owned table prefixes.
-target_metadata = [M01Base.metadata, M02Base.metadata, M03Base.metadata]
+target_metadata = [M01Base.metadata, M02Base.metadata, M03Base.metadata, M04Base.metadata]
 
 
 def _database_url() -> str:

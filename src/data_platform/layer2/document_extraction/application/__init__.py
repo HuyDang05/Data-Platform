@@ -11,17 +11,24 @@ from .commands import (
     seal_document,
 )
 from .models import CommandResult, RouteDecision, SealResult, UnitCommit, UnitWork, VerifiedFile
-from .queries import ReadExtractionPage, SealedPageProjection
+from .queries import (
+    ExtractionReferenceProjection,
+    ReadExtractionPage,
+    ResolveExtractionBatchReference,
+    SealedPageProjection,
+)
 from .status import failure_status
 
 __all__ = [
     "CommandResult",
     "ConsumeStep",
     "ExtractNextUnit",
+    "ExtractionReferenceProjection",
     "MaterializeFile",
     "NotFoundOrUnauthorized",
     "ReadExtractionPage",
     "RecoveryDecision",
+    "ResolveExtractionBatchReference",
     "RouteDecision",
     "RouteFile",
     "SealResult",

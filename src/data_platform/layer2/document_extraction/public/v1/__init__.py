@@ -14,7 +14,9 @@ from .documents import DocumentElementV1, DocumentVersionV1
 from .reader import (
     DocumentExtractionBatchReaderV1,
     DocumentExtractionBatchReadRequestV1,
+    DocumentExtractionBatchReferenceResolverV1,
     DocumentExtractionBatchReferenceV1,
+    DocumentExtractionBatchResolveRequestV1,
     DocumentExtractionPageV1,
 )
 
@@ -24,7 +26,9 @@ __all__ = [
     "DocumentElementV1",
     "DocumentExtractionBatchReadRequestV1",
     "DocumentExtractionBatchReaderV1",
+    "DocumentExtractionBatchReferenceResolverV1",
     "DocumentExtractionBatchReferenceV1",
+    "DocumentExtractionBatchResolveRequestV1",
     "DocumentExtractionPageV1",
     "DocumentVersionV1",
     "DocxLocationV1",
