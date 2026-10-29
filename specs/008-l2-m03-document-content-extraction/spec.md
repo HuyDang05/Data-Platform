@@ -5,6 +5,32 @@
 **Boundary**: Layer 2 / module M03  
 **Date**: 2026-10-27
 
+> Architecture correction (2026-10-29): published Google Drive uploaded
+> PDF/DOCX/strict UTF-8 TXT are the current executable wave, not M03's complete boundary.
+
+## Long-term boundary and current capability status
+
+M03 owns text-layer, mixed and scanned PDFs; conditional OCR; image regions;
+reading order; headings/lists/paragraphs; tables/cells; forms/key-value structure;
+stable page/span/cell/bounding-box citations; and parser/OCR provenance. These are
+capability increments inside M03, not separate modules.
+
+Current 'IMPLEMENTED' capabilities are published Drive uploaded PDF with
+extractable text, DOCX, and strict UTF-8 TXT. Scanned/image-only PDF and mixed OCR
+are 'PLANNED_NOT_IMPLEMENTED' and fail closed with 'L2-M03-OCR-NOT-AVAILABLE'.
+Image extraction, Google-native documents, CSV, SharePoint, and S3 are planned and
+are not acceptance claims for this wave.
+
+- **L2-M03-BR30**: A valid PDF with pages but no extractable text MUST be classified
+  as requiring OCR and MUST NOT produce a successful empty extraction.
+- **L2-M03-BR31**: Public capability metadata MUST distinguish the long-term M03
+  boundary from currently executable provider/format combinations.
+- **L2-M03-AC21**: A scanned/image-only PDF returns 'L2-M03-OCR-NOT-AVAILABLE',
+  produces no complete artifact, and performs no LLM or tool call.
+- **L2-M03-AC22**: Current PDF/DOCX/TXT fixtures retain deterministic versions,
+  citations, checksums and parser provenance.
+- **L2-M03-NFR11**: Detection and routing are deterministic and fail closed.
+
 ## Purpose and outcomes
 
 L2-M03 owns deterministic extraction of structural document content from immutable, published

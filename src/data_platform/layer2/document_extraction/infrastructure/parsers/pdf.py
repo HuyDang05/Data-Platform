@@ -77,7 +77,9 @@ class PdfDocumentParser:
             if len(elements) == unit.max_elements:
                 break
         if not elements:
-            raise ValueError("L2-M03-EMPTY-FILE")
+            # A syntactically valid PDF with pages but no extractable text requires
+            # the deferred OCR branch; never report an empty successful extraction.
+            raise ValueError("L2-M03-OCR-NOT-AVAILABLE")
         encoded = canonical_json(elements)
         if len(encoded) > unit.max_bytes:
             raise ValueError("L2-M03-LIMIT-EXCEEDED")

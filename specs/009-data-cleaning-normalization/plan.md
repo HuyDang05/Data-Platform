@@ -84,7 +84,7 @@ src/data_platform/layer2/cleaning_normalization/
 ├── workers/
 └── composition.py
 
-src/data_platform/layer2/{nosql_ingestion,document_extraction}/public/v1/  # owner resolvers
+src/data_platform/layer2/{database_api_mcp_ingestion,document_extraction}/public/v1/  # owner resolvers
 migrations/layer2/versions/l2m04_0001_cleaning_normalization.py
 tests/layer2/{contract,unit,integration,security,performance}/cleaning_normalization/
 tests/layer2/e2e/checkpoints/test_cp_l2_02_m04_*.py

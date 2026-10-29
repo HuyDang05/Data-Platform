@@ -44,7 +44,7 @@ real transport blockers recorded there are closed.
 | Requirement area | Owner artifact | Verification | Status |
 | --- | --- | --- | --- |
 | Published MongoDB read | Layer 1 structured-reader v2/current authorization | L1/M02 compatibility suite | PASS LOCAL; ATLAS PENDING |
-| Lossless raw envelopes | `nosql_ingestion.domain`, `public.v1` | BSON/unit/contract/gold tests | PASS LOCAL |
+| Lossless raw envelopes | `database_api_mcp_ingestion.domain`, `public.v1` | BSON/unit/contract/gold tests | PASS LOCAL |
 | Intake/dedupe/checkpoint | M02 application/session/persistence ports | unit, recovery and M01 checkpoint tests | PASS LOCAL |
 | Committed batch handoff | `RawEnvelopeBatchReaderV1` | M04 protocol consumer and content visibility tests | PASS LOCAL; M04 NOT IMPLEMENTED |
 | SQL persistence | `layer2_processing.m02_*`, `l2m02_0001` | metadata/local UoW tests | PARTIAL — LIVE POSTGRES PENDING |

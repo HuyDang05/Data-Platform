@@ -12,7 +12,7 @@ from data_platform.foundation.infrastructure.configuration.settings import Envir
 from data_platform.layer2.cleaning_normalization.infrastructure.db.models import Base as M04Base
 from data_platform.layer2.document_extraction.infrastructure.db.models import Base as M03Base
 from data_platform.layer2.entity_resolution.infrastructure.db.models import Base as M05Base
-from data_platform.layer2.nosql_ingestion.infrastructure.db.models import Base as M02Base
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import Base as M02Base
 from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
 
 LAYER2_SCHEMA = "layer2_processing"

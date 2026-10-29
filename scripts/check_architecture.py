@@ -30,7 +30,7 @@ _CONTRACT_ORM_ROOTS = frozenset({"sqlalchemy", "psycopg"})
 _LAYER2_MODULES = frozenset(
     {
         "processing_workflow",
-        "nosql_ingestion",
+        "database_api_mcp_ingestion",
         "document_extraction",
         "cleaning_normalization",
         "entity_resolution",

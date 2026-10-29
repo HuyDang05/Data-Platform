@@ -19,7 +19,7 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [X] T001 [C] Freeze the strict Draft 2020-12 policy/value/output/lineage/observation/checkpoint/reader unions and close any spec mismatch in `specs/009-data-cleaning-normalization/contracts/normalization-contracts-v1.schema.json`
 - [X] T002 [P] [C] Freeze the additive M02/M03 owner-resolver request and typed response bindings in `specs/009-data-cleaning-normalization/contracts/upstream-normalization-input-v1.schema.json`
 - [X] T003 [C] Expand deterministic raw-record, document/table/cell, closed-state, lineage, observation, checkpoint and reader examples in `specs/009-data-cleaning-normalization/contracts/examples/normalization-boundary-v1.json`
-- [X] T004 [P] [C] Add the L2-M04 artifact-reference resolver request/response protocol while preserving the existing raw batch reader in `src/data_platform/layer2/nosql_ingestion/public/v1/reader.py`
+- [X] T004 [P] [C] Add the L2-M04 artifact-reference resolver request/response protocol while preserving the existing raw batch reader in `src/data_platform/layer2/database_api_mcp_ingestion/public/v1/reader.py`
 - [X] T005 [P] [C] Add the L2-M04 artifact-reference resolver request/response protocol while preserving the existing extraction batch reader in `src/data_platform/layer2/document_extraction/public/v1/reader.py`
 - [X] T006 [C] Define organization-bound identifiers, contract versions, artifact/input/policy bindings and safe reason codes in `src/data_platform/layer2/cleaning_normalization/public/v1/common.py`
 - [X] T007 [C] Define immutable `NormalizationPolicyV1`, `MappingPolicyV1`, mapping rules, dependency-data provenance and bounded-work limits in `src/data_platform/layer2/cleaning_normalization/public/v1/policies.py`
@@ -31,7 +31,7 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 - [X] T013 [C] Define terminal-only `NormalizationBatchReferenceV1`, read request/page and `NormalizationBatchReaderV1` protocol in `src/data_platform/layer2/cleaning_normalization/public/v1/reader.py`
 - [X] T014 [C] Register and re-export only supported L2-M04 v1 public contracts without publishing runtime activation in `src/data_platform/layer2/cleaning_normalization/public/v1/__init__.py`
 - [X] T015 [C] Register compatibility ranges, closed unions and supported majors for public lookup in `src/data_platform/layer2/cleaning_normalization/public/v1/registry.py`
-- [X] T016 [P] [C] Prove M02 resolver producer/M04-consumer parity plus tenant/artifact/checksum rejection in `tests/layer2/contract/nosql_ingestion/test_m04_input_resolver.py`
+- [X] T016 [P] [C] Prove M02 resolver producer/M04-consumer parity plus tenant/artifact/checksum rejection in `tests/layer2/contract/database_api_mcp_ingestion/test_m04_input_resolver.py`
 - [X] T017 [P] [C] Prove M03 resolver producer/M04-consumer parity plus document/sealed-root/checksum rejection in `tests/layer2/contract/document_extraction/test_m04_input_resolver.py`
 - [X] T018 [C] Validate the JSON schemas/examples, unknown-major handling, closed states, prohibited bodies and deterministic mutations in `tests/layer2/contract/cleaning_normalization/test_json_schemas.py`
 - [X] T019 [C] Prove Python public DTO parity, strict unknown-field rejection and output/lineage/checkpoint invariants in `tests/layer2/contract/cleaning_normalization/test_public_contracts.py`
@@ -57,7 +57,7 @@ Labels: Contract, Domain, Application/Ports, Infrastructure/Adapters, Surface, T
 
 ## Phase 3 — Application and ports
 
-- [X] T032 [P] [A] Implement the M02 owner query that resolves a generic immutable artifact to an exact committed `RawEnvelopeBatchReferenceV1` and wire it without exposing storage internals in `src/data_platform/layer2/nosql_ingestion/application/queries/resolve_raw_batch_reference.py` and `src/data_platform/layer2/nosql_ingestion/composition.py`
+- [X] T032 [P] [A] Implement the M02 owner query that resolves a generic immutable artifact to an exact committed `RawEnvelopeBatchReferenceV1` and wire it without exposing storage internals in `src/data_platform/layer2/database_api_mcp_ingestion/application/queries/resolve_raw_batch_reference.py` and `src/data_platform/layer2/database_api_mcp_ingestion/composition.py`
 - [X] T033 [P] [A] Implement the M03 owner query that resolves a generic immutable artifact to an exact sealed `DocumentExtractionBatchReferenceV1` and wire it without exposing storage internals in `src/data_platform/layer2/document_extraction/application/queries/resolve_extraction_batch_reference.py` and `src/data_platform/layer2/document_extraction/composition.py`
 - [X] T034 [P] [A] Define typed M02/M03 resolver and committed-page reader ports using only owner-public contracts in `src/data_platform/layer2/cleaning_normalization/ports/upstream.py`
 - [X] T035 [P] [A] Define immutable policy assignment/catalog lookup and compatibility ports in `src/data_platform/layer2/cleaning_normalization/ports/policies.py`

@@ -3,7 +3,10 @@
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
+
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy, build_snapshot
+from data_platform.layer2.processing_workflow.domain.routing import resolve_asset_route
 
 
 def test_mongodb_snapshot_routes_m02_then_m04(manifest_event) -> None:
@@ -18,10 +21,21 @@ def test_mongodb_snapshot_routes_m02_then_m04(manifest_event) -> None:
         started_at=manifest_event.occurred_at,
     )
     pairs = {(node.target_module, node.operation) for node in snapshot.nodes}
-    assert ("L2-M02", "INGEST_MONGODB") in pairs
+    assert ("L2-M02", "INGEST_RECORDS") in pairs
     assert ("L2-M04", "NORMALIZE_DATA") in pairs
     assert ("L2-M03", "EXTRACT_DOCUMENT") not in pairs
     assert any(node.target_module == "L2-M08" for node in snapshot.nodes)
+
+
+def test_route_matrix_never_defaults_record_families_to_m03() -> None:
+    for data_kind in ("POSTGRESQL_ROWS", "REST_API_ITEMS", "MCP_READ_RESULTS"):
+        route = resolve_asset_route(data_kind)
+        assert route.target_module == "L2-M02"
+        assert route.support_status == "PLANNED_NOT_IMPLEMENTED"
+        assert route.reason_code == "L2-M02-INGESTION-ROUTE-NOT-IMPLEMENTED"
+    assert resolve_asset_route("FILE_BYTES").target_module == "L2-M03"
+    with pytest.raises(ValueError, match="L2-WORKFLOW-NOT-SUPPORTED"):
+        resolve_asset_route("UNKNOWN")
 
 
 def test_snapshot_checksum_ignores_later_policy_change(manifest_event) -> None:

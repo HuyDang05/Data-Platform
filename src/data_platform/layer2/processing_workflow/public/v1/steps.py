@@ -22,7 +22,7 @@ from data_platform.layer2.processing_workflow.public.v1.common import (
 )
 
 StepOperation = Literal[
-    "INGEST_MONGODB",
+    "INGEST_RECORDS",
     "EXTRACT_DOCUMENT",
     "NORMALIZE_DATA",
     "RESOLVE_ENTITIES",
@@ -31,7 +31,7 @@ StepOperation = Literal[
     "VALIDATE_QUALITY",
 ]
 _OPERATION_OWNER = {
-    "INGEST_MONGODB": "L2-M02",
+    "INGEST_RECORDS": "L2-M02",
     "EXTRACT_DOCUMENT": "L2-M03",
     "NORMALIZE_DATA": "L2-M04",
     "RESOLVE_ENTITIES": "L2-M05",

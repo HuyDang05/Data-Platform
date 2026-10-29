@@ -77,7 +77,7 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
     root = Path("src/data_platform/layer2")
     modules = {
         "processing_workflow",
-        "nosql_ingestion",
+        "database_api_mcp_ingestion",
         "document_extraction",
         "cleaning_normalization",
         "entity_resolution",
@@ -104,7 +104,7 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             package = import_module(f"data_platform.layer2.{module}{area}")
             if module not in {
                 "processing_workflow",
-                "nosql_ingestion",
+                "database_api_mcp_ingestion",
                 "document_extraction",
                 "cleaning_normalization",
                     "entity_resolution",
@@ -130,7 +130,7 @@ def test_layer2_dependency_direction_and_module_internals_are_enforced() -> None
     assert [(item.rule, item.evidence) for item in reverse] == [
         (
             "ARCH016_LAYER2_DEPENDENCY_DIRECTION",
-            "data_platform.layer2.nosql_ingestion.infrastructure",
+            "data_platform.layer2.database_api_mcp_ingestion.infrastructure",
         )
     ]
     assert [(item.rule, item.evidence) for item in internal] == [
@@ -153,7 +153,7 @@ def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() ->
     assert all(
         name not in domain for name in ("sqlalchemy", "pymongo", "googleapiclient", "celery")
     )
-    assert "nosql_ingestion.domain" not in application
+    assert "database_api_mcp_ingestion.domain" not in application
     assert "document_extraction.domain" not in application
     assert all(name not in domain.lower() for name in ("openai", "llm", "entity_resolution"))
     assert "REGISTERED_BY_DEFAULT = False" in workers
@@ -245,7 +245,7 @@ def test_m01_has_no_provider_reader_or_layer1_internal_dependency() -> None:
 
 @pytest.mark.architecture
 def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
-    root = Path("src/data_platform/layer2/nosql_ingestion")
+    root = Path("src/data_platform/layer2/database_api_mcp_ingestion")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").rglob("*.py"))
     application = "\n".join(
         path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
@@ -262,7 +262,7 @@ def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
     assert "data_platform.layer1.contracts.v1" in infrastructure
     assert "data_platform.layer1.source_registry" not in infrastructure
     assert "Layer3ArtifactPortV1" not in (domain + application + infrastructure)
-    assert "data_platform.layer2.nosql_ingestion" not in Path(
+    assert "data_platform.layer2.database_api_mcp_ingestion" not in Path(
         "src/data_platform/bootstrap.py"
     ).read_text(encoding="utf-8")
 

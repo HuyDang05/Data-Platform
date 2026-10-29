@@ -42,7 +42,7 @@ from data_platform.layer2.document_extraction.public.v1 import (
     DocumentVersionV1,
     ExtractionCheckpointV1,
 )
-from data_platform.layer2.nosql_ingestion.public.v1 import (
+from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     IngestionCheckpointV1,
     RawEnvelopeBatchReadRequestV1,
     RawEnvelopeBatchReferenceV1,
@@ -63,7 +63,7 @@ M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "con
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
 L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
-L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-l2-m02-nosql-ingestion" / "contracts"
+L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-l2-m02-database-api-mcp-ingestion" / "contracts"
 L2_M03_CONTRACT_ROOT = (
     PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
 )

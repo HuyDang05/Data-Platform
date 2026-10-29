@@ -88,7 +88,13 @@ class PublishedAssetV1(StrictContract):
     manifest_version: int = Field(ge=1)
     adapter_pin: AdapterPinV1
     provider_asset_id: str = Field(min_length=1, max_length=2048)
-    data_kind: Literal["MONGODB_DOCUMENTS", "FILE_BYTES"]
+    data_kind: Literal[
+        "MONGODB_DOCUMENTS",
+        "POSTGRESQL_ROWS",
+        "REST_API_ITEMS",
+        "MCP_READ_RESULTS",
+        "FILE_BYTES",
+    ]
     provider_version: str = Field(min_length=1, max_length=512)
     mime_type: str | None = Field(default=None, max_length=256)
     size: int | None = Field(default=None, ge=0)

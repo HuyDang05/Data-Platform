@@ -1,5 +1,12 @@
 """Reviewed L2-M03 public contracts version 1."""
 
+from .capabilities import (
+    CAPABILITIES,
+    EXTRACTION_ROUTE_NOT_IMPLEMENTED,
+    OCR_NOT_AVAILABLE,
+    CapabilityStatus,
+    DocumentCapabilityV1,
+)
 from .checkpoints import (
     DocxPositionV1,
     ExtractionCheckpointV1,
@@ -21,8 +28,13 @@ from .reader import (
 )
 
 __all__ = [
+    "CAPABILITIES",
+    "EXTRACTION_ROUTE_NOT_IMPLEMENTED",
+    "OCR_NOT_AVAILABLE",
     "AdapterBindingV1",
+    "CapabilityStatus",
     "CitationLocatorV1",
+    "DocumentCapabilityV1",
     "DocumentElementV1",
     "DocumentExtractionBatchReadRequestV1",
     "DocumentExtractionBatchReaderV1",

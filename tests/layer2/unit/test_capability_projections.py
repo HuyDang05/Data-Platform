@@ -1,0 +1,35 @@
+import pytest
+
+from data_platform.layer2.cleaning_normalization.infrastructure.upstream_readers import (
+    require_supported_raw_payload_kind,
+)
+from data_platform.layer2.database_api_mcp_ingestion.public.v1 import CAPABILITIES as M02
+from data_platform.layer2.document_extraction.public.v1 import CAPABILITIES as M03
+from data_platform.layer5.management_gateway.api import create_management_router
+from data_platform.layer5.management_gateway.layer2_capabilities import (
+    project_layer2_capabilities,
+)
+
+
+def test_capability_matrices_are_safe_and_visible_to_layer5() -> None:
+    assert {item.route.value: item.status.value for item in M02} == {
+        "MONGODB": "IMPLEMENTED",
+        "POSTGRESQL": "PLANNED_NOT_IMPLEMENTED",
+        "REST_OPENAPI": "PLANNED_NOT_IMPLEMENTED",
+        "MCP_READ_ONLY": "PLANNED_NOT_IMPLEMENTED",
+    }
+    assert any(item.reason_code == "L2-M03-OCR-NOT-AVAILABLE" for item in M03)
+    projection = project_layer2_capabilities()
+    assert projection["reason_messages_vi"]["L2-M03-OCR-NOT-AVAILABLE"]
+    assert "L2-M02" in projection["modules"] and "L2-M03" in projection["modules"]
+    assert any(
+        route.path == "/api/management/v1/layer2/capabilities"
+        for route in create_management_router().routes
+    )
+
+
+def test_m04_rejects_future_payload_without_guessing_normalization() -> None:
+    require_supported_raw_payload_kind("BSON_DOCUMENT")
+    for payload_kind in ("SQL_ROW", "REST_ITEM", "MCP_RESULT"):
+        with pytest.raises(ValueError, match="L2-M04-RAW-PAYLOAD-KIND-NOT-SUPPORTED"):
+            require_supported_raw_payload_kind(payload_kind)

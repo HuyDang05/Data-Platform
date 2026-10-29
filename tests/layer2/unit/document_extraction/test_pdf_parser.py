@@ -29,3 +29,9 @@ def test_pdf_encryption_corruption_and_page_limit_fail_closed() -> None:
             lambda _reference: pdf_file("decoded amplification"),
             max_decoded_page_bytes=1,
         ).parse_unit(unit("PDF"))
+
+
+@pytest.mark.unit
+def test_pdf_without_text_fails_as_ocr_not_available() -> None:
+    with pytest.raises(ValueError, match="L2-M03-OCR-NOT-AVAILABLE"):
+        PdfDocumentParser(lambda _reference: pdf_file("   ")).parse_unit(unit("PDF"))

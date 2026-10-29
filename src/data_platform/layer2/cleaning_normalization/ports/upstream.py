@@ -2,13 +2,13 @@
 
 from typing import Protocol
 
+from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
+    RawEnvelopeBatchReaderV1,
+    RawEnvelopeBatchReferenceResolverV1,
+)
 from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionBatchReaderV1,
     DocumentExtractionBatchReferenceResolverV1,
-)
-from data_platform.layer2.nosql_ingestion.public.v1 import (
-    RawEnvelopeBatchReaderV1,
-    RawEnvelopeBatchReferenceResolverV1,
 )
 
 

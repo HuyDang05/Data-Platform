@@ -3,7 +3,7 @@
   "message_type": "PROCESSING_STEP_COMMAND",
   "command_id": "00000000-0000-4000-8000-000000006202",
   "target_module": "L2-M02",
-  "operation": "INGEST_MONGODB",
+  "operation": "INGEST_RECORDS",
   "context": {
     "organization_id": "acme-data",
     "run_id": "00000000-0000-4000-8000-000000006001",

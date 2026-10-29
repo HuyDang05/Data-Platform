@@ -84,7 +84,7 @@ MUST NOT be restored as implementation.
 Layer 2 contains exactly these eight owning modules:
 
 1. L2-M01 - Processing Workflow Orchestrator
-2. L2-M02 - NoSQL Ingestion
+2. L2-M02 - Database, API & MCP Ingestion
 3. L2-M03 - Document Content Extraction
 4. L2-M04 - Data Cleaning & Normalization
 5. L2-M05 - Entity Resolution & Record Linkage

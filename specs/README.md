@@ -12,7 +12,7 @@ Canonical identifiers, in dependency order:
 4. `004-l5-m01-management-gateway`
 5. `005-l5-m02-management-web-app`
 6. `006-l2-m01-processing-orchestrator` — DRAFT; first canonical Layer 2 module specification
-7. `007-l2-m02-nosql-ingestion` — DRAFT; MongoDB Atlas-only MVP ingestion specification
+7. `007-l2-m02-database-api-mcp-ingestion` — DRAFT; general database/API/MCP boundary, MongoDB-only implemented wave
 8. `008-l2-m03-document-content-extraction` — DRAFT; Google Drive PDF/DOCX/TXT extraction specification
 9. `009-data-cleaning-normalization` — DRAFT; normalized record/artifact and lineage specification
 10. `010-entity-resolution-linkage` — DRAFT; entity resolution and record linkage specification

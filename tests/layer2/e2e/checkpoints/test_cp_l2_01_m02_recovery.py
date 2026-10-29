@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from tests.layer2.fixtures.nosql_ingestion.builders import (
+from tests.layer2.fixtures.database_api_mcp_ingestion.builders import (
     FakeReader,
     FixedClock,
     SequentialIds,
@@ -9,10 +9,10 @@ from tests.layer2.fixtures.nosql_ingestion.builders import (
     page,
 )
 
-from data_platform.layer2.nosql_ingestion.application import ConsumeStep, IngestNextBatch
-from data_platform.layer2.nosql_ingestion.infrastructure.content import LocalRawContentStore
-from data_platform.layer2.nosql_ingestion.infrastructure.db import InMemoryUnitOfWorkFactory
-from data_platform.layer2.nosql_ingestion.infrastructure.policy_catalog import (
+from data_platform.layer2.database_api_mcp_ingestion.application import ConsumeStep, IngestNextBatch
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.content import LocalRawContentStore
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db import InMemoryUnitOfWorkFactory
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.policy_catalog import (
     StaticIngestionPolicyCatalog,
 )
 

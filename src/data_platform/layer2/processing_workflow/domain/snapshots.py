@@ -11,6 +11,7 @@ from uuid import UUID
 from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, PublishedAssetV1
 
 from .policy import WorkflowPolicy
+from .routing import resolve_asset_route
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,11 +56,10 @@ def build_snapshot(
     nodes: list[SnapshotNode] = []
     edges: list[SnapshotEdge] = []
     for asset in sorted(assets, key=lambda item: item.asset_id):
-        reader_module, reader_op = (
-            ("L2-M02", "INGEST_MONGODB")
-            if asset.data_kind == "MONGODB_DOCUMENTS"
-            else ("L2-M03", "EXTRACT_DOCUMENT")
-        )
+        route = resolve_asset_route(asset.data_kind)
+        if route.support_status != "IMPLEMENTED":
+            raise ValueError(route.reason_code)
+        reader_module, reader_op = route.target_module, route.operation
         reader = f"{asset.asset_id}:read"
         normalize = f"{asset.asset_id}:normalize"
         nodes.extend(

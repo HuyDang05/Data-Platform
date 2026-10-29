@@ -17,7 +17,7 @@ def test_canonical_l1_fixture_builds_m02_command(manifest_event) -> None:
     command = ProcessingStepCommandV1(
         command_id=UUID(int=101),
         target_module="L2-M02",
-        operation="INGEST_MONGODB",
+        operation="INGEST_RECORDS",
         context=WorkflowContextV1(
             organization_id=manifest_event.organization_id,
             run_id=UUID(int=1),

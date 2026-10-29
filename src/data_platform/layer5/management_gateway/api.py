@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from .application import GatewayService, GatewayUnavailable
 from .contracts import CommandRequest, Page
 from .domain import require_page_size
+from .layer2_capabilities import project_layer2_capabilities
 
 
 def _service(request: Request) -> GatewayService:
@@ -43,6 +44,10 @@ def create_management_router() -> APIRouter:
     @router.get("/connectors", response_model=Page)
     def connectors(service: Service) -> Page:
         return Page(items=service.connectors())
+
+    @router.get("/layer2/capabilities")
+    def layer2_capabilities() -> dict[str, object]:
+        return project_layer2_capabilities()
 
     @router.get("/connectors/{connector_key}")
     def connector(connector_key: str, service: Service) -> dict[str, Any]:

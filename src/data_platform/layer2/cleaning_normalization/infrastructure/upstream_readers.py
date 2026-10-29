@@ -1,5 +1,13 @@
 """Adapters over M02/M03 owner-public resolvers and strict readers."""
 
+from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
+    RawEnvelopeBatchReaderV1,
+    RawEnvelopeBatchReadRequestV1,
+    RawEnvelopeBatchReferenceResolverV1,
+    RawEnvelopeBatchReferenceV1,
+    RawEnvelopeBatchResolveRequestV1,
+    RawEnvelopeBatchV1,
+)
 from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionBatchReaderV1,
     DocumentExtractionBatchReadRequestV1,
@@ -8,14 +16,11 @@ from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionBatchResolveRequestV1,
     DocumentExtractionPageV1,
 )
-from data_platform.layer2.nosql_ingestion.public.v1 import (
-    RawEnvelopeBatchReaderV1,
-    RawEnvelopeBatchReadRequestV1,
-    RawEnvelopeBatchReferenceResolverV1,
-    RawEnvelopeBatchReferenceV1,
-    RawEnvelopeBatchResolveRequestV1,
-    RawEnvelopeBatchV1,
-)
+
+
+def require_supported_raw_payload_kind(payload_kind: str) -> None:
+    if payload_kind != "BSON_DOCUMENT":
+        raise ValueError("L2-M04-RAW-PAYLOAD-KIND-NOT-SUPPORTED")
 
 
 class PublicUpstreamReaders:
@@ -36,7 +41,10 @@ class PublicUpstreamReaders:
         return self.raw_resolver.resolve_reference(request)
 
     def read_raw(self, request: RawEnvelopeBatchReadRequestV1) -> RawEnvelopeBatchV1:
-        return self.raw_reader.read_batch(request)
+        batch = self.raw_reader.read_batch(request)
+        for envelope in batch.envelopes:
+            require_supported_raw_payload_kind(envelope.payload_kind)
+        return batch
 
     def resolve_document(
         self, request: DocumentExtractionBatchResolveRequestV1
@@ -49,4 +57,4 @@ class PublicUpstreamReaders:
         return self.document_reader.read_page(request)
 
 
-__all__ = ["PublicUpstreamReaders"]
+__all__ = ["PublicUpstreamReaders", "require_supported_raw_payload_kind"]
