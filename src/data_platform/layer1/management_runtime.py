@@ -897,6 +897,21 @@ class Layer1ManagementFacade:
             )
             if asset is None:
                 return None
+            if asset.data_kind == "MONGODB_DOCUMENTS" and not asset.provenance.get(
+                "id_bson_type"
+            ):
+                # Compatibility projection for immutable events published before
+                # the v2 reader required an explicit MongoDB key type. The event
+                # remains byte-for-byte unchanged; only the authorized read view
+                # receives the Mongoose/MongoDB default.
+                asset = asset.model_copy(
+                    update={
+                        "provenance": {
+                            **asset.provenance,
+                            "id_bson_type": "objectId",
+                        }
+                    }
+                )
             return payload.read_reference, asset
 
     def resolve_published_file(
@@ -1626,6 +1641,12 @@ class Layer1ManagementFacade:
         for key in ("modified_at", "id_bson_type"):
             if metadata.get(key) is not None:
                 provenance[key] = str(metadata[key])
+        # Historical MongoDB candidates predate the v2 keyset-reader identity
+        # declaration. MongoDB/Mongoose uses ObjectId by default; preserving
+        # that explicit compatibility default makes old published manifests
+        # readable while all new discoveries persist the configured type.
+        if not is_drive:
+            provenance.setdefault("id_bson_type", "objectId")
         return PublishedAssetV1(
             asset_id=str(item["asset_id"]),
             organization_id=manifest.organization_id,

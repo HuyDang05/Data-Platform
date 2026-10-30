@@ -104,8 +104,9 @@ def _failure(provider: str, operation: str, error: Exception, attempt: int = 1) 
 class MongoDBMetadataAdapter:
     """Uses ping/hello and catalog metadata; never calls find, aggregate or sample."""
 
-    def __init__(self, client: MongoMetadataClient) -> None:
+    def __init__(self, client: MongoMetadataClient, *, id_bson_type: str = "objectId") -> None:
         self._client = client
+        self._id_bson_type = id_bson_type
 
     def validate(self) -> tuple[tuple[ValidationProviderFact, ...], AdapterFailure | None]:
         try:
@@ -143,6 +144,7 @@ class MongoDBMetadataAdapter:
                                 if validator
                                 else "UNAVAILABLE",
                                 "document_count_estimate": raw.get("estimatedDocumentCount"),
+                                "id_bson_type": self._id_bson_type,
                             },
                         )
                     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +31,7 @@ class Layer2ManagementFacade:
         layer1_gateway: GatewayService,
         *,
         runtime_status: dict[str, str] | None = None,
+        dispatch_run: Callable[[str, UUID], None] | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -44,6 +46,7 @@ class Layer2ManagementFacade:
             "L2-M07": "NOT_IMPLEMENTED",
             "L2-M08": "NOT_IMPLEMENTED",
         }
+        self._dispatch_run = dispatch_run
 
     def overview(self, organization_id: str) -> dict[str, Any]:
         runs, _ = self.runs(organization_id, limit=200)
@@ -179,6 +182,8 @@ class Layer2ManagementFacade:
             correlation=CorrelationV1(correlation_id=uuid4()),
         )
         outcome = self._workflow.control_run(command)
+        if action == "retry" and self._dispatch_run is not None:
+            self._dispatch_run(organization_id, outcome.outcome_run_id)
         return {
             "run_id": str(outcome.outcome_run_id),
             "state": "QUEUED" if action == "retry" else "CANCEL_REQUESTED",

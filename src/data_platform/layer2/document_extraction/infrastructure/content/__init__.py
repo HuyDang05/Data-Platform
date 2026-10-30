@@ -4,6 +4,7 @@ from pathlib import Path
 
 from data_platform.layer2.document_extraction.ports import ExtractionContentStore
 
+from .artifacts import LocalDocumentArtifactStore
 from .local import LocalExtractionContentStore
 
 
@@ -13,4 +14,8 @@ def build_local_content_store(profile: str, root: Path) -> ExtractionContentStor
     return LocalExtractionContentStore(root)
 
 
-__all__ = ["LocalExtractionContentStore", "build_local_content_store"]
+__all__ = [
+    "LocalDocumentArtifactStore",
+    "LocalExtractionContentStore",
+    "build_local_content_store",
+]

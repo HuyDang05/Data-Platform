@@ -49,6 +49,8 @@ class UnitCommit:
     elements: tuple[DocumentElement, ...]
     checkpoint: ExtractionCheckpoint
     duplicate: bool
+    next_position: int
+    complete: bool
 
 
 @dataclass(frozen=True, slots=True)

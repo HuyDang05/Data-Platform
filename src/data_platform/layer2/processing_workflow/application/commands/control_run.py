@@ -1,17 +1,27 @@
 """Idempotent pause, resume, cancel and replay commands."""
 
 from dataclasses import replace
+from datetime import timedelta
 from hashlib import sha256
 
 from data_platform.layer2.processing_workflow.application.models import ControlOutcome
 from data_platform.layer2.processing_workflow.domain.errors import ConflictError, WorkflowError
-from data_platform.layer2.processing_workflow.ports import IdGenerator, UnitOfWorkFactory
+from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, UnitOfWorkFactory
 from data_platform.layer2.processing_workflow.public.v1 import WorkflowControlCommandV1
 
 
 class ControlRun:
-    def __init__(self, uow_factory: UnitOfWorkFactory, ids: IdGenerator) -> None:
-        self._uow_factory, self._ids = uow_factory, ids
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        ids: IdGenerator,
+        clock: Clock,
+        replay_deadline: timedelta,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._ids = ids
+        self._clock = clock
+        self._replay_deadline = replay_deadline
 
     def __call__(self, command: WorkflowControlCommandV1) -> ControlOutcome:
         digest = sha256(command.model_dump_json(exclude_none=False).encode()).hexdigest()
@@ -24,6 +34,23 @@ class ControlRun:
             run = uow.store.get_run(command.organization_id, command.run_id)
             if run is None:
                 raise WorkflowError("L2-M01-NOT-FOUND", "NON_RETRYABLE")
+            replay_expected_revision = command.expected_revision
+            if command.action == "REPLAY" and run.state not in {
+                "SUCCEEDED",
+                "FAILED",
+                "CANCELLED",
+                "QUARANTINED",
+            }:
+                if run.state != "CANCEL_REQUESTED":
+                    cancel_requested = run.transition(
+                        "CANCEL_REQUESTED", expected_revision=command.expected_revision
+                    )
+                    uow.store.save_run(cancel_requested, expected_revision=run.revision)
+                    run = cancel_requested
+                cancelled = run.transition("CANCELLED", expected_revision=run.revision)
+                uow.store.save_run(cancelled, expected_revision=run.revision)
+                run = cancelled
+                replay_expected_revision = cancelled.revision
             old_revision = run.revision
             if command.action == "PAUSE":
                 changed = run.transition(
@@ -36,13 +63,29 @@ class ControlRun:
                     "CANCEL_REQUESTED", expected_revision=command.expected_revision
                 )
             else:
-                changed = run.replay(self._ids.new(), expected_revision=command.expected_revision)
+                changed = run.replay(
+                    self._ids.new(),
+                    expected_revision=replay_expected_revision,
+                    deadline_at=self._clock.now() + self._replay_deadline,
+                )
             if command.action == "REPLAY":
                 replay_steps = tuple(
                     replace(
                         step,
                         step_run_id=self._ids.new(),
                         run_id=changed.run_id,
+                        semantic_effect_key=(
+                            step.semantic_effect_key
+                            if uow.store.effect_receipt(
+                                command.organization_id, step.semantic_effect_key
+                            )
+                            else sha256(
+                                (
+                                    f"replay:{step.semantic_effect_key}:"
+                                    f"{changed.run_id}"
+                                ).encode()
+                            ).hexdigest()
+                        ),
                         state=(
                             "SUCCEEDED"
                             if uow.store.effect_receipt(

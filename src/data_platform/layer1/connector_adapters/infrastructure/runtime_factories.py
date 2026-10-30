@@ -33,7 +33,8 @@ class MongoDBRuntimeFactory:
                 auth_source=material.auth_source,
                 include_collections=tuple(scope.get("include_collections") or ()),
                 exclude_collections=tuple(scope.get("exclude_collections") or ()),
-            )
+            ),
+            id_bson_type=str(scope.get("id_bson_type") or "objectId"),
         )
 
 

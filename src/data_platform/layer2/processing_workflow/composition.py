@@ -106,7 +106,12 @@ def build_processing_workflow_composition(
             selected_uow_factory, policies, runtime_clock, runtime_ids
         ),
         apply_step_status=ApplyStepStatus(selected_uow_factory),
-        control_run=ControlRun(selected_uow_factory, runtime_ids),
+        control_run=ControlRun(
+            selected_uow_factory,
+            runtime_ids,
+            runtime_clock,
+            selected_policy.deadline,
+        ),
         dispatch_ready_steps=DispatchReadySteps(
             selected_uow_factory,
             runtime_clock,

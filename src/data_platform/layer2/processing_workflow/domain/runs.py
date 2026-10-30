@@ -41,7 +41,13 @@ class ProcessingRun:
             raise TransitionError()
         return replace(self, state=next_state, revision=self.revision + 1)
 
-    def replay(self, new_run_id: UUID, *, expected_revision: int) -> "ProcessingRun":
+    def replay(
+        self,
+        new_run_id: UUID,
+        *,
+        expected_revision: int,
+        deadline_at: datetime,
+    ) -> "ProcessingRun":
         if expected_revision != self.revision:
             raise ConflictError()
         if self.state not in TERMINAL_RUN_STATES:
@@ -54,6 +60,7 @@ class ProcessingRun:
             state="PLANNED",
             revision=1,
             attempts_consumed=0,
+            deadline_at=deadline_at,
         )
 
 

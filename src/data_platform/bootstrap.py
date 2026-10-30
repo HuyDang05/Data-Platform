@@ -7,12 +7,12 @@ import hashlib
 import json
 import os
 import sys
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import uvicorn
 from celery import Celery
@@ -81,6 +81,9 @@ from data_platform.layer2.database_api_mcp_ingestion.ports import (
     UnitOfWorkFactory as IngestionUnitOfWorkFactory,
 )
 from data_platform.layer2.document_extraction.infrastructure.content import (
+    LocalDocumentArtifactStore,
+)
+from data_platform.layer2.document_extraction.infrastructure.content import (
     build_local_content_store as build_extraction_content_store,
 )
 from data_platform.layer2.document_extraction.infrastructure.content.local import (
@@ -98,10 +101,6 @@ from data_platform.layer2.document_extraction.infrastructure.parsers import (
 from data_platform.layer2.document_extraction.ports import (
     UnitOfWorkFactory as ExtractionUnitOfWorkFactory,
 )
-from data_platform.layer2.entity_resolution.application.commands.consume_step import (
-    ConsumeResolutionStep,
-)
-from data_platform.layer2.entity_resolution.application.models import ResolutionCommand
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
 )
@@ -123,6 +122,14 @@ from data_platform.layer2.processing_workflow.public.v1 import (
     ProcessingStepStatusV1,
 )
 from data_platform.layer2.processing_workflow.workers.tasks import consume_manifest_task
+from data_platform.layer2.runtime_executors import (
+    DocumentExtractionExecutor,
+    EntityResolutionExecutor,
+    MongoNormalizationExecutor,
+)
+from data_platform.layer2.runtime_executors import (
+    failure_status as downstream_failure_status,
+)
 from data_platform.layer2.worker_registry import register_layer2_step_workers
 from data_platform.layer5.management_gateway.api import (
     create_management_router,
@@ -247,6 +254,8 @@ def _build_layer2_runtime(
     def extraction_uow() -> SqlExtractionUnitOfWork:
         return SqlExtractionUnitOfWork(database.session_factory)
 
+    normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(database.session_factory)
+    resolution_uow_factory = SqlResolutionUnitOfWorkFactory(database.session_factory)
     layer2 = build_layer2_foundation_composition(
         Layer2CapabilityGate(
             contract_bridge_passed=True,
@@ -272,8 +281,8 @@ def _build_layer2_runtime(
         document_uow=cast(ExtractionUnitOfWorkFactory, extraction_uow),
         document_content=extraction_content,
         normalization_content_root=root / "m04",
-        normalization_uow=SqlNormalizationUnitOfWorkFactory(database.session_factory),
-        resolution_uow=SqlResolutionUnitOfWorkFactory(database.session_factory),
+        normalization_uow=normalization_uow_factory,
+        resolution_uow=resolution_uow_factory,
         resolution_content_root=root / "m05",
     )
     workflow = layer2.processing_workflow
@@ -283,11 +292,12 @@ def _build_layer2_runtime(
     if ingestion is None:  # pragma: no cover - gate configuration above is closed
         raise ValueError("M02 composition is required")
 
-    # Only sealed-output executors may receive M01 deliveries.  M03-M05 are
-    # registered below so the shared Celery runtime owns their stable names and
-    # queues, but their activation stays closed until each handler emits a
-    # terminal ProcessingStepStatusV1 and advances M01.
-    task_by_module = {"L2-M02": (M02_PROCESS_TASK, LAYER2_QUEUES[1])}
+    task_by_module = {
+        "L2-M02": (M02_PROCESS_TASK, LAYER2_QUEUES[1]),
+        "L2-M03": ("layer2.m03.process_step", LAYER2_QUEUES[2]),
+        "L2-M04": ("layer2.m04.process_step", LAYER2_QUEUES[3]),
+        "L2-M05": ("layer2.m05.process_step", LAYER2_QUEUES[5]),
+    }
 
     class CeleryStepPublisher:
         def publish(self, delivery: DeliveryIntent) -> None:
@@ -353,10 +363,12 @@ def _build_layer2_runtime(
                 receipt = uow.store.get_batch_by_artifact(
                     command.context.organization_id, result.artifact_id
                 )
+                if receipt is None:
+                    raise BindingError("L2-M02-NOT-FOUND")
                 checkpoint = uow.store.get_checkpoint(
-                    command.context.organization_id, intake.session_id
+                    command.context.organization_id, receipt.session_id
                 )
-            if receipt is None or checkpoint is None:
+            if checkpoint is None:
                 raise BindingError("L2-M02-NOT-FOUND")
             effect_receipt = hashlib.sha256(
                 f"{command.semantic_effect_key}:{receipt.content_checksum}".encode()
@@ -434,53 +446,50 @@ def _build_layer2_runtime(
     if extraction is None or normalization is None or resolution is None:
         raise ValueError("M03-M05 compositions are required for worker registration")
 
-    def process_m03_step(payload: str) -> dict[str, object]:
+    document_artifacts = LocalDocumentArtifactStore(root / "m03-public")
+    m03_executor = DocumentExtractionExecutor(
+        extraction, extraction_uow, document_artifacts
+    )
+    m04_executor = MongoNormalizationExecutor(
+        ingestion,
+        normalization,
+        normalization_uow_factory,
+        document_artifacts,
+    )
+    m05_executor = EntityResolutionExecutor(normalization, resolution_uow_factory)
+
+    def execute_downstream(
+        payload: str,
+        module: str,
+        executor: Callable[[ProcessingStepCommandV1], ProcessingStepStatusV1],
+    ) -> dict[str, object]:
         command = ProcessingStepCommandV1.model_validate_json(payload)
-        result = extraction.consume_step(command)
+        try:
+            status = executor(command)
+        except Exception as error:
+            rendered = str(error)
+            reason = rendered if rendered.startswith(f"{module}-") else f"{module}-EXECUTION-FAILED"
+            status = downstream_failure_status(
+                command,
+                producer_module=module,
+                reason_code=reason,
+                retryable="TIMEOUT" in reason or "UNAVAILABLE" in reason,
+            )
+        apply_status_and_continue(status)
         return {
-            "state": "ACCEPTED",
-            "module": "L2-M03",
-            "step_run_id": str(command.context.step_run_id),
-            "session_id": str(result.session.session_id),
-            "duplicate": result.duplicate,
+            "state": status.state,
+            "module": module,
+            "step_run_id": str(status.step_run_id),
         }
+
+    def process_m03_step(payload: str) -> dict[str, object]:
+        return execute_downstream(payload, "L2-M03", m03_executor)
 
     def process_m04_step(payload: str) -> dict[str, object]:
-        command = ProcessingStepCommandV1.model_validate_json(payload)
-        result = normalization.consume_step(command)
-        return {
-            "state": "ACCEPTED",
-            "module": "L2-M04",
-            "step_run_id": str(command.context.step_run_id),
-            "session_id": str(result.session_id),
-            "duplicate": result.duplicate,
-        }
-
-    resolution_intake = ConsumeResolutionStep(resolution.uow_factory)
+        return execute_downstream(payload, "L2-M04", m04_executor)
 
     def process_m05_step(payload: str) -> dict[str, object]:
-        command = ProcessingStepCommandV1.model_validate_json(payload)
-        if command.target_module != "L2-M05" or command.operation != "RESOLVE_ENTITIES":
-            raise ValueError("command is not routed to L2-M05")
-        if len(command.input_artifacts) != 1:
-            raise ValueError("M05 command requires one immutable M04 artifact")
-        artifact = command.input_artifacts[0]
-        result = resolution_intake(
-            ResolutionCommand(
-                organization_id=command.context.organization_id,
-                command_id=str(command.command_id),
-                input_artifact_id=str(artifact.artifact_id),
-                input_root=artifact.checksum_sha256,
-                semantic_effect_key=command.semantic_effect_key,
-                fencing_token=command.fencing_token,
-            )
-        )
-        return {
-            "state": result.state,
-            "module": "L2-M05",
-            "step_run_id": str(command.context.step_run_id),
-            "reference_id": result.reference_id,
-        }
+        return execute_downstream(payload, "L2-M05", m05_executor)
 
     registered_step_workers = register_layer2_step_workers(
         celery,
@@ -528,16 +537,22 @@ def _build_layer2_runtime(
         acks_late=True,
         ignore_result=True,
     )(dispatch_layer2_publications)
+
+    def dispatch_replay(organization_id: str, run_id: UUID) -> None:
+        workflow.dispatch_ready_steps(organization_id, run_id)
+        dispatcher.dispatch()
+
     management = Layer2ManagementFacade(
         workflow,
         celery,
         layer1.management_gateway,
+        dispatch_run=dispatch_replay,
         runtime_status={
             "L2-M01": "AVAILABLE",
             "L2-M02": "AVAILABLE",
-            "L2-M03": "REGISTERED" if "L2-M03" in registered_step_workers else "NOT_REGISTERED",
-            "L2-M04": "REGISTERED" if "L2-M04" in registered_step_workers else "NOT_REGISTERED",
-            "L2-M05": "REGISTERED" if "L2-M05" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M03": "AVAILABLE" if "L2-M03" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M04": "AVAILABLE" if "L2-M04" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M05": "AVAILABLE" if "L2-M05" in registered_step_workers else "NOT_REGISTERED",
             "L2-M06": "NOT_IMPLEMENTED",
             "L2-M07": "NOT_IMPLEMENTED",
             "L2-M08": "NOT_IMPLEMENTED",

@@ -60,14 +60,18 @@ means the product slice is absent.
 - M02 is mounted with SQL metadata, local immutable development content, a registered Celery task,
   bounded page ingestion, and `ProcessingStepStatusV1` feedback to M01.
 - M03-M05 compositions and SQL adapters are mounted. Their stable `process_step` task names and
-  module-owned queues are now registered in the shared Celery application and management reports
-  `REGISTERED`. The handlers durably accept/deduplicate commands through the module application
-  boundary. M01 delivery activation remains fail-closed, and they are deliberately not reported
-  `AVAILABLE`, until command-to-sealed-output orchestration and `ProcessingStepStatusV1`
-  continuation are implemented and verified.
+  module-owned queues are registered and dispatched by the shared Celery application. Each
+  executor now seals its owner output, emits terminal `ProcessingStepStatusV1`, and asks M01 to
+  continue eligible successors; management therefore reports M03, M04, and M05 as `AVAILABLE`.
+- Historical MongoDB publications without explicit `_id` BSON metadata receive a read-only
+  compatibility projection while new manifests persist `id_bson_type`. Replay renews operational
+  deadlines and effect identities only for unfinished work, preserving successful receipts.
+- Live local evidence: replay run `01a18f17-a4a3-7b72-9e11-0667387982fb` completed 11 MongoDB
+  assets with 33 successful M02-M05 steps, 11 raw batches, 11 normalization batches, and 11 entity
+  resolution batches; it remained `SUCCEEDED` after a full API/worker restart.
 - The Layer 2 Management API and React routes are present and read durable M01 projections. M05
   artifact projections never synthesize a decision or a fake M08 review action.
 - The ordered migration chain includes the Layer 2 namespace and head `l2r_0001`.
-- CP-L2-01, CP-L2-02, and CP-L2-03 remain **IN PROGRESS**. Local/module fixtures are not promoted
-  to checkpoint evidence, and no live-provider or restart/browser E2E claim is made here.
+- CP-L2-01, CP-L2-02, and CP-L2-03 remain **IN PROGRESS** until their formal checkpoint evidence
+  packages are reviewed; this runtime verification does not silently promote governance state.
 

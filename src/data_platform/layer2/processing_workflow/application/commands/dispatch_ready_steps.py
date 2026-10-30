@@ -130,7 +130,7 @@ class DispatchReadySteps:
                         snapshot_checksum=snapshot.checksum,
                         policy_id=snapshot.policy_id,
                         policy_version=snapshot.policy_version,
-                        deadline_at=snapshot.deadline_at,
+                        deadline_at=run.deadline_at,
                         correlation=CorrelationV1(
                             correlation_id=run.correlation_id,
                             causation_id=run.causation_id,

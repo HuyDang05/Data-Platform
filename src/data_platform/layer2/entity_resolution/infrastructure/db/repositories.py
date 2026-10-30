@@ -99,6 +99,18 @@ class InMemoryResolutionStore:
     ) -> EntityResolutionBatchReferenceV1 | None:
         return self.batches.get((organization_id, batch_id))
 
+    def put_batch(self, reference: EntityResolutionBatchReferenceV1) -> None:
+        key = (reference.organization_id, str(reference.batch_id))
+        existing = self.batches.get(key)
+        if existing is not None and existing != reference:
+            raise ValueError("batch identity collision")
+        self.batches[key] = reference
+
+    def put_page(self, page: EntityResolutionBatchPageV1, *, cursor: str | None = None) -> None:
+        if self.get_batch(page.organization_id, str(page.batch_id)) is None:
+            raise ValueError("cannot expose page before terminal batch seal")
+        self.pages[(page.organization_id, str(page.batch_id), cursor)] = page
+
     def read_page(
         self, request: EntityResolutionBatchReadRequestV1
     ) -> EntityResolutionBatchPageV1 | None:

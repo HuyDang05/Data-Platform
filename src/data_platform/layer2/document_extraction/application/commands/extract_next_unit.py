@@ -30,7 +30,13 @@ class ExtractNextUnit:
             element_count=len(result.elements),
             checksum=hashlib.sha256(encoded).hexdigest(),
         )
-        return UnitCommit(elements=result.elements, checkpoint=work.checkpoint, duplicate=False)
+        return UnitCommit(
+            elements=result.elements,
+            checkpoint=work.checkpoint,
+            duplicate=False,
+            next_position=result.next_position,
+            complete=result.complete,
+        )
 
 
 __all__ = ["ExtractNextUnit"]

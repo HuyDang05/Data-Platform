@@ -37,7 +37,9 @@ def test_run_transitions_and_revision_conflict() -> None:
 
 def test_replay_has_new_identity_and_lineage() -> None:
     original = run("SUCCEEDED")
-    replay = original.replay(UUID(int=9), expected_revision=1)
+    deadline = datetime(2031, 1, 1, tzinfo=UTC)
+    replay = original.replay(UUID(int=9), expected_revision=1, deadline_at=deadline)
     assert replay.run_id != original.run_id
     assert replay.replay_of_run_id == original.run_id
     assert replay.snapshot_checksum == original.snapshot_checksum
+    assert replay.deadline_at == deadline
