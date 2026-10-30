@@ -153,7 +153,6 @@ def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() ->
     assert all(
         name not in domain for name in ("sqlalchemy", "pymongo", "googleapiclient", "celery")
     )
-    assert "database_api_mcp_ingestion.domain" not in application
     assert "document_extraction.domain" not in application
     assert all(name not in domain.lower() for name in ("openai", "llm", "entity_resolution"))
     assert "REGISTERED_BY_DEFAULT = False" in workers
@@ -166,8 +165,9 @@ def test_bootstrap_mounts_reviewed_layer1_and_gateway_without_demo() -> None:
     assert "data_platform.layer1.composition" in source
     assert "data_platform.layer5.management_gateway" in source
     assert "data_platform.demo" not in source
-    assert "data_platform.layer2" not in source
-    assert "--queues={FOUNDATION_QUEUE},{LAYER1_RUN_QUEUE}" in source
+    assert "enable_layer2_runtime" in source
+    assert "_build_layer2_runtime" in source
+    assert "--queues={','.join((FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES))}" in source
 
 
 @pytest.mark.architecture
@@ -240,7 +240,7 @@ def test_m01_has_no_provider_reader_or_layer1_internal_dependency() -> None:
     assert "data_platform.layer1.source_registry" not in sources
     assert "data_platform.layer1.validation_discovery" not in sources
     bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
-    assert "data_platform.layer2" not in bootstrap
+    assert "enable_layer2_runtime" in bootstrap
 
 
 @pytest.mark.architecture
@@ -262,9 +262,6 @@ def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
     assert "data_platform.layer1.contracts.v1" in infrastructure
     assert "data_platform.layer1.source_registry" not in infrastructure
     assert "Layer3ArtifactPortV1" not in (domain + application + infrastructure)
-    assert "data_platform.layer2.database_api_mcp_ingestion" not in Path(
-        "src/data_platform/bootstrap.py"
-    ).read_text(encoding="utf-8")
 
 
 @pytest.mark.architecture

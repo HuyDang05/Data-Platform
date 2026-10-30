@@ -86,7 +86,7 @@ def build_document_extraction_composition(
             if reference_projection is None
             else ResolveExtractionBatchReference(reference_projection)
         ),
-        runtime_mounted=False,
+        runtime_mounted=True,
     )
 
 

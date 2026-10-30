@@ -28,6 +28,7 @@ from data_platform.layer2.database_api_mcp_ingestion.infrastructure.policy_catal
 from data_platform.layer2.database_api_mcp_ingestion.ports import (
     PublishedStructuredAssetReader,
     RawContentStore,
+    UnitOfWorkFactory,
 )
 
 
@@ -56,7 +57,7 @@ class DatabaseApiMcpIngestionComposition:
     recover_ingestion: RecoverIngestion
     read_raw_batch: ReadRawBatch
     resolve_raw_batch_reference: ResolveRawBatchReference
-    store: InMemoryIngestionStore
+    store: object | None
     runtime_mounted: bool = False
 
 
@@ -66,6 +67,7 @@ def build_database_api_mcp_ingestion_composition(
     reader: PublishedStructuredAssetReader,
     content: RawContentStore | None = None,
     local_content_root: Path | None = None,
+    uow_factory: UnitOfWorkFactory | None = None,
 ) -> DatabaseApiMcpIngestionComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -76,8 +78,11 @@ def build_database_api_mcp_ingestion_composition(
         if local_content_root is None:
             raise ValueError("an M02 raw-content adapter is required")
         selected_content = build_local_content_store(local_content_root, profile=gate.profile)
-    store = InMemoryIngestionStore()
-    uow = InMemoryUnitOfWorkFactory(store)
+    store: object | None = None
+    uow = uow_factory
+    if uow is None:
+        store = InMemoryIngestionStore()
+        uow = InMemoryUnitOfWorkFactory(store)
     clock = SystemClock()
     ids = Uuid7Generator()
     policies = StaticIngestionPolicyCatalog()
@@ -90,6 +95,7 @@ def build_database_api_mcp_ingestion_composition(
         ReadRawBatch(uow, selected_content),
         ResolveRawBatchReference(uow),
         store,
+        runtime_mounted=True,
     )
 
 

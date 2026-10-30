@@ -14,7 +14,8 @@ uv run python scripts/dev.py verify
 ```
 
 `doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
-`l1m03_0002`. `quality` and `verify` run the same complete deterministic repository gate; neither
+`l1m03_0002`, and Layer 2 head `l2r_0001`. `quality` and `verify` run the same complete
+deterministic repository gate; neither
 performs live provider acceptance.
 
 ## Start and stop
@@ -96,7 +97,16 @@ npm run generate:api
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/dashboard`. The development server proxies only
+Open `http://127.0.0.1:5173/layer2` for the distinct Layer 2 overview, processing runs and
+read-only entity-resolution results. Layer 1 validation/discovery runs remain under
+`/operations/runs` and are never presented as Layer 2 processing runs.
+
+The launcher enables the development-only M01-M05 composition and stores immutable local
+artifacts under `DATA_PLATFORM_LAYER2_CONTENT_ROOT`; PostgreSQL remains authoritative for run,
+session, checkpoint and output-reference metadata. M06-M08 are shown as not implemented and a
+successful run is labelled only `Hoàn thành phạm vi M01-M05`.
+
+Open `http://127.0.0.1:5173/dashboard` for Layer 1 management. The development server proxies only
 `/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Runs, Approvals and Audit use
 real backend projections. Settings remains unavailable. Source detail exposes sanitized config
 history, validation/discovery history, connector-aware metadata trees, candidate review,

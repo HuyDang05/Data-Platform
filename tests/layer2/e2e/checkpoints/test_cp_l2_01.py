@@ -22,7 +22,8 @@ def test_cp_l2_01_mongodb_route_and_duplicate_intake(workflow_composition, manif
         manifest_event.organization_id, run.snapshot_id
     )
     assert snapshot.checksum == run.snapshot_checksum
-    assert {node.target_module for node in snapshot.nodes} >= {"L2-M02", "L2-M04", "L2-M08"}
+    assert {node.target_module for node in snapshot.nodes} >= {"L2-M02", "L2-M04"}
+    assert all(node.target_module != "L2-M08" for node in snapshot.nodes)
     assert "L2-M03" not in {node.target_module for node in snapshot.nodes}
 
 

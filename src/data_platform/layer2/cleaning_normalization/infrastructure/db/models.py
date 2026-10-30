@@ -26,7 +26,7 @@ class Base(DeclarativeBase):
     )
 
 
-def _safe_table(name: str, *, payload: bool = False) -> Table:
+def _safe_table(name: str, *, payload: bool = True) -> Table:
     columns: list[SchemaItem] = [
         Column("organization_id", String(64), primary_key=True),
         Column("identity", String(128), primary_key=True),
@@ -37,12 +37,13 @@ def _safe_table(name: str, *, payload: bool = False) -> Table:
         Column("created_at", DateTime(timezone=True), nullable=False),
     ]
     if payload:
-        columns.append(Column("safe_payload", LargeBinary, nullable=False))
+        columns.append(Column("safe_payload", LargeBinary, nullable=True))
     return Table(name, Base.metadata, *columns)
 
 
 COMMAND_INBOX = _safe_table("m04_command_inbox")
 SESSIONS = _safe_table("m04_sessions")
+SESSIONS.append_column(Column("semantic_effect_key", String(64), nullable=True, index=True))
 POLICY_VERSIONS = _safe_table("m04_policy_versions")
 INPUT_RECEIPTS = _safe_table("m04_input_receipts")
 UNIT_RECEIPTS = _safe_table("m04_unit_receipts")
@@ -54,6 +55,7 @@ DUPLICATE_GROUPS = _safe_table("m04_duplicate_groups")
 CHECKPOINTS = _safe_table("m04_checkpoints")
 OUTPUTS = _safe_table("m04_outputs")
 BATCH_RECEIPTS = _safe_table("m04_batch_receipts")
+BATCH_PAGES = _safe_table("m04_batch_pages")
 STATUS_OUTBOX = _safe_table("m04_status_outbox", payload=True)
 CONTENT_STAGING = _safe_table("m04_content_staging")
 

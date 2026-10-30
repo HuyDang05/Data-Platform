@@ -1,6 +1,5 @@
 """Framework-free L2-M04 domain."""
 
-
 from .bindings import input_binding_digest, policy_binding_digest, semantic_effect_key
 from .canonicalization import CANONICALIZATION_VERSION, canonical_bytes, checksum
 from .checkpoints import assert_successor, checkpoint_checksum, record_checkpoint

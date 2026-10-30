@@ -1,6 +1,5 @@
 """L2-M04 application ports."""
 
-
 from .audit import AuditFact, AuditSink
 from .content import NormalizationContentStore
 from .messaging import StatusIntent, StatusPublisher

@@ -42,5 +42,5 @@ def test_thousand_asset_snapshot_completes_within_five_seconds(manifest_event) -
         started_at=manifest_event.occurred_at,
     )
     elapsed = perf_counter() - started
-    assert len(snapshot.nodes) == 6000
+    assert len(snapshot.nodes) == 5000
     assert elapsed < 5.0

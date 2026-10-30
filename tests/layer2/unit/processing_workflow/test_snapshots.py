@@ -24,7 +24,7 @@ def test_mongodb_snapshot_routes_m02_then_m04(manifest_event) -> None:
     assert ("L2-M02", "INGEST_RECORDS") in pairs
     assert ("L2-M04", "NORMALIZE_DATA") in pairs
     assert ("L2-M03", "EXTRACT_DOCUMENT") not in pairs
-    assert any(node.target_module == "L2-M08" for node in snapshot.nodes)
+    assert all(node.target_module != "L2-M08" for node in snapshot.nodes)
 
 
 def test_route_matrix_never_defaults_record_families_to_m03() -> None:

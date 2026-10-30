@@ -5,12 +5,23 @@ from pathlib import Path
 from typing import Literal, cast
 
 from data_platform.layer1.contracts.v2 import PublishedFileAssetReaderV2
+from data_platform.layer2.cleaning_normalization.composition import (
+    CleaningNormalizationComposition,
+    CleaningNormalizationGate,
+    build_cleaning_normalization_composition,
+)
+from data_platform.layer2.cleaning_normalization.ports import (
+    UnitOfWorkFactory as NormalizationUnitOfWorkFactory,
+)
 from data_platform.layer2.database_api_mcp_ingestion.composition import (
     DatabaseApiMcpIngestionComposition,
     DatabaseApiMcpIngestionGate,
     build_database_api_mcp_ingestion_composition,
 )
 from data_platform.layer2.database_api_mcp_ingestion.ports import PublishedStructuredAssetReader
+from data_platform.layer2.database_api_mcp_ingestion.ports import (
+    UnitOfWorkFactory as IngestionUnitOfWorkFactory,
+)
 from data_platform.layer2.document_extraction.composition import (
     DocumentExtractionComposition,
     DocumentExtractionGate,
@@ -21,12 +32,22 @@ from data_platform.layer2.document_extraction.ports import (
     ParserRegistry,
     UnitOfWorkFactory,
 )
+from data_platform.layer2.entity_resolution.composition import (
+    EntityResolutionRuntime,
+    build_entity_resolution_runtime,
+)
+from data_platform.layer2.entity_resolution.ports import (
+    UnitOfWorkFactory as ResolutionUnitOfWorkFactory,
+)
 from data_platform.layer2.infrastructure import LocalArtifactSinkAdapter
 from data_platform.layer2.ports import Layer3ArtifactPortV1
 from data_platform.layer2.processing_workflow.composition import (
     ProcessingWorkflowComposition,
     ProcessingWorkflowGate,
     build_processing_workflow_composition,
+)
+from data_platform.layer2.processing_workflow.ports import (
+    UnitOfWorkFactory as WorkflowUnitOfWorkFactory,
 )
 
 
@@ -42,6 +63,10 @@ class Layer2CapabilityGate:
     enable_document_extraction: bool = False
     document_extraction_checkpoint_approved: bool = False
     file_reader_v2_enabled: bool = False
+    enable_cleaning_normalization: bool = False
+    cleaning_normalization_checkpoint_approved: bool = False
+    enable_entity_resolution: bool = False
+    entity_resolution_checkpoint_approved: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +75,8 @@ class Layer2FoundationComposition:
     processing_workflow: ProcessingWorkflowComposition | None = None
     database_api_mcp_ingestion: DatabaseApiMcpIngestionComposition | None = None
     document_extraction: DocumentExtractionComposition | None = None
+    cleaning_normalization: CleaningNormalizationComposition | None = None
+    entity_resolution: EntityResolutionRuntime | None = None
     business_runtime_mounted: bool = False
 
 
@@ -57,13 +84,19 @@ def build_layer2_foundation_composition(
     gate: Layer2CapabilityGate,
     *,
     local_artifact_root: Path | None = None,
+    workflow_uow: WorkflowUnitOfWorkFactory | None = None,
     nosql_reader: PublishedStructuredAssetReader | None = None,
     nosql_content_root: Path | None = None,
+    ingestion_uow: IngestionUnitOfWorkFactory | None = None,
     document_reader: PublishedFileAssetReaderV2 | None = None,
     document_parsers: ParserRegistry | None = None,
     document_uow: UnitOfWorkFactory | None = None,
     document_content: ExtractionContentStore | None = None,
     document_content_root: Path | None = None,
+    normalization_content_root: Path | None = None,
+    normalization_uow: NormalizationUnitOfWorkFactory | None = None,
+    resolution_uow: ResolutionUnitOfWorkFactory | None = None,
+    resolution_content_root: Path | None = None,
 ) -> Layer2FoundationComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -81,7 +114,8 @@ def build_layer2_foundation_composition(
                 contract_bridge_passed=gate.contract_bridge_passed,
                 runtime_enabled=True,
                 checkpoint_approved=gate.processing_workflow_checkpoint_approved,
-            )
+            ),
+            uow_factory=workflow_uow,
         )
     database_api_mcp_ingestion = None
     if gate.enable_database_api_mcp_ingestion:
@@ -96,6 +130,7 @@ def build_layer2_foundation_composition(
             ),
             reader=nosql_reader,
             local_content_root=nosql_content_root,
+            uow_factory=ingestion_uow,
         )
     document_extraction = None
     if gate.enable_document_extraction:
@@ -115,12 +150,57 @@ def build_layer2_foundation_composition(
             content=document_content,
             local_content_root=document_content_root,
         )
+    cleaning_normalization = None
+    if gate.enable_cleaning_normalization:
+        if not gate.cleaning_normalization_checkpoint_approved:
+            raise ValueError("M04 runtime requires explicit CP-L2-02 approval")
+        if normalization_content_root is None:
+            raise ValueError("normalization_content_root is required when M04 is enabled")
+        cleaning_normalization = build_cleaning_normalization_composition(
+            CleaningNormalizationGate(
+                contract_checkpoint_passed=True,
+                runtime_enabled=True,
+                checkpoint_approved=True,
+                profile=gate.profile,
+            ),
+            local_content_root=normalization_content_root,
+            uow_factory=normalization_uow,
+        )
+    entity_resolution = None
+    if gate.enable_entity_resolution:
+        if not gate.entity_resolution_checkpoint_approved:
+            raise ValueError("M05 runtime requires explicit CP-L2-03 approval")
+        entity_resolution = build_entity_resolution_runtime(
+            environment=gate.profile,
+            auto_link_enabled=False,
+            uow_factory=resolution_uow,
+            local_content_root=resolution_content_root,
+        )
+    requested = (
+        gate.enable_processing_workflow,
+        gate.enable_database_api_mcp_ingestion,
+        gate.enable_document_extraction,
+        gate.enable_cleaning_normalization,
+        gate.enable_entity_resolution,
+    )
+    mounted = all(requested) and all(
+        component is not None
+        for component in (
+            processing_workflow,
+            database_api_mcp_ingestion,
+            document_extraction,
+            cleaning_normalization,
+            entity_resolution,
+        )
+    )
     return Layer2FoundationComposition(
         artifact_port=artifact_port,
         processing_workflow=processing_workflow,
         database_api_mcp_ingestion=database_api_mcp_ingestion,
         document_extraction=document_extraction,
-        business_runtime_mounted=False,
+        cleaning_normalization=cleaning_normalization,
+        entity_resolution=entity_resolution,
+        business_runtime_mounted=mounted,
     )
 
 

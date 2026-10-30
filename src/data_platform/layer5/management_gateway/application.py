@@ -62,6 +62,7 @@ class SourceReader(Protocol):
     ) -> dict[str, Any]: ...
     def manifests(self, source_id: str) -> tuple[list[dict[str, Any]], str | None]: ...
     def handoff(self, manifest_id: str) -> dict[str, Any]: ...
+    def publication_event(self, manifest_id: str, organization_id: str) -> bytes: ...
     def audit(self) -> tuple[list[dict[str, Any]], str | None]: ...
 
 
@@ -352,6 +353,19 @@ class GatewayService:
             else (manifest_id,)
         )
         return cast(dict[str, Any], sanitize_projection(method(*args)))
+
+    def publication_event(self, manifest_id: str, organization_id: str) -> bytes:
+        """Return the canonical Layer 1 event for an internal Layer 2 handoff."""
+        method = self._reader_method("publication_event", "manifest publication event")
+        try:
+            payload = method(manifest_id, organization_id)
+        except Exception as error:
+            self._raise_safe(error)
+        if not isinstance(payload, bytes):
+            raise GatewayUnavailable(
+                "MANAGEMENT_DEPENDENCY_FAILED", "publication event is invalid", 503
+            )
+        return payload
 
     @staticmethod
     def unavailable(capability: str) -> NoReturn:

@@ -282,15 +282,31 @@ class SqlLayer1MigrationHeadReader(SqlMigrationHeadReader):
         )
 
 
+class SqlLayer2MigrationHeadReader(SqlMigrationHeadReader):
+    """Read the isolated Layer 2 M01-M05 migration head."""
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(
+            engine,
+            version_table="alembic_version_layer2",
+            version_table_schema="layer2_processing",
+        )
+
+
 class CombinedMigrationHeadReader:
     """Return the exact supported heads across independent namespaces."""
 
     def __init__(self, engine: Engine) -> None:
         self._foundation = SqlMigrationHeadReader(engine)
         self._layer1 = SqlLayer1MigrationHeadReader(engine)
+        self._layer2 = SqlLayer2MigrationHeadReader(engine)
 
     def read_current_heads(self) -> frozenset[str]:
-        return self._foundation.read_current_heads() | self._layer1.read_current_heads()
+        return (
+            self._foundation.read_current_heads()
+            | self._layer1.read_current_heads()
+            | self._layer2.read_current_heads()
+        )
 
 
 class Layer1MigrationRunner(MigrationRunner):
@@ -314,12 +330,34 @@ class Layer1MigrationRunner(MigrationRunner):
         )
 
 
+class Layer2MigrationRunner(MigrationRunner):
+    """Run the ordered M01-M05 Layer 2 migration chain."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            engine,
+            alembic_config_path=Path("alembic-layer2.ini"),
+            lock_timeout_seconds=lock_timeout_seconds,
+            overall_timeout_seconds=overall_timeout_seconds,
+            version_table="alembic_version_layer2",
+            version_table_schema="layer2_processing",
+            owner_label="Layer 2 M01-M05",
+        )
+
+
 class OrderedMigrationRunner:
     """Apply the independent migration namespaces in dependency order."""
 
     def __init__(self, engine: Engine) -> None:
         self._foundation = MigrationRunner(engine)
         self._layer1 = Layer1MigrationRunner(engine)
+        self._layer2 = Layer2MigrationRunner(engine)
 
-    def upgrade(self) -> tuple[MigrationRunResult, MigrationRunResult]:
-        return self._foundation.upgrade(), self._layer1.upgrade()
+    def upgrade(self) -> tuple[MigrationRunResult, MigrationRunResult, MigrationRunResult]:
+        return self._foundation.upgrade(), self._layer1.upgrade(), self._layer2.upgrade()

@@ -90,6 +90,8 @@ class EnvironmentConfiguration(BaseSettings):
     max_execution_attempts: int = Field(default=3, ge=1, le=5)
     result_retention_hours: float = 24.0
     enable_google_drive_runtime: bool | None = None
+    enable_layer2_runtime: bool = False
+    layer2_content_root: Path | None = None
 
     @property
     def google_drive_runtime_enabled(self) -> bool:
@@ -181,6 +183,11 @@ class EnvironmentConfiguration(BaseSettings):
             "test",
         }:
             raise ValueError("Google Drive runtime may be enabled only in development or test")
+        if self.enable_layer2_runtime:
+            if self.profile not in {"development", "test"}:
+                raise ValueError("Layer 2 local runtime may be enabled only in development or test")
+            if self.layer2_content_root is None:
+                raise ValueError("layer2_content_root is required when Layer 2 runtime is enabled")
         managed_broker = (
             self.broker_host,
             self.broker_port,

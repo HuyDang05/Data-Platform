@@ -27,7 +27,7 @@ def _safe_table(name: str, *, payload: bool = False) -> Table:
         Column("created_at", DateTime(timezone=True), nullable=False),
     ]
     if payload:
-        columns.append(Column("safe_payload", LargeBinary, nullable=False))
+        columns.append(Column("safe_payload", LargeBinary, nullable=True))
     return Table(name, Base.metadata, *columns)
 
 
@@ -50,5 +50,7 @@ for _name in (
     "batches",
     "status_outbox",
     "review_outbox",
+    "effects",
+    "batch_pages",
 ):
-    globals()[_name.upper()] = _safe_table(f"m05_{_name}", payload=_name.endswith("outbox"))
+    globals()[_name.upper()] = _safe_table(f"m05_{_name}", payload=True)

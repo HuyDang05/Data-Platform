@@ -34,6 +34,7 @@ from data_platform.layer1.connector_adapters.domain.drive_traversal import (
     DriveTraversalCheckpointV1,
 )
 from data_platform.layer1.connector_adapters.domain.registry import AdapterCatalog
+from data_platform.layer1.contracts.v2 import PublishedFileSnapshotV2
 from data_platform.layer1.source_registry.application.commands.register_source import RegisterSource
 from data_platform.layer1.source_registry.application.models import (
     AccessContext,
@@ -596,6 +597,23 @@ class Layer1ManagementFacade:
             SqlM03SourcePublicationParticipant().prepare(fact, session)
             if current is not None:
                 current.status, current.superseded_at = "SUPERSEDED", now
+                active_reference = session.scalar(
+                    select(ReadReferenceRow)
+                    .where(
+                        ReadReferenceRow.organization_id == organization_id,
+                        ReadReferenceRow.source_id == row.source_id,
+                        ReadReferenceRow.status == "ACTIVE",
+                    )
+                    .with_for_update()
+                )
+                if active_reference is not None:
+                    active_reference.status = "REVOKED"
+                    active_reference.aggregate_version += 1
+                    active_reference.terminal_reason = "REPLACED"
+                # PostgreSQL partial unique indexes are checked when the INSERT is
+                # issued. Persist the supersession/revocation before inserting the
+                # replacement CURRENT manifest and ACTIVE reference.
+                session.flush()
             manifest_id, reference_id, receipt_id = uuid4(), uuid4(), uuid4()
             version = current_version + 1
             scope = self._sanitized_scope(getattr(config, "scope", {}))
@@ -833,6 +851,94 @@ class Layer1ManagementFacade:
                 manifest.fingerprint,
                 reference,
             )
+
+    def publication_event(self, manifest_id: str, organization_id: str) -> bytes:
+        """Resolve the committed canonical event without rebuilding its payload."""
+        with self._database.session_factory() as session:
+            event = session.scalar(
+                select(OutboxEventRow).where(
+                    OutboxEventRow.aggregate_id == UUID(manifest_id),
+                    OutboxEventRow.event_type == "layer1.source-manifest.published.v1",
+                )
+            )
+            if event is None:
+                raise LookupError("publication event was not found")
+            payload = EventEnvelopeV1.model_validate(event.payload)
+            if payload.organization_id != organization_id:
+                raise LookupError("publication event was not found")
+            return payload.model_dump_json(exclude_none=False).encode("utf-8")
+
+    def resolve_published_asset(
+        self, organization_id: str, reference_id: object, asset_id: object
+    ) -> tuple[ConnectorReadReferenceV1, PublishedAssetV1] | None:
+        """Layer 1-owned lookup used by current-publication authorization adapters."""
+        with self._database.session_factory() as session:
+            reference = session.get(ReadReferenceRow, UUID(str(reference_id)))
+            if (
+                reference is None
+                or reference.organization_id != organization_id
+                or reference.status != "ACTIVE"
+                or datetime.now(UTC) >= reference.expires_at
+            ):
+                return None
+            event = session.scalar(
+                select(OutboxEventRow).where(
+                    OutboxEventRow.aggregate_id == reference.manifest_id,
+                    OutboxEventRow.event_type == "layer1.source-manifest.published.v1",
+                )
+            )
+            if event is None:
+                return None
+            envelope = EventEnvelopeV1.model_validate(event.payload)
+            payload = ManifestPublishedPayloadV1.model_validate(envelope.payload)
+            asset = next(
+                (item for item in payload.published_assets if item.asset_id == str(asset_id)),
+                None,
+            )
+            if asset is None:
+                return None
+            return payload.read_reference, asset
+
+    def resolve_published_file(
+        self, organization_id: str, reference_id: object, asset_id: object
+    ) -> tuple[ConnectorReadReferenceV1, PublishedAssetV1, PublishedFileSnapshotV2] | None:
+        current = self.resolve_published_asset(organization_id, reference_id, asset_id)
+        if current is None:
+            return None
+        reference, asset = current
+        if (
+            asset.data_kind != "FILE_BYTES"
+            or asset.mime_type is None
+            or asset.size is None
+            or asset.checksum is None
+        ):
+            return None
+        modified_at = asset.provenance.get("modified_at") or asset.provenance.get(
+            "provider_modified_at"
+        )
+        if not modified_at:
+            return None
+        try:
+            snapshot = PublishedFileSnapshotV2(
+                organization_id=asset.organization_id,
+                source_id=asset.source_id,
+                config_version_id=asset.config_version_id,
+                manifest_id=asset.manifest_id,
+                manifest_version=asset.manifest_version,
+                reference_id=reference.reference_id,
+                asset_id=asset.asset_id,
+                adapter_pin=asset.adapter_pin,
+                provider_file_id=asset.provider_asset_id,
+                provider_version=asset.provider_version,
+                provider_modified_at=datetime.fromisoformat(modified_at.replace("Z", "+00:00")),
+                mime_type=cast(Any, asset.mime_type),
+                size=asset.size,
+                provider_checksum=asset.checksum,
+                etag=asset.etag,
+            )
+        except (TypeError, ValueError):
+            return None
+        return reference, asset, snapshot
 
     def list_audit(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
         with self._database.session_factory() as session:
@@ -1517,6 +1623,9 @@ class Layer1ManagementFacade:
             for key, value in dict(item.get("provenance") or {}).items()
             if value is not None
         }
+        for key in ("modified_at", "id_bson_type"):
+            if metadata.get(key) is not None:
+                provenance[key] = str(metadata[key])
         return PublishedAssetV1(
             asset_id=str(item["asset_id"]),
             organization_id=manifest.organization_id,

@@ -22,9 +22,9 @@ from data_platform.layer2.cleaning_normalization.infrastructure.content import (
     build_local_content_store,
 )
 from data_platform.layer2.cleaning_normalization.infrastructure.db import (
-    InMemoryNormalizationStore,
     InMemoryUnitOfWorkFactory,
 )
+from data_platform.layer2.cleaning_normalization.ports import UnitOfWorkFactory
 
 
 class SystemClock:
@@ -54,7 +54,7 @@ class CleaningNormalizationComposition:
     recover_normalization: RecoverNormalization
     read_normalized_page: ReadNormalizedPage
     resolve_normalization_batch_reference: ResolveNormalizationBatchReference
-    store: InMemoryNormalizationStore
+    store: object | None
     content: LocalNormalizationContentStore
     runtime_mounted: bool = False
 
@@ -63,13 +63,14 @@ def build_cleaning_normalization_composition(
     gate: CleaningNormalizationGate,
     *,
     local_content_root: Path,
+    uow_factory: UnitOfWorkFactory | None = None,
 ) -> CleaningNormalizationComposition:
     if not gate.contract_checkpoint_passed:
         raise ValueError("L2-M04 contract checkpoint is required")
     if not gate.runtime_enabled or not gate.checkpoint_approved:
         raise ValueError("L2-M04 runtime requires explicit capability approval")
     content = build_local_content_store(gate.profile, local_content_root)
-    factory = InMemoryUnitOfWorkFactory()
+    factory = uow_factory or InMemoryUnitOfWorkFactory()
     return CleaningNormalizationComposition(
         consume_step=ConsumeStep(factory, SystemClock(), Uuid7Generator()),
         resolve_input=ResolveInput(),
@@ -78,9 +79,9 @@ def build_cleaning_normalization_composition(
         recover_normalization=RecoverNormalization(factory),
         read_normalized_page=ReadNormalizedPage(factory),
         resolve_normalization_batch_reference=ResolveNormalizationBatchReference(factory),
-        store=factory.store,
+        store=getattr(factory, "store", None),
         content=content,
-        runtime_mounted=False,
+        runtime_mounted=True,
     )
 
 

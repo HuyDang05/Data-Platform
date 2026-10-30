@@ -99,6 +99,8 @@ def run() -> None:
         revision = "0" * 40
     environment.setdefault("DATA_PLATFORM_SOURCE_REVISION", revision)
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
+    environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
+    environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
     subprocess.run(  # noqa: S603
         migration, cwd=ROOT, check=True, timeout=120, env=environment
     )
@@ -109,7 +111,7 @@ def run() -> None:
     ]
     try:
         _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
-        print("Management runtime ready: http://127.0.0.1:5173/dashboard")
+        print("Management runtime ready: http://127.0.0.1:5173/layer2")
         for process in processes:
             process.wait()
     except KeyboardInterrupt:
@@ -129,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     try:
         run()
-    except RuntimeError as error:
+    except (RuntimeError, subprocess.CalledProcessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     return 0

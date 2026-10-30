@@ -2,7 +2,12 @@
 
 from .models import LAYER2_SCHEMA, Base
 from .projections import WorkflowProjectionReader
-from .repositories import InMemoryWorkflowStore, SqlCompareAndSet
+from .repositories import (
+    InMemoryWorkflowStore,
+    SqlCompareAndSet,
+    SqlDeliveryStore,
+    SqlWorkflowStore,
+)
 from .unit_of_work import InMemoryUnitOfWork, SqlUnitOfWork
 
 __all__ = [
@@ -11,6 +16,8 @@ __all__ = [
     "InMemoryUnitOfWork",
     "InMemoryWorkflowStore",
     "SqlCompareAndSet",
+    "SqlDeliveryStore",
     "SqlUnitOfWork",
+    "SqlWorkflowStore",
     "WorkflowProjectionReader",
 ]

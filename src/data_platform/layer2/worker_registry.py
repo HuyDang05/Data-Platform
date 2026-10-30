@@ -1,0 +1,74 @@
+"""Explicit shared-runtime registration for Layer 2 module step workers.
+
+Registration proves that Celery can resolve a stable task name to a module-owned
+queue and handler.  It does not by itself claim that the module's process-level
+handler can produce a sealed output; management reports that separately.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+
+class TaskDecorator(Protocol):
+    def __call__(self, handler: Callable[[str], object]) -> Callable[[str], object]: ...
+
+
+class CeleryTaskRegistry(Protocol):
+    def task(self, **options: Any) -> TaskDecorator: ...
+
+
+@dataclass(frozen=True, slots=True)
+class StepWorkerRoute:
+    module: str
+    task_name: str
+    queue: str
+
+
+LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
+    "L2-M03": StepWorkerRoute(
+        "L2-M03",
+        "layer2.m03.process_step",
+        "layer2.m03.document-extraction.v1",
+    ),
+    "L2-M04": StepWorkerRoute(
+        "L2-M04",
+        "layer2.m04.process_step",
+        "layer2.m04.normalization.v1",
+    ),
+    "L2-M05": StepWorkerRoute(
+        "L2-M05",
+        "layer2.m05.process_step",
+        "layer2.m05.entity-resolution.v1",
+    ),
+}
+
+
+def register_layer2_step_workers(
+    celery: CeleryTaskRegistry,
+    handlers: Mapping[str, Callable[[str], object]],
+) -> frozenset[str]:
+    """Register every M03-M05 entry task or fail before partial activation."""
+    missing = sorted(set(LAYER2_STEP_WORKER_ROUTES).difference(handlers))
+    if missing:
+        raise ValueError(f"missing Layer 2 step worker handlers: {', '.join(missing)}")
+    extra = sorted(set(handlers).difference(LAYER2_STEP_WORKER_ROUTES))
+    if extra:
+        raise ValueError(f"unknown Layer 2 step worker handlers: {', '.join(extra)}")
+    for module, route in LAYER2_STEP_WORKER_ROUTES.items():
+        celery.task(
+            name=route.task_name,
+            queue=route.queue,
+            acks_late=True,
+            ignore_result=True,
+        )(handlers[module])
+    return frozenset(LAYER2_STEP_WORKER_ROUTES)
+
+
+__all__ = [
+    "LAYER2_STEP_WORKER_ROUTES",
+    "StepWorkerRoute",
+    "register_layer2_step_workers",
+]

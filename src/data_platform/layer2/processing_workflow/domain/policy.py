@@ -14,8 +14,9 @@ class WorkflowPolicy:
     max_attempts_per_step: int
     max_total_attempts: int
     enable_m05: bool = True
-    enable_m06: bool = True
-    enable_m07: bool = True
+    enable_m06: bool = False
+    enable_m07: bool = False
+    enable_m08: bool = False
 
     def __post_init__(self) -> None:
         if self.max_attempts_per_step < 1 or self.max_total_attempts < 1:

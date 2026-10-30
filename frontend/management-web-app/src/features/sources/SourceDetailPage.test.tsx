@@ -4,7 +4,15 @@ import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {SourceDetailPage} from './SourceDetailPage';
 
-const api = vi.hoisted(() => ({getSource: vi.fn(), requestRun: vi.fn(), getRuns: vi.fn(), getCandidates: vi.fn(), getManifests: vi.fn()}));
+const api = vi.hoisted(() => ({
+  getSource: vi.fn(),
+  requestRun: vi.fn(),
+  getRuns: vi.fn(),
+  getCandidates: vi.fn(),
+  getManifests: vi.fn(),
+  getLayer2Runs: vi.fn(),
+  processLayer2Manifest: vi.fn(),
+}));
 vi.mock('../../api/management', () => api);
 
 function renderPage() {
@@ -16,6 +24,7 @@ beforeEach(() => {
   api.getRuns.mockResolvedValue({items: []});
   api.getCandidates.mockResolvedValue({items: []});
   api.getManifests.mockResolvedValue({items: []});
+  api.getLayer2Runs.mockResolvedValue({items: [], next_cursor: null});
   api.getSource.mockResolvedValue({
     source_id:'source-1',source_key:'drive-finance',display_name:'Drive Finance',connector_key:'google-drive',connector_name:'Google Drive',lifecycle:'DRAFT',validation_state:'SUCCEEDED',discovery_state:'SUCCEEDED',technical_owner_id:'data-team',updated_at:'2026-10-23T00:00:00Z',credential_ref:'credential-ref-only',allowed_actions:['VALIDATE','DISCOVER'],configuration_versions:[{version_no:1,credential_ref_id:'credential-ref-only',endpoint:{shared_drive_id:null}}],
     assets:[{asset_id:'asset-1',source_id:'source-1',kind:'FILE',identity:'gdrive://drive/file-1',parent:'gdrive://drive/root',hierarchy:[{kind:'DRIVE',identity:'gdrive://drive'},{kind:'ROOT',identity:'gdrive://drive/root'},{kind:'FILE',identity:'gdrive://drive/file-1'}],technical_metadata:{name:'report.pdf',mime_type:'application/pdf'},eligibility_state:'ELIGIBLE',eligibility_reason:'MIME_ALLOWED_FOR_LAYER2_HANDOFF',fact_origin:'DISCOVERED',provenance:{discovery_run_id:'run-1'},publishable_asset:true,candidate_id:'candidate-1',candidate_checksum:'a'.repeat(64),candidate_version:'INITIAL',candidate_created_at:'2026-10-23T00:00:00Z',policy_version:'asset-eligibility-v1'}],

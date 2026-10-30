@@ -51,6 +51,7 @@ class _Session:
         self.execute_values = deque(executes or [])
         self.get_values = gets or {}
         self.added: list[Any] = []
+        self.flush_count = 0
 
     def scalar(self, _statement: Any) -> Any:
         return self.scalar_values.popleft() if self.scalar_values else None
@@ -67,7 +68,7 @@ class _Session:
         self.added.append(value)
 
     def flush(self) -> None:
-        return None
+        self.flush_count += 1
 
 
 class _SessionFactory:
@@ -225,6 +226,68 @@ def test_publish_replays_matching_receipt_and_rejects_key_reuse() -> None:
             expected_version=2,
             idempotency_key="publish-2",
         )
+
+
+def test_publish_replacement_revokes_active_reference_before_new_insert(
+    monkeypatch: Any,
+) -> None:
+    candidate = _candidate()
+    discovery = SimpleNamespace(
+        state="SUCCEEDED",
+        run_id=candidate.discovery_run_id,
+        validation_run_id=uuid4(),
+        config_hash="b" * 64,
+        policy_version="google-drive-mime-v1",
+        adapter_snapshot={
+            "key": "google-drive-metadata",
+            "version": "1.0.0",
+            "checksum": "c" * 64,
+        },
+    )
+    source = SimpleNamespace(
+        source_id=candidate.source_id,
+        organization_id="thesis-org",
+        lifecycle="ACTIVE",
+    )
+    config = SimpleNamespace(
+        config_version_id=candidate.config_version_id,
+        source_id=candidate.source_id,
+        credential_ref_id=uuid4(),
+    )
+    current = SimpleNamespace(manifest_version=1, status="CURRENT", superseded_at=None)
+    active_reference = SimpleNamespace(
+        status="ACTIVE", aggregate_version=1, terminal_reason=None
+    )
+    session = _Session(
+        scalars=[None, candidate, current, active_reference],
+        executes=[[], []],
+        gets={
+            (DiscoveryRunRow, candidate.discovery_run_id): discovery,
+            (SourceRow, candidate.source_id): source,
+            (ConfigVersionRow, candidate.config_version_id): config,
+        },
+    )
+    monkeypatch.setattr(
+        runtime,
+        "SqlM03SourcePublicationParticipant",
+        lambda: SimpleNamespace(prepare=lambda _fact, _session: None),
+    )
+
+    receipt = _facade(session).publish(
+        str(candidate.candidate_id),
+        actor="reviewer",
+        reason="publish replacement",
+        expected_version=1,
+        idempotency_key="publish-replacement",
+        organization_id="thesis-org",
+    )
+
+    assert receipt["manifest_version"] == 2
+    assert current.status == "SUPERSEDED"
+    assert active_reference.status == "REVOKED"
+    assert active_reference.aggregate_version == 2
+    assert active_reference.terminal_reason == "REPLACED"
+    assert session.flush_count == 1
 
 
 def test_review_asset_resolves_needs_review_and_records_audit() -> None:

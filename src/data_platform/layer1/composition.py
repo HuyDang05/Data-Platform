@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, cast
 from uuid import UUID, uuid4
@@ -34,6 +35,14 @@ from data_platform.layer1.connector_adapters.domain.descriptors import (
     SourceType as AdapterSourceType,
 )
 from data_platform.layer1.connector_adapters.domain.registry import AdapterCatalog
+from data_platform.layer1.connector_adapters.infrastructure.asset_readers import (
+    GoogleDrivePublishedAssetReader,
+    MongoPublishedAssetReader,
+)
+from data_platform.layer1.connector_adapters.infrastructure.current_asset_authorization import (
+    CurrentPublishedAssetAuthorization,
+    CurrentPublishedFileAuthorization,
+)
 from data_platform.layer1.connector_adapters.infrastructure.google_drive import (
     GoogleDriveClientFactory,
 )
@@ -42,6 +51,8 @@ from data_platform.layer1.connector_adapters.infrastructure.runtime_factories im
     MongoDBRuntimeFactory,
 )
 from data_platform.layer1.connector_adapters.infrastructure.wave_a import DriveMetadataClient
+from data_platform.layer1.contracts.v1 import PublishedStructuredAssetReaderV2
+from data_platform.layer1.contracts.v2 import PublishedFileAssetReaderV2
 from data_platform.layer1.management_runtime import (
     GOOGLE_DRIVE_ADAPTER_CHECKSUM,
     MONGODB_ADAPTER_CHECKSUM,
@@ -93,6 +104,9 @@ class Layer1Composition:
     management_gateway: GatewayService
     durable_runs: DurableRunCoordinator
     provider_execution_ready: bool
+    structured_asset_reader: PublishedStructuredAssetReaderV2
+    file_asset_reader: PublishedFileAssetReaderV2
+    current_asset_lookup: Callable[[str, object, object], object | None]
 
     @property
     def ready(self) -> bool:
@@ -172,6 +186,21 @@ def build_layer1_composition(
         runtime_registry,
         descriptor_reader,
     )
+    now = lambda: datetime.now(UTC)  # noqa: E731 - protocol-compatible clock callback
+    structured_asset_reader = MongoPublishedAssetReader(
+        credential_vault,
+        current_authorizer=CurrentPublishedAssetAuthorization(
+            source_reader.resolve_published_asset,
+            now,
+        ),
+    )
+    file_asset_reader = GoogleDrivePublishedAssetReader(
+        credential_vault,
+        current_file_authorizer=CurrentPublishedFileAuthorization(
+            source_reader.resolve_published_file,
+            now,
+        ),
+    )
 
     def execute_validation(run_id: UUID) -> None:
         source_reader.execute_validation(run_id)
@@ -192,6 +221,9 @@ def build_layer1_composition(
         provider_execution_ready=any(
             item.runtime_status.value == "AVAILABLE" for item in catalog.list_definitions()
         ),
+        structured_asset_reader=structured_asset_reader,
+        file_asset_reader=file_asset_reader,
+        current_asset_lookup=source_reader.resolve_published_asset,
     )
 
 

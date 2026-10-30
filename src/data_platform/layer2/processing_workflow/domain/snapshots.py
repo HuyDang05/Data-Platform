@@ -84,10 +84,11 @@ def build_snapshot(
             edges.append(SnapshotEdge(normalize, key))
             if enabled:
                 branches.append(key)
-        gate = f"{asset.asset_id}:quality"
-        nodes.append(SnapshotNode(gate, asset.asset_id, "L2-M08", "VALIDATE_QUALITY", "GATE"))
-        for predecessor in branches or [normalize]:
-            edges.append(SnapshotEdge(predecessor, gate))
+        if policy.enable_m08:
+            gate = f"{asset.asset_id}:quality"
+            nodes.append(SnapshotNode(gate, asset.asset_id, "L2-M08", "VALIDATE_QUALITY", "GATE"))
+            for predecessor in branches or [normalize]:
+                edges.append(SnapshotEdge(predecessor, gate))
     material = {
         "policy_id": policy.policy_id,
         "policy_version": policy.version,

@@ -24,6 +24,7 @@ def cleaning_normalization_registration(
         contract_checkpoint_passed and runtime_enabled and checkpoint_approved
     )
 
+
 __all__ = [
     "NORMALIZATION_QUEUE",
     "RECOVERY_QUEUE",

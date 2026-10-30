@@ -79,13 +79,21 @@ def test_windows_worker_uses_solo_pool_while_linux_keeps_default_pool() -> None:
     assert bootstrap._worker_arguments(platform="win32") == [
         "worker",
         "--loglevel=INFO",
-        "--queues=foundation.smoke.v1,layer1.m03.runs.v1",
+        "--queues="
+        "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
+        "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1,"
+        "layer2.m04.normalization.v1,layer2.m04.recovery.v1,"
+        "layer2.m05.entity-resolution.v1,layer2.status.v1,layer2.recovery.v1",
         "--pool=solo",
     ]
     assert bootstrap._worker_arguments(platform="linux") == [
         "worker",
         "--loglevel=INFO",
-        "--queues=foundation.smoke.v1,layer1.m03.runs.v1",
+        "--queues="
+        "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
+        "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1,"
+        "layer2.m04.normalization.v1,layer2.m04.recovery.v1,"
+        "layer2.m05.entity-resolution.v1,layer2.status.v1,layer2.recovery.v1",
     ]
 
 
@@ -125,13 +133,14 @@ def test_migrate_and_status_roles_emit_machine_readable_safe_results(
         elapsed_ms=4,
     )
     runner = MagicMock()
-    runner.upgrade.return_value = (result, result)
+    runner.upgrade.return_value = (result, result, result)
     monkeypatch.setattr(bootstrap, "OrderedMigrationRunner", MagicMock(return_value=runner))
 
     assert bootstrap.main(["migrate"]) == 0
     output = json.loads(capsys.readouterr().out)
     assert output["foundation"]["current_heads"] == ["f000_0001"]
     assert output["layer1"]["current_heads"] == ["f000_0001"]
+    assert output["layer2"]["current_heads"] == ["f000_0001"]
 
     runtime.migration.execute.return_value = MigrationCompatibility(
         status="compatible",

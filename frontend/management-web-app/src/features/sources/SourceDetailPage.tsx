@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Alert, Button, Card, Descriptions, Empty, Space, Table, Tabs, Tag, Timeline, Typography} from 'antd';
 import {useCallback, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
-import {getCandidates, getManifests, getRuns, getSource, requestRun} from '../../api/management';
+import {getCandidates, getLayer2Runs, getManifests, getRuns, getSource, processLayer2Manifest, requestRun} from '../../api/management';
 import {ConnectorAssetExplorer} from './ConnectorAssetExplorer';
 import {RunStatusPanel} from './RunStatusPanel';
 
@@ -33,6 +33,8 @@ export function SourceDetailPage() {
   const runs = useQuery({queryKey: ['runs'], queryFn: getRuns});
   const candidates = useQuery({queryKey: ['candidates'], queryFn: getCandidates});
   const manifests = useQuery({queryKey: ['manifests', sourceId], queryFn: () => getManifests(sourceId)});
+  const layer2Runs = useQuery({queryKey: ['layer2', 'runs'], queryFn: getLayer2Runs});
+  const processManifest = useMutation({mutationFn: (manifestId: string) => processLayer2Manifest(manifestId), onSuccess: () => cache.invalidateQueries({queryKey: ['layer2', 'runs']})});
   const command = useMutation({mutationFn: (kind: 'validate' | 'discover') => requestRun(sourceId, kind), onSuccess: run => setRunId(run.run_id)});
   const finished = useCallback(() => {
     void cache.invalidateQueries({queryKey: ['source', sourceId]});
@@ -45,6 +47,7 @@ export function SourceDetailPage() {
   const source = query.data;
   const sourceRuns = (runs.data?.items ?? []).filter(item => item.source_id === sourceId);
   const sourceCandidates = (candidates.data?.items ?? []).filter(item => item.source_id === sourceId);
+  const sourceLayer2Runs = (layer2Runs.data?.items ?? []).filter(item => item.source_id === sourceId);
   const assets = source.assets ?? [];
   const historyError = runs.error || candidates.error || manifests.error;
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
@@ -60,7 +63,7 @@ export function SourceDetailPage() {
       {key: 'discovery', label: 'Discovery history', children: <Table rowKey="run_id" pagination={false} loading={runs.isLoading} dataSource={sourceRuns.filter(item => item.kind === 'discover')} columns={[{title: 'Run', dataIndex: 'run_id'}, {title: 'State', dataIndex: 'state', render: value => <Tag>{value}</Tag>}, {title: 'Safe result', dataIndex: 'current_step'}, {title: 'Updated', dataIndex: 'updated_at', render: value => new Date(value).toLocaleString('vi-VN')}, {title: '', render: (_, item) => <Link to={`/operations/runs/${item.run_id}`}>Chi tiết</Link>}]} />},
       {key: 'assets', label: 'Data model / Assets', children: <ConnectorAssetExplorer connectorKey={source.connector_key} assets={assets} />},
       {key: 'candidates', label: 'Candidate / Review', children: <Table rowKey="candidate_id" pagination={false} loading={candidates.isLoading} dataSource={sourceCandidates} columns={[{title: 'Candidate', dataIndex: 'candidate_id'}, {title: 'State', dataIndex: 'state', render: value => <Tag>{value}</Tag>}, {title: 'Gate', dataIndex: 'publication_gate'}, {title: '', render: (_, item) => <Link to={`/approvals/${item.candidate_id}`}>Mở review</Link>}]} />},
-      {key: 'publication', label: 'Publication / Handoff', children: <Table rowKey={item => String(item.manifest_id)} pagination={false} loading={manifests.isLoading} dataSource={manifests.data?.items ?? []} columns={[{title: 'Version', dataIndex: 'manifest_version'}, {title: 'Status', dataIndex: 'status', render: value => <Tag>{String(value)}</Tag>}, {title: 'Checksum', dataIndex: 'checksum', render: value => String(value).slice(0, 16)}, {title: 'Handoff', dataIndex: 'handoff_state', render: value => <Tag>{String(value ?? 'UNAVAILABLE')}</Tag>}, {title: 'Published', dataIndex: 'published_at', render: value => new Date(String(value)).toLocaleString('vi-VN')}]} />},
+      {key: 'publication', label: 'Publication / Handoff', children: <Space orientation="vertical" style={{width: '100%'}}>{processManifest.isError && <Alert type="error" showIcon title="Không thể xếp hàng Layer 2" description={processManifest.error.message} />}<Table rowKey={item => String(item.manifest_id)} pagination={false} loading={manifests.isLoading} dataSource={manifests.data?.items ?? []} columns={[{title: 'Version', dataIndex: 'manifest_version'}, {title: 'Status', dataIndex: 'status', render: value => <Tag>{String(value)}</Tag>}, {title: 'Checksum', dataIndex: 'checksum', render: value => String(value).slice(0, 16)}, {title: 'Handoff', dataIndex: 'handoff_state', render: value => <Tag>{String(value ?? 'UNAVAILABLE')}</Tag>}, {title: 'Published', dataIndex: 'published_at', render: value => new Date(String(value)).toLocaleString('vi-VN')}, {title: 'Layer 2', render: (_, item) => { const run = sourceLayer2Runs.find(value => value.manifest_id === String(item.manifest_id)); return run ? <Link to={`/layer2/runs/${run.run_id}`}>Mở processing run</Link> : <Button size="small" type="primary" loading={processManifest.isPending} disabled={item.status !== 'CURRENT' || item.handoff_state !== 'ACTIVE'} onClick={() => processManifest.mutate(String(item.manifest_id))}>Xử lý bằng Layer 2</Button>; }}]} /></Space>},
       {key: 'activity', label: 'Audit / Activity', children: source.activity?.length ? <Timeline items={source.activity.map((item, index) => ({key: index, children: `${String(item.action ?? 'UNKNOWN')} · ${String(item.occurred_at ?? item.timestamp ?? '')}`}))} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có audit event" />},
     ]} />
   </Space>;

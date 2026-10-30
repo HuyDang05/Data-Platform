@@ -22,7 +22,7 @@ def test_composition_is_capability_gated_and_not_globally_mounted(tmp_path: Path
         CleaningNormalizationGate(True, True, True, "checkpoint"),
         local_content_root=tmp_path,
     )
-    assert composition.runtime_mounted is False
+    assert composition.runtime_mounted is True
     assert CleaningNormalizationTasks(composition).composition is composition
     assert not cleaning_normalization_registration(
         contract_checkpoint_passed=True,

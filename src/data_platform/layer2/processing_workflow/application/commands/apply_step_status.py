@@ -56,6 +56,26 @@ class ApplyStepStatus:
                     status.checkpoint,
                 )
             uow.store.save_step(status.organization_id, changed, expected_revision=step.revision)
+            run = uow.store.get_run(status.organization_id, status.run_id)
+            if run is None:
+                raise WorkflowError("L2-M01-NOT-FOUND", "NON_RETRYABLE")
+            effective_steps = tuple(
+                changed if item.step_run_id == changed.step_run_id else item
+                for item in uow.store.list_steps(status.organization_id, status.run_id)
+            )
+            terminal = {"SUCCEEDED", "SKIPPED", "FAILED", "CANCELLED", "QUARANTINED"}
+            if effective_steps and all(item.state in terminal for item in effective_steps):
+                if run.state == "CANCEL_REQUESTED":
+                    run_state = "CANCELLED"
+                elif any(item.state == "QUARANTINED" for item in effective_steps):
+                    run_state = "QUARANTINED"
+                elif any(item.state in {"FAILED", "CANCELLED"} for item in effective_steps):
+                    run_state = "FAILED"
+                else:
+                    run_state = "SUCCEEDED"
+                if run.state not in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}:
+                    completed = run.transition(run_state, expected_revision=run.revision)
+                    uow.store.save_run(completed, expected_revision=run.revision)
             uow.commit()
             return True
 

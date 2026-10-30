@@ -133,7 +133,7 @@ def test_composition_and_sql_uow_gates(tmp_path: Path) -> None:
         uow=lambda: StoreUow(),  # type: ignore[arg-type]
         local_content_root=tmp_path,
     )
-    assert composition.runtime_mounted is False
+    assert composition.runtime_mounted is True
 
     class Session:
         committed = rolled_back = closed = False

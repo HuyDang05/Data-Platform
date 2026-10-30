@@ -23,7 +23,7 @@ def test_m02_composition_requires_all_gates_and_stays_module_local(tmp_path: Pat
         reader=reader,
         local_content_root=tmp_path,
     )
-    assert not composition.runtime_mounted
+    assert composition.runtime_mounted
 
 
 @pytest.mark.integration

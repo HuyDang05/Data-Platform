@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from .application import GatewayService, GatewayUnavailable
 from .contracts import CommandRequest, Page
 from .domain import require_page_size
 from .layer2_capabilities import project_layer2_capabilities
+from .layer2_runtime import Layer2ManagementFacade
 
 
 def _service(request: Request) -> GatewayService:
@@ -22,6 +24,18 @@ def _service(request: Request) -> GatewayService:
 
 
 Service = Annotated[GatewayService, Depends(_service)]
+
+
+def _layer2_service(request: Request) -> Layer2ManagementFacade:
+    service = getattr(request.app.state, "layer2_management", None)
+    if not isinstance(service, Layer2ManagementFacade):
+        raise GatewayUnavailable(
+            "LAYER2_RUNTIME_UNAVAILABLE", "Layer 2 runtime is not enabled", 503
+        )
+    return service
+
+
+Layer2Service = Annotated[Layer2ManagementFacade, Depends(_layer2_service)]
 
 
 def _actor(principal_id: str, roles: str, allowed_roles: frozenset[str]) -> str:
@@ -48,6 +62,101 @@ def create_management_router() -> APIRouter:
     @router.get("/layer2/capabilities")
     def layer2_capabilities() -> dict[str, object]:
         return project_layer2_capabilities()
+
+    @router.get("/layer2/overview")
+    def layer2_overview(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.overview(organization_id)
+
+    @router.get("/layer2/runs", response_model=Page)
+    def layer2_runs(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
+    ) -> Page:
+        items, next_cursor = service.runs(organization_id, cursor=cursor, limit=page_size)
+        return Page(items=items, next_cursor=next_cursor)
+
+    @router.get("/layer2/runs/{run_id}")
+    def layer2_run(
+        run_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.run(organization_id, run_id)
+
+    @router.get("/layer2/runs/{run_id}/steps", response_model=Page)
+    def layer2_steps(
+        run_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.steps(organization_id, run_id))
+
+    @router.get("/layer2/runs/{run_id}/assets", response_model=Page)
+    def layer2_assets(
+        run_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.assets(organization_id, run_id))
+
+    @router.get("/layer2/runs/{run_id}/outputs", response_model=Page)
+    def layer2_outputs(
+        run_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.outputs(organization_id, run_id))
+
+    @router.post("/layer2/manifests/{manifest_id}/actions/process", status_code=202)
+    def layer2_process_manifest(
+        manifest_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable(
+                "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
+            )
+        return service.process_manifest(organization_id, manifest_id)
+
+    @router.post("/layer2/runs/{run_id}/actions/{action}", status_code=202)
+    def layer2_control_run(
+        run_id: str,
+        action: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if action not in {"retry", "cancel"}:
+            raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid action", 422)
+        return service.control(organization_id, run_id, action, principal_id)
+
+    @router.get("/layer2/entities", response_model=Page)
+    def layer2_entities(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        page_size: int = Query(default=50, ge=1, le=200),
+    ) -> Page:
+        return Page(items=service.entities(organization_id, limit=page_size))
+
+    @router.get("/layer2/entities/{entity_id}")
+    def layer2_entity(
+        entity_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.entity(organization_id, entity_id)
 
     @router.get("/connectors/{connector_key}")
     def connector(connector_key: str, service: Service) -> dict[str, Any]:
@@ -228,6 +337,7 @@ def create_management_router() -> APIRouter:
     def candidate_action(
         candidate_id: str,
         action: str,
+        request: Request,
         service: Service,
         body: Annotated[dict[str, Any], Body()],
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
@@ -242,12 +352,17 @@ def create_management_router() -> APIRouter:
                 raise GatewayUnavailable(
                     "MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "idempotency key is required", 422
                 )
-            return service.publish_candidate(
+            result = service.publish_candidate(
                 candidate_id,
                 {**body, "organization_id": organization_id, "correlation_id": correlation_id},
                 actor,
                 idempotency_key,
             )
+            layer2 = getattr(request.app.state, "layer2_management", None)
+            if isinstance(layer2, Layer2ManagementFacade):
+                with suppress(Exception):
+                    layer2.process_manifest(organization_id, str(result["manifest_id"]))
+            return result
         if action not in {"approve", "reject", "request-changes"}:
             raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid candidate action", 422)
         return service.decide_candidate(

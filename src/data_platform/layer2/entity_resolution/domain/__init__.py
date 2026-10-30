@@ -1,6 +1,5 @@
 """Framework-free deterministic entity-resolution domain."""
 
-
 from .bindings import binding_digest, require_binding, semantic_effect_key
 from .blocking import BlockHit, CandidateSeed, generate_candidates
 from .canonicalization import canonical_json, canonical_pair, digest, round_half_even

@@ -97,5 +97,17 @@ class LocalExtractionContentStore:
         path.unlink()
         return True
 
+    def read_raw_reference(self, reference: str) -> bytes:
+        """Resolve a checksum-only parser reference without exposing a host path."""
+        prefix = "m03-raw://"
+        checksum = reference.removeprefix(prefix)
+        if not reference.startswith(prefix) or len(checksum) != 64:
+            raise ValueError("L2-M03-RAW-REFERENCE-INVALID")
+        for path in self._root.glob("*/raw/*.sealed"):
+            payload = path.read_bytes()
+            if hashlib.sha256(payload).hexdigest() == checksum:
+                return payload
+        raise ValueError("L2-M03-NOT-FOUND")
+
 
 __all__ = ["LocalExtractionContentStore"]

@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Literal, cast
+from uuid import uuid4
 
 import uvicorn
 from celery import Celery
 from celery.signals import worker_process_init
 from fastapi import FastAPI
+from sqlalchemy import select
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
@@ -51,18 +55,104 @@ from data_platform.foundation.infrastructure.queue.smoke_publisher import (
 )
 from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, register_smoke_task
 from data_platform.layer1.composition import Layer1Composition, build_layer1_composition
+from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, PublishedAssetV1
+from data_platform.layer1.validation_discovery.infrastructure.db.models import OutboxEventRow
+from data_platform.layer2.cleaning_normalization.infrastructure.db import (
+    SqlNormalizationUnitOfWorkFactory,
+)
+from data_platform.layer2.composition import (
+    Layer2CapabilityGate,
+    Layer2FoundationComposition,
+    build_layer2_foundation_composition,
+)
+from data_platform.layer2.database_api_mcp_ingestion.application.status import status_state
+from data_platform.layer2.database_api_mcp_ingestion.domain import SourceBinding
+from data_platform.layer2.database_api_mcp_ingestion.domain.errors import (
+    BindingError,
+    IngestionError,
+)
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db import (
+    SqlIngestionUnitOfWork,
+)
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.layer1_reader import (
+    Layer1StructuredReaderAdapter,
+)
+from data_platform.layer2.database_api_mcp_ingestion.ports import (
+    UnitOfWorkFactory as IngestionUnitOfWorkFactory,
+)
+from data_platform.layer2.document_extraction.infrastructure.content import (
+    build_local_content_store as build_extraction_content_store,
+)
+from data_platform.layer2.document_extraction.infrastructure.content.local import (
+    LocalExtractionContentStore,
+)
+from data_platform.layer2.document_extraction.infrastructure.db import SqlExtractionUnitOfWork
+from data_platform.layer2.document_extraction.infrastructure.parser_registry import (
+    StaticParserRegistry,
+)
+from data_platform.layer2.document_extraction.infrastructure.parsers import (
+    DocxDocumentParser,
+    PdfDocumentParser,
+    StrictTextParser,
+)
+from data_platform.layer2.document_extraction.ports import (
+    UnitOfWorkFactory as ExtractionUnitOfWorkFactory,
+)
+from data_platform.layer2.entity_resolution.application.commands.consume_step import (
+    ConsumeResolutionStep,
+)
+from data_platform.layer2.entity_resolution.application.models import ResolutionCommand
+from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
+    SqlResolutionUnitOfWorkFactory,
+)
+from data_platform.layer2.processing_workflow.infrastructure.db import (
+    SqlDeliveryStore,
+    SqlWorkflowStore,
+)
+from data_platform.layer2.processing_workflow.infrastructure.db import (
+    SqlUnitOfWork as SqlWorkflowUnitOfWork,
+)
+from data_platform.layer2.processing_workflow.infrastructure.messaging.dispatcher import (
+    OutboxDispatcher,
+)
+from data_platform.layer2.processing_workflow.ports.messaging import DeliveryIntent
+from data_platform.layer2.processing_workflow.public.v1 import (
+    CheckpointReferenceV1,
+    ManifestIntakeReceiptV1,
+    ProcessingStepCommandV1,
+    ProcessingStepStatusV1,
+)
+from data_platform.layer2.processing_workflow.workers.tasks import consume_manifest_task
+from data_platform.layer2.worker_registry import register_layer2_step_workers
 from data_platform.layer5.management_gateway.api import (
     create_management_router,
     gateway_error_response,
 )
 from data_platform.layer5.management_gateway.application import GatewayUnavailable
+from data_platform.layer5.management_gateway.layer2_runtime import (
+    CONSUME_MANIFEST_TASK,
+    M01_QUEUE,
+    Layer2ManagementFacade,
+)
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2r_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
+LAYER2_QUEUES = (
+    M01_QUEUE,
+    "layer2.m02.nosql-ingestion.v1",
+    "layer2.m03.document-extraction.v1",
+    "layer2.m04.normalization.v1",
+    "layer2.m04.recovery.v1",
+    "layer2.m05.entity-resolution.v1",
+    "layer2.status.v1",
+    "layer2.recovery.v1",
+)
+LAYER1_LAYER2_OUTBOX_TASK = "layer1.m03.dispatch_layer2_publications"
+M02_PROCESS_TASK = "layer2.m02.process_step"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +172,8 @@ class RuntimeContainer:
     reconcile_smoke: ReconcileExpiredSmokeRuns
     record_audit: RecordAudit
     layer1: Layer1Composition
+    layer2: Layer2FoundationComposition | None = None
+    layer2_management: Layer2ManagementFacade | None = None
 
 
 def _build_identity_from_environment() -> ApplicationBuild:
@@ -104,6 +196,354 @@ def _build_identity_from_environment() -> ApplicationBuild:
         built_at=datetime.fromisoformat(built_at.replace("Z", "+00:00")),
         supported_migration_heads=migration_heads,
     )
+
+
+def _build_layer2_runtime(
+    settings: EnvironmentConfiguration,
+    database: DatabaseRuntime,
+    celery: Celery,
+    layer1: Layer1Composition,
+) -> tuple[Layer2FoundationComposition | None, Layer2ManagementFacade | None]:
+    if not settings.enable_layer2_runtime:
+        return None, None
+    root = settings.layer2_content_root
+    if root is None:  # pragma: no cover - settings validation owns this invariant
+        raise ValueError("layer2_content_root is required")
+    profile: Literal["development", "checkpoint"] = (
+        "development" if settings.profile == "development" else "checkpoint"
+    )
+
+    def resolve_handoff(
+        binding: SourceBinding,
+    ) -> tuple[ConnectorReadReferenceV1, PublishedAssetV1]:
+        current = layer1.current_asset_lookup(
+            binding.organization_id,
+            binding.reference_id,
+            binding.asset_id,
+        )
+        if not isinstance(current, tuple) or len(current) != 2:
+            raise BindingError("L2-M02-BINDING-MISMATCH")
+        return cast(tuple[ConnectorReadReferenceV1, PublishedAssetV1], current)
+
+    structured_reader = Layer1StructuredReaderAdapter(
+        layer1.structured_asset_reader,
+        resolve_handoff,
+    )
+    extraction_content = build_extraction_content_store(profile, root / "m03")
+    extraction_content_impl = cast(LocalExtractionContentStore, extraction_content)
+    read_raw_reference = extraction_content_impl.read_raw_reference
+    parsers = StaticParserRegistry(
+        PdfDocumentParser(read_raw_reference),
+        DocxDocumentParser(read_raw_reference),
+        StrictTextParser(read_raw_reference),
+    )
+
+    def workflow_uow() -> SqlWorkflowUnitOfWork:
+        return SqlWorkflowUnitOfWork(database.session_factory, SqlWorkflowStore)
+
+    def ingestion_uow() -> SqlIngestionUnitOfWork:
+        return SqlIngestionUnitOfWork(database.session_factory())
+
+    def extraction_uow() -> SqlExtractionUnitOfWork:
+        return SqlExtractionUnitOfWork(database.session_factory)
+
+    layer2 = build_layer2_foundation_composition(
+        Layer2CapabilityGate(
+            contract_bridge_passed=True,
+            profile=profile,
+            enable_processing_workflow=True,
+            processing_workflow_checkpoint_approved=True,
+            enable_database_api_mcp_ingestion=True,
+            database_api_mcp_ingestion_checkpoint_approved=True,
+            enable_document_extraction=True,
+            document_extraction_checkpoint_approved=True,
+            file_reader_v2_enabled=True,
+            enable_cleaning_normalization=True,
+            cleaning_normalization_checkpoint_approved=True,
+            enable_entity_resolution=True,
+            entity_resolution_checkpoint_approved=True,
+        ),
+        workflow_uow=workflow_uow,
+        nosql_reader=structured_reader,
+        nosql_content_root=root / "m02",
+        ingestion_uow=cast(IngestionUnitOfWorkFactory, ingestion_uow),
+        document_reader=layer1.file_asset_reader,
+        document_parsers=parsers,
+        document_uow=cast(ExtractionUnitOfWorkFactory, extraction_uow),
+        document_content=extraction_content,
+        normalization_content_root=root / "m04",
+        normalization_uow=SqlNormalizationUnitOfWorkFactory(database.session_factory),
+        resolution_uow=SqlResolutionUnitOfWorkFactory(database.session_factory),
+        resolution_content_root=root / "m05",
+    )
+    workflow = layer2.processing_workflow
+    if workflow is None:  # pragma: no cover - gate configuration above is closed
+        raise ValueError("M01 composition is required")
+    ingestion = layer2.database_api_mcp_ingestion
+    if ingestion is None:  # pragma: no cover - gate configuration above is closed
+        raise ValueError("M02 composition is required")
+
+    # Only sealed-output executors may receive M01 deliveries.  M03-M05 are
+    # registered below so the shared Celery runtime owns their stable names and
+    # queues, but their activation stays closed until each handler emits a
+    # terminal ProcessingStepStatusV1 and advances M01.
+    task_by_module = {"L2-M02": (M02_PROCESS_TASK, LAYER2_QUEUES[1])}
+
+    class CeleryStepPublisher:
+        def publish(self, delivery: DeliveryIntent) -> None:
+            command = ProcessingStepCommandV1.model_validate_json(delivery.payload)
+            target = task_by_module.get(command.target_module)
+            if target is None:
+                raise ValueError("target module worker is not registered")
+            celery.send_task(
+                target[0],
+                args=[delivery.payload.decode("utf-8")],
+                queue=target[1],
+                ignore_result=True,
+            )
+
+    dispatcher = OutboxDispatcher(
+        SqlDeliveryStore(database.session_factory),
+        CeleryStepPublisher(),
+    )
+
+    def apply_status_and_continue(status: ProcessingStepStatusV1) -> None:
+        if not workflow.apply_step_status(status):
+            return
+        workflow.dispatch_ready_steps(status.organization_id, status.run_id)
+        dispatcher.dispatch()
+
+    def consume_layer1_manifest(payload: str) -> dict[str, object]:
+        receipt = cast(
+            ManifestIntakeReceiptV1,
+            consume_manifest_task(workflow, payload.encode("utf-8")),
+        )
+        dispatched = 0
+        if receipt.processing_run_id is not None:
+            dispatched = workflow.dispatch_ready_steps(
+                receipt.organization_id,
+                receipt.processing_run_id,
+            )
+            dispatcher.dispatch()
+        return {
+            "outcome": receipt.outcome,
+            "processing_run_id": (
+                str(receipt.processing_run_id) if receipt.processing_run_id else None
+            ),
+            "dispatched_steps": dispatched,
+        }
+
+    celery.task(
+        name=CONSUME_MANIFEST_TASK,
+        queue=M01_QUEUE,
+        acks_late=True,
+        ignore_result=True,
+    )(consume_layer1_manifest)
+
+    def process_m02_step(payload: str) -> dict[str, object]:
+        command = ProcessingStepCommandV1.model_validate_json(payload)
+        try:
+            intake = ingestion.consume_step(command)
+            result = ingestion.ingest_next_batch(command.context.organization_id, intake.session_id)
+            while not result.terminal:
+                result = ingestion.ingest_next_batch(
+                    command.context.organization_id, intake.session_id
+                )
+            with ingestion_uow() as uow:
+                receipt = uow.store.get_batch_by_artifact(
+                    command.context.organization_id, result.artifact_id
+                )
+                checkpoint = uow.store.get_checkpoint(
+                    command.context.organization_id, intake.session_id
+                )
+            if receipt is None or checkpoint is None:
+                raise BindingError("L2-M02-NOT-FOUND")
+            effect_receipt = hashlib.sha256(
+                f"{command.semantic_effect_key}:{receipt.content_checksum}".encode()
+            ).hexdigest()
+            status = ProcessingStepStatusV1.model_validate(
+                {
+                    "status_id": uuid4(),
+                    "command_id": command.command_id,
+                    "organization_id": command.context.organization_id,
+                    "run_id": command.context.run_id,
+                    "step_run_id": command.context.step_run_id,
+                    "producer_module": "L2-M02",
+                    "state": "SUCCEEDED",
+                    "attempt": command.attempt,
+                    "fencing_token": command.fencing_token,
+                    "retryable": False,
+                    "reason_code": None,
+                    "checkpoint": CheckpointReferenceV1(
+                        checkpoint_reference_id=checkpoint.checkpoint_reference_id,
+                        owner_module="L2-M02",
+                        checkpoint_version="1.0",
+                        checkpoint_id=str(checkpoint.checkpoint_reference_id),
+                        checksum_sha256=checkpoint.checksum,
+                    ),
+                    "output_artifacts": (
+                        {
+                            "artifact_id": receipt.batch_reference_id,
+                            "artifact_kind": "RAW_ENVELOPE_BATCH",
+                            "artifact_version": 1,
+                            "checksum_sha256": receipt.content_checksum,
+                        },
+                    ),
+                    "evidence": (),
+                    "effect_receipt_id": effect_receipt,
+                    "occurred_at": datetime.now(UTC),
+                    "correlation": command.context.correlation,
+                }
+            )
+        except IngestionError as error:
+            state = status_state(error)
+            status = ProcessingStepStatusV1.model_validate(
+                {
+                    "status_id": uuid4(),
+                    "command_id": command.command_id,
+                    "organization_id": command.context.organization_id,
+                    "run_id": command.context.run_id,
+                    "step_run_id": command.context.step_run_id,
+                    "producer_module": "L2-M02",
+                    "state": state,
+                    "attempt": command.attempt,
+                    "fencing_token": command.fencing_token,
+                    "retryable": state == "RETRYABLE_FAILED",
+                    "reason_code": error.code,
+                    "checkpoint": None,
+                    "output_artifacts": (),
+                    "evidence": (),
+                    "effect_receipt_id": None,
+                    "occurred_at": datetime.now(UTC),
+                    "correlation": command.context.correlation,
+                }
+            )
+        apply_status_and_continue(status)
+        return {"state": status.state, "step_run_id": str(status.step_run_id)}
+
+    celery.task(
+        name=M02_PROCESS_TASK,
+        queue=LAYER2_QUEUES[1],
+        acks_late=True,
+        ignore_result=True,
+    )(process_m02_step)
+
+    extraction = layer2.document_extraction
+    normalization = layer2.cleaning_normalization
+    resolution = layer2.entity_resolution
+    if extraction is None or normalization is None or resolution is None:
+        raise ValueError("M03-M05 compositions are required for worker registration")
+
+    def process_m03_step(payload: str) -> dict[str, object]:
+        command = ProcessingStepCommandV1.model_validate_json(payload)
+        result = extraction.consume_step(command)
+        return {
+            "state": "ACCEPTED",
+            "module": "L2-M03",
+            "step_run_id": str(command.context.step_run_id),
+            "session_id": str(result.session.session_id),
+            "duplicate": result.duplicate,
+        }
+
+    def process_m04_step(payload: str) -> dict[str, object]:
+        command = ProcessingStepCommandV1.model_validate_json(payload)
+        result = normalization.consume_step(command)
+        return {
+            "state": "ACCEPTED",
+            "module": "L2-M04",
+            "step_run_id": str(command.context.step_run_id),
+            "session_id": str(result.session_id),
+            "duplicate": result.duplicate,
+        }
+
+    resolution_intake = ConsumeResolutionStep(resolution.uow_factory)
+
+    def process_m05_step(payload: str) -> dict[str, object]:
+        command = ProcessingStepCommandV1.model_validate_json(payload)
+        if command.target_module != "L2-M05" or command.operation != "RESOLVE_ENTITIES":
+            raise ValueError("command is not routed to L2-M05")
+        if len(command.input_artifacts) != 1:
+            raise ValueError("M05 command requires one immutable M04 artifact")
+        artifact = command.input_artifacts[0]
+        result = resolution_intake(
+            ResolutionCommand(
+                organization_id=command.context.organization_id,
+                command_id=str(command.command_id),
+                input_artifact_id=str(artifact.artifact_id),
+                input_root=artifact.checksum_sha256,
+                semantic_effect_key=command.semantic_effect_key,
+                fencing_token=command.fencing_token,
+            )
+        )
+        return {
+            "state": result.state,
+            "module": "L2-M05",
+            "step_run_id": str(command.context.step_run_id),
+            "reference_id": result.reference_id,
+        }
+
+    registered_step_workers = register_layer2_step_workers(
+        celery,
+        {
+            "L2-M03": process_m03_step,
+            "L2-M04": process_m04_step,
+            "L2-M05": process_m05_step,
+        },
+    )
+
+    def dispatch_layer2_publications() -> int:
+        dispatched = 0
+        with database.session_factory() as session:
+            events = tuple(
+                session.scalars(
+                    select(OutboxEventRow)
+                    .where(
+                        OutboxEventRow.event_type == "layer1.source-manifest.published.v1",
+                        OutboxEventRow.state == "PENDING",
+                    )
+                    .order_by(OutboxEventRow.occurred_at)
+                    .limit(100)
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            for event in events:
+                envelope = event.payload
+                celery.send_task(
+                    CONSUME_MANIFEST_TASK,
+                    args=[json.dumps(envelope, sort_keys=True, separators=(",", ":"))],
+                    queue=M01_QUEUE,
+                    ignore_result=True,
+                )
+                event.state = "PUBLISHED"
+                event.attempts += 1
+                event.leased_until = None
+                event.lease_owner = None
+                dispatched += 1
+            session.commit()
+        return dispatched
+
+    celery.task(
+        name=LAYER1_LAYER2_OUTBOX_TASK,
+        queue=M01_QUEUE,
+        acks_late=True,
+        ignore_result=True,
+    )(dispatch_layer2_publications)
+    management = Layer2ManagementFacade(
+        workflow,
+        celery,
+        layer1.management_gateway,
+        runtime_status={
+            "L2-M01": "AVAILABLE",
+            "L2-M02": "AVAILABLE",
+            "L2-M03": "REGISTERED" if "L2-M03" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M04": "REGISTERED" if "L2-M04" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M05": "REGISTERED" if "L2-M05" in registered_step_workers else "NOT_REGISTERED",
+            "L2-M06": "NOT_IMPLEMENTED",
+            "L2-M07": "NOT_IMPLEMENTED",
+            "L2-M08": "NOT_IMPLEMENTED",
+        },
+    )
+    return layer2, management
 
 
 def build_runtime(
@@ -181,6 +621,12 @@ def build_runtime(
         ),
         enable_google_drive_runtime=runtime_settings.google_drive_runtime_enabled,
     )
+    layer2, layer2_management = _build_layer2_runtime(
+        runtime_settings,
+        database,
+        celery,
+        layer1,
+    )
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,
@@ -195,6 +641,8 @@ def build_runtime(
         reconcile_smoke=reconcile_smoke,
         record_audit=record_audit,
         layer1=layer1,
+        layer2=layer2,
+        layer2_management=layer2_management,
     )
 
 
@@ -207,6 +655,12 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         app.state.container = runtime
         try:
             runtime.reconcile_smoke.execute()
+            if runtime.layer2 is not None:
+                runtime.celery.send_task(
+                    LAYER1_LAYER2_OUTBOX_TASK,
+                    queue=M01_QUEUE,
+                    ignore_result=True,
+                )
             yield
         finally:
             runtime.database.close()
@@ -222,6 +676,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     )
     app.state.container = runtime
     app.state.management_gateway = runtime.layer1.management_gateway
+    app.state.layer2_management = runtime.layer2_management
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())
     return app
@@ -238,7 +693,7 @@ def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
     arguments = [
         "worker",
         "--loglevel=INFO",
-        f"--queues={FOUNDATION_QUEUE},{LAYER1_RUN_QUEUE}",
+        f"--queues={','.join((FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES))}",
     ]
     if platform == "win32":
         arguments.append("--pool=solo")
@@ -267,7 +722,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments.role == "migrate":
         try:
             try:
-                foundation_result, layer1_result = OrderedMigrationRunner(
+                foundation_result, layer1_result, layer2_result = OrderedMigrationRunner(
                     runtime.database.engine
                 ).upgrade()
             except PlatformError as error:
@@ -279,6 +734,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "status": "succeeded",
                         "foundation": foundation_result.as_dict(),
                         "layer1": layer1_result.as_dict(),
+                        "layer2": layer2_result.as_dict(),
                     },
                     sort_keys=True,
                 )

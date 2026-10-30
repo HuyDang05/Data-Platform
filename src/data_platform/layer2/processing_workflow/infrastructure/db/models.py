@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     UniqueConstraint,
@@ -50,6 +51,7 @@ class InboxRecordRow(Base):
     processing_run_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     first_received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class SemanticIntakeKeyRow(Base):
@@ -93,6 +95,7 @@ class ProcessingRunRow(Base):
     attempts_consumed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class WorkflowSnapshotRow(Base):
@@ -107,6 +110,7 @@ class WorkflowSnapshotRow(Base):
     max_attempts_per_step: Mapped[int] = mapped_column(Integer, nullable=False)
     max_total_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
     sealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class SnapshotAssetRow(Base):
@@ -158,6 +162,7 @@ class StepRunRow(Base):
     checkpoint_reference_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     effect_receipt_id: Mapped[str | None] = mapped_column(String(64))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class CheckpointReferenceRow(Base):
@@ -173,6 +178,7 @@ class CheckpointReferenceRow(Base):
     checkpoint_id: Mapped[str] = mapped_column(String(256), nullable=False)
     checksum_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class StepArtifactLinkRow(Base):
@@ -207,6 +213,7 @@ class ControlCommandRow(Base):
     outcome_run_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     resulting_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class CommandDeliveryRow(Base):
@@ -226,6 +233,7 @@ class CommandDeliveryRow(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+    domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class EffectReceiptLinkRow(Base):
@@ -233,9 +241,9 @@ class EffectReceiptLinkRow(Base):
     organization_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     semantic_effect_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     receipt_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    producer_module: Mapped[str] = mapped_column(String(16), nullable=False)
-    command_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
-    checksum_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    producer_module: Mapped[str | None] = mapped_column(String(16))
+    command_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    checksum_sha256: Mapped[str | None] = mapped_column(String(64))
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

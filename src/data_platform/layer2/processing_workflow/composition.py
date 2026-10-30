@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from uuid6 import uuid7
@@ -53,13 +53,15 @@ class ProcessingWorkflowComposition:
     dispatch_ready_steps: DispatchReadySteps
     recover_leases: RecoverLeases
     read_runs: ReadRuns
-    store: InMemoryWorkflowStore
+    store: Any
+    uow_factory: UnitOfWorkFactory
 
 
 def build_processing_workflow_composition(
     gate: ProcessingWorkflowGate,
     *,
     store: InMemoryWorkflowStore | None = None,
+    uow_factory: UnitOfWorkFactory | None = None,
     policy: WorkflowPolicy | None = None,
     clock: Clock | None = None,
     ids: IdGenerator | None = None,
@@ -68,20 +70,29 @@ def build_processing_workflow_composition(
         raise ValueError("CP-L2-00 contract bridge capability is required")
     if not gate.runtime_enabled or not gate.checkpoint_approved:
         raise ValueError("M01 runtime requires explicit CP-L2-01 approval")
-    backing_store = store or InMemoryWorkflowStore()
+    if store is not None and uow_factory is not None:
+        raise ValueError("provide either store or uow_factory, not both")
+    backing_store: Any = store
+    selected_uow_factory = uow_factory
+    if selected_uow_factory is None:
+        backing_store = store or InMemoryWorkflowStore()
 
-    def create_uow() -> InMemoryUnitOfWork:
-        return InMemoryUnitOfWork(backing_store)
+        def create_uow() -> InMemoryUnitOfWork:
+            return InMemoryUnitOfWork(backing_store)
 
-    uow_factory = cast(UnitOfWorkFactory, create_uow)
+        selected_uow_factory = cast(UnitOfWorkFactory, create_uow)
     selected_policy = policy or WorkflowPolicy(
-        "default-processing-policy",
+        "thesis-m01-m05-v1",
         "1.0",
-        "0" * 64,
+        "10b6795d90728ecb959cc4979f31a11b85deb6cc4b1f7df2bb62842700f3165d",
         timedelta(hours=1),
         timedelta(minutes=5),
         3,
         7000,
+        enable_m05=True,
+        enable_m06=False,
+        enable_m07=False,
+        enable_m08=False,
     )
     policies = ImmutablePolicyCatalog(
         {selected_policy.policy_id: selected_policy},
@@ -91,18 +102,21 @@ def build_processing_workflow_composition(
     runtime_clock = clock or SystemClock()
     runtime_ids = ids or Uuid7Generator()
     return ProcessingWorkflowComposition(
-        consume_manifest=ConsumeManifest(uow_factory, policies, runtime_clock, runtime_ids),
-        apply_step_status=ApplyStepStatus(uow_factory),
-        control_run=ControlRun(uow_factory, runtime_ids),
+        consume_manifest=ConsumeManifest(
+            selected_uow_factory, policies, runtime_clock, runtime_ids
+        ),
+        apply_step_status=ApplyStepStatus(selected_uow_factory),
+        control_run=ControlRun(selected_uow_factory, runtime_ids),
         dispatch_ready_steps=DispatchReadySteps(
-            uow_factory,
+            selected_uow_factory,
             runtime_clock,
             runtime_ids,
             lease_interval=selected_policy.lease_interval,
         ),
-        recover_leases=RecoverLeases(uow_factory),
-        read_runs=ReadRuns(uow_factory),
+        recover_leases=RecoverLeases(selected_uow_factory),
+        read_runs=ReadRuns(selected_uow_factory),
         store=backing_store,
+        uow_factory=selected_uow_factory,
     )
 
 
