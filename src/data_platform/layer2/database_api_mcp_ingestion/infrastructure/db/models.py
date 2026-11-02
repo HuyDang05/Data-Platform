@@ -32,6 +32,12 @@ class Base(DeclarativeBase):
     )
 
 
+class Wave1Base(DeclarativeBase):
+    """Metadata introduced after the immutable l2m02_0001 revision."""
+
+    metadata = MetaData(schema=LAYER2_SCHEMA)
+
+
 class CommandInboxRow(Base):
     __tablename__ = "m02_command_inbox"
     organization_id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -110,6 +116,49 @@ class BatchReceiptRow(Base):
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     state: Mapped[str] = mapped_column(String(24), nullable=False)
     committed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CollectionRootRow(Wave1Base):
+    __tablename__ = "m02_collection_roots"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "session_id", name="m02_collection_session"),
+    )
+    organization_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    root_reference_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    root_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    page_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    total_record_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    total_canonical_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    first_page_sequence: Mapped[int | None] = mapped_column(BigInteger)
+    last_page_sequence: Mapped[int | None] = mapped_column(BigInteger)
+    source_observed_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_observed_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terminal_checkpoint_reference_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=False
+    )
+    format_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CollectionPageRow(Wave1Base):
+    __tablename__ = "m02_collection_pages"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "root_reference_id",
+            "batch_reference_id",
+            name="m02_collection_page_artifact",
+        ),
+    )
+    organization_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    root_reference_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    batch_reference_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    record_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    canonical_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class RawEnvelopeIndexRow(Base):
@@ -195,4 +244,4 @@ class ContentStagingRow(Base):
     attempt_count: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
-__all__ = ["LAYER2_SCHEMA", "Base"]
+__all__ = ["LAYER2_SCHEMA", "Base", "Wave1Base"]

@@ -20,12 +20,14 @@ class ParserUnitInput:
     max_bytes: int
     max_elements: int
     timeout_seconds: int
+    start_secondary: int = 0
 
     def __post_init__(self) -> None:
         if self.format not in {"PDF", "DOCX", "TXT"}:
             raise ValueError("unregistered parser format")
         if (
             self.start_position < 0
+            or self.start_secondary < 0
             or min(
                 self.max_bytes,
                 self.max_elements,
@@ -46,11 +48,12 @@ class ParserUnitResult:
     next_position: int
     complete: bool
     canonical_bytes: int
+    next_secondary: int = 0
 
     def __post_init__(self) -> None:
         if not self.elements:
             raise ValueError("parser unit cannot commit an empty result")
-        if self.next_position < 1 or self.canonical_bytes < 1:
+        if self.next_position < 1 or self.next_secondary < 0 or self.canonical_bytes < 1:
             raise ValueError("parser result must advance")
         orders = [item.reading_order for item in self.elements]
         if orders != sorted(orders) or len(orders) != len(set(orders)):

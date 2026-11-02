@@ -26,6 +26,7 @@ def commands() -> tuple[tuple[str, ...], ...]:
         (sys.executable, "-m", "data_platform.bootstrap", "migrate"),
         (sys.executable, "-m", "data_platform.bootstrap", "api"),
         (sys.executable, "-m", "data_platform.bootstrap", "worker"),
+        (sys.executable, "-m", "data_platform.bootstrap", "scheduler"),
         (npm, "run", "dev"),
     )
 
@@ -82,7 +83,7 @@ def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str =
 
 def run() -> None:
     _require_free_management_ports()
-    migration, api, worker, frontend = commands()
+    migration, api, worker, scheduler, frontend = commands()
     environment = os.environ.copy()
     git = shutil.which("git")
     revision = ""
@@ -107,6 +108,7 @@ def run() -> None:
     processes = [
         subprocess.Popen(api, cwd=ROOT, env=environment),  # noqa: S603
         subprocess.Popen(worker, cwd=ROOT, env=environment),  # noqa: S603
+        subprocess.Popen(scheduler, cwd=ROOT, env=environment),  # noqa: S603
         subprocess.Popen(frontend, cwd=FRONTEND, env=environment),  # noqa: S603
     ]
     try:
@@ -123,7 +125,7 @@ def run() -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", action="store_true", help="Print the four commands only")
+    parser.add_argument("--dry-run", action="store_true", help="Print the five commands only")
     arguments = parser.parse_args(argv)
     if arguments.dry_run:
         for command in commands():

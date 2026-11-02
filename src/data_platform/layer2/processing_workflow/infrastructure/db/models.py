@@ -161,6 +161,8 @@ class StepRunRow(Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checkpoint_reference_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     effect_receipt_id: Mapped[str | None] = mapped_column(String(64))
+    terminal_reason_code: Mapped[str | None] = mapped_column(String(64))
+    blocked_by_step_run_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     domain_payload: Mapped[bytes | None] = mapped_column(LargeBinary)
 

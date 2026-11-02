@@ -1,0 +1,227 @@
+{
+  "$defs": {
+    "ImmutableArtifactReferenceV1": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "artifact_kind": {
+          "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+          "title": "Artifact Kind",
+          "type": "string"
+        },
+        "artifact_version": {
+          "minimum": 1,
+          "title": "Artifact Version",
+          "type": "integer"
+        },
+        "checksum_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Checksum Sha256",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "artifact_kind",
+        "artifact_version",
+        "checksum_sha256"
+      ],
+      "title": "ImmutableArtifactReferenceV1",
+      "type": "object"
+    },
+    "RawEnvelopeBatchReferenceV1": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/ImmutableArtifactReferenceV1"
+        },
+        "asset_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "batch_checksum": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Batch Checksum",
+          "type": "string"
+        },
+        "batch_reference_id": {
+          "format": "uuid",
+          "title": "Batch Reference Id",
+          "type": "string"
+        },
+        "batch_sequence": {
+          "minimum": 1,
+          "title": "Batch Sequence",
+          "type": "integer"
+        },
+        "canonical_size_bytes": {
+          "maximum": 33554432,
+          "minimum": 0,
+          "title": "Canonical Size Bytes",
+          "type": "integer"
+        },
+        "checkpoint_reference_id": {
+          "format": "uuid",
+          "title": "Checkpoint Reference Id",
+          "type": "string"
+        },
+        "config_version_id": {
+          "format": "uuid",
+          "title": "Config Version Id",
+          "type": "string"
+        },
+        "format_version": {
+          "const": "M02-RAW-BATCH-1",
+          "default": "M02-RAW-BATCH-1",
+          "title": "Format Version",
+          "type": "string"
+        },
+        "manifest_id": {
+          "format": "uuid",
+          "title": "Manifest Id",
+          "type": "string"
+        },
+        "manifest_version": {
+          "minimum": 1,
+          "title": "Manifest Version",
+          "type": "integer"
+        },
+        "organization_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "record_count": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Record Count",
+          "type": "integer"
+        },
+        "reference_id": {
+          "format": "uuid",
+          "title": "Reference Id",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source_id": {
+          "format": "uuid",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_observed_from": {
+          "format": "date-time",
+          "title": "Source Observed From",
+          "type": "string"
+        },
+        "source_observed_to": {
+          "format": "date-time",
+          "title": "Source Observed To",
+          "type": "string"
+        },
+        "step_run_id": {
+          "format": "uuid",
+          "title": "Step Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "organization_id",
+        "run_id",
+        "step_run_id",
+        "source_id",
+        "config_version_id",
+        "manifest_id",
+        "manifest_version",
+        "reference_id",
+        "asset_id",
+        "batch_reference_id",
+        "batch_sequence",
+        "artifact",
+        "record_count",
+        "canonical_size_bytes",
+        "batch_checksum",
+        "checkpoint_reference_id",
+        "source_observed_from",
+        "source_observed_to"
+      ],
+      "title": "RawEnvelopeBatchReferenceV1",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "next_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Cursor"
+    },
+    "organization_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "pages": {
+      "items": {
+        "$ref": "#/$defs/RawEnvelopeBatchReferenceV1"
+      },
+      "maxItems": 500,
+      "title": "Pages",
+      "type": "array"
+    },
+    "root_checksum": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Root Checksum",
+      "type": "string"
+    },
+    "root_reference_id": {
+      "format": "uuid",
+      "title": "Root Reference Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "organization_id",
+    "root_reference_id",
+    "root_checksum",
+    "pages"
+  ],
+  "title": "RawEnvelopeCollectionPageV1",
+  "type": "object"
+}

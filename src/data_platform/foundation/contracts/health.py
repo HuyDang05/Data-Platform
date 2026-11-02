@@ -17,7 +17,7 @@ LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "foundation": "f000_0001",
     "layer1_m01": "l1m01_0001",
     "layer1_m03": "l1m03_0002",
-    "layer2_m01_m05": "l2r_0001",
+    "layer2_m01_m05": "l2w1_0001",
 }
 
 

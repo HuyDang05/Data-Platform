@@ -1,0 +1,9 @@
+{
+  "consumer_module": "L2-M04",
+  "cursor": null,
+  "max_pages": 100,
+  "organization_id": "acme-data",
+  "root_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "root_reference_id": "00000000-0000-0000-0000-000000000020",
+  "schema_version": "1.0"
+}

@@ -27,7 +27,9 @@ class CheckpointPosition:
 
     @property
     def order_key(self) -> tuple[int, int]:
-        return (self.primary, self.secondary or 0)
+        # No secondary means the primary unit is complete, so it sorts after every
+        # continuation inside that same page/body block.
+        return (self.primary, self.secondary if self.secondary is not None else 2**63 - 1)
 
 
 @dataclass(frozen=True, slots=True)

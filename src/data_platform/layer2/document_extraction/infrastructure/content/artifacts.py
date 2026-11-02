@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 
-from data_platform.layer2.document_extraction.domain import canonical_json
+from pydantic import TypeAdapter
+
+from data_platform.layer2.document_extraction.domain import DocumentElement, canonical_json
 from data_platform.layer2.document_extraction.public.v1 import (
     DocumentElementV1,
     DocumentExtractionBatchReadRequestV1,
@@ -29,6 +31,38 @@ class LocalDocumentArtifactStore:
         if not organization_id or any(value in organization_id for value in ("..", "/", "\\")):
             raise ValueError("L2-M03-ORGANIZATION-INVALID")
         return self._root / organization_id / f"{artifact_id}.json"
+
+    def _unit_path(self, organization_id: str, unit_id: str) -> Path:
+        return self._path(organization_id, f"unit-{unit_id}")
+
+    def stage_unit(
+        self, organization_id: str, unit_id: str, elements: tuple[DocumentElement, ...]
+    ) -> None:
+        path = self._unit_path(organization_id, unit_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        encoded = canonical_json(elements)
+        if path.exists():
+            if path.read_bytes() != encoded:
+                raise ValueError("L2-M03-UNIT-CONTENT-CONFLICT")
+            return
+        temporary = path.with_suffix(f".{os.getpid()}.tmp")
+        with temporary.open("wb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+
+    def read_unit(self, organization_id: str, unit_id: str) -> tuple[DocumentElement, ...]:
+        path = self._unit_path(organization_id, unit_id)
+        if not path.is_file():
+            raise ValueError("L2-M03-UNIT-CONTENT-NOT-FOUND")
+        return TypeAdapter(tuple[DocumentElement, ...]).validate_json(path.read_bytes())
+
+    def get_reference(
+        self, organization_id: str, artifact_id: object
+    ) -> DocumentExtractionBatchReferenceV1:
+        reference, _, _ = self._load(organization_id, artifact_id)
+        return reference
 
     def seal(
         self,
@@ -57,7 +91,9 @@ class LocalDocumentArtifactStore:
             return
         temporary.replace(path)
 
-    def _load(self, organization_id: str, artifact_id: object) -> tuple[
+    def _load(
+        self, organization_id: str, artifact_id: object
+    ) -> tuple[
         DocumentExtractionBatchReferenceV1,
         DocumentVersionV1,
         tuple[DocumentElementV1, ...],
@@ -75,19 +111,13 @@ class LocalDocumentArtifactStore:
     def resolve(
         self, request: DocumentExtractionBatchResolveRequestV1
     ) -> DocumentExtractionBatchReferenceV1:
-        reference, _, _ = self._load(
-            request.organization_id, request.artifact.artifact_id
-        )
+        reference, _, _ = self._load(request.organization_id, request.artifact.artifact_id)
         if reference.artifact != request.artifact:
             raise ValueError("L2-M03-NOT-FOUND")
         return reference
 
-    def read_page(
-        self, request: DocumentExtractionBatchReadRequestV1
-    ) -> DocumentExtractionPageV1:
-        reference, document, elements = self._load(
-            request.organization_id, request.artifact_id
-        )
+    def read_page(self, request: DocumentExtractionBatchReadRequestV1) -> DocumentExtractionPageV1:
+        reference, document, elements = self._load(request.organization_id, request.artifact_id)
         if (
             reference.root_checksum != request.artifact_checksum
             or reference.manifest_id != request.manifest_id

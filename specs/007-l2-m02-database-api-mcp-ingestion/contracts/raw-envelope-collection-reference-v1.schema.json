@@ -1,0 +1,223 @@
+{
+  "$defs": {
+    "ImmutableArtifactReferenceV1": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "format": "uuid",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "artifact_kind": {
+          "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+          "title": "Artifact Kind",
+          "type": "string"
+        },
+        "artifact_version": {
+          "minimum": 1,
+          "title": "Artifact Version",
+          "type": "integer"
+        },
+        "checksum_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Checksum Sha256",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "artifact_kind",
+        "artifact_version",
+        "checksum_sha256"
+      ],
+      "title": "ImmutableArtifactReferenceV1",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Sealed terminal reference for the complete result of one ingestion session.",
+  "properties": {
+    "artifact": {
+      "$ref": "#/$defs/ImmutableArtifactReferenceV1"
+    },
+    "asset_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "config_version_id": {
+      "format": "uuid",
+      "title": "Config Version Id",
+      "type": "string"
+    },
+    "first_page_sequence": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "First Page Sequence"
+    },
+    "format_version": {
+      "const": "M02-RAW-COLLECTION-1",
+      "default": "M02-RAW-COLLECTION-1",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "last_page_sequence": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Page Sequence"
+    },
+    "manifest_id": {
+      "format": "uuid",
+      "title": "Manifest Id",
+      "type": "string"
+    },
+    "manifest_version": {
+      "minimum": 1,
+      "title": "Manifest Version",
+      "type": "integer"
+    },
+    "ordered_page_root_checksum": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Ordered Page Root Checksum",
+      "type": "string"
+    },
+    "organization_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "page_count": {
+      "minimum": 0,
+      "title": "Page Count",
+      "type": "integer"
+    },
+    "reference_id": {
+      "format": "uuid",
+      "title": "Reference Id",
+      "type": "string"
+    },
+    "root_reference_id": {
+      "format": "uuid",
+      "title": "Root Reference Id",
+      "type": "string"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sealed": {
+      "const": true,
+      "default": true,
+      "title": "Sealed",
+      "type": "boolean"
+    },
+    "session_id": {
+      "format": "uuid",
+      "title": "Session Id",
+      "type": "string"
+    },
+    "source_id": {
+      "format": "uuid",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_observed_from": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Observed From"
+    },
+    "source_observed_to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Observed To"
+    },
+    "step_run_id": {
+      "format": "uuid",
+      "title": "Step Run Id",
+      "type": "string"
+    },
+    "terminal_checkpoint_reference_id": {
+      "format": "uuid",
+      "title": "Terminal Checkpoint Reference Id",
+      "type": "string"
+    },
+    "total_canonical_size_bytes": {
+      "minimum": 0,
+      "title": "Total Canonical Size Bytes",
+      "type": "integer"
+    },
+    "total_record_count": {
+      "minimum": 0,
+      "title": "Total Record Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "organization_id",
+    "run_id",
+    "step_run_id",
+    "source_id",
+    "config_version_id",
+    "manifest_id",
+    "manifest_version",
+    "reference_id",
+    "asset_id",
+    "session_id",
+    "root_reference_id",
+    "artifact",
+    "page_count",
+    "total_record_count",
+    "total_canonical_size_bytes",
+    "terminal_checkpoint_reference_id",
+    "ordered_page_root_checksum"
+  ],
+  "title": "RawEnvelopeCollectionReferenceV1",
+  "type": "object"
+}

@@ -14,7 +14,7 @@ uv run python scripts/dev.py verify
 ```
 
 `doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
-`l1m03_0002`, and Layer 2 head `l2r_0001`. `quality` and `verify` run the same complete
+`l1m03_0002`, and Layer 2 head `l2w1_0001`. `quality` and `verify` run the same complete
 deterministic repository gate; neither
 performs live provider acceptance.
 
@@ -74,7 +74,7 @@ those external gates pass. See [troubleshooting.md](troubleshooting.md).
 ## L5-M02 management web application
 
 With PostgreSQL/Redis (local or managed) and secret files already configured, start migration,
-backend API, worker and Vite frontend together:
+backend API, worker, recovery scheduler and Vite frontend together:
 
 ```powershell
 .venv\Scripts\python.exe scripts/dev_management.py
@@ -83,7 +83,7 @@ backend API, worker and Vite frontend together:
 The local `development` profile enables both MongoDB and Google Drive runtimes automatically; no
 feature-flag command is required. CI and production remain fail-closed for Google Drive.
 
-Use `--dry-run` to inspect the four commands without starting processes. On Windows, Ctrl+C now
+Use `--dry-run` to inspect the five commands without starting processes. On Windows, Ctrl+C now
 terminates the complete API, worker and Vite process trees (including executable wrappers); it does
 not delete data or volumes. Startup fails explicitly when port 8000 or 5173 is already occupied, so
 a stale runtime cannot be mistaken for the newly started code.

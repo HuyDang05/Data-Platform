@@ -92,6 +92,9 @@ class EnvironmentConfiguration(BaseSettings):
     enable_google_drive_runtime: bool | None = None
     enable_layer2_runtime: bool = False
     layer2_content_root: Path | None = None
+    enable_layer2_scheduler: bool = True
+    layer2_recovery_interval_seconds: float = 10.0
+    layer2_outbox_interval_seconds: float = 5.0
 
     @property
     def google_drive_runtime_enabled(self) -> bool:
@@ -158,6 +161,8 @@ class EnvironmentConfiguration(BaseSettings):
         "broker_visibility_timeout_seconds",
         "graceful_shutdown_seconds",
         "result_retention_hours",
+        "layer2_recovery_interval_seconds",
+        "layer2_outbox_interval_seconds",
     )
     @classmethod
     def validate_finite_positive_budget(cls, value: float) -> float:

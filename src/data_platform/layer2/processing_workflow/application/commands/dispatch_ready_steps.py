@@ -1,9 +1,14 @@
 """Activate dependency-ready steps and create durable fenced command intents."""
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import cast
 from uuid import UUID
 
+from data_platform.layer2.processing_workflow.application.propagation import (
+    propagate_dependency_failures,
+    terminalize_run_if_complete,
+)
 from data_platform.layer2.processing_workflow.domain import command_idempotency_key
 from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
 from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, UnitOfWorkFactory
@@ -46,6 +51,24 @@ class DispatchReadySteps:
                 return 0
             now = self._clock.now()
             if now >= run.deadline_at:
+                for step in uow.store.list_steps(organization_id, run_id):
+                    if step.state in {
+                        "PENDING",
+                        "READY",
+                        "DISPATCHED",
+                        "RUNNING",
+                        "RETRY_WAIT",
+                    }:
+                        blocked = step.transition("BLOCKED", expected_revision=step.revision)
+                        blocked = replace(
+                            blocked,
+                            terminal_reason_code="L2-M01-DEADLINE-EXCEEDED",
+                            lease_owner=None,
+                            lease_expires_at=None,
+                        )
+                        uow.store.save_step(
+                            organization_id, blocked, expected_revision=step.revision
+                        )
                 failed = run.transition("FAILED", expected_revision=run.revision)
                 uow.store.save_run(failed, expected_revision=run.revision)
                 uow.commit()
@@ -164,6 +187,8 @@ class DispatchReadySteps:
                 uow.store.add_delivery(intent)
                 steps[node_key] = claimed
                 dispatched += 1
+            steps = propagate_dependency_failures(uow.store, organization_id, snapshot, steps)
+            terminalize_run_if_complete(uow.store, run, tuple(steps.values()))
             uow.commit()
             return dispatched
 

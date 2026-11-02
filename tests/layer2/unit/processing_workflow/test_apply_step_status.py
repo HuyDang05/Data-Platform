@@ -41,3 +41,50 @@ def test_stale_fencing_status_is_an_audited_noop(workflow_composition, manifest_
         ).revision
         == 2
     )
+
+
+def test_terminal_upstream_failure_blocks_transitive_successors_and_fails_run(
+    workflow_composition, manifest_event
+) -> None:
+    receipt = workflow_composition.consume_manifest(manifest_event)
+    assert receipt.processing_run_id is not None
+    workflow_composition.dispatch_ready_steps(
+        manifest_event.organization_id, receipt.processing_run_id
+    )
+    steps = workflow_composition.store.list_steps(
+        manifest_event.organization_id, receipt.processing_run_id
+    )
+    upstream = next(step for step in steps if step.node_key.endswith(":read"))
+    status = ProcessingStepStatusV1(
+        status_id=UUID(int=92),
+        command_id=UUID(int=93),
+        organization_id=manifest_event.organization_id,
+        run_id=receipt.processing_run_id,
+        step_run_id=upstream.step_run_id,
+        producer_module="L2-M02",
+        state="NON_RETRYABLE_FAILED",
+        attempt=upstream.attempt,
+        fencing_token=upstream.fencing_token,
+        retryable=False,
+        reason_code="L2-M02-SOURCE-UNAVAILABLE",
+        checkpoint=None,
+        output_artifacts=(),
+        evidence=(),
+        effect_receipt_id=None,
+        occurred_at=manifest_event.occurred_at,
+        correlation=CorrelationV1(
+            correlation_id=manifest_event.correlation_id, causation_id=UUID(int=93)
+        ),
+    )
+    assert workflow_composition.apply_step_status(status)
+    changed = workflow_composition.store.list_steps(
+        manifest_event.organization_id, receipt.processing_run_id
+    )
+    assert next(step for step in changed if step.node_key.endswith(":normalize")).state == (
+        "BLOCKED"
+    )
+    assert next(step for step in changed if step.node_key.endswith(":entities")).state == "BLOCKED"
+    run = workflow_composition.store.get_run(
+        manifest_event.organization_id, receipt.processing_run_id
+    )
+    assert run is not None and run.state == "FAILED"

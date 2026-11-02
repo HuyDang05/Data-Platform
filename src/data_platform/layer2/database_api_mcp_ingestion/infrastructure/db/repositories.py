@@ -12,6 +12,7 @@ from data_platform.layer2.database_api_mcp_ingestion.domain import (
     AdapterBinding,
     BatchReceipt,
     Checkpoint,
+    CollectionRoot,
     DriftObservation,
     IngestionSession,
     RecordIndex,
@@ -23,6 +24,8 @@ from data_platform.layer2.database_api_mcp_ingestion.ports.persistence import Co
 
 from .models import (
     BatchReceiptRow,
+    CollectionPageRow,
+    CollectionRootRow,
     CommandInboxRow,
     IngestionCheckpointRow,
     IngestionSessionRow,
@@ -42,7 +45,11 @@ class InMemoryIngestionStore:
         self.effects: dict[tuple[str, str, str], UUID] = {}
         self.batches: dict[tuple[str, UUID], BatchReceipt] = {}
         self.semantic_batches: dict[tuple[str, str], UUID] = {}
+        self.collections: dict[tuple[str, UUID], CollectionRoot] = {}
+        self.collection_sessions: dict[tuple[str, UUID], UUID] = {}
+        self.collection_pages: dict[tuple[str, UUID], tuple[UUID, ...]] = {}
         self.checkpoints: dict[tuple[str, UUID], Checkpoint] = {}
+        self.batch_checkpoints: dict[tuple[str, UUID], Checkpoint] = {}
         self.indexes: dict[tuple[str, UUID], tuple[RecordIndex, ...]] = {}
         self.read_observations: list[ReadObservation] = []
         self.drift_observations: list[DriftObservation] = []
@@ -110,8 +117,50 @@ class InMemoryIngestionStore:
     ) -> BatchReceipt | None:
         return self.batches.get((organization_id, artifact_id))
 
+    def list_batches(self, organization_id: str, session_id: UUID) -> tuple[BatchReceipt, ...]:
+        return tuple(
+            sorted(
+                (
+                    item
+                    for (tenant, _), item in self.batches.items()
+                    if tenant == organization_id and item.session_id == session_id
+                ),
+                key=lambda item: item.sequence,
+            )
+        )
+
+    def get_collection_by_session(
+        self, organization_id: str, session_id: UUID
+    ) -> CollectionRoot | None:
+        root_id = self.collection_sessions.get((organization_id, session_id))
+        return self.collections.get((organization_id, root_id)) if root_id else None
+
+    def get_collection_by_artifact(
+        self, organization_id: str, root_reference_id: UUID
+    ) -> CollectionRoot | None:
+        return self.collections.get((organization_id, root_reference_id))
+
+    def seal_collection(self, root: CollectionRoot, pages: tuple[BatchReceipt, ...]) -> None:
+        prior = self.get_collection_by_session(root.organization_id, root.session_id)
+        if prior is not None:
+            if prior != root:
+                raise ConflictError("L2-M02-COLLECTION-CONFLICT")
+            return
+        if any(not page.visible for page in pages):
+            raise ConflictError("L2-M02-COLLECTION-PAGE-NOT-VISIBLE")
+        self.collections[(root.organization_id, root.root_reference_id)] = root
+        self.collection_sessions[(root.organization_id, root.session_id)] = root.root_reference_id
+        self.collection_pages[(root.organization_id, root.root_reference_id)] = tuple(
+            page.batch_reference_id for page in pages
+        )
+
     def get_checkpoint(self, organization_id: str, session_id: UUID) -> Checkpoint | None:
         return self.checkpoints.get((organization_id, session_id))
+
+    def get_checkpoint_for_batch(
+        self, organization_id: str, batch_reference_id: UUID
+    ) -> Checkpoint | None:
+        return self.batch_checkpoints.get((organization_id, batch_reference_id))
 
     def commit_batch(
         self,
@@ -140,6 +189,9 @@ class InMemoryIngestionStore:
             self.semantic_batches[semantic] = receipt.batch_reference_id
             self.indexes[(receipt.organization_id, receipt.batch_reference_id)] = indexes
             self.checkpoints[(checkpoint.organization_id, checkpoint.session_id)] = checkpoint
+            self.batch_checkpoints[(checkpoint.organization_id, receipt.batch_reference_id)] = (
+                checkpoint
+            )
             self.read_observations.append(read_observation)
             self.drift_observations.extend(drift)
             self.outbox.append(status_payload)
@@ -334,6 +386,74 @@ class SqlIngestionStore:
         row = self._session.get(BatchReceiptRow, (organization_id, artifact_id))
         return None if row is None else self._batch_domain(row)
 
+    def list_batches(self, organization_id: str, session_id: UUID) -> tuple[BatchReceipt, ...]:
+        rows = self._session.scalars(
+            select(BatchReceiptRow)
+            .where(
+                BatchReceiptRow.organization_id == organization_id,
+                BatchReceiptRow.session_id == session_id,
+            )
+            .order_by(BatchReceiptRow.sequence)
+        ).all()
+        return tuple(self._batch_domain(row) for row in rows)
+
+    @staticmethod
+    def _collection_domain(row: CollectionRootRow) -> CollectionRoot:
+        return CollectionRoot(
+            organization_id=row.organization_id,
+            root_reference_id=row.root_reference_id,
+            session_id=row.session_id,
+            root_checksum=row.root_checksum,
+            page_count=row.page_count,
+            total_record_count=row.total_record_count,
+            total_canonical_size_bytes=row.total_canonical_size_bytes,
+            first_page_sequence=row.first_page_sequence,
+            last_page_sequence=row.last_page_sequence,
+            source_observed_from=row.source_observed_from,
+            source_observed_to=row.source_observed_to,
+            terminal_checkpoint_reference_id=row.terminal_checkpoint_reference_id,
+            format_version=row.format_version,
+            state=row.state,
+            sealed_at=row.sealed_at,
+        )
+
+    def get_collection_by_session(
+        self, organization_id: str, session_id: UUID
+    ) -> CollectionRoot | None:
+        row = self._session.scalar(
+            select(CollectionRootRow).where(
+                CollectionRootRow.organization_id == organization_id,
+                CollectionRootRow.session_id == session_id,
+            )
+        )
+        return None if row is None else self._collection_domain(row)
+
+    def get_collection_by_artifact(
+        self, organization_id: str, root_reference_id: UUID
+    ) -> CollectionRoot | None:
+        row = self._session.get(CollectionRootRow, (organization_id, root_reference_id))
+        return None if row is None else self._collection_domain(row)
+
+    def seal_collection(self, root: CollectionRoot, pages: tuple[BatchReceipt, ...]) -> None:
+        prior = self.get_collection_by_session(root.organization_id, root.session_id)
+        if prior is not None:
+            if prior != root:
+                raise ConflictError("L2-M02-COLLECTION-CONFLICT")
+            return
+        self._session.add(CollectionRootRow(**asdict(root)))
+        self._session.add_all(
+            CollectionPageRow(
+                organization_id=root.organization_id,
+                root_reference_id=root.root_reference_id,
+                sequence=page.sequence,
+                batch_reference_id=page.batch_reference_id,
+                batch_checksum=page.content_checksum,
+                record_count=page.record_count,
+                canonical_size_bytes=page.canonical_bytes,
+            )
+            for page in pages
+        )
+
     def get_checkpoint(self, organization_id: str, session_id: UUID) -> Checkpoint | None:
         row = self._session.scalar(
             select(IngestionCheckpointRow)
@@ -343,6 +463,34 @@ class SqlIngestionStore:
             )
             .order_by(IngestionCheckpointRow.sequence.desc())
             .limit(1)
+        )
+        return (
+            None
+            if row is None
+            else Checkpoint(
+                row.organization_id,
+                row.checkpoint_reference_id,
+                row.session_id,
+                row.sequence,
+                row.prior_checkpoint_reference_id,
+                row.opaque_cursor,
+                row.cursor_digest,
+                row.binding_digest,
+                row.batch_reference_id,
+                row.is_terminal,
+                row.checksum,
+                row.committed_at,
+            )
+        )
+
+    def get_checkpoint_for_batch(
+        self, organization_id: str, batch_reference_id: UUID
+    ) -> Checkpoint | None:
+        row = self._session.scalar(
+            select(IngestionCheckpointRow).where(
+                IngestionCheckpointRow.organization_id == organization_id,
+                IngestionCheckpointRow.batch_reference_id == batch_reference_id,
+            )
         )
         return (
             None

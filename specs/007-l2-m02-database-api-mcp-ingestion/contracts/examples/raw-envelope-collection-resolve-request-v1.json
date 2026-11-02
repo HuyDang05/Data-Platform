@@ -1,0 +1,12 @@
+{
+  "artifact": {
+    "artifact_id": "00000000-0000-0000-0000-000000000020",
+    "artifact_kind": "RAW_ENVELOPE_COLLECTION",
+    "artifact_version": 1,
+    "checksum_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "schema_version": "1.0"
+  },
+  "consumer_module": "L2-M04",
+  "organization_id": "acme-data",
+  "schema_version": "1.0"
+}

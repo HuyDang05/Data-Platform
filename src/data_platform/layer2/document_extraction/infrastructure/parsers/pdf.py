@@ -50,7 +50,9 @@ class PdfDocumentParser:
             raise ValueError("L2-M03-CORRUPT-FILE") from error
 
         elements: list[DocumentElement] = []
-        start_page = unit.start_position
+        start_page = unit.start_position - 1 if unit.start_secondary else unit.start_position
+        next_page = start_page
+        next_block = unit.start_secondary
         for page_index in range(start_page, len(reader.pages)):
             try:
                 text = reader.pages[page_index].extract_text() or ""
@@ -59,36 +61,57 @@ class PdfDocumentParser:
             if len(text.encode("utf-8")) > self._max_decoded_page_bytes:
                 raise ValueError("L2-M03-LIMIT-EXCEEDED")
             blocks = tuple(block for block in text.splitlines(keepends=True) if block.strip())
+            skip = unit.start_secondary if page_index == start_page else 0
             for block_index, block in enumerate(blocks, start=1):
-                elements.append(
-                    make_element(
-                        document_version_id=unit.document_version_id,
-                        raw_file_sha256=unit.raw_file_sha256,
-                        provider_version=unit.provider_version,
-                        kind="TEXT_BLOCK",
-                        reading_order=unit.reading_order_start + len(elements),
-                        format_ordinal=block_index,
-                        text=block,
-                        location=PdfCitation(page=page_index + 1, block=block_index),
-                    )
+                if block_index <= skip:
+                    continue
+                candidate = make_element(
+                    document_version_id=unit.document_version_id,
+                    raw_file_sha256=unit.raw_file_sha256,
+                    provider_version=unit.provider_version,
+                    kind="TEXT_BLOCK",
+                    reading_order=unit.reading_order_start + len(elements),
+                    format_ordinal=block_index,
+                    text=block,
+                    location=PdfCitation(page=page_index + 1, block=block_index),
                 )
+                prospective = (*elements, candidate)
+                if len(canonical_json(prospective)) > unit.max_bytes:
+                    if not elements:
+                        raise ValueError("L2-M03-ELEMENT-LIMIT-EXCEEDED")
+                    return ParserUnitResult(
+                        unit_id=unit.unit_id,
+                        elements=tuple(elements),
+                        next_position=page_index + 1,
+                        next_secondary=block_index - 1,
+                        complete=False,
+                        canonical_bytes=len(canonical_json(elements)),
+                    )
+                elements.append(candidate)
+                next_page, next_block = page_index + 1, block_index
                 if len(elements) == unit.max_elements:
-                    break
-            if len(elements) == unit.max_elements:
-                break
+                    if block_index == len(blocks):
+                        next_page, next_block = page_index + 1, 0
+                    return ParserUnitResult(
+                        unit_id=unit.unit_id,
+                        elements=tuple(elements),
+                        next_position=next_page,
+                        next_secondary=next_block,
+                        complete=next_block == 0 and next_page >= len(reader.pages),
+                        canonical_bytes=len(canonical_json(elements)),
+                    )
+            next_page, next_block = page_index + 1, 0
         if not elements:
             # A syntactically valid PDF with pages but no extractable text requires
             # the deferred OCR branch; never report an empty successful extraction.
             raise ValueError("L2-M03-OCR-NOT-AVAILABLE")
         encoded = canonical_json(elements)
-        if len(encoded) > unit.max_bytes:
-            raise ValueError("L2-M03-LIMIT-EXCEEDED")
-        last_page = elements[-1].citation.location.page  # type: ignore[union-attr]
         return ParserUnitResult(
             unit_id=unit.unit_id,
             elements=tuple(elements),
-            next_position=last_page,
-            complete=last_page == len(reader.pages),
+            next_position=next_page,
+            next_secondary=next_block,
+            complete=next_page >= len(reader.pages),
             canonical_bytes=len(encoded),
         )
 

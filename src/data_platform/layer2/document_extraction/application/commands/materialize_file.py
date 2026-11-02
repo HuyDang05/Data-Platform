@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from data_platform.layer1.contracts.v1 import ByteRangeV1
 from data_platform.layer1.contracts.v2 import FileAssetReadRequestV2
 from data_platform.layer2.document_extraction.application.models import VerifiedFile
@@ -24,11 +26,26 @@ class MaterializeFile:
         if snapshot.size > policy.max_file_bytes:
             raise ValueError("L2-M03-LIMIT-EXCEEDED")
         content_key = f"raw/{handle.descriptor.immutable_binding_digest}"
-        self._content.stage(request.organization_id, "RAW", content_key)
+        staged = self._content.stage(request.organization_id, "RAW", content_key)
         receipt = RawFileReceipt(
             immutable_binding_digest=handle.descriptor.immutable_binding_digest,
             expected_size=snapshot.size,
         )
+        if staged.sealed:
+            if staged.size_bytes != snapshot.size:
+                raise ValueError("L2-M03-FILE-CHANGED")
+            with self._content.open(request.organization_id, content_key) as stream:
+                sealed_body = stream.read()
+            checksum = hashlib.sha256(sealed_body).hexdigest()
+            if checksum != staged.checksum_sha256:
+                raise ValueError("L2-M03-FILE-CHANGED")
+            receipt = receipt.append(0, sealed_body, checksum).seal(sealed_body)
+            return VerifiedFile(
+                handle=handle,
+                receipt=receipt,
+                raw_reference=f"m03-raw://{checksum}",
+                content_key=content_key,
+            )
         body = bytearray()
         while receipt.next_offset < receipt.expected_size:
             end = min(receipt.next_offset + policy.range_bytes, receipt.expected_size)

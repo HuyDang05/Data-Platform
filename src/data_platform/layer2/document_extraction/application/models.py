@@ -51,6 +51,7 @@ class UnitCommit:
     duplicate: bool
     next_position: int
     complete: bool
+    next_secondary: int = 0
 
 
 @dataclass(frozen=True, slots=True)

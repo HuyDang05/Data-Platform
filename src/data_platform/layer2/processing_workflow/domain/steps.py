@@ -8,15 +8,27 @@ from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
 
 from .errors import BudgetExceededError, ConflictError, TransitionError
 
-TERMINAL_STEP_STATES = frozenset({"SUCCEEDED", "SKIPPED", "FAILED", "CANCELLED", "QUARANTINED"})
+TERMINAL_STEP_STATES = frozenset(
+    {"SUCCEEDED", "SKIPPED", "FAILED", "CANCELLED", "QUARANTINED", "BLOCKED"}
+)
 _TRANSITIONS = {
-    "PENDING": frozenset({"READY", "SKIPPED", "CANCELLED"}),
-    "READY": frozenset({"DISPATCHED", "CANCELLED", "QUARANTINED"}),
+    "PENDING": frozenset({"READY", "SKIPPED", "CANCELLED", "BLOCKED"}),
+    "READY": frozenset({"DISPATCHED", "CANCELLED", "QUARANTINED", "BLOCKED"}),
     "DISPATCHED": frozenset(
-        {"RUNNING", "RETRY_WAIT", "SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}
+        {
+            "RUNNING",
+            "RETRY_WAIT",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+            "QUARANTINED",
+            "BLOCKED",
+        }
     ),
-    "RUNNING": frozenset({"RETRY_WAIT", "SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}),
-    "RETRY_WAIT": frozenset({"READY", "CANCELLED", "FAILED", "QUARANTINED"}),
+    "RUNNING": frozenset(
+        {"RETRY_WAIT", "SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED", "BLOCKED"}
+    ),
+    "RETRY_WAIT": frozenset({"READY", "CANCELLED", "FAILED", "QUARANTINED", "BLOCKED"}),
 }
 
 
@@ -35,6 +47,8 @@ class StepRun:
     checkpoint_reference_id: UUID | None = None
     effect_receipt_id: str | None = None
     output_artifacts: tuple[ImmutableArtifactReferenceV1, ...] = ()
+    terminal_reason_code: str | None = None
+    blocked_by_step_run_id: UUID | None = None
 
     def transition(self, next_state: str, *, expected_revision: int) -> "StepRun":
         if expected_revision != self.revision:

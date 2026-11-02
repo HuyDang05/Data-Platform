@@ -23,8 +23,11 @@ class ResolveRawBatchReference:
             binding = uow.store.get_binding(request.organization_id, receipt.session_id)
             checkpoint = uow.store.get_checkpoint(request.organization_id, receipt.session_id)
             session = uow.store.get_session(request.organization_id, receipt.session_id)
+            session_pages = uow.store.list_batches(request.organization_id, receipt.session_id)
             if binding is None or checkpoint is None or session is None:
                 raise IngestionError("L2-M02-NOT-FOUND", "NON_RETRYABLE")
+            if not checkpoint.is_terminal or len(session_pages) != 1:
+                raise IngestionError("L2-M02-COLLECTION-REPLAY-REQUIRED", "NON_RETRYABLE")
             if (
                 request.artifact.artifact_kind != "RAW_ENVELOPE_BATCH"
                 or request.artifact.artifact_version != 1

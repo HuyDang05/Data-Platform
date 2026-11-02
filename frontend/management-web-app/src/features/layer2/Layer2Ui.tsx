@@ -14,6 +14,7 @@ const stateMeta: Record<string, StateMeta> = {
   RETRY_WAIT: {label: 'Chờ thử lại', color: 'gold', description: 'Bước đang chờ trước lần thử tiếp theo.', icon: <ClockCircleOutlined />},
   SUCCEEDED: {label: 'Thành công', color: 'success', description: 'Đã hoàn tất phạm vi được workflow policy bật.', icon: <CheckCircleOutlined />},
   FAILED: {label: 'Thất bại', color: 'error', description: 'Đã dừng do lỗi terminal an toàn.', icon: <CloseCircleOutlined />},
+  BLOCKED: {label: 'Blocked', color: 'error', description: 'An upstream terminal state made this dependency unsatisfiable.', icon: <CloseCircleOutlined />},
   QUARANTINED: {label: 'Đã cách ly', color: 'warning', description: 'Nhánh được cách ly để không ảnh hưởng dữ liệu khác.', icon: <ExclamationCircleOutlined />},
   SKIPPED: {label: 'Không áp dụng', color: 'default', description: 'Bước được bỏ qua theo workflow policy hoặc chưa triển khai.', icon: <MinusCircleOutlined />},
   CANCEL_REQUESTED: {label: 'Đang dừng an toàn', color: 'warning', description: 'Hệ thống đang đóng run tại ranh giới an toàn.', icon: <ClockCircleOutlined />},
@@ -46,6 +47,7 @@ export const operationLabels: Record<string, string> = {
 
 export const artifactLabels: Record<string, string> = {
   RAW_ENVELOPE_BATCH: 'Dữ liệu MongoDB thô',
+  RAW_ENVELOPE_COLLECTION: 'MongoDB ingestion collection root',
   DOCUMENT_EXTRACTION_BATCH: 'Nội dung tài liệu đã trích xuất',
   NORMALIZATION_BATCH: 'Dữ liệu đã chuẩn hóa',
   ENTITY_RESOLUTION_BATCH: 'Kết quả batch M05',
@@ -79,7 +81,7 @@ export function groupRunLineages(runs: Layer2Run[]) {
 }
 
 export function terminalStepCount(counts: Record<string, number>) {
-  return ['SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED', 'QUARANTINED'].reduce((sum, state) => sum + (counts[state] ?? 0), 0);
+  return ['SUCCEEDED', 'FAILED', 'SKIPPED', 'CANCELLED', 'QUARANTINED', 'BLOCKED'].reduce((sum, state) => sum + (counts[state] ?? 0), 0);
 }
 
 export function totalStepCount(counts: Record<string, number>) {

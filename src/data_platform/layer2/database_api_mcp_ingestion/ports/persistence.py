@@ -10,6 +10,7 @@ from uuid import UUID
 from data_platform.layer2.database_api_mcp_ingestion.domain import (
     BatchReceipt,
     Checkpoint,
+    CollectionRoot,
     DriftObservation,
     IngestionSession,
     RecordIndex,
@@ -46,7 +47,18 @@ class IngestionStore(Protocol):
     def get_batch_by_artifact(
         self, organization_id: str, artifact_id: UUID
     ) -> BatchReceipt | None: ...
+    def list_batches(self, organization_id: str, session_id: UUID) -> tuple[BatchReceipt, ...]: ...
+    def get_collection_by_session(
+        self, organization_id: str, session_id: UUID
+    ) -> CollectionRoot | None: ...
+    def get_collection_by_artifact(
+        self, organization_id: str, root_reference_id: UUID
+    ) -> CollectionRoot | None: ...
+    def seal_collection(self, root: CollectionRoot, pages: tuple[BatchReceipt, ...]) -> None: ...
     def get_checkpoint(self, organization_id: str, session_id: UUID) -> Checkpoint | None: ...
+    def get_checkpoint_for_batch(
+        self, organization_id: str, batch_reference_id: UUID
+    ) -> Checkpoint | None: ...
     def commit_batch(
         self,
         session: IngestionSession,

@@ -36,6 +36,7 @@ class ExtractNextUnit:
             duplicate=False,
             next_position=result.next_position,
             complete=result.complete,
+            next_secondary=result.next_secondary,
         )
 
 

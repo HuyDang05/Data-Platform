@@ -403,6 +403,8 @@ class SqlWorkflowStore:
                 lease_expires_at=step.lease_expires_at,
                 checkpoint_reference_id=step.checkpoint_reference_id,
                 effect_receipt_id=step.effect_receipt_id,
+                terminal_reason_code=step.terminal_reason_code,
+                blocked_by_step_run_id=step.blocked_by_step_run_id,
                 updated_at=updated_at,
                 domain_payload=_dump(_STEP, step),
             )
@@ -474,6 +476,8 @@ class SqlWorkflowStore:
         row.lease_owner, row.lease_expires_at = step.lease_owner, step.lease_expires_at
         row.checkpoint_reference_id = step.checkpoint_reference_id
         row.effect_receipt_id = step.effect_receipt_id
+        row.terminal_reason_code = step.terminal_reason_code
+        row.blocked_by_step_run_id = step.blocked_by_step_run_id
         row.updated_at = datetime.now(UTC)
         row.domain_payload = _dump(_STEP, step)
 
@@ -708,6 +712,8 @@ class SqlCompareAndSet:
                 fencing_token=step.fencing_token,
                 checkpoint_reference_id=step.checkpoint_reference_id,
                 effect_receipt_id=step.effect_receipt_id,
+                terminal_reason_code=step.terminal_reason_code,
+                blocked_by_step_run_id=step.blocked_by_step_run_id,
             )
         )
         if result.rowcount != 1:

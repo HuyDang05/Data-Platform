@@ -10,11 +10,13 @@ from .errors import (
 )
 from .identifiers import command_idempotency_key, semantic_effect_key, semantic_intake_key
 from .policy import WorkflowPolicy
-from .runs import ProcessingRun
+from .runs import TERMINAL_RUN_STATES, ProcessingRun
 from .snapshots import WorkflowSnapshot, build_snapshot
-from .steps import StepRun
+from .steps import TERMINAL_STEP_STATES, StepRun
 
 __all__ = [
+    "TERMINAL_RUN_STATES",
+    "TERMINAL_STEP_STATES",
     "BudgetExceededError",
     "ConflictError",
     "OrchestrationDecision",

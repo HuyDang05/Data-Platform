@@ -46,7 +46,8 @@ export const layer2StepSchema = z.object({
   module_owner: z.string(), operation: z.string(), activation_mode: z.string(), pipeline_order: z.number(),
   state: z.string(), attempt: z.number(), output_count: z.number(), outputs: z.array(layer2ArtifactSchema),
   dependency_node_keys: z.array(z.string()).default([]), safe_error_code: nullableString,
-  safe_error_message: nullableString, started_at: nullableString, finished_at: nullableString,
+  safe_error_message: nullableString, blocked_by_step_run_id: nullableString.optional(),
+  started_at: nullableString, finished_at: nullableString,
   duration_seconds: z.number().nullable(),
 }).passthrough();
 

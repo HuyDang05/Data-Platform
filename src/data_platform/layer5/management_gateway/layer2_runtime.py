@@ -183,8 +183,13 @@ class Layer2ManagementFacade:
                         "output_count": len(outputs),
                         "outputs": outputs,
                         "dependency_node_keys": sorted(predecessors.get(step.node_key, [])),
-                        "safe_error_code": None,
-                        "safe_error_message": None,
+                        "safe_error_code": getattr(step, "terminal_reason_code", None),
+                        "safe_error_message": getattr(step, "terminal_reason_code", None),
+                        "blocked_by_step_run_id": (
+                            str(getattr(step, "blocked_by_step_run_id", None))
+                            if getattr(step, "blocked_by_step_run_id", None)
+                            else None
+                        ),
                         "started_at": None,
                         "finished_at": None,
                         "duration_seconds": None,
@@ -515,24 +520,32 @@ class Layer2ManagementFacade:
                 projected["item_count"] = reference.output_count
         if artifact.artifact_kind == "ENTITY_RESOLUTION_BATCH" and self._entity_batch_reader:
             with suppress(Exception):
-                page = self._entity_batch_reader(
-                    EntityResolutionBatchReadRequestV1(
-                        organization_id=organization_id,
-                        consumer_module="L5-MANAGEMENT",
-                        batch_id=artifact.artifact_id,
-                        root_checksum=artifact.checksum_sha256,
-                        page_size=500,
-                    )
-                )
-                decisions = [item.model_dump(mode="json") for item in page.decisions]
-                snapshots = [item.model_dump(mode="json") for item in page.snapshots]
-                zones = defaultdict(int)
+                cursor: str | None = None
+                decisions: list[dict[str, Any]] = []
+                snapshots: list[dict[str, Any]] = []
+                zones: defaultdict[str, int] = defaultdict(int)
                 hard_conflicts = 0
-                for decision in page.decisions:
-                    zones[str(decision.decision_zone)] += 1
-                    hard_conflicts += sum(
-                        str(item.severity) == "FATAL" for item in decision.conflicts
+                while True:
+                    page = self._entity_batch_reader(
+                        EntityResolutionBatchReadRequestV1(
+                            organization_id=organization_id,
+                            consumer_module="L5-MANAGEMENT",
+                            batch_id=artifact.artifact_id,
+                            root_checksum=artifact.checksum_sha256,
+                            cursor=cursor,
+                            page_size=500,
+                        )
                     )
+                    decisions.extend(item.model_dump(mode="json") for item in page.decisions)
+                    snapshots.extend(item.model_dump(mode="json") for item in page.snapshots)
+                    for decision in page.decisions:
+                        zones[str(decision.decision_zone)] += 1
+                        hard_conflicts += sum(
+                            str(item.severity) == "FATAL" for item in decision.conflicts
+                        )
+                    cursor = getattr(page, "next_cursor", None)
+                    if cursor is None:
+                        break
                 projected["item_count"] = len(snapshots)
                 projected["decision_summary"] = {
                     "AUTO_LINK": zones["AUTO_LINK"],
@@ -625,6 +638,7 @@ class Layer2ManagementFacade:
                     "SKIPPED",
                     "CANCELLED",
                     "QUARANTINED",
+                    "BLOCKED",
                 }
             }
             nodes = {} if snapshot is None else {node.node_key: node for node in snapshot.nodes}

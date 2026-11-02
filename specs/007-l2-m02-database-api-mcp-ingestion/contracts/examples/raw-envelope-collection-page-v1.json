@@ -1,0 +1,37 @@
+{
+  "next_cursor": null,
+  "organization_id": "acme-data",
+  "pages": [
+    {
+      "artifact": {
+        "artifact_id": "018f0000-0000-7000-8000-000000000108",
+        "artifact_kind": "RAW_ENVELOPE_BATCH",
+        "artifact_version": 1,
+        "checksum_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "schema_version": "1.0"
+      },
+      "asset_id": "mongodb:gold_crm.customers",
+      "batch_checksum": "4444444444444444444444444444444444444444444444444444444444444444",
+      "batch_reference_id": "018f0000-0000-7000-8000-000000000107",
+      "batch_sequence": 1,
+      "canonical_size_bytes": 1024,
+      "checkpoint_reference_id": "018f0000-0000-7000-8000-000000000105",
+      "config_version_id": "018f0000-0000-7000-8000-000000000002",
+      "format_version": "M02-RAW-BATCH-1",
+      "manifest_id": "018f0000-0000-7000-8000-000000000003",
+      "manifest_version": 1,
+      "organization_id": "org-demo",
+      "record_count": 1,
+      "reference_id": "018f0000-0000-7000-8000-000000000004",
+      "run_id": "018f0000-0000-7000-8000-000000000101",
+      "schema_version": "1.0",
+      "source_id": "018f0000-0000-7000-8000-000000000001",
+      "source_observed_from": "2026-10-26T00:00:00Z",
+      "source_observed_to": "2026-10-26T00:00:00Z",
+      "step_run_id": "018f0000-0000-7000-8000-000000000102"
+    }
+  ],
+  "root_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "root_reference_id": "00000000-0000-0000-0000-000000000020",
+  "schema_version": "1.0"
+}

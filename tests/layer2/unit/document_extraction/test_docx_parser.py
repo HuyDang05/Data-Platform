@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from data_platform.layer2.document_extraction.infrastructure.parsers import DocxDocumentParser
@@ -28,3 +30,30 @@ def test_docx_entity_and_zip_ratio_are_rejected() -> None:
         DocxDocumentParser(lambda _reference: malformed_docx_with_entity()).parse_unit(unit("DOCX"))
     with pytest.raises(ValueError, match="L2-M03-ZIP-BOMB"):
         DocxDocumentParser(lambda _reference: docx_file(), max_ratio=1).parse_unit(unit("DOCX"))
+
+
+@pytest.mark.unit
+def test_docx_resumes_remaining_cells_inside_the_same_table() -> None:
+    raw = docx_file()
+    parser = DocxDocumentParser(lambda _reference: raw)
+    first = parser.parse_unit(replace(unit("DOCX"), max_elements=4))
+    second = parser.parse_unit(
+        replace(
+            unit("DOCX"),
+            start_position=first.next_position,
+            start_secondary=first.next_secondary,
+            reading_order_start=5,
+            max_elements=4,
+        )
+    )
+    combined = (*first.elements, *second.elements)
+    assert [item.kind for item in combined] == [
+        "HEADING",
+        "PARAGRAPH",
+        "TABLE",
+        "CELL",
+        "CELL",
+    ]
+    assert [item.text for item in combined if item.kind == "CELL"] == ["A", "B"]
+    assert combined[-1].parent_element_id == combined[2].element_id
+    assert second.complete

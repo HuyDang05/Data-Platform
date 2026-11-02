@@ -47,6 +47,8 @@ from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     BsonValueV1,
     RawEnvelopeBatchReadRequestV1,
     RawEnvelopeBatchResolveRequestV1,
+    RawEnvelopeCollectionPageRequestV1,
+    RawEnvelopeCollectionResolveRequestV1,
 )
 from data_platform.layer2.document_extraction.application import UnitWork
 from data_platform.layer2.document_extraction.domain import (
@@ -248,6 +250,25 @@ class DocumentExtractionExecutor:
 
     def __call__(self, command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
         intake = self.extraction.consume_step(command)
+        terminal_batch_id = stable_uuid("m03-batch", command.semantic_effect_key)
+        if intake.session.state == "SUCCEEDED":
+            reference = self.artifacts.get_reference(
+                command.context.organization_id, terminal_batch_id
+            )
+            checkpoint_id = intake.session.checkpoint_reference_id
+            if checkpoint_id is None:
+                raise ValueError("L2-M03-CHECKPOINT-NOT-FOUND")
+            return success_status(
+                command,
+                producer_module="L2-M03",
+                checkpoint_id=checkpoint_id,
+                checkpoint_checksum=hashlib.sha256(
+                    f"{checkpoint_id}:{reference.root_checksum}".encode()
+                ).hexdigest(),
+                artifact_id=terminal_batch_id,
+                artifact_kind="DOCUMENT_EXTRACTION_BATCH",
+                artifact_checksum=reference.root_checksum,
+            )
         handoff = command.source_handoff
         if handoff is None:
             raise ValueError("L2-M03-BINDING-MISMATCH")
@@ -294,39 +315,81 @@ class DocumentExtractionExecutor:
             phase="MATERIALIZING",
             position=CheckpointPosition("RAW_BYTES", verified.receipt.expected_size),
         )
-        materializing = intake.session.transition(
-            "MATERIALIZING",
-            now=datetime.now(UTC),
-            fencing_token=command.fencing_token,
-            checkpoint_reference_id=raw_checkpoint.reference_id,
-        )
         with self.uow_factory() as uow:
-            uow.store.commit_raw(
-                materializing,
-                verified.receipt,
-                raw_checkpoint,
-                expected_revision=intake.session.revision,
+            persisted_checkpoint = uow.store.get_checkpoint(
+                command.context.organization_id, intake.session.session_id
             )
-            uow.commit()
-
-        parsing = materializing.transition(
-            "PARSING",
-            now=datetime.now(UTC),
-            fencing_token=command.fencing_token,
-        )
-        elements_list: list[Any] = []
-        receipts: list[ParserUnitReceipt] = []
-        start_position = 0
-        prior_checkpoint = raw_checkpoint
-        current_session = parsing
-        expected_revision = materializing.revision
-        sequence = 2
+            persisted_units = uow.store.list_units(
+                command.context.organization_id, intake.session.session_id
+            )
+        if persisted_checkpoint is None:
+            materializing = intake.session.transition(
+                "MATERIALIZING",
+                now=datetime.now(UTC),
+                fencing_token=command.fencing_token,
+                checkpoint_reference_id=raw_checkpoint.reference_id,
+            )
+            with self.uow_factory() as uow:
+                uow.store.commit_raw(
+                    materializing,
+                    verified.receipt,
+                    raw_checkpoint,
+                    expected_revision=intake.session.revision,
+                )
+                uow.commit()
+            parsing = materializing.transition(
+                "PARSING",
+                now=datetime.now(UTC),
+                fencing_token=command.fencing_token,
+            )
+            elements_list: list[Any] = []
+            receipts: list[ParserUnitReceipt] = []
+            start_position = 0
+            start_secondary = 0
+            prior_checkpoint = raw_checkpoint
+            current_session = parsing
+            expected_revision = materializing.revision
+            sequence = 2
+        else:
+            if (
+                persisted_checkpoint.source_binding_digest != source_digest
+                or persisted_checkpoint.raw_file_identity_digest not in {None, raw_sha}
+                or persisted_checkpoint.parser_policy_digest not in {None, policy.checksum}
+            ):
+                raise ValueError("L2-M03-CHECKPOINT-MISMATCH")
+            if persisted_checkpoint.phase == "TERMINAL":
+                raise ValueError("L2-M03-TERMINAL-ARTIFACT-MISSING")
+            elements_list = [
+                element
+                for receipt in persisted_units
+                for element in self.artifacts.read_unit(
+                    command.context.organization_id, receipt.unit_id
+                )
+            ]
+            receipts = list(persisted_units)
+            if persisted_checkpoint.phase == "MATERIALIZING":
+                start_position, start_secondary = 0, 0
+                parsing = intake.session.transition(
+                    "PARSING",
+                    now=datetime.now(UTC),
+                    fencing_token=command.fencing_token,
+                )
+                current_session = parsing
+                expected_revision = intake.session.revision
+            else:
+                start_secondary = persisted_checkpoint.position.secondary or 0
+                start_position = persisted_checkpoint.position.primary
+                current_session = intake.session
+                expected_revision = intake.session.revision
+            prior_checkpoint = persisted_checkpoint
+            sequence = persisted_checkpoint.sequence + 1
         while True:
             parser_unit_id = unit_id(
                 {
                     "document_version_id": document_id,
                     "format": route.format,
                     "start": start_position,
+                    "secondary": start_secondary,
                     "policy": policy.checksum,
                 }
             )
@@ -342,6 +405,7 @@ class DocumentExtractionExecutor:
                 max_bytes=policy.max_unit_bytes,
                 max_elements=policy.max_unit_elements,
                 timeout_seconds=policy.parser_timeout_seconds,
+                start_secondary=start_secondary,
             )
             checkpoint = ExtractionCheckpoint(
                 reference_id=stable_uuid(
@@ -357,6 +421,7 @@ class DocumentExtractionExecutor:
                 position=CheckpointPosition(
                     route.format,
                     max(1, start_position) if route.format != "TXT" else start_position,
+                    start_secondary or None,
                 ),
             )
             current_session = replace(
@@ -373,7 +438,15 @@ class DocumentExtractionExecutor:
             )
             committed_checkpoint = replace(
                 checkpoint,
-                position=CheckpointPosition(route.format, commit.next_position),
+                position=CheckpointPosition(
+                    route.format,
+                    (
+                        max(1, commit.next_position)
+                        if route.format != "TXT"
+                        else commit.next_position
+                    ),
+                    commit.next_secondary or None,
+                ),
             )
             unit_elements = commit.elements
             receipt = ParserUnitReceipt(
@@ -382,9 +455,10 @@ class DocumentExtractionExecutor:
                 first_reading_order=unit_elements[0].reading_order,
                 last_reading_order=unit_elements[-1].reading_order,
                 element_count=len(unit_elements),
-                checksum=hashlib.sha256(
-                    extraction_canonical_json(unit_elements)
-                ).hexdigest(),
+                checksum=hashlib.sha256(extraction_canonical_json(unit_elements)).hexdigest(),
+            )
+            self.artifacts.stage_unit(
+                command.context.organization_id, parser_unit_id, unit_elements
             )
             with self.uow_factory() as uow:
                 uow.store.commit_unit(
@@ -401,9 +475,17 @@ class DocumentExtractionExecutor:
             sequence += 1
             if commit.complete:
                 break
-            if commit.next_position <= start_position:
-                raise ValueError("L2-M03-PARSER-NO-PROGRESS")
+            progressed = commit.next_position > start_position or (
+                commit.next_position == start_position
+                and (
+                    commit.next_secondary > start_secondary
+                    or (start_secondary > 0 and commit.next_secondary == 0)
+                )
+            )
+            if not progressed:
+                raise ValueError("L2-M03-NON_PROGRESSING-CURSOR")
             start_position = commit.next_position
+            start_secondary = commit.next_secondary
 
         elements = tuple(elements_list)
 
@@ -707,23 +789,66 @@ class MongoNormalizationExecutor:
         artifact = command.input_artifacts[0]
         if artifact.artifact_kind == "DOCUMENT_EXTRACTION_BATCH":
             return self._normalize_document(command, intake.session_id, artifact)
-        if artifact.artifact_kind != "RAW_ENVELOPE_BATCH":
+        if artifact.artifact_kind not in {"RAW_ENVELOPE_BATCH", "RAW_ENVELOPE_COLLECTION"}:
             raise ValueError("L2-M04-INPUT-KIND-UNSUPPORTED")
-        reference = self.ingestion.resolve_raw_batch_reference(
-            RawEnvelopeBatchResolveRequestV1(
-                organization_id=command.context.organization_id, artifact=artifact
+        envelopes: list[Any] = []
+        if artifact.artifact_kind == "RAW_ENVELOPE_COLLECTION":
+            reference = self.ingestion.resolve_raw_collection_reference(
+                RawEnvelopeCollectionResolveRequestV1(
+                    organization_id=command.context.organization_id, artifact=artifact
+                )
             )
-        )
-        batch = self.ingestion.read_raw_batch(
-            RawEnvelopeBatchReadRequestV1(
-                organization_id=command.context.organization_id,
-                artifact_id=artifact.artifact_id,
-                artifact_checksum=artifact.checksum_sha256,
-                manifest_id=reference.manifest_id,
-                manifest_version=reference.manifest_version,
-                asset_id=reference.asset_id,
+            cursor: str | None = None
+            consumed_pages = 0
+            while True:
+                collection_page = self.ingestion.read_raw_collection_page(
+                    RawEnvelopeCollectionPageRequestV1(
+                        organization_id=command.context.organization_id,
+                        root_reference_id=reference.root_reference_id,
+                        root_checksum=reference.ordered_page_root_checksum,
+                        cursor=cursor,
+                    )
+                )
+                for descriptor in collection_page.pages:
+                    batch = self.ingestion.read_raw_batch(
+                        RawEnvelopeBatchReadRequestV1(
+                            organization_id=command.context.organization_id,
+                            artifact_id=descriptor.artifact.artifact_id,
+                            artifact_checksum=descriptor.batch_checksum,
+                            manifest_id=descriptor.manifest_id,
+                            manifest_version=descriptor.manifest_version,
+                            asset_id=descriptor.asset_id,
+                        )
+                    )
+                    if len(batch.envelopes) != descriptor.record_count:
+                        raise ValueError("L2-M04-UPSTREAM-COUNT-MISMATCH")
+                    envelopes.extend(batch.envelopes)
+                    consumed_pages += 1
+                cursor = collection_page.next_cursor
+                if cursor is None:
+                    break
+            if (
+                consumed_pages != reference.page_count
+                or len(envelopes) != reference.total_record_count
+            ):
+                raise ValueError("L2-M04-UPSTREAM-COUNT-MISMATCH")
+        else:
+            reference = self.ingestion.resolve_raw_batch_reference(
+                RawEnvelopeBatchResolveRequestV1(
+                    organization_id=command.context.organization_id, artifact=artifact
+                )
             )
-        )
+            batch = self.ingestion.read_raw_batch(
+                RawEnvelopeBatchReadRequestV1(
+                    organization_id=command.context.organization_id,
+                    artifact_id=artifact.artifact_id,
+                    artifact_checksum=artifact.checksum_sha256,
+                    manifest_id=reference.manifest_id,
+                    manifest_version=reference.manifest_version,
+                    asset_id=reference.asset_id,
+                )
+            )
+            envelopes.extend(batch.envelopes)
         source = SourceBindingV1(
             source_id=reference.source_id,
             config_version_id=reference.config_version_id,
@@ -734,7 +859,7 @@ class MongoNormalizationExecutor:
         )
         binding_data = {
             "organization_id": command.context.organization_id,
-            "input_kind": "RAW_ENVELOPE_BATCH",
+            "input_kind": artifact.artifact_kind,
             "artifact": artifact,
             "source": source,
             "upstream_batch_checksum": artifact.checksum_sha256,
@@ -1136,14 +1261,29 @@ class EntityResolutionExecutor:
                 organization_id=command.context.organization_id, artifact=artifact
             )
         )
-        page = self.normalization.read_normalized_page(
-            NormalizationBatchReadRequestV1(
-                organization_id=command.context.organization_id,
-                consumer_module="L2-M05",
-                batch_id=reference.batch_id,
-                root_checksum=reference.root_checksum,
+        normalized_outputs: list[NormalizedRecordV1 | NormalizedArtifactV1] = []
+        cursor: str | None = None
+        while True:
+            page = self.normalization.read_normalized_page(
+                NormalizationBatchReadRequestV1(
+                    organization_id=command.context.organization_id,
+                    consumer_module="L2-M05",
+                    batch_id=reference.batch_id,
+                    root_checksum=reference.root_checksum,
+                    cursor=cursor,
+                    page_size=500,
+                )
             )
-        )
+            normalized_outputs.extend(
+                output
+                for output in page.outputs
+                if isinstance(output, (NormalizedRecordV1, NormalizedArtifactV1))
+            )
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        if len(normalized_outputs) != reference.output_count:
+            raise ValueError("L2-M05-UPSTREAM-COUNT-MISMATCH")
         policy_checksum = resolution_digest("runtime-policy", ["singleton-safe", "1.0"])
         snapshots: list[CanonicalEntitySnapshotV1] = []
         for output in page.outputs:

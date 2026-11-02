@@ -93,6 +93,22 @@ def test_bounded_ranges_resume_to_one_sha256_seal(tmp_path: Path) -> None:
     assert reader.calls == 6  # one open plus five separately authorized ranges
 
 
+def test_retry_reuses_sealed_immutable_content_without_downloading_ranges(tmp_path: Path) -> None:
+    request = _request()
+    reader = Reader(request, b"bounded-file-content")
+    service = MaterializeFile(reader, LocalExtractionContentStore(tmp_path))
+    first = service(request, ExtractionPolicy(range_bytes=4))
+    calls_after_first = reader.calls
+
+    second = service(request, ExtractionPolicy(range_bytes=4))
+
+    assert reader.calls == calls_after_first + 1  # binding revalidation only; no range download
+    assert second.receipt.immutable_binding_digest == first.receipt.immutable_binding_digest
+    assert second.receipt.expected_size == first.receipt.expected_size
+    assert second.receipt.sealed_sha256 == first.receipt.sealed_sha256
+    assert second.raw_reference == first.raw_reference
+
+
 @pytest.mark.unit
 def test_zero_and_oversize_files_fail_closed(tmp_path: Path) -> None:
     request = _request()

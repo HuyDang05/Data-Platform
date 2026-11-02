@@ -12,8 +12,11 @@ from data_platform.layer2.database_api_mcp_ingestion.application import (
     ConsumeStep,
     IngestNextBatch,
     ReadRawBatch,
+    ReadRawCollectionPage,
     RecoverIngestion,
     ResolveRawBatchReference,
+    ResolveRawCollectionReference,
+    TerminalizeCollection,
 )
 from data_platform.layer2.database_api_mcp_ingestion.infrastructure.content import (
     build_local_content_store,
@@ -57,6 +60,9 @@ class DatabaseApiMcpIngestionComposition:
     recover_ingestion: RecoverIngestion
     read_raw_batch: ReadRawBatch
     resolve_raw_batch_reference: ResolveRawBatchReference
+    terminalize_collection: TerminalizeCollection
+    read_raw_collection_page: ReadRawCollectionPage
+    resolve_raw_collection_reference: ResolveRawCollectionReference
     store: object | None
     runtime_mounted: bool = False
 
@@ -94,6 +100,9 @@ def build_database_api_mcp_ingestion_composition(
         RecoverIngestion(ingest),
         ReadRawBatch(uow, selected_content),
         ResolveRawBatchReference(uow),
+        TerminalizeCollection(uow),
+        ReadRawCollectionPage(uow),
+        ResolveRawCollectionReference(uow),
         store,
         runtime_mounted=True,
     )

@@ -1,0 +1,32 @@
+{
+  "artifact": {
+    "artifact_id": "00000000-0000-0000-0000-000000000020",
+    "artifact_kind": "RAW_ENVELOPE_COLLECTION",
+    "artifact_version": 1,
+    "checksum_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "schema_version": "1.0"
+  },
+  "asset_id": "customers",
+  "config_version_id": "00000000-0000-0000-0000-000000000004",
+  "first_page_sequence": 1,
+  "format_version": "M02-RAW-COLLECTION-1",
+  "last_page_sequence": 1,
+  "manifest_id": "00000000-0000-0000-0000-000000000005",
+  "manifest_version": 1,
+  "ordered_page_root_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "organization_id": "acme-data",
+  "page_count": 1,
+  "reference_id": "00000000-0000-0000-0000-000000000006",
+  "root_reference_id": "00000000-0000-0000-0000-000000000020",
+  "run_id": "00000000-0000-0000-0000-000000000001",
+  "schema_version": "1.0",
+  "sealed": true,
+  "session_id": "00000000-0000-0000-0000-000000000007",
+  "source_id": "00000000-0000-0000-0000-000000000003",
+  "source_observed_from": "2026-11-02T00:00:00Z",
+  "source_observed_to": "2026-11-02T00:00:01Z",
+  "step_run_id": "00000000-0000-0000-0000-000000000002",
+  "terminal_checkpoint_reference_id": "00000000-0000-0000-0000-000000000008",
+  "total_canonical_size_bytes": 1024,
+  "total_record_count": 1
+}

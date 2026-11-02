@@ -1,6 +1,6 @@
 """Framework-free domain surface for L2-M02."""
 
-from .batches import BatchReceipt, CompletePage, RecordIndex
+from .batches import BatchReceipt, CollectionRoot, CompletePage, RecordIndex
 from .bindings import AdapterBinding, ReferenceAuthorization, SourceBinding, require_same_binding
 from .bson_values import BsonValue, array, document
 from .checkpoints import Checkpoint, require_resume_binding
@@ -14,6 +14,7 @@ __all__ = [
     "BatchReceipt",
     "BsonValue",
     "Checkpoint",
+    "CollectionRoot",
     "CompletePage",
     "DriftObservation",
     "IngestionError",

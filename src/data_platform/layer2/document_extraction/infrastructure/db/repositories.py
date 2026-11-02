@@ -156,6 +156,27 @@ class SqlExtractionStore:
             checksum=row.checksum,
         )
 
+    def list_units(self, organization_id: str, session_id: UUID) -> tuple[ParserUnitReceipt, ...]:
+        rows = self._session.scalars(
+            select(UnitReceiptRow)
+            .where(
+                UnitReceiptRow.organization_id == organization_id,
+                UnitReceiptRow.session_id == session_id,
+            )
+            .order_by(UnitReceiptRow.sequence)
+        ).all()
+        return tuple(
+            ParserUnitReceipt(
+                unit_id=row.unit_id,
+                sequence=row.sequence,
+                first_reading_order=row.first_reading_order,
+                last_reading_order=row.last_reading_order,
+                element_count=row.element_count,
+                checksum=row.checksum,
+            )
+            for row in rows
+        )
+
     def get_checkpoint(self, organization_id: str, session_id: UUID) -> ExtractionCheckpoint | None:
         row = self._session.scalar(
             select(CheckpointRow)

@@ -72,4 +72,29 @@ class BatchReceipt:
         return self.state == "COMMITTED" and self.committed_at is not None
 
 
-__all__ = ["BatchReceipt", "CompletePage", "RecordIndex"]
+@dataclass(frozen=True, slots=True)
+class CollectionRoot:
+    """Complete-only immutable identity for every page committed by one session."""
+
+    organization_id: str
+    root_reference_id: UUID
+    session_id: UUID
+    root_checksum: str
+    page_count: int
+    total_record_count: int
+    total_canonical_size_bytes: int
+    first_page_sequence: int | None
+    last_page_sequence: int | None
+    source_observed_from: datetime | None
+    source_observed_to: datetime | None
+    terminal_checkpoint_reference_id: UUID
+    format_version: str = "M02-RAW-COLLECTION-1"
+    state: str = "SEALED"
+    sealed_at: datetime | None = None
+
+    @property
+    def visible(self) -> bool:
+        return self.state == "SEALED" and self.sealed_at is not None
+
+
+__all__ = ["BatchReceipt", "CollectionRoot", "CompletePage", "RecordIndex"]

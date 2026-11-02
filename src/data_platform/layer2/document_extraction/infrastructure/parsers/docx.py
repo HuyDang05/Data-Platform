@@ -106,80 +106,128 @@ class DocxDocumentParser:
         except Exception as error:
             raise ValueError("L2-M03-MALFORMED-XML") from error
         elements: list[DocumentElement] = []
-        block = 0
+        body_items = tuple(_body_items(document))
         paragraph_ordinal = 0
         table_ordinal = 0
-        for item in _body_items(document):
-            block += 1
-            if block <= unit.start_position:
-                continue
+        next_position = unit.start_position
+        next_secondary = unit.start_secondary
+        for block, item in enumerate(body_items, start=1):
             if isinstance(item, Paragraph):
                 paragraph_ordinal += 1
+                if block <= unit.start_position:
+                    continue
                 if not item.text:
+                    next_position, next_secondary = block, 0
                     continue
                 style_name = item.style.name if item.style is not None else ""
                 kind = "HEADING" if style_name.startswith("Heading") else "PARAGRAPH"
-                elements.append(
-                    make_element(
-                        document_version_id=unit.document_version_id,
-                        raw_file_sha256=unit.raw_file_sha256,
-                        provider_version=unit.provider_version,
-                        kind=kind,
-                        reading_order=unit.reading_order_start + len(elements),
-                        format_ordinal=block,
-                        text=item.text,
-                        location=DocxCitation(block=block, paragraph=paragraph_ordinal),
-                    )
+                candidate = make_element(
+                    document_version_id=unit.document_version_id,
+                    raw_file_sha256=unit.raw_file_sha256,
+                    provider_version=unit.provider_version,
+                    kind=kind,
+                    reading_order=unit.reading_order_start + len(elements),
+                    format_ordinal=block,
+                    text=item.text,
+                    location=DocxCitation(block=block, paragraph=paragraph_ordinal),
                 )
+                if len(canonical_json((*elements, candidate))) > unit.max_bytes:
+                    if not elements:
+                        raise ValueError("L2-M03-ELEMENT-LIMIT-EXCEEDED")
+                    break
+                elements.append(candidate)
+                next_position, next_secondary = block, 0
             else:
                 table_ordinal += 1
+                continuing = block == unit.start_position and unit.start_secondary > 0
+                if block < unit.start_position or (block == unit.start_position and not continuing):
+                    continue
+                stable_table_reading_order = 1 + sum(
+                    (1 if prior.text else 0)
+                    if isinstance(prior, Paragraph)
+                    else 1 + sum(len(row.cells) for row in prior.rows)
+                    for prior in body_items[: block - 1]
+                )
                 table = make_element(
                     document_version_id=unit.document_version_id,
                     raw_file_sha256=unit.raw_file_sha256,
                     provider_version=unit.provider_version,
                     kind="TABLE",
-                    reading_order=unit.reading_order_start + len(elements),
+                    reading_order=stable_table_reading_order,
                     format_ordinal=block,
                     text=None,
                     location=DocxCitation(block=block, table=table_ordinal, row=1, column=1),
                 )
-                elements.append(table)
+                if not continuing:
+                    elements.append(table)
+                    if unit.max_elements < 2:
+                        raise ValueError("L2-M03-LIMIT-EXCEEDED")
+                flattened = tuple(
+                    (row_index, column_index, cell)
+                    for row_index, row in enumerate(item.rows, start=1)
+                    for column_index, cell in enumerate(row.cells, start=1)
+                )
+                processed_cells = unit.start_secondary if continuing else 0
                 for row_index, row in enumerate(item.rows, start=1):
                     for column_index, cell in enumerate(row.cells, start=1):
-                        elements.append(
-                            make_element(
-                                document_version_id=unit.document_version_id,
-                                raw_file_sha256=unit.raw_file_sha256,
-                                provider_version=unit.provider_version,
-                                kind="CELL",
-                                reading_order=unit.reading_order_start + len(elements),
-                                format_ordinal=block,
-                                text=cell.text,
-                                parent_element_id=table.element_id,
-                                location=DocxCitation(
-                                    block=block,
-                                    table=table_ordinal,
-                                    row=row_index,
-                                    column=column_index,
-                                ),
-                            )
+                        cell_ordinal = (
+                            sum(len(prior.cells) for prior in item.rows[: row_index - 1])
+                            + column_index
                         )
+                        if cell_ordinal <= processed_cells:
+                            continue
+                        candidate = make_element(
+                            document_version_id=unit.document_version_id,
+                            raw_file_sha256=unit.raw_file_sha256,
+                            provider_version=unit.provider_version,
+                            kind="CELL",
+                            reading_order=unit.reading_order_start + len(elements),
+                            format_ordinal=block,
+                            text=cell.text,
+                            parent_element_id=table.element_id,
+                            location=DocxCitation(
+                                block=block,
+                                table=table_ordinal,
+                                row=row_index,
+                                column=column_index,
+                            ),
+                        )
+                        prospective = (*elements, candidate)
+                        if len(canonical_json(prospective)) > unit.max_bytes:
+                            if len(elements) <= (0 if continuing else 1):
+                                raise ValueError("L2-M03-ELEMENT-LIMIT-EXCEEDED")
+                            return ParserUnitResult(
+                                unit_id=unit.unit_id,
+                                elements=tuple(elements),
+                                next_position=block,
+                                next_secondary=cell_ordinal - 1,
+                                complete=False,
+                                canonical_bytes=len(canonical_json(elements)),
+                            )
+                        elements.append(candidate)
+                        processed_cells = cell_ordinal
                         if len(elements) >= unit.max_elements:
-                            break
-                    if len(elements) >= unit.max_elements:
-                        break
+                            finished = processed_cells == len(flattened)
+                            return ParserUnitResult(
+                                unit_id=unit.unit_id,
+                                elements=tuple(elements),
+                                next_position=block,
+                                next_secondary=0 if finished else processed_cells,
+                                complete=finished and block == len(body_items),
+                                canonical_bytes=len(canonical_json(elements)),
+                            )
+                next_position, next_secondary = block, 0
             if len(elements) >= unit.max_elements:
                 break
         if not elements:
             raise ValueError("L2-M03-EMPTY-FILE")
         encoded = canonical_json(elements)
-        if len(encoded) > unit.max_bytes:
-            raise ValueError("L2-M03-LIMIT-EXCEEDED")
         return ParserUnitResult(
             unit_id=unit.unit_id,
             elements=tuple(elements),
-            next_position=block,
-            complete=block == len(tuple(_body_items(document))),
+            next_position=next_position,
+            next_secondary=next_secondary,
+            complete=next_position == len(body_items) and next_secondary == 0,
             canonical_bytes=len(encoded),
         )
 

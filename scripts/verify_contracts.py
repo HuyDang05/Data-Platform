@@ -33,6 +33,17 @@ from data_platform.layer1.contracts.v2 import (
     FileByteChunkV2,
     FileReadHandleV2,
 )
+from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
+    IngestionCheckpointV1,
+    RawEnvelopeBatchReadRequestV1,
+    RawEnvelopeBatchReferenceV1,
+    RawEnvelopeCollectionPageRequestV1,
+    RawEnvelopeCollectionPageV1,
+    RawEnvelopeCollectionReferenceV1,
+    RawEnvelopeCollectionResolveRequestV1,
+    RawEnvelopeV1,
+    SchemaDriftObservationV1,
+)
 from data_platform.layer2.document_extraction.public.v1 import (
     CitationLocatorV1,
     DocumentElementV1,
@@ -41,13 +52,6 @@ from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionPageV1,
     DocumentVersionV1,
     ExtractionCheckpointV1,
-)
-from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
-    IngestionCheckpointV1,
-    RawEnvelopeBatchReadRequestV1,
-    RawEnvelopeBatchReferenceV1,
-    RawEnvelopeV1,
-    SchemaDriftObservationV1,
 )
 from data_platform.layer2.processing_workflow.public.v1 import (
     ManifestIntakeReceiptV1,
@@ -63,7 +67,9 @@ M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "con
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
 L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
-L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "007-l2-m02-database-api-mcp-ingestion" / "contracts"
+L2_M02_CONTRACT_ROOT = (
+    PROJECT_ROOT / "specs" / "007-l2-m02-database-api-mcp-ingestion" / "contracts"
+)
 L2_M03_CONTRACT_ROOT = (
     PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
 )
@@ -328,6 +334,12 @@ def _validate_l2_m02_candidates() -> int:
         "raw-envelope-v1.schema.json": RawEnvelopeV1,
         "raw-envelope-batch-reference-v1.schema.json": RawEnvelopeBatchReferenceV1,
         "raw-envelope-batch-read-request-v1.schema.json": RawEnvelopeBatchReadRequestV1,
+        "raw-envelope-collection-reference-v1.schema.json": RawEnvelopeCollectionReferenceV1,
+        "raw-envelope-collection-resolve-request-v1.schema.json": (
+            RawEnvelopeCollectionResolveRequestV1
+        ),
+        "raw-envelope-collection-page-request-v1.schema.json": (RawEnvelopeCollectionPageRequestV1),
+        "raw-envelope-collection-page-v1.schema.json": RawEnvelopeCollectionPageV1,
         "ingestion-checkpoint-v1.schema.json": IngestionCheckpointV1,
         "schema-drift-observation-v1.schema.json": SchemaDriftObservationV1,
     }

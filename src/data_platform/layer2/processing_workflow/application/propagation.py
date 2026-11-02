@@ -1,0 +1,90 @@
+"""Deterministic dependency-failure propagation and run terminalization."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+from data_platform.layer2.processing_workflow.domain import (
+    TERMINAL_RUN_STATES,
+    TERMINAL_STEP_STATES,
+    ProcessingRun,
+    StepRun,
+    WorkflowSnapshot,
+)
+
+_BLOCK_REASONS = {
+    "FAILED": "L2-M01-UPSTREAM-FAILED",
+    "QUARANTINED": "L2-M01-UPSTREAM-QUARANTINED",
+    "CANCELLED": "L2-M01-UPSTREAM-CANCELLED",
+    "SKIPPED": "L2-M01-UPSTREAM-SKIPPED",
+    "BLOCKED": "L2-M01-DEPENDENCY-UNSATISFIABLE",
+}
+
+
+def propagate_dependency_failures(
+    store: Any,
+    organization_id: str,
+    snapshot: WorkflowSnapshot,
+    steps: dict[str, StepRun],
+) -> dict[str, StepRun]:
+    predecessors = {
+        node.node_key: tuple(
+            edge.predecessor for edge in snapshot.edges if edge.successor == node.node_key
+        )
+        for node in snapshot.nodes
+    }
+    progress = True
+    while progress:
+        progress = False
+        for node_key in sorted(predecessors):
+            step = steps[node_key]
+            if step.state in TERMINAL_STEP_STATES:
+                continue
+            blocker = next(
+                (
+                    steps[key]
+                    for key in predecessors[node_key]
+                    if steps[key].state in _BLOCK_REASONS
+                ),
+                None,
+            )
+            if blocker is None:
+                continue
+            changed = step.transition("BLOCKED", expected_revision=step.revision)
+            changed = replace(
+                changed,
+                terminal_reason_code=_BLOCK_REASONS[blocker.state],
+                blocked_by_step_run_id=blocker.step_run_id,
+                lease_owner=None,
+                lease_expires_at=None,
+            )
+            store.save_step(organization_id, changed, expected_revision=step.revision)
+            steps[node_key] = changed
+            progress = True
+    return steps
+
+
+def terminalize_run_if_complete(
+    store: Any,
+    run: ProcessingRun,
+    steps: tuple[StepRun, ...],
+) -> ProcessingRun:
+    if run.state in TERMINAL_RUN_STATES or not steps:
+        return run
+    if not all(step.state in TERMINAL_STEP_STATES for step in steps):
+        return run
+    if run.state == "CANCEL_REQUESTED":
+        target = "CANCELLED"
+    elif any(step.state == "QUARANTINED" for step in steps):
+        target = "QUARANTINED"
+    elif any(step.state in {"FAILED", "CANCELLED", "BLOCKED"} for step in steps):
+        target = "FAILED"
+    else:
+        target = "SUCCEEDED"
+    completed = run.transition(target, expected_revision=run.revision)
+    store.save_run(completed, expected_revision=run.revision)
+    return completed
+
+
+__all__ = ["propagate_dependency_failures", "terminalize_run_if_complete"]

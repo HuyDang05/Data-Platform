@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 import uvicorn
@@ -147,7 +147,7 @@ from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2r_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w1_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -161,6 +161,7 @@ LAYER2_QUEUES = (
 )
 LAYER1_LAYER2_OUTBOX_TASK = "layer1.m03.dispatch_layer2_publications"
 M02_PROCESS_TASK = "layer2.m02.process_step"
+LAYER2_RECOVERY_TASK = "layer2.m01.recover_runtime"
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,19 +361,19 @@ def _build_layer2_runtime(
                 result = ingestion.ingest_next_batch(
                     command.context.organization_id, intake.session_id
                 )
+            root = ingestion.terminalize_collection(
+                command.context.organization_id,
+                intake.session_id,
+                now=datetime.now(UTC),
+            )
             with ingestion_uow() as uow:
-                receipt = uow.store.get_batch_by_artifact(
-                    command.context.organization_id, result.artifact_id
-                )
-                if receipt is None:
-                    raise BindingError("L2-M02-NOT-FOUND")
                 checkpoint = uow.store.get_checkpoint(
-                    command.context.organization_id, receipt.session_id
+                    command.context.organization_id, intake.session_id
                 )
             if checkpoint is None:
                 raise BindingError("L2-M02-NOT-FOUND")
             effect_receipt = hashlib.sha256(
-                f"{command.semantic_effect_key}:{receipt.content_checksum}".encode()
+                f"{command.semantic_effect_key}:{root.root_checksum}".encode()
             ).hexdigest()
             status = ProcessingStepStatusV1.model_validate(
                 {
@@ -396,10 +397,10 @@ def _build_layer2_runtime(
                     ),
                     "output_artifacts": (
                         {
-                            "artifact_id": receipt.batch_reference_id,
-                            "artifact_kind": "RAW_ENVELOPE_BATCH",
+                            "artifact_id": root.root_reference_id,
+                            "artifact_kind": "RAW_ENVELOPE_COLLECTION",
                             "artifact_version": 1,
-                            "checksum_sha256": receipt.content_checksum,
+                            "checksum_sha256": root.root_checksum,
                         },
                     ),
                     "evidence": (),
@@ -536,6 +537,46 @@ def _build_layer2_runtime(
         acks_late=True,
         ignore_result=True,
     )(dispatch_layer2_publications)
+
+    def recover_layer2_runtime() -> dict[str, int]:
+        recovered = 0
+        examined = 0
+        cursor: str | None = None
+        now = datetime.now(UTC)
+        while examined < 1000:
+            page = workflow.read_runs(settings.tenant_id, cursor=cursor, limit=100)
+            for item in page.items:
+                run = cast(Any, item)
+                if run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}:
+                    continue
+                recovered += workflow.recover_leases(settings.tenant_id, run.run_id, now=now)
+                workflow.dispatch_ready_steps(settings.tenant_id, run.run_id)
+                examined += 1
+            cursor = page.next_cursor
+            if cursor is None or not page.items:
+                break
+        deliveries = dispatcher.dispatch()
+        return {"examined": examined, "recovered": recovered, "deliveries": deliveries}
+
+    celery.task(
+        name=LAYER2_RECOVERY_TASK,
+        queue=LAYER2_QUEUES[-1],
+        acks_late=True,
+        ignore_result=True,
+    )(recover_layer2_runtime)
+    if settings.enable_layer2_scheduler:
+        celery.conf.beat_schedule = {
+            "layer2-runtime-recovery": {
+                "task": LAYER2_RECOVERY_TASK,
+                "schedule": settings.layer2_recovery_interval_seconds,
+                "options": {"queue": LAYER2_QUEUES[-1]},
+            },
+            "layer1-layer2-outbox-reconciliation": {
+                "task": LAYER1_LAYER2_OUTBOX_TASK,
+                "schedule": settings.layer2_outbox_interval_seconds,
+                "options": {"queue": M01_QUEUE},
+            },
+        }
 
     def dispatch_replay(organization_id: str, run_id: UUID) -> None:
         workflow.dispatch_ready_steps(organization_id, run_id)
@@ -708,7 +749,9 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a foundation process role")
-    parser.add_argument("role", choices=("api", "worker", "migrate", "migration-status"))
+    parser.add_argument(
+        "role", choices=("api", "worker", "scheduler", "migrate", "migration-status")
+    )
     return parser
 
 
@@ -722,6 +765,10 @@ def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
     if platform == "win32":
         arguments.append("--pool=solo")
     return arguments
+
+
+def _scheduler_arguments() -> list[str]:
+    return ["beat", "--loglevel=INFO"]
 
 
 def _print_platform_error(error: PlatformError) -> None:
@@ -797,6 +844,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def reset_database_pool_after_fork(**_: object) -> None:
         runtime.database.reset_after_fork()
+
+    if arguments.role == "scheduler":
+        try:
+            runtime.celery.start(_scheduler_arguments())
+            return 0
+        finally:
+            runtime.database.close()
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:

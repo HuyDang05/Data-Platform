@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "consumer_module": {
+      "const": "L2-M04",
+      "default": "L2-M04",
+      "title": "Consumer Module",
+      "type": "string"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "max_pages": {
+      "default": 100,
+      "maximum": 500,
+      "minimum": 1,
+      "title": "Max Pages",
+      "type": "integer"
+    },
+    "organization_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "root_checksum": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Root Checksum",
+      "type": "string"
+    },
+    "root_reference_id": {
+      "format": "uuid",
+      "title": "Root Reference Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "organization_id",
+    "root_reference_id",
+    "root_checksum"
+  ],
+  "title": "RawEnvelopeCollectionPageRequestV1",
+  "type": "object"
+}

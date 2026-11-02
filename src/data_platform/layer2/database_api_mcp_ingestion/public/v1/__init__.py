@@ -18,13 +18,22 @@ from .common import (
     SourceBindingV1,
 )
 from .drift import SchemaDriftObservationV1
-from .envelopes import RawEnvelopeBatchReferenceV1, RawEnvelopeV1
+from .envelopes import (
+    RawEnvelopeBatchReferenceV1,
+    RawEnvelopeCollectionReferenceV1,
+    RawEnvelopeV1,
+)
 from .reader import (
     RawEnvelopeBatchReaderV1,
     RawEnvelopeBatchReadRequestV1,
     RawEnvelopeBatchReferenceResolverV1,
     RawEnvelopeBatchResolveRequestV1,
     RawEnvelopeBatchV1,
+    RawEnvelopeCollectionPageRequestV1,
+    RawEnvelopeCollectionPageV1,
+    RawEnvelopeCollectionReaderV1,
+    RawEnvelopeCollectionReferenceResolverV1,
+    RawEnvelopeCollectionResolveRequestV1,
 )
 
 __all__ = [
@@ -45,6 +54,12 @@ __all__ = [
     "RawEnvelopeBatchReferenceV1",
     "RawEnvelopeBatchResolveRequestV1",
     "RawEnvelopeBatchV1",
+    "RawEnvelopeCollectionPageRequestV1",
+    "RawEnvelopeCollectionPageV1",
+    "RawEnvelopeCollectionReaderV1",
+    "RawEnvelopeCollectionReferenceResolverV1",
+    "RawEnvelopeCollectionReferenceV1",
+    "RawEnvelopeCollectionResolveRequestV1",
     "RawEnvelopeV1",
     "SchemaDriftObservationV1",
     "SourceBindingV1",
