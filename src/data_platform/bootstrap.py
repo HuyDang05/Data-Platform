@@ -59,6 +59,7 @@ from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, Publishe
 from data_platform.layer1.validation_discovery.infrastructure.db.models import OutboxEventRow
 from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     SqlNormalizationUnitOfWorkFactory,
+    SqlPolicyRegistry,
 )
 from data_platform.layer2.composition import (
     Layer2CapabilityGate,
@@ -147,7 +148,7 @@ from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w1_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w2_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -450,11 +451,13 @@ def _build_layer2_runtime(
 
     document_artifacts = LocalDocumentArtifactStore(root / "m03-public")
     m03_executor = DocumentExtractionExecutor(extraction, extraction_uow, document_artifacts)
+    policy_registry = SqlPolicyRegistry(database.session_factory)
     m04_executor = MongoNormalizationExecutor(
         ingestion,
         normalization,
         normalization_uow_factory,
         document_artifacts,
+        policy_registry,
     )
     m05_executor = EntityResolutionExecutor(normalization, resolution_uow_factory)
 
@@ -597,6 +600,7 @@ def _build_layer2_runtime(
             if layer2.entity_resolution is not None
             else None
         ),
+        policy_registry=policy_registry,
         runtime_status={
             "L2-M01": "AVAILABLE",
             "L2-M02": "AVAILABLE",

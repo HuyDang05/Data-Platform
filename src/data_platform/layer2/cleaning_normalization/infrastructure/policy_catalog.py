@@ -1,6 +1,23 @@
-"""Append-only exact policy assignment catalog."""
+"""Append-only deterministic policy assignment catalog and development seed."""
 
+from data_platform.layer2.cleaning_normalization.domain.canonicalization import checksum
 from data_platform.layer2.cleaning_normalization.ports import PolicyAssignment
+from data_platform.layer2.cleaning_normalization.public.v1 import (
+    CaseMode,
+    EmailOptionsV1,
+    IdentifierOptionsV1,
+    InputKind,
+    MappingPolicyV1,
+    MappingRuleV1,
+    MoneyOptionsV1,
+    NormalizationPolicyV1,
+    NumericOptionsV1,
+    PhoneOptionsV1,
+    TemporalOptionsV1,
+    TextOptionsV1,
+    UnknownFieldAction,
+    WhitespaceMode,
+)
 
 AssignmentKey = tuple[str, str, str, str, str, str]
 
@@ -18,18 +35,166 @@ class StaticPolicyCatalog:
         asset_id: str,
         input_kind: str,
     ) -> PolicyAssignment:
-        key = (
-            organization_id,
-            workflow_policy_id,
-            workflow_policy_version,
-            source_id,
-            asset_id,
-            input_kind,
+        candidates = (
+            (
+                organization_id,
+                workflow_policy_id,
+                workflow_policy_version,
+                source_id,
+                asset_id,
+                input_kind,
+            ),
+            (
+                organization_id,
+                workflow_policy_id,
+                workflow_policy_version,
+                source_id,
+                "*",
+                input_kind,
+            ),
+            (organization_id, workflow_policy_id, workflow_policy_version, "*", "*", input_kind),
         )
-        try:
-            return self._assignments[key]
-        except KeyError as exc:
-            raise ValueError("L2-M04-POLICY-ASSIGNMENT-NOT-FOUND") from exc
+        matches = tuple(self._assignments[key] for key in candidates if key in self._assignments)
+        if not matches:
+            raise ValueError("L2-M04-POLICY-ASSIGNMENT-NOT-FOUND")
+        return matches[0]
+
+    def record_schema_observation(
+        self,
+        organization_id: str,
+        source_id: str,
+        asset_id: str,
+        records: tuple[dict[str, str], ...],
+    ) -> str | None:
+        del organization_id, source_id, asset_id, records
+        return None
 
 
-__all__ = ["AssignmentKey", "StaticPolicyCatalog"]
+def _rule(rule_id: str, source: str, canonical: str, kind: str, **options: object) -> MappingRuleV1:
+    return MappingRuleV1.model_validate(
+        {
+            "rule_id": rule_id,
+            "rule_version": "1.0",
+            "source_paths": (f"/{source}",),
+            "canonical_path": f"/{canonical}",
+            "target_kind": kind,
+            "transformation_reason": "POLICY_NORMALIZATION",
+            **options,
+        }
+    )
+
+
+def build_development_policy_catalog(organization_id: str) -> StaticPolicyCatalog:
+    """Seed a conservative, versioned policy; runtime never invents field semantics."""
+    normalization_data = {
+        "policy_id": "development-normalization",
+        "policy_version": "1.0",
+        "unicode_mode": "NFC",
+        "whitespace_mode": "TRIM_AND_COLLAPSE",
+        "case_mode": "PRESERVE",
+        "dependency_versions": (("phonenumbers", "9.0.41"), ("idna", "3.20")),
+    }
+    normalization = NormalizationPolicyV1.model_validate(
+        {**normalization_data, "policy_checksum": "0" * 64}
+    )
+    normalization = normalization.model_copy(
+        update={
+            "policy_checksum": checksum(
+                "L2-M04-NORMALIZATION-POLICY-V1",
+                normalization.model_dump(mode="json", exclude={"policy_checksum"}),
+            )
+        }
+    )
+    rules = (
+        _rule("mongo-id", "_id", "source_id", "TEXT"),
+        _rule(
+            "customer-code",
+            "customerId",
+            "customer_code",
+            "CUSTOMER_CODE",
+            identifier_options=IdentifierOptionsV1(trim=True, case_mode=CaseMode.UPPER),
+            required=True,
+            duplicate_key_options={"participates": True, "ordinal": 0},
+        ),
+        _rule(
+            "full-name",
+            "fullName",
+            "full_name",
+            "TEXT",
+            text_options=TextOptionsV1(whitespace_mode=WhitespaceMode.TRIM_AND_COLLAPSE),
+        ),
+        _rule(
+            "email",
+            "emailAddress",
+            "email",
+            "EMAIL",
+            email_options=EmailOptionsV1(),
+            duplicate_key_options={"participates": True, "ordinal": 1},
+        ),
+        _rule(
+            "phone",
+            "phone",
+            "phone",
+            "PHONE",
+            phone_options=PhoneOptionsV1(region="VN"),
+            duplicate_key_options={"participates": True, "ordinal": 2},
+        ),
+        _rule(
+            "created-at",
+            "createdAt",
+            "created_at",
+            "INSTANT",
+            temporal_options=TemporalOptionsV1(format_string="%Y-%m-%dT%H:%M:%S%z"),
+        ),
+        _rule(
+            "balance",
+            "balance",
+            "balance",
+            "MONEY",
+            money_options=MoneyOptionsV1(
+                decimal_separator=",", grouping_separator=".", scale=2, fixed_currency="VND"
+            ),
+        ),
+        _rule(
+            "currency", "currency", "currency", "ENUM", enum_map=(("VND", "VND"), ("USD", "USD"))
+        ),
+        _rule(
+            "status",
+            "status",
+            "status",
+            "ENUM",
+            enum_map=(("active", "ACTIVE"), ("inactive", "INACTIVE")),
+        ),
+        _rule("legacy-name", "name", "name", "TEXT"),
+        _rule("legacy-active", "active", "active", "BOOLEAN"),
+        _rule("legacy-score", "score", "score", "INTEGER", numeric_options=NumericOptionsV1()),
+        _rule("legacy-tags", "tags", "tags", "ARRAY"),
+        _rule("document-text", "text", "text", "TEXT"),
+    )
+    assignments: dict[AssignmentKey, PolicyAssignment] = {}
+    for kind in InputKind:
+        mapping_data = {
+            "policy_id": f"development-{kind.value.lower()}-mapping",
+            "policy_version": "1.0",
+            "input_kind": kind,
+            "rules": rules,
+            "unknown_field_action": UnknownFieldAction.OBSERVE_AND_REVIEW,
+            "canonical_schema_id": "development-customer-or-document",
+            "canonical_schema_version": "1.0",
+        }
+        mapping = MappingPolicyV1.model_validate({**mapping_data, "policy_checksum": "0" * 64})
+        mapping = mapping.model_copy(
+            update={
+                "policy_checksum": checksum(
+                    "L2-M04-MAPPING-POLICY-V1",
+                    mapping.model_dump(mode="json", exclude={"policy_checksum"}),
+                )
+            }
+        )
+        assignments[(organization_id, "default-processing-policy", "1.0", "*", "*", kind.value)] = (
+            PolicyAssignment(normalization, mapping)
+        )
+    return StaticPolicyCatalog(assignments)
+
+
+__all__ = ["AssignmentKey", "StaticPolicyCatalog", "build_development_policy_catalog"]

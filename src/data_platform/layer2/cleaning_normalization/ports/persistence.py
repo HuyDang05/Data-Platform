@@ -6,10 +6,13 @@ from uuid import UUID
 
 from data_platform.layer2.cleaning_normalization.domain import NormalizationSession
 from data_platform.layer2.cleaning_normalization.public.v1 import (
+    LineageEdgeV1,
     NormalizationBatchPageV1,
     NormalizationBatchReadRequestV1,
     NormalizationBatchReferenceV1,
     NormalizationCheckpointV1,
+    TransformationEventV1,
+    ValidationObservationV1,
 )
 
 
@@ -32,6 +35,43 @@ class UnitReceipt:
     content_checksum: str
     lineage_root: str
     observation_root: str
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizationEvidence:
+    """Append-only, checksum-addressed evidence emitted by a bounded unit."""
+
+    organization_id: str
+    session_id: UUID
+    events: tuple[TransformationEventV1, ...] = ()
+    edges: tuple[LineageEdgeV1, ...] = ()
+    observations: tuple[ValidationObservationV1, ...] = ()
+    duplicate_groups: tuple["DuplicateEvidence", ...] = ()
+    rejected_records: tuple["RejectedRecordEvidence", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DuplicateEvidence:
+    group_id: str
+    member_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OutputVersionReceipt:
+    organization_id: str
+    lineage_key: str
+    output_id: str
+    output_version: int
+    policy_binding_digest: str
+    output_checksum: str
+    predecessor_output_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RejectedRecordEvidence:
+    record_id: str
+    reason_codes: tuple[str, ...]
+    evidence_checksum: str
 
 
 class NormalizationStore(Protocol):
@@ -69,6 +109,11 @@ class NormalizationStore(Protocol):
     def read_page(
         self, request: NormalizationBatchReadRequestV1
     ) -> NormalizationBatchPageV1 | None: ...
+    def put_evidence(self, evidence: NormalizationEvidence) -> None: ...
+    def resolve_output_version(
+        self, organization_id: str, lineage_key: str, policy_binding_digest: str
+    ) -> tuple[int, str | None]: ...
+    def put_output_version(self, receipt: OutputVersionReceipt) -> None: ...
 
 
 class NormalizationUnitOfWork(Protocol):
@@ -86,8 +131,12 @@ class UnitOfWorkFactory(Protocol):
 
 __all__ = [
     "CommandReceipt",
+    "DuplicateEvidence",
+    "NormalizationEvidence",
     "NormalizationStore",
     "NormalizationUnitOfWork",
+    "OutputVersionReceipt",
+    "RejectedRecordEvidence",
     "UnitOfWorkFactory",
     "UnitReceipt",
 ]

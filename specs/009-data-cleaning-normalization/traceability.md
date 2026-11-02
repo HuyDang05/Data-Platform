@@ -2,6 +2,8 @@
 
 Implementation status is local/DRAFT. Dated evidence is recorded in
 `../../integration/layer2/evidence/l2-m04-data-cleaning-normalization-2026-10-28.md`.
+Wave 2 runtime/policy evidence is recorded in
+`../../integration/layer2/evidence/wave2-m04-policy-normalization-2026-11-02.md`.
 
 | Requirements | Implemented ownership | Verification and status |
 | --- | --- | --- |

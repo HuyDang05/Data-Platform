@@ -65,9 +65,36 @@ export const layer2StepPageSchema = z.object({items: z.array(layer2StepSchema), 
 export const layer2AssetPageSchema = z.object({items: z.array(layer2AssetSchema), next_cursor: nullableString.optional()});
 export const layer2ArtifactPageSchema = z.object({items: z.array(layer2ArtifactSchema), next_cursor: nullableString.optional()});
 export const layer2EntityPageSchema = z.object({items: z.array(layer2EntitySchema), next_cursor: nullableString.optional()});
+export const normalizationPolicySchema = z.object({
+  identity: z.string(), state: z.string(), checksum: z.string(), revision: z.number(),
+  kind: z.string(), created_by: z.string().optional(), change_reason: z.string().optional(),
+  created_at: z.string().or(z.date()).optional(),
+}).passthrough();
+export const normalizationAssignmentSchema = z.object({
+  assignment_id: z.string(), workflow_policy_id: z.string(), workflow_policy_version: z.string(),
+  source_id: z.string(), asset_id: z.string(), input_kind: z.string(),
+  normalization_policy_id: z.string(), normalization_policy_version: z.string(),
+  mapping_policy_id: z.string(), mapping_policy_version: z.string(),
+}).passthrough();
+export const schemaBaselineSchema = z.object({
+  baseline_id: z.string(), state: z.string(), checksum: z.string(), candidate: z.boolean(),
+}).passthrough();
+export const normalizationPolicyPageSchema = z.object({items: z.array(normalizationPolicySchema)});
+export const normalizationAssignmentPageSchema = z.object({items: z.array(normalizationAssignmentSchema)});
+export const schemaBaselinePageSchema = z.object({items: z.array(schemaBaselineSchema)});
+export const normalizationObservationPageSchema = z.object({items: z.array(z.object({
+  observation_id: z.string(), code: z.string(), severity: z.string(), review_required: z.boolean(),
+  source_path: z.string(), affected_count: z.number(), evidence_checksum: z.string(),
+}).passthrough())});
+export const duplicateGroupPageSchema = z.object({items: z.array(z.object({
+  group_id: z.string(), state: z.string(), checksum: z.string(), member_count: z.number(),
+}).passthrough())});
 
 export type Layer2Run = z.infer<typeof layer2RunSchema>;
 export type Layer2Step = z.infer<typeof layer2StepSchema>;
 export type Layer2Asset = z.infer<typeof layer2AssetSchema>;
 export type Layer2Artifact = z.infer<typeof layer2ArtifactSchema>;
 export type Layer2Entity = z.infer<typeof layer2EntitySchema> & Record<string, unknown>;
+export type NormalizationPolicy = z.infer<typeof normalizationPolicySchema>;
+export type NormalizationAssignment = z.infer<typeof normalizationAssignmentSchema>;
+export type SchemaBaseline = z.infer<typeof schemaBaselineSchema>;

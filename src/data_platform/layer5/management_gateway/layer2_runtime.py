@@ -6,13 +6,15 @@ from collections import defaultdict
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from celery import Celery
 
 from data_platform.layer2.cleaning_normalization.public.v1 import (
+    MappingPolicyV1,
     NormalizationBatchResolveRequestV1,
+    NormalizationPolicyV1,
 )
 from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
 from data_platform.layer2.entity_resolution.public.v1 import (
@@ -43,6 +45,7 @@ class Layer2ManagementFacade:
         dispatch_run: Callable[[str, UUID], None] | None = None,
         normalization_resolver: Callable[[NormalizationBatchResolveRequestV1], Any] | None = None,
         entity_batch_reader: Callable[[EntityResolutionBatchReadRequestV1], Any] | None = None,
+        policy_registry: Any | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -60,6 +63,101 @@ class Layer2ManagementFacade:
         self._dispatch_run = dispatch_run
         self._normalization_resolver = normalization_resolver
         self._entity_batch_reader = entity_batch_reader
+        self._policy_registry = policy_registry
+
+    def normalization_policies(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(list[dict[str, Any]], self._policy_registry.list_policies(organization_id))
+
+    def create_normalization_policy(
+        self,
+        organization_id: str,
+        kind: str,
+        payload: dict[str, Any],
+        actor_id: str,
+        change_reason: str,
+    ) -> None:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        if kind == "NORMALIZATION":
+            policy: NormalizationPolicyV1 | MappingPolicyV1 = (
+                NormalizationPolicyV1.model_validate(payload)
+            )
+        elif kind == "MAPPING":
+            policy = MappingPolicyV1.model_validate(payload)
+        else:
+            raise GatewayUnavailable("L2_M04_POLICY_KIND_INVALID", "invalid policy kind", 422)
+        self._policy_registry.create_draft(
+            organization_id,
+            kind,
+            policy,
+            created_by=actor_id,
+            change_reason=change_reason,
+        )
+
+    def normalization_assignments(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._policy_registry.list_assignments(organization_id)
+        )
+
+    def normalization_baselines(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(list[dict[str, Any]], self._policy_registry.list_baselines(organization_id))
+
+    def normalization_observations(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._policy_registry.list_observations(organization_id)
+        )
+
+    def normalization_duplicate_groups(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._policy_registry.list_duplicate_groups(organization_id)
+        )
+
+    def activate_normalization_policy(
+        self, organization_id: str, kind: str, policy_id: str, version: str
+    ) -> None:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        self._policy_registry.activate(organization_id, kind, policy_id, version)
+
+    def assign_normalization_policy(self, organization_id: str, assignment: dict[str, str]) -> str:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(str, self._policy_registry.assign(organization_id, **assignment))
+
+    def decide_normalization_baseline(
+        self, organization_id: str, baseline_id: str, action: str
+    ) -> None:
+        if self._policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        self._policy_registry.decide_baseline(organization_id, baseline_id, action)
 
     def overview(self, organization_id: str) -> dict[str, Any]:
         runs, _ = self.runs(organization_id, limit=200)

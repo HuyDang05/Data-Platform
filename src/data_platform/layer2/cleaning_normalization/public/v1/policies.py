@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from data_platform.layer2.contracts.v1.common import Sha256, StrictContract
 
@@ -35,6 +35,79 @@ class UnknownFieldAction(StrEnum):
     REJECT = "REJECT"
 
 
+class InvalidValueAction(StrEnum):
+    OBSERVE = "OBSERVE"
+    REJECT_RECORD = "REJECT_RECORD"
+    FAIL_BATCH = "FAIL_BATCH"
+
+
+class TextOptionsV1(StrictContract):
+    unicode_mode: UnicodeMode | None = None
+    whitespace_mode: WhitespaceMode | None = None
+    case_mode: CaseMode | None = None
+    max_length: int | None = Field(default=None, ge=1)
+
+
+class EmailOptionsV1(StrictContract):
+    lowercase_local_part: bool = False
+
+
+class PhoneOptionsV1(StrictContract):
+    region: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+
+
+class IdentifierOptionsV1(StrictContract):
+    trim: bool = False
+    case_mode: CaseMode = CaseMode.PRESERVE
+    pattern: str | None = Field(default=None, max_length=256)
+
+
+class TemporalOptionsV1(StrictContract):
+    format_string: str = Field(min_length=1, max_length=128)
+    timezone_name: str | None = Field(default=None, max_length=64)
+    fold: int | None = Field(default=None, ge=0, le=1)
+
+
+class NumericOptionsV1(StrictContract):
+    decimal_separator: str = Field(default=".", min_length=1, max_length=1)
+    grouping_separator: str | None = Field(default=None, min_length=1, max_length=1)
+    scale: int | None = Field(default=None, ge=0, le=18)
+
+    @model_validator(mode="after")
+    def separators_are_distinct(self) -> "NumericOptionsV1":
+        if self.grouping_separator == self.decimal_separator:
+            raise ValueError("numeric separators must differ")
+        return self
+
+
+class MoneyOptionsV1(NumericOptionsV1):
+    currency_source_path: str | None = Field(default=None, max_length=1024)
+    fixed_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+
+class QuantityOptionsV1(NumericOptionsV1):
+    source_unit: str = Field(min_length=1, max_length=64)
+    target_unit: str = Field(min_length=1, max_length=64)
+    dimension: str = Field(min_length=1, max_length=64)
+    multiplier: str = Field(min_length=1, max_length=64)
+    offset: str = "0"
+    conversion_version: str = Field(min_length=1, max_length=64)
+
+
+class NullOptionsV1(StrictContract):
+    unknown_sentinels: tuple[str, ...] = ()
+    allow_null: bool = True
+
+
+class RedactionOptionsV1(StrictContract):
+    redact: bool = False
+
+
+class DuplicateKeyOptionsV1(StrictContract):
+    participates: bool = False
+    ordinal: int = Field(default=0, ge=0)
+
+
 class NormalizationLimitsV1(StrictContract):
     max_fields_per_unit: int = Field(default=500, ge=1, le=1000)
     max_canonical_bytes_per_unit: int = Field(default=8 * 1024 * 1024, ge=1)
@@ -59,6 +132,7 @@ class NormalizationPolicyV1(StrictContract):
     dependency_versions: tuple[tuple[str, str], ...] = ()
     limits: NormalizationLimitsV1 = NormalizationLimitsV1()
     predecessor_checksum: Sha256 | None = None
+    invalid_value_action: InvalidValueAction = InvalidValueAction.OBSERVE
 
 
 class MappingRuleV1(StrictContract):
@@ -70,6 +144,19 @@ class MappingRuleV1(StrictContract):
     enum_map: tuple[tuple[str, str], ...] = ()
     transformation_reason: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,127}$")
     required: bool = False
+    text_options: TextOptionsV1 | None = None
+    email_options: EmailOptionsV1 | None = None
+    phone_options: PhoneOptionsV1 | None = None
+    identifier_options: IdentifierOptionsV1 | None = None
+    temporal_options: TemporalOptionsV1 | None = None
+    numeric_options: NumericOptionsV1 | None = None
+    money_options: MoneyOptionsV1 | None = None
+    quantity_options: QuantityOptionsV1 | None = None
+    null_options: NullOptionsV1 = NullOptionsV1()
+    redaction_options: RedactionOptionsV1 = RedactionOptionsV1()
+    duplicate_key_options: DuplicateKeyOptionsV1 = DuplicateKeyOptionsV1()
+    observation_severity: Literal["INFO", "WARNING", "ERROR"] = "WARNING"
+    review_required: bool = False
 
 
 class MappingPolicyV1(StrictContract):
@@ -82,14 +169,28 @@ class MappingPolicyV1(StrictContract):
     rules: tuple[MappingRuleV1, ...] = Field(min_length=1)
     unknown_field_action: UnknownFieldAction
     predecessor_checksum: Sha256 | None = None
+    canonical_schema_id: str = Field(default="generic-record", min_length=1, max_length=128)
+    canonical_schema_version: str = Field(default="1.0", min_length=1, max_length=64)
 
 
 __all__ = [
     "CaseMode",
+    "DuplicateKeyOptionsV1",
+    "EmailOptionsV1",
+    "IdentifierOptionsV1",
+    "InvalidValueAction",
     "MappingPolicyV1",
     "MappingRuleV1",
+    "MoneyOptionsV1",
     "NormalizationLimitsV1",
     "NormalizationPolicyV1",
+    "NullOptionsV1",
+    "NumericOptionsV1",
+    "PhoneOptionsV1",
+    "QuantityOptionsV1",
+    "RedactionOptionsV1",
+    "TemporalOptionsV1",
+    "TextOptionsV1",
     "UnicodeMode",
     "UnknownFieldAction",
     "WhitespaceMode",

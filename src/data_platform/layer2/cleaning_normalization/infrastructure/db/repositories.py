@@ -12,12 +12,22 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.cleaning_normalization.domain import NormalizationSession
-from data_platform.layer2.cleaning_normalization.ports import CommandReceipt, UnitReceipt
+from data_platform.layer2.cleaning_normalization.ports import (
+    CommandReceipt,
+    DuplicateEvidence,
+    NormalizationEvidence,
+    OutputVersionReceipt,
+    RejectedRecordEvidence,
+    UnitReceipt,
+)
 from data_platform.layer2.cleaning_normalization.public.v1 import (
+    LineageEdgeV1,
     NormalizationBatchPageV1,
     NormalizationBatchReadRequestV1,
     NormalizationBatchReferenceV1,
     NormalizationCheckpointV1,
+    TransformationEventV1,
+    ValidationObservationV1,
 )
 
 from .models import (
@@ -25,9 +35,16 @@ from .models import (
     BATCH_RECEIPTS,
     CHECKPOINTS,
     COMMAND_INBOX,
+    DUPLICATE_GROUPS,
+    DUPLICATE_MEMBERS,
+    LINEAGE_EDGES,
+    OUTPUTS,
+    REJECTED_RECORDS,
     SESSIONS,
     STATUS_OUTBOX,
+    TRANSFORMATION_EVENTS,
     UNIT_RECEIPTS,
+    VALIDATION_OBSERVATIONS,
 )
 
 _COMMAND = TypeAdapter(CommandReceipt)
@@ -36,6 +53,10 @@ _UNIT = TypeAdapter(UnitReceipt)
 _CHECKPOINT = TypeAdapter(NormalizationCheckpointV1)
 _BATCH = TypeAdapter(NormalizationBatchReferenceV1)
 _PAGE = TypeAdapter(NormalizationBatchPageV1)
+_EVENT = TypeAdapter(TransformationEventV1)
+_EDGE = TypeAdapter(LineageEdgeV1)
+_OBSERVATION = TypeAdapter(ValidationObservationV1)
+_OUTPUT_VERSION = TypeAdapter(OutputVersionReceipt)
 
 
 def _payload(adapter: TypeAdapter[Any], value: object) -> bytes:
@@ -80,6 +101,12 @@ class InMemoryNormalizationStore:
         self.batches: dict[tuple[str, UUID], NormalizationBatchReferenceV1] = {}
         self.pages: dict[tuple[str, UUID, str | None], NormalizationBatchPageV1] = {}
         self.status_outbox: list[bytes] = []
+        self.events: dict[tuple[str, str], TransformationEventV1] = {}
+        self.edges: dict[tuple[str, str], LineageEdgeV1] = {}
+        self.observations: dict[tuple[str, str], ValidationObservationV1] = {}
+        self.duplicate_groups: dict[tuple[str, str], DuplicateEvidence] = {}
+        self.output_versions: dict[tuple[str, str, int], OutputVersionReceipt] = {}
+        self.rejected_records: dict[tuple[str, str], RejectedRecordEvidence] = {}
 
     def get_command(self, organization_id: str, command_id: UUID) -> CommandReceipt | None:
         return self.commands.get((organization_id, command_id))
@@ -180,6 +207,56 @@ class InMemoryNormalizationStore:
         if batch is None or batch.root_checksum != request.root_checksum:
             return None
         return self.pages.get((request.organization_id, request.batch_id, request.cursor))
+
+    def put_evidence(self, evidence: NormalizationEvidence) -> None:
+        with self._lock:
+            for event in evidence.events:
+                self.events[(evidence.organization_id, event.event_id)] = event
+            for edge in evidence.edges:
+                identity = sha256(_payload(_EDGE, edge)).hexdigest()
+                self.edges[(evidence.organization_id, identity)] = edge
+            for observation in evidence.observations:
+                self.observations[
+                    (evidence.organization_id, observation.observation_id)
+                ] = observation
+            for group in evidence.duplicate_groups:
+                self.duplicate_groups[(evidence.organization_id, group.group_id)] = group
+            for rejected in evidence.rejected_records:
+                self.rejected_records[(evidence.organization_id, rejected.record_id)] = rejected
+
+    def resolve_output_version(
+        self, organization_id: str, lineage_key: str, policy_binding_digest: str
+    ) -> tuple[int, str | None]:
+        history = sorted(
+            (
+                item
+                for (org, candidate_key, _), item in self.output_versions.items()
+                if org == organization_id and candidate_key == lineage_key
+            ),
+            key=lambda item: item.output_version,
+        )
+        matching = next(
+            (
+                item
+                for item in reversed(history)
+                if item.policy_binding_digest == policy_binding_digest
+            ),
+            None,
+        )
+        if matching is not None:
+            return matching.output_version, matching.predecessor_output_id
+        return (
+            (1, None)
+            if not history
+            else (history[-1].output_version + 1, history[-1].output_id)
+        )
+
+    def put_output_version(self, receipt: OutputVersionReceipt) -> None:
+        key = (receipt.organization_id, receipt.lineage_key, receipt.output_version)
+        existing = self.output_versions.get(key)
+        if existing is not None and existing != receipt:
+            raise ValueError("output version identity collision")
+        self.output_versions[key] = receipt
 
 
 class SqlNormalizationStore:
@@ -426,6 +503,137 @@ class SqlNormalizationStore:
             if row is None
             else cast(NormalizationBatchPageV1, _restore(_PAGE, row.safe_payload))
         )
+
+    def put_evidence(self, evidence: NormalizationEvidence) -> None:
+        rows: tuple[tuple[Any, TypeAdapter[Any], str, object], ...] = tuple(
+            (TRANSFORMATION_EVENTS, _EVENT, item.event_id, item) for item in evidence.events
+        ) + tuple(
+            (LINEAGE_EDGES, _EDGE, sha256(_payload(_EDGE, item)).hexdigest(), item)
+            for item in evidence.edges
+        ) + tuple(
+            (VALIDATION_OBSERVATIONS, _OBSERVATION, item.observation_id, item)
+            for item in evidence.observations
+        )
+        for table, adapter, identity, item in rows:
+            body = _payload(adapter, item)
+            existing = self._row(table, evidence.organization_id, identity)
+            if existing is None:
+                self._session.execute(
+                    insert(table).values(
+                        **_metadata(
+                            evidence.organization_id,
+                            identity,
+                            body,
+                            session_id=evidence.session_id,
+                        )
+                    )
+                )
+            elif existing.checksum != sha256(body).hexdigest():
+                raise ValueError("normalization evidence identity collision")
+        for group in evidence.duplicate_groups:
+            body = TypeAdapter(DuplicateEvidence).dump_json(group)
+            existing = self._row(DUPLICATE_GROUPS, evidence.organization_id, group.group_id)
+            if existing is None:
+                self._session.execute(
+                    insert(DUPLICATE_GROUPS).values(
+                        **_metadata(
+                            evidence.organization_id,
+                            group.group_id,
+                            body,
+                            session_id=evidence.session_id,
+                            state="CANDIDATE",
+                        )
+                    )
+                )
+            elif existing.checksum != sha256(body).hexdigest():
+                raise ValueError("duplicate group identity collision")
+            for member_id in group.member_ids:
+                member_identity = f"{group.group_id}:{member_id}"
+                member_body = member_identity.encode()
+                if self._row(DUPLICATE_MEMBERS, evidence.organization_id, member_identity) is None:
+                    self._session.execute(
+                        insert(DUPLICATE_MEMBERS).values(
+                            **_metadata(
+                                evidence.organization_id,
+                                member_identity,
+                                member_body,
+                                session_id=evidence.session_id,
+                                state="CANDIDATE",
+                            )
+                        )
+                    )
+        for rejected in evidence.rejected_records:
+            body = TypeAdapter(RejectedRecordEvidence).dump_json(rejected)
+            existing = self._row(REJECTED_RECORDS, evidence.organization_id, rejected.record_id)
+            if existing is None:
+                self._session.execute(
+                    insert(REJECTED_RECORDS).values(
+                        **_metadata(
+                            evidence.organization_id,
+                            rejected.record_id,
+                            body,
+                            session_id=evidence.session_id,
+                            state="REJECTED",
+                        )
+                    )
+                )
+            elif existing.checksum != sha256(body).hexdigest():
+                raise ValueError("rejected record identity collision")
+
+    def resolve_output_version(
+        self, organization_id: str, lineage_key: str, policy_binding_digest: str
+    ) -> tuple[int, str | None]:
+        rows = (
+            self._session.execute(
+                select(OUTPUTS).where(
+                    OUTPUTS.c.organization_id == organization_id,
+                )
+            )
+            .mappings()
+            .all()
+        )
+        history = sorted(
+            (
+                item
+                for row in rows
+                for item in (
+                    cast(OutputVersionReceipt, _restore(_OUTPUT_VERSION, row.safe_payload)),
+                )
+                if item.lineage_key == lineage_key
+            ),
+            key=lambda item: item.output_version,
+        )
+        matching = next(
+            (
+                item
+                for item in reversed(history)
+                if item.policy_binding_digest == policy_binding_digest
+            ),
+            None,
+        )
+        if matching is not None:
+            return matching.output_version, matching.predecessor_output_id
+        return (
+            (1, None)
+            if not history
+            else (history[-1].output_version + 1, history[-1].output_id)
+        )
+
+    def put_output_version(self, receipt: OutputVersionReceipt) -> None:
+        identity = f"{receipt.output_id}:{receipt.output_version}"
+        body = _payload(_OUTPUT_VERSION, receipt)
+        existing = self._row(OUTPUTS, receipt.organization_id, identity)
+        if existing is None:
+            values = _metadata(
+                receipt.organization_id,
+                identity,
+                body,
+                state="CURRENT",
+                revision=receipt.output_version,
+            )
+            self._session.execute(insert(OUTPUTS).values(**values))
+        elif existing.checksum != sha256(body).hexdigest():
+            raise ValueError("output version identity collision")
 
 
 __all__ = ["InMemoryNormalizationStore", "SqlNormalizationStore"]

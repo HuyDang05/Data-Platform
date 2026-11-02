@@ -26,6 +26,17 @@ class Base(DeclarativeBase):
     )
 
 
+class Wave2Base(DeclarativeBase):
+    metadata = MetaData(
+        schema=LAYER2_SCHEMA,
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "pk": "pk_%(table_name)s",
+        },
+    )
+
+
 def _safe_table(name: str, *, payload: bool = True) -> Table:
     columns: list[SchemaItem] = [
         Column("organization_id", String(64), primary_key=True),
@@ -41,10 +52,30 @@ def _safe_table(name: str, *, payload: bool = True) -> Table:
     return Table(name, Base.metadata, *columns)
 
 
+def _wave2_table(name: str) -> Table:
+    return Table(
+        name,
+        Wave2Base.metadata,
+        Column("organization_id", String(64), primary_key=True),
+        Column("identity", String(128), primary_key=True),
+        Column("session_id", String(36), nullable=True, index=True),
+        Column("state", String(32), nullable=False, default="ACTIVE"),
+        Column("checksum", String(64), nullable=False),
+        Column("revision", BigInteger, nullable=False, default=0),
+        Column("created_at", DateTime(timezone=True), nullable=False),
+        Column("safe_payload", LargeBinary, nullable=True),
+    )
+
+
 COMMAND_INBOX = _safe_table("m04_command_inbox")
 SESSIONS = _safe_table("m04_sessions")
 SESSIONS.append_column(Column("semantic_effect_key", String(64), nullable=True, index=True))
 POLICY_VERSIONS = _safe_table("m04_policy_versions")
+POLICY_ASSIGNMENTS = _wave2_table("m04_policy_assignments")
+POLICY_HISTORY = _wave2_table("m04_policy_history")
+CANONICAL_SCHEMAS = _wave2_table("m04_canonical_schemas")
+SCHEMA_BASELINES = _wave2_table("m04_schema_baselines")
+SCHEMA_BASELINE_CANDIDATES = _wave2_table("m04_schema_baseline_candidates")
 INPUT_RECEIPTS = _safe_table("m04_input_receipts")
 UNIT_RECEIPTS = _safe_table("m04_unit_receipts")
 FIELD_INDEX = _safe_table("m04_field_index")
@@ -52,6 +83,8 @@ TRANSFORMATION_EVENTS = _safe_table("m04_transformation_events")
 LINEAGE_EDGES = _safe_table("m04_lineage_edges")
 VALIDATION_OBSERVATIONS = _safe_table("m04_validation_observations")
 DUPLICATE_GROUPS = _safe_table("m04_duplicate_groups")
+DUPLICATE_MEMBERS = _wave2_table("m04_duplicate_members")
+REJECTED_RECORDS = _wave2_table("m04_rejected_records")
 CHECKPOINTS = _safe_table("m04_checkpoints")
 OUTPUTS = _safe_table("m04_outputs")
 BATCH_RECEIPTS = _safe_table("m04_batch_receipts")

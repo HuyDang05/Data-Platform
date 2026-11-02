@@ -88,7 +88,8 @@ Detailed per-requirement mapping is in
 | Runtime activation | M04 composition and worker registration | capability/no-global-mount tests | CLOSED BY DESIGN |
 
 Detailed mapping is in `../../specs/009-data-cleaning-normalization/traceability.md`; dated evidence
-is in `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md`. CP-L2-01 and CP-L2-02 remain in
+is in `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md` and
+`evidence/wave2-m04-policy-normalization-2026-11-02.md`. CP-L2-01 and CP-L2-02 remain in
 progress; fixture-only results are not live acceptance.
 
 ## L2-M05 implementation traceability

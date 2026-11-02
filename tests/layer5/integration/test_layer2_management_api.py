@@ -8,6 +8,32 @@ from data_platform.layer5.management_gateway import api
 
 class Layer2Stub:
     include_history = False
+
+    def normalization_policies(self, organization_id: str) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "identity": "MAPPING:customer:1.0"}]
+
+    def normalization_assignments(self, organization_id: str) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "assignment_id": "assignment-1"}]
+
+    def normalization_baselines(self, organization_id: str) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "baseline_id": "baseline-1"}]
+
+    def normalization_observations(self, organization_id: str) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "observation_id": "observation-1"}]
+
+    def normalization_duplicate_groups(self, organization_id: str) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "group_id": "group-1"}]
+
+    def assign_normalization_policy(
+        self, organization_id: str, assignment: dict[str, str]
+    ) -> str:
+        return f"{organization_id}:{assignment['source_id']}"
+
+    def decide_normalization_baseline(
+        self, organization_id: str, baseline_id: str, action: str
+    ) -> None:
+        return None
+
     def overview(self, organization_id: str) -> dict[str, Any]:
         return {"organization_id": organization_id, "runtime": {"L2-M01": "AVAILABLE"}}
 
@@ -59,6 +85,29 @@ def test_layer2_read_namespace_is_tenant_scoped_and_distinct() -> None:
     assert overview.json()["organization_id"] == "org-a"
     assert runs.status_code == 200
     assert runs.json()["items"][0]["organization_id"] == "org-a"
+
+
+def test_normalization_policy_assignment_and_baseline_api_is_tenant_scoped() -> None:
+    client = _client()
+    headers = {"X-Organization-ID": "org-a"}
+    policies = client.get("/api/management/v1/layer2/normalization/policies", headers=headers)
+    assignments = client.get(
+        "/api/management/v1/layer2/normalization/assignments", headers=headers
+    )
+    baselines = client.get(
+        "/api/management/v1/layer2/normalization/schema-baselines", headers=headers
+    )
+    observations = client.get(
+        "/api/management/v1/layer2/normalization/observations", headers=headers
+    )
+    duplicates = client.get(
+        "/api/management/v1/layer2/normalization/duplicate-groups", headers=headers
+    )
+    assert policies.json()["items"][0]["organization_id"] == "org-a"
+    assert assignments.json()["items"][0]["organization_id"] == "org-a"
+    assert baselines.json()["items"][0]["organization_id"] == "org-a"
+    assert observations.json()["items"][0]["organization_id"] == "org-a"
+    assert duplicates.json()["items"][0]["organization_id"] == "org-a"
 
 
 def test_layer2_process_and_control_require_operator_headers() -> None:

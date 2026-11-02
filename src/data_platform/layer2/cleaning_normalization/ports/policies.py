@@ -26,5 +26,13 @@ class PolicyCatalog(Protocol):
         input_kind: str,
     ) -> PolicyAssignment: ...
 
+    def record_schema_observation(
+        self,
+        organization_id: str,
+        source_id: str,
+        asset_id: str,
+        records: tuple[dict[str, str], ...],
+    ) -> str | None: ...
+
 
 __all__ = ["PolicyAssignment", "PolicyCatalog"]

@@ -4,7 +4,7 @@ import type {paths} from './generated/schema';
 import {connectorPageSchema, connectorSchema, dashboardSchema} from '../features/management/model';
 import {runPageSchema, runSchema, sourcePageSchema, sourceSchema, type SourceCreateRequest} from '../features/sources/model';
 import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, genericPageSchema} from '../features/operations/model';
-import {layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema} from '../features/layer2/model';
+import {duplicateGroupPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
 
 const client = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? 'http://localhost',
@@ -124,3 +124,12 @@ export async function getLayer2RunOutputs(runId: string) { return layer2Artifact
 export async function getLayer2Entities(includeHistory = false) { return layer2EntityPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entities?include_history=${includeHistory}`)); }
 export async function controlLayer2Run(runId: string, action: 'retry' | 'cancel') { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/actions/${action}`, {method: 'POST'}); }
 export async function processLayer2Manifest(manifestId: string) { return layer2Request(`/api/management/v1/layer2/manifests/${encodeURIComponent(manifestId)}/actions/process`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}}); }
+export async function getNormalizationPolicies() { return normalizationPolicyPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/policies')); }
+export async function createNormalizationPolicy(body: {kind: string; policy: Record<string, unknown>; change_reason: string}) { return layer2Request('/api/management/v1/layer2/normalization/policies', {method: 'POST', body: JSON.stringify(body)}); }
+export async function activateNormalizationPolicy(kind: string, policyId: string, version: string) { return layer2Request(`/api/management/v1/layer2/normalization/policies/${encodeURIComponent(kind)}/${encodeURIComponent(policyId)}/versions/${encodeURIComponent(version)}/activate`, {method: 'POST'}); }
+export async function getNormalizationAssignments() { return normalizationAssignmentPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/assignments')); }
+export async function createNormalizationAssignment(body: Record<string, string>) { return layer2Request('/api/management/v1/layer2/normalization/assignments', {method: 'POST', body: JSON.stringify(body)}); }
+export async function getSchemaBaselines() { return schemaBaselinePageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/schema-baselines')); }
+export async function decideSchemaBaseline(baselineId: string, action: 'accept' | 'reject') { return layer2Request(`/api/management/v1/layer2/normalization/schema-baselines/${encodeURIComponent(baselineId)}/actions/${action}`, {method: 'POST'}); }
+export async function getNormalizationObservations() { return normalizationObservationPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/observations')); }
+export async function getNormalizationDuplicateGroups() { return duplicateGroupPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/duplicate-groups')); }

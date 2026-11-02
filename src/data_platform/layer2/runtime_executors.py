@@ -14,18 +14,27 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from data_platform.layer1.contracts.v2 import FileAssetReadRequestV2
 from data_platform.layer2.cleaning_normalization.domain import (
+    DuplicateCandidate,
+    build_lineage,
     canonical_bytes,
+    group_candidates,
     input_binding_digest,
+    normalize_field,
     policy_binding_digest,
 )
 from data_platform.layer2.cleaning_normalization.domain import (
     checksum as normalization_checksum,
 )
+from data_platform.layer2.cleaning_normalization.ports import (
+    DuplicateEvidence,
+    NormalizationEvidence,
+    OutputVersionReceipt,
+    PolicyCatalog,
+    RejectedRecordEvidence,
+)
 from data_platform.layer2.cleaning_normalization.public.v1 import (
     Completeness,
     DocumentElementKind,
-    EmptySubtype,
-    FieldState,
     InputKind,
     NormalizationBatchPageV1,
     NormalizationBatchReadRequestV1,
@@ -35,12 +44,13 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
     NormalizedDocumentElementV1,
     NormalizedFieldV1,
     NormalizedRecordV1,
-    NormalizedValueV1,
+    ObservationCode,
+    ObservationSeverity,
     OutputKind,
     PolicyBindingV1,
     RawEvidenceReferenceV1,
     SourceBindingV1,
-    ValueKind,
+    ValidationObservationV1,
 )
 from data_platform.layer2.contracts.v1.references import ImmutableArtifactReferenceV1
 from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
@@ -105,6 +115,72 @@ from data_platform.layer2.processing_workflow.public.v1.common import ModuleId
 
 def stable_uuid(domain: str, value: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"data-platform:{domain}:{value}")
+
+
+def _pointer_token(value: str) -> str:
+    return value.replace("~1", "/").replace("~0", "~")
+
+
+def _bson_pointer(
+    root: BsonValueV1, pointer: str, *, max_depth: int
+) -> BsonValueV1 | None:
+    if pointer == "":
+        return root
+    if not pointer.startswith("/"):
+        raise ValueError("L2-M04-JSON-POINTER-INVALID")
+    tokens = tuple(_pointer_token(item) for item in pointer[1:].split("/"))
+    if len(tokens) > max_depth:
+        raise ValueError("L2-M04-MAX-FIELD-DEPTH")
+    current = root
+    for token in tokens:
+        if current.type == "DOCUMENT":
+            entry = next((item for item in current.entries or () if item.key == token), None)
+            if entry is None:
+                return None
+            current = entry.value
+        elif current.type == "ARRAY":
+            if not token.isdigit():
+                raise ValueError("L2-M04-ARRAY-POINTER-INVALID")
+            index = int(token)
+            values = current.values or ()
+            if index >= len(values):
+                return None
+            current = values[index]
+        else:
+            return None
+    return current
+
+
+def _bson_leaf_paths(
+    value: BsonValueV1, *, path: str = "", depth: int = 0, max_depth: int
+) -> tuple[tuple[str, BsonValueV1], ...]:
+    if depth > max_depth:
+        raise ValueError("L2-M04-MAX-FIELD-DEPTH")
+    if value.type == "DOCUMENT" and value.entries:
+        return tuple(
+            pair
+            for entry in value.entries
+            for pair in _bson_leaf_paths(
+                entry.value,
+                path=(
+                    f"{path}/{entry.key.replace('~', '~0').replace('/', '~1')}"
+                ),
+                depth=depth + 1,
+                max_depth=max_depth,
+            )
+        )
+    if value.type == "ARRAY" and value.values:
+        return tuple(
+            pair
+            for index, item in enumerate(value.values)
+            for pair in _bson_leaf_paths(
+                item,
+                path=f"{path}/{index}",
+                depth=depth + 1,
+                max_depth=max_depth,
+            )
+        )
+    return ((path or "", value),)
 
 
 def success_status(
@@ -656,121 +732,8 @@ class DocumentExtractionExecutor:
         return status
 
 
-def _bson_value(
-    value: BsonValueV1,
-) -> tuple[FieldState, NormalizedValueV1 | None, EmptySubtype | None]:
-    if value.type == "NULL":
-        return FieldState.EXPLICIT_NULL, None, None
-    if value.type == "BOOLEAN":
-        return FieldState.VALID, NormalizedValueV1(kind=ValueKind.BOOLEAN, value=value.value), None
-    if value.type in {"INT32", "INT64"}:
-        return FieldState.VALID, NormalizedValueV1(kind=ValueKind.INTEGER, value=value.value), None
-    if value.type == "STRING":
-        text = str(value.value)
-        if text == "":
-            return FieldState.EMPTY, None, EmptySubtype.ZERO_LENGTH
-        if text.isspace():
-            return FieldState.EMPTY, None, EmptySubtype.WHITESPACE_ONLY
-        return FieldState.VALID, NormalizedValueV1(kind=ValueKind.TEXT, value=text), None
-    if value.type == "ARRAY":
-        if not value.values:
-            return FieldState.EMPTY, None, EmptySubtype.EMPTY_COLLECTION
-        items = tuple(
-            _bson_value(item)[1] or NormalizedValueV1(kind=ValueKind.TEXT, value=item.type)
-            for item in value.values
-        )
-        return FieldState.VALID, NormalizedValueV1(kind=ValueKind.ARRAY, items=items), None
-    if value.type == "DOCUMENT":
-        if not value.entries:
-            return FieldState.EMPTY, None, EmptySubtype.EMPTY_OBJECT
-        entries = tuple(
-            (
-                item.key,
-                _bson_value(item.value)[1]
-                or NormalizedValueV1(kind=ValueKind.TEXT, value=item.value.type),
-            )
-            for item in value.entries
-        )
-        return FieldState.VALID, NormalizedValueV1(kind=ValueKind.OBJECT, entries=entries), None
-    rendered = value.value or value.bits_hex or value.bid_hex or value.base64 or value.type
-    return FieldState.VALID, NormalizedValueV1(kind=ValueKind.TEXT, value=str(rendered)), None
-
-
-def _normalized_field(
-    *,
-    artifact: ImmutableArtifactReferenceV1,
-    source_identity: str,
-    path: str,
-    raw: BsonValueV1,
-) -> NormalizedFieldV1:
-    raw_checksum = normalization_checksum("L2-M04-RAW-V1", raw.model_dump(mode="json"))
-    field_id = normalization_checksum(
-        "L2-M04-FIELD-ID-V1", {"source": source_identity, "path": path, "raw": raw_checksum}
-    )
-    state, value, empty = _bson_value(raw)
-    material = {
-        "field_id": field_id,
-        "path": path,
-        "state": state.value,
-        "value": None if value is None else value.model_dump(mode="json", exclude_none=True),
-        "raw": raw_checksum,
-    }
-    return NormalizedFieldV1(
-        field_id=field_id,
-        canonical_path=path,
-        state=state,
-        value=value,
-        empty_subtype=empty,
-        evidence=(
-            RawEvidenceReferenceV1(
-                upstream_artifact=artifact,
-                source_identity=source_identity,
-                source_path=path,
-                raw_value_checksum=raw_checksum,
-            ),
-        ),
-        mapping_rule_id="mongodb-pass-through-v1",
-        transformation_reason="CANONICAL_REPRESENTATION",
-        field_checksum=normalization_checksum("L2-M04-FIELD-V1", material),
-    )
-
-
-def _normalized_document_field(
-    *,
-    artifact: ImmutableArtifactReferenceV1,
-    element: DocumentElementV1,
-) -> NormalizedFieldV1:
-    path = f"elements.{element.reading_order}.text"
-    raw_checksum = element.element_checksum
-    text = element.text if element.text is not None else element.kind
-    value = NormalizedValueV1(kind=ValueKind.TEXT, value=text)
-    material = {
-        "element": element.element_id,
-        "path": path,
-        "raw": raw_checksum,
-        "value": text,
-    }
-    return NormalizedFieldV1(
-        field_id=normalization_checksum("L2-M04-DOCUMENT-FIELD-ID-V1", material),
-        canonical_path=path,
-        state=FieldState.VALID,
-        value=value,
-        evidence=(
-            RawEvidenceReferenceV1(
-                upstream_artifact=artifact,
-                source_identity=element.element_id,
-                source_path=path,
-                raw_value_checksum=raw_checksum,
-            ),
-        ),
-        mapping_rule_id="document-representation-v1",
-        transformation_reason="CANONICAL_REPRESENTATION",
-        field_checksum=normalization_checksum("L2-M04-DOCUMENT-FIELD-V1", material),
-    )
-
-
 class MongoNormalizationExecutor:
-    """Resolve an M02 batch, preserve every top-level BSON field, and seal M04 output."""
+    """Resolve complete upstream roots and apply an immutable assigned normalization policy."""
 
     def __init__(
         self,
@@ -778,11 +741,13 @@ class MongoNormalizationExecutor:
         normalization: Any,
         uow_factory: Any,
         documents: LocalDocumentArtifactStore,
+        policy_catalog: PolicyCatalog,
     ) -> None:
         self.ingestion = ingestion
         self.normalization = normalization
         self.uow_factory = uow_factory
         self.documents = documents
+        self.policy_catalog = policy_catalog
 
     def __call__(self, command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
         intake = self.normalization.consume_step(command)
@@ -867,57 +832,260 @@ class MongoNormalizationExecutor:
         binding = NormalizationInputBindingV1.model_validate(
             {**binding_data, "input_binding_digest": "0" * 64}
         )
-        binding = binding.model_copy(
-            update={"input_binding_digest": input_binding_digest(binding)}
+        binding = binding.model_copy(update={"input_binding_digest": input_binding_digest(binding)})
+        assignment = self.policy_catalog.resolve(
+            command.context.organization_id,
+            command.context.policy_id,
+            command.context.policy_version,
+            str(reference.source_id),
+            reference.asset_id,
+            artifact.artifact_kind,
+        )
+        self.policy_catalog.record_schema_observation(
+            command.context.organization_id,
+            str(reference.source_id),
+            reference.asset_id,
+            tuple(
+                {
+                    path: value.type
+                    for path, value in _bson_leaf_paths(
+                        envelope.raw_document,
+                        max_depth=assignment.normalization.limits.max_field_depth,
+                    )
+                }
+                for envelope in envelopes
+            ),
         )
         policy_data = {
-            "normalization_policy_id": "mongodb-lossless-v1",
-            "normalization_policy_version": "1.0",
-            "normalization_policy_checksum": normalization_checksum(
-                "L2-M04-POLICY-V1", {"kind": "mongodb-lossless"}
-            ),
-            "mapping_policy_id": "mongodb-pass-through-v1",
-            "mapping_policy_version": "1.0",
-            "mapping_policy_checksum": normalization_checksum(
-                "L2-M04-MAPPING-V1", {"kind": "top-level-pass-through"}
-            ),
+            "normalization_policy_id": assignment.normalization.policy_id,
+            "normalization_policy_version": assignment.normalization.policy_version,
+            "normalization_policy_checksum": assignment.normalization.policy_checksum,
+            "mapping_policy_id": assignment.mapping.policy_id,
+            "mapping_policy_version": assignment.mapping.policy_version,
+            "mapping_policy_checksum": assignment.mapping.policy_checksum,
             "canonicalization_version": "L2-M04-CANONICAL-JSON-V1",
         }
-        policy = PolicyBindingV1.model_validate(
-            {**policy_data, "binding_digest": "0" * 64}
-        )
-        policy = policy.model_copy(
-            update={"binding_digest": policy_binding_digest(policy)}
-        )
+        policy = PolicyBindingV1.model_validate({**policy_data, "binding_digest": "0" * 64})
+        policy = policy.model_copy(update={"binding_digest": policy_binding_digest(policy)})
         if input_binding_digest(binding) != binding.input_binding_digest:
             raise ValueError("L2-M04-BINDING-MISMATCH")
         if policy_binding_digest(policy) != policy.binding_digest:
             raise ValueError("L2-M04-BINDING-MISMATCH")
 
         outputs: list[NormalizedRecordV1] = []
-        for envelope in batch.envelopes:
-            entries = envelope.raw_document.entries or ()
-            fields = tuple(
-                _normalized_field(
-                    artifact=artifact,
-                    source_identity=envelope.record_id,
-                    path=item.key,
-                    raw=item.value,
+        aggregate_events: list[Any] = []
+        aggregate_edges: list[Any] = []
+        aggregate_observations: list[Any] = []
+        rejected_records: list[RejectedRecordEvidence] = []
+        lineage_keys = {
+            envelope.record_id: normalization_checksum(
+                "L2-M04-OUTPUT-LINEAGE-V1",
+                {
+                    "input": binding.input_binding_digest,
+                    "source": str(reference.source_id),
+                    "asset": reference.asset_id,
+                    "record": envelope.record_id,
+                    "schema": (
+                        assignment.mapping.canonical_schema_id,
+                        assignment.mapping.canonical_schema_version,
+                    ),
+                },
+            )
+            for envelope in envelopes
+        }
+        output_ids = {
+            record_id: normalization_checksum(
+                "L2-M04-OUTPUT-ID-V2",
+                {
+                    "lineage": lineage_key,
+                    "policy": policy.binding_digest,
+                    "canonicalization": policy.canonicalization_version,
+                },
+            )
+            for record_id, lineage_key in lineage_keys.items()
+        }
+        with self.uow_factory() as version_uow:
+            versions = {
+                record_id: version_uow.store.resolve_output_version(
+                    command.context.organization_id,
+                    lineage_keys[record_id],
+                    policy.binding_digest,
                 )
-                for item in entries
+                for record_id, output_id in output_ids.items()
+            }
+        for envelope in envelopes:
+            entries = dict(
+                _bson_leaf_paths(
+                    envelope.raw_document,
+                    max_depth=assignment.normalization.limits.max_field_depth,
+                )
             )
+            results = tuple(
+                normalize_field(
+                    organization_id=command.context.organization_id,
+                    scope=f"{reference.source_id}:{reference.asset_id}",
+                    source_identity=envelope.record_id,
+                    source_path=rule.source_paths[0],
+                    raw=next(
+                        (
+                            resolved
+                            for path in rule.source_paths
+                            for resolved in (
+                                _bson_pointer(
+                                    envelope.raw_document,
+                                    path,
+                                    max_depth=assignment.normalization.limits.max_field_depth,
+                                ),
+                            )
+                            if resolved is not None
+                        ),
+                        None,
+                    ),
+                    rule=rule,
+                    policy=assignment.normalization,
+                    policy_binding_checksum=policy.binding_digest,
+                    evidence=RawEvidenceReferenceV1(
+                        upstream_artifact=artifact,
+                        source_identity=envelope.record_id,
+                        source_path=rule.source_paths[0],
+                        raw_value_checksum=(
+                            None
+                            if not any(
+                                _bson_pointer(
+                                    envelope.raw_document,
+                                    path,
+                                    max_depth=assignment.normalization.limits.max_field_depth,
+                                )
+                                is not None
+                                for path in rule.source_paths
+                            )
+                            else normalization_checksum(
+                                "L2-M04-RAW-V1",
+                                next(
+                                    resolved
+                                    for path in rule.source_paths
+                                    for resolved in (
+                                        _bson_pointer(
+                                            envelope.raw_document,
+                                            path,
+                                            max_depth=(
+                                                assignment.normalization.limits.max_field_depth
+                                            ),
+                                        ),
+                                    )
+                                    if resolved is not None
+                                ).model_dump(mode="json"),
+                            )
+                        ),
+                    ),
+                )
+                for rule in assignment.mapping.rules
+            )
+            fields = tuple(result.field for result in results)
             if not fields:
-                continue
-            lineage_root = normalization_checksum(
-                "L2-M04-LINEAGE-V1", [item.field_checksum for item in fields]
+                raise ValueError("L2-M04-UNREPRESENTABLE-RECORD")
+            events = tuple(event for result in results for event in result.events)
+            edges = tuple(edge for result in results for edge in result.edges)
+            mapped_paths = {
+                path for rule in assignment.mapping.rules for path in rule.source_paths
+            }
+            unknown_observations: list[ValidationObservationV1] = []
+            for source_path, raw_value in sorted(entries.items()):
+                if any(
+                    source_path == mapped_path or source_path.startswith(f"{mapped_path}/")
+                    for mapped_path in mapped_paths
+                ):
+                    continue
+                evidence_checksum = normalization_checksum(
+                    "L2-M04-RAW-V1", raw_value.model_dump(mode="json")
+                )
+                unknown_material = {
+                    "scope": f"{reference.source_id}:{reference.asset_id}",
+                    "record": envelope.record_id,
+                    "path": source_path,
+                    "type": raw_value.type,
+                    "evidence": evidence_checksum,
+                    "policy": policy.binding_digest,
+                }
+                unknown_observations.append(
+                    ValidationObservationV1(
+                        observation_id=normalization_checksum(
+                            "L2-M04-UNKNOWN-OBSERVATION-ID-V1", unknown_material
+                        ),
+                        code=ObservationCode.UNMAPPED_FIELD,
+                        severity=(
+                            ObservationSeverity.ERROR
+                            if assignment.mapping.unknown_field_action.value == "REJECT"
+                            else ObservationSeverity.WARNING
+                        ),
+                        review_required=True,
+                        source_path=source_path,
+                        observed_type=raw_value.type,
+                        evidence_checksum=evidence_checksum,
+                        observation_checksum=normalization_checksum(
+                            "L2-M04-UNKNOWN-OBSERVATION-V1", unknown_material
+                        ),
+                    )
+                )
+            observations = tuple(
+                item for result in results for item in result.observations
+            ) + tuple(unknown_observations)
+            hard_error_codes = tuple(
+                sorted(
+                    {
+                        item.code.value
+                        for item in observations
+                        if item.severity == ObservationSeverity.ERROR
+                    }
+                    | {
+                        "INVALID_FIELD"
+                        for field in fields
+                        if field.state.value == "INVALID"
+                    }
+                )
             )
-            observation_root = normalization_checksum("L2-M04-OBSERVATIONS-V1", [])
-            output_id = normalization_checksum(
-                "L2-M04-OUTPUT-ID-V1",
-                {"record": envelope.record_id, "policy": policy.binding_digest},
+            if (
+                hard_error_codes
+                and assignment.normalization.invalid_value_action.value == "FAIL_BATCH"
+            ):
+                raise ValueError("L2-M04-POLICY-INVALID-VALUE-FAIL-BATCH")
+            rejection_codes = tuple(
+                sorted(
+                    set(hard_error_codes)
+                    | (
+                        {"UNMAPPED_FIELD"}
+                        if unknown_observations
+                        and assignment.mapping.unknown_field_action.value == "REJECT"
+                        else set()
+                    )
+                )
             )
+            rejected = bool(rejection_codes) and (
+                assignment.normalization.invalid_value_action.value == "REJECT_RECORD"
+                or assignment.mapping.unknown_field_action.value == "REJECT"
+            )
+            if rejected:
+                rejected_records.append(
+                    RejectedRecordEvidence(
+                        record_id=envelope.record_id,
+                        reason_codes=rejection_codes,
+                        evidence_checksum=envelope.record_checksum,
+                    )
+                )
+            aggregate_events.extend(events)
+            aggregate_edges.extend(edges)
+            aggregate_observations.extend(observations)
+            lineage_root = build_lineage(events, edges).lineage_root
+            observation_root = normalization_checksum(
+                "L2-M04-OBSERVATIONS-V1",
+                [item.observation_checksum for item in observations],
+            )
+            output_id = output_ids[envelope.record_id]
+            output_version, predecessor_output_id = versions[envelope.record_id]
             material = {
                 "output_id": output_id,
+                "output_version": output_version,
+                "predecessor_output_id": predecessor_output_id,
                 "input": binding.input_binding_digest,
                 "policy": policy.binding_digest,
                 "fields": [item.field_checksum for item in fields],
@@ -928,38 +1096,195 @@ class MongoNormalizationExecutor:
                     run_id=command.context.run_id,
                     step_run_id=command.context.step_run_id,
                     output_id=output_id,
-                    output_version=1,
+                    output_version=output_version,
                     input_binding=binding,
                     policy_binding=policy,
-                    completeness=Completeness.COMPLETE,
+                    completeness=(
+                        Completeness.REVIEW_REQUIRED if observations else Completeness.COMPLETE
+                    ),
                     fields=fields,
                     lineage_root=lineage_root,
                     observation_root=observation_root,
+                    predecessor_output_id=predecessor_output_id,
                     created_at=envelope.ingested_at,
                     output_checksum=normalization_checksum("L2-M04-OUTPUT-V1", material),
                     source_record_id=envelope.record_id,
+                    rejected=rejected,
+                    rejection_codes=rejection_codes if rejected else (),
                 )
             )
+        duplicate_rules = tuple(
+            sorted(
+                (
+                    rule
+                    for rule in assignment.mapping.rules
+                    if rule.duplicate_key_options.participates
+                ),
+                key=lambda item: item.duplicate_key_options.ordinal,
+            )
+        )
+        duplicate_candidates: list[DuplicateCandidate] = []
+        duplicate_key_by_member: dict[str, str] = {}
+        if duplicate_rules:
+            for output in outputs:
+                if output.rejected:
+                    continue
+                by_path = {field.canonical_path: field for field in output.fields}
+                key_fields = tuple(by_path.get(rule.canonical_path) for rule in duplicate_rules)
+                if any(field is None or field.value is None for field in key_fields):
+                    continue
+                key_checksum = normalization_checksum(
+                    "L2-M04-DUPLICATE-KEY-V1",
+                    [
+                        field.value.model_dump(mode="json")
+                        for field in key_fields
+                        if field is not None and field.value is not None
+                    ],
+                )
+                duplicate_candidates.append(
+                    DuplicateCandidate(
+                        organization_id=command.context.organization_id,
+                        source_id=str(reference.source_id),
+                        asset_id=reference.asset_id,
+                        member_id=output.source_record_id,
+                        key_checksum=key_checksum,
+                    )
+                )
+                duplicate_key_by_member[output.source_record_id] = key_checksum
+                if (
+                    len(duplicate_candidates)
+                    > assignment.normalization.limits.max_duplicate_candidates
+                ):
+                    raise ValueError("L2-M04-DUPLICATE-CANDIDATE-LIMIT")
+        duplicate_groups = group_candidates(tuple(duplicate_candidates))
+        groups_by_member = {
+            member_id: tuple(
+                group.group_id for group in duplicate_groups if member_id in group.member_ids
+            )
+            for member_id in duplicate_key_by_member
+        }
+        duplicate_observations: list[ValidationObservationV1] = []
+        revised_outputs: list[NormalizedRecordV1] = []
+        for output in outputs:
+            group_ids = groups_by_member.get(output.source_record_id, ())
+            if not group_ids:
+                revised_outputs.append(output)
+                continue
+            material = {
+                "record": output.source_record_id,
+                "groups": group_ids,
+                "key": duplicate_key_by_member[output.source_record_id],
+            }
+            observation = ValidationObservationV1(
+                observation_id=normalization_checksum(
+                    "L2-M04-DUPLICATE-OBSERVATION-ID-V1", material
+                ),
+                code=ObservationCode.DUPLICATE_CANDIDATE,
+                severity=ObservationSeverity.WARNING,
+                review_required=True,
+                source_path="/",
+                observed_type="DUPLICATE_KEY_MATCH",
+                affected_count=sum(
+                    len(group.member_ids)
+                    for group in duplicate_groups
+                    if group.group_id in group_ids
+                ),
+                evidence_checksum=duplicate_key_by_member[output.source_record_id],
+                observation_checksum=normalization_checksum(
+                    "L2-M04-DUPLICATE-OBSERVATION-V1", material
+                ),
+            )
+            duplicate_observations.append(observation)
+            new_observation_root = normalization_checksum(
+                "L2-M04-OBSERVATIONS-V1",
+                [output.observation_root, observation.observation_checksum],
+            )
+            revised_outputs.append(
+                output.model_copy(
+                    update={
+                        "duplicate_group_ids": group_ids,
+                        "observation_root": new_observation_root,
+                        "completeness": Completeness.REVIEW_REQUIRED,
+                        "output_checksum": normalization_checksum(
+                            "L2-M04-OUTPUT-V1",
+                            {
+                                "output_id": output.output_id,
+                                "output_version": output.output_version,
+                                "predecessor_output_id": output.predecessor_output_id,
+                                "input": binding.input_binding_digest,
+                                "policy": policy.binding_digest,
+                                "fields": [item.field_checksum for item in output.fields],
+                                "observations": new_observation_root,
+                                "duplicate_groups": group_ids,
+                            },
+                        ),
+                    }
+                )
+            )
+        outputs = revised_outputs
+        aggregate_observations.extend(duplicate_observations)
+        if len(aggregate_events) > assignment.normalization.limits.max_events_per_batch:
+            raise ValueError("L2-M04-TRANSFORMATION-EVENT-LIMIT")
+        if (
+            len(aggregate_observations)
+            > assignment.normalization.limits.max_observations_per_batch
+        ):
+            raise ValueError("L2-M04-VALIDATION-OBSERVATION-LIMIT")
+        if len(outputs) != len(envelopes):
+            raise ValueError("L2-M04-UPSTREAM-COUNT-MISMATCH")
         checkpoint_id = stable_uuid("m04-checkpoint", command.semantic_effect_key)
         batch_id = stable_uuid("m04-batch", command.semantic_effect_key)
-        payload = canonical_bytes([item.model_dump(mode="json") for item in outputs])
         lineage_root = normalization_checksum(
             "L2-M04-BATCH-LINEAGE-V1", [item.lineage_root for item in outputs]
         )
         observation_root = normalization_checksum(
             "L2-M04-BATCH-OBSERVATIONS-V1", [item.observation_root for item in outputs]
         )
-        if outputs:
+        units: list[list[NormalizedRecordV1]] = []
+        current_unit: list[NormalizedRecordV1] = []
+        current_field_count = 0
+        current_size = 2
+        for output in outputs:
+            output_size = len(canonical_bytes(output.model_dump(mode="json"))) + 1
+            output_fields = len(output.fields)
+            limits = assignment.normalization.limits
+            if (
+                output_size > limits.max_canonical_bytes_per_unit
+                or output_fields > limits.max_fields_per_unit
+            ):
+                raise ValueError("L2-M04-NORMALIZATION-UNIT-LIMIT")
+            if current_unit and (
+                current_field_count + output_fields > limits.max_fields_per_unit
+                or current_size + output_size > limits.max_canonical_bytes_per_unit
+            ):
+                units.append(current_unit)
+                current_unit = []
+                current_field_count = 0
+                current_size = 2
+            current_unit.append(output)
+            current_field_count += output_fields
+            current_size += output_size
+        if current_unit:
+            units.append(current_unit)
+        for position, unit_selected in enumerate(units):
+            payload = canonical_bytes([item.model_dump(mode="json") for item in unit_selected])
             self.normalization.normalize_next_unit(
                 organization_id=command.context.organization_id,
                 session_id=intake.session_id,
-                checkpoint_id=stable_uuid("m04-unit-checkpoint", command.semantic_effect_key),
+                checkpoint_id=stable_uuid(
+                    "m04-unit-checkpoint", f"{command.semantic_effect_key}:{position}"
+                ),
                 policy_binding_digest=policy.binding_digest,
                 input_checksum=artifact.checksum_sha256,
-                position=0,
+                position=position,
                 canonical_payload=payload,
-                lineage_root=lineage_root,
-                observation_root=observation_root,
+                lineage_root=normalization_checksum(
+                    "L2-M04-UNIT-LINEAGE-V1", [item.lineage_root for item in unit_selected]
+                ),
+                observation_root=normalization_checksum(
+                    "L2-M04-UNIT-OBSERVATIONS-V1",
+                    [item.observation_root for item in unit_selected],
+                ),
             )
         seal = self.normalization.seal_batch(
             organization_id=command.context.organization_id,
@@ -976,21 +1301,53 @@ class MongoNormalizationExecutor:
             },
             status_payload=b"M04_TERMINAL",
         )
-        page_material = {
-            "batch_id": str(batch_id),
-            "root": seal.root_checksum,
-            "outputs": [item.output_checksum for item in outputs],
-        }
-        page = NormalizationBatchPageV1(
-            organization_id=command.context.organization_id,
-            batch_id=batch_id,
-            root_checksum=seal.root_checksum,
-            outputs=tuple(outputs),
-            next_cursor=None,
-            page_checksum=normalization_checksum("L2-M04-PAGE-V1", page_material),
-        )
         with self.uow_factory() as uow:
-            uow.store.put_page(page)
+            uow.store.put_evidence(
+                NormalizationEvidence(
+                    organization_id=command.context.organization_id,
+                    session_id=intake.session_id,
+                    events=tuple(aggregate_events),
+                    edges=tuple(aggregate_edges),
+                    observations=tuple(aggregate_observations),
+                    duplicate_groups=tuple(
+                        DuplicateEvidence(group.group_id, group.member_ids)
+                        for group in duplicate_groups
+                    ),
+                    rejected_records=tuple(rejected_records),
+                )
+            )
+            for output in outputs:
+                uow.store.put_output_version(
+                    OutputVersionReceipt(
+                        organization_id=command.context.organization_id,
+                        lineage_key=lineage_keys[output.source_record_id],
+                        output_id=output.output_id,
+                        output_version=output.output_version,
+                        policy_binding_digest=policy.binding_digest,
+                        output_checksum=output.output_checksum,
+                        predecessor_output_id=output.predecessor_output_id,
+                    )
+                )
+            page_size = 500
+            offsets = range(0, max(len(outputs), 1), page_size)
+            for start in offsets:
+                page_selected = tuple(outputs[start : start + page_size])
+                next_cursor = str(start + page_size) if start + page_size < len(outputs) else None
+                page_material = {
+                    "batch_id": str(batch_id),
+                    "root": seal.root_checksum,
+                    "cursor": start,
+                    "outputs": [item.output_checksum for item in page_selected],
+                }
+                page = NormalizationBatchPageV1(
+                    organization_id=command.context.organization_id,
+                    batch_id=batch_id,
+                    root_checksum=seal.root_checksum,
+                    outputs=page_selected,
+                    next_cursor=next_cursor,
+                    page_checksum=normalization_checksum("L2-M04-PAGE-V1", page_material),
+                )
+                uow.store.put_page(page, cursor=None if start == 0 else str(start))
             uow.commit()
         return success_status(
             command,
@@ -1066,28 +1423,68 @@ class MongoNormalizationExecutor:
             parser_lineage_root=parser_lineage,
             input_binding_digest="0" * 64,
         )
-        binding = binding.model_copy(
-            update={"input_binding_digest": input_binding_digest(binding)}
+        binding = binding.model_copy(update={"input_binding_digest": input_binding_digest(binding)})
+        assignment = self.policy_catalog.resolve(
+            command.context.organization_id,
+            command.context.policy_id,
+            command.context.policy_version,
+            str(reference.source_id),
+            reference.asset_id,
+            InputKind.DOCUMENT_EXTRACTION_BATCH.value,
+        )
+        self.policy_catalog.record_schema_observation(
+            command.context.organization_id,
+            str(reference.source_id),
+            reference.asset_id,
+            tuple({"/text": "STRING", "/kind": element.kind} for element in elements),
         )
         policy = PolicyBindingV1(
-            normalization_policy_id="document-representation-v1",
-            normalization_policy_version="1.0",
-            normalization_policy_checksum=normalization_checksum(
-                "L2-M04-POLICY-V1", {"kind": "document-representation"}
-            ),
-            mapping_policy_id="document-element-pass-through-v1",
-            mapping_policy_version="1.0",
-            mapping_policy_checksum=normalization_checksum(
-                "L2-M04-MAPPING-V1", {"kind": "document-elements"}
-            ),
+            normalization_policy_id=assignment.normalization.policy_id,
+            normalization_policy_version=assignment.normalization.policy_version,
+            normalization_policy_checksum=assignment.normalization.policy_checksum,
+            mapping_policy_id=assignment.mapping.policy_id,
+            mapping_policy_version=assignment.mapping.policy_version,
+            mapping_policy_checksum=assignment.mapping.policy_checksum,
             binding_digest="0" * 64,
         )
         policy = policy.model_copy(update={"binding_digest": policy_binding_digest(policy)})
         normalized_elements: list[NormalizedDocumentElementV1] = []
         aggregate_fields: list[NormalizedFieldV1] = []
+        aggregate_events: list[Any] = []
+        aggregate_edges: list[Any] = []
+        aggregate_observations: list[Any] = []
+        document_rule = next(
+            (rule for rule in assignment.mapping.rules if rule.rule_id == "document-text"),
+            None,
+        )
+        if document_rule is None:
+            raise ValueError("L2-M04-DOCUMENT-MAPPING-NOT-FOUND")
         for element in elements:
-            field = _normalized_document_field(artifact=artifact, element=element)
+            result = normalize_field(
+                organization_id=command.context.organization_id,
+                scope=f"{reference.source_id}:{reference.asset_id}",
+                source_identity=element.element_id,
+                source_path="/text",
+                raw=BsonValueV1(type="STRING", value=element.text or ""),
+                rule=document_rule,
+                policy=assignment.normalization,
+                policy_binding_checksum=policy.binding_digest,
+                evidence=RawEvidenceReferenceV1(
+                    upstream_artifact=artifact,
+                    source_identity=element.element_id,
+                    source_path="/text",
+                    raw_value_checksum=element.element_checksum,
+                    document_element_id=stable_uuid("m04-element", element.element_id),
+                    citation_locator_id=stable_uuid(
+                        "m04-citation", element.citation.locator_id
+                    ),
+                ),
+            )
+            field = result.field
             aggregate_fields.append(field)
+            aggregate_events.extend(result.events)
+            aggregate_edges.extend(result.edges)
+            aggregate_observations.extend(result.observations)
             location = element.citation.location
             row = getattr(location, "row_ordinal", None)
             column = getattr(location, "cell_ordinal", None)
@@ -1099,11 +1496,11 @@ class MongoNormalizationExecutor:
             normalized_elements.append(
                 NormalizedDocumentElementV1(
                     document_element_id=stable_uuid("m04-element", element.element_id),
+                    source_document_element_id=element.element_id,
                     element_kind=kind,
                     reading_order=element.reading_order,
-                    citation_locator_id=stable_uuid(
-                        "m04-citation", element.citation.locator_id
-                    ),
+                    citation_locator_id=stable_uuid("m04-citation", element.citation.locator_id),
+                    source_citation_locator_id=element.citation.locator_id,
                     extracted_text_checksum=(
                         normalization_checksum("L2-M04-TEXT-V1", element.text)
                         if element.text is not None
@@ -1114,8 +1511,14 @@ class MongoNormalizationExecutor:
                         if element.parent_element_id is not None
                         else None
                     ),
-                    table_row=(row - 1 if row is not None else None),
-                    table_column=(column - 1 if column is not None else None),
+                    table_row=(
+                        row - 1 if kind == DocumentElementKind.CELL and row is not None else None
+                    ),
+                    table_column=(
+                        column - 1
+                        if kind == DocumentElementKind.CELL and column is not None
+                        else None
+                    ),
                     fields=(field,),
                     element_checksum=normalization_checksum(
                         "L2-M04-DOCUMENT-ELEMENT-V1",
@@ -1126,31 +1529,58 @@ class MongoNormalizationExecutor:
                     ),
                 )
             )
-        lineage_root = normalization_checksum(
-            "L2-M04-LINEAGE-V1", [item.field_checksum for item in aggregate_fields]
+        lineage_root = build_lineage(tuple(aggregate_events), tuple(aggregate_edges)).lineage_root
+        observation_root = normalization_checksum(
+            "L2-M04-OBSERVATIONS-V1",
+            [item.observation_checksum for item in aggregate_observations],
         )
-        observation_root = normalization_checksum("L2-M04-OBSERVATIONS-V1", [])
+        output_lineage_key = normalization_checksum(
+            "L2-M04-OUTPUT-LINEAGE-V1",
+            {
+                "input": binding.input_binding_digest,
+                "source": str(reference.source_id),
+                "asset": reference.asset_id,
+                "document": document.document_version_id,
+                "schema": (
+                    assignment.mapping.canonical_schema_id,
+                    assignment.mapping.canonical_schema_version,
+                ),
+            },
+        )
         output_id = normalization_checksum(
-            "L2-M04-OUTPUT-ID-V1",
-            {"document": document.document_version_id, "policy": policy.binding_digest},
+            "L2-M04-OUTPUT-ID-V2",
+            {
+                "lineage": output_lineage_key,
+                "policy": policy.binding_digest,
+                "canonicalization": policy.canonicalization_version,
+            },
         )
+        with self.uow_factory() as version_uow:
+            output_version, predecessor_output_id = version_uow.store.resolve_output_version(
+                command.context.organization_id, output_lineage_key, policy.binding_digest
+            )
         output = NormalizedArtifactV1(
             organization_id=command.context.organization_id,
             run_id=command.context.run_id,
             step_run_id=command.context.step_run_id,
             output_id=output_id,
-            output_version=1,
+            output_version=output_version,
             input_binding=binding,
             policy_binding=policy,
-            completeness=Completeness.COMPLETE,
+            completeness=(
+                Completeness.REVIEW_REQUIRED if aggregate_observations else Completeness.COMPLETE
+            ),
             fields=tuple(aggregate_fields),
             lineage_root=lineage_root,
             observation_root=observation_root,
+            predecessor_output_id=predecessor_output_id,
             created_at=datetime.now(UTC),
             output_checksum=normalization_checksum(
                 "L2-M04-OUTPUT-V1",
                 {
                     "output": output_id,
+                    "output_version": output_version,
+                    "predecessor_output_id": predecessor_output_id,
                     "elements": [item.element_checksum for item in normalized_elements],
                 },
             ),
@@ -1202,6 +1632,26 @@ class MongoNormalizationExecutor:
             ),
         )
         with self.uow_factory() as uow:
+            uow.store.put_evidence(
+                NormalizationEvidence(
+                    organization_id=command.context.organization_id,
+                    session_id=session_id,
+                    events=tuple(aggregate_events),
+                    edges=tuple(aggregate_edges),
+                    observations=tuple(aggregate_observations),
+                )
+            )
+            uow.store.put_output_version(
+                OutputVersionReceipt(
+                    organization_id=command.context.organization_id,
+                    lineage_key=output_lineage_key,
+                    output_id=output.output_id,
+                    output_version=output.output_version,
+                    policy_binding_digest=policy.binding_digest,
+                    output_checksum=output.output_checksum,
+                    predecessor_output_id=output.predecessor_output_id,
+                )
+            )
             uow.store.put_page(normalization_page)
             uow.commit()
         return success_status(
@@ -1286,8 +1736,8 @@ class EntityResolutionExecutor:
             raise ValueError("L2-M05-UPSTREAM-COUNT-MISMATCH")
         policy_checksum = resolution_digest("runtime-policy", ["singleton-safe", "1.0"])
         snapshots: list[CanonicalEntitySnapshotV1] = []
-        for output in page.outputs:
-            if not isinstance(output, (NormalizedRecordV1, NormalizedArtifactV1)):
+        for output in normalized_outputs:
+            if isinstance(output, NormalizedRecordV1) and output.rejected:
                 continue
             member_id = resolution_digest(
                 "member-version", [output.output_id, output.output_checksum]
@@ -1322,23 +1772,6 @@ class EntityResolutionExecutor:
             tuple(item.snapshot_checksum for item in snapshots),
             (),
         )
-        page_material = {
-            "batch": str(batch_id),
-            "root": batch.root_checksum,
-            "snapshots": [item.snapshot_checksum for item in snapshots],
-        }
-        output_page = EntityResolutionBatchPageV1(
-            organization_id=command.context.organization_id,
-            batch_id=batch_id,
-            root_checksum=batch.root_checksum,
-            decisions=(),
-            snapshots=tuple(snapshots),
-            relations=(),
-            transitions=(),
-            evaluations=(),
-            next_cursor=None,
-            page_checksum=resolution_digest("batch-page", page_material),
-        )
         with self.uow_factory() as uow:
             store = uow.store
             for snapshot in snapshots:
@@ -1350,7 +1783,29 @@ class EntityResolutionExecutor:
             if not callable(put_batch) or not callable(put_page):
                 raise ValueError("L2-M05-PERSISTENCE-NOT-AVAILABLE")
             put_batch(batch)
-            put_page(output_page)
+            page_size = 500
+            for start in range(0, max(len(snapshots), 1), page_size):
+                selected = tuple(snapshots[start : start + page_size])
+                next_cursor = str(start + page_size) if start + page_size < len(snapshots) else None
+                page_material = {
+                    "batch": str(batch_id),
+                    "root": batch.root_checksum,
+                    "cursor": start,
+                    "snapshots": [item.snapshot_checksum for item in selected],
+                }
+                output_page = EntityResolutionBatchPageV1(
+                    organization_id=command.context.organization_id,
+                    batch_id=batch_id,
+                    root_checksum=batch.root_checksum,
+                    decisions=(),
+                    snapshots=selected,
+                    relations=(),
+                    transitions=(),
+                    evaluations=(),
+                    next_cursor=next_cursor,
+                    page_checksum=resolution_digest("batch-page", page_material),
+                )
+                put_page(output_page, cursor=None if start == 0 else str(start))
             store.append(
                 "effects",
                 command.context.organization_id,

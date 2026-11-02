@@ -18,14 +18,17 @@ class DocumentElementKind(StrEnum):
     HEADING = "HEADING"
     PARAGRAPH = "PARAGRAPH"
     TABLE = "TABLE"
+    TABLE_ROW = "TABLE_ROW"
     CELL = "CELL"
 
 
 class NormalizedDocumentElementV1(StrictContract):
     document_element_id: UUID
+    source_document_element_id: Sha256 | None = None
     element_kind: DocumentElementKind
     reading_order: int = Field(ge=1)
     citation_locator_id: UUID
+    source_citation_locator_id: Sha256 | None = None
     extracted_text_checksum: Sha256 | None = None
     parent_element_id: UUID | None = None
     table_row: int | None = Field(default=None, ge=0)
@@ -73,6 +76,9 @@ class NormalizedOutputBaseV1(StrictContract):
 class NormalizedRecordV1(NormalizedOutputBaseV1):
     message_type: Literal["NORMALIZED_RECORD"] = "NORMALIZED_RECORD"
     source_record_id: Sha256
+    duplicate_group_ids: tuple[Sha256, ...] = ()
+    rejected: bool = False
+    rejection_codes: tuple[str, ...] = ()
 
 
 class NormalizedArtifactV1(NormalizedOutputBaseV1):
@@ -90,15 +96,24 @@ class NormalizedArtifactV1(NormalizedOutputBaseV1):
             raise ValueError("document element identities must be unique")
         for item in self.elements:
             if item.parent_element_id is None:
-                if item.element_kind == DocumentElementKind.CELL:
-                    raise ValueError("cell requires a table parent")
+                if item.element_kind in {
+                    DocumentElementKind.CELL,
+                    DocumentElementKind.TABLE_ROW,
+                }:
+                    raise ValueError("table row/cell requires a table hierarchy parent")
                 continue
             parent = by_id.get(item.parent_element_id)
             if parent is None:
                 raise ValueError("document element parent must exist in the artifact")
             if item.element_kind == DocumentElementKind.CELL:
+                if parent.element_kind not in {
+                    DocumentElementKind.TABLE,
+                    DocumentElementKind.TABLE_ROW,
+                }:
+                    raise ValueError("cell parent must be a table or table row")
+            elif item.element_kind == DocumentElementKind.TABLE_ROW:
                 if parent.element_kind != DocumentElementKind.TABLE:
-                    raise ValueError("cell parent must be a table")
+                    raise ValueError("table row parent must be a table")
             elif parent.reading_order >= item.reading_order:
                 raise ValueError("document parent must precede its child")
         return self

@@ -12,6 +12,7 @@ from data_platform.layer2.contracts.v1.references import ImmutableArtifactRefere
 
 class InputKind(StrEnum):
     RAW_ENVELOPE_BATCH = "RAW_ENVELOPE_BATCH"
+    RAW_ENVELOPE_COLLECTION = "RAW_ENVELOPE_COLLECTION"
     DOCUMENT_EXTRACTION_BATCH = "DOCUMENT_EXTRACTION_BATCH"
 
 
