@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {navigationItems} from './navigation';
+import {navigationItems, selectedNavigationKey} from './navigation';
 
 describe('production navigation capabilities', () => {
   it('enables only routes backed by the canonical production gateway', () => {
@@ -12,5 +12,19 @@ describe('production navigation capabilities', () => {
       expect(item?.path).toBeUndefined();
       expect(item?.disabledReason).toBeTruthy();
     }
+  });
+
+  it.each([
+    ['/layer2', 'layer2-overview'],
+    ['/layer2/runs', 'layer2-runs'],
+    ['/layer2/runs/run-123', 'layer2-runs'],
+    ['/layer2/entities', 'layer2-entities'],
+    ['/layer2/entities/entity-123', 'layer2-entities'],
+  ])('selects the most specific navigation item for %s', (pathname, expectedKey) => {
+    expect(selectedNavigationKey(pathname)).toBe(expectedKey);
+  });
+
+  it('does not select a partial route prefix', () => {
+    expect(selectedNavigationKey('/layer20')).toBeUndefined();
   });
 });

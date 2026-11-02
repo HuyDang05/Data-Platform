@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from celery import Celery
 
+from data_platform.layer2.cleaning_normalization.public.v1 import (
+    NormalizationBatchResolveRequestV1,
+)
+from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
+from data_platform.layer2.entity_resolution.public.v1 import (
+    EntityResolutionBatchReadRequestV1,
+)
 from data_platform.layer2.processing_workflow.composition import ProcessingWorkflowComposition
 from data_platform.layer2.processing_workflow.public.v1 import (
     CorrelationV1,
@@ -32,6 +41,8 @@ class Layer2ManagementFacade:
         *,
         runtime_status: dict[str, str] | None = None,
         dispatch_run: Callable[[str, UUID], None] | None = None,
+        normalization_resolver: Callable[[NormalizationBatchResolveRequestV1], Any] | None = None,
+        entity_batch_reader: Callable[[EntityResolutionBatchReadRequestV1], Any] | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -47,18 +58,45 @@ class Layer2ManagementFacade:
             "L2-M08": "NOT_IMPLEMENTED",
         }
         self._dispatch_run = dispatch_run
+        self._normalization_resolver = normalization_resolver
+        self._entity_batch_reader = entity_batch_reader
 
     def overview(self, organization_id: str) -> dict[str, Any]:
         runs, _ = self.runs(organization_id, limit=200)
-        states = [str(item["state"]) for item in runs]
+        current = [item for item in runs if item["is_latest_attempt"]]
+        states = [str(item["state"]) for item in current]
+        current_outputs = [item for item in current if item["state"] == "SUCCEEDED"]
+        quarantined_assets = sum(int(item["quarantined_asset_count"]) for item in current)
+        attention = [
+            {
+                "kind": "FAILED_RUN",
+                "run_id": item["run_id"],
+                "source_display_name": item["source_display_name"],
+                "message": "Attempt hiện hành đã kết thúc do lỗi.",
+            }
+            for item in current
+            if item["state"] == "FAILED"
+        ]
+        if quarantined_assets:
+            attention.append(
+                {
+                    "kind": "QUARANTINED_ASSET",
+                    "count": quarantined_assets,
+                    "message": "Có nhánh asset đã được cách ly an toàn.",
+                }
+            )
         return {
-            "total_runs": len(runs),
+            "total_runs": len(current),
+            "total_attempts": len(runs),
             "running_runs": sum(state in {"PLANNED", "RUNNING"} for state in states),
             "failed_runs": states.count("FAILED"),
             "completed_m01_m05_runs": states.count("SUCCEEDED"),
-            "normalized_outputs": sum(int(item["normalized_outputs"]) for item in runs),
-            "entity_outputs": sum(int(item["entity_outputs"]) for item in runs),
-            "needs_review": sum(int(item["needs_review"]) for item in runs),
+            "processed_assets": sum(int(item["asset_count"]) for item in current_outputs),
+            "normalized_outputs": sum(int(item["normalized_outputs"]) for item in current_outputs),
+            "entity_outputs": sum(int(item["entity_outputs"]) for item in current_outputs),
+            "needs_review": sum(int(item["needs_review"]) for item in current_outputs),
+            "quarantined_assets": quarantined_assets,
+            "attention": attention,
             "runtime": self._runtime_status,
             "completion_label": "Ho\u00e0n th\u00e0nh ph\u1ea1m vi M01\u2013M05",
         }
@@ -67,16 +105,21 @@ class Layer2ManagementFacade:
         self, organization_id: str, *, cursor: str | None = None, limit: int = 50
     ) -> tuple[list[dict[str, Any]], str | None]:
         page = self._workflow.read_runs(organization_id, cursor=cursor, limit=limit)
-        return [
-            self._run_projection(organization_id, item) for item in page.items
-        ], page.next_cursor
+        items = [self._run_projection(organization_id, item) for item in page.items]
+        return self._annotate_lineages(items), page.next_cursor
 
     def run(self, organization_id: str, run_id: str) -> dict[str, Any]:
         with self._workflow.uow_factory() as uow:
             run = uow.store.get_run(organization_id, UUID(run_id))
             if run is None:
                 raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "Layer 2 run was not found", 404)
-            return self._run_projection(organization_id, run, uow=uow)
+            projected = self._run_projection(organization_id, run, uow=uow)
+        page = self._workflow.read_runs(organization_id, limit=200)
+        lineage = self._annotate_lineages(
+            [self._run_projection(organization_id, item) for item in page.items]
+        )
+        fallback = self._annotate_lineages([projected])[0]
+        return next((item for item in lineage if item["run_id"] == run_id), fallback)
 
     def steps(self, organization_id: str, run_id: str) -> list[dict[str, Any]]:
         with self._workflow.uow_factory() as uow:
@@ -89,26 +132,72 @@ class Layer2ManagementFacade:
                     "MANAGEMENT_DEPENDENCY_FAILED", "workflow snapshot is unavailable", 503
                 )
             nodes = {node.node_key: node for node in snapshot.nodes}
-            return [
-                {
-                    "step_run_id": str(step.step_run_id),
-                    "node_key": step.node_key,
-                    "module_owner": nodes[step.node_key].target_module,
-                    "operation": nodes[step.node_key].operation,
-                    "state": step.state,
-                    "attempt": step.attempt,
-                    "fencing_token": step.fencing_token,
-                    "checkpoint_reference_id": (
-                        str(step.checkpoint_reference_id) if step.checkpoint_reference_id else None
-                    ),
-                    "effect_receipt_id": step.effect_receipt_id,
-                    "output_count": len(step.output_artifacts),
-                    "outputs": [
-                        artifact.model_dump(mode="json") for artifact in step.output_artifacts
-                    ],
-                }
-                for step in uow.store.list_steps(organization_id, run.run_id)
-            ]
+            steps = uow.store.list_steps(organization_id, run.run_id)
+            step_by_node = {step.node_key: step for step in steps}
+            predecessors: dict[str, list[str]] = defaultdict(list)
+            for edge in snapshot.edges:
+                predecessors[edge.successor].append(edge.predecessor)
+            asset_context = self._asset_context(organization_id, snapshot)
+            projected: list[dict[str, Any]] = []
+            for step in steps:
+                node = nodes[step.node_key]
+                upstream = [
+                    artifact
+                    for predecessor in predecessors.get(step.node_key, [])
+                    for artifact in step_by_node[predecessor].output_artifacts
+                ]
+                outputs = [
+                    self._artifact_projection(
+                        organization_id,
+                        artifact,
+                        run_id=str(run.run_id),
+                        manifest_id=str(snapshot.read_reference.manifest_id),
+                        manifest_version=snapshot.read_reference.manifest_version,
+                        asset_id=node.asset_id,
+                        asset_display_name=asset_context[node.asset_id]["display_name"],
+                        module_owner=node.target_module,
+                        step_run_id=str(step.step_run_id),
+                        upstream=upstream,
+                    )
+                    for artifact in step.output_artifacts
+                ]
+                projected.append(
+                    {
+                        "step_run_id": str(step.step_run_id),
+                        "node_key": step.node_key,
+                        "asset_id": node.asset_id,
+                        "asset_display_name": asset_context[node.asset_id]["display_name"],
+                        "module_owner": node.target_module,
+                        "operation": node.operation,
+                        "activation_mode": node.activation_mode,
+                        "pipeline_order": self._pipeline_order(node.target_module),
+                        "state": step.state,
+                        "attempt": step.attempt,
+                        "fencing_token": step.fencing_token,
+                        "checkpoint_reference_id": (
+                            str(step.checkpoint_reference_id)
+                            if step.checkpoint_reference_id
+                            else None
+                        ),
+                        "effect_receipt_id": step.effect_receipt_id,
+                        "output_count": len(outputs),
+                        "outputs": outputs,
+                        "dependency_node_keys": sorted(predecessors.get(step.node_key, [])),
+                        "safe_error_code": None,
+                        "safe_error_message": None,
+                        "started_at": None,
+                        "finished_at": None,
+                        "duration_seconds": None,
+                    }
+                )
+            return sorted(
+                projected,
+                key=lambda item: (
+                    str(item["asset_display_name"]).casefold(),
+                    int(item["pipeline_order"]),
+                    str(item["node_key"]),
+                ),
+            )
 
     def assets(self, organization_id: str, run_id: str) -> list[dict[str, Any]]:
         with self._workflow.uow_factory() as uow:
@@ -121,29 +210,82 @@ class Layer2ManagementFacade:
             steps = {
                 step.node_key: step for step in uow.store.list_steps(organization_id, run.run_id)
             }
-            return [
-                {
-                    "asset_id": asset.asset_id,
-                    "data_kind": asset.data_kind,
-                    "mime_type": asset.mime_type,
-                    "provider_version": asset.provider_version,
-                    "route": next(
-                        node.target_module
-                        for node in snapshot.nodes
-                        if node.asset_id == asset.asset_id and node.node_key.endswith(":read")
-                    ),
-                    "step_states": {
-                        node.target_module: steps[node.node_key].state
-                        for node in snapshot.nodes
-                        if node.asset_id == asset.asset_id
-                    },
-                }
-                for asset in snapshot.assets
-            ]
+            context = self._asset_context(organization_id, snapshot)
+            results: list[dict[str, Any]] = []
+            for asset in snapshot.assets:
+                nodes = [node for node in snapshot.nodes if node.asset_id == asset.asset_id]
+                route = next(
+                    node.target_module for node in nodes if node.node_key.endswith(":read")
+                )
+                asset_steps = [steps[node.node_key] for node in nodes]
+                states = [step.state for step in asset_steps]
+                outputs = [
+                    (node.target_module, artifact)
+                    for node in nodes
+                    for artifact in steps[node.node_key].output_artifacts
+                ]
+                branch_status = self._branch_status(states)
+                results.append(
+                    {
+                        "asset_id": asset.asset_id,
+                        "display_name": context[asset.asset_id]["display_name"],
+                        "provider_asset_id": asset.provider_asset_id,
+                        "safe_provider_path": context[asset.asset_id]["safe_provider_path"],
+                        "source_display_name": context[asset.asset_id]["source_display_name"],
+                        "data_kind": asset.data_kind,
+                        "mime_type": asset.mime_type,
+                        "provider_version": asset.provider_version,
+                        "checksum": asset.checksum,
+                        "size": asset.size,
+                        "route": route,
+                        "route_label": "MongoDB → M02" if route == "L2-M02" else "Tài liệu → M03",
+                        "branch_status": branch_status,
+                        "current_or_failed_module": next(
+                            (
+                                node.target_module
+                                for node in nodes
+                                if steps[node.node_key].state
+                                in {
+                                    "READY",
+                                    "DISPATCHED",
+                                    "RUNNING",
+                                    "RETRY_WAIT",
+                                    "FAILED",
+                                    "QUARANTINED",
+                                }
+                            ),
+                            None,
+                        ),
+                        "step_states": {
+                            node.target_module: steps[node.node_key].state for node in nodes
+                        },
+                        "step_summary": [
+                            {
+                                "step_run_id": str(steps[node.node_key].step_run_id),
+                                "module_owner": node.target_module,
+                                "operation": node.operation,
+                                "state": steps[node.node_key].state,
+                                "output_count": len(steps[node.node_key].output_artifacts),
+                            }
+                            for node in sorted(
+                                nodes, key=lambda item: self._pipeline_order(item.target_module)
+                            )
+                        ],
+                        "output_count": len(outputs),
+                        "normalized_output_count": sum(module == "L2-M04" for module, _ in outputs),
+                        "entity_output_count": sum(module == "L2-M05" for module, _ in outputs),
+                    }
+                )
+            return sorted(results, key=lambda item: str(item["display_name"]).casefold())
 
     def outputs(self, organization_id: str, run_id: str) -> list[dict[str, Any]]:
+        current = self.run(organization_id, run_id)
         return [
-            {**output, "step_run_id": step["step_run_id"], "module_owner": step["module_owner"]}
+            {
+                **output,
+                "is_current_attempt": bool(current.get("is_latest_attempt")),
+                "history_status": ("CURRENT" if current.get("is_latest_attempt") else "HISTORICAL"),
+            }
             for step in self.steps(organization_id, run_id)
             for output in step["outputs"]
         ]
@@ -190,32 +332,279 @@ class Layer2ManagementFacade:
             "revision": outcome.resulting_revision,
         }
 
-    def entities(self, organization_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+    def entities(
+        self, organization_id: str, *, limit: int = 100, include_history: bool = False
+    ) -> list[dict[str, Any]]:
         runs, _ = self.runs(organization_id, limit=min(limit, 200))
         results: list[dict[str, Any]] = []
         for run in runs:
+            if not include_history and (
+                not run["is_latest_attempt"] or run["state"] != "SUCCEEDED"
+            ):
+                continue
             for step in self.steps(organization_id, str(run["run_id"])):
                 if step["module_owner"] != "L2-M05":
                     continue
                 for output in step["outputs"]:
-                    results.append(
-                        {
-                            "entity_id": output["artifact_id"],
-                            "artifact_kind": output["artifact_kind"],
-                            "version": output["artifact_version"],
-                            "checksum": output["checksum_sha256"],
-                            "run_id": run["run_id"],
-                            "decision": "UNAVAILABLE",
-                            "review_workflow": "M08_NOT_IMPLEMENTED",
-                        }
+                    resolution = output.get("resolution")
+                    snapshots = (
+                        resolution.get("snapshots", []) if isinstance(resolution, dict) else []
                     )
+                    if snapshots:
+                        for snapshot in snapshots:
+                            results.append(
+                                {
+                                    "projection_kind": "CANONICAL_ENTITY",
+                                    "entity_id": snapshot["entity_id"],
+                                    "entity_type": snapshot["entity_type"],
+                                    "entity_version": snapshot["snapshot_version"],
+                                    "snapshot_id": snapshot["snapshot_id"],
+                                    "linked_record_count": len(snapshot["member_version_ids"]),
+                                    "decision_zone": None,
+                                    "run_id": run["run_id"],
+                                    "manifest_id": run["manifest_id"],
+                                    "manifest_version": run["manifest_version"],
+                                    "source_id": run["source_id"],
+                                    "source_display_name": run["source_display_name"],
+                                    "asset_id": step["asset_id"],
+                                    "asset_display_name": step["asset_display_name"],
+                                    "batch_artifact_id": output["artifact_id"],
+                                    "is_current": bool(run["is_latest_attempt"]),
+                                    "history_status": (
+                                        "CURRENT" if run["is_latest_attempt"] else "HISTORICAL"
+                                    ),
+                                    "policy_checksum": snapshot["policy_checksum"],
+                                    "snapshot_checksum": snapshot["snapshot_checksum"],
+                                }
+                            )
+                    else:
+                        results.append(
+                            {
+                                "projection_kind": "M05_BATCH",
+                                "artifact_id": output["artifact_id"],
+                                "artifact_kind": output["artifact_kind"],
+                                "artifact_version": output["artifact_version"],
+                                "checksum": output["checksum_sha256"],
+                                "run_id": run["run_id"],
+                                "manifest_id": run["manifest_id"],
+                                "manifest_version": run["manifest_version"],
+                                "source_id": run["source_id"],
+                                "source_display_name": run["source_display_name"],
+                                "asset_id": step["asset_id"],
+                                "asset_display_name": step["asset_display_name"],
+                                "mode": "CONSERVATIVE_SINGLETON",
+                                "decision_summary": output.get("decision_summary"),
+                                "is_current": bool(run["is_latest_attempt"]),
+                                "history_status": (
+                                    "CURRENT" if run["is_latest_attempt"] else "HISTORICAL"
+                                ),
+                            }
+                        )
         return results[:limit]
 
     def entity(self, organization_id: str, entity_id: str) -> dict[str, Any]:
-        for item in self.entities(organization_id, limit=200):
-            if item["entity_id"] == entity_id:
+        for item in self.entities(organization_id, limit=200, include_history=True):
+            if item.get("entity_id") == entity_id or item.get("artifact_id") == entity_id:
                 return item
         raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "entity result was not found", 404)
+
+    @staticmethod
+    def _pipeline_order(module_owner: str) -> int:
+        return {
+            "L2-M02": 10,
+            "L2-M03": 10,
+            "L2-M04": 20,
+            "L2-M05": 30,
+            "L2-M06": 40,
+            "L2-M07": 50,
+            "L2-M08": 60,
+        }.get(module_owner, 99)
+
+    @staticmethod
+    def _branch_status(states: list[str]) -> str:
+        for state in ("FAILED", "QUARANTINED", "RUNNING", "DISPATCHED", "RETRY_WAIT", "READY"):
+            if state in states:
+                return state
+        if states and all(state in {"SUCCEEDED", "SKIPPED"} for state in states):
+            return "SUCCEEDED"
+        if "CANCELLED" in states:
+            return "CANCELLED"
+        return "PENDING"
+
+    def _source_projection(self, organization_id: str, source_id: str | None) -> dict[str, Any]:
+        if not source_id:
+            return {}
+        with suppress(Exception):
+            return self._layer1.source(source_id, organization_id)
+        return {}
+
+    def _asset_context(self, organization_id: str, snapshot: Any) -> dict[str, dict[str, str]]:
+        source = self._source_projection(organization_id, str(snapshot.read_reference.source_id))
+        source_assets = {
+            str(item.get("asset_id")): item
+            for item in source.get("assets", [])
+            if isinstance(item, dict) and item.get("asset_id")
+        }
+        result: dict[str, dict[str, str]] = {}
+        for asset in snapshot.assets:
+            published = source_assets.get(asset.asset_id, {})
+            metadata = published.get("technical_metadata", {})
+            if not isinstance(metadata, dict):
+                metadata = {}
+            display_name = next(
+                (
+                    str(value)
+                    for value in (
+                        published.get("display_name"),
+                        published.get("name"),
+                        metadata.get("name"),
+                        metadata.get("path"),
+                        published.get("identity"),
+                        asset.provider_asset_id,
+                    )
+                    if value
+                ),
+                asset.asset_id,
+            )
+            result[asset.asset_id] = {
+                "display_name": display_name,
+                "safe_provider_path": str(metadata.get("path") or asset.provider_asset_id),
+                "source_display_name": str(
+                    source.get("display_name") or snapshot.read_reference.source_id
+                ),
+            }
+        return result
+
+    def _artifact_projection(
+        self,
+        organization_id: str,
+        artifact: ImmutableArtifactReferenceV1,
+        *,
+        run_id: str,
+        manifest_id: str,
+        manifest_version: int,
+        asset_id: str,
+        asset_display_name: str,
+        module_owner: str,
+        step_run_id: str,
+        upstream: list[ImmutableArtifactReferenceV1],
+    ) -> dict[str, Any]:
+        projected: dict[str, Any] = {
+            **artifact.model_dump(mode="json"),
+            "run_id": run_id,
+            "manifest_id": manifest_id,
+            "manifest_version": manifest_version,
+            "asset_id": asset_id,
+            "asset_display_name": asset_display_name,
+            "step_run_id": step_run_id,
+            "module_owner": module_owner,
+            "upstream_artifact_ids": [str(item.artifact_id) for item in upstream],
+            "item_count": None,
+            "created_at": None,
+            "resolution": None,
+            "decision_summary": None,
+        }
+        if artifact.artifact_kind == "NORMALIZATION_BATCH" and self._normalization_resolver:
+            with suppress(Exception):
+                reference = self._normalization_resolver(
+                    NormalizationBatchResolveRequestV1(
+                        organization_id=organization_id,
+                        artifact=artifact,
+                    )
+                )
+                projected["item_count"] = reference.output_count
+        if artifact.artifact_kind == "ENTITY_RESOLUTION_BATCH" and self._entity_batch_reader:
+            with suppress(Exception):
+                page = self._entity_batch_reader(
+                    EntityResolutionBatchReadRequestV1(
+                        organization_id=organization_id,
+                        consumer_module="L5-MANAGEMENT",
+                        batch_id=artifact.artifact_id,
+                        root_checksum=artifact.checksum_sha256,
+                        page_size=500,
+                    )
+                )
+                decisions = [item.model_dump(mode="json") for item in page.decisions]
+                snapshots = [item.model_dump(mode="json") for item in page.snapshots]
+                zones = defaultdict(int)
+                hard_conflicts = 0
+                for decision in page.decisions:
+                    zones[str(decision.decision_zone)] += 1
+                    hard_conflicts += sum(
+                        str(item.severity) == "FATAL" for item in decision.conflicts
+                    )
+                projected["item_count"] = len(snapshots)
+                projected["decision_summary"] = {
+                    "AUTO_LINK": zones["AUTO_LINK"],
+                    "NEEDS_REVIEW": zones["NEEDS_REVIEW"],
+                    "NO_LINK": zones["NO_LINK"],
+                    "hard_conflicts": hard_conflicts,
+                    "decision_count": len(decisions),
+                }
+                projected["resolution"] = {
+                    "mode": "CONSERVATIVE_SINGLETON",
+                    "auto_link_enabled": False,
+                    "snapshots": snapshots,
+                    "decisions": decisions,
+                }
+        return projected
+
+    @staticmethod
+    def _annotate_lineages(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for item in items:
+            grouped[str(item["root_run_id"])].append(item)
+        annotated: list[dict[str, Any]] = []
+        for lineage in grouped.values():
+            by_parent: dict[str | None, list[dict[str, Any]]] = defaultdict(list)
+            for item in lineage:
+                by_parent[item.get("replay_of_run_id")].append(item)
+            ordered: list[dict[str, Any]] = []
+            pending = sorted(by_parent.get(None, []), key=lambda item: str(item["run_id"]))
+            while pending:
+                current = pending.pop(0)
+                if current in ordered:
+                    continue
+                ordered.append(current)
+                pending[0:0] = sorted(
+                    by_parent.get(str(current["run_id"]), []),
+                    key=lambda item: str(item["run_id"]),
+                )
+            ordered.extend(item for item in lineage if item not in ordered)
+            referenced = {
+                str(item["replay_of_run_id"]) for item in lineage if item.get("replay_of_run_id")
+            }
+            leaves = [item for item in ordered if str(item["run_id"]) not in referenced]
+            latest = leaves[-1] if leaves else ordered[-1]
+            for index, item in enumerate(ordered, start=1):
+                is_latest = item is latest
+                annotated.append(
+                    {
+                        **item,
+                        "attempt_number": index,
+                        "attempt_count": len(ordered),
+                        "is_latest_attempt": is_latest,
+                        "is_historical": not is_latest,
+                        "latest_run_id": latest["run_id"],
+                        "latest_state": latest["state"],
+                        "partial_output_count": int(item["normalized_outputs"])
+                        + int(item["entity_outputs"]),
+                        "cancellation_context": (
+                            "REPLAY_SUPERSEDED"
+                            if item["state"] == "CANCELLED" and str(item["run_id"]) in referenced
+                            else None
+                        ),
+                    }
+                )
+        return sorted(
+            annotated,
+            key=lambda item: (
+                str(item.get("source_display_name") or "").casefold(),
+                int(item.get("manifest_version") or 0),
+                str(item["root_run_id"]),
+                int(item["attempt_number"]),
+            ),
+        )
 
     def _run_projection(
         self, organization_id: str, run: Any, *, uow: Any | None = None
@@ -239,6 +628,13 @@ class Layer2ManagementFacade:
                 }
             }
             nodes = {} if snapshot is None else {node.node_key: node for node in snapshot.nodes}
+            quarantined_asset_count = len(
+                {
+                    nodes[step.node_key].asset_id
+                    for step in steps
+                    if step.state == "QUARANTINED" and step.node_key in nodes
+                }
+            )
             normalized = sum(
                 len(step.output_artifacts)
                 for step in steps
@@ -250,6 +646,8 @@ class Layer2ManagementFacade:
                 if nodes.get(step.node_key) and nodes[step.node_key].target_module == "L2-M05"
             )
             reference = None if snapshot is None else snapshot.read_reference
+            source_id = str(reference.source_id) if reference else None
+            source = self._source_projection(organization_id, source_id)
             return {
                 "run_id": str(run.run_id),
                 "root_run_id": str(run.root_run_id),
@@ -263,7 +661,8 @@ class Layer2ManagementFacade:
                     else None
                 ),
                 "revision": run.revision,
-                "source_id": str(reference.source_id) if reference else None,
+                "source_id": source_id,
+                "source_display_name": source.get("display_name") if source else None,
                 "config_version_id": str(reference.config_version_id) if reference else None,
                 "manifest_id": str(reference.manifest_id) if reference else None,
                 "manifest_version": reference.manifest_version if reference else None,
@@ -271,6 +670,10 @@ class Layer2ManagementFacade:
                 "policy_version": snapshot.policy_version if snapshot else None,
                 "snapshot_checksum": run.snapshot_checksum,
                 "deadline_at": run.deadline_at.isoformat(),
+                "started_at": None,
+                "updated_at": None,
+                "finished_at": None,
+                "duration_seconds": None,
                 "step_counts": counts,
                 "current_modules": sorted(
                     {
@@ -281,6 +684,7 @@ class Layer2ManagementFacade:
                     }
                 ),
                 "asset_count": len(snapshot.assets) if snapshot else 0,
+                "quarantined_asset_count": quarantined_asset_count,
                 "normalized_outputs": normalized,
                 "entity_outputs": entities,
                 "needs_review": 0,

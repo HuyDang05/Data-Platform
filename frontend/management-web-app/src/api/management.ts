@@ -4,7 +4,7 @@ import type {paths} from './generated/schema';
 import {connectorPageSchema, connectorSchema, dashboardSchema} from '../features/management/model';
 import {runPageSchema, runSchema, sourcePageSchema, sourceSchema, type SourceCreateRequest} from '../features/sources/model';
 import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, genericPageSchema} from '../features/operations/model';
-import {genericLayer2PageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema} from '../features/layer2/model';
+import {layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema} from '../features/layer2/model';
 
 const client = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? 'http://localhost',
@@ -118,9 +118,9 @@ async function layer2Request(path: string, init?: RequestInit) {
 export async function getLayer2Overview() { return layer2OverviewSchema.parse(await layer2Request('/api/management/v1/layer2/overview')); }
 export async function getLayer2Runs() { return layer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/runs')); }
 export async function getLayer2Run(runId: string) { return layer2RunSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`)); }
-export async function getLayer2RunSteps(runId: string) { return genericLayer2PageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`)); }
-export async function getLayer2RunAssets(runId: string) { return genericLayer2PageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/assets`)); }
-export async function getLayer2RunOutputs(runId: string) { return genericLayer2PageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs`)); }
-export async function getLayer2Entities() { return genericLayer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/entities')); }
+export async function getLayer2RunSteps(runId: string) { return layer2StepPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`)); }
+export async function getLayer2RunAssets(runId: string) { return layer2AssetPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/assets`)); }
+export async function getLayer2RunOutputs(runId: string) { return layer2ArtifactPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs`)); }
+export async function getLayer2Entities(includeHistory = false) { return layer2EntityPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entities?include_history=${includeHistory}`)); }
 export async function controlLayer2Run(runId: string, action: 'retry' | 'cancel') { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/actions/${action}`, {method: 'POST'}); }
 export async function processLayer2Manifest(manifestId: string) { return layer2Request(`/api/management/v1/layer2/manifests/${encodeURIComponent(manifestId)}/actions/process`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}}); }

@@ -1,83 +1,238 @@
+import {AlertOutlined, ApartmentOutlined, DatabaseOutlined, FileSearchOutlined, HistoryOutlined, NodeIndexOutlined, ReloadOutlined, SafetyCertificateOutlined} from '@ant-design/icons';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import {Alert, Button, Card, Col, Descriptions, Empty, Progress, Row, Space, Statistic, Table, Tabs, Tag, Typography} from 'antd';
+import {Alert, App, Button, Card, Col, Descriptions, Divider, Drawer, Empty, Input, Progress, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography} from 'antd';
+import type {ColumnsType} from 'antd/es/table';
+import {useMemo, useState} from 'react';
+import type {ReactNode} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {controlLayer2Run, getLayer2Entities, getLayer2Overview, getLayer2Run, getLayer2RunAssets, getLayer2RunOutputs, getLayer2Runs, getLayer2RunSteps} from '../../api/management';
+import type {Layer2Artifact, Layer2Asset, Layer2Entity, Layer2Run, Layer2Step} from './model';
+import {artifactLabels, groupRunLineages, HelpLabel, OperationLabel, ShortId, StatusTag, terminalStepCount, totalStepCount} from './Layer2Ui';
 
-const color = (state: string) => state === 'SUCCEEDED' || state === 'AVAILABLE' ? 'green' : state === 'FAILED' ? 'red' : state === 'NOT_IMPLEMENTED' || state === 'NOT_REGISTERED' || state === 'SKIPPED' ? 'default' : 'gold';
-const runtimeLabel = (state: string) => state === 'NOT_IMPLEMENTED' ? 'Chưa triển khai' : state === 'NOT_REGISTERED' ? 'Chưa đăng ký worker' : state;
 const failure = (error: Error) => <Alert type="error" showIcon title="Không tải được dữ liệu Layer 2" description={error.message} />;
+const moduleNames: Record<string, string> = {
+  'L2-M01': 'Điều phối workflow', 'L2-M02': 'Đọc dữ liệu MongoDB', 'L2-M03': 'Trích xuất tài liệu',
+  'L2-M04': 'Làm sạch & chuẩn hóa', 'L2-M05': 'Phân giải thực thể', 'L2-M06': 'Trích xuất ngữ nghĩa',
+  'L2-M07': 'Chia đoạn & embedding', 'L2-M08': 'Kiểm tra & human review',
+};
+const dataKindLabel = (kind: string) => kind === 'MONGODB_DOCUMENTS' ? 'MongoDB collection' : kind === 'FILE_BYTES' ? 'Tệp tài liệu' : kind;
+const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Không có dữ liệu';
+
+function PageHeading({eyebrow, title, description, actions}: {eyebrow: string; title: string; description: string; actions?: ReactNode}) {
+  return <div className="page-heading"><div><Typography.Text className="eyebrow">{eyebrow}</Typography.Text><Typography.Title level={1}>{title}</Typography.Title><Typography.Paragraph>{description}</Typography.Paragraph></div>{actions}</div>;
+}
 
 export function Layer2OverviewPage() {
   const query = useQuery({queryKey: ['layer2', 'overview'], queryFn: getLayer2Overview, refetchInterval: 5000});
   if (query.isError) return failure(query.error);
   if (!query.data) return <Card loading />;
   const data = query.data;
-  return <Space orientation="vertical" size="large" style={{width: '100%'}}>
-    <div><Typography.Title level={2}>Tổng quan xử lý dữ liệu / Layer 2</Typography.Title><Typography.Text type="secondary">Luồng vận hành M01–M05. M06–M08 chưa thuộc phạm vi triển khai.</Typography.Text></div>
+  const activeModules = Object.entries(data.runtime).filter(([module]) => !['L2-M06', 'L2-M07', 'L2-M08'].includes(module));
+  const futureModules = Object.entries(data.runtime).filter(([module]) => ['L2-M06', 'L2-M07', 'L2-M08'].includes(module));
+  return <div className="page-stack layer2-page">
+    <PageHeading eyebrow="LAYER 2 · OPERATOR CONSOLE" title="Tổng quan xử lý dữ liệu" description="Theo dõi trạng thái runtime, workflow hiện hành và các output an toàn của M01–M05." actions={<Link to="/layer2/runs"><Button type="primary">Xem processing runs</Button></Link>} />
     <Row gutter={[16, 16]}>{[
-      ['Tổng số run', data.total_runs], ['Đang chạy', data.running_runs], ['Thất bại', data.failed_runs],
-      ['Hoàn thành M01–M05', data.completed_m01_m05_runs], ['Normalized outputs', data.normalized_outputs],
-      ['Entity outputs', data.entity_outputs], ['Cần review', data.needs_review],
-    ].map(([title, value]) => <Col xs={24} sm={12} lg={6} key={String(title)}><Card><Statistic title={title} value={value} /></Card></Col>)}</Row>
-    <Card title="Runtime modules"><Space wrap>{Object.entries(data.runtime).map(([module, state]) => <Tag key={module} color={color(state)}>{module} · {runtimeLabel(state)}</Tag>)}</Space></Card>
-  </Space>;
+      ['Workflow thành công', data.completed_m01_m05_runs, <ApartmentOutlined />], ['Đang xử lý', data.running_runs, <ReloadOutlined />],
+      ['Asset đã xử lý', data.processed_assets, <DatabaseOutlined />], ['Workflow thất bại', data.failed_runs, <AlertOutlined />],
+      ['Batch đã chuẩn hóa', data.normalized_outputs, <FileSearchOutlined />], ['Output M05', data.entity_outputs, <NodeIndexOutlined />],
+    ].map(([title, value, icon]) => <Col xs={24} sm={12} lg={8} key={String(title)}><Card className="summary-card"><Space align="start"><span className="summary-icon">{icon}</span><Statistic title={title} value={value as number} /></Space></Card></Col>)}</Row>
+    <Card title="Runtime M01–M05" extra={<Tooltip title="Khả dụng nghĩa là module và worker đã được đăng ký trong runtime hiện tại."><SafetyCertificateOutlined /></Tooltip>}>
+      <Row gutter={[12, 12]}>{activeModules.map(([module, state]) => <Col xs={24} md={12} xl={8} key={module}><div className="module-status"><div><Typography.Text strong>{moduleNames[module]}</Typography.Text><Typography.Text type="secondary">{module}</Typography.Text></div><StatusTag state={state} /></div></Col>)}</Row>
+      <Divider />
+      <Typography.Title level={5}>Chưa triển khai</Typography.Title><Typography.Paragraph type="secondary">Các module này thuộc lộ trình tương lai; trạng thái này không phải lỗi hệ thống.</Typography.Paragraph>
+      <Space wrap>{futureModules.map(([module, state]) => <StatusTag key={module} state={state} />)}</Space>
+    </Card>
+    <Card title="Cần chú ý" extra={<Link to="/layer2/runs">Mở danh sách run</Link>}>
+      {data.attention.length ? <Space orientation="vertical" style={{width: '100%'}}>{data.attention.map((item, index) => <Alert key={`${String(item.kind)}-${index}`} type="warning" showIcon title={String(item.message ?? 'Cần kiểm tra')} action={item.run_id ? <Link to={`/layer2/runs/${String(item.run_id)}`}>Mở run</Link> : undefined} />)}</Space> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có workflow hiện hành cần chú ý" />}
+      {!!data.quarantined_assets && <Typography.Text type="secondary">Có {data.quarantined_assets} asset đã được cách ly an toàn.</Typography.Text>}
+    </Card>
+    <Alert type="info" showIcon title="Cách tính số liệu" description="Các chỉ số output ưu tiên attempt hiện hành đã thành công. Batch output không phải số record; số record/item chỉ hiển thị khi public contract cung cấp." />
+  </div>;
 }
+
+type LineageRow = ReturnType<typeof groupRunLineages>[number];
 
 export function Layer2RunListPage() {
   const query = useQuery({queryKey: ['layer2', 'runs'], queryFn: getLayer2Runs, refetchInterval: 5000});
-  return <Space orientation="vertical" size="large" style={{width: '100%'}}>
-    <div><Typography.Title level={2}>Layer 2 Processing Runs</Typography.Title><Typography.Text type="secondary">Tách biệt với validation/discovery run của Layer 1.</Typography.Text></div>
+  const [showHistory, setShowHistory] = useState(false);
+  const [stateFilter, setStateFilter] = useState<string>();
+  const [search, setSearch] = useState('');
+  const lineages = useMemo(() => groupRunLineages(query.data?.items ?? []).filter(({latest}) => (!stateFilter || latest.state === stateFilter) && (!search || `${latest.source_display_name ?? ''} ${latest.source_id ?? ''} ${latest.manifest_version ?? ''}`.toLowerCase().includes(search.toLowerCase()))), [query.data, search, stateFilter]);
+  const attemptColumns: ColumnsType<Layer2Run> = [
+    {title: 'Lần chạy', dataIndex: 'attempt_number', render: value => `Attempt ${value}`},
+    {title: 'Run ID', dataIndex: 'run_id', render: value => <Space><Link to={`/layer2/runs/${value}`}>{String(value).slice(0, 12)}</Link><ShortId value={String(value)} label="run ID" /></Space>},
+    {title: 'Trạng thái', dataIndex: 'state', render: (value, row) => <StatusTag state={String(value)} cancellationContext={row.cancellation_context} />},
+    {title: <HelpLabel help="Số artifact batch đã commit; không phải số records.">Output một phần</HelpLabel>, dataIndex: 'partial_output_count'},
+    {title: 'Replay từ', dataIndex: 'replay_of_run_id', render: value => value ? <ShortId value={String(value)} label="run gốc" /> : 'Run gốc'},
+  ];
+  const columns: ColumnsType<LineageRow> = [
+    {title: 'Nguồn', render: (_, row) => <Space orientation="vertical" size={0}><Typography.Text strong>{row.latest.source_display_name ?? 'Không có tên nguồn'}</Typography.Text><Typography.Text type="secondary"><ShortId value={row.latest.source_id} label="source ID" /></Typography.Text></Space>},
+    {title: <HelpLabel help="Manifest là bản kê khai bất biến xác định asset và version được phép xử lý.">Manifest</HelpLabel>, render: (_, row) => `v${row.latest.manifest_version ?? '—'}`},
+    {title: 'Attempt hiện hành', render: (_, row) => <Link to={`/layer2/runs/${row.latest.run_id}`}>Attempt {row.latest.attempt_number}</Link>},
+    {title: 'Trạng thái', render: (_, row) => <StatusTag state={row.latest.state} cancellationContext={row.latest.cancellation_context} />},
+    {title: 'Assets', render: (_, row) => row.latest.asset_count},
+    {title: <HelpLabel help="Số batch chuẩn hóa đã commit, không phải số record.">Đã chuẩn hóa</HelpLabel>, render: (_, row) => row.latest.normalized_outputs},
+    {title: <HelpLabel help="Số batch kết quả do M05 tạo.">M05 outputs</HelpLabel>, render: (_, row) => row.latest.entity_outputs},
+    {title: 'Replay', render: (_, row) => <Tag icon={<HistoryOutlined />}>{row.attempts.length} attempt</Tag>},
+  ];
+  return <div className="page-stack layer2-page">
+    <PageHeading eyebrow="LAYER 2 · WORKFLOW" title="Processing runs" description="Mỗi dòng là một lineage xử lý của manifest. Attempt cũ vẫn được giữ để audit và có thể mở rộng bên dưới." />
+    <Card className="filter-panel"><div className="layer2-filter-grid"><Input.Search allowClear placeholder="Tìm nguồn hoặc manifest" value={search} onChange={event => setSearch(event.target.value)} /><Select allowClear placeholder="Tất cả trạng thái" value={stateFilter} onChange={setStateFilter} options={['PLANNED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED'].map(value => ({value, label: value}))} /><Space><Switch checked={showHistory} onChange={setShowHistory} aria-label="Hiển thị lịch sử replay" /><span>Hiển thị lịch sử replay</span></Space></div></Card>
     {query.isError && failure(query.error)}
-    <Table rowKey="run_id" loading={query.isLoading} dataSource={query.data?.items ?? []} locale={{emptyText: <Empty description="Chưa có Layer 2 processing run" />}} columns={[
-      {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>{String(value).slice(0, 12)}</Link>},
-      {title: 'Source', dataIndex: 'source_id', render: value => String(value ?? '—').slice(0, 12)},
-      {title: 'Manifest', render: (_, item) => item.manifest_version ? `v${item.manifest_version}` : '—'},
-      {title: 'Module hiện tại', dataIndex: 'current_modules', render: value => (value as string[]).join(', ') || '—'},
-      {title: 'Trạng thái', dataIndex: 'state', render: value => <Tag color={color(value)}>{value}</Tag>},
-      {title: 'Assets', dataIndex: 'asset_count'}, {title: 'Normalized', dataIndex: 'normalized_outputs'},
-      {title: 'Entity', dataIndex: 'entity_outputs'},
+    <Table rowKey="rootRunId" loading={query.isLoading} dataSource={lineages} columns={columns} scroll={{x: 1050}} locale={{emptyText: <Empty description="Chưa có Layer 2 processing run phù hợp" />}} expandable={showHistory ? {expandedRowRender: row => <Table rowKey="run_id" size="small" pagination={false} columns={attemptColumns} dataSource={row.attempts} scroll={{x: 780}} />} : undefined} />
+  </div>;
+}
+
+function StepDetails({steps}: {steps: Layer2Step[]}) {
+  const columns: ColumnsType<Layer2Step> = [
+    {title: 'Bước', dataIndex: 'operation', render: value => <OperationLabel operation={String(value)} />},
+    {title: 'Module', dataIndex: 'module_owner', render: value => <Space orientation="vertical" size={0}><span>{moduleNames[String(value)] ?? value}</span><Typography.Text type="secondary">{String(value)}</Typography.Text></Space>},
+    {title: 'Trạng thái', dataIndex: 'state', render: value => <StatusTag state={String(value)} />},
+    {title: <HelpLabel help="Số lần worker thực sự thử chạy bước.">Lần thử</HelpLabel>, dataIndex: 'attempt'},
+    {title: <HelpLabel help="Số artifact đã commit; không phải số records.">Outputs</HelpLabel>, dataIndex: 'output_count', render: (value, row) => value ? <a href={`#artifact-${row.outputs[0]?.artifact_id}`}>{value} artifact</a> : 'Chưa có'},
+    {title: 'Thời gian', render: (_, row) => row.duration_seconds == null ? 'Không có dữ liệu' : `${row.duration_seconds}s`},
+    {title: 'Lý do an toàn', render: (_, row) => row.safe_error_message ?? row.safe_error_code ?? 'Không có'},
+  ];
+  return <Table rowKey="step_run_id" size="small" pagination={false} columns={columns} dataSource={[...steps].sort((a, b) => a.pipeline_order - b.pipeline_order)} scroll={{x: 980}} />;
+}
+
+function AssetPipeline({assets, steps, loading}: {assets: Layer2Asset[]; steps: Layer2Step[]; loading: boolean}) {
+  const stateFor = (asset: Layer2Asset, module: string) => asset.step_states[module];
+  const columns: ColumnsType<Layer2Asset> = [
+    {title: 'Asset', dataIndex: 'display_name', render: (value, row) => <Space orientation="vertical" size={0}><Typography.Text strong>{String(value)}</Typography.Text><Typography.Text type="secondary">{row.safe_provider_path}</Typography.Text></Space>},
+    {title: 'Loại', dataIndex: 'data_kind', render: value => dataKindLabel(String(value))},
+    {title: 'Đọc / trích xuất', render: (_, row) => <StatusTag state={stateFor(row, row.route) ?? 'PENDING'} />},
+    {title: 'Chuẩn hóa', render: (_, row) => <StatusTag state={stateFor(row, 'L2-M04') ?? 'PENDING'} />},
+    {title: 'Phân giải thực thể', render: (_, row) => <StatusTag state={stateFor(row, 'L2-M05') ?? 'SKIPPED'} />},
+    {title: 'Kết quả', dataIndex: 'branch_status', render: value => <StatusTag state={String(value)} />},
+  ];
+  return <Table rowKey="asset_id" loading={loading} columns={columns} dataSource={assets} pagination={false} scroll={{x: 980}} expandable={{expandedRowRender: asset => <StepDetails steps={steps.filter(step => step.asset_id === asset.asset_id)} />}} locale={{emptyText: <Empty description="Run chưa có asset branch" />}} />;
+}
+
+function AssetBranches({assets, loading}: {assets: Layer2Asset[]; loading: boolean}) {
+  const [selected, setSelected] = useState<Layer2Asset>();
+  const columns: ColumnsType<Layer2Asset> = [
+    {title: 'Asset', dataIndex: 'display_name', render: (value, row) => <Space orientation="vertical" size={0}><Typography.Text strong>{String(value)}</Typography.Text><Typography.Text type="secondary">{row.safe_provider_path}</Typography.Text></Space>},
+    {title: 'Loại', dataIndex: 'data_kind', render: value => dataKindLabel(String(value))},
+    {title: 'MIME type', dataIndex: 'mime_type', render: (value, row) => value ? String(value) : row.data_kind === 'MONGODB_DOCUMENTS' ? 'Không áp dụng' : 'Không có dữ liệu'},
+    {title: 'Đường xử lý', dataIndex: 'route_label'},
+    {title: 'Trạng thái nhánh', dataIndex: 'branch_status', render: value => <StatusTag state={String(value)} />},
+    {title: 'Outputs', dataIndex: 'output_count'},
+    {title: 'Thao tác', render: (_, row) => <Button onClick={() => setSelected(row)}>Chi tiết kỹ thuật</Button>},
+  ];
+  return <><Table rowKey="asset_id" loading={loading} columns={columns} dataSource={assets} scroll={{x: 980}} locale={{emptyText: <Empty description="Không có asset branch" />}} /><Drawer title="Chi tiết kỹ thuật asset" size="large" open={!!selected} onClose={() => setSelected(undefined)}>{selected && <Descriptions column={1} bordered items={[
+    {key: 'name', label: 'Tên hiển thị', children: selected.display_name}, {key: 'asset', label: 'Asset ID', children: <ShortId value={selected.asset_id} label="asset ID" />},
+    {key: 'provider', label: 'Định danh provider', children: selected.provider_asset_id}, {key: 'version', label: 'Provider version', children: <ShortId value={selected.provider_version} label="provider version" />},
+    {key: 'mime', label: 'MIME', children: selected.mime_type ?? (selected.data_kind === 'MONGODB_DOCUMENTS' ? 'Không áp dụng' : 'Không có dữ liệu')},
+    {key: 'checksum', label: 'Checksum', children: selected.checksum ? <ShortId value={selected.checksum} label="checksum" /> : 'Không có dữ liệu'}, {key: 'route', label: 'Route', children: selected.route_label},
+  ]} />}</Drawer></>;
+}
+
+function OutputTable({outputs, loading}: {outputs: Layer2Artifact[]; loading: boolean}) {
+  const [selected, setSelected] = useState<Layer2Artifact>();
+  const columns: ColumnsType<Layer2Artifact> = [
+    {title: 'Output', dataIndex: 'artifact_kind', render: (value, row) => <span id={`artifact-${row.artifact_id}`}>{artifactLabels[String(value)] ?? String(value)}</span>},
+    {title: 'Module tạo', dataIndex: 'module_owner', render: value => `${moduleNames[String(value)] ?? value} (${value})`},
+    {title: 'Asset', dataIndex: 'asset_display_name'},
+    {title: 'Artifact ID', dataIndex: 'artifact_id', render: value => <ShortId value={String(value)} label="artifact ID" />},
+    {title: 'Phiên bản', dataIndex: 'artifact_version', render: value => `v${value}`},
+    {title: <HelpLabel help="Chỉ hiển thị khi public contract của module cung cấp con số này.">Số item</HelpLabel>, dataIndex: 'item_count', render: value => value == null ? 'Không có dữ liệu' : value},
+    {title: 'Trạng thái', dataIndex: 'history_status', render: value => value === 'HISTORICAL' ? <Tag>Lịch sử</Tag> : <Tag color="success">Hiện hành</Tag>},
+    {title: 'Thao tác', render: (_, row) => <Button onClick={() => setSelected(row)}>Xem lineage</Button>},
+  ];
+  return <><Table rowKey="artifact_id" loading={loading} columns={columns} dataSource={outputs} scroll={{x: 1100}} locale={{emptyText: <Empty description="Chưa có output artifact" />}} /><Drawer title="Lineage & provenance" size="large" open={!!selected} onClose={() => setSelected(undefined)}>{selected && <Space orientation="vertical" size="large" style={{width: '100%'}}><div className="lineage-flow"><span>{selected.asset_display_name}</span><span>→</span>{selected.upstream_artifact_ids.map(item => <span key={item}>{item.slice(0, 8)}</span>)}<span>→</span><strong>{artifactLabels[selected.artifact_kind] ?? selected.artifact_kind}</strong></div><Descriptions column={1} bordered items={[
+    {key: 'artifact', label: 'Artifact ID', children: <ShortId value={selected.artifact_id} label="artifact ID" />}, {key: 'schema', label: 'Schema version', children: selected.schema_version},
+    {key: 'checksum', label: 'Checksum SHA-256', children: <ShortId value={selected.checksum_sha256} label="checksum" />}, {key: 'module', label: 'Module sở hữu', children: selected.module_owner},
+    {key: 'step', label: 'Step run ID', children: <ShortId value={selected.step_run_id} label="step run ID" />}, {key: 'manifest', label: 'Manifest', children: `v${selected.manifest_version} · ${selected.manifest_id}`},
+    {key: 'items', label: 'Số item', children: selected.item_count ?? 'Không có dữ liệu'}, {key: 'created', label: 'Thời điểm tạo', children: formatDate(selected.created_at)},
+  ]} /><Alert type="info" showIcon title="Nội dung an toàn" description="Projection này chỉ chứa metadata và lineage; không hiển thị record MongoDB, document body, credential hoặc secret." /></Space>}</Drawer></>;
+}
+
+function EntityResolutionPanel({steps, outputs, needsReview}: {steps: Layer2Step[]; outputs: Layer2Artifact[]; needsReview: number}) {
+  const m05Steps = steps.filter(step => step.module_owner === 'L2-M05');
+  const m05Outputs = outputs.filter(output => output.module_owner === 'L2-M05');
+  const snapshots = m05Outputs.reduce((sum, output) => sum + (output.resolution?.snapshots.length ?? 0), 0);
+  const decisions = m05Outputs.reduce((sum, output) => sum + (output.decision_summary?.decision_count ?? 0), 0);
+  return <Space orientation="vertical" size="large" style={{width: '100%'}}>
+    <Row gutter={[12, 12]}><Col xs={24} md={8}><Card><Statistic title="M05 steps thành công" value={m05Steps.filter(step => step.state === 'SUCCEEDED').length} suffix={`/ ${m05Steps.length}`} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Output batches M05" value={m05Outputs.length} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Canonical snapshots" value={snapshots} /></Card></Col></Row>
+    {m05Steps.length ? <Alert type="success" showIcon title="M05 đã được thực thi" description="M05 hoàn thành ở chế độ bảo thủ. Hệ thống tạo canonical snapshot ổn định theo từng normalized input và chưa tự động merge record khi thiếu evidence." /> : <Alert type="info" showIcon title="M05 chưa chạy trong run này" />}
+    <Descriptions bordered column={{xs: 1, md: 2}} items={[
+      {key: 'mode', label: 'Chế độ', children: 'Conservative singleton'}, {key: 'autolink', label: 'Tự động liên kết', children: 'Đang tắt'},
+      {key: 'decisions', label: 'Pair decisions', children: decisions ? `${decisions} quyết định` : 'Chưa có quyết định liên kết cặp record trong output này.'},
+      {key: 'review', label: 'Cần human review', children: needsReview ? needsReview : 'Không có dữ liệu NEEDS_REVIEW'},
     ]} />
+    {!!needsReview && <Alert type="warning" showIcon title="Có kết quả cần human review" description="M08 sẽ sở hữu workflow review trong tương lai. Hiện chưa có backend approve/reject nên console không cung cấp thao tác giả." />}
+    <OutputTable outputs={m05Outputs} loading={false} />
   </Space>;
 }
 
 export function Layer2RunDetailPage() {
   const {runId = ''} = useParams();
+  const {modal, message} = App.useApp();
   const cache = useQueryClient();
-  const run = useQuery({queryKey: ['layer2', 'runs', runId], queryFn: () => getLayer2Run(runId), refetchInterval: q => ['PLANNED', 'RUNNING'].includes(q.state.data?.state ?? '') ? 2000 : false});
+  const run = useQuery({queryKey: ['layer2', 'runs', runId], queryFn: () => getLayer2Run(runId), refetchInterval: query => ['PLANNED', 'RUNNING', 'CANCEL_REQUESTED'].includes(query.state.data?.state ?? '') ? 2000 : false});
   const steps = useQuery({queryKey: ['layer2', 'runs', runId, 'steps'], queryFn: () => getLayer2RunSteps(runId)});
   const assets = useQuery({queryKey: ['layer2', 'runs', runId, 'assets'], queryFn: () => getLayer2RunAssets(runId)});
   const outputs = useQuery({queryKey: ['layer2', 'runs', runId, 'outputs'], queryFn: () => getLayer2RunOutputs(runId)});
-  const command = useMutation({mutationFn: (action: 'retry' | 'cancel') => controlLayer2Run(runId, action), onSuccess: () => cache.invalidateQueries({queryKey: ['layer2', 'runs']})});
+  const command = useMutation({mutationFn: (action: 'retry' | 'cancel') => controlLayer2Run(runId, action), onSuccess: (result, action) => { void message.success(action === 'retry' ? 'Đã tạo processing run mới' : 'Đã yêu cầu dừng run an toàn'); void cache.invalidateQueries({queryKey: ['layer2', 'runs']}); }});
   if (run.isError) return failure(run.error);
   if (!run.data) return <Card loading />;
-  const total = Object.values(run.data.step_counts).reduce((sum, value) => sum + value, 0);
-  const done = (run.data.step_counts.SUCCEEDED ?? 0) + (run.data.step_counts.SKIPPED ?? 0) + (run.data.step_counts.FAILED ?? 0);
-  return <Space orientation="vertical" size="large" style={{width: '100%'}}>
-    <div><Typography.Title level={2}>Layer 2 run {runId.slice(0, 12)}</Typography.Title>{run.data.completion_label && <Tag color="green">{run.data.completion_label}</Tag>}</div>
-    <Card><Progress percent={total ? Math.round(done * 100 / total) : 0} status={run.data.state === 'FAILED' ? 'exception' : run.data.state === 'SUCCEEDED' ? 'success' : 'active'} /><Descriptions column={1} items={[
-      {key: 'state', label: 'Trạng thái', children: <Tag color={color(run.data.state)}>{run.data.state}</Tag>},
-      {key: 'manifest', label: 'Manifest', children: `${run.data.manifest_id ?? '—'} · v${run.data.manifest_version ?? '—'}`},
-      {key: 'policy', label: 'Workflow policy', children: `${run.data.policy_id ?? '—'} / ${run.data.policy_version ?? '—'}`},
-      {key: 'correlation', label: 'Correlation ID', children: run.data.correlation_id},
-    ]} /><Space><Button danger disabled={['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(run.data.state)} onClick={() => command.mutate('cancel')}>Hủy run</Button><Button type="primary" disabled={!['FAILED', 'CANCELLED'].includes(run.data.state)} onClick={() => command.mutate('retry')}>Replay handoff</Button></Space></Card>
-    <Card title="Pipeline M01–M05"><Space wrap><Tag color="blue">M01 Orchestration</Tag><Tag>M02 Ingestion hoặc M03 Extraction</Tag><Tag>M04 Normalization</Tag><Tag>M05 Entity Resolution</Tag></Space><Table style={{marginTop: 16}} rowKey={item => String(item.step_run_id)} loading={steps.isLoading} dataSource={steps.data?.items ?? []} pagination={false} columns={[
-      {title: 'Module', dataIndex: 'module_owner'}, {title: 'Operation', dataIndex: 'operation'},
-      {title: 'State', dataIndex: 'state', render: value => <Tag color={color(String(value))}>{String(value)}</Tag>},
-      {title: 'Attempt', dataIndex: 'attempt'}, {title: 'Outputs', dataIndex: 'output_count'},
+  const data = run.data;
+  const total = totalStepCount(data.step_counts);
+  const terminal = terminalStepCount(data.step_counts);
+  const terminalRun = ['SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED'].includes(data.state);
+  const progressStatus = data.state === 'FAILED' ? 'exception' : data.state === 'SUCCEEDED' ? 'success' : 'normal';
+  const confirmCancel = () => modal.confirm({title: 'Dừng run này?', content: 'Manifest và các output đã commit sẽ không bị xóa. Run sẽ được đóng tại ranh giới an toàn.', okText: 'Dừng run', okButtonProps: {danger: true}, cancelText: 'Tiếp tục xử lý', onOk: () => command.mutateAsync('cancel')});
+  const confirmReplay = () => modal.confirm({title: 'Chạy lại manifest này?', width: 600, content: <Space orientation="vertical"><span>Hệ thống tạo run ID mới và giữ run hiện tại làm lịch sử.</span><span>Không discover lại, không tạo manifest mới và không đọc version ngoài manifest. Checkpoint/effect đã commit an toàn có thể được tái sử dụng.</span><strong>Nếu dữ liệu nguồn đã thay đổi, hãy quay lại Layer 1 để discover và publish manifest mới.</strong></Space>, okText: 'Tạo lần chạy mới', cancelText: 'Hủy', onOk: () => command.mutateAsync('retry')});
+  return <div className="page-stack layer2-page">
+    <PageHeading eyebrow={`LAYER 2 · ATTEMPT ${data.attempt_number}`} title={data.source_display_name ?? `Processing run ${runId.slice(0, 12)}`} description={`Manifest v${data.manifest_version ?? '—'} · ${data.asset_count} asset · ${data.is_latest_attempt ? 'Attempt hiện hành' : 'Attempt lịch sử'}`} actions={<Space><Button danger disabled={terminalRun || data.state === 'CANCEL_REQUESTED'} onClick={confirmCancel}>Dừng run</Button><Tooltip title="Tạo processing run mới cho cùng manifest và giữ nguyên lịch sử."><Button type="primary" icon={<ReloadOutlined />} disabled={!['FAILED', 'CANCELLED'].includes(data.state)} onClick={confirmReplay}>Chạy lại manifest</Button></Tooltip></Space>} />
+    {!data.is_latest_attempt && <Alert type="warning" showIcon title="Đây là attempt lịch sử" description={<span>Attempt hiện hành là <Link to={`/layer2/runs/${data.latest_run_id}`}>{data.latest_run_id?.slice(0, 12)}</Link>.</span>} />}
+    <Row gutter={[16, 16]}><Col xs={24} sm={12} lg={6}><Card><Statistic title="Trạng thái" valueRender={() => <StatusTag state={data.state} cancellationContext={data.cancellation_context} />} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Assets" value={data.asset_count} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Batch chuẩn hóa" value={data.normalized_outputs} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Output M05" value={data.entity_outputs} /></Card></Col></Row>
+    <Card title={<HelpLabel help="Đây là tỷ lệ bước workflow đã đi đến trạng thái terminal, không phải tỷ lệ records/documents đã đọc.">Tiến độ bước xử lý</HelpLabel>}>
+      <Progress percent={total ? Math.round(terminal * 100 / total) : 0} status={progressStatus} />
+      <Typography.Text>{data.state === 'SUCCEEDED' ? `Đã hoàn thành ${terminal}/${total} bước.` : data.state === 'FAILED' ? `Đã kết thúc ${terminal}/${total} bước trước khi dừng do lỗi.` : data.state === 'CANCELLED' ? `Đã dừng tại ${terminal}/${total} bước.` : `Đã kết thúc ${terminal}/${total} bước.`}</Typography.Text>
+    </Card>
+    <Card title="Manifest & ngữ cảnh thực thi"><Descriptions column={{xs: 1, lg: 2}} items={[
+      {key: 'manifest', label: <HelpLabel help="Bản kê khai bất biến xác định chính xác asset và version Layer 2 được phép xử lý.">Manifest</HelpLabel>, children: <Space>v{data.manifest_version ?? '—'}<ShortId value={data.manifest_id} label="manifest ID" /></Space>},
+      {key: 'policy', label: <HelpLabel help="Bộ quy tắc xác định module nào được bật, retry và deadline.">Workflow policy</HelpLabel>, children: `${data.policy_id ?? 'Không có dữ liệu'} / ${data.policy_version ?? '—'}`},
+      {key: 'correlation', label: <HelpLabel help="Mã dùng để liên kết log và audit của cùng một luồng xử lý.">Correlation ID</HelpLabel>, children: <ShortId value={data.correlation_id} label="correlation ID" />},
+      {key: 'lineage', label: <HelpLabel help="Chuỗi run gốc và các replay attempt, được giữ bất biến để audit.">Replay lineage</HelpLabel>, children: <Space><ShortId value={data.root_run_id} label="root run ID" /><Link to="/layer2/runs">Xem lịch sử replay</Link></Space>},
+      {key: 'started', label: 'Bắt đầu', children: formatDate(data.started_at)}, {key: 'finished', label: 'Kết thúc', children: formatDate(data.finished_at)},
     ]} /></Card>
+    <Card title="Pipeline theo asset" extra={<Typography.Text type="secondary">Mở từng asset để xem các bước theo đúng thứ tự pipeline</Typography.Text>}><AssetPipeline assets={assets.data?.items ?? []} steps={steps.data?.items ?? []} loading={assets.isLoading || steps.isLoading} /></Card>
     <Tabs items={[
-      {key: 'assets', label: 'Asset branches', children: <pre>{JSON.stringify(assets.data?.items ?? [], null, 2)}</pre>},
-      {key: 'outputs', label: 'Outputs & provenance', children: <pre>{JSON.stringify(outputs.data?.items ?? [], null, 2)}</pre>},
-      {key: 'review', label: 'Entity Resolution', children: <Alert type="info" showIcon title="Kết quả NEEDS_REVIEW chỉ đọc" description="M08 review workflow chưa triển khai; không có nút phê duyệt giả." />},
+      {key: 'assets', label: 'Asset branches', children: <AssetBranches assets={assets.data?.items ?? []} loading={assets.isLoading} />},
+      {key: 'outputs', label: 'Outputs & provenance', children: <OutputTable outputs={outputs.data?.items ?? []} loading={outputs.isLoading} />},
+      {key: 'resolution', label: 'Entity Resolution', children: <EntityResolutionPanel steps={steps.data?.items ?? []} outputs={outputs.data?.items ?? []} needsReview={data.needs_review} />},
     ]} />
-  </Space>;
+  </div>;
 }
 
 export function Layer2EntitiesPage() {
-  const query = useQuery({queryKey: ['layer2', 'entities'], queryFn: getLayer2Entities});
-  return <Space orientation="vertical" size="large" style={{width: '100%'}}><div><Typography.Title level={2}>Entities / Resolution results</Typography.Title><Typography.Text type="secondary">Projection chỉ đọc từ output M05; auto-link không được bật.</Typography.Text></div>{query.isError && failure(query.error)}<Table rowKey={item => String(item.entity_id)} loading={query.isLoading} dataSource={query.data?.items ?? []} locale={{emptyText: <Empty description="Chưa có output M05" />}} columns={[
-    {title: 'Entity / artifact', dataIndex: 'entity_id'}, {title: 'Kind', dataIndex: 'artifact_kind'},
-    {title: 'Decision', dataIndex: 'decision', render: value => <Tag color="gold">{String(value)}</Tag>},
-    {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>{String(value).slice(0, 12)}</Link>},
-  ]} /></Space>;
+  const [includeHistory, setIncludeHistory] = useState(false);
+  const query = useQuery({queryKey: ['layer2', 'entities', includeHistory], queryFn: () => getLayer2Entities(includeHistory)});
+  const items = (query.data?.items ?? []) as Layer2Entity[];
+  const hasCanonical = items.some(item => item.projection_kind === 'CANONICAL_ENTITY');
+  const canonicalColumns: ColumnsType<Layer2Entity> = [
+    {title: 'Entity ID', dataIndex: 'entity_id', render: value => <ShortId value={String(value)} label="entity ID" />},
+    {title: 'Loại thực thể', dataIndex: 'entity_type'}, {title: 'Phiên bản', dataIndex: 'entity_version', render: value => `v${value}`},
+    {title: 'Records liên kết', dataIndex: 'linked_record_count'}, {title: 'Nguồn', dataIndex: 'source_display_name'},
+    {title: 'Asset', dataIndex: 'asset_display_name'}, {title: 'Trạng thái', dataIndex: 'history_status', render: value => value === 'CURRENT' ? <Tag color="success">Hiện hành</Tag> : <Tag>Lịch sử</Tag>},
+    {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>Mở run</Link>},
+  ];
+  const batchColumns: ColumnsType<Layer2Entity> = [
+    {title: 'Output artifact', dataIndex: 'artifact_id', render: value => <ShortId value={String(value)} label="artifact ID" />},
+    {title: 'Nguồn / asset', render: (_, row) => `${String(row.source_display_name ?? 'Không có tên nguồn')} · ${String(row.asset_display_name ?? 'Không có tên asset')}`},
+    {title: 'Manifest', dataIndex: 'manifest_version', render: value => `v${String(value ?? '—')}`},
+    {title: 'Chế độ', dataIndex: 'mode', render: value => value === 'CONSERVATIVE_SINGLETON' ? 'Bảo thủ / singleton' : String(value ?? 'Không có dữ liệu')},
+    {title: 'Pair decisions', render: (_, row) => Number((row.decision_summary as Record<string, number> | null)?.decision_count ?? 0) ? `${Number((row.decision_summary as Record<string, number>).decision_count)} quyết định` : 'Chưa có pair decision'},
+    {title: 'Trạng thái', dataIndex: 'history_status', render: value => value === 'CURRENT' ? <Tag color="success">Hiện hành</Tag> : <Tag>Lịch sử</Tag>},
+    {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>Mở run</Link>},
+  ];
+  return <div className="page-stack layer2-page">
+    <PageHeading eyebrow="LAYER 2 · M05" title={hasCanonical ? 'Entity Explorer' : 'Kết quả xử lý M05'} description={hasCanonical ? 'Canonical entity snapshots thực sự được đọc từ public M05 output; không suy diễn từ artifact metadata.' : 'Runtime hiện có M05 batch artifacts nhưng chưa cung cấp canonical entity projection cho các output này.'} actions={<Space><Switch checked={includeHistory} onChange={setIncludeHistory} aria-label="Hiển thị output lịch sử" /><span>Output lịch sử</span></Space>} />
+    {query.isError && failure(query.error)}
+    {!hasCanonical && !query.isLoading && <Alert type="info" showIcon title="Đây là output batch, không phải canonical entity" description="Không có Decision = UNAVAILABLE. Khi pair decision không tồn tại, console hiển thị rõ là chưa có pair decision." />}
+    <Table rowKey={row => String(row.entity_id ?? row.artifact_id)} loading={query.isLoading} dataSource={items} columns={hasCanonical ? canonicalColumns : batchColumns} scroll={{x: 1100}} locale={{emptyText: <Empty description="Chưa có output M05 hiện hành" />}} />
+  </div>;
 }

@@ -7,6 +7,7 @@ from data_platform.layer5.management_gateway import api
 
 
 class Layer2Stub:
+    include_history = False
     def overview(self, organization_id: str) -> dict[str, Any]:
         return {"organization_id": organization_id, "runtime": {"L2-M01": "AVAILABLE"}}
 
@@ -22,6 +23,19 @@ class Layer2Stub:
         self, organization_id: str, run_id: str, action: str, actor_id: str
     ) -> dict[str, Any]:
         return {"run_id": run_id, "action": action, "actor_id": actor_id}
+
+    def entities(
+        self, organization_id: str, *, limit: int, include_history: bool
+    ) -> list[dict[str, Any]]:
+        self.include_history = include_history
+        return [
+            {
+                "projection_kind": "M05_BATCH",
+                "organization_id": organization_id,
+                "artifact_id": "batch-1",
+                "decision_summary": None,
+            }
+        ][:limit]
 
 
 def _client() -> TestClient:
@@ -71,3 +85,26 @@ def test_layer2_process_and_control_require_operator_headers() -> None:
     assert denied.status_code == 403
     assert accepted.status_code == 202
     assert accepted.json()["state"] == "QUEUED"
+
+
+def test_layer2_entities_are_bounded_and_history_is_explicit() -> None:
+    client = _client()
+    response = client.get(
+        "/api/management/v1/layer2/entities?include_history=true&page_size=10",
+        headers={"X-Organization-ID": "org-a"},
+    )
+    rejected = client.get(
+        "/api/management/v1/layer2/entities?page_size=201",
+        headers={"X-Organization-ID": "org-a"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"] == [
+        {
+            "projection_kind": "M05_BATCH",
+            "organization_id": "org-a",
+            "artifact_id": "batch-1",
+            "decision_summary": None,
+        }
+    ]
+    assert rejected.status_code == 422

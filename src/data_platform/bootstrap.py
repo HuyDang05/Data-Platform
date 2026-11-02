@@ -101,6 +101,7 @@ from data_platform.layer2.document_extraction.infrastructure.parsers import (
 from data_platform.layer2.document_extraction.ports import (
     UnitOfWorkFactory as ExtractionUnitOfWorkFactory,
 )
+from data_platform.layer2.entity_resolution.application import ReadResolutionPage
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
 )
@@ -447,9 +448,7 @@ def _build_layer2_runtime(
         raise ValueError("M03-M05 compositions are required for worker registration")
 
     document_artifacts = LocalDocumentArtifactStore(root / "m03-public")
-    m03_executor = DocumentExtractionExecutor(
-        extraction, extraction_uow, document_artifacts
-    )
+    m03_executor = DocumentExtractionExecutor(extraction, extraction_uow, document_artifacts)
     m04_executor = MongoNormalizationExecutor(
         ingestion,
         normalization,
@@ -547,6 +546,16 @@ def _build_layer2_runtime(
         celery,
         layer1.management_gateway,
         dispatch_run=dispatch_replay,
+        normalization_resolver=(
+            layer2.cleaning_normalization.resolve_normalization_batch_reference
+            if layer2.cleaning_normalization is not None
+            else None
+        ),
+        entity_batch_reader=(
+            ReadResolutionPage(layer2.entity_resolution.uow_factory)
+            if layer2.entity_resolution is not None
+            else None
+        ),
         runtime_status={
             "L2-M01": "AVAILABLE",
             "L2-M02": "AVAILABLE",

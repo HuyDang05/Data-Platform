@@ -97,8 +97,11 @@ npm run generate:api
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/layer2` for the distinct Layer 2 overview, processing runs and
-read-only entity-resolution results. Layer 1 validation/discovery runs remain under
+Open `http://127.0.0.1:5173/layer2` for the Layer 2 operator overview. Processing runs are grouped
+by replay lineage at `/layer2/runs`; expand a lineage to inspect historical attempts. Run detail
+groups steps by published asset and exposes only sanitized artifact metadata/lineage. The
+`/layer2/entities` route shows real canonical M05 snapshots when the public reader supplies them,
+or labels the rows as M05 batch outputs otherwise. Layer 1 validation/discovery runs remain under
 `/operations/runs` and are never presented as Layer 2 processing runs.
 
 The launcher enables the development-only M01-M05 composition and stores immutable local

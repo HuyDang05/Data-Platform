@@ -26,3 +26,9 @@ export const navigationItems: NavigationItem[] = [
   {key: 'audit', label: 'Nhật ký', icon: <AuditOutlined />, path: '/audit'},
   {key: 'settings', label: 'Thiết lập', icon: <SettingOutlined />, disabledReason: 'Chưa khả dụng'},
 ];
+
+export function selectedNavigationKey(pathname: string): string | undefined {
+  return navigationItems
+    .filter((item) => item.path && (pathname === item.path || pathname.startsWith(`${item.path}/`)))
+    .sort((left, right) => (right.path?.length ?? 0) - (left.path?.length ?? 0))[0]?.key;
+}

@@ -3,7 +3,7 @@ import {Avatar, Breadcrumb, Button, Drawer, Grid, Layout, Menu, Space, Tag, Tool
 import type {MenuProps} from 'antd';
 import {useMemo, useState} from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
-import {navigationItems} from './navigation';
+import {navigationItems, selectedNavigationKey} from './navigation';
 
 const {Header, Content, Sider} = Layout;
 
@@ -21,7 +21,7 @@ function Navigation({onNavigate}: {onNavigate?: () => void}) {
     ),
     onClick: item.path ? () => { navigate(item.path!); onNavigate?.(); } : undefined,
   }));
-  const selected = navigationItems.find((item) => item.path && location.pathname.startsWith(item.path))?.key;
+  const selected = selectedNavigationKey(location.pathname);
   return <Menu theme="dark" mode="inline" selectedKeys={selected ? [selected] : []} items={items} />;
 }
 

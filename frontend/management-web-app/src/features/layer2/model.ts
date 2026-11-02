@@ -1,23 +1,72 @@
 import {z} from 'zod';
 
+const nullableString = z.string().nullable();
+
 export const layer2RunSchema = z.object({
-  run_id: z.string(), root_run_id: z.string(), replay_of_run_id: z.string().nullable(),
-  correlation_id: z.string(), state: z.string(), completion_label: z.string().nullable(),
-  revision: z.number(), source_id: z.string().nullable(), manifest_id: z.string().nullable(),
-  manifest_version: z.number().nullable(), policy_id: z.string().nullable(),
-  policy_version: z.string().nullable(), deadline_at: z.string(),
+  run_id: z.string(), root_run_id: z.string(), replay_of_run_id: nullableString,
+  correlation_id: z.string(), state: z.string(), completion_label: nullableString,
+  revision: z.number(), source_id: nullableString, source_display_name: nullableString.optional(),
+  manifest_id: nullableString, manifest_version: z.number().nullable(), policy_id: nullableString,
+  policy_version: nullableString, deadline_at: z.string(),
   step_counts: z.record(z.string(), z.number()), current_modules: z.array(z.string()),
   asset_count: z.number(), normalized_outputs: z.number(), entity_outputs: z.number(),
-  needs_review: z.number(),
+  needs_review: z.number(), attempt_number: z.number().default(1), attempt_count: z.number().default(1),
+  is_latest_attempt: z.boolean().default(true), is_historical: z.boolean().default(false),
+  latest_run_id: z.string().optional(), latest_state: z.string().optional(),
+  partial_output_count: z.number().default(0), cancellation_context: nullableString.optional(),
+  started_at: nullableString.optional(), updated_at: nullableString.optional(),
+  finished_at: nullableString.optional(), duration_seconds: z.number().nullable().optional(),
 }).passthrough();
 
-export const layer2PageSchema = z.object({items: z.array(layer2RunSchema), next_cursor: z.string().nullable().optional()});
+export const layer2PageSchema = z.object({items: z.array(layer2RunSchema), next_cursor: nullableString.optional()});
+
 export const layer2OverviewSchema = z.object({
-  total_runs: z.number(), running_runs: z.number(), failed_runs: z.number(),
-  completed_m01_m05_runs: z.number(), normalized_outputs: z.number(),
-  entity_outputs: z.number(), needs_review: z.number(),
+  total_runs: z.number(), total_attempts: z.number().optional(), running_runs: z.number(),
+  failed_runs: z.number(), completed_m01_m05_runs: z.number(), processed_assets: z.number().default(0),
+  normalized_outputs: z.number(), entity_outputs: z.number(), needs_review: z.number(),
+  quarantined_assets: z.number().default(0), attention: z.array(z.record(z.string(), z.unknown())).default([]),
   runtime: z.record(z.string(), z.string()), completion_label: z.string(),
 });
-export const genericLayer2PageSchema = z.object({items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable().optional()});
+
+export const layer2ArtifactSchema = z.object({
+  schema_version: z.string(), artifact_id: z.string(), artifact_kind: z.string(), artifact_version: z.number(),
+  checksum_sha256: z.string(), run_id: z.string(), manifest_id: z.string(), manifest_version: z.number(),
+  asset_id: z.string(), asset_display_name: z.string(), step_run_id: z.string(), module_owner: z.string(),
+  upstream_artifact_ids: z.array(z.string()).default([]), item_count: z.number().nullable(),
+  created_at: nullableString.optional(), is_current_attempt: z.boolean().optional(), history_status: z.string().optional(),
+  decision_summary: z.record(z.string(), z.number()).nullable().optional(),
+  resolution: z.object({
+    mode: z.string(), auto_link_enabled: z.boolean(), snapshots: z.array(z.record(z.string(), z.unknown())),
+    decisions: z.array(z.record(z.string(), z.unknown())),
+  }).nullable().optional(),
+}).passthrough();
+
+export const layer2StepSchema = z.object({
+  step_run_id: z.string(), node_key: z.string(), asset_id: z.string(), asset_display_name: z.string(),
+  module_owner: z.string(), operation: z.string(), activation_mode: z.string(), pipeline_order: z.number(),
+  state: z.string(), attempt: z.number(), output_count: z.number(), outputs: z.array(layer2ArtifactSchema),
+  dependency_node_keys: z.array(z.string()).default([]), safe_error_code: nullableString,
+  safe_error_message: nullableString, started_at: nullableString, finished_at: nullableString,
+  duration_seconds: z.number().nullable(),
+}).passthrough();
+
+export const layer2AssetSchema = z.object({
+  asset_id: z.string(), display_name: z.string(), provider_asset_id: z.string(), safe_provider_path: z.string(),
+  source_display_name: z.string(), data_kind: z.string(), mime_type: nullableString, provider_version: z.string(),
+  checksum: nullableString, size: z.number().nullable(), route: z.string(), route_label: z.string(),
+  branch_status: z.string(), current_or_failed_module: nullableString,
+  step_states: z.record(z.string(), z.string()), step_summary: z.array(z.record(z.string(), z.unknown())),
+  output_count: z.number(), normalized_output_count: z.number(), entity_output_count: z.number(),
+}).passthrough();
+
+export const layer2EntitySchema = z.object({projection_kind: z.enum(['CANONICAL_ENTITY', 'M05_BATCH'])}).passthrough();
+export const layer2StepPageSchema = z.object({items: z.array(layer2StepSchema), next_cursor: nullableString.optional()});
+export const layer2AssetPageSchema = z.object({items: z.array(layer2AssetSchema), next_cursor: nullableString.optional()});
+export const layer2ArtifactPageSchema = z.object({items: z.array(layer2ArtifactSchema), next_cursor: nullableString.optional()});
+export const layer2EntityPageSchema = z.object({items: z.array(layer2EntitySchema), next_cursor: nullableString.optional()});
 
 export type Layer2Run = z.infer<typeof layer2RunSchema>;
+export type Layer2Step = z.infer<typeof layer2StepSchema>;
+export type Layer2Asset = z.infer<typeof layer2AssetSchema>;
+export type Layer2Artifact = z.infer<typeof layer2ArtifactSchema>;
+export type Layer2Entity = z.infer<typeof layer2EntitySchema> & Record<string, unknown>;

@@ -147,8 +147,13 @@ def create_management_router() -> APIRouter:
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         page_size: int = Query(default=50, ge=1, le=200),
+        include_history: bool = Query(default=False),
     ) -> Page:
-        return Page(items=service.entities(organization_id, limit=page_size))
+        return Page(
+            items=service.entities(
+                organization_id, limit=page_size, include_history=include_history
+            )
+        )
 
     @router.get("/layer2/entities/{entity_id}")
     def layer2_entity(

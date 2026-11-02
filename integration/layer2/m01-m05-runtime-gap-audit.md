@@ -71,6 +71,10 @@ means the product slice is absent.
   resolution batches; it remained `SUCCEEDED` after a full API/worker restart.
 - The Layer 2 Management API and React routes are present and read durable M01 projections. M05
   artifact projections never synthesize a decision or a fake M08 review action.
+- The management read model now relates each published asset to its ordered M02/M03-M05 steps and
+  immutable artifacts, groups replay attempts without deleting history, and consumes M04/M05 data
+  only through public readers. The UI presents safe tables/drawers instead of raw JSON and calls a
+  row an entity only when a canonical M05 snapshot actually exists.
 - The ordered migration chain includes the Layer 2 namespace and head `l2r_0001`.
 - CP-L2-01, CP-L2-02, and CP-L2-03 remain **IN PROGRESS** until their formal checkpoint evidence
   packages are reviewed; this runtime verification does not silently promote governance state.
