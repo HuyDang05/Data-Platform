@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -51,9 +52,26 @@ def build_entity_resolution_runtime(
     content_store: ContentStore | None = None,
     local_content_root: Path | None = None,
     organization_id: str | None = None,
+    block_key_provider: Callable[[str], bytes] | None = None,
 ) -> EntityResolutionRuntime:
-    if environment == "production":
-        raise ValueError("production M05 adapters are not configured")
+    if environment in {"production", "production_like"}:
+        if (
+            uow_factory is None
+            or policy_catalog is None
+            or block_index is None
+            or content_store is None
+        ):
+            raise ValueError("production-like M05 requires persistent adapters")
+        if block_key_provider is None:
+            raise ValueError("production-like M05 requires an organization HMAC key provider")
+        if isinstance(cast(object, uow_factory), InMemoryResolutionUnitOfWorkFactory):
+            raise ValueError("in-memory M05 repository is forbidden in production-like")
+        if isinstance(policy_catalog, InMemoryPolicyCatalog):
+            raise ValueError("in-memory M05 policy catalog is forbidden in production-like")
+        if isinstance(block_index, LocalBlockingIndex):
+            raise ValueError("local M05 index is forbidden in production-like")
+        if isinstance(content_store, LocalContentStore):
+            raise ValueError("local M05 content store is forbidden in production-like")
     capability = review_capability or ReviewCapability()
     if auto_link_enabled:
         raise ValueError("auto-link requires segment promotion evidence")
@@ -73,6 +91,7 @@ def build_entity_resolution_runtime(
         block_index=selected_index,
         content_store=selected_content,
         uow_factory=selected_uow,
+        block_key_provider=block_key_provider,
     )
     return EntityResolutionRuntime(
         selected_uow,

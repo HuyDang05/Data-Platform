@@ -1,12 +1,16 @@
 import hashlib
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from data_platform.layer2.entity_resolution.composition import build_entity_resolution_runtime
 from data_platform.layer2.entity_resolution.infrastructure import (
     LocalBlockingIndex,
     LocalContentStore,
+    SqlBlockingIndex,
 )
+from data_platform.layer2.entity_resolution.infrastructure.db.models import Base
 
 
 def test_tenant_index_content_checksum_and_production_gate() -> None:
@@ -22,3 +26,35 @@ def test_tenant_index_content_checksum_and_production_gate() -> None:
     assert store.read("org-a", checksum) == payload and store.seal("org-a", checksum) == checksum
     with pytest.raises(ValueError):
         build_entity_resolution_runtime(environment="production")
+
+
+def test_sql_blocking_index_survives_adapter_restart_and_supersedes_members() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.connect() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        Base.metadata.create_all(connection)
+    sessions = sessionmaker(bind=engine)
+    first = SqlBlockingIndex(sessions)
+    first.add(
+        "org-a",
+        "a" * 64,
+        "member-a",
+        block_code="EXACT_IDENTIFIER",
+        block_version="1.0",
+        evidence_root="b" * 64,
+    )
+    first.add(
+        "org-a",
+        "a" * 64,
+        "member-b",
+        block_code="EXACT_IDENTIFIER",
+        block_version="1.0",
+        evidence_root="c" * 64,
+    )
+
+    restarted = SqlBlockingIndex(sessions)
+    assert restarted.lookup("org-a", "a" * 64, 10) == ("member-a", "member-b")
+    assert restarted.impacted("org-a", "member-a", 10) == ("member-b",)
+    assert restarted.lookup("org-b", "a" * 64, 10) == ()
+    restarted.supersede("org-a", "member-a")
+    assert restarted.lookup("org-a", "a" * 64, 10) == ("member-b",)

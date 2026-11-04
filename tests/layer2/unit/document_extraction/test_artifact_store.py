@@ -121,11 +121,12 @@ def test_complete_document_artifact_round_trip_is_paginated_and_immutable(
 
     store.seal(reference, document, elements)
     store.seal(reference, document, elements)
-    assert store.resolve(
-        DocumentExtractionBatchResolveRequestV1(
-            organization_id="org", artifact=artifact
+    assert (
+        store.resolve(
+            DocumentExtractionBatchResolveRequestV1(organization_id="org", artifact=artifact)
         )
-    ) == reference
+        == reference
+    )
     first = store.read_page(
         DocumentExtractionBatchReadRequestV1(
             organization_id="org",

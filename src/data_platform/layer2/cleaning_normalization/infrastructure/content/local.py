@@ -55,10 +55,10 @@ class LocalNormalizationContentStore:
 
 
 def build_local_content_store(
-    profile: Literal["development", "checkpoint", "production"],
+    profile: Literal["development", "checkpoint", "production", "production_like"],
     root: Path,
 ) -> LocalNormalizationContentStore:
-    if profile == "production":
+    if profile in {"production", "production_like"}:
         raise ValueError("local normalization content store is forbidden in production")
     return LocalNormalizationContentStore(root)
 

@@ -11,15 +11,19 @@ from data_platform.layer2.document_extraction.public.v1 import (
 
 REASON_MESSAGES_VI = {
     "L2-M02-INGESTION-ROUTE-NOT-IMPLEMENTED": (
-        "Ki\u1ec3u ngu\u1ed3n d\u1eef li\u1ec7u n\u00e0y ch\u01b0a \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3 x\u1eed l\u00fd "
-        "trong phi\u00ean b\u1ea3n hi\u1ec7n t\u1ea1i v\u00e0 s\u1ebd \u0111\u01b0\u1ee3c ph\u00e1t tri\u1ec3n trong t\u01b0\u01a1ng lai."
+        "Ki\u1ec3u ngu\u1ed3n d\u1eef li\u1ec7u n\u00e0y "
+        "ch\u01b0a \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3 x\u1eed l\u00fd "
+        "trong phi\u00ean b\u1ea3n hi\u1ec7n t\u1ea1i v\u00e0 s\u1ebd "
+        "\u0111\u01b0\u1ee3c ph\u00e1t tri\u1ec3n trong t\u01b0\u01a1ng lai."
     ),
     "L2-M03-OCR-NOT-AVAILABLE": (
-        "\u0110\u1ecbnh d\u1ea1ng/nh\u00e1nh x\u1eed l\u00fd n\u00e0y ch\u01b0a \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3 "
-        "trong phi\u00ean b\u1ea3n hi\u1ec7n t\u1ea1i."
+        "\u0110\u1ecbnh d\u1ea1ng/nh\u00e1nh x\u1eed l\u00fd n\u00e0y "
+        "ch\u01b0a \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3 trong phi\u00ean "
+        "b\u1ea3n hi\u1ec7n t\u1ea1i."
     ),
     "L2-M03-EXTRACTION-ROUTE-NOT-IMPLEMENTED": (
-        "\u0110\u01b0\u1eddng tr\u00edch xu\u1ea5t t\u00e0i li\u1ec7u n\u00e0y ch\u01b0a \u0111\u01b0\u1ee3c tri\u1ec3n khai."
+        "\u0110\u01b0\u1eddng tr\u00edch xu\u1ea5t t\u00e0i li\u1ec7u n\u00e0y "
+        "ch\u01b0a \u0111\u01b0\u1ee3c tri\u1ec3n khai."
     ),
 }
 

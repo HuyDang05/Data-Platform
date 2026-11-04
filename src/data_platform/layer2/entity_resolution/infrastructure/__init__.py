@@ -1,6 +1,6 @@
-from .content import LocalContentStore
+from .content import LocalContentStore, ObjectResolutionContentStore
 from .gold_evaluator import DeterministicGoldEvaluator
-from .index import LocalBlockingIndex, SqlBlockingIndex
+from .index import LocalBlockingIndex, OrganizationBlockKeyProvider, SqlBlockingIndex
 from .policy_catalog import (
     InMemoryPolicyCatalog,
     ResolvedResolutionPolicy,
@@ -15,6 +15,8 @@ __all__ = [
     "LocalBlockingIndex",
     "LocalContentStore",
     "M04UpstreamAdapter",
+    "ObjectResolutionContentStore",
+    "OrganizationBlockKeyProvider",
     "ResolvedResolutionPolicy",
     "SqlBlockingIndex",
     "SqlResolutionPolicyCatalog",

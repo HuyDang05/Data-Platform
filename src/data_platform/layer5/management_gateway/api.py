@@ -70,6 +70,93 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         return service.overview(organization_id)
 
+    @router.get("/layer2/platform-health")
+    def layer2_platform_health(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.platform_health(organization_id)
+
+    @router.get("/layer2/artifacts", response_model=Page)
+    def layer2_artifacts(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        page_size: int = Query(default=100, ge=1, le=200),
+    ) -> Page:
+        return Page(items=service.publication_artifacts(organization_id, limit=page_size))
+
+    @router.post("/layer2/operations/reconciliation", status_code=202)
+    def reconcile_layer2_publication(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422)
+        dry_run = bool(payload.get("dry_run", True))
+        if not dry_run and payload.get("confirm") is not True:
+            raise GatewayUnavailable(
+                "OPERATION_CONFIRMATION_REQUIRED",
+                "non-dry-run reconciliation requires confirm=true",
+                422,
+            )
+        anomalies = service.reconcile_publication(
+            organization_id,
+            dry_run=dry_run,
+            limit=int(payload.get("limit", 200)),
+            actor_id=principal_id,
+            idempotency_key=idempotency_key,
+        )
+        return {"dry_run": dry_run, "anomaly_count": len(anomalies), "anomalies": anomalies}
+
+    @router.post("/layer2/operations/backups", status_code=201)
+    def create_layer2_backup(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422)
+        if payload.get("confirm") is not True:
+            raise GatewayUnavailable(
+                "OPERATION_CONFIRMATION_REQUIRED", "backup creation requires confirm=true", 422
+            )
+        return service.create_publication_backup(
+            organization_id, actor_id=principal_id, idempotency_key=idempotency_key
+        )
+
+    @router.post("/layer2/operations/backups/{backup_id}/restore-drill", status_code=202)
+    def run_layer2_restore_drill(
+        backup_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422)
+        if payload.get("confirm") is not True:
+            raise GatewayUnavailable(
+                "OPERATION_CONFIRMATION_REQUIRED", "restore drill requires confirm=true", 422
+            )
+        return service.run_restore_drill(
+            organization_id,
+            backup_id,
+            actor_id=principal_id,
+            idempotency_key=idempotency_key,
+        )
+
     @router.get("/layer2/normalization/policies", response_model=Page)
     def normalization_policies(
         service: Layer2Service,
@@ -168,6 +255,136 @@ def create_management_router() -> APIRouter:
         service.decide_normalization_baseline(organization_id, baseline_id, action)
         return {"baseline_id": baseline_id, "state": action.upper()}
 
+    @router.get("/layer2/entity-resolution/policies", response_model=Page)
+    def entity_resolution_policies(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.resolution_policies(organization_id))
+
+    @router.post("/layer2/entity-resolution/policies", status_code=201)
+    def create_entity_resolution_policy(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, str]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        identity = service.create_resolution_policy(organization_id, payload, principal_id)
+        return {"identity": identity, "state": "DRAFT"}
+
+    @router.get("/layer2/entity-resolution/policies/{policy_id}/versions", response_model=Page)
+    def entity_resolution_policy_versions(
+        policy_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.resolution_policy_versions(organization_id, policy_id))
+
+    @router.post(
+        "/layer2/entity-resolution/policies/{policy_id}/versions/{policy_version}/activate",
+        status_code=202,
+    )
+    def activate_entity_resolution_policy(
+        policy_id: str,
+        policy_version: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, str]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        identity = service.activate_resolution_policy(organization_id, policy_id, policy_version)
+        return {"identity": identity, "state": "REVIEW_ONLY"}
+
+    @router.get("/layer2/entity-resolution/assignments", response_model=Page)
+    def entity_resolution_assignments(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.resolution_assignments(organization_id))
+
+    @router.post("/layer2/entity-resolution/assignments", status_code=201)
+    def create_entity_resolution_assignment(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, str]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        assignment_id = service.create_resolution_assignment(organization_id, payload)
+        return {"assignment_id": assignment_id, "state": "ACTIVE"}
+
+    @router.get("/layer2/entity-resolution/promotions", response_model=Page)
+    def entity_resolution_promotions(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.resolution_promotions(organization_id))
+
+    @router.get("/layer2/entity-resolution/gold-fixtures", response_model=Page)
+    def entity_resolution_gold_fixtures(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.resolution_gold_fixtures(organization_id))
+
+    @router.post("/layer2/entity-resolution/gold-fixtures", status_code=201)
+    def create_entity_resolution_gold_fixture(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, str]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        checksum = service.create_resolution_gold_fixture(organization_id, payload)
+        return {"fixture_checksum": checksum, "state": "REGISTERED"}
+
+    @router.post("/layer2/entity-resolution/promotions", status_code=201)
+    def promote_entity_resolution_segment(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, str]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        promotion_id = service.promote_resolution_segment(organization_id, payload, principal_id)
+        return {"promotion_id": promotion_id, "state": str(payload.get("state", ""))}
+
+    @router.post("/layer2/entity-resolution/evaluations", status_code=201)
+    def evaluate_entity_resolution_policy(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        return service.evaluate_resolution_policy(organization_id, payload)
+
+    @router.get("/layer2/entity-resolution/{collection}", response_model=Page)
+    def entity_resolution_collection(
+        collection: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        page_size: int = Query(default=50, ge=1, le=200),
+    ) -> Page:
+        return Page(
+            items=service.resolution_collection(organization_id, collection, limit=page_size)
+        )
+
+    @router.get("/layer2/entity-resolution/candidates/{candidate_id}")
+    def entity_resolution_candidate(
+        candidate_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.resolution_candidate(organization_id, candidate_id)
+
     @router.get("/layer2/runs", response_model=Page)
     def layer2_runs(
         service: Layer2Service,
@@ -252,6 +469,14 @@ def create_management_router() -> APIRouter:
                 organization_id, limit=page_size, include_history=include_history
             )
         )
+
+    @router.get("/layer2/entities/{entity_id}/versions", response_model=Page)
+    def layer2_entity_versions(
+        entity_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> Page:
+        return Page(items=service.entity_versions(organization_id, entity_id))
 
     @router.get("/layer2/entities/{entity_id}")
     def layer2_entity(

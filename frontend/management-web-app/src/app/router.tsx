@@ -13,6 +13,8 @@ import {
 } from '../features/operations/OperationalPages';
 import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from '../features/layer2/Layer2Pages';
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
+import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
+import {Layer2PlatformHealthPage} from '../features/layer2/PlatformHealthPage';
 
 function NotFound() {
   return <Result status="404" title="Không tìm thấy trang" subTitle="Địa chỉ này chưa tồn tại trong Management Web App." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
@@ -36,6 +38,8 @@ export const router = createBrowserRouter([
     {path: 'layer2/runs/:runId', element: <Layer2RunDetailPage />},
     {path: 'layer2/entities', element: <Layer2EntitiesPage />},
     {path: 'layer2/normalization', element: <Layer2NormalizationPage />},
+    {path: 'layer2/entity-resolution', element: <Layer2EntityResolutionPage />},
+    {path: 'layer2/platform-health', element: <Layer2PlatformHealthPage />},
     {path: 'approvals', element: <ApprovalListPage />},
     {path: 'approvals/:candidateId', element: <ApprovalDetailPage />},
     {path: 'audit', element: <AuditPage />},

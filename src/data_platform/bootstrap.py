@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
@@ -103,6 +105,15 @@ from data_platform.layer2.document_extraction.ports import (
     UnitOfWorkFactory as ExtractionUnitOfWorkFactory,
 )
 from data_platform.layer2.entity_resolution.application import ReadResolutionPage
+from data_platform.layer2.entity_resolution.infrastructure import (
+    LocalContentStore as LocalResolutionContentStore,
+)
+from data_platform.layer2.entity_resolution.infrastructure import (
+    ObjectResolutionContentStore,
+    OrganizationBlockKeyProvider,
+    SqlBlockingIndex,
+    SqlResolutionPolicyCatalog,
+)
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
 )
@@ -124,6 +135,22 @@ from data_platform.layer2.processing_workflow.public.v1 import (
     ProcessingStepStatusV1,
 )
 from data_platform.layer2.processing_workflow.workers.tasks import consume_manifest_task
+from data_platform.layer2.publication.composition import build_publication_runtime
+from data_platform.layer2.publication.infrastructure.db import SqlArtifactCatalog
+from data_platform.layer2.publication.infrastructure.encryption import EnvelopeCipher
+from data_platform.layer2.publication.infrastructure.module_content import (
+    ObjectExtractionContentStore,
+    ObjectNormalizationContentStore,
+    ObjectRawContentStore,
+)
+from data_platform.layer2.publication.infrastructure.object_document import (
+    ObjectDocumentArtifactStore,
+)
+from data_platform.layer2.publication.infrastructure.storage import (
+    HttpS3Client,
+    LocalObjectStore,
+    S3CompatibleObjectStore,
+)
 from data_platform.layer2.runtime_executors import (
     DocumentExtractionExecutor,
     EntityResolutionExecutor,
@@ -148,7 +175,7 @@ from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w2_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w4_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -186,6 +213,14 @@ class RuntimeContainer:
     layer2_management: Layer2ManagementFacade | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class MigrationRuntime:
+    """Schema-only runtime that never composes table-dependent application layers."""
+
+    database: DatabaseRuntime
+    migration: CheckMigration
+
+
 def _build_identity_from_environment() -> ApplicationBuild:
     source_revision = os.environ.get("DATA_PLATFORM_SOURCE_REVISION")
     built_at = os.environ.get("DATA_PLATFORM_BUILT_AT")
@@ -217,10 +252,56 @@ def _build_layer2_runtime(
     if not settings.enable_layer2_runtime:
         return None, None
     root = settings.layer2_content_root
-    if root is None:  # pragma: no cover - settings validation owns this invariant
+    production_like = settings.profile == "production_like"
+    if not production_like and root is None:  # pragma: no cover - settings owns this invariant
         raise ValueError("layer2_content_root is required")
-    profile: Literal["development", "checkpoint"] = (
-        "development" if settings.profile == "development" else "checkpoint"
+    profile: Literal["development", "checkpoint", "production_like"] = (
+        "production_like"
+        if production_like
+        else ("development" if settings.profile == "development" else "checkpoint")
+    )
+    object_store: Any
+    extraction_content: Any
+    resolution_content_store: Any
+
+    if production_like:
+        if (
+            settings.layer2_artifact_store_endpoint is None
+            or settings.layer2_artifact_store_access_key_id is None
+            or settings.layer2_artifact_store_region is None
+            or settings.layer2_artifact_store_bucket is None
+            or settings.layer2_encryption_key_version is None
+        ):  # pragma: no cover - settings validation owns this invariant
+            raise ValueError("production-like artifact configuration is incomplete")
+        client = HttpS3Client(
+            endpoint=settings.layer2_artifact_store_endpoint,
+            access_key=settings.layer2_artifact_store_access_key_id,
+            secret_key=settings.layer2_artifact_secret_key().get_secret_value(),
+            region=settings.layer2_artifact_store_region,
+            timeout_seconds=settings.health_check_timeout_seconds,
+        )
+        object_store = S3CompatibleObjectStore(client, settings.layer2_artifact_store_bucket)
+        try:
+            master_key = base64.b64decode(
+                settings.layer2_encryption_master_key().get_secret_value(), validate=True
+            )
+        except ValueError as error:
+            raise ValueError("Layer 2 encryption master key must be valid base64") from error
+    else:
+        if root is None:  # pragma: no cover - settings validation owns this invariant
+            raise ValueError("layer2_content_root is required")
+        object_store = LocalObjectStore(root / "object-store")
+        master_key = hashlib.sha256(
+            f"L2-W4-DEVELOPMENT-KEY\0{settings.environment_id}\0{settings.tenant_id}".encode()
+        ).digest()
+    key_version = settings.layer2_encryption_key_version or "development-kek-v1"
+    envelope_cipher = EnvelopeCipher(master_key, key_version)
+    publication_runtime = build_publication_runtime(
+        profile=profile,
+        catalog=SqlArtifactCatalog(database.session_factory),
+        object_store=object_store,
+        master_key=master_key,
+        key_version=key_version,
     )
 
     def resolve_handoff(
@@ -239,9 +320,21 @@ def _build_layer2_runtime(
         layer1.structured_asset_reader,
         resolve_handoff,
     )
-    extraction_content = build_extraction_content_store(profile, root / "m03")
-    extraction_content_impl = cast(LocalExtractionContentStore, extraction_content)
-    read_raw_reference = extraction_content_impl.read_raw_reference
+    if production_like:
+        ingestion_content = ObjectRawContentStore(object_store, envelope_cipher)
+        extraction_content = ObjectExtractionContentStore(object_store, envelope_cipher)
+        normalization_content = ObjectNormalizationContentStore(object_store, envelope_cipher)
+        resolution_content_store = ObjectResolutionContentStore(object_store, envelope_cipher)
+        read_raw_reference = extraction_content.read_raw_reference
+    else:
+        if root is None:  # pragma: no cover - settings validation owns this invariant
+            raise ValueError("layer2_content_root is required")
+        ingestion_content = None
+        extraction_content = build_extraction_content_store(profile, root / "m03")
+        extraction_content_impl = cast(LocalExtractionContentStore, extraction_content)
+        normalization_content = None
+        resolution_content_store = LocalResolutionContentStore(root / "m05")
+        read_raw_reference = extraction_content_impl.read_raw_reference
     parsers = StaticParserRegistry(
         PdfDocumentParser(read_raw_reference),
         DocxDocumentParser(read_raw_reference),
@@ -259,6 +352,11 @@ def _build_layer2_runtime(
 
     normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(database.session_factory)
     resolution_uow_factory = SqlResolutionUnitOfWorkFactory(database.session_factory)
+    resolution_policy_catalog = SqlResolutionPolicyCatalog(resolution_uow_factory)
+    resolution_block_index = SqlBlockingIndex(database.session_factory)
+    block_key_provider = (
+        OrganizationBlockKeyProvider(master_key, key_version) if production_like else None
+    )
     layer2 = build_layer2_foundation_composition(
         Layer2CapabilityGate(
             contract_bridge_passed=True,
@@ -274,19 +372,27 @@ def _build_layer2_runtime(
             cleaning_normalization_checkpoint_approved=True,
             enable_entity_resolution=True,
             entity_resolution_checkpoint_approved=True,
+            enable_durable_publication=True,
         ),
         workflow_uow=workflow_uow,
         nosql_reader=structured_reader,
-        nosql_content_root=root / "m02",
+        nosql_content_root=None if production_like else cast(Path, root) / "m02",
+        ingestion_content=ingestion_content,
         ingestion_uow=cast(IngestionUnitOfWorkFactory, ingestion_uow),
         document_reader=layer1.file_asset_reader,
         document_parsers=parsers,
         document_uow=cast(ExtractionUnitOfWorkFactory, extraction_uow),
         document_content=extraction_content,
-        normalization_content_root=root / "m04",
+        normalization_content_root=None if production_like else cast(Path, root) / "m04",
+        normalization_content=normalization_content,
         normalization_uow=normalization_uow_factory,
         resolution_uow=resolution_uow_factory,
-        resolution_content_root=root / "m05",
+        resolution_policy_catalog=resolution_policy_catalog,
+        resolution_block_index=resolution_block_index,
+        resolution_content_store=resolution_content_store,
+        resolution_organization_id=settings.tenant_id,
+        resolution_block_key_provider=block_key_provider,
+        publication_runtime=publication_runtime,
     )
     workflow = layer2.processing_workflow
     if workflow is None:  # pragma: no cover - gate configuration above is closed
@@ -449,7 +555,11 @@ def _build_layer2_runtime(
     if extraction is None or normalization is None or resolution is None:
         raise ValueError("M03-M05 compositions are required for worker registration")
 
-    document_artifacts = LocalDocumentArtifactStore(root / "m03-public")
+    document_artifacts = (
+        ObjectDocumentArtifactStore(object_store, envelope_cipher)
+        if production_like
+        else LocalDocumentArtifactStore(cast(Path, root) / "m03-public")
+    )
     m03_executor = DocumentExtractionExecutor(extraction, extraction_uow, document_artifacts)
     policy_registry = SqlPolicyRegistry(database.session_factory)
     m04_executor = MongoNormalizationExecutor(
@@ -459,7 +569,7 @@ def _build_layer2_runtime(
         document_artifacts,
         policy_registry,
     )
-    m05_executor = EntityResolutionExecutor(normalization, resolution_uow_factory)
+    m05_executor = EntityResolutionExecutor(normalization, resolution)
 
     def execute_downstream(
         payload: str,
@@ -559,7 +669,17 @@ def _build_layer2_runtime(
             if cursor is None or not page.items:
                 break
         deliveries = dispatcher.dispatch()
-        return {"examined": examined, "recovered": recovered, "deliveries": deliveries}
+        publication_anomalies = (
+            publication_runtime.operations.reconcile(settings.tenant_id, dry_run=False, limit=200)
+            if settings.enable_layer2_recovery_worker
+            else ()
+        )
+        return {
+            "examined": examined,
+            "recovered": recovered,
+            "deliveries": deliveries,
+            "publication_anomalies": len(publication_anomalies),
+        }
 
     celery.task(
         name=LAYER2_RECOVERY_TASK,
@@ -601,6 +721,10 @@ def _build_layer2_runtime(
             else None
         ),
         policy_registry=policy_registry,
+        resolution_policy_registry=resolution_policy_catalog,
+        resolution_runtime=layer2.entity_resolution,
+        publication_runtime=publication_runtime,
+        environment_profile=settings.profile,
         runtime_status={
             "L2-M01": "AVAILABLE",
             "L2-M02": "AVAILABLE",
@@ -715,6 +839,22 @@ def build_runtime(
     )
 
 
+def build_migration_runtime(
+    *,
+    settings: EnvironmentConfiguration | None = None,
+    build: ApplicationBuild | None = None,
+) -> MigrationRuntime:
+    """Build only database and migration services so an old or empty schema can upgrade."""
+    configure_logging()
+    runtime_settings = settings or EnvironmentConfiguration()
+    runtime_build = build or _build_identity_from_environment()
+    database = create_database_runtime(runtime_settings)
+    return MigrationRuntime(
+        database=database,
+        migration=CheckMigration(CombinedMigrationHeadReader(database.engine), runtime_build),
+    )
+
+
 def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     """Compose the foundation API process with deterministic cleanup."""
     runtime = container or build_runtime()
@@ -793,12 +933,12 @@ def _print_platform_error(error: PlatformError) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Start exactly one foundation role from the application image."""
     arguments = _argument_parser().parse_args(argv)
-    runtime = build_runtime()
     if arguments.role == "migrate":
+        migration_runtime = build_migration_runtime()
         try:
             try:
                 foundation_result, layer1_result, layer2_result = OrderedMigrationRunner(
-                    runtime.database.engine
+                    migration_runtime.database.engine
                 ).upgrade()
             except PlatformError as error:
                 _print_platform_error(error)
@@ -816,13 +956,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 0
         finally:
-            runtime.database.close()
+            migration_runtime.database.close()
     if arguments.role == "migration-status":
+        migration_runtime = build_migration_runtime()
         try:
             print(
                 json.dumps(
                     {
-                        **runtime.migration.execute().as_dict(),
+                        **migration_runtime.migration.execute().as_dict(),
                         "migration_namespaces": migration_namespace_matrix(),
                     },
                     sort_keys=True,
@@ -830,7 +971,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 0
         finally:
-            runtime.database.close()
+            migration_runtime.database.close()
+    runtime = build_runtime()
     try:
         runtime.migration.require_compatible()
     except PlatformError as error:

@@ -1,4 +1,4 @@
-"""Independent, intentionally empty Layer 2 processing migration namespace."""
+"""Independent Layer 2 processing and durable-publication migration namespace."""
 
 from __future__ import annotations
 
@@ -10,10 +10,11 @@ from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.layer2.cleaning_normalization.infrastructure.db.models import Base as M04Base
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import Base as M02Base
 from data_platform.layer2.document_extraction.infrastructure.db.models import Base as M03Base
 from data_platform.layer2.entity_resolution.infrastructure.db.models import Base as M05Base
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import Base as M02Base
 from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
+from data_platform.layer2.publication.infrastructure.db.models import Base as PublicationBase
 
 LAYER2_SCHEMA = "layer2_processing"
 VERSION_TABLE = "alembic_version_layer2"
@@ -30,6 +31,7 @@ target_metadata = [
     M03Base.metadata,
     M04Base.metadata,
     M05Base.metadata,
+    PublicationBase.metadata,
 ]
 
 

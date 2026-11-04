@@ -19,12 +19,19 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
 from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
 from data_platform.layer2.entity_resolution.public.v1 import (
     EntityResolutionBatchReadRequestV1,
+    EntityResolutionPolicyV1,
+    EntitySchemaAssignmentV1,
+    GoldFixtureVersionV1,
+    ResolutionPolicyRecordV1,
+    ResolutionPolicyState,
+    SegmentPromotionV1,
 )
 from data_platform.layer2.processing_workflow.composition import ProcessingWorkflowComposition
 from data_platform.layer2.processing_workflow.public.v1 import (
     CorrelationV1,
     WorkflowControlCommandV1,
 )
+from data_platform.layer2.publication.composition import PublicationRuntime
 
 from .application import GatewayService, GatewayUnavailable
 
@@ -46,6 +53,10 @@ class Layer2ManagementFacade:
         normalization_resolver: Callable[[NormalizationBatchResolveRequestV1], Any] | None = None,
         entity_batch_reader: Callable[[EntityResolutionBatchReadRequestV1], Any] | None = None,
         policy_registry: Any | None = None,
+        resolution_policy_registry: Any | None = None,
+        resolution_runtime: Any | None = None,
+        publication_runtime: PublicationRuntime | None = None,
+        environment_profile: str = "development",
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -64,6 +75,323 @@ class Layer2ManagementFacade:
         self._normalization_resolver = normalization_resolver
         self._entity_batch_reader = entity_batch_reader
         self._policy_registry = policy_registry
+        self._resolution_policy_registry = resolution_policy_registry
+        self._resolution_runtime = resolution_runtime
+        self._publication = publication_runtime
+        self._environment_profile = environment_profile
+
+    def platform_health(self, organization_id: str) -> dict[str, Any]:
+        if self._publication is None:
+            raise GatewayUnavailable(
+                "L2_PUBLICATION_RUNTIME_UNAVAILABLE", "publication runtime unavailable"
+            )
+        snapshot = self._publication.operations.snapshot(organization_id, self._environment_profile)
+        snapshot["latest_backup"] = self._publication.catalog.latest_backup(organization_id)
+        snapshot["module_runtime_status"] = dict(self._runtime_status)
+        return snapshot
+
+    def publication_artifacts(
+        self, organization_id: str, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if self._publication is None:
+            raise GatewayUnavailable(
+                "L2_PUBLICATION_RUNTIME_UNAVAILABLE", "publication runtime unavailable"
+            )
+        return [
+            item.model_dump(mode="json")
+            for item in self._publication.catalog.list(organization_id, limit=min(limit, 200))
+        ]
+
+    def reconcile_publication(
+        self,
+        organization_id: str,
+        *,
+        dry_run: bool,
+        limit: int = 200,
+        actor_id: str = "system",
+        idempotency_key: str = "dry-run",
+    ) -> list[dict[str, Any]]:
+        if self._publication is None:
+            raise GatewayUnavailable(
+                "L2_PUBLICATION_RUNTIME_UNAVAILABLE", "publication runtime unavailable"
+            )
+        result = list(
+            self._publication.operations.reconcile(
+                organization_id, dry_run=dry_run, limit=max(1, min(limit, 200))
+            )
+        )
+        if not dry_run:
+            self._publication.catalog.record_operation(
+                organization_id,
+                idempotency_key,
+                actor_id,
+                "RECONCILIATION_RECORD",
+                {"anomaly_count": len(result)},
+            )
+        return result
+
+    def create_publication_backup(
+        self, organization_id: str, *, actor_id: str, idempotency_key: str
+    ) -> dict[str, Any]:
+        if self._publication is None:
+            raise GatewayUnavailable(
+                "L2_PUBLICATION_RUNTIME_UNAVAILABLE", "publication runtime unavailable"
+            )
+        result = self._publication.backups.create_manifest(organization_id)
+        self._publication.catalog.record_operation(
+            organization_id, idempotency_key, actor_id, "BACKUP_MANIFEST_CREATE", result
+        )
+        return result
+
+    def run_restore_drill(
+        self,
+        organization_id: str,
+        backup_id: str,
+        *,
+        actor_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        if self._publication is None:
+            raise GatewayUnavailable(
+                "L2_PUBLICATION_RUNTIME_UNAVAILABLE", "publication runtime unavailable"
+            )
+        try:
+            result = self._publication.backups.restore_drill(organization_id, backup_id)
+            self._publication.catalog.record_operation(
+                organization_id, idempotency_key, actor_id, "RESTORE_DRILL", result
+            )
+            return result
+        except ValueError as error:
+            raise GatewayUnavailable("L2_RESTORE_DRILL_FAILED", str(error), 422) from error
+
+    @staticmethod
+    def _safe_projection(value: Any) -> dict[str, Any]:
+        if isinstance(value, dict):
+            return value
+        if hasattr(value, "model_dump"):
+            return cast(dict[str, Any], value.model_dump(mode="json"))
+        raise GatewayUnavailable(
+            "L2_M05_PROJECTION_INVALID", "entity-resolution projection is invalid", 500
+        )
+
+    def resolution_policies(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._resolution_policy_registry.list_policies(organization_id)
+        )
+
+    def create_resolution_policy(
+        self, organization_id: str, payload: dict[str, Any], actor_id: str
+    ) -> str:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            policy = EntityResolutionPolicyV1.model_validate(payload.get("policy", {}))
+            record_payload = {
+                **dict(payload.get("record", {})),
+                "policy_id": policy.policy_id,
+                "policy_version": policy.policy_version,
+                "policy_checksum": policy.policy_checksum,
+                "created_by": actor_id,
+            }
+            record = ResolutionPolicyRecordV1.model_validate(record_payload)
+            if record.state != ResolutionPolicyState.DRAFT:
+                raise ValueError("new policy versions must begin in DRAFT")
+            self._resolution_policy_registry.register_policy(organization_id, record, policy)
+        except ValueError as error:
+            raise GatewayUnavailable("L2_M05_POLICY_INVALID", str(error), 422) from error
+        return record.identity
+
+    def resolution_policy_versions(
+        self, organization_id: str, policy_id: str
+    ) -> list[dict[str, Any]]:
+        return [
+            item
+            for item in self.resolution_policies(organization_id)
+            if item.get("policy_id") == policy_id
+        ]
+
+    def activate_resolution_policy(
+        self, organization_id: str, policy_id: str, policy_version: str
+    ) -> str:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            record = self._resolution_policy_registry.activate_policy(
+                organization_id, policy_id, policy_version
+            )
+        except ValueError as error:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_ACTIVATION_REJECTED", str(error), 422
+            ) from error
+        return str(record.identity)
+
+    def resolution_assignments(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._resolution_policy_registry.list_assignments(organization_id)
+        )
+
+    def create_resolution_assignment(self, organization_id: str, payload: dict[str, Any]) -> str:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            assignment = EntitySchemaAssignmentV1.model_validate(payload)
+            self._resolution_policy_registry.register_schema_assignment(organization_id, assignment)
+        except ValueError as error:
+            raise GatewayUnavailable("L2_M05_ASSIGNMENT_INVALID", str(error), 422) from error
+        return assignment.assignment_id
+
+    def resolution_promotions(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]], self._resolution_policy_registry.list_promotions(organization_id)
+        )
+
+    def resolution_gold_fixtures(self, organization_id: str) -> list[dict[str, Any]]:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        return cast(
+            list[dict[str, Any]],
+            self._resolution_policy_registry.list_gold_fixtures(organization_id),
+        )
+
+    def create_resolution_gold_fixture(self, organization_id: str, payload: dict[str, Any]) -> str:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            fixture = GoldFixtureVersionV1.model_validate(payload.get("fixture", {}))
+            labels = dict(payload.get("labels", {}))
+            self._resolution_policy_registry.register_gold_fixture(organization_id, fixture, labels)
+        except ValueError as error:
+            raise GatewayUnavailable("L2_M05_GOLD_FIXTURE_INVALID", str(error), 422) from error
+        return fixture.fixture_checksum
+
+    def promote_resolution_segment(
+        self, organization_id: str, payload: dict[str, Any], operator_id: str
+    ) -> str:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            promotion = SegmentPromotionV1.model_validate({**payload, "operator_id": operator_id})
+            self._resolution_policy_registry.promote(organization_id, promotion)
+        except ValueError as error:
+            raise GatewayUnavailable("L2_M05_PROMOTION_REJECTED", str(error), 422) from error
+        return promotion.promotion_id
+
+    def evaluate_resolution_policy(
+        self, organization_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        if self._resolution_policy_registry is None:
+            raise GatewayUnavailable(
+                "L2_M05_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
+            )
+        try:
+            evaluation = self._resolution_policy_registry.evaluate_policy(organization_id, payload)
+        except (KeyError, ValueError) as error:
+            raise GatewayUnavailable("L2_M05_EVALUATION_REJECTED", str(error), 422) from error
+        return self._safe_projection(evaluation)
+
+    def resolution_collection(
+        self, organization_id: str, collection: str, *, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        allowed = {
+            "members",
+            "candidates",
+            "features",
+            "decisions",
+            "review_requirements",
+            "snapshots",
+            "relations",
+            "transitions",
+            "evaluations",
+        }
+        if collection not in allowed or self._resolution_runtime is None:
+            raise GatewayUnavailable(
+                "L2_M05_RUNTIME_UNAVAILABLE", "entity-resolution runtime unavailable"
+            )
+        with self._resolution_runtime.uow_factory() as uow:
+            values = uow.store.list_collection(collection, organization_id, limit=limit)
+        return [self._safe_projection(value) for value in values]
+
+    def resolution_candidate(self, organization_id: str, candidate_id: str) -> dict[str, Any]:
+        if self._resolution_runtime is None:
+            raise GatewayUnavailable(
+                "L2_M05_RUNTIME_UNAVAILABLE", "entity-resolution runtime unavailable"
+            )
+        with self._resolution_runtime.uow_factory() as uow:
+            head = uow.store.get("candidate_pair_heads", organization_id, candidate_id)
+            candidate = (
+                uow.store.get(
+                    "candidates",
+                    organization_id,
+                    f"{candidate_id}:{head['candidate_version']}",
+                )
+                if isinstance(head, dict)
+                else None
+            )
+            vectors = uow.store.list_collection("features", organization_id, limit=500)
+            decisions = uow.store.list_collection("decisions", organization_id, limit=500)
+            requirements = uow.store.list_collection(
+                "review_requirements", organization_id, limit=500
+            )
+        if candidate is None:
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "candidate was not found", 404)
+        projected = self._safe_projection(candidate)
+        version = projected.get("candidate_version")
+
+        def matches(value: Any) -> bool:
+            item = self._safe_projection(value)
+            return (
+                item.get("candidate_id") == candidate_id
+                and item.get("candidate_version") == version
+            )
+
+        vector = next((self._safe_projection(item) for item in vectors if matches(item)), None)
+        decision = next((self._safe_projection(item) for item in decisions if matches(item)), None)
+        requirement = next(
+            (self._safe_projection(item) for item in requirements if matches(item)), None
+        )
+        member_ids = [
+            projected.get("left_member_version_id"),
+            projected.get("right_member_version_id"),
+        ]
+        with self._resolution_runtime.uow_factory() as uow:
+            member_summaries = [
+                self._safe_projection(item)
+                for member_id in member_ids
+                if member_id
+                and (item := uow.store.get("member_profiles", organization_id, str(member_id)))
+                is not None
+            ]
+        return {
+            **projected,
+            "feature_vector": vector,
+            "decision": decision,
+            "review_requirement": requirement,
+            "member_summaries": member_summaries,
+        }
 
     def normalization_policies(self, organization_id: str) -> list[dict[str, Any]]:
         if self._policy_registry is None:
@@ -85,8 +413,8 @@ class Layer2ManagementFacade:
                 "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
             )
         if kind == "NORMALIZATION":
-            policy: NormalizationPolicyV1 | MappingPolicyV1 = (
-                NormalizationPolicyV1.model_validate(payload)
+            policy: NormalizationPolicyV1 | MappingPolicyV1 = NormalizationPolicyV1.model_validate(
+                payload
             )
         elif kind == "MAPPING":
             policy = MappingPolicyV1.model_validate(payload)
@@ -105,9 +433,7 @@ class Layer2ManagementFacade:
             raise GatewayUnavailable(
                 "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
             )
-        return cast(
-            list[dict[str, Any]], self._policy_registry.list_assignments(organization_id)
-        )
+        return cast(list[dict[str, Any]], self._policy_registry.list_assignments(organization_id))
 
     def normalization_baselines(self, organization_id: str) -> list[dict[str, Any]]:
         if self._policy_registry is None:
@@ -121,9 +447,7 @@ class Layer2ManagementFacade:
             raise GatewayUnavailable(
                 "L2_M04_POLICY_REGISTRY_UNAVAILABLE", "policy registry unavailable"
             )
-        return cast(
-            list[dict[str, Any]], self._policy_registry.list_observations(organization_id)
-        )
+        return cast(list[dict[str, Any]], self._policy_registry.list_observations(organization_id))
 
     def normalization_duplicate_groups(self, organization_id: str) -> list[dict[str, Any]]:
         if self._policy_registry is None:
@@ -495,7 +819,7 @@ class Layer2ManagementFacade:
                                 "source_display_name": run["source_display_name"],
                                 "asset_id": step["asset_id"],
                                 "asset_display_name": step["asset_display_name"],
-                                "mode": "CONSERVATIVE_SINGLETON",
+                                "mode": "POLICY_GATED_ENTITY_RESOLUTION",
                                 "decision_summary": output.get("decision_summary"),
                                 "is_current": bool(run["is_latest_attempt"]),
                                 "history_status": (
@@ -506,10 +830,60 @@ class Layer2ManagementFacade:
         return results[:limit]
 
     def entity(self, organization_id: str, entity_id: str) -> dict[str, Any]:
+        if self._resolution_runtime is not None:
+            with self._resolution_runtime.uow_factory() as uow:
+                snapshots = [
+                    self._safe_projection(item)
+                    for item in uow.store.list_collection("snapshots", organization_id, limit=500)
+                    if self._safe_projection(item).get("entity_id") == entity_id
+                ]
+                memberships = [
+                    self._safe_projection(item)
+                    for item in uow.store.list_collection("memberships", organization_id, limit=500)
+                    if self._safe_projection(item).get("entity_id") == entity_id
+                ]
+                relations = [
+                    self._safe_projection(item)
+                    for item in uow.store.list_collection("relations", organization_id, limit=500)
+                    if entity_id
+                    in {
+                        self._safe_projection(item).get("source_ref"),
+                        self._safe_projection(item).get("target_ref"),
+                    }
+                ]
+                transitions = [
+                    self._safe_projection(item)
+                    for item in uow.store.list_collection("transitions", organization_id, limit=500)
+                ]
+            if snapshots:
+                snapshots.sort(key=lambda item: int(item["snapshot_version"]))
+                current = snapshots[-1]
+                snapshot_ids = {str(item["snapshot_id"]) for item in snapshots}
+                relevant_transitions = [
+                    item
+                    for item in transitions
+                    if snapshot_ids.intersection(item.get("source_snapshot_ids", ()))
+                    or snapshot_ids.intersection(item.get("successor_snapshot_ids", ()))
+                ]
+                return {
+                    **current,
+                    "projection_kind": "CANONICAL_ENTITY",
+                    "snapshot_history": snapshots,
+                    "memberships": memberships,
+                    "relations": relations,
+                    "transitions": relevant_transitions,
+                }
         for item in self.entities(organization_id, limit=200, include_history=True):
             if item.get("entity_id") == entity_id or item.get("artifact_id") == entity_id:
                 return item
         raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "entity result was not found", 404)
+
+    def entity_versions(self, organization_id: str, entity_id: str) -> list[dict[str, Any]]:
+        entity = self.entity(organization_id, entity_id)
+        history = entity.get("snapshot_history")
+        if isinstance(history, list):
+            return [cast(dict[str, Any], item) for item in history if isinstance(item, dict)]
+        return [entity]
 
     @staticmethod
     def _pipeline_order(module_owner: str) -> int:

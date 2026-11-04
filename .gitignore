@@ -29,6 +29,10 @@ playwright-report/
 
 # Local pytest scratch directories
 .pytest-tmp*/
+.pytest-wave*/
+pytest-*/
+.runtime/pytest-*/
+*.tsbuildinfo
 
 # Runtime configuration and generated secrets
 .env
@@ -67,6 +71,7 @@ compose.override.yml
 compose.override.yaml
 *.pid
 *.log
+celerybeat-schedule*
 
 # Editors and operating systems
 .idea/

@@ -64,6 +64,15 @@ gateway and management web application. Their generated artifacts and status are
 Architecture rules are executable in `scripts/check_architecture.py` and
 `tests/architecture/test_boundaries.py`.
 
+## Wave 4 durability seam
+
+`layer2/publication` is shared Layer 2 application/infrastructure, not a ninth business owner.
+Business modules depend on injected ports/composition and do not call PostgreSQL or S3 directly.
+V2 artifact contracts extend V1 additively. PostgreSQL owns safe catalog/outbox metadata; encrypted
+content lives in an injected object store. Production-like composition rejects local storage,
+in-memory M05 indexes and test consumers. M01-M05 cannot cross the M08 final-publication gate;
+handoffs remain `BLOCKED_INCOMPLETE_LAYER2` while M06-M08 are absent.
+
 ## Layer 1 management release boundary
 
 The browser talks only to the L5 management gateway. L5 owns browser-safe composition and

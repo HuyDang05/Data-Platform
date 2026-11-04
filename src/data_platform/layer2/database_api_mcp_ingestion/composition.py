@@ -50,7 +50,7 @@ class DatabaseApiMcpIngestionGate:
     contract_bridge_passed: bool
     runtime_enabled: bool
     checkpoint_approved: bool
-    profile: Literal["development", "checkpoint", "production"]
+    profile: Literal["development", "checkpoint", "production", "production_like"]
 
 
 @dataclass(frozen=True, slots=True)

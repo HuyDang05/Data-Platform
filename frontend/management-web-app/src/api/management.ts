@@ -4,7 +4,7 @@ import type {paths} from './generated/schema';
 import {connectorPageSchema, connectorSchema, dashboardSchema} from '../features/management/model';
 import {runPageSchema, runSchema, sourcePageSchema, sourceSchema, type SourceCreateRequest} from '../features/sources/model';
 import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, genericPageSchema} from '../features/operations/model';
-import {duplicateGroupPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
+import {duplicateGroupPageSchema, entityResolutionPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, platformHealthSchema, publicationArtifactPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
 
 const client = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? 'http://localhost',
@@ -133,3 +133,11 @@ export async function getSchemaBaselines() { return schemaBaselinePageSchema.par
 export async function decideSchemaBaseline(baselineId: string, action: 'accept' | 'reject') { return layer2Request(`/api/management/v1/layer2/normalization/schema-baselines/${encodeURIComponent(baselineId)}/actions/${action}`, {method: 'POST'}); }
 export async function getNormalizationObservations() { return normalizationObservationPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/observations')); }
 export async function getNormalizationDuplicateGroups() { return duplicateGroupPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/duplicate-groups')); }
+export async function getEntityResolutionCollection(collection: string) { return entityResolutionPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entity-resolution/${encodeURIComponent(collection)}`)); }
+export async function evaluateEntityResolutionPolicy(body: Record<string, unknown>) { return layer2Request('/api/management/v1/layer2/entity-resolution/evaluations', {method: 'POST', body: JSON.stringify(body)}); }
+export async function promoteEntityResolutionSegment(body: Record<string, unknown>) { return layer2Request('/api/management/v1/layer2/entity-resolution/promotions', {method: 'POST', body: JSON.stringify(body)}); }
+export async function getLayer2PlatformHealth() { return platformHealthSchema.parse(await layer2Request('/api/management/v1/layer2/platform-health')); }
+export async function getPublicationArtifacts() { return publicationArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/artifacts')); }
+export async function reconcileLayer2Publication(dryRun = true) { return layer2Request('/api/management/v1/layer2/operations/reconciliation', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({dry_run: dryRun, confirm: !dryRun})}); }
+export async function createLayer2Backup() { return layer2Request('/api/management/v1/layer2/operations/backups', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({confirm: true})}); }
+export async function runLayer2RestoreDrill(backupId: string) { return layer2Request(`/api/management/v1/layer2/operations/backups/${encodeURIComponent(backupId)}/restore-drill`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({confirm: true})}); }

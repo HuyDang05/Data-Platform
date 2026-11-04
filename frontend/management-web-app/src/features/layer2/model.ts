@@ -89,6 +89,27 @@ export const normalizationObservationPageSchema = z.object({items: z.array(z.obj
 export const duplicateGroupPageSchema = z.object({items: z.array(z.object({
   group_id: z.string(), state: z.string(), checksum: z.string(), member_count: z.number(),
 }).passthrough())});
+export const entityResolutionPageSchema = z.object({
+  items: z.array(z.record(z.string(), z.unknown())),
+  next_cursor: nullableString.optional(),
+});
+export const platformHealthSchema = z.object({
+  environment_profile: z.string(), database_readiness: z.string(),
+  artifact_store_readiness: z.string(),
+  encryption: z.object({mode: z.string(), key_version: z.string()}),
+  m05_index_status: z.string(), worker_recovery_status: z.string(),
+  contract_status: z.string(), layer3_handoff_status: z.string(),
+  final_publication_blockers: z.array(z.string()),
+  live_atlas_e2e: z.string(), live_drive_e2e: z.string(),
+  artifact_lifecycle_counts: z.record(z.string(), z.number()), outbox_depth: z.number(),
+  oldest_pending_publication: nullableString.optional(), quarantined_artifacts: z.number(),
+  reconciliation_anomalies: z.array(z.string()),
+  latest_backup: z.record(z.string(), z.unknown()).nullable(),
+  module_runtime_status: z.record(z.string(), z.string()),
+}).passthrough();
+export const publicationArtifactPageSchema = z.object({
+  items: z.array(z.record(z.string(), z.unknown())), next_cursor: nullableString.optional(),
+});
 
 export type Layer2Run = z.infer<typeof layer2RunSchema>;
 export type Layer2Step = z.infer<typeof layer2StepSchema>;
@@ -98,3 +119,4 @@ export type Layer2Entity = z.infer<typeof layer2EntitySchema> & Record<string, u
 export type NormalizationPolicy = z.infer<typeof normalizationPolicySchema>;
 export type NormalizationAssignment = z.infer<typeof normalizationAssignmentSchema>;
 export type SchemaBaseline = z.infer<typeof schemaBaselineSchema>;
+export type PlatformHealth = z.infer<typeof platformHealthSchema>;

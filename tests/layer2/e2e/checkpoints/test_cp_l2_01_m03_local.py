@@ -1,12 +1,12 @@
 import pytest
-from tests.layer2.fixtures.document_extraction.builders import docx_file, pdf_file, text_file
-from tests.layer2.unit.document_extraction.helpers import unit
 
 from data_platform.layer2.document_extraction.infrastructure.parsers import (
     DocxDocumentParser,
     PdfDocumentParser,
     StrictTextParser,
 )
+from tests.layer2.fixtures.document_extraction.builders import docx_file, pdf_file, text_file
+from tests.layer2.unit.document_extraction.helpers import unit
 
 
 @pytest.mark.e2e

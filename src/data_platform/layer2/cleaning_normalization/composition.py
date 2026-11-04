@@ -18,13 +18,15 @@ from data_platform.layer2.cleaning_normalization.application import (
     SealBatch,
 )
 from data_platform.layer2.cleaning_normalization.infrastructure.content import (
-    LocalNormalizationContentStore,
     build_local_content_store,
 )
 from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     InMemoryUnitOfWorkFactory,
 )
-from data_platform.layer2.cleaning_normalization.ports import UnitOfWorkFactory
+from data_platform.layer2.cleaning_normalization.ports import (
+    NormalizationContentStore,
+    UnitOfWorkFactory,
+)
 
 
 class SystemClock:
@@ -42,7 +44,7 @@ class CleaningNormalizationGate:
     contract_checkpoint_passed: bool
     runtime_enabled: bool
     checkpoint_approved: bool
-    profile: Literal["development", "checkpoint", "production"]
+    profile: Literal["development", "checkpoint", "production", "production_like"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,32 +57,37 @@ class CleaningNormalizationComposition:
     read_normalized_page: ReadNormalizedPage
     resolve_normalization_batch_reference: ResolveNormalizationBatchReference
     store: object | None
-    content: LocalNormalizationContentStore
+    content: NormalizationContentStore
     runtime_mounted: bool = False
 
 
 def build_cleaning_normalization_composition(
     gate: CleaningNormalizationGate,
     *,
-    local_content_root: Path,
+    local_content_root: Path | None = None,
+    content: NormalizationContentStore | None = None,
     uow_factory: UnitOfWorkFactory | None = None,
 ) -> CleaningNormalizationComposition:
     if not gate.contract_checkpoint_passed:
         raise ValueError("L2-M04 contract checkpoint is required")
     if not gate.runtime_enabled or not gate.checkpoint_approved:
         raise ValueError("L2-M04 runtime requires explicit capability approval")
-    content = build_local_content_store(gate.profile, local_content_root)
+    selected_content = content
+    if selected_content is None:
+        if local_content_root is None:
+            raise ValueError("an M04 content adapter is required")
+        selected_content = build_local_content_store(gate.profile, local_content_root)
     factory = uow_factory or InMemoryUnitOfWorkFactory()
     return CleaningNormalizationComposition(
         consume_step=ConsumeStep(factory, SystemClock(), Uuid7Generator()),
         resolve_input=ResolveInput(),
-        normalize_next_unit=NormalizeNextUnit(factory, content),
+        normalize_next_unit=NormalizeNextUnit(factory, selected_content),
         seal_batch=SealBatch(factory),
         recover_normalization=RecoverNormalization(factory),
         read_normalized_page=ReadNormalizedPage(factory),
         resolve_normalization_batch_reference=ResolveNormalizationBatchReference(factory),
         store=getattr(factory, "store", None),
-        content=content,
+        content=selected_content,
         runtime_mounted=True,
     )
 

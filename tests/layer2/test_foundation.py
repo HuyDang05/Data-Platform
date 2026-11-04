@@ -189,4 +189,6 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
         "l2r_0001_runtime_payloads.py",
         "l2w1_0001_data_correctness.py",
         "l2w2_0001_normalization_policies.py",
+        "l2w3_0001_entity_resolution_runtime.py",
+        "l2w4_0001_durable_publication.py",
     ]

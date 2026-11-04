@@ -23,6 +23,7 @@ def _runtime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     runtime.settings.bind_host = "127.0.0.1"
     runtime.settings.api_port = 8000
     monkeypatch.setattr(bootstrap, "build_runtime", MagicMock(return_value=runtime))
+    monkeypatch.setattr(bootstrap, "build_migration_runtime", MagicMock(return_value=runtime))
     return runtime
 
 
@@ -149,6 +150,8 @@ def test_migrate_and_status_roles_emit_machine_readable_safe_results(
     )
     assert bootstrap.main(["migration-status"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "compatible"
+    bootstrap.build_runtime.assert_not_called()
+    assert bootstrap.build_migration_runtime.call_count == 2
 
 
 @pytest.mark.unit

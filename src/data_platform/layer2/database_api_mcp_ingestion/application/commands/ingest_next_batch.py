@@ -75,9 +75,7 @@ class IngestNextBatch:
         with self._uow_factory() as uow:
             prior = uow.store.get_batch_by_semantic_key(organization_id, semantic_key)
             if prior is not None:
-                prior_checkpoint = uow.store.get_checkpoint(
-                    organization_id, prior.session_id
-                )
+                prior_checkpoint = uow.store.get_checkpoint(organization_id, prior.session_id)
                 if prior_checkpoint is None:
                     raise BindingError("L2-M02-CHECKPOINT-NOT-FOUND")
                 return IngestionResult(

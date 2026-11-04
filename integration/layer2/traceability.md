@@ -107,3 +107,19 @@ progress; fixture-only results are not live acceptance.
 Detailed mapping is in `../../specs/010-entity-resolution-linkage/traceability.md`; evidence is in
 `evidence/l2-m05-entity-resolution-2026-10-28.md`. CP-L2-03 is only in progress; M06/M07, M08
 publication, approved gold calibration and production/live gates remain open.
+
+## Wave 4 productionization traceability
+
+| Requirement | Implementation | Evidence | Status |
+| --- | --- | --- | --- |
+| Fail-fast production-like profile | typed settings, bootstrap and composition gates | settings + architecture tests | PASS LOCAL |
+| Shared encrypted content | object-store adapters and AES-GCM envelope cipher | unit/integration round trip and tamper tests | PASS LOCAL; LIVE S3 PENDING |
+| Persistent M05 index | SQL blocking index plus organization HMAC provider | M05 tests and composition guard | PASS LOCAL; LIVE POSTGRES PENDING |
+| Atomic business publication | SQL catalog CAS + catalog/outbox transaction | publication integration tests | PASS LOCAL |
+| Reconciliation/recovery | bounded missing/corrupt/orphan/stuck scan | deterministic integration tests | PASS LOCAL; FULL CHAOS PENDING |
+| Retention and backup | retention candidates, manifest and decrypt/read drill | local integration fixture | PASS LOCAL; EXTERNAL DR PENDING |
+| Layer 3 handoff | V2 reference-only handoff and acknowledgement | contract/local idempotency tests | CANDIDATE; REAL CONSUMER PENDING |
+| Final publication gate | M01-M08 completeness gate | lifecycle tests and UI warning | PASS LOCAL; BLOCKED M06-M08 |
+| Management operations | health/catalog/reconcile/backup API and React page | typecheck/lint/tests | PASS LOCAL |
+| Atlas/Drive E2E | dedicated credential-gated runbook | no credentials supplied | PENDING |
+| Load/soak/chaos | bounded deterministic recovery only | no thesis-scale report | PENDING |

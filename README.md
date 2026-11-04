@@ -89,6 +89,12 @@ branch-coverage threshold. The architecture gate enforces:
 See [docs/runbooks/local-development.md](docs/runbooks/local-development.md) and
 [docs/architecture/boundaries.md](docs/architecture/boundaries.md).
 
+For the Layer 2 Wave 4 durability profile, configuration, lifecycle, reconciliation, retention,
+backup/restore drill, evidence status and known limitations, see the
+[production-like runbook](docs/runbooks/layer2-wave4-production-like.md). This profile covers the
+M01-M05 durability seam only; final Layer 3 publication is blocked until M06-M08 and a real
+consumer exist.
+
 ## Demo-0 through Demo-5 management console
 
 This opt-in profile uses the PostgreSQL and Redis settings already present in `.env`. It registers

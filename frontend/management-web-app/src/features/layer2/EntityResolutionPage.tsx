@@ -1,0 +1,70 @@
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {Alert, App, Button, Card, Col, Input, Row, Table, Tabs, Tag, Typography} from 'antd';
+import {useState} from 'react';
+import {evaluateEntityResolutionPolicy, getEntityResolutionCollection, promoteEntityResolutionSegment} from '../../api/management';
+
+const collections = ['policies', 'assignments', 'gold-fixtures', 'promotions', 'members', 'candidates', 'decisions', 'review_requirements', 'snapshots', 'relations', 'transitions', 'evaluations'] as const;
+
+function CollectionTable({collection}: {collection: string}) {
+  const query = useQuery({
+    queryKey: ['layer2', 'entity-resolution', collection],
+    queryFn: () => getEntityResolutionCollection(collection),
+  });
+  const rows = query.data?.items ?? [];
+  const keys = Array.from(new Set(rows.flatMap(row => Object.keys(row)))).slice(0, 8);
+  const columns = keys.map(key => ({
+    title: key.replaceAll('_', ' '),
+    dataIndex: key,
+    render: (value: unknown) => typeof value === 'string'
+      ? <Typography.Text code={key.endsWith('id') || key.includes('checksum')}>{value.length > 32 ? `${value.slice(0, 28)}…` : value}</Typography.Text>
+      : <Typography.Text>{JSON.stringify(value)}</Typography.Text>,
+  }));
+  if (query.error) return <Alert type="error" showIcon title="Entity-resolution request failed" description={(query.error as Error).message} />;
+  return <Table rowKey={(_, index) => String(index)} loading={query.isLoading} dataSource={rows} columns={columns} scroll={{x: 1000}} locale={{emptyText: 'No governed records yet'}} />;
+}
+
+function SummaryCard({collection}: {collection: string}) {
+  const query = useQuery({
+    queryKey: ['layer2', 'entity-resolution', collection],
+    queryFn: () => getEntityResolutionCollection(collection),
+  });
+  return <Card><Typography.Text type="secondary">{collection.replaceAll('_', ' ')}</Typography.Text><Typography.Title level={2}>{query.data?.items.length ?? '—'}</Typography.Title></Card>;
+}
+
+const evaluationTemplate = JSON.stringify({policy_checksum: '', segment_id: '', calibration_fixture_checksum: '', held_out_fixture_checksum: '', calibration_cluster_ids: [], held_out_cluster_ids: [], positive_pairs: [], negative_pairs: [], predicted_links: [], candidates: []}, null, 2);
+const promotionTemplate = JSON.stringify({promotion_id: '', segment_id: '', policy_checksum: '', evaluation_checksum: '', state: 'PROMOTED', promotion_checksum: ''}, null, 2);
+
+function EvaluationControls() {
+  const {message} = App.useApp();
+  const cache = useQueryClient();
+  const [evaluationJson, setEvaluationJson] = useState(evaluationTemplate);
+  const [promotionJson, setPromotionJson] = useState(promotionTemplate);
+  const refresh = () => cache.invalidateQueries({queryKey: ['layer2', 'entity-resolution']});
+  const evaluate = useMutation({mutationFn: () => evaluateEntityResolutionPolicy(JSON.parse(evaluationJson) as Record<string, unknown>), onSuccess: () => {void message.success('Held-out evaluation persisted'); void refresh();}});
+  const promote = useMutation({mutationFn: () => promoteEntityResolutionSegment(JSON.parse(promotionJson) as Record<string, unknown>), onSuccess: () => {void message.success('Segment promotion persisted'); void refresh();}});
+  return <Row gutter={[16, 16]}>
+    <Col xs={24} lg={12}>
+      <Card title="Run deterministic held-out evaluation">
+        <Input.TextArea aria-label="Evaluation JSON" rows={14} value={evaluationJson} onChange={event => setEvaluationJson(event.target.value)} />
+        <Button type="primary" loading={evaluate.isPending} onClick={() => evaluate.mutate()} style={{marginTop: 12}}>Evaluate and persist</Button>
+        {evaluate.error && <Alert type="error" showIcon title={(evaluate.error as Error).message} style={{marginTop: 12}} />}
+      </Card>
+    </Col>
+    <Col xs={24} lg={12}>
+      <Card title="Promote evaluated segment">
+        <Input.TextArea aria-label="Promotion JSON" rows={14} value={promotionJson} onChange={event => setPromotionJson(event.target.value)} />
+        <Button loading={promote.isPending} onClick={() => promote.mutate()} style={{marginTop: 12}}>Validate evidence and promote</Button>
+        {promote.error && <Alert type="error" showIcon title={(promote.error as Error).message} style={{marginTop: 12}} />}
+      </Card>
+    </Col>
+  </Row>;
+}
+
+export function Layer2EntityResolutionPage() {
+  return <div className="page-stack layer2-page">
+    <div className="page-heading"><div><Typography.Text className="eyebrow">LAYER 2 · M05 GOVERNANCE</Typography.Text><Typography.Title level={1}>Entity resolution</Typography.Title><Typography.Paragraph>Inspect policy-bound members, bounded candidates, decisions, canonical snapshots, and immutable evidence.</Typography.Paragraph></div><Tag color="gold">Review-only by default</Tag></div>
+    <Alert type="info" showIcon title="Đang chờ quy trình review của M08" description="Wave 3 chỉ cho phép đọc review requirement; các lệnh Approve và Reject chưa được cung cấp." />
+    <Row gutter={[16, 16]}>{['members', 'candidates', 'decisions', 'review_requirements'].map(name => <Col xs={24} md={6} key={name}><SummaryCard collection={name} /></Col>)}</Row>
+    <Tabs items={[...collections.map(collection => ({key: collection, label: collection.replaceAll('_', ' '), children: <CollectionTable collection={collection} />})), {key: 'evaluation-controls', label: 'evaluation controls', children: <EvaluationControls />}]} />
+  </div>;
+}

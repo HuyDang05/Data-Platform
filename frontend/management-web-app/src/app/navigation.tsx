@@ -1,7 +1,7 @@
 import {
   AppstoreOutlined, AuditOutlined, CheckSquareOutlined, CloudServerOutlined,
   ApartmentOutlined, ClusterOutlined, DashboardOutlined, DatabaseOutlined,
-  SettingOutlined, ThunderboltOutlined,
+  SafetyCertificateOutlined, SettingOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import type {ReactNode} from 'react';
 
@@ -18,6 +18,8 @@ export const navigationItems: NavigationItem[] = [
   {key: 'layer2-runs', label: 'Layer 2 / Processing Runs', icon: <ThunderboltOutlined />, path: '/layer2/runs'},
   {key: 'layer2-entities', label: 'Layer 2 / Entities', icon: <ClusterOutlined />, path: '/layer2/entities'},
   {key: 'layer2-normalization', label: 'Layer 2 / Normalization', icon: <SettingOutlined />, path: '/layer2/normalization'},
+  {key: 'layer2-entity-resolution', label: 'Layer 2 / Entity Resolution', icon: <ClusterOutlined />, path: '/layer2/entity-resolution'},
+  {key: 'layer2-platform-health', label: 'Layer 2 / Platform Health', icon: <SafetyCertificateOutlined />, path: '/layer2/platform-health'},
   {key: 'dashboard', label: 'Tổng quan', icon: <DashboardOutlined />, path: '/dashboard'},
   {key: 'connectors', label: 'Connectors', icon: <AppstoreOutlined />, path: '/connectors'},
   {key: 'sources', label: 'Nguồn dữ liệu', icon: <DatabaseOutlined />, path: '/sources'},

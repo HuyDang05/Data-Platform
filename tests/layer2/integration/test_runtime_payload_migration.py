@@ -37,6 +37,4 @@ def test_runtime_payload_migration_adds_column_for_older_schema(
     column = sa.Column("domain_payload", sa.LargeBinary())
     revision._add_column_if_missing("m01_processing_runs", column)
 
-    add_column.assert_called_once_with(
-        "m01_processing_runs", column, schema="layer2_processing"
-    )
+    add_column.assert_called_once_with("m01_processing_runs", column, schema="layer2_processing")

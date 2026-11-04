@@ -2,12 +2,12 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.layer2.fixtures.document_extraction.m04_protocol_consumer import consume_sealed_batch
 
 from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionBatchReferenceV1,
     DocumentExtractionPageV1,
 )
+from tests.layer2.fixtures.document_extraction.m04_protocol_consumer import consume_sealed_batch
 
 
 @pytest.mark.e2e

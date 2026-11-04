@@ -58,7 +58,7 @@ class EnvironmentConfiguration(BaseSettings):
         frozen=True,
     )
 
-    profile: Literal["development", "test", "ci"]
+    profile: Literal["development", "test", "ci", "checkpoint", "production_like"]
     environment_id: str
     tenant_id: str
     compose_project: str
@@ -95,6 +95,19 @@ class EnvironmentConfiguration(BaseSettings):
     enable_layer2_scheduler: bool = True
     layer2_recovery_interval_seconds: float = 10.0
     layer2_outbox_interval_seconds: float = 5.0
+    layer2_artifact_store_endpoint: str | None = None
+    layer2_artifact_store_bucket: str | None = Field(default=None, min_length=3, max_length=63)
+    layer2_artifact_store_region: str | None = Field(default=None, min_length=1, max_length=64)
+    layer2_artifact_store_access_key_id: str | None = Field(
+        default=None, min_length=1, max_length=256
+    )
+    layer2_artifact_store_secret_key_file: Path | None = None
+    layer2_encryption_master_key_file: Path | None = None
+    layer2_encryption_key_version: str | None = Field(default=None, min_length=1, max_length=64)
+    enable_layer2_durable_outbox: bool = False
+    enable_layer2_production_index: bool = False
+    enable_layer2_recovery_worker: bool = False
+    enable_layer2_observability: bool = False
 
     @property
     def google_drive_runtime_enabled(self) -> bool:
@@ -102,6 +115,18 @@ class EnvironmentConfiguration(BaseSettings):
         if self.enable_google_drive_runtime is not None:
             return self.enable_google_drive_runtime
         return self.profile in {"development", "test"}
+
+    @field_validator("layer2_artifact_store_endpoint")
+    @classmethod
+    def validate_artifact_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Layer 2 artifact endpoint must be an HTTP(S) URL")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Layer 2 artifact endpoint must not contain credentials or query data")
+        return value.rstrip("/")
 
     @field_validator("environment_id", "tenant_id", "compose_project")
     @classmethod
@@ -188,11 +213,37 @@ class EnvironmentConfiguration(BaseSettings):
             "test",
         }:
             raise ValueError("Google Drive runtime may be enabled only in development or test")
-        if self.enable_layer2_runtime:
-            if self.profile not in {"development", "test"}:
-                raise ValueError("Layer 2 local runtime may be enabled only in development or test")
-            if self.layer2_content_root is None:
-                raise ValueError("layer2_content_root is required when Layer 2 runtime is enabled")
+        if (
+            self.enable_layer2_runtime
+            and self.profile in {"development", "test", "checkpoint"}
+            and self.layer2_content_root is None
+        ):
+            raise ValueError("layer2_content_root is required for local/checkpoint Layer 2")
+        if self.profile == "production_like":
+            required = {
+                "artifact endpoint": self.layer2_artifact_store_endpoint,
+                "artifact bucket": self.layer2_artifact_store_bucket,
+                "artifact region": self.layer2_artifact_store_region,
+                "artifact access key id": self.layer2_artifact_store_access_key_id,
+                "artifact secret key file": self.layer2_artifact_store_secret_key_file,
+                "encryption master key file": self.layer2_encryption_master_key_file,
+                "encryption key version": self.layer2_encryption_key_version,
+            }
+            missing = [name for name, value in required.items() if value is None]
+            if missing:
+                raise ValueError(f"production-like Layer 2 is missing: {', '.join(missing)}")
+            if self.layer2_content_root is not None:
+                raise ValueError("local Layer 2 content root is forbidden in production-like")
+            gates = {
+                "Layer 2 runtime": self.enable_layer2_runtime,
+                "durable outbox": self.enable_layer2_durable_outbox,
+                "production M05 index": self.enable_layer2_production_index,
+                "recovery worker": self.enable_layer2_recovery_worker,
+                "observability": self.enable_layer2_observability,
+            }
+            disabled = [name for name, enabled in gates.items() if not enabled]
+            if disabled:
+                raise ValueError(f"production-like Layer 2 requires: {', '.join(disabled)}")
         managed_broker = (
             self.broker_host,
             self.broker_port,
@@ -218,6 +269,12 @@ class EnvironmentConfiguration(BaseSettings):
         ]
         if self.broker_password_file is not None:
             resolved.append(self.broker_password_file.resolve())
+        for optional_secret in (
+            self.layer2_artifact_store_secret_key_file,
+            self.layer2_encryption_master_key_file,
+        ):
+            if optional_secret is not None:
+                resolved.append(optional_secret.resolve())
         if len(set(resolved)) != len(resolved):
             raise ValueError("each runtime secret must use a different file")
         for path in resolved:
@@ -240,6 +297,16 @@ class EnvironmentConfiguration(BaseSettings):
 
     def development_token(self) -> SecretStr:
         return self._read_secret(self.dev_token_file)
+
+    def layer2_artifact_secret_key(self) -> SecretStr:
+        if self.layer2_artifact_store_secret_key_file is None:
+            raise ValueError("Layer 2 artifact secret key is not configured")
+        return self._read_secret(self.layer2_artifact_store_secret_key_file)
+
+    def layer2_encryption_master_key(self) -> SecretStr:
+        if self.layer2_encryption_master_key_file is None:
+            raise ValueError("Layer 2 encryption master key is not configured")
+        return self._read_secret(self.layer2_encryption_master_key_file)
 
     def broker_connection_url(self) -> SecretStr:
         """Resolve one runtime broker URL without exposing managed credentials in settings."""

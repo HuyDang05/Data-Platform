@@ -1,19 +1,23 @@
 from pathlib import Path
 
 import pytest
+
+from data_platform.layer2.database_api_mcp_ingestion.application import ConsumeStep, IngestNextBatch
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.content import (
+    LocalRawContentStore,
+)
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db import (
+    InMemoryUnitOfWorkFactory,
+)
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.policy_catalog import (
+    StaticIngestionPolicyCatalog,
+)
 from tests.layer2.fixtures.database_api_mcp_ingestion.builders import (
     FakeReader,
     FixedClock,
     SequentialIds,
     command,
     page,
-)
-
-from data_platform.layer2.database_api_mcp_ingestion.application import ConsumeStep, IngestNextBatch
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.content import LocalRawContentStore
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db import InMemoryUnitOfWorkFactory
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.policy_catalog import (
-    StaticIngestionPolicyCatalog,
 )
 
 
@@ -37,8 +41,12 @@ def test_crash_after_stage_reuses_content_and_commits_one_effect(tmp_path: Path)
     intake = ConsumeStep(uow, FixedClock(), ids)(command())
     content = FailOnceStore(tmp_path)
     ingest = IngestNextBatch(
-        uow, FakeReader([page(), page()]), content, StaticIngestionPolicyCatalog(),
-        FixedClock(), ids,
+        uow,
+        FakeReader([page(), page()]),
+        content,
+        StaticIngestionPolicyCatalog(),
+        FixedClock(),
+        ids,
     )
     with pytest.raises(RuntimeError, match="injected"):
         ingest("acme-data", intake.session_id)
