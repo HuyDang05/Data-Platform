@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from data_platform.layer2.cleaning_normalization.infrastructure.normalizers import (
+from data_platform.layer2.cleaning_normalization.domain.normalizers import (
     convert_unit,
     normalize_customer_code,
     normalize_email,
@@ -262,7 +262,7 @@ def normalize_field(
                         normalized = normalized.casefold()
                     if (
                         identifier_options.pattern
-                        and re.fullmatch(identifier_options.pattern, normalized) is None
+                        and re.match(f"(?:{identifier_options.pattern})\\Z", normalized) is None
                     ):
                         raise ValueError("INVALID_CUSTOMER_CODE")
                 value, reasons = (

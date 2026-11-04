@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from data_platform.layer1.contracts.v2 import FileAssetReadRequestV2
@@ -64,6 +64,7 @@ from data_platform.layer2.document_extraction.application import UnitWork
 from data_platform.layer2.document_extraction.domain import (
     CheckpointPosition,
     CompleteDocument,
+    DocumentElement,
     DocxCitation,
     ExtractionCheckpoint,
     ExtractionPolicy,
@@ -79,9 +80,6 @@ from data_platform.layer2.document_extraction.domain.identifiers import (
     document_version_id,
     source_binding_id,
     unit_id,
-)
-from data_platform.layer2.document_extraction.infrastructure.content import (
-    LocalDocumentArtifactStore,
 )
 from data_platform.layer2.document_extraction.public.v1 import (
     AdapterBindingV1 as DocumentAdapterBindingV1,
@@ -99,11 +97,23 @@ from data_platform.layer2.entity_resolution.application.commands.consume_step im
 )
 from data_platform.layer2.entity_resolution.application.commands.seal_batch import SealBatch
 from data_platform.layer2.entity_resolution.application.models import ResolutionCommand
+from data_platform.layer2.entity_resolution.application.runtime_engine import (
+    ResolutionRuntimeEngine,
+    ResolutionRuntimeResult,
+)
 from data_platform.layer2.entity_resolution.domain import digest as resolution_digest
+from data_platform.layer2.entity_resolution.infrastructure import (
+    InMemoryPolicyCatalog as InMemoryResolutionPolicyCatalog,
+)
+from data_platform.layer2.entity_resolution.infrastructure import (
+    LocalBlockingIndex,
+    seed_development_resolution_catalog,
+)
+from data_platform.layer2.entity_resolution.infrastructure import (
+    LocalContentStore as LocalResolutionContentStore,
+)
 from data_platform.layer2.entity_resolution.public.v1 import (
-    CanonicalEntitySnapshotV1,
     EntityResolutionBatchPageV1,
-    EntityType,
 )
 from data_platform.layer2.processing_workflow.public.v1 import (
     CheckpointReferenceV1,
@@ -121,9 +131,7 @@ def _pointer_token(value: str) -> str:
     return value.replace("~1", "/").replace("~0", "~")
 
 
-def _bson_pointer(
-    root: BsonValueV1, pointer: str, *, max_depth: int
-) -> BsonValueV1 | None:
+def _bson_pointer(root: BsonValueV1, pointer: str, *, max_depth: int) -> BsonValueV1 | None:
     if pointer == "":
         return root
     if not pointer.startswith("/"):
@@ -162,9 +170,7 @@ def _bson_leaf_paths(
             for entry in value.entries
             for pair in _bson_leaf_paths(
                 entry.value,
-                path=(
-                    f"{path}/{entry.key.replace('~', '~0').replace('/', '~1')}"
-                ),
+                path=(f"{path}/{entry.key.replace('~', '~0').replace('/', '~1')}"),
                 depth=depth + 1,
                 max_depth=max_depth,
             )
@@ -311,6 +317,31 @@ def _citation_locator(element: Any) -> CitationLocatorV1:
     )
 
 
+class DocumentArtifactStore(Protocol):
+    def stage_unit(
+        self, organization_id: str, unit_id: str, elements: tuple[DocumentElement, ...]
+    ) -> None: ...
+
+    def read_unit(self, organization_id: str, unit_id: str) -> tuple[DocumentElement, ...]: ...
+
+    def get_reference(
+        self, organization_id: str, artifact_id: object
+    ) -> DocumentExtractionBatchReferenceV1: ...
+
+    def seal(
+        self,
+        reference: DocumentExtractionBatchReferenceV1,
+        document: DocumentVersionV1,
+        elements: tuple[DocumentElementV1, ...],
+    ) -> None: ...
+
+    def resolve(
+        self, request: DocumentExtractionBatchResolveRequestV1
+    ) -> DocumentExtractionBatchReferenceV1: ...
+
+    def read_page(self, request: DocumentExtractionBatchReadRequestV1) -> Any: ...
+
+
 class DocumentExtractionExecutor:
     """Materialize, route, parse, checkpoint and seal one immutable published file."""
 
@@ -318,7 +349,7 @@ class DocumentExtractionExecutor:
         self,
         extraction: Any,
         uow_factory: Any,
-        artifacts: LocalDocumentArtifactStore,
+        artifacts: DocumentArtifactStore,
     ) -> None:
         self.extraction = extraction
         self.uow_factory = uow_factory
@@ -740,7 +771,7 @@ class MongoNormalizationExecutor:
         ingestion: Any,
         normalization: Any,
         uow_factory: Any,
-        documents: LocalDocumentArtifactStore,
+        documents: DocumentArtifactStore,
         policy_catalog: PolicyCatalog,
     ) -> None:
         self.ingestion = ingestion
@@ -986,9 +1017,7 @@ class MongoNormalizationExecutor:
                 raise ValueError("L2-M04-UNREPRESENTABLE-RECORD")
             events = tuple(event for result in results for event in result.events)
             edges = tuple(edge for result in results for edge in result.edges)
-            mapped_paths = {
-                path for rule in assignment.mapping.rules for path in rule.source_paths
-            }
+            mapped_paths = {path for rule in assignment.mapping.rules for path in rule.source_paths}
             unknown_observations: list[ValidationObservationV1] = []
             for source_path, raw_value in sorted(entries.items()):
                 if any(
@@ -1037,11 +1066,7 @@ class MongoNormalizationExecutor:
                         for item in observations
                         if item.severity == ObservationSeverity.ERROR
                     }
-                    | {
-                        "INVALID_FIELD"
-                        for field in fields
-                        if field.state.value == "INVALID"
-                    }
+                    | {"INVALID_FIELD" for field in fields if field.state.value == "INVALID"}
                 )
             )
             if (
@@ -1225,10 +1250,7 @@ class MongoNormalizationExecutor:
         aggregate_observations.extend(duplicate_observations)
         if len(aggregate_events) > assignment.normalization.limits.max_events_per_batch:
             raise ValueError("L2-M04-TRANSFORMATION-EVENT-LIMIT")
-        if (
-            len(aggregate_observations)
-            > assignment.normalization.limits.max_observations_per_batch
-        ):
+        if len(aggregate_observations) > assignment.normalization.limits.max_observations_per_batch:
             raise ValueError("L2-M04-VALIDATION-OBSERVATION-LIMIT")
         if len(outputs) != len(envelopes):
             raise ValueError("L2-M04-UPSTREAM-COUNT-MISMATCH")
@@ -1475,9 +1497,7 @@ class MongoNormalizationExecutor:
                     source_path="/text",
                     raw_value_checksum=element.element_checksum,
                     document_element_id=stable_uuid("m04-element", element.element_id),
-                    citation_locator_id=stable_uuid(
-                        "m04-citation", element.citation.locator_id
-                    ),
+                    citation_locator_id=stable_uuid("m04-citation", element.citation.locator_id),
                 ),
             )
             field = result.field
@@ -1668,34 +1688,35 @@ class MongoNormalizationExecutor:
 
 
 class EntityResolutionExecutor:
-    """Create deterministic singleton entities and a sealed M05 batch.
+    """Run the registered, persistent and evidence-bound M05 resolution engine."""
 
-    Pair linking remains evidence-gated.  With no configured/gold-promoted linkage policy, the
-    correct deterministic result is one canonical singleton per normalized record, never a guessed
-    merge.
-    """
-
-    def __init__(self, normalization: Any, uow_factory: Any) -> None:
+    def __init__(self, normalization: Any, runtime_or_uow: Any) -> None:
         self.normalization = normalization
-        self.uow_factory = uow_factory
-        self.consume = ConsumeResolutionStep(uow_factory)
+        if hasattr(runtime_or_uow, "engine") and hasattr(runtime_or_uow, "uow_factory"):
+            self.runtime = runtime_or_uow
+            self.uow_factory = runtime_or_uow.uow_factory
+            self.engine = runtime_or_uow.engine
+            self._development_catalog = None
+        else:
+            self.runtime = None
+            self.uow_factory = runtime_or_uow
+            catalog = InMemoryResolutionPolicyCatalog()
+            self._development_catalog = catalog
+            self.engine = ResolutionRuntimeEngine(
+                policy_catalog=catalog,
+                block_index=LocalBlockingIndex(),
+                content_store=LocalResolutionContentStore(),
+                uow_factory=runtime_or_uow,
+            )
+        self.consume = ConsumeResolutionStep(self.uow_factory)
         self.seal = SealBatch()
-
-    @staticmethod
-    def _entity_type(
-        output: NormalizedRecordV1 | NormalizedArtifactV1,
-    ) -> EntityType:
-        if isinstance(output, NormalizedArtifactV1):
-            return EntityType.DOCUMENT_MENTION
-        paths = {field.canonical_path.casefold() for field in output.fields}
-        if paths & {"order_number", "order_id", "orderid"}:
-            return EntityType.ORDER
-        if paths & {"ticket_number", "complaint_id", "ticket_id"}:
-            return EntityType.TICKET_COMPLAINT
-        return EntityType.CUSTOMER
 
     def __call__(self, command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
         artifact = command.input_artifacts[0]
+        if self._development_catalog is not None:
+            seed_development_resolution_catalog(
+                self._development_catalog, command.context.organization_id
+            )
         result = self.consume(
             ResolutionCommand(
                 organization_id=command.context.organization_id,
@@ -1711,7 +1732,8 @@ class EntityResolutionExecutor:
                 organization_id=command.context.organization_id, artifact=artifact
             )
         )
-        normalized_outputs: list[NormalizedRecordV1 | NormalizedArtifactV1] = []
+        work_results: list[ResolutionRuntimeResult] = []
+        normalized_output_count = 0
         cursor: str | None = None
         while True:
             page = self.normalization.read_normalized_page(
@@ -1724,84 +1746,99 @@ class EntityResolutionExecutor:
                     page_size=500,
                 )
             )
-            normalized_outputs.extend(
+            page_outputs = tuple(
                 output
                 for output in page.outputs
                 if isinstance(output, (NormalizedRecordV1, NormalizedArtifactV1))
             )
+            normalized_output_count += len(page_outputs)
+            if page_outputs:
+                work_results.append(self.engine.execute(page_outputs, reference.root_checksum))
             cursor = page.next_cursor
             if cursor is None:
                 break
-        if len(normalized_outputs) != reference.output_count:
+        if normalized_output_count != reference.output_count:
             raise ValueError("L2-M05-UPSTREAM-COUNT-MISMATCH")
-        policy_checksum = resolution_digest("runtime-policy", ["singleton-safe", "1.0"])
-        snapshots: list[CanonicalEntitySnapshotV1] = []
-        for output in normalized_outputs:
-            if isinstance(output, NormalizedRecordV1) and output.rejected:
-                continue
-            member_id = resolution_digest(
-                "member-version", [output.output_id, output.output_checksum]
-            )
-            entity_digest = resolution_digest(
-                "entity-id", [command.context.organization_id, member_id]
-            )
-            entity_id = f"ent_{entity_digest[:32]}"
-            snapshot_id = resolution_digest("snapshot-id", [entity_id, member_id, policy_checksum])
-            snapshot_checksum = resolution_digest(
-                "snapshot", [snapshot_id, member_id, policy_checksum]
-            )
-            snapshots.append(
-                CanonicalEntitySnapshotV1(
-                    organization_id=command.context.organization_id,
-                    entity_id=entity_id,
-                    entity_type=self._entity_type(output),
-                    snapshot_id=snapshot_id,
-                    snapshot_version=1,
-                    member_version_ids=(member_id,),
-                    policy_checksum=policy_checksum,
-                    snapshot_checksum=snapshot_checksum,
+        runtime_result = ResolutionRuntimeResult(
+            members=tuple(item for result in work_results for item in result.members),
+            candidates=tuple(item for result in work_results for item in result.candidates),
+            feature_vectors=tuple(
+                item for result in work_results for item in result.feature_vectors
+            ),
+            decisions=tuple(item for result in work_results for item in result.decisions),
+            review_requirements=tuple(
+                item for result in work_results for item in result.review_requirements
+            ),
+            snapshots=tuple(item for result in work_results for item in result.snapshots),
+            relations=tuple(item for result in work_results for item in result.relations),
+            transitions=tuple(item for result in work_results for item in result.transitions),
+            evaluations=tuple(
+                {
+                    item.evaluation_checksum: item
+                    for result in work_results
+                    for item in result.evaluations
+                }.values()
+            ),
+            policy_checksums=tuple(
+                sorted(
+                    {checksum for result in work_results for checksum in result.policy_checksums}
                 )
-            )
+            ),
+        )
         batch_id = stable_uuid("m05-batch", command.semantic_effect_key)
         checkpoint_id = stable_uuid("m05-checkpoint", command.semantic_effect_key)
         batch = self.seal(
             command.context.organization_id,
             batch_id,
             checkpoint_id,
-            (),
-            tuple(item.snapshot_checksum for item in snapshots),
-            (),
+            tuple(item.decision_checksum for item in runtime_result.decisions),
+            tuple(item.snapshot_checksum for item in runtime_result.snapshots),
+            tuple(item.relation_checksum for item in runtime_result.relations),
+            tuple(item.transition_checksum for item in runtime_result.transitions),
+            tuple(item.evaluation_checksum for item in runtime_result.evaluations),
         )
         with self.uow_factory() as uow:
             store = uow.store
-            for snapshot in snapshots:
-                store.append(
-                    "snapshots", command.context.organization_id, snapshot.snapshot_id, snapshot
-                )
             put_batch = getattr(store, "put_batch", None)
             put_page = getattr(store, "put_page", None)
             if not callable(put_batch) or not callable(put_page):
                 raise ValueError("L2-M05-PERSISTENCE-NOT-AVAILABLE")
             put_batch(batch)
             page_size = 500
-            for start in range(0, max(len(snapshots), 1), page_size):
-                selected = tuple(snapshots[start : start + page_size])
-                next_cursor = str(start + page_size) if start + page_size < len(snapshots) else None
+            total = max(
+                len(runtime_result.decisions),
+                len(runtime_result.snapshots),
+                len(runtime_result.relations),
+                len(runtime_result.transitions),
+                len(runtime_result.evaluations),
+                1,
+            )
+            for start in range(0, total, page_size):
+                page_decisions = runtime_result.decisions[start : start + page_size]
+                page_snapshots = runtime_result.snapshots[start : start + page_size]
+                page_relations = runtime_result.relations[start : start + page_size]
+                page_transitions = runtime_result.transitions[start : start + page_size]
+                page_evaluations = runtime_result.evaluations[start : start + page_size]
+                next_cursor = str(start + page_size) if start + page_size < total else None
                 page_material = {
                     "batch": str(batch_id),
                     "root": batch.root_checksum,
                     "cursor": start,
-                    "snapshots": [item.snapshot_checksum for item in selected],
+                    "decisions": [item.decision_checksum for item in page_decisions],
+                    "snapshots": [item.snapshot_checksum for item in page_snapshots],
+                    "relations": [item.relation_checksum for item in page_relations],
+                    "transitions": [item.transition_checksum for item in page_transitions],
+                    "evaluations": [item.evaluation_checksum for item in page_evaluations],
                 }
                 output_page = EntityResolutionBatchPageV1(
                     organization_id=command.context.organization_id,
                     batch_id=batch_id,
                     root_checksum=batch.root_checksum,
-                    decisions=(),
-                    snapshots=selected,
-                    relations=(),
-                    transitions=(),
-                    evaluations=(),
+                    decisions=page_decisions,
+                    snapshots=page_snapshots,
+                    relations=page_relations,
+                    transitions=page_transitions,
+                    evaluations=page_evaluations,
                     next_cursor=next_cursor,
                     page_checksum=resolution_digest("batch-page", page_material),
                 )
@@ -1815,6 +1852,7 @@ class EntityResolutionExecutor:
                     "batch_id": str(batch_id),
                     "root": batch.root_checksum,
                     "intake": result.reference_id,
+                    "policy_checksums": runtime_result.policy_checksums,
                 },
             )
             uow.commit()

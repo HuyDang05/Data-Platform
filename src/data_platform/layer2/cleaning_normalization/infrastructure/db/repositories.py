@@ -216,9 +216,9 @@ class InMemoryNormalizationStore:
                 identity = sha256(_payload(_EDGE, edge)).hexdigest()
                 self.edges[(evidence.organization_id, identity)] = edge
             for observation in evidence.observations:
-                self.observations[
-                    (evidence.organization_id, observation.observation_id)
-                ] = observation
+                self.observations[(evidence.organization_id, observation.observation_id)] = (
+                    observation
+                )
             for group in evidence.duplicate_groups:
                 self.duplicate_groups[(evidence.organization_id, group.group_id)] = group
             for rejected in evidence.rejected_records:
@@ -245,11 +245,7 @@ class InMemoryNormalizationStore:
         )
         if matching is not None:
             return matching.output_version, matching.predecessor_output_id
-        return (
-            (1, None)
-            if not history
-            else (history[-1].output_version + 1, history[-1].output_id)
-        )
+        return (1, None) if not history else (history[-1].output_version + 1, history[-1].output_id)
 
     def put_output_version(self, receipt: OutputVersionReceipt) -> None:
         key = (receipt.organization_id, receipt.lineage_key, receipt.output_version)
@@ -505,14 +501,16 @@ class SqlNormalizationStore:
         )
 
     def put_evidence(self, evidence: NormalizationEvidence) -> None:
-        rows: tuple[tuple[Any, TypeAdapter[Any], str, object], ...] = tuple(
-            (TRANSFORMATION_EVENTS, _EVENT, item.event_id, item) for item in evidence.events
-        ) + tuple(
-            (LINEAGE_EDGES, _EDGE, sha256(_payload(_EDGE, item)).hexdigest(), item)
-            for item in evidence.edges
-        ) + tuple(
-            (VALIDATION_OBSERVATIONS, _OBSERVATION, item.observation_id, item)
-            for item in evidence.observations
+        rows: tuple[tuple[Any, TypeAdapter[Any], str, object], ...] = (
+            tuple((TRANSFORMATION_EVENTS, _EVENT, item.event_id, item) for item in evidence.events)
+            + tuple(
+                (LINEAGE_EDGES, _EDGE, sha256(_payload(_EDGE, item)).hexdigest(), item)
+                for item in evidence.edges
+            )
+            + tuple(
+                (VALIDATION_OBSERVATIONS, _OBSERVATION, item.observation_id, item)
+                for item in evidence.observations
+            )
         )
         for table, adapter, identity, item in rows:
             body = _payload(adapter, item)
@@ -613,11 +611,7 @@ class SqlNormalizationStore:
         )
         if matching is not None:
             return matching.output_version, matching.predecessor_output_id
-        return (
-            (1, None)
-            if not history
-            else (history[-1].output_version + 1, history[-1].output_id)
-        )
+        return (1, None) if not history else (history[-1].output_version + 1, history[-1].output_id)
 
     def put_output_version(self, receipt: OutputVersionReceipt) -> None:
         identity = f"{receipt.output_id}:{receipt.output_version}"

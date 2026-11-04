@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "fixture_id": "thesis-entity-resolution-synthetic-v1",
+  "fixture_checksum": "73b63729afb77719b01fa4d1b46ac8dcbb2a93468b5a8cb3ecec06ee36476661",
+  "provenance": "Curated synthetic enterprise-like labels authored independently from the M05 scorer; not live production evidence.",
+  "annotation_method": "Manual scenario labels with cluster-disjoint calibration and held-out partitions.",
+  "partitions": [
+    {
+      "role": "CALIBRATION",
+      "clusters": [
+        {"cluster_id": "cal-customer-001", "entity_type": "CUSTOMER", "members": ["cal-customer-a", "cal-customer-b"]},
+        {"cluster_id": "cal-order-001", "entity_type": "ORDER", "members": ["cal-order-a", "cal-order-b"]},
+        {"cluster_id": "cal-ticket-001", "entity_type": "TICKET_COMPLAINT", "members": ["cal-ticket-a", "cal-ticket-b"]},
+        {"cluster_id": "cal-mention-001", "entity_type": "DOCUMENT_MENTION", "members": ["cal-mention-a", "cal-mention-b"]}
+      ],
+      "negative_pairs": [
+        ["cal-customer-a", "cal-customer-conflicting-id"],
+        ["cal-order-a", "cal-order-same-amount-only"],
+        ["cal-ticket-a", "cal-ticket-similar-subject-only"],
+        ["cal-mention-a", "cal-mention-ambiguous-target"]
+      ]
+    },
+    {
+      "role": "HELD_OUT",
+      "clusters": [
+        {"cluster_id": "hold-customer-001", "entity_type": "CUSTOMER", "members": ["hold-customer-a", "hold-customer-correction"]},
+        {"cluster_id": "hold-order-001", "entity_type": "ORDER", "members": ["hold-order-a", "hold-order-correction"]},
+        {"cluster_id": "hold-ticket-001", "entity_type": "TICKET_COMPLAINT", "members": ["hold-ticket-a", "hold-ticket-b"]},
+        {"cluster_id": "hold-mention-001", "entity_type": "DOCUMENT_MENTION", "members": ["hold-mention-doc-v1", "hold-mention-doc-v2"]}
+      ],
+      "negative_pairs": [
+        ["hold-customer-a", "hold-customer-temporal-conflict"],
+        ["hold-order-a", "hold-order-conflicting-number"],
+        ["hold-ticket-a", "hold-ticket-impossible-time"],
+        ["hold-mention-doc-v1", "hold-mention-invalid-citation"]
+      ]
+    }
+  ],
+  "expected_default_decision": "REVIEW_ONLY",
+  "notes": [
+    "Fixture size is intentionally insufficient for production auto-link promotion.",
+    "Document mention labels require explicit citation-bound identifiers.",
+    "No real personal data is present."
+  ]
+}

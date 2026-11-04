@@ -1,5 +1,3 @@
-# ruff: noqa: E501
-
 from data_platform.layer2.entity_resolution.domain import (
     AttributeEvidence,
     add_member,
@@ -17,5 +15,7 @@ def test_stable_singleton_replay_and_survivorship() -> None:
     assert add_member(first, "member-a") is first
     second = add_member(first, "member-b")
     assert second.members == ("member-a", "member-b") and second.predecessor == first.checksum
-    selected = select_attribute((AttributeEvidence("e1", 10, 1, "m2"), AttributeEvidence("e2", 10, 2, "m1")))
+    selected = select_attribute(
+        (AttributeEvidence("e1", 10, 1, "m2"), AttributeEvidence("e2", 10, 2, "m1"))
+    )
     assert selected.selected.evidence_id == "e2" and selected.alternatives[0].evidence_id == "e1"

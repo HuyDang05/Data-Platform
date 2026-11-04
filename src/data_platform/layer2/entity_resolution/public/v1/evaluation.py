@@ -49,6 +49,13 @@ class EntityResolutionEvaluationV1(StrictContract):
     precision_denominator: int = Field(ge=0)
     recall_numerator: int = Field(ge=0)
     recall_denominator: int = Field(ge=0)
+    precision_bp: BasisPoints = 0
+    precision_lower_bound_bp: BasisPoints = 0
+    recall_bp: BasisPoints = 0
+    f1_bp: BasisPoints = 0
+    candidate_recall_bp: BasisPoints = 0
+    auto_or_review_recall_bp: BasisPoints = 0
+    coverage_bp: BasisPoints = 0
     pairwise_false_merge_bp: BasisPoints
     pairwise_false_split_bp: BasisPoints
     cluster_false_merge_bp: BasisPoints

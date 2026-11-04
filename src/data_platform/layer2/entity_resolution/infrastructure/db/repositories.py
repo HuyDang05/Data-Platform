@@ -34,6 +34,11 @@ def _encode(value: Any) -> bytes:
     return json.dumps({"type": name, "body": body}, sort_keys=True, separators=(",", ":")).encode()
 
 
+def _canonical_body(value: Any) -> Any:
+    adapter = _KNOWN_TYPES.get(type(value).__name__, TypeAdapter(type(value)))
+    return json.loads(adapter.dump_json(value))
+
+
 def _decode(payload: bytes | None) -> Any:
     if payload is None:
         raise ValueError("L2-M05-DURABLE-PAYLOAD-MISSING")
@@ -74,6 +79,8 @@ class InMemoryResolutionStore:
         self.pages: dict[tuple[str, str, str | None], EntityResolutionBatchPageV1] = {}
 
     def get(self, collection: str, organization_id: str, object_id: str) -> Any | None:
+        if collection == "entity_heads":
+            return self.heads.get((organization_id, object_id))
         return self.collections[collection].get((organization_id, object_id))
 
     def append(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
@@ -84,12 +91,29 @@ class InMemoryResolutionStore:
                 raise ValueError("append-only identity collision")
             self.collections[collection][key] = value
 
+    def upsert(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
+        with self.lock:
+            self.collections[collection][(organization_id, object_id)] = value
+
+    def list_collection(
+        self, collection: str, organization_id: str, *, limit: int = 500
+    ) -> tuple[Any, ...]:
+        return tuple(
+            value
+            for (owner, _), value in sorted(self.collections[collection].items())
+            if owner == organization_id
+        )[:limit]
+
     def compare_and_swap(
         self, organization_id: str, entity_id: str, expected: str | None, value: Any
     ) -> None:
         with self.lock:
             current = self.heads.get((organization_id, entity_id))
-            current_checksum = None if current is None else current.checksum
+            current_checksum = (
+                None
+                if current is None
+                else getattr(current, "checksum", getattr(current, "snapshot_checksum", None))
+            )
             if current_checksum != expected:
                 raise ValueError("stale entity head")
             self.heads[(organization_id, entity_id)] = value
@@ -156,7 +180,7 @@ class SqlResolutionStore:
         table = self._table(collection)
         prior = self.get(collection, organization_id, str(object_id))
         if prior is not None:
-            if prior != value:
+            if _canonical_body(prior) != _canonical_body(value):
                 raise ValueError("append-only identity collision")
             return
         payload = _encode(value)
@@ -176,6 +200,45 @@ class SqlResolutionStore:
             )
         )
 
+    def upsert(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
+        table = self._table(collection)
+        payload = _encode(value)
+        row = self._session.execute(
+            select(table.c.identity).where(
+                table.c.organization_id == organization_id,
+                table.c.identity == str(object_id),
+            )
+        ).scalar_one_or_none()
+        values = _values(organization_id, str(object_id), payload)
+        if row is None:
+            self._session.execute(insert(table).values(**values))
+            return
+        self._session.execute(
+            update(table)
+            .where(
+                table.c.organization_id == organization_id,
+                table.c.identity == str(object_id),
+            )
+            .values(
+                safe_payload=payload,
+                checksum=values["checksum"],
+                state=values["state"],
+                revision=table.c.revision + 1,
+            )
+        )
+
+    def list_collection(
+        self, collection: str, organization_id: str, *, limit: int = 500
+    ) -> tuple[Any, ...]:
+        table = self._table(collection)
+        rows = self._session.execute(
+            select(table.c.safe_payload)
+            .where(table.c.organization_id == organization_id)
+            .order_by(table.c.identity)
+            .limit(limit)
+        ).all()
+        return tuple(_decode(row.safe_payload) for row in rows)
+
     def compare_and_swap(
         self, organization_id: str, entity_id: str, expected: str | None, value: Any
     ) -> None:
@@ -194,7 +257,13 @@ class SqlResolutionStore:
         if current_checksum != expected:
             raise ValueError("stale entity head")
         payload = _encode(value)
-        checksum = str(getattr(value, "checksum", sha256(payload).hexdigest()))
+        checksum = str(
+            getattr(
+                value,
+                "checksum",
+                getattr(value, "snapshot_checksum", sha256(payload).hexdigest()),
+            )
+        )
         if row is None:
             values = _values(organization_id, entity_id, payload)
             values["checksum"] = checksum

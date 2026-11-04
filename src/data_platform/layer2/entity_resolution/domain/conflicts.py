@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from data_platform.layer2.entity_resolution.public.v1 import ConflictSeverity
 
+from .canonicalization import digest
+
 
 @dataclass(frozen=True, slots=True)
 class Conflict:
@@ -18,6 +20,8 @@ def assess(
     incompatible_type: bool = False,
     impossible_temporal: bool = False,
     trusted_source_conflict: bool = False,
+    evidence_roots: dict[str, str] | None = None,
+    rule_version: str = "1.0",
 ) -> tuple[Conflict, ...]:
     checks = (
         (trusted_identifier_conflict, "TRUSTED_IDENTIFIER_CONFLICT", ConflictSeverity.FATAL),
@@ -25,8 +29,15 @@ def assess(
         (impossible_temporal, "IMPOSSIBLE_TEMPORAL_RELATION", ConflictSeverity.FATAL),
         (trusted_source_conflict, "TRUSTED_SOURCE_CONFLICT", ConflictSeverity.REVIEWABLE),
     )
+    roots = evidence_roots or {}
     return tuple(
-        Conflict(code, severity, "0" * 64) for enabled, code, severity in checks if enabled
+        Conflict(
+            code,
+            severity,
+            roots.get(code) or digest("conflict-evidence", [code, rule_version]),
+        )
+        for enabled, code, severity in checks
+        if enabled
     )
 
 

@@ -324,9 +324,7 @@ class SqlPolicyRegistry:
                     "observed_type": "|".join(finding.observed_types) or None,
                     "affected_count": 1,
                     "evidence_checksum": candidate.checksum,
-                    "observation_checksum": checksum(
-                        "L2-M04-DRIFT-OBSERVATION-V1", material
-                    ),
+                    "observation_checksum": checksum("L2-M04-DRIFT-OBSERVATION-V1", material),
                 }
                 observation_body = json.dumps(
                     observation, sort_keys=True, separators=(",", ":")
@@ -421,9 +419,7 @@ class SqlPolicyRegistry:
                 raise ValueError("L2-M04-POLICY-RETIRED")
             body = json.loads(bytes(row["safe_payload"]))
             body["activated_at"] = datetime.now(UTC).isoformat()
-            activated_payload = json.dumps(
-                body, sort_keys=True, separators=(",", ":")
-            ).encode()
+            activated_payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
             session.execute(
                 update(POLICY_VERSIONS)
                 .where(
@@ -449,9 +445,7 @@ class SqlPolicyRegistry:
                 )
                 if getattr(schema_result, "rowcount", 0) != 1:
                     raise ValueError("L2-M04-CANONICAL-SCHEMA-NOT-FOUND")
-            self._history(
-                session, organization_id, identity, "ACTIVATED", activated_payload
-            )
+            self._history(session, organization_id, identity, "ACTIVATED", activated_payload)
 
     @staticmethod
     def _schema_projection(payload: bytes) -> dict[str, str]:

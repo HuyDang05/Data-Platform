@@ -21,6 +21,7 @@ class EntityResolutionBatchReferenceV1(StrictContract):
     entity_snapshot_count: int = Field(ge=0)
     relation_count: int = Field(ge=0)
     transition_count: int = Field(default=0, ge=0)
+    evaluation_count: int = Field(default=0, ge=0)
     root_checksum: Sha256
     terminal_checkpoint_id: UUID
 

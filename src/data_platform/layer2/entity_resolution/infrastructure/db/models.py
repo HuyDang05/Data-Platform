@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Column, DateTime, LargeBinary, MetaData, String, Table
+from sqlalchemy import BigInteger, Column, DateTime, Index, LargeBinary, MetaData, String, Table
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.schema import SchemaItem
 
@@ -52,5 +52,41 @@ for _name in (
     "review_outbox",
     "effects",
     "batch_pages",
+    "policy_registry",
+    "policy_assignments",
+    "candidate_pair_heads",
+    "segment_promotions",
+    "member_profiles",
+    "member_logical_heads",
+    "member_successors",
+    "member_entity_heads",
+    "review_requirements",
+    "gold_fixtures",
 ):
     globals()[_name.upper()] = _safe_table(f"m05_{_name}", payload=True)
+
+
+BLOCK_ENTRIES = Table(
+    "m05_block_entries",
+    Base.metadata,
+    Column("organization_id", String(64), primary_key=True),
+    Column("block_digest", String(64), primary_key=True),
+    Column("member_version_id", String(64), primary_key=True),
+    Column("block_code", String(128), nullable=False),
+    Column("block_version", String(64), nullable=False),
+    Column("evidence_root", String(64), nullable=False),
+    Column("state", String(32), nullable=False, default="ACTIVE"),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Index(
+        "ix_m05_block_member_active",
+        "organization_id",
+        "member_version_id",
+        "state",
+    ),
+    Index(
+        "ix_m05_block_lookup_active",
+        "organization_id",
+        "block_digest",
+        "state",
+    ),
+)

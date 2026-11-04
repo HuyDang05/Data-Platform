@@ -141,8 +141,5 @@ def test_schema_observation_creates_reviewable_drift_and_never_auto_promotes() -
     assert registry.list_observations("org")[0]["code"] == "FIELD_ADDED"
     registry.decide_baseline("org", candidate_id, "accept")
     assert (
-        registry.record_schema_observation(
-            "org", "source", "asset", ({"/name": "STRING"},)
-        )
-        is None
+        registry.record_schema_observation("org", "source", "asset", ({"/name": "STRING"},)) is None
     )

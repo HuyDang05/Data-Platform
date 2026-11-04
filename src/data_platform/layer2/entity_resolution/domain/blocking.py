@@ -1,9 +1,17 @@
 """Deterministic bounded multi-pass candidate admission."""
 
+import hashlib
 from dataclasses import dataclass
 
 from .canonicalization import canonical_pair, digest
 from .errors import EntityResolutionError, ErrorCode
+
+
+def keyed_block_digest(organization_key: bytes, code: str, normalized_value: str) -> str:
+    """Produce a tenant-keyed token; plaintext and unkeyed low-entropy hashes are forbidden."""
+    return hashlib.blake2b(
+        f"{code}\0{normalized_value}".encode(), key=organization_key, digest_size=32
+    ).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,4 +59,4 @@ def generate_candidates(hits: list[BlockHit], *, max_candidates: int) -> tuple[C
     )
 
 
-__all__ = ["BlockHit", "CandidateSeed", "generate_candidates"]
+__all__ = ["BlockHit", "CandidateSeed", "generate_candidates", "keyed_block_digest"]

@@ -44,6 +44,15 @@ from .reader import (
     EntityResolutionBatchReferenceV1,
 )
 from .registry import SUPPORTED_CONTRACTS, supports
+from .runtime import (
+    EntitySchemaAssignmentV1,
+    RelationRuleV1,
+    ResolutionFieldBindingV1,
+    ResolutionFieldRole,
+    ResolutionPolicyRecordV1,
+    ResolutionPolicyState,
+    SegmentPromotionV1,
+)
 
 __all__ = [
     "SUPPORTED_CONTRACTS",
@@ -71,6 +80,7 @@ __all__ = [
     "EntityResolutionInputBindingV1",
     "EntityResolutionPolicyV1",
     "EntityReviewRequirementV1",
+    "EntitySchemaAssignmentV1",
     "EntityTransitionV1",
     "EntityType",
     "FeatureAvailability",
@@ -78,11 +88,17 @@ __all__ = [
     "GoldFixtureVersionV1",
     "MembershipState",
     "PromotionDecision",
+    "RelationRuleV1",
     "RelationType",
     "ResolutionCheckpointKind",
+    "ResolutionFieldBindingV1",
+    "ResolutionFieldRole",
     "ResolutionLimitsV1",
+    "ResolutionPolicyRecordV1",
+    "ResolutionPolicyState",
     "SafeCode",
     "SegmentPromotionGateV1",
+    "SegmentPromotionV1",
     "TransitionKind",
     "TransitionState",
     "supports",

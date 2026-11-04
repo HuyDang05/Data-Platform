@@ -14,17 +14,32 @@ class EntityMemberVersionV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["ENTITY_MEMBER_VERSION"] = "ENTITY_MEMBER_VERSION"
     organization_id: str = Field(min_length=1, max_length=64)
+    logical_member_id: Sha256 | None = None
     member_version_id: Sha256
     entity_type: EntityType
+    canonical_schema_id: str | None = Field(default=None, max_length=128)
+    canonical_schema_version: str | None = Field(default=None, max_length=64)
     normalized_output_id: Sha256
     normalized_output_version: int = Field(ge=1)
     normalized_output_checksum: Sha256
     document_element_id: str | None = Field(default=None, max_length=512)
+    document_version_id: Sha256 | None = None
     citation_locator_id: str | None = Field(default=None, max_length=512)
+    document_reading_order: int | None = Field(default=None, ge=1)
+    mention_type: str | None = Field(default=None, max_length=128)
+    normalized_identifier_checksum: Sha256 | None = None
     evidence_root: Sha256
+    normalization_policy_root: Sha256 | None = None
+    source_id: str | None = Field(default=None, max_length=128)
+    asset_id: str | None = Field(default=None, max_length=128)
+    manifest_id: str | None = Field(default=None, max_length=128)
+    manifest_version: int | None = Field(default=None, ge=1)
+    trust_segment: str | None = Field(default=None, max_length=128)
+    lifecycle_state: Literal["ACTIVE", "SUPERSEDED", "TOMBSTONED"] = "ACTIVE"
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     predecessor_member_version_id: Sha256 | None = None
+    successor_member_version_id: Sha256 | None = None
     member_checksum: Sha256
 
     @field_validator("valid_from", "valid_to")

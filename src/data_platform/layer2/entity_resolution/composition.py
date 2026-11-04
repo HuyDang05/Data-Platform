@@ -2,10 +2,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from data_platform.layer2.entity_resolution.application.runtime_engine import (
+    ResolutionRuntimeEngine,
+)
 from data_platform.layer2.entity_resolution.infrastructure import (
     InMemoryPolicyCatalog,
     LocalBlockingIndex,
     LocalContentStore,
+    seed_development_resolution_catalog,
 )
 from data_platform.layer2.entity_resolution.infrastructure.db.repositories import (
     InMemoryResolutionStore,
@@ -29,6 +33,7 @@ class EntityResolutionRuntime:
     block_index: BlockingIndex
     content_store: ContentStore
     review_capability: ReviewCapability
+    engine: ResolutionRuntimeEngine
     auto_link_enabled: bool
     assist_enabled: bool
     runtime_mounted: bool = True
@@ -45,6 +50,7 @@ def build_entity_resolution_runtime(
     block_index: BlockingIndex | None = None,
     content_store: ContentStore | None = None,
     local_content_root: Path | None = None,
+    organization_id: str | None = None,
 ) -> EntityResolutionRuntime:
     if environment == "production":
         raise ValueError("production M05 adapters are not configured")
@@ -53,16 +59,28 @@ def build_entity_resolution_runtime(
         raise ValueError("auto-link requires segment promotion evidence")
     if capability.published and not capability.contract_version:
         raise ValueError("published review capability requires contract version")
+    selected_uow = uow_factory or cast(
+        UnitOfWorkFactory,
+        InMemoryResolutionUnitOfWorkFactory(InMemoryResolutionStore()),
+    )
+    selected_catalog = cast(PolicyCatalog, policy_catalog or InMemoryPolicyCatalog())
+    selected_index = block_index or LocalBlockingIndex()
+    selected_content = content_store or LocalContentStore(local_content_root)
+    if organization_id is not None and environment in {"development", "checkpoint"}:
+        seed_development_resolution_catalog(selected_catalog, organization_id)
+    engine = ResolutionRuntimeEngine(
+        policy_catalog=selected_catalog,
+        block_index=selected_index,
+        content_store=selected_content,
+        uow_factory=selected_uow,
+    )
     return EntityResolutionRuntime(
-        uow_factory
-        or cast(
-            UnitOfWorkFactory,
-            InMemoryResolutionUnitOfWorkFactory(InMemoryResolutionStore()),
-        ),
-        policy_catalog or InMemoryPolicyCatalog(),
-        block_index or LocalBlockingIndex(),
-        content_store or LocalContentStore(local_content_root),
+        selected_uow,
+        selected_catalog,
+        selected_index,
+        selected_content,
         capability,
+        engine,
         False,
         assist_enabled,
     )

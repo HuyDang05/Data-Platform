@@ -36,9 +36,12 @@ def test_expired_lease_becomes_retryable(workflow_composition, manifest_event) -
 def test_recovery_scanner_is_bounded(workflow_composition, manifest_event) -> None:
     receipt = workflow_composition.consume_manifest(manifest_event)
     scanner = LeaseRecoveryScanner(workflow_composition.recover_leases)
-    assert scanner.scan(
-        manifest_event.organization_id,
-        (receipt.processing_run_id,),
-        now=manifest_event.occurred_at,
-        limit=1000,
-    ) == 0
+    assert (
+        scanner.scan(
+            manifest_event.organization_id,
+            (receipt.processing_run_id,),
+            now=manifest_event.occurred_at,
+            limit=1000,
+        )
+        == 0
+    )

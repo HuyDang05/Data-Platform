@@ -80,10 +80,7 @@ class ControlRun:
                                 command.organization_id, step.semantic_effect_key
                             )
                             else sha256(
-                                (
-                                    f"replay:{step.semantic_effect_key}:"
-                                    f"{changed.run_id}"
-                                ).encode()
+                                (f"replay:{step.semantic_effect_key}:{changed.run_id}").encode()
                             ).hexdigest()
                         ),
                         state=(

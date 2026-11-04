@@ -9,8 +9,12 @@ def test_output_version_replay_is_idempotent_and_policy_change_links_predecessor
     assert store.resolve_output_version("org", "a" * 64, "b" * 64) == (1, None)
     store.put_output_version(
         OutputVersionReceipt(
-            organization_id="org", lineage_key="a" * 64, output_id="1" * 64,
-            output_version=1, policy_binding_digest="b" * 64, output_checksum="c" * 64,
+            organization_id="org",
+            lineage_key="a" * 64,
+            output_id="1" * 64,
+            output_version=1,
+            policy_binding_digest="b" * 64,
+            output_checksum="c" * 64,
         )
     )
 
@@ -19,8 +23,12 @@ def test_output_version_replay_is_idempotent_and_policy_change_links_predecessor
 
     store.put_output_version(
         OutputVersionReceipt(
-            organization_id="org", lineage_key="a" * 64, output_id="2" * 64,
-            output_version=2, policy_binding_digest="d" * 64, output_checksum="e" * 64,
+            organization_id="org",
+            lineage_key="a" * 64,
+            output_id="2" * 64,
+            output_version=2,
+            policy_binding_digest="d" * 64,
+            output_checksum="e" * 64,
             predecessor_output_id="1" * 64,
         )
     )
