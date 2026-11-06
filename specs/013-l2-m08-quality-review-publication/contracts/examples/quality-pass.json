@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "report_id": "quality-report-001",
+  "organization_id": "org-test-A",
+  "evaluation_id": "evaluation-001",
+  "generation": 0,
+  "target_set_ref": {"id":"target-set-001","version":1,"checksum":"1111111111111111111111111111111111111111111111111111111111111111"},
+  "rule_bundle_ref": {"id":"quality-bundle-001","version":1,"checksum":"2222222222222222222222222222222222222222222222222222222222222222"},
+  "formula_ref": {"id":"QUALITY-1","version":1,"checksum":"3333333333333333333333333333333333333333333333333333333333333333"},
+  "rule_results_ref": {"set_id":"results-001","count":16,"root":"4444444444444444444444444444444444444444444444444444444444444444"},
+  "per_dimension_scores": {"evidence_support": 9600},
+  "machine_quality_score_bp": 9600,
+  "adjudicated_quality_score_bp": null,
+  "machine_confidence_summary_ref": null,
+  "blocking_failures": [],
+  "unresolved_review_requirements": [],
+  "decision": "PASS",
+  "gate_reason_codes": ["QUALITY_PASS"],
+  "evaluation_state": "COMPLETE",
+  "report_checksum": "5555555555555555555555555555555555555555555555555555555555555555"
+}

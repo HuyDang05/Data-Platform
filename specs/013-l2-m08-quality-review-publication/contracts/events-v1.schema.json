@@ -1,0 +1,20 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:l2-m08:events:v1",
+  "title":"L2-M08 EventEnvelopeV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","event_id","event_type","organization_id","aggregate_id","aggregate_version","occurred_at","correlation_id","causation_id","payload_ref","payload_checksum"],
+  "properties":{
+    "schema_version":{"const":"1.0"},
+    "event_id":{"type":"string","format":"uuid"},
+    "event_type":{"enum":["layer2.review.required.v1","layer2.review.decision-accepted.v1","layer2.review.outcome-applied.v1","layer2.review.reevaluation-ready.v1","layer2.review.wait-set-resolved.v1","layer2.rework.requested.v1","layer2.quality.evaluated.v1","layer2.artifact-manifest.published.v1","layer2.artifact-manifest.superseded.v1","layer2.artifact-manifest.revoked.v1","layer2.publication.completed.v1"]},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "aggregate_id":{"type":"string","minLength":1,"maxLength":256},
+    "aggregate_version":{"type":"integer","minimum":1},
+    "occurred_at":{"type":"string","format":"date-time"},
+    "correlation_id":{"type":"string","minLength":1,"maxLength":128},
+    "causation_id":{"type":"string","minLength":1,"maxLength":128},
+    "payload_ref":{"type":"string","minLength":1,"maxLength":1024},
+    "payload_checksum":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+  }
+}

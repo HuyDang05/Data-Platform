@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 
+from .api_v2 import router as layer2_quality_v2_router
 from .application import GatewayService, GatewayUnavailable
 from .contracts import CommandRequest, Page
 from .domain import require_page_size
@@ -776,6 +777,11 @@ def create_management_router() -> APIRouter:
         service.unavailable(capability)
 
     return router
+
+
+def create_layer2_quality_v2_router() -> APIRouter:
+    """Return additive V2 routes; composition decides whether to mount them."""
+    return layer2_quality_v2_router
 
 
 def gateway_error_response(request: Request, error: GatewayUnavailable) -> JSONResponse:

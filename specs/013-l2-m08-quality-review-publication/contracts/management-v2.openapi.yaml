@@ -1,0 +1,135 @@
+openapi: 3.1.0
+info:
+  title: Layer 2 M08 Management API
+  version: 2.0.0-draft
+  description: DRAFT design contract; management v1 remains INTERMEDIATE_ONLY.
+servers:
+  - url: /api/management/v2/layer2
+paths:
+  /quality/reports/{report_id}:
+    get:
+      operationId: getQualityReport
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Exact quality report projection
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /review-tasks/{task_id}/claim:
+    post:
+      operationId: claimReviewTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_task_version]
+              properties:
+                expected_task_version: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Claimed task with server time and lease expiry}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /review-tasks/{task_id}/decisions:
+    post:
+      operationId: submitReviewDecision
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './review-workflow-v1.schema.json'
+      responses:
+        '202': {description: Decision accepted; owner effect may still be PENDING}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {description: Strict schema or patch validation failure}
+  /review-effects/{outcome_id}:
+    get:
+      operationId: getReviewEffect
+      parameters:
+        - name: outcome_id
+          in: path
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200': {description: PENDING, APPLIED or FAILED owner effect}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /manifests/{manifest_id}:
+    get:
+      operationId: getArtifactManifest
+      parameters:
+        - name: manifest_id
+          in: path
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Exact manifest projection
+          content:
+            application/json:
+              schema: {$ref: './artifact-manifest-v1.schema.json'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /publication-intents/{publication_key}/reconcile:
+    post:
+      operationId: reconcilePublication
+      parameters:
+        - name: publication_key
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[a-f0-9]{64}$'}
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202': {description: Same-key reconciliation accepted}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /manifests/{manifest_id}/revoke:
+    post:
+      operationId: revokeManifest
+      parameters:
+        - name: manifest_id
+          in: path
+          required: true
+          schema: {type: string}
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202': {description: Authoritative revoke accepted; propagation may be pending}
+        '403': {description: Authenticated principal lacks incident-scoped role}
+        '409': {$ref: '#/components/responses/Conflict'}
+components:
+  parameters:
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
+  responses:
+    Conflict:
+      description: Stale version, concurrency or idempotency conflict
+    NotFound:
+      description: Not found, including cross-tenant non-disclosure

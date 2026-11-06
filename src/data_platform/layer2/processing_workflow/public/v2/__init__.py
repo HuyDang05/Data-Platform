@@ -8,6 +8,7 @@ from .references import (
     ModuleInputBundleV1,
     RoleBoundRefV1,
 )
+from .review import M08FinalCompletionV2, M08ReevaluationReadyV2, M08WaitSetStatusV2
 from .snapshots import (
     SemanticDependencyProfile,
     SnapshotEdgeV2,
@@ -21,6 +22,9 @@ __all__ = [
     "ExactRefV1",
     "GenerationFenceV1",
     "InputRole",
+    "M08FinalCompletionV2",
+    "M08ReevaluationReadyV2",
+    "M08WaitSetStatusV2",
     "ModuleInputBundleV1",
     "ProcessingStepCommandV2",
     "ProcessingStepStatusV2",

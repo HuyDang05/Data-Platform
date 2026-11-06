@@ -1,0 +1,28 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:l2-m08:review-workflow:v1",
+  "title":"L2-M08 ReviewDecisionV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","decision_id","task_id","expected_task_version","expected_target_ref","expected_generation","lease_id","action","reason_code","evidence_refs","requested_at","request_hash"],
+  "properties":{
+    "schema_version":{"const":"1.0"},
+    "decision_id":{"type":"string","format":"uuid"},
+    "task_id":{"type":"string","format":"uuid"},
+    "expected_task_version":{"type":"integer","minimum":1},
+    "expected_target_ref":{"$ref":"#/$defs/ExactRef"},
+    "expected_generation":{"type":"integer","minimum":0},
+    "lease_id":{"type":"string","format":"uuid"},
+    "action":{"enum":["APPROVE","EDIT","REJECT","REWORK"]},
+    "reason_code":{"type":"string","pattern":"^[A-Z][A-Z0-9_-]{2,127}$"},
+    "note":{"type":["string","null"],"maxLength":2000},
+    "patch":{"type":["array","null"],"maxItems":20,"items":{"type":"object"}},
+    "evidence_refs":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/ExactRef"}},
+    "requested_at":{"type":"string","format":"date-time"},
+    "request_hash":{"$ref":"#/$defs/Sha256"}
+  },
+  "allOf":[{"if":{"properties":{"action":{"const":"EDIT"}}},"then":{"required":["patch"]}}],
+  "$defs":{
+    "Sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "ExactRef":{"type":"object","additionalProperties":false,"required":["id","version","checksum"],"properties":{"id":{"type":"string","minLength":1,"maxLength":256},"version":{"type":"integer","minimum":1},"checksum":{"$ref":"#/$defs/Sha256"}}}
+  }
+}

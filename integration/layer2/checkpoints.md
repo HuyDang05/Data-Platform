@@ -23,7 +23,7 @@ claim production readiness. Live Atlas/Drive evidence remains pending.
 | CP-L2-01 | M01 plus M02/M03 intake paths | IN PROGRESS — LOCAL M01+M02+M03 VERIFIED; LIVE ATLAS/DRIVE/POSTGRES/TRANSPORT AND PRODUCTION CONTENT STORE PENDING | M01/M02 evidence plus `evidence/cp-l2-01-m01-m03-checkpoint-2026-10-27.md` and `evidence/cp-l2-01-m03-document-extraction-2026-10-27.md` | live providers, production persistence/broker/content store or downstream readiness |
 | CP-L2-02 | M04 normalized outputs | IN PROGRESS — LOCAL M04 VERIFIED; LIVE/PRODUCTION GATES PENDING | M03 boundary evidence plus `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md` | published contracts, live providers, production persistence/transport/content or downstream acceptance |
 | CP-L2-03 | M05/M06/M07 enriched outputs | IN PROGRESS — LOCAL M05+M06+M07 INTERMEDIATE VERIFIED; REAL/LIVE/PRODUCTION GATES PENDING | M05/M06 evidence plus `evidence/l2-m07-chunking-embedding-2026-11-06.md` | real-model acceptance, final review/publication, live providers or production readiness |
-| CP-L2-04 | M08 quality/review acceptance | NOT STARTED | none | Layer 2 release readiness |
+| CP-L2-04 | M08 quality/review acceptance | IN PROGRESS — LOCAL CANDIDATE VERIFIED; REAL POSTGRES/LIVE TRANSPORT/LAYER3/LOAD GATES PENDING | `evidence/l2-m08-quality-review-publication-2026-11-06.md` | production or Layer 3 readiness |
 
 The 2026-10-27 M03 evidence adds local deterministic PDF/DOCX/TXT extraction, crash recovery,
 reference-only status and sealed-reader compatibility. It intentionally does not promote CP-L2-01:
@@ -49,4 +49,11 @@ security, recovery, bounded-work and fake-provider evidence. CP-L2-03 remains IN
 the pinned real-model smoke is blocked by configuration and live PostgreSQL/object storage/broker
 were not exercised. CP-L2-04 remains NOT STARTED: M08 owns required-group acceptance and final
 publication, and the M07 fake/intermediate path cannot promote that gate.
+
+The 2026-11-06 M08 run records CP-M08-C/D/A/S as local PASS and CP-M08-I/T as local PARTIAL.
+Strict contracts, deterministic quality/review/publication policies, tenant-isolated management V2,
+production-like decrypted-plaintext receipt verification and the CP-L2-04 candidate journey pass in
+the focused suite (56 tests). CP-L2-04 moves to IN PROGRESS, not PASS: real PostgreSQL concurrency,
+live broker/object storage, full repository coverage/load/chaos and a real Layer 3 consumer remain
+open. No local/fake result is promoted to production-like or Layer 3 evidence.
 

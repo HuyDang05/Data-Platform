@@ -1,0 +1,33 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:l2-m08:artifact-manifest:v1",
+  "title":"L2-M08 ArtifactManifestV1",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","manifest_id","logical_manifest_id","manifest_version","organization_id","root_run_id","generation","workflow_snapshot_ref","input_root","policy_root","manifest_scope_key","artifact_groups","omissions","quality_report_ref","review_summary_ref","lineage_root","completeness","lifecycle","content_checksum","created_at"],
+  "properties":{
+    "schema_version":{"const":"1.0"},
+    "manifest_id":{"type":"string","minLength":1,"maxLength":128},
+    "logical_manifest_id":{"type":"string","minLength":1,"maxLength":128},
+    "manifest_version":{"type":"integer","minimum":1},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "root_run_id":{"type":"string","format":"uuid"},
+    "generation":{"type":"integer","minimum":0},
+    "workflow_snapshot_ref":{"$ref":"#/$defs/ExactRef"},
+    "input_root":{"$ref":"#/$defs/Sha256"},"policy_root":{"$ref":"#/$defs/Sha256"},
+    "manifest_scope_key":{"$ref":"#/$defs/Sha256"},
+    "parent_manifest_ref":{"anyOf":[{"$ref":"#/$defs/ExactRef"},{"type":"null"}]},
+    "artifact_groups":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/Group"}},
+    "omissions":{"type":"array","items":{"$ref":"#/$defs/Omission"}},
+    "quality_report_ref":{"$ref":"#/$defs/ExactRef"},"review_summary_ref":{"$ref":"#/$defs/ExactRef"},
+    "lineage_root":{"$ref":"#/$defs/Sha256"},
+    "completeness":{"enum":["COMPLETE","PARTIAL"]},
+    "lifecycle":{"enum":["DRAFT","COMMITTING","FAILED_COMMIT","PUBLISHED","SUPERSEDED","REVOKED"]},
+    "content_checksum":{"$ref":"#/$defs/Sha256"},"created_at":{"type":"string","format":"date-time"}
+  },
+  "$defs":{
+    "Sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "ExactRef":{"type":"object","additionalProperties":false,"required":["id","version","checksum"],"properties":{"id":{"type":"string","minLength":1,"maxLength":256},"version":{"type":"integer","minimum":1},"checksum":{"$ref":"#/$defs/Sha256"}}},
+    "Group":{"type":"object","additionalProperties":false,"required":["group_id","kind","required","applicability_ref","entry_set_ref","entry_count","entries_root"],"properties":{"group_id":{"type":"string","minLength":1,"maxLength":128},"kind":{"enum":["RAW","CURATED","ENTITIES","SEMANTIC","CHUNKS","EMBEDDINGS"]},"required":{"type":"boolean"},"applicability_ref":{"$ref":"#/$defs/ExactRef"},"entry_set_ref":{"$ref":"#/$defs/ExactRef"},"entry_count":{"type":"integer","minimum":0},"entries_root":{"$ref":"#/$defs/Sha256"}}},
+    "Omission":{"type":"object","additionalProperties":false,"required":["target_ref","group_kind","reason_code","omitted_count","omitted_root","quality_result_ref"],"properties":{"target_ref":{"$ref":"#/$defs/ExactRef"},"group_kind":{"enum":["RAW","CURATED","ENTITIES","SEMANTIC","CHUNKS","EMBEDDINGS"]},"reason_code":{"type":"string","minLength":1,"maxLength":128},"omitted_count":{"type":"integer","minimum":1},"omitted_root":{"$ref":"#/$defs/Sha256"},"quality_result_ref":{"$ref":"#/$defs/ExactRef"}}}
+  }
+}

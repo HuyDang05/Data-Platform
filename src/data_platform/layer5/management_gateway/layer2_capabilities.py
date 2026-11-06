@@ -46,6 +46,14 @@ def project_layer2_capabilities() -> dict[str, object]:
                 "blocking_reasons": ["L2-EMBEDDING-PROFILE-MISSING"],
                 "final_publication_available": False,
             },
+            "L2-M08": {
+                "available": False,
+                "quality_bundle_configured": False,
+                "critic_execution_kind": "DISABLED",
+                "publication_environment_kind": "UNCONFIGURED",
+                "blocking_reasons": ["L2-QUALITY-RULE-BUNDLE-MISSING", "L2-PUBLICATION-V3-MISSING"],
+                "final_publication_available": False,
+            },
         },
         "reason_messages_vi": dict(REASON_MESSAGES_VI),
     }

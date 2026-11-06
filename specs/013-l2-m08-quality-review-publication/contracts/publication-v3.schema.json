@@ -1,0 +1,24 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:layer2:publication:v3",
+  "title":"FinalPublicationCommitRequestV3",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","organization_id","publication_key","desired_manifest_ref","desired_manifest_checksum","entries_root","entries_count","retention_dependencies_ref","authorized_caller_ref"],
+  "properties":{
+    "schema_version":{"const":"3.0"},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "publication_key":{"$ref":"#/$defs/Sha256"},
+    "desired_manifest_ref":{"$ref":"#/$defs/ExactRef"},
+    "desired_manifest_checksum":{"$ref":"#/$defs/Sha256"},
+    "entries_root":{"$ref":"#/$defs/Sha256"},"entries_count":{"type":"integer","minimum":1},
+    "expected_head_ref":{"anyOf":[{"$ref":"#/$defs/ExactRef"},{"type":"null"}]},
+    "expected_head_revision":{"type":["integer","null"],"minimum":0},
+    "retention_dependencies_ref":{"$ref":"#/$defs/ExactRef"},
+    "authorized_caller_ref":{"$ref":"#/$defs/ExactRef"}
+  },
+  "$defs":{
+    "Sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "ExactRef":{"type":"object","additionalProperties":false,"required":["id","version","checksum"],"properties":{"id":{"type":"string","minLength":1,"maxLength":256},"version":{"type":"integer","minimum":1},"checksum":{"$ref":"#/$defs/Sha256"}}},
+    "ArtifactReceiptV3":{"type":"object","additionalProperties":false,"required":["receipt_id","organization_id","publication_key","manifest_id","manifest_checksum","artifact_id","artifact_version","payload_checksum","size_bytes","durable_reference","storage_status","retention_class","committed_at","adapter_id","environment_kind"],"properties":{"receipt_id":{"type":"string"},"organization_id":{"type":"string"},"publication_key":{"$ref":"#/$defs/Sha256"},"manifest_id":{"type":"string"},"manifest_checksum":{"$ref":"#/$defs/Sha256"},"artifact_id":{"type":"string"},"artifact_version":{"type":"integer","minimum":1},"payload_checksum":{"$ref":"#/$defs/Sha256"},"size_bytes":{"type":"integer","minimum":0},"durable_reference":{"type":"string"},"storage_status":{"const":"DURABLE"},"retention_class":{"type":"string"},"committed_at":{"type":"string","format":"date-time"},"adapter_id":{"type":"string"},"environment_kind":{"enum":["DEVELOPMENT","PRODUCTION_LIKE","LAYER3"]}}}
+  }
+}

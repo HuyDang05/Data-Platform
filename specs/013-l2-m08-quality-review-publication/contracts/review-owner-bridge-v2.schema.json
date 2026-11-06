@@ -1,0 +1,28 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:data-platform:l2-m08:review-owner-bridge:v2",
+  "title":"L2-M08 ReviewOutcomeV2",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","organization_id","outcome_id","decision_ref","owner_module","target_ref","input_binding_hash","expected_owner_revision","generation","cancellation_fence","action","approved_evidence_refs","actor_attestation_ref","outcome_checksum"],
+  "properties":{
+    "schema_version":{"const":"2.0"},
+    "organization_id":{"type":"string","minLength":1,"maxLength":64},
+    "outcome_id":{"type":"string","minLength":1,"maxLength":128},
+    "decision_ref":{"$ref":"#/$defs/ExactRef"},
+    "owner_module":{"enum":["L2-M05","L2-M06","L2-M07"]},
+    "target_ref":{"$ref":"#/$defs/ExactRef"},
+    "input_binding_hash":{"$ref":"#/$defs/Sha256"},
+    "expected_owner_revision":{"type":"integer","minimum":1},
+    "generation":{"type":"integer","minimum":0},
+    "cancellation_fence":{"type":"integer","minimum":1},
+    "action":{"enum":["APPROVE","EDIT","REJECT","REWORK"]},
+    "patch_ref":{"anyOf":[{"$ref":"#/$defs/ExactRef"},{"type":"null"}]},
+    "approved_evidence_refs":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/ExactRef"}},
+    "actor_attestation_ref":{"$ref":"#/$defs/ExactRef"},
+    "outcome_checksum":{"$ref":"#/$defs/Sha256"}
+  },
+  "$defs":{
+    "Sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "ExactRef":{"type":"object","additionalProperties":false,"required":["id","version","checksum"],"properties":{"id":{"type":"string","minLength":1,"maxLength":256},"version":{"type":"integer","minimum":1},"checksum":{"$ref":"#/$defs/Sha256"}}}
+  }
+}

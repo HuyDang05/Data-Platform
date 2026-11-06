@@ -75,6 +75,12 @@ class ProcessingStepCommandV2(StrictContract):
             }
             if not required <= roles:
                 raise ValueError("M07 requires exact chunk, embedding and access profiles")
+        if self.target_module == "L2-M08":
+            roles = {item.role for item in self.input_bundle.inputs}
+            if InputRole.QUALITY_RULE_BUNDLE not in roles:
+                raise ValueError("M08 requires an exact quality rule bundle")
+            if InputRole.PRODUCER_SET not in roles:
+                raise ValueError("M08 requires at least one exact producer set")
         return self
 
 

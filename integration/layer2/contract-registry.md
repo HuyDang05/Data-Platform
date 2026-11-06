@@ -41,6 +41,9 @@ feature spec.
 | M01 role-bound input/status V2 | L2-M01 | L2-M06 | CANDIDATE / V1 COMPATIBILITY VERIFIED |
 | M06 semantic batch/page/artifact/runtime V1 | L2-M06 | L2-M07/M08/L5 | DRAFT / LOCAL CONTRACT+DETERMINISTIC VERIFIED |
 | M08 review intake/outcome V1 | L2-M08 | L2-M05/M06/M07 | CANDIDATE / LOCAL PROTOCOL VERIFIED / M08 RUNTIME PENDING |
+| M08 quality/review/manifest/event V1 | L2-M08 | M01/L5/operators | CANDIDATE / LOCAL CONTRACT+RUNTIME VERIFIED |
+| M08 owner review outcome/receipt V2 | L2-M08 | L2-M05/M06/M07 | CANDIDATE / LOCAL PRODUCER-CONSUMER VERIFIED |
+| Final publication commit/receipt/lifecycle V3 | Layer 2 publication seam | M08/future Layer 3 | CANDIDATE / PRODUCTION-LIKE PLAINTEXT INTEGRITY VERIFIED / REAL LAYER3 BLOCKED |
 | M07 chunk/citation/policy/read contracts V1 | L2-M07 | L2-M08/L5/future retrieval | DRAFT / LOCAL CONTRACT+DETERMINISTIC VERIFIED |
 | M07 embedding profile/descriptor/result/vector-reference contracts V1 | L2-M07 | L2-M08/artifact port/future Layer 3 | DRAFT / LOCAL FAKE+INTEGRITY VERIFIED / REAL MODEL BLOCKED |
 | `StageArtifactRequestV2` / `ArtifactCatalogReferenceV2` | Layer 2 publication seam | M01-M08 application services and operations | CANDIDATE / LOCAL PRODUCER-STORAGE VERIFIED / LIVE S3 PENDING |
@@ -75,6 +78,11 @@ The M06 entries add local exact-reader compatibility, deterministic domain/appli
 owned `m06_*` persistence metadata, encrypted protected-content references and protocol-only M07/M08
 fixtures. They remain DRAFT/CANDIDATE: real provider credentials, approved calibration, live
 PostgreSQL/object storage/broker and the owner M08 runtime are external gates.
+
+The 2026-11-06 M08 implementation adds strict V1 quality/review/manifest events, capability-gated
+owner V2 and a distinct final-publication V3. Local schema, predecessor compatibility, owner
+producer-consumer and production-like decrypted-plaintext receipt checks pass. These rows remain
+`CANDIDATE`: live PostgreSQL/broker/object storage and a real Layer 3 V3 consumer are not evidenced.
 
 The M07 entries now have local owner/consumer, deterministic chunking, Unicode citation, security,
 cache/vector integrity, recovery and reference-only surface evidence dated 2026-11-06. They remain

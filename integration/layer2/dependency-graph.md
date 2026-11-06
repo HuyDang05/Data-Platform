@@ -55,3 +55,13 @@ are in `tests/layer2/contract/*/test_m07_*` and deterministic boundary evidence 
 it creates an immutable successor and never mutates a prior set. These local links do not prove a
 real model, live transports, the M08 owner runtime or final publication.
 
+M08 consumes only exact public producer sets and M01 generation/fence state. It evaluates the
+QR-001..016 bundle, owns human review/effect/wait-set state, composes an accepted-view manifest and
+calls the shared final-publication V3 port. Outcomes flow back through M05/M06/M07 public V2 owner
+contracts; reevaluation/final completion flow back through M01 V2. L5 uses M08 public readers and
+commands only. The V3 adapter is outbound and does not grant Layer 3 ownership to M08.
+
+Local M08 evidence proves these edges and tenant/reference bindings. Remaining blockers are real
+PostgreSQL/broker/object-store operation, independent load/chaos gates and a real Layer 3 consumer;
+see `evidence/l2-m08-quality-review-publication-2026-11-06.md`.
+

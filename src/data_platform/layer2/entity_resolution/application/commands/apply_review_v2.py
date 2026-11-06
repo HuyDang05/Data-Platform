@@ -5,6 +5,7 @@ from typing import Literal, Protocol
 
 from data_platform.layer2.entity_resolution.public.v2 import ApplyEntityReviewRequestV2
 from data_platform.layer2.quality_review.public.v1 import AppliedReviewReceiptV1
+from data_platform.layer2.quality_review.public.v2 import AppliedReviewReceiptV2, ReviewOutcomeV2
 
 
 class EntityReviewStoreV2(Protocol):
@@ -40,9 +41,9 @@ class ApplyEntityReviewV2:
             outcome.target.version,
         )
         result = None
-        state: Literal[
-            "APPLIED", "REJECTED_STALE", "REJECTED_INVALID", "REWORK_REQUESTED"
-        ] = "REJECTED_STALE"
+        state: Literal["APPLIED", "REJECTED_STALE", "REJECTED_INVALID", "REWORK_REQUESTED"] = (
+            "REJECTED_STALE"
+        )
         if current == outcome.target.checksum:
             if outcome.action == "REWORK":
                 state = "REWORK_REQUESTED"
@@ -65,4 +66,22 @@ class ApplyEntityReviewV2:
         return receipt
 
 
-__all__ = ["ApplyEntityReviewV2", "EntityReviewStoreV2"]
+class EntityReviewBridgeV2:
+    """Queryable receipt boundary for M08 V2 without exposing M05 repositories."""
+
+    def __init__(self) -> None:
+        self.receipts: dict[tuple[str, str], AppliedReviewReceiptV2] = {}
+
+    def query(self, organization_id: str, outcome_id: str) -> AppliedReviewReceiptV2 | None:
+        return self.receipts.get((organization_id, outcome_id))
+
+    def remember(
+        self, outcome: ReviewOutcomeV2, receipt: AppliedReviewReceiptV2
+    ) -> AppliedReviewReceiptV2:
+        if outcome.owner_module != "L2-M05" or receipt.outcome_id != outcome.outcome_id:
+            raise ValueError("entity review binding mismatch")
+        self.receipts[(outcome.organization_id, outcome.outcome_id)] = receipt
+        return receipt
+
+
+__all__ = ["ApplyEntityReviewV2", "EntityReviewBridgeV2", "EntityReviewStoreV2"]

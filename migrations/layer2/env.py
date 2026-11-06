@@ -16,6 +16,7 @@ from data_platform.layer2.document_extraction.infrastructure.db.models import Ba
 from data_platform.layer2.entity_resolution.infrastructure.db.models import Base as M05Base
 from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
 from data_platform.layer2.publication.infrastructure.db.models import Base as PublicationBase
+from data_platform.layer2.quality_review.infrastructure.db.models import Base as M08Base
 from data_platform.layer2.semantic_enrichment.infrastructure.db.models import Base as M06Base
 
 LAYER2_SCHEMA = "layer2_processing"
@@ -35,6 +36,7 @@ target_metadata = [
     M05Base.metadata,
     M06Base.metadata,
     M07Base.metadata,
+    M08Base.metadata,
     PublicationBase.metadata,
 ]
 
