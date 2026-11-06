@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m07:runtime-bridges:v1",
+  "title": "L2 M07 upstream, review and artifact bridge contracts",
+  "oneOf": [
+    { "$ref": "#/$defs/M07InputBundleV1" },
+    { "$ref": "#/$defs/AcceptedSemanticInputV1" },
+    { "$ref": "#/$defs/M07ReviewRequirementV1" },
+    { "$ref": "#/$defs/StageVectorArtifactRequestV1" },
+    { "$ref": "#/$defs/M07StepStatusV2" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "Id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "RefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization_id", "owner_module", "artifact_kind", "artifact_id", "version", "schema_version", "checksum"],
+      "properties": {
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "owner_module": { "type": "string", "pattern": "^L2-M0[1-8]$" },
+        "artifact_kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "schema_version": { "type": "string", "pattern": "^([1-9][0-9]*)\\.[0-9]+$" },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "InputRoleV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "artifact_ref", "required"],
+      "properties": {
+        "role": { "enum": ["NORMALIZED", "SEMANTIC"] },
+        "artifact_ref": { "$ref": "#/$defs/RefV1" },
+        "required": { "type": "boolean" }
+      }
+    },
+    "M07InputBundleV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "run_id", "step_run_id", "generation", "workflow_snapshot_ref", "input_roles", "chunk_policy_ref", "embedding_profile_ref", "access_policy_ref", "input_root", "fencing_token"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.input-bundle.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "run_id": { "type": "string", "format": "uuid" },
+        "step_run_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "workflow_snapshot_ref": { "$ref": "#/$defs/RefV1" },
+        "input_roles": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/InputRoleV1" } },
+        "chunk_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "embedding_profile_ref": { "$ref": "#/$defs/RefV1" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "input_root": { "$ref": "#/$defs/Sha256" },
+        "fencing_token": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "AcceptedSemanticInputV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "semantic_batch_ref", "acceptance_filter", "collection_root", "access_policy_ref"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.accepted-semantic-input.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "semantic_batch_ref": { "$ref": "#/$defs/RefV1" },
+        "acceptance_filter": { "const": "ACCEPTED_ONLY" },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" }
+      }
+    },
+    "M07ReviewRequirementV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "requirement_id", "run_id", "generation", "owner", "target_ref", "reason_codes", "evidence_root", "input_root", "policy_root", "fencing_token"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.review-requirement.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requirement_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "owner": { "const": "L2-M07" },
+        "target_ref": { "$ref": "#/$defs/RefV1" },
+        "reason_codes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "evidence_root": { "$ref": "#/$defs/Sha256" },
+        "input_root": { "$ref": "#/$defs/Sha256" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "fencing_token": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "StageVectorArtifactRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "idempotency_key", "artifact_kind", "profile_root", "payload_ref", "payload_checksum", "sidecar_ref", "sidecar_checksum", "access_policy_ref", "provenance_ref"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.stage-vector-artifact-request.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "idempotency_key": { "$ref": "#/$defs/Sha256" },
+        "artifact_kind": { "const": "EMBEDDING_VECTOR_SHARD" },
+        "profile_root": { "$ref": "#/$defs/Sha256" },
+        "payload_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "payload_checksum": { "$ref": "#/$defs/Sha256" },
+        "sidecar_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "sidecar_checksum": { "$ref": "#/$defs/Sha256" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "provenance_ref": { "$ref": "#/$defs/RefV1" }
+      }
+    },
+    "M07StepStatusV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "run_id", "step_run_id", "generation", "module_id", "state", "chunk_counts", "embedding_counts", "checkpoint_ref", "result_refs", "fencing_token"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.processing-step-status.v2" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "run_id": { "type": "string", "format": "uuid" },
+        "step_run_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "module_id": { "const": "L2-M07" },
+        "state": { "enum": ["RUNNING", "WAITING_REVIEW", "WAITING_DEPENDENCY", "SUCCEEDED", "FAILED", "CANCELLED"] },
+        "chunk_counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "embedding_counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "checkpoint_ref": { "$ref": "#/$defs/RefV1" },
+        "result_refs": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/RefV1" } },
+        "error_code": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retryable": { "type": "boolean" },
+        "fencing_token": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

@@ -39,3 +39,19 @@ also require the exact M05 batch/member/relation edge. Model modes additionally 
 M06 profile binding and never add a provider-to-domain import. M06 emits an intermediate sealed
 semantic batch to M07 and review requirements to the aggregate M08 node; M08 remains the final
 review/quality owner and can return immutable outcomes through public contracts.
+
+M07 is input-profile-aware. `DOCUMENT_TEXT` consumes the exact M04 normalized/evidence boundary and
+does not wait for M06. `RECORD_TEXT` additionally requires a versioned field-serialization assignment.
+`SEMANTIC_TEXT` is disabled by default and adds an exact accepted-only M06 batch dependency; review or
+ACL changes invalidate the dependent generation. M07 emits intermediate chunk/citation/embedding
+references to M08 and stages encrypted vector payload through the artifact port. It never owns a
+vector index or final publication.
+
+Local edge evidence (2026-11-06): M04 V2 exposes ordered chunking elements and exact evidence;
+M06 V1 exposes accepted semantic artifacts with optional `HUMAN_REVIEWED` basis; M01 V2 binds the
+M07 input/policy/profile/access roles; M07 emits only sealed references for M08. Contract fixtures
+are in `tests/layer2/contract/*/test_m07_*` and deterministic boundary evidence is in
+`evidence/l2-m07-chunking-embedding-2026-11-06.md`. Rework invalidates generation/input-root/fence;
+it creates an immutable successor and never mutates a prior set. These local links do not prove a
+real model, live transports, the M08 owner runtime or final publication.
+

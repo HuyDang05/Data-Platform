@@ -10,7 +10,15 @@ from pydantic import Field, model_validator
 
 from data_platform.layer2.contracts.v1.common import Sha256, StrictContract
 
-ExactOwner = Literal["L2-M01", "L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M08"]
+ExactOwner = Literal[
+    "L2-M01",
+    "L2-M03",
+    "L2-M04",
+    "L2-M05",
+    "L2-M06",
+    "L2-M07",
+    "L2-M08",
+]
 
 
 class InputRole(StrEnum):
@@ -20,6 +28,10 @@ class InputRole(StrEnum):
     POLICY_BUNDLE = "POLICY_BUNDLE"
     SCHEMA_ASSIGNMENT = "SCHEMA_ASSIGNMENT"
     MODEL_PROFILE = "MODEL_PROFILE"
+    SEMANTIC_BATCH = "SEMANTIC_BATCH"
+    CHUNK_POLICY = "CHUNK_POLICY"
+    EMBEDDING_PROFILE = "EMBEDDING_PROFILE"
+    ACCESS_POLICY = "ACCESS_POLICY"
 
 
 class ExactRefV1(StrictContract):

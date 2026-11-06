@@ -1882,7 +1882,21 @@ class SemanticEnrichmentExecutor:
         return self._consume(command)
 
 
+class ChunkingEmbeddingExecutor:
+    """Consume only an exact M07 V1 step request through the M07 facade."""
+
+    def __init__(self, plan: Any) -> None:
+        self._plan = plan
+
+    def __call__(self, payload: dict[str, object]) -> object:
+        from data_platform.layer2.chunking_embedding.public.v1 import M07StepRequestV1
+
+        command = M07StepRequestV1.model_validate(payload)
+        return self._plan(command)
+
+
 __all__ = [
+    "ChunkingEmbeddingExecutor",
     "DocumentExtractionExecutor",
     "EntityResolutionExecutor",
     "MongoNormalizationExecutor",

@@ -25,6 +25,10 @@ REASON_MESSAGES_VI = {
         "\u0110\u01b0\u1eddng tr\u00edch xu\u1ea5t t\u00e0i li\u1ec7u n\u00e0y "
         "ch\u01b0a \u0111\u01b0\u1ee3c tri\u1ec3n khai."
     ),
+    "L2-EMBEDDING-PROFILE-MISSING": "Chưa cấu hình embedding profile bất biến cho M07.",
+    "TEST_FAKE_NOT_REAL": (
+        "Profile TEST_FAKE chỉ dùng cho kiểm thử, không phải khả năng model thật."
+    ),
 }
 
 
@@ -33,6 +37,15 @@ def project_layer2_capabilities() -> dict[str, object]:
         "modules": {
             "L2-M02": [item.model_dump(mode="json") for item in M02_CAPABILITIES],
             "L2-M03": [item.model_dump(mode="json") for item in M03_CAPABILITIES],
+            "L2-M07": {
+                "available": False,
+                "execution_kind": None,
+                "chunk_counts": {},
+                "embedding_counts": {},
+                "profile_ref": None,
+                "blocking_reasons": ["L2-EMBEDDING-PROFILE-MISSING"],
+                "final_publication_available": False,
+            },
         },
         "reason_messages_vi": dict(REASON_MESSAGES_VI),
     }

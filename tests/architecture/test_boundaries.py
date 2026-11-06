@@ -107,7 +107,8 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
                 "database_api_mcp_ingestion",
                 "document_extraction",
                 "cleaning_normalization",
-                    "entity_resolution",
+                "entity_resolution",
+                "chunking_embedding",
             }:
                 assert package.__all__ == ()
 
@@ -290,3 +291,23 @@ def test_document_extraction_domain_and_public_boundary_are_framework_free() -> 
     )
     assert "document_extraction.infrastructure" not in application
     assert "layer3" not in application.lower()
+
+
+@pytest.mark.architecture
+def test_m07_domain_owner_and_vector_index_boundaries() -> None:
+    root = Path("src/data_platform/layer2/chunking_embedding")
+    domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
+    application = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
+    )
+    infrastructure = "\n".join(
+        path.read_text(encoding="utf-8") for path in (root / "infrastructure").rglob("*.py")
+    )
+    assert all(
+        name not in domain
+        for name in ("pydantic", "sqlalchemy", "celery", "httpx", "torch", "transformers")
+    )
+    assert "semantic_enrichment.domain" not in application
+    assert "cleaning_normalization.domain" not in application
+    assert "layer3" not in (domain + application + infrastructure).lower()
+    assert "vector_index" not in (domain + application + infrastructure).lower()

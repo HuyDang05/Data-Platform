@@ -9,6 +9,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer2.chunking_embedding.infrastructure.db.models import Base as M07Base
 from data_platform.layer2.cleaning_normalization.infrastructure.db.models import Base as M04Base
 from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import Base as M02Base
 from data_platform.layer2.document_extraction.infrastructure.db.models import Base as M03Base
@@ -33,6 +34,7 @@ target_metadata = [
     M04Base.metadata,
     M05Base.metadata,
     M06Base.metadata,
+    M07Base.metadata,
     PublicationBase.metadata,
 ]
 

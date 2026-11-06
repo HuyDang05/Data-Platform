@@ -21,6 +21,13 @@ class ExactSemanticArtifactRefV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     checksum: Sha256
     disposition: Literal["ACCEPTED", "REVIEW_REQUIRED", "REJECTED", "SUPERSEDED"]
+    acceptance_basis: Literal["MACHINE", "HUMAN_REVIEWED"] | None = None
+
+    @model_validator(mode="after")
+    def accepted_basis_matches_disposition(self) -> Self:
+        if self.disposition != "ACCEPTED" and self.acceptance_basis is not None:
+            raise ValueError("non-accepted semantic artifacts cannot claim acceptance")
+        return self
 
 
 class DispositionCountsV1(StrictContract):

@@ -19,7 +19,7 @@ from data_platform.layer2.processing_workflow.public.v1.common import (
 )
 from data_platform.layer2.processing_workflow.public.v1.steps import StepOperation
 
-from .references import ExactRefV1, ModuleInputBundleV1
+from .references import ExactRefV1, InputRole, ModuleInputBundleV1
 
 _OPERATION_OWNER: dict[StepOperation, ModuleId] = {
     "INGEST_RECORDS": "L2-M02",
@@ -64,6 +64,17 @@ class ProcessingStepCommandV2(StrictContract):
             raise ValueError("input bundle run must match workflow context")
         if self.attempt > self.max_attempts:
             raise ValueError("attempt exceeds max_attempts")
+        if self.target_module == "L2-M07":
+            roles = {item.role for item in self.input_bundle.inputs}
+            if not ({InputRole.NORMALIZATION_BATCH, InputRole.SEMANTIC_BATCH} & roles):
+                raise ValueError("M07 requires normalized or semantic input")
+            required = {
+                InputRole.CHUNK_POLICY,
+                InputRole.EMBEDDING_PROFILE,
+                InputRole.ACCESS_POLICY,
+            }
+            if not required <= roles:
+                raise ValueError("M07 requires exact chunk, embedding and access profiles")
         return self
 
 
@@ -93,6 +104,7 @@ class ProcessingStepStatusV2(StrictContract):
     evidence: tuple[EvidenceReferenceV1, ...] = Field(default=(), max_length=64)
     reason_code: ReasonCode | None = None
     retryable: bool = False
+    progress_counts: dict[str, int] = Field(default_factory=dict)
     occurred_at: datetime
     correlation: CorrelationV1
 
@@ -105,6 +117,8 @@ class ProcessingStepStatusV2(StrictContract):
 
     @model_validator(mode="after")
     def valid_outcome(self) -> Self:
+        if any(not key or value < 0 for key, value in self.progress_counts.items()):
+            raise ValueError("progress counts require non-empty names and non-negative values")
         failed = self.state in {"FAILED_RETRYABLE", "FAILED_TERMINAL"}
         if failed and self.reason_code is None:
             raise ValueError("failure status requires a safe reason code")

@@ -1,3 +1,5 @@
-"""Reserved application boundary; intentionally empty."""
+"""L2-M07 application boundary."""
 
-__all__: tuple[str, ...] = ()
+from .models import AuthorizationContext, CommandResult, PlanChunkSetCommand
+
+__all__ = ["AuthorizationContext", "CommandResult", "PlanChunkSetCommand"]

@@ -33,10 +33,27 @@ M06_SEMANTIC_WORKER_ROUTE = StepWorkerRoute(
     "layer2.m06.semantic-enrichment.v1",
 )
 
+M07_CHUNKING_WORKER_ROUTE = StepWorkerRoute(
+    "L2-M07",
+    "layer2.m07.plan_chunk_set",
+    "layer2.m07.chunking-embedding.v1",
+)
+
 
 def semantic_worker_route(*, exact_contracts_composed: bool) -> StepWorkerRoute | None:
     """Expose M06 only after its exact upstream and registry adapters are composed."""
     return M06_SEMANTIC_WORKER_ROUTE if exact_contracts_composed else None
+
+
+def chunking_worker_route(
+    *, exact_contracts_composed: bool, profile_available: bool, required_adapters_composed: bool
+) -> StepWorkerRoute | None:
+    """Expose M07 only when contracts, exact profile and adapters are ready."""
+    return (
+        M07_CHUNKING_WORKER_ROUTE
+        if all((exact_contracts_composed, profile_available, required_adapters_composed))
+        else None
+    )
 
 
 LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
@@ -82,7 +99,9 @@ def register_layer2_step_workers(
 __all__ = [
     "LAYER2_STEP_WORKER_ROUTES",
     "M06_SEMANTIC_WORKER_ROUTE",
+    "M07_CHUNKING_WORKER_ROUTE",
     "StepWorkerRoute",
+    "chunking_worker_route",
     "register_layer2_step_workers",
     "semantic_worker_route",
 ]

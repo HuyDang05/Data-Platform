@@ -21,6 +21,9 @@ class SnapshotNode:
     target_module: str
     operation: str
     activation_mode: str
+    input_profile: str | None = None
+    chunk_policy_root: str | None = None
+    embedding_profile_root: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +82,12 @@ def build_snapshot(
             key = f"{asset.asset_id}:{suffix}"
             nodes.append(
                 SnapshotNode(
-                    key, asset.asset_id, module, operation, "CONDITIONAL" if enabled else "DISABLED"
+                    key,
+                    asset.asset_id,
+                    module,
+                    operation,
+                    "CONDITIONAL" if enabled else "DISABLED",
+                    "DOCUMENT_TEXT" if module == "L2-M07" else None,
                 )
             )
             predecessor = normalize
@@ -148,4 +156,21 @@ def build_snapshot(
     )
 
 
-__all__ = ["SnapshotEdge", "SnapshotNode", "WorkflowSnapshot", "build_snapshot"]
+def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enabled: bool) -> str:
+    """Resolve the exact M07 dependency without silently falling back."""
+    if input_profile in {"DOCUMENT_TEXT", "RECORD_TEXT"}:
+        return f"{asset_id}:normalize"
+    if input_profile == "SEMANTIC_TEXT" and semantic_enabled:
+        return f"{asset_id}:semantics"
+    if input_profile == "SEMANTIC_TEXT":
+        raise ValueError("SEMANTIC_TEXT requires an enabled accepted M06 dependency")
+    raise ValueError("unsupported M07 input profile")
+
+
+__all__ = [
+    "SnapshotEdge",
+    "SnapshotNode",
+    "WorkflowSnapshot",
+    "build_snapshot",
+    "select_m07_predecessor",
+]

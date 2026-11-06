@@ -1,3 +1,6 @@
-"""Reserved infrastructure boundary; intentionally empty."""
+"""L2-M07 infrastructure adapters."""
 
-__all__: tuple[str, ...] = ()
+from .cache import InMemoryEmbeddingCache
+from .profile_registry import ProfileRegistration, ProfileRegistry
+
+__all__ = ["InMemoryEmbeddingCache", "ProfileRegistration", "ProfileRegistry"]

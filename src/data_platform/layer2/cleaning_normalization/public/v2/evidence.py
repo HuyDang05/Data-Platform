@@ -69,7 +69,7 @@ class EvidenceReadRequestV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["READ_EVIDENCE"] = "READ_EVIDENCE"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M06", "L2-M08"]
+    consumer_module: Literal["L2-M06", "L2-M07", "L2-M08"]
     evidence_refs: tuple[ExactRefV1, ...] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")

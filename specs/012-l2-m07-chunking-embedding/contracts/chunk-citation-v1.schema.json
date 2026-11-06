@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m07:chunk-citation:v1",
+  "title": "L2 M07 chunk and citation contracts V1",
+  "oneOf": [
+    { "$ref": "#/$defs/ChunkPolicyV1" },
+    { "$ref": "#/$defs/ChunkSpanV1" },
+    { "$ref": "#/$defs/ChunkCitationMapV1" },
+    { "$ref": "#/$defs/ChunkLinkV1" },
+    { "$ref": "#/$defs/DocumentChunkV1" },
+    { "$ref": "#/$defs/ChunkSetManifestV1" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "Id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "RefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization_id", "owner_module", "artifact_kind", "artifact_id", "version", "schema_version", "checksum"],
+      "properties": {
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "owner_module": { "type": "string", "pattern": "^L2-M0[1-8]$" },
+        "artifact_kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "schema_version": { "type": "string", "pattern": "^([1-9][0-9]*)\\.[0-9]+$" },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ChunkPolicyV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "policy_id", "version", "checksum", "input_mode", "tokenizer_ref", "min_tokens", "target_tokens", "hard_max_tokens", "overlap_tokens", "boundary_rules_ref", "dependency_rules_ref", "low_value_rules_ref", "table_linearization_version", "render_profile_ref", "masking_policy_ref", "access_policy_ref"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-policy.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "policy_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "checksum": { "$ref": "#/$defs/Sha256" },
+        "input_mode": { "enum": ["DOCUMENT_TEXT", "RECORD_TEXT", "SEMANTIC_TEXT"] },
+        "tokenizer_ref": { "$ref": "#/$defs/RefV1" },
+        "min_tokens": { "const": 200 },
+        "target_tokens": { "const": 500 },
+        "hard_max_tokens": { "const": 700 },
+        "overlap_tokens": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "boundary_rules_ref": { "$ref": "#/$defs/RefV1" },
+        "dependency_rules_ref": { "$ref": "#/$defs/RefV1" },
+        "low_value_rules_ref": { "$ref": "#/$defs/RefV1" },
+        "table_linearization_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "record_serialization_ref": { "$ref": "#/$defs/RefV1" },
+        "render_profile_ref": { "$ref": "#/$defs/RefV1" },
+        "masking_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "max_repack_passes": { "const": 2 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "input_mode": { "const": "RECORD_TEXT" } }, "required": ["input_mode"] },
+          "then": { "required": ["record_serialization_ref"] }
+        }
+      ]
+    },
+    "ChunkSpanV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "span_id", "chunk_artifact_id", "source_ref", "start_cp", "end_cp_exclusive", "role", "evidence_ref"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-span.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "span_id": { "$ref": "#/$defs/Id" },
+        "chunk_artifact_id": { "$ref": "#/$defs/Id" },
+        "source_ref": { "$ref": "#/$defs/RefV1" },
+        "start_cp": { "type": "integer", "minimum": 0 },
+        "end_cp_exclusive": { "type": "integer", "minimum": 1 },
+        "role": { "enum": ["PRIMARY", "OVERLAP", "HEADER_CONTEXT", "DEPENDENCY_CONTEXT"] },
+        "evidence_ref": { "$ref": "#/$defs/RefV1" }
+      }
+    },
+    "CitationSegmentV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["render_start_cp", "render_end_cp_exclusive", "kind"],
+      "properties": {
+        "render_start_cp": { "type": "integer", "minimum": 0 },
+        "render_end_cp_exclusive": { "type": "integer", "minimum": 1 },
+        "kind": { "enum": ["SOURCE", "GENERATED_SEPARATOR", "GENERATED_LABEL", "MASK_TOKEN"] },
+        "source_span_ref": { "$ref": "#/$defs/RefV1" },
+        "transform_ref": { "$ref": "#/$defs/RefV1" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["SOURCE", "MASK_TOKEN"] } }, "required": ["kind"] },
+          "then": { "required": ["source_span_ref"] }
+        }
+      ]
+    },
+    "ChunkCitationMapV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "citation_map_id", "version", "chunk_ref", "rendered_text_checksum", "rendered_length_cp", "segments", "citation_coverage_bp", "access_policy_ref", "checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-citation-map.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "citation_map_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "chunk_ref": { "$ref": "#/$defs/RefV1" },
+        "rendered_text_checksum": { "$ref": "#/$defs/Sha256" },
+        "rendered_length_cp": { "type": "integer", "minimum": 0 },
+        "segments": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/CitationSegmentV1" } },
+        "citation_coverage_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ChunkLinkV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "link_id", "from_chunk_ref", "to_chunk_ref", "kind", "justification_ref", "access_policy_ref"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-link.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "link_id": { "$ref": "#/$defs/Id" },
+        "from_chunk_ref": { "$ref": "#/$defs/RefV1" },
+        "to_chunk_ref": { "$ref": "#/$defs/RefV1" },
+        "kind": { "enum": ["NEXT", "PREVIOUS", "SAME_SECTION", "CONDITION_DEPENDENCY", "TABLE_CONTINUATION"] },
+        "justification_ref": { "$ref": "#/$defs/RefV1" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" }
+      }
+    },
+    "DocumentChunkV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "artifact_id", "version", "chunk_set_id", "chunk_key", "ordinal", "input_mode", "source_version_refs", "ordered_span_refs", "section_path", "chunk_policy_ref", "tokenizer_ref", "render_profile_ref", "text_ref", "text_checksum", "token_count", "context_token_count", "citation_map_ref", "access_policy_ref", "sensitivity", "oversized", "incomplete_context", "content_state", "embedding_state", "content_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.document-chunk.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "$ref": "#/$defs/Sha256" },
+        "version": { "type": "integer", "minimum": 1 },
+        "chunk_set_id": { "$ref": "#/$defs/Id" },
+        "chunk_key": { "$ref": "#/$defs/Sha256" },
+        "ordinal": { "type": "integer", "minimum": 0 },
+        "input_mode": { "enum": ["DOCUMENT_TEXT", "RECORD_TEXT", "SEMANTIC_TEXT"] },
+        "source_version_refs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/RefV1" } },
+        "ordered_span_refs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/RefV1" } },
+        "section_path": { "type": "array", "items": { "type": "string", "maxLength": 512 } },
+        "chunk_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "tokenizer_ref": { "$ref": "#/$defs/RefV1" },
+        "render_profile_ref": { "$ref": "#/$defs/RefV1" },
+        "text_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "text_checksum": { "$ref": "#/$defs/Sha256" },
+        "token_count": { "type": "integer", "minimum": 0 },
+        "context_token_count": { "type": "integer", "minimum": 0, "maximum": 700 },
+        "citation_map_ref": { "$ref": "#/$defs/RefV1" },
+        "access_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "sensitivity": { "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"] },
+        "oversized": { "type": "boolean" },
+        "oversize_reason": { "enum": ["INDIVISIBLE_BLOCK", "OVERSIZE_MODEL_LIMIT"] },
+        "under_min_reason": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "low_value_reason": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "semantic_dependency_refs": { "type": "array", "items": { "$ref": "#/$defs/RefV1" } },
+        "incomplete_context": { "type": "boolean" },
+        "content_state": { "enum": ["GENERATED", "VALIDATED", "SKIPPED_LOW_VALUE", "FAILED"] },
+        "embedding_state": { "enum": ["NOT_REQUESTED", "QUEUED", "EMBEDDED", "NOT_EMBEDDED_POLICY", "FAILED"] },
+        "content_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ChunkSetManifestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "chunk_set_id", "version", "session_id", "source_roots", "chunk_policy_ref", "embedding_profile_ref", "ordered_chunks_ref", "chunk_count", "counts_by_content_state", "counts_by_embedding_state", "coverage_summary_ref", "state", "collection_root"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-set-manifest.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chunk_set_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "session_id": { "type": "string", "format": "uuid" },
+        "source_roots": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Sha256" } },
+        "chunk_policy_ref": { "$ref": "#/$defs/RefV1" },
+        "embedding_profile_ref": { "$ref": "#/$defs/RefV1" },
+        "ordered_chunks_ref": { "$ref": "#/$defs/RefV1" },
+        "chunk_count": { "type": "integer", "minimum": 0 },
+        "counts_by_content_state": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "counts_by_embedding_state": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "coverage_summary_ref": { "$ref": "#/$defs/RefV1" },
+        "skipped_elements_ref": { "$ref": "#/$defs/RefV1" },
+        "supersession_map_ref": { "$ref": "#/$defs/RefV1" },
+        "state": { "enum": ["DRAFT", "READY", "COMMITTED", "SUPERSEDED"] },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "terminal_checkpoint_ref": { "$ref": "#/$defs/RefV1" }
+      }
+    }
+  }
+}

@@ -22,7 +22,7 @@ claim production readiness. Live Atlas/Drive evidence remains pending.
 | CP-L2-FND | Layer 2 package/contracts/architecture/migration/fixtures/local sink | PASS — LOCAL FOUNDATION | `evidence/layer2-foundation-2026-10-26.md` | any M01–M08 business behavior or production Layer 3 |
 | CP-L2-01 | M01 plus M02/M03 intake paths | IN PROGRESS — LOCAL M01+M02+M03 VERIFIED; LIVE ATLAS/DRIVE/POSTGRES/TRANSPORT AND PRODUCTION CONTENT STORE PENDING | M01/M02 evidence plus `evidence/cp-l2-01-m01-m03-checkpoint-2026-10-27.md` and `evidence/cp-l2-01-m03-document-extraction-2026-10-27.md` | live providers, production persistence/broker/content store or downstream readiness |
 | CP-L2-02 | M04 normalized outputs | IN PROGRESS — LOCAL M04 VERIFIED; LIVE/PRODUCTION GATES PENDING | M03 boundary evidence plus `evidence/l2-m04-data-cleaning-normalization-2026-10-28.md` | published contracts, live providers, production persistence/transport/content or downstream acceptance |
-| CP-L2-03 | M05/M06/M07 enriched outputs | IN PROGRESS — LOCAL M05+M06 INTERMEDIATE VERIFIED; M07 AND LIVE/PRODUCTION GATES PENDING | M05 evidence plus `evidence/l2-m06-semantic-enrichment-2026-11-05.md` | final review/publication, embedding completeness, live providers or production readiness |
+| CP-L2-03 | M05/M06/M07 enriched outputs | IN PROGRESS — LOCAL M05+M06+M07 INTERMEDIATE VERIFIED; REAL/LIVE/PRODUCTION GATES PENDING | M05/M06 evidence plus `evidence/l2-m07-chunking-embedding-2026-11-06.md` | real-model acceptance, final review/publication, live providers or production readiness |
 | CP-L2-04 | M08 quality/review acceptance | NOT STARTED | none | Layer 2 release readiness |
 
 The 2026-10-27 M03 evidence adds local deterministic PDF/DOCX/TXT extraction, crash recovery,
@@ -43,3 +43,10 @@ and production persistence/transport/index adapters remain outstanding. CP-L2-04
 The 2026-11-06 M06 checkpoint run records CP-M06-C/D/A/I/S/T local verification. CP-L2-03 is not
 promoted because M07, approved calibration, real provider evaluation and live production adapters
 remain pending. CP-L2-04 remains not started because M08 final publication is outside M06 ownership.
+
+The 2026-11-06 M07 run adds local contract, deterministic chunk/citation, cache/vector integrity,
+security, recovery, bounded-work and fake-provider evidence. CP-L2-03 remains IN PROGRESS because
+the pinned real-model smoke is blocked by configuration and live PostgreSQL/object storage/broker
+were not exercised. CP-L2-04 remains NOT STARTED: M08 owns required-group acceptance and final
+publication, and the M07 fake/intermediate path cannot promote that gate.
+

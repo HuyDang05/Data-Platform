@@ -1,5 +1,6 @@
 """Exact sealed normalization batch contracts for downstream consumers."""
 
+from enum import StrEnum
 from typing import Literal, Self
 from uuid import UUID
 
@@ -15,6 +16,46 @@ from ..v1.outputs import NormalizedOutputV1
 class OutputKindCountV2(StrictContract):
     output_kind: OutputKind
     count: int = Field(ge=0)
+
+
+class ChunkingStructuralRole(StrEnum):
+    DOCUMENT_ROOT = "DOCUMENT_ROOT"
+    HEADING = "HEADING"
+    PARAGRAPH = "PARAGRAPH"
+    LIST_ITEM = "LIST_ITEM"
+    TABLE_ROW = "TABLE_ROW"
+    CODE_BLOCK = "CODE_BLOCK"
+    JSON_BLOCK = "JSON_BLOCK"
+    RECORD_FIELD = "RECORD_FIELD"
+
+
+class ChunkingSourceGranularity(StrEnum):
+    FIELD = "FIELD"
+    ELEMENT = "ELEMENT"
+    SPAN = "SPAN"
+    CELL = "CELL"
+
+
+class NormalizedChunkingElementV2(StrictContract):
+    organization_id: str = Field(min_length=1, max_length=64)
+    normalized_output_ref: ExactRefV1
+    element_id: str = Field(min_length=1, max_length=128)
+    ordered_index: int = Field(ge=0)
+    structural_role: ChunkingStructuralRole
+    section_path: tuple[str, ...] = Field(default=(), max_length=32)
+    normalized_text_ref: str = Field(min_length=1, max_length=1024)
+    normalized_text_checksum: Sha256
+    evidence_ref: ExactRefV1
+    source_granularity: ChunkingSourceGranularity
+    access_policy_ref: ExactRefV1
+    sensitivity: Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+
+    @model_validator(mode="after")
+    def exact_tenant(self) -> Self:
+        refs = (self.normalized_output_ref, self.evidence_ref, self.access_policy_ref)
+        if any(ref.organization_id != self.organization_id for ref in refs):
+            raise ValueError("chunking element references must belong to the same organization")
+        return self
 
 
 class NormalizationBatchReferenceV2(StrictContract):
@@ -55,10 +96,14 @@ class NormalizationBatchPageV2(StrictContract):
     outputs: tuple[NormalizedOutputV1, ...] = Field(max_length=500)
     next_cursor: str | None = Field(default=None, max_length=4096)
     page_checksum: Sha256
+    chunking_elements: tuple[NormalizedChunkingElementV2, ...] = Field(default=(), max_length=500)
 
 
 __all__ = [
+    "ChunkingSourceGranularity",
+    "ChunkingStructuralRole",
     "NormalizationBatchPageV2",
     "NormalizationBatchReferenceV2",
+    "NormalizedChunkingElementV2",
     "OutputKindCountV2",
 ]

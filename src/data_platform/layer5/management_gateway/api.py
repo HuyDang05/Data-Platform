@@ -63,6 +63,36 @@ def create_management_router() -> APIRouter:
     def layer2_capabilities() -> dict[str, object]:
         return project_layer2_capabilities()
 
+    @router.post("/layer2/m07/chunks/read")
+    def m07_chunk_metadata(
+        service: Layer2Service, payload: Annotated[dict[str, Any], Body()]
+    ) -> dict[str, Any]:
+        from data_platform.layer2.chunking_embedding.public.v1.reader import ExactChunkReadRequestV1
+
+        return service.m07_chunk_metadata(ExactChunkReadRequestV1.model_validate(payload))
+
+    @router.post("/layer2/m07/citations/resolve")
+    def m07_citation_metadata(
+        service: Layer2Service, payload: Annotated[dict[str, Any], Body()]
+    ) -> dict[str, Any]:
+        from data_platform.layer2.chunking_embedding.public.v1.reader import (
+            CitationResolveRequestV1,
+        )
+
+        return service.m07_citation_metadata(CitationResolveRequestV1.model_validate(payload))
+
+    @router.post("/layer2/m07/embeddings/status")
+    def m07_embedding_status(
+        service: Layer2Service, payload: Annotated[dict[str, Any], Body()]
+    ) -> dict[str, Any]:
+        from data_platform.layer2.chunking_embedding.public.v1.reader import (
+            EmbeddingDescriptorReadRequestV1,
+        )
+
+        return service.m07_embedding_status(
+            EmbeddingDescriptorReadRequestV1.model_validate(payload)
+        )
+
     @router.get("/layer2/overview")
     def layer2_overview(
         service: Layer2Service,

@@ -1,3 +1,5 @@
-"""Reserved public boundary; intentionally empty."""
+"""Versioned public boundary for L2-M07."""
 
-__all__: tuple[str, ...] = ()
+from . import v1
+
+__all__ = ["v1"]

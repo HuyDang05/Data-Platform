@@ -19,6 +19,12 @@ Canonical identifiers, in dependency order:
 11. `011-l2-m06-semantic-enrichment` — DRAFT; semantic enrichment, typed claims/relations,
     temporal assessment, evidence/confidence and bounded model modes
 
+12. `012-l2-m07-chunking-embedding` — DRAFT; structure-aware stable chunks, exact citations,
+    access-aware embedding descriptors and encrypted vector artifact references
+
+13. `013-l2-m08-quality-review-publication` — DRAFT; deterministic quality gate, durable review
+    workflow, accepted-view manifest lifecycle and receipt-verified final publication
+
 Layer 1 operational gaps are listed in `integration/layer1/layer1-operational-gap-report.md`.
 Layer 2 specifications remain DRAFT until their own planning, implementation and evidence gates.
 Do not create provider-, route-, or checkpoint-level specifications. Each Layer 2 directory must

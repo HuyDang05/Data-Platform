@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m07:reader-events:v1",
+  "title": "L2 M07 reader and sealed event contracts V1",
+  "oneOf": [
+    { "$ref": "#/$defs/ChunkSetReadRequestV1" },
+    { "$ref": "#/$defs/ChunkPageV1" },
+    { "$ref": "#/$defs/CitationResolveRequestV1" },
+    { "$ref": "#/$defs/EmbeddingDescriptorPageV1" },
+    { "$ref": "#/$defs/VectorPayloadOpenRequestV1" },
+    { "$ref": "#/$defs/EventEnvelopeV1" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "Id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "RefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization_id", "artifact_id", "version", "schema_version", "checksum"],
+      "properties": {
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "schema_version": { "type": "string", "pattern": "^([1-9][0-9]*)\\.[0-9]+$" },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "AuthorizationContextV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal_id", "organization_id", "purpose", "current_policy_revision"],
+      "properties": {
+        "principal_id": { "$ref": "#/$defs/Id" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "current_policy_revision": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "ChunkSetReadRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "chunk_set_id", "version", "collection_root", "authorization"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-set-read-request.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chunk_set_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "authorization": { "$ref": "#/$defs/AuthorizationContextV1" }
+      }
+    },
+    "ChunkPageV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "chunk_set_id", "version", "collection_root", "items", "page_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.chunk-page.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chunk_set_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "items": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/RefV1" } },
+        "next_cursor": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "page_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "CitationResolveRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "chunk_ref", "citation_map_ref", "authorization"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.citation-resolve-request.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chunk_ref": { "$ref": "#/$defs/RefV1" },
+        "citation_map_ref": { "$ref": "#/$defs/RefV1" },
+        "authorization": { "$ref": "#/$defs/AuthorizationContextV1" }
+      }
+    },
+    "EmbeddingDescriptorPageV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "embedding_set_id", "version", "collection_root", "items", "page_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.embedding-descriptor-page.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "embedding_set_id": { "$ref": "#/$defs/Id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "items": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/RefV1" } },
+        "next_cursor": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "page_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "VectorPayloadOpenRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "descriptor_ref", "vector_ref", "expected_profile_root", "authorization"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m07.vector-payload-open-request.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "descriptor_ref": { "$ref": "#/$defs/RefV1" },
+        "vector_ref": { "$ref": "#/$defs/RefV1" },
+        "expected_profile_root": { "$ref": "#/$defs/Sha256" },
+        "authorization": { "$ref": "#/$defs/AuthorizationContextV1" }
+      }
+    },
+    "EventEnvelopeV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "event_id", "event_type", "schema_version", "organization_id", "aggregate_id", "aggregate_version", "occurred_at", "correlation_id", "payload_ref", "payload_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.event-envelope.v1" },
+        "event_id": { "type": "string", "format": "uuid" },
+        "event_type": { "enum": ["layer2.chunk-set.sealed.v1", "layer2.embedding-set.sealed.v1"] },
+        "schema_version": { "const": "1.0" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "aggregate_id": { "$ref": "#/$defs/Id" },
+        "aggregate_version": { "type": "integer", "minimum": 1 },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "correlation_id": { "type": "string", "format": "uuid" },
+        "causation_id": { "type": "string", "format": "uuid" },
+        "payload_ref": { "$ref": "#/$defs/RefV1" },
+        "payload_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  }
+}
