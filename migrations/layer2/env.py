@@ -15,6 +15,7 @@ from data_platform.layer2.document_extraction.infrastructure.db.models import Ba
 from data_platform.layer2.entity_resolution.infrastructure.db.models import Base as M05Base
 from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
 from data_platform.layer2.publication.infrastructure.db.models import Base as PublicationBase
+from data_platform.layer2.semantic_enrichment.infrastructure.db.models import Base as M06Base
 
 LAYER2_SCHEMA = "layer2_processing"
 VERSION_TABLE = "alembic_version_layer2"
@@ -31,6 +32,7 @@ target_metadata = [
     M03Base.metadata,
     M04Base.metadata,
     M05Base.metadata,
+    M06Base.metadata,
     PublicationBase.metadata,
 ]
 

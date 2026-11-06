@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m06:semantic-batch-reader:v1",
+  "title": "L2 M06 sealed semantic batch reader V1",
+  "oneOf": [
+    { "$ref": "#/$defs/SemanticBatchReferenceV1" },
+    { "$ref": "#/$defs/SemanticBatchPageV1" },
+    { "$ref": "#/$defs/SemanticArtifactReadResponseV1" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "ExactArtifactRefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization_id", "artifact_id", "logical_id", "version", "artifact_kind", "schema_version", "checksum", "disposition"],
+      "properties": {
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logical_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "artifact_kind": {
+          "type": "string",
+          "enum": ["SEMANTIC_METADATA", "ENRICHMENT_VALUE", "ENTITY_MENTION", "SEMANTIC_CLAIM", "RELATIONSHIP_CLAIM", "DERIVED_ASSESSMENT"]
+        },
+        "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+        "checksum": { "$ref": "#/$defs/Sha256" },
+        "disposition": { "type": "string", "enum": ["ACCEPTED", "REVIEW_REQUIRED", "REJECTED", "SUPERSEDED"] }
+      }
+    },
+    "DispositionCountsV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "review_required", "rejected"],
+      "properties": {
+        "accepted": { "type": "integer", "minimum": 0 },
+        "review_required": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SemanticBatchReferenceV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "batch_id", "version", "run_id", "step_id", "generation", "state", "page_count", "artifact_count", "counts", "collection_root", "input_root", "context_root", "policy_root", "schema_root"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.semantic-batch-reference.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "batch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "run_id": { "type": "string", "format": "uuid" },
+        "step_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "state": { "const": "SEALED" },
+        "page_count": { "type": "integer", "minimum": 1 },
+        "artifact_count": { "type": "integer", "minimum": 0 },
+        "counts": { "$ref": "#/$defs/DispositionCountsV1" },
+        "collection_root": { "$ref": "#/$defs/Sha256" },
+        "input_root": { "$ref": "#/$defs/Sha256" },
+        "context_root": { "$ref": "#/$defs/Sha256" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "schema_root": { "$ref": "#/$defs/Sha256" },
+        "profile_digest": { "$ref": "#/$defs/Sha256" },
+        "sealed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SemanticBatchPageV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "batch_id", "batch_version", "page_number", "items", "page_root"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.semantic-batch-page.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "batch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batch_version": { "type": "integer", "minimum": 1 },
+        "page_number": { "type": "integer", "minimum": 1 },
+        "items": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/ExactArtifactRefV1" } },
+        "next_page_number": { "type": "integer", "minimum": 2 },
+        "page_root": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "SemanticArtifactReadResponseV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "reference", "payload_ref", "payload_checksum", "evidence_root", "policy_root", "context_root"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.semantic-artifact-read-response.v1" },
+        "reference": { "$ref": "#/$defs/ExactArtifactRefV1" },
+        "payload_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "payload_checksum": { "$ref": "#/$defs/Sha256" },
+        "evidence_root": { "$ref": "#/$defs/Sha256" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "context_root": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  }
+}
+

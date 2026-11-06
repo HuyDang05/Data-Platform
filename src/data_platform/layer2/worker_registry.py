@@ -27,6 +27,18 @@ class StepWorkerRoute:
     queue: str
 
 
+M06_SEMANTIC_WORKER_ROUTE = StepWorkerRoute(
+    "L2-M06",
+    "layer2.m06.consume_semantic_step",
+    "layer2.m06.semantic-enrichment.v1",
+)
+
+
+def semantic_worker_route(*, exact_contracts_composed: bool) -> StepWorkerRoute | None:
+    """Expose M06 only after its exact upstream and registry adapters are composed."""
+    return M06_SEMANTIC_WORKER_ROUTE if exact_contracts_composed else None
+
+
 LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
     "L2-M03": StepWorkerRoute(
         "L2-M03",
@@ -69,6 +81,8 @@ def register_layer2_step_workers(
 
 __all__ = [
     "LAYER2_STEP_WORKER_ROUTES",
+    "M06_SEMANTIC_WORKER_ROUTE",
     "StepWorkerRoute",
     "register_layer2_step_workers",
+    "semantic_worker_route",
 ]

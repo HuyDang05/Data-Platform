@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m06:semantic-artifacts:v1",
+  "title": "L2 M06 semantic artifact contracts V1",
+  "oneOf": [
+    { "$ref": "#/$defs/SemanticArtifactV1" },
+    { "$ref": "#/$defs/ConflictRecordV1" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "ExactRefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "kind", "organization_id", "object_id", "version", "schema_name", "schema_version", "checksum"],
+      "properties": {
+        "owner": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "schema_name": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "SemanticSubjectRefV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "reference"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["CANONICAL_ENTITY", "DOCUMENT", "DOCUMENT_MENTION", "RECORD"] },
+        "reference": { "$ref": "#/$defs/ExactRefV1" }
+      }
+    },
+    "ConditionNodeV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operator", "truth_value"],
+      "properties": {
+        "operator": { "type": "string", "enum": ["ATOM", "AND", "OR", "NOT"] },
+        "truth_value": { "type": "string", "enum": ["TRUE", "FALSE", "UNKNOWN"] },
+        "expression_code": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "children": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/ConditionNodeV1" }
+        }
+      }
+    },
+    "ConfidenceBreakdownV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["formula", "processor_bp", "evidence_bp", "source_bp", "consistency_bp", "raw_score_bp", "decision_score_bp", "calibration_state"],
+      "properties": {
+        "formula": { "const": "SEMCONF-1" },
+        "processor_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "evidence_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "source_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "consistency_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "raw_score_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "decision_score_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "calibration_state": { "type": "string", "enum": ["CALIBRATED", "UNCALIBRATED", "REVIEW_ONLY"] }
+      }
+    },
+    "ReviewDispositionV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason_codes", "machine_score_bp"],
+      "properties": {
+        "state": { "type": "string", "enum": ["ACCEPTED", "REVIEW_REQUIRED", "REJECTED", "SUPERSEDED"] },
+        "reason_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "machine_score_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "applied_review_receipt": { "$ref": "#/$defs/ExactRefV1" }
+      }
+    },
+    "SemanticArtifactV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "artifact_id", "logical_id", "version", "artifact_kind", "subject", "semantic_key", "payload_ref", "payload_checksum", "evidence", "evidence_root", "support_coverage_bp", "confidence", "disposition", "policy_root", "context_root", "artifact_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.semantic-artifact.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "artifact_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logical_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "predecessor": { "$ref": "#/$defs/ExactRefV1" },
+        "artifact_kind": {
+          "type": "string",
+          "enum": ["SEMANTIC_METADATA", "ENRICHMENT_VALUE", "ENTITY_MENTION", "SEMANTIC_CLAIM", "RELATIONSHIP_CLAIM", "DERIVED_ASSESSMENT"]
+        },
+        "subject": { "$ref": "#/$defs/SemanticSubjectRefV1" },
+        "semantic_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "predicate": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relation_type": { "type": "string", "enum": ["PLACED", "RAISED_BY", "CONCERNS_ORDER", "MENTIONS", "MENTIONS_POLICY", "ASSESSED_UNDER"] },
+        "polarity": { "type": "string", "enum": ["POSITIVE", "NEGATIVE", "UNKNOWN"] },
+        "modality": { "type": "string", "enum": ["FACT", "ALLEGATION", "INFERENCE", "REQUIREMENT", "PERMISSION", "PROHIBITION", "UNKNOWN"] },
+        "condition": { "$ref": "#/$defs/ConditionNodeV1" },
+        "valid_from": { "type": "string", "format": "date-time" },
+        "valid_to": { "type": "string", "format": "date-time" },
+        "payload_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "payload_checksum": { "$ref": "#/$defs/Sha256" },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/ExactRefV1" }
+        },
+        "evidence_root": { "$ref": "#/$defs/Sha256" },
+        "support_coverage_bp": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "confidence": { "$ref": "#/$defs/ConfidenceBreakdownV1" },
+        "disposition": { "$ref": "#/$defs/ReviewDispositionV1" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "context_root": { "$ref": "#/$defs/Sha256" },
+        "profile_digest": { "$ref": "#/$defs/Sha256" },
+        "artifact_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ConflictRecordV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "conflict_id", "logical_id", "version", "semantic_key", "compared", "reason_code", "state", "policy_root", "conflict_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.conflict-record.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "conflict_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logical_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "predecessor": { "$ref": "#/$defs/ExactRefV1" },
+        "semantic_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "compared": { "type": "array", "minItems": 2, "maxItems": 100, "items": { "$ref": "#/$defs/ExactRefV1" } },
+        "reason_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "state": { "type": "string", "enum": ["OPEN", "RESOLVED_BY_POLICY", "RESOLVED_BY_REVIEW", "DEFERRED"] },
+        "resolution": { "$ref": "#/$defs/ExactRefV1" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "conflict_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  }
+}
+

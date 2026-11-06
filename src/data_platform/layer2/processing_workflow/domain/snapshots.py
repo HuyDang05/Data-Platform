@@ -70,6 +70,7 @@ def build_snapshot(
         )
         edges.append(SnapshotEdge(reader, normalize))
         branches: list[str] = []
+        entity_key = f"{asset.asset_id}:entities"
         for enabled, suffix, module, operation in (
             (policy.enable_m05, "entities", "L2-M05", "RESOLVE_ENTITIES"),
             (policy.enable_m06, "semantics", "L2-M06", "EXTRACT_SEMANTICS"),
@@ -81,14 +82,29 @@ def build_snapshot(
                     key, asset.asset_id, module, operation, "CONDITIONAL" if enabled else "DISABLED"
                 )
             )
-            edges.append(SnapshotEdge(normalize, key))
+            predecessor = normalize
+            if (
+                module == "L2-M06"
+                and enabled
+                and policy.semantic_dependency_profile == "M04_AND_M05"
+            ):
+                predecessor = entity_key
+            edges.append(SnapshotEdge(predecessor, key))
             if enabled:
                 branches.append(key)
-        if policy.enable_m08:
-            gate = f"{asset.asset_id}:quality"
-            nodes.append(SnapshotNode(gate, asset.asset_id, "L2-M08", "VALIDATE_QUALITY", "GATE"))
-            for predecessor in branches or [normalize]:
-                edges.append(SnapshotEdge(predecessor, gate))
+    if policy.enable_m08:
+        gate = "run:quality"
+        nodes.append(SnapshotNode(gate, "", "L2-M08", "VALIDATE_QUALITY", "GATE"))
+        predecessors = [
+            node.node_key
+            for node in nodes
+            if node.activation_mode != "DISABLED"
+            and node.target_module in {"L2-M05", "L2-M06", "L2-M07"}
+        ]
+        if not predecessors:
+            predecessors = [node.node_key for node in nodes if node.target_module == "L2-M04"]
+        for predecessor in predecessors:
+            edges.append(SnapshotEdge(predecessor, gate))
     material = {
         "policy_id": policy.policy_id,
         "policy_version": policy.version,
@@ -96,6 +112,7 @@ def build_snapshot(
         "deadline_at": (started_at + policy.deadline).isoformat(),
         "max_attempts_per_step": policy.max_attempts_per_step,
         "max_total_attempts": policy.max_total_attempts,
+        "semantic_dependency_profile": policy.semantic_dependency_profile,
         "reference_id": str(read_reference.reference_id),
         "reference_expires_at": read_reference.expires_at.isoformat(),
         "assets": [

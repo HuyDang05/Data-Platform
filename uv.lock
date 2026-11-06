@@ -401,6 +401,7 @@ version = "2.43.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "google-auth" },
+    { name = "httpx" },
     { name = "googleapis-common-protos" },
     { name = "opentelemetry-api" },
     { name = "proto-plus" },
@@ -606,7 +607,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "detect-secrets" },
-    { name = "httpx" },
     { name = "jsonschema" },
     { name = "mypy" },
     { name = "pytest" },
@@ -623,6 +623,7 @@ requires-dist = [
     { name = "fastapi", specifier = "==0.141.1" },
     { name = "google-api-python-client", specifier = "==2.187.0" },
     { name = "google-auth", specifier = "==2.41.1" },
+    { name = "httpx", specifier = "==0.28.1" },
     { name = "idna", specifier = "==3.20" },
     { name = "phonenumbers", specifier = "==9.0.41" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.5" },
@@ -641,7 +642,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "detect-secrets", specifier = "==1.5.0" },
-    { name = "httpx", specifier = "==0.28.1" },
     { name = "jsonschema", specifier = "==4.25.1" },
     { name = "mypy", specifier = "==2.3.1" },
     { name = "pytest", specifier = "==9.1.1" },

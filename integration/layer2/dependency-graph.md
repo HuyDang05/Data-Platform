@@ -33,3 +33,9 @@ adapters. M04 owns normalization, and M06 owns semantic enrichment—neither mea
 The M03→M04 edge is locally contract-tested but does not mark CP-L2-02 PASS. Downstream M06 citation
 lineage is `M06 result → M04 normalized element → M03 element/citation → immutable raw file and
 published source binding`.
+
+M06 is profile-aware. `RULE_ONLY` requires the exact M04 batch/evidence edge; entity-linked profiles
+also require the exact M05 batch/member/relation edge. Model modes additionally require an immutable
+M06 profile binding and never add a provider-to-domain import. M06 emits an intermediate sealed
+semantic batch to M07 and review requirements to the aggregate M08 node; M08 remains the final
+review/quality owner and can return immutable outcomes through public contracts.

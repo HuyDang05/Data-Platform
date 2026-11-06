@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l2-m06:review-runtime:v1",
+  "title": "L2 M06 review and runtime contracts V1",
+  "oneOf": [
+    { "$ref": "#/$defs/ReviewRequirementV1" },
+    { "$ref": "#/$defs/ReviewOutcomeV1" },
+    { "$ref": "#/$defs/AppliedReviewReceiptV1" },
+    { "$ref": "#/$defs/ProcessingStepStatusV2" }
+  ],
+  "$defs": {
+    "Sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "ExactTargetV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization_id", "owner", "kind", "object_id", "version", "checksum"],
+      "properties": {
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "owner": { "const": "L2-M06" },
+        "kind": { "type": "string", "enum": ["SEMANTIC_ARTIFACT", "CONFLICT"] },
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "RunBindingV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "step_id", "generation", "input_root", "fence_token"],
+      "properties": {
+        "run_id": { "type": "string", "format": "uuid" },
+        "step_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "input_root": { "$ref": "#/$defs/Sha256" },
+        "fence_token": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "ReviewRequirementV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "requirement_id", "target", "binding", "reason_codes", "evidence_root", "policy_root", "idempotency_key"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.review-requirement.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requirement_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "target": { "$ref": "#/$defs/ExactTargetV1" },
+        "binding": { "$ref": "#/$defs/RunBindingV1" },
+        "reason_codes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+        "evidence_root": { "$ref": "#/$defs/Sha256" },
+        "policy_root": { "$ref": "#/$defs/Sha256" },
+        "idempotency_key": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ReviewOutcomeV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "outcome_id", "requirement_id", "target", "binding", "action", "reviewer_ref", "decided_at", "outcome_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.review-outcome.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "outcome_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requirement_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "target": { "$ref": "#/$defs/ExactTargetV1" },
+        "binding": { "$ref": "#/$defs/RunBindingV1" },
+        "action": { "type": "string", "enum": ["ACCEPT", "REJECT", "EDIT", "REWORK"] },
+        "edited_payload_ref": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "edited_payload_checksum": { "$ref": "#/$defs/Sha256" },
+        "reviewer_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "decided_at": { "type": "string", "format": "date-time" },
+        "outcome_checksum": { "$ref": "#/$defs/Sha256" }
+      },
+      "dependentRequired": {
+        "edited_payload_ref": ["edited_payload_checksum"],
+        "edited_payload_checksum": ["edited_payload_ref"]
+      }
+    },
+    "AppliedReviewReceiptV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "receipt_id", "outcome_id", "target", "binding", "application_state", "applied_at", "receipt_checksum"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.m06.applied-review-receipt.v1" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "receipt_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "outcome_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "target": { "$ref": "#/$defs/ExactTargetV1" },
+        "binding": { "$ref": "#/$defs/RunBindingV1" },
+        "application_state": { "type": "string", "enum": ["APPLIED", "REJECTED_STALE", "REJECTED_INVALID", "REWORK_REQUESTED", "DUPLICATE_REUSED"] },
+        "result_object_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "result_checksum": { "$ref": "#/$defs/Sha256" },
+        "applied_at": { "type": "string", "format": "date-time" },
+        "receipt_checksum": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "ProcessingStepStatusV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "organization_id", "run_id", "step_id", "generation", "fence_token", "state", "input_root", "updated_at"],
+      "properties": {
+        "contract": { "const": "data-platform.l2.processing-step-status.v2" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "run_id": { "type": "string", "format": "uuid" },
+        "step_id": { "type": "string", "format": "uuid" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "fence_token": { "type": "integer", "minimum": 1 },
+        "state": { "type": "string", "enum": ["ACCEPTED", "RUNNING", "WAITING_REVIEW", "REWORK_REQUIRED", "SEALED", "FAILED_RETRYABLE", "FAILED_TERMINAL", "CANCELLED"] },
+        "input_root": { "$ref": "#/$defs/Sha256" },
+        "output_batch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "output_root": { "$ref": "#/$defs/Sha256" },
+        "error_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}
+

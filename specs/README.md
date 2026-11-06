@@ -16,6 +16,8 @@ Canonical identifiers, in dependency order:
 8. `008-l2-m03-document-content-extraction` — DRAFT; Google Drive PDF/DOCX/TXT extraction specification
 9. `009-data-cleaning-normalization` — DRAFT; normalized record/artifact and lineage specification
 10. `010-entity-resolution-linkage` — DRAFT; entity resolution and record linkage specification
+11. `011-l2-m06-semantic-enrichment` — DRAFT; semantic enrichment, typed claims/relations,
+    temporal assessment, evidence/confidence and bounded model modes
 
 Layer 1 operational gaps are listed in `integration/layer1/layer1-operational-gap-report.md`.
 Layer 2 specifications remain DRAFT until their own planning, implementation and evidence gates.

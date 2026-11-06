@@ -1869,10 +1869,24 @@ class EntityResolutionExecutor:
         )
 
 
+class SemanticEnrichmentExecutor:
+    """Consume only the role-bound M01 V2 command through the M06 facade."""
+
+    def __init__(self, consume: Any) -> None:
+        self._consume = consume
+
+    def __call__(self, payload: dict[str, object]) -> object:
+        from data_platform.layer2.semantic_enrichment.public.v1 import SemanticStepCommandV1
+
+        command = SemanticStepCommandV1.model_validate(payload)
+        return self._consume(command)
+
+
 __all__ = [
     "DocumentExtractionExecutor",
     "EntityResolutionExecutor",
     "MongoNormalizationExecutor",
+    "SemanticEnrichmentExecutor",
     "failure_status",
     "stable_uuid",
     "success_status",

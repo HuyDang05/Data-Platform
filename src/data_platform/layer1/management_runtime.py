@@ -897,9 +897,7 @@ class Layer1ManagementFacade:
             )
             if asset is None:
                 return None
-            if asset.data_kind == "MONGODB_DOCUMENTS" and not asset.provenance.get(
-                "id_bson_type"
-            ):
+            if asset.data_kind == "MONGODB_DOCUMENTS" and not asset.provenance.get("id_bson_type"):
                 # Compatibility projection for immutable events published before
                 # the v2 reader required an explicit MongoDB key type. The event
                 # remains byte-for-byte unchanged; only the authorized read view

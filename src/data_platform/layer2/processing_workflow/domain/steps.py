@@ -17,6 +17,8 @@ _TRANSITIONS = {
     "DISPATCHED": frozenset(
         {
             "RUNNING",
+            "WAITING_REVIEW",
+            "REWORK_REQUIRED",
             "RETRY_WAIT",
             "SUCCEEDED",
             "FAILED",
@@ -26,8 +28,21 @@ _TRANSITIONS = {
         }
     ),
     "RUNNING": frozenset(
-        {"RETRY_WAIT", "SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED", "BLOCKED"}
+        {
+            "WAITING_REVIEW",
+            "REWORK_REQUIRED",
+            "RETRY_WAIT",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+            "QUARANTINED",
+            "BLOCKED",
+        }
     ),
+    "WAITING_REVIEW": frozenset(
+        {"RUNNING", "REWORK_REQUIRED", "SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}
+    ),
+    "REWORK_REQUIRED": frozenset({"READY", "FAILED", "CANCELLED", "QUARANTINED"}),
     "RETRY_WAIT": frozenset({"READY", "CANCELLED", "FAILED", "QUARANTINED", "BLOCKED"}),
 }
 

@@ -36,6 +36,11 @@ feature spec.
 | M04 generic artifact resolver / `NormalizationBatchReferenceV1` | L2-M04 | L2-M05 | DRAFT / LOCAL OWNER-CONSUMER VERIFIED |
 | M05 policy/member/candidate/feature/conflict/decision/entity/relation/transition contracts | L2-M05 | M05 runtime and review tooling | DRAFT / LOCAL DETERMINISTIC VERIFIED |
 | M05 checkpoint and sealed resolution batch reader | L2-M05 | L2-M01 recovery and future M06/M08 consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
+| M04 normalization/evidence V2 exact readers | L2-M04 | L2-M06/M08 | CANDIDATE / LOCAL OWNER-CONSUMER VERIFIED |
+| M05 resolution/member/relation/review V2 exact boundary | L2-M05 | L2-M06/M08 | CANDIDATE / LOCAL OWNER-CONSUMER VERIFIED |
+| M01 role-bound input/status V2 | L2-M01 | L2-M06 | CANDIDATE / V1 COMPATIBILITY VERIFIED |
+| M06 semantic batch/page/artifact/runtime V1 | L2-M06 | L2-M07/M08/L5 | DRAFT / LOCAL CONTRACT+DETERMINISTIC VERIFIED |
+| M08 review intake/outcome V1 | L2-M08 | L2-M05/M06/M07 | CANDIDATE / LOCAL PROTOCOL VERIFIED / M08 RUNTIME PENDING |
 | `StageArtifactRequestV2` / `ArtifactCatalogReferenceV2` | Layer 2 publication seam | M01-M08 application services and operations | CANDIDATE / LOCAL PRODUCER-STORAGE VERIFIED / LIVE S3 PENDING |
 | `Layer3HandoffV2` | Layer 2 publication seam | Future real Layer 3 consumer | CANDIDATE / REFERENCE-ONLY CONTRACT VERIFIED / REAL CONSUMER AND M06-M08 PENDING |
 | `PublicationAcknowledgementV2` | Future Layer 3 consumer | Layer 2 publication seam | CANDIDATE / LOCAL IDEMPOTENCY VERIFIED / REAL CONSUMER PENDING |
@@ -63,6 +68,11 @@ provider, PostgreSQL, broker, production content storage or downstream M06 accep
 The M05 entries are DRAFT contracts with local deterministic, recovery, isolation and synthetic-gold
 evidence captured 2026-10-29. The M08 reviewed-outcome oracle is not published. Local adapters and
 fixtures do not establish live provider, production persistence/transport/index or M06/M07 acceptance.
+
+The M06 entries add local exact-reader compatibility, deterministic domain/application behavior,
+owned `m06_*` persistence metadata, encrypted protected-content references and protocol-only M07/M08
+fixtures. They remain DRAFT/CANDIDATE: real provider credentials, approved calibration, live
+PostgreSQL/object storage/broker and the owner M08 runtime are external gates.
 
 Wave 4 V2 entries are additive and do not change V1 semantics. They remain `CANDIDATE`, not
 `STABLE`: live PostgreSQL/S3, provider E2E, a real Layer 3 consumer, full replay/failure evidence
