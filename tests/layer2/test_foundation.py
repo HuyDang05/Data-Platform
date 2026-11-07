@@ -180,6 +180,7 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
         "M05Base.metadata",
         "M06Base.metadata",
         "M07Base.metadata",
+        "M08Base.metadata",
     ):
         assert metadata in environment
     assert sorted(path.name for path in revisions) == [
@@ -190,6 +191,7 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
         "l2m05_0001_entity_resolution.py",
         "l2m06_0001_semantic_enrichment.py",
         "l2m07_0001_chunking_embedding.py",
+        "l2m08_0001_quality_review_publication.py",
         "l2r_0001_runtime_payloads.py",
         "l2w1_0001_data_correctness.py",
         "l2w2_0001_normalization_policies.py",
