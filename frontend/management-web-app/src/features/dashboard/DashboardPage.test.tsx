@@ -11,7 +11,13 @@ vi.mock('../../api/management', () => ({getDashboard: vi.fn().mockResolvedValue(
   asset_summary: {status: 'AVAILABLE', total: 8, by_eligibility: {ELIGIBLE: 5, NEEDS_REVIEW: 1, OUT_OF_SCOPE: 2}},
   approval_summary: {status: 'AVAILABLE', awaiting_review: 1},
   platform_health: {status: 'AVAILABLE', health: 'DEGRADED'},
-  recent_activity: [],
+  recent_activity: [{
+    timestamp: '2026-11-07T10:00:00Z',
+    action: 'DISCOVERY_COMPLETED',
+    resource: 'source-1',
+    outcome: 'SUCCEEDED',
+    correlation_id: 'correlation-1',
+  }],
 })}));
 
 it('renders real operational metrics and explicit health', async () => {
@@ -19,5 +25,6 @@ it('renders real operational metrics and explicit health', async () => {
   expect(await screen.findByText('15')).toBeInTheDocument();
   expect(screen.getByText('Candidate chờ review')).toBeInTheDocument();
   expect(screen.getByText('DEGRADED')).toBeInTheDocument();
+  expect(screen.getByText('DISCOVERY_COMPLETED · SUCCEEDED')).toBeInTheDocument();
   expect(screen.queryByText('Source registry')).not.toBeInTheDocument();
 });

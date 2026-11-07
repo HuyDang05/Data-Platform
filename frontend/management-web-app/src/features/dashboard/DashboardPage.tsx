@@ -2,7 +2,7 @@ import {
   ApiOutlined, CheckCircleOutlined, ClockCircleOutlined, DatabaseOutlined,
   FileSearchOutlined, SyncOutlined, TeamOutlined,
 } from '@ant-design/icons';
-import {Alert, Button, Card, Col, Empty, List, Row, Space, Statistic, Tag, Typography} from 'antd';
+import {Alert, Button, Card, Col, Empty, Listy, Row, Space, Statistic, Tag, Typography} from 'antd';
 import {useQuery} from '@tanstack/react-query';
 import {getDashboard} from '../../api/management';
 import {ErrorState, LoadingState} from '../../components/AsyncState';
@@ -20,6 +20,12 @@ function mapEntries(summary: Summary | undefined, key: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
   return Object.entries(value as Record<string, unknown>)
     .filter((entry): entry is [string, number | string] => ['number', 'string'].includes(typeof entry[1]));
+}
+
+function activityKey(entry: Record<string, unknown>) {
+  const correlationId = entry.correlation_id;
+  if (typeof correlationId === 'string' && correlationId) return correlationId;
+  return [entry.timestamp, entry.action, entry.resource, entry.outcome].map(value => String(value ?? '')).join(':');
 }
 
 function SummaryCard({title, summary, icon, valueKey = 'total'}: {
@@ -75,9 +81,12 @@ export function DashboardPage() {
     </Row>
     <Card title="Hoạt động gần đây" extra={<Tag>Metadata only</Tag>}>
       {data.recent_activity?.length
-        ? <List dataSource={data.recent_activity} renderItem={(entry) => {
+        ? <Listy items={data.recent_activity} rowKey={activityKey} itemRender={(entry) => {
           const item = entry as Record<string, unknown>;
-          return <List.Item><List.Item.Meta title={`${String(item.action ?? 'UNKNOWN')} · ${String(item.outcome ?? '')}`} description={`${String(item.timestamp ?? '')} · ${String(item.resource ?? '')}`} /></List.Item>;
+          return <Space orientation="vertical" size={2} style={{paddingBlock: 8}}>
+            <Text strong>{`${String(item.action ?? 'UNKNOWN')} · ${String(item.outcome ?? '')}`}</Text>
+            <Text type="secondary">{`${String(item.timestamp ?? '')} · ${String(item.resource ?? '')}`}</Text>
+          </Space>;
         }} />
         : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có hoạt động gần đây." />}
     </Card>

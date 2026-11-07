@@ -5,6 +5,23 @@ import {evaluateEntityResolutionPolicy, getEntityResolutionCollection, promoteEn
 
 const collections = ['policies', 'assignments', 'gold-fixtures', 'promotions', 'members', 'candidates', 'decisions', 'review_requirements', 'snapshots', 'relations', 'transitions', 'evaluations'] as const;
 
+const identityFields = [
+  'identity', 'policy_id', 'assignment_id', 'fixture_id', 'promotion_id', 'member_id',
+  'candidate_id', 'decision_id', 'review_requirement_id', 'snapshot_id', 'relation_id',
+  'transition_id', 'evaluation_id', 'checksum',
+] as const;
+
+function entityRowKey(collection: string, row: Record<string, unknown>) {
+  for (const field of identityFields) {
+    const value = row[field];
+    if ((typeof value === 'string' && value) || typeof value === 'number') {
+      return `${collection}:${field}:${String(value)}`;
+    }
+  }
+  const canonicalEntries = Object.entries(row).sort(([left], [right]) => left.localeCompare(right));
+  return `${collection}:${JSON.stringify(canonicalEntries)}`;
+}
+
 function CollectionTable({collection}: {collection: string}) {
   const query = useQuery({
     queryKey: ['layer2', 'entity-resolution', collection],
@@ -20,7 +37,7 @@ function CollectionTable({collection}: {collection: string}) {
       : <Typography.Text>{JSON.stringify(value)}</Typography.Text>,
   }));
   if (query.error) return <Alert type="error" showIcon title="Entity-resolution request failed" description={(query.error as Error).message} />;
-  return <Table rowKey={(_, index) => String(index)} loading={query.isLoading} dataSource={rows} columns={columns} scroll={{x: 1000}} locale={{emptyText: 'No governed records yet'}} />;
+  return <Table rowKey={row => entityRowKey(collection, row)} loading={query.isLoading} dataSource={rows} columns={columns} scroll={{x: 1000}} locale={{emptyText: 'No governed records yet'}} />;
 }
 
 function SummaryCard({collection}: {collection: string}) {
