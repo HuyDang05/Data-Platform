@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.domain.decisions import ReviewDecision
+from data_platform.layer2.quality_review.domain.errors import ReworkLimitError
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask, TaskState
 from data_platform.layer2.quality_review.infrastructure.db.messaging_repositories import (
     SqlMessagingRepository,
@@ -157,3 +158,59 @@ def test_outbox_failure_rolls_back_task_decision_and_effect(
         assert uow.quality_review.get_effect("org-a", "decision-1") is None
         assert uow.messaging.list_pending("org-a") == ()
     engine.dispose()
+
+
+def test_rework_limit_is_durable_across_successor_tasks_and_restart(tmp_path: Path) -> None:
+    database, schema = tmp_path / "main.db", tmp_path / "layer2.db"
+    engine = _engine(database, schema)
+    Base.metadata.create_all(engine)
+    factory = _factory(engine)
+    service = DurableReviewService(factory)
+
+    for index in range(1, 4):
+        task = ReviewTask(
+            f"task-{index}",
+            f"target-{index}",
+            index,
+            index,
+            "REVIEWER",
+            datetime.now(UTC) + timedelta(hours=1),
+            root_run_id="run-1",
+            root_target_id="root-target",
+        )
+        service.create_task("org-a", task)
+        claimed = service.claim(
+            "org-a", task.task_id, "reviewer-1", f"lease-{index}", 1
+        )
+        arguments = dict(
+            task_id=task.task_id,
+            decision=ReviewDecision(
+                f"decision-{index}",
+                task.task_id,
+                "REWORK",
+                "NEEDS_REWORK",
+                f"request-{index}",
+                "reviewer-1",
+            ),
+            claimant="reviewer-1",
+            lease_id=f"lease-{index}",
+            expected_version=claimed.version,
+            expected_target_version=index,
+            expected_generation=index,
+            input_binding_hash=f"binding-{index}",
+        )
+        if index < 3:
+            service.submit_decision("org-a", **arguments)
+        else:
+            with pytest.raises(ReworkLimitError, match="manual escalation"):
+                service.submit_decision("org-a", **arguments)
+    engine.dispose()
+
+    restarted = _engine(database, schema)
+    with _factory(restarted)() as uow:
+        lineage = uow.quality_review.get_rework_lineage("org-a", "root-target")
+        assert lineage is not None and lineage.content_cycles == 2
+        third = uow.quality_review.get_task("org-a", "task-3")
+        assert third is not None and third.state == TaskState.CLAIMED
+        assert uow.quality_review.get_decision("org-a", "decision-3") is None
+    restarted.dispose()

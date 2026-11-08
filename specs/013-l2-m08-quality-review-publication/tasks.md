@@ -311,3 +311,14 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [X] T149 [T] Prove exactly one run-level M08 node and require `FINAL_MANIFEST` before M01 final success in `tests/layer2/unit/processing_workflow/test_snapshots.py` and M01 propagation tests.
 - [ ] T150 [T] Execute early review intake, wait-set/rework closure and final publication receipt through the real broker/worker path; deferred to the configured M08/publication prompt and not counted as P2 PASS.
 
+## P3 trusted review and owner-effect delta (2026-11-08)
+
+- [X] T151 [S] Mount management V2 on the actual API process and install a server-owned principal from the existing file-backed bearer boundary in `src/data_platform/bootstrap.py` and `src/data_platform/layer5/management_gateway/api_v2.py`.
+- [X] T152 [A] Replace response-only lease/decision handlers with committed M08 UoW commands, exact request hashing, duplicate reuse and stale/conflict mapping in `src/data_platform/layer5/management_gateway/layer2_quality_runtime.py` and `api_v2.py`.
+- [X] T153 [I] Persist the exact bounded `ReviewOutcomeV2` in the existing M08 outbox envelope and add public-port owner dispatch/receipt reconciliation in `src/data_platform/layer2/quality_review/application/`.
+- [X] T154 [S] Add tenant-scoped cursor task listing, exact-version detail and metadata-only evidence preview without raw PII/vector exposure in the management V2 surface.
+- [X] T155 [T] Verify trusted bearer identity, HTTP-to-SQL restart readback, same-key duplicate/different-hash conflict, stale browser, tenant isolation and owner receipt reconciliation in the P3 focused suites.
+- [X] T156 [I] Persist root-target rework lineage in the M08 UoW and enforce the two-cycle policy across successor task identities and process restart.
+- [ ] T157 [I] Configure concrete M05/M06/M07 V2 owner handlers and a broker worker in the deployable runtime; blocked because the current extended module bindings expose step executors only, not typed review apply/query handlers.
+- [ ] T158 [T] Execute the full HTTP→PostgreSQL→broker→real owner successor→receipt→M01 resume journey, two-reviewer/renew race and owner-failure recovery on isolated infrastructure; no isolated PostgreSQL/broker owner runtime is configured in this workspace.
+

@@ -168,3 +168,15 @@ live broker/object store or Layer 3 result is inferred from the local determinis
 - NFR: **24/24 classified**.
 - Local implementation/contract/domain/application/surface evidence is present. Real PostgreSQL,
   live transports, full performance/chaos and future Layer 3 evidence remain future gates.
+
+## P3 integration delta — 2026-11-08
+
+| Requirement | Implementation and verification | Status |
+| --- | --- | --- |
+| Trusted review identity / NFR10–11 | Existing opaque bearer policy installs a server-owned tenant, roles and scopes; browser identity/role headers are ignored; integrated HTTP test covers the real middleware | LOCAL VERIFIED |
+| BR07–10 lease/decision/idempotency | Management V2 invokes the durable command service and returns committed task/effect state; restart, duplicate, hash conflict and stale tests execute | LOCAL SQL VERIFIED |
+| BR11 owner effect | Exact `ReviewOutcomeV2` is durable in outbox; public owner port dispatch and exact receipt reconciliation are tested once-only | IMPLEMENTED / LOCAL PORT VERIFIED |
+| BR12 rework lineage | Root-target cycle state is persisted in the M08 UoW; the third content cycle is rejected across successor task IDs and engine restart | LOCAL SQL VERIFIED |
+| Authorized readers / NFR08/20 | Cursor-bounded list, exact task detail and redacted evidence metadata preview read through the M08 owner UoW | LOCAL VERIFIED |
+| Live owner successor and M01 resume | Concrete deployable M05/M06/M07 V2 apply/query handlers and broker registration are absent from current runtime bindings | BLOCKED CONFIGURATION/OWNER ADAPTER |
+| Real PostgreSQL races/restart | Harness-level SQLite evidence exists; isolated PostgreSQL URL and broker-backed owner runtime were not supplied | BLOCKED INFRASTRUCTURE |

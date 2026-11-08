@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Literal
 
 from .errors import ConflictError, StaleReviewError
 
@@ -45,6 +46,11 @@ class ReviewTask:
     claimant_id: str | None = None
     lease_id: str | None = None
     lease_expires_at: datetime | None = None
+    owner_module: Literal["L2-M05", "L2-M06", "L2-M07"] = "L2-M05"
+    target_checksum: str = "0" * 64
+    root_run_id: str = "unbound-run"
+    cancellation_fence: int = 1
+    root_target_id: str | None = None
 
     def claim(
         self, claimant: str, lease_id: str, now: datetime, expected_version: int

@@ -5,7 +5,12 @@ from typing import Any, cast
 
 from pydantic import TypeAdapter
 
+from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
+from data_platform.layer2.quality_review.domain.decisions import ReviewDecision
+from data_platform.layer2.quality_review.domain.effects import OutcomeEffect
+from data_platform.layer2.quality_review.domain.reviews import ReviewTask
 from data_platform.layer2.quality_review.ports.persistence import UnitOfWork
+from data_platform.layer2.quality_review.public.v2 import ReviewOutcomeV2
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
 
@@ -13,7 +18,14 @@ UnitOfWorkFactory = Callable[[], UnitOfWork]
 class Layer2QualityRuntime:
     """Read M08 state through its owner UoW; local dictionaries are test-only."""
 
-    __slots__ = ("_uow_factory", "effects", "manifests", "reports", "tasks")
+    __slots__ = (
+        "_review_service",
+        "_uow_factory",
+        "effects",
+        "manifests",
+        "reports",
+        "tasks",
+    )
 
     def __init__(
         self,
@@ -24,6 +36,7 @@ class Layer2QualityRuntime:
         if uow_factory is None and not test_mode:
             raise ValueError("durable M08 unit of work is required")
         self._uow_factory = uow_factory
+        self._review_service = None if uow_factory is None else DurableReviewService(uow_factory)
         self.reports: dict[tuple[str, str], Any] = {}
         self.tasks: dict[tuple[str, str], Any] = {}
         self.effects: dict[tuple[str, str], Any] = {}
@@ -31,8 +44,13 @@ class Layer2QualityRuntime:
 
     @classmethod
     def for_test(cls) -> "Layer2QualityRuntime":
-        """Create the explicit process-local projection used by isolated API tests."""
+        """Create the explicit read-only process-local projection for isolated tests."""
         return cls(test_mode=True)
+
+    def _service(self) -> DurableReviewService:
+        if self._review_service is None:
+            raise RuntimeError("durable review commands are unavailable")
+        return self._review_service
 
     @staticmethod
     def project(value: Any) -> dict[str, object]:
@@ -54,6 +72,83 @@ class Layer2QualityRuntime:
             return self.tasks.get((organization_id, task_id))
         with self._uow_factory() as uow:
             return uow.quality_review.get_task(organization_id, task_id)
+
+    def list_tasks(
+        self, organization_id: str, *, cursor: str | None = None, limit: int = 50
+    ) -> tuple[ReviewTask, ...]:
+        if self._uow_factory is None:
+            return tuple(
+                value
+                for (owner, task_id), value in sorted(self.tasks.items())
+                if owner == organization_id and (cursor is None or task_id > cursor)
+            )[: min(limit, 100)]
+        with self._uow_factory() as uow:
+            return uow.quality_review.list_tasks(
+                organization_id, cursor=cursor, limit=min(limit, 100)
+            )
+
+    def claim(
+        self,
+        organization_id: str,
+        task_id: str,
+        claimant: str,
+        lease_id: str,
+        expected_version: int,
+    ) -> ReviewTask:
+        return self._service().claim(
+            organization_id, task_id, claimant, lease_id, expected_version
+        )
+
+    def renew(
+        self,
+        organization_id: str,
+        task_id: str,
+        claimant: str,
+        lease_id: str,
+        expected_version: int,
+    ) -> ReviewTask:
+        return self._service().renew(
+            organization_id, task_id, claimant, lease_id, expected_version
+        )
+
+    def release(
+        self,
+        organization_id: str,
+        task_id: str,
+        claimant: str,
+        lease_id: str,
+        expected_version: int,
+    ) -> ReviewTask:
+        return self._service().release(
+            organization_id, task_id, claimant, lease_id, expected_version
+        )
+
+    def submit_decision(
+        self,
+        organization_id: str,
+        *,
+        task_id: str,
+        decision: ReviewDecision,
+        claimant: str,
+        lease_id: str,
+        expected_version: int,
+        expected_target_version: int,
+        expected_generation: int,
+        input_binding_hash: str,
+        outcome: ReviewOutcomeV2 | None = None,
+    ) -> tuple[ReviewTask, ReviewDecision, OutcomeEffect]:
+        return self._service().submit_decision(
+            organization_id,
+            task_id=task_id,
+            decision=decision,
+            claimant=claimant,
+            lease_id=lease_id,
+            expected_version=expected_version,
+            expected_target_version=expected_target_version,
+            expected_generation=expected_generation,
+            input_binding_hash=input_binding_hash,
+            outcome=outcome,
+        )
 
     def get_effect(self, organization_id: str, outcome_id: str) -> Any | None:
         if self._uow_factory is None:

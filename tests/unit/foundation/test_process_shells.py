@@ -192,8 +192,15 @@ def test_real_composition_root_registers_extended_workers_only_when_all_ready(
         ):
             assert task_name in runtime.celery.tasks
         assert runtime.layer2_management is not None
+        assert runtime.layer2_quality is not None
         assert runtime.layer2.module_readiness is not None
         assert all(item.ready for item in runtime.layer2.module_readiness.values())
+        api = create_api_process(runtime)
+        assert api.state.layer2_quality_runtime is runtime.layer2_quality
+        assert (
+            "/api/management/v2/layer2/review-tasks/{task_id}/decisions"
+            in api.openapi()["paths"]
+        )
     finally:
         runtime.database.close()
 

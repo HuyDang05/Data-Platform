@@ -10,6 +10,7 @@ from data_platform.layer2.quality_review.domain.manifests import ArtifactManifes
 from data_platform.layer2.quality_review.domain.publication import DurableReceipt, PublicationIntent
 from data_platform.layer2.quality_review.domain.retention import RetentionPin
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
+from data_platform.layer2.quality_review.domain.rework import ReworkLineage
 from data_platform.layer2.quality_review.domain.wait_sets import WaitSet
 
 
@@ -21,10 +22,18 @@ class OutboxRecord:
     payload_ref: str
     state: str = "PENDING"
     revision: int = 0
+    payload: dict[str, Any] | None = None
 
 
 class QualityReviewRepository(Protocol):
     def get_task(self, organization_id: str, task_id: str) -> ReviewTask | None: ...
+    def list_tasks(
+        self,
+        organization_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> tuple[ReviewTask, ...]: ...
     def save_task(
         self, organization_id: str, task: ReviewTask, *, expected_version: int | None = None
     ) -> None: ...
@@ -38,6 +47,16 @@ class QualityReviewRepository(Protocol):
     ) -> None: ...
     def get_report(self, organization_id: str, report_id: str) -> Any | None: ...
     def save_report(self, organization_id: str, report_id: str, report: Any) -> None: ...
+    def get_rework_lineage(
+        self, organization_id: str, root_target_id: str
+    ) -> ReworkLineage | None: ...
+    def save_rework_lineage(
+        self,
+        organization_id: str,
+        lineage: ReworkLineage,
+        *,
+        expected_cycles: int | None = None,
+    ) -> None: ...
 
 
 class PublicationRepository(Protocol):

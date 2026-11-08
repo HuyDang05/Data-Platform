@@ -1,12 +1,23 @@
-"""Additive trusted management V2 routes for L2-M08."""
+"""Trusted durable management V2 routes for L2-M08."""
 
+import json
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import Field
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.responses import Response
 
+from data_platform.foundation.api.security import LocalAccessConfiguration, LocalAccessPolicy
 from data_platform.layer2.contracts.v1.common import StrictContract
+from data_platform.layer2.quality_review.application.outcomes import build_review_outcome
+from data_platform.layer2.quality_review.domain.decisions import ReviewDecision
+from data_platform.layer2.quality_review.domain.errors import ConflictError, StaleReviewError
+from data_platform.layer2.quality_review.domain.reviews import ReviewTask
+from data_platform.shared.kernel.errors import PlatformError
 
 from .layer2_quality_runtime import Layer2QualityRuntime
 
@@ -16,12 +27,17 @@ router = APIRouter(prefix="/api/management/v2/layer2", tags=["layer2-quality"])
 class LeaseCommandV2(StrictContract):
     organization_id: str = Field(min_length=1, max_length=64)
     expected_task_version: int = Field(ge=1)
-    lease_id: str | None = Field(default=None, min_length=1, max_length=128)
+    lease_id: str = Field(min_length=1, max_length=128)
 
 
 class DecisionCommandV2(LeaseCommandV2):
     action: Literal["APPROVE", "EDIT", "REJECT", "REWORK"]
     reason_code: str = Field(min_length=1, max_length=128)
+    expected_target_version: int = Field(ge=1)
+    expected_generation: int = Field(ge=0)
+    input_binding_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    patch: tuple[dict[str, object], ...] = Field(default=(), max_length=20)
+    approved_evidence_ids: tuple[str, ...] = Field(default=(), max_length=20)
 
 
 class OrganizationCommandV2(StrictContract):
@@ -35,6 +51,45 @@ class TrustedPrincipal:
     organization_id: str
     roles: frozenset[str]
     scopes: frozenset[str]
+
+
+class TrustedPrincipalMiddleware(BaseHTTPMiddleware):
+    """Verify the existing opaque bearer token and install server-owned authority."""
+
+    def __init__(self, app: object, *, settings: LocalAccessConfiguration) -> None:
+        super().__init__(app)  # type: ignore[arg-type]
+        self._settings = settings
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if request.url.path.startswith("/api/management/v2/layer2"):
+            raw = request.headers.get("Authorization", "")
+            scheme, _, token = raw.partition(" ")
+            credentials = (
+                HTTPAuthorizationCredentials(scheme=scheme, credentials=token)
+                if scheme.lower() == "bearer" and token
+                else None
+            )
+            if credentials is not None:
+                try:
+                    actor_id = LocalAccessPolicy(self._settings).authenticate(credentials)
+                except PlatformError:
+                    actor_id = None
+                if actor_id is not None:
+                    request.state.verified_principal = TrustedPrincipal(
+                        actor_id,
+                        self._settings.tenant_id,
+                        frozenset({"REVIEWER", "OPERATOR"}),
+                        frozenset(
+                            {
+                                "quality:read",
+                                "quality:review",
+                                "publication:read",
+                                "publication:revoke",
+                                "publication:write",
+                            }
+                        ),
+                    )
+        return await call_next(request)
 
 
 def _runtime(request: Request) -> Layer2QualityRuntime:
@@ -76,9 +131,27 @@ Runtime = Annotated[Layer2QualityRuntime, Depends(_runtime)]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 
 
-def _task_exists(runtime: Layer2QualityRuntime, organization_id: str, task_id: str) -> None:
-    if runtime.get_task(organization_id, task_id) is None:
-        raise HTTPException(status_code=404, detail="resource not found")
+def _task_authorized(task: ReviewTask, principal: TrustedPrincipal) -> None:
+    if task.required_role not in principal.roles:
+        raise HTTPException(status_code=403, detail="insufficient task authority")
+
+
+def _command_error(error: Exception) -> HTTPException:
+    if isinstance(error, KeyError):
+        return HTTPException(status_code=404, detail="resource not found")
+    if isinstance(error, (ConflictError, StaleReviewError)):
+        return HTTPException(status_code=409, detail=str(error))
+    if isinstance(error, ValueError):
+        return HTTPException(status_code=422, detail=str(error))
+    return HTTPException(status_code=503, detail="review command could not be committed")
+
+
+def _decision_hash(body: DecisionCommandV2, idempotency_key: str) -> str:
+    payload = {
+        "idempotency_key": idempotency_key,
+        "command": body.model_dump(mode="json", exclude={"organization_id"}),
+    }
+    return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 @router.post("/review-tasks/{task_id}/claim")
@@ -86,8 +159,21 @@ def claim_task(
     task_id: str, body: LeaseCommandV2, principal: Principal, runtime: Runtime
 ) -> dict[str, object]:
     _authorize(principal, body.organization_id, role="REVIEWER", scope="quality:review")
-    _task_exists(runtime, body.organization_id, task_id)
-    return {"task_id": task_id, "state": "CLAIMED", "task_version": body.expected_task_version + 1}
+    task = runtime.get_task(body.organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    try:
+        committed = runtime.claim(
+            body.organization_id,
+            task_id,
+            principal.principal_id,
+            body.lease_id,
+            body.expected_task_version,
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return runtime.project(committed)
 
 
 @router.post("/review-tasks/{task_id}/renew")
@@ -95,8 +181,21 @@ def renew_task(
     task_id: str, body: LeaseCommandV2, principal: Principal, runtime: Runtime
 ) -> dict[str, object]:
     _authorize(principal, body.organization_id, role="REVIEWER", scope="quality:review")
-    _task_exists(runtime, body.organization_id, task_id)
-    return {"task_id": task_id, "state": "CLAIMED", "task_version": body.expected_task_version + 1}
+    task = runtime.get_task(body.organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    try:
+        committed = runtime.renew(
+            body.organization_id,
+            task_id,
+            principal.principal_id,
+            body.lease_id,
+            body.expected_task_version,
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return runtime.project(committed)
 
 
 @router.post("/review-tasks/{task_id}/release")
@@ -104,8 +203,21 @@ def release_task(
     task_id: str, body: LeaseCommandV2, principal: Principal, runtime: Runtime
 ) -> dict[str, object]:
     _authorize(principal, body.organization_id, role="REVIEWER", scope="quality:review")
-    _task_exists(runtime, body.organization_id, task_id)
-    return {"task_id": task_id, "state": "OPEN", "task_version": body.expected_task_version + 1}
+    task = runtime.get_task(body.organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    try:
+        committed = runtime.release(
+            body.organization_id,
+            task_id,
+            principal.principal_id,
+            body.lease_id,
+            body.expected_task_version,
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return runtime.project(committed)
 
 
 @router.post("/review-tasks/{task_id}/decisions", status_code=202)
@@ -115,11 +227,111 @@ def submit_decision(
     principal: Principal,
     runtime: Runtime,
     idempotency_key: IdempotencyKey = None,
-) -> dict[str, str]:
+) -> dict[str, object]:
     _authorize(principal, body.organization_id, role="REVIEWER", scope="quality:review")
-    _idempotency(idempotency_key)
-    _task_exists(runtime, body.organization_id, task_id)
-    return {"task_id": task_id, "decision_state": "ACCEPTED", "effect_state": "PENDING"}
+    decision_id = _idempotency(idempotency_key)
+    task = runtime.get_task(body.organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    try:
+        review_decision = ReviewDecision(
+            decision_id,
+            task_id,
+            body.action,
+            body.reason_code,
+            _decision_hash(body, decision_id),
+            principal.principal_id,
+            body.patch,
+        )
+        terminal, decision, effect = runtime.submit_decision(
+            body.organization_id,
+            task_id=task_id,
+            decision=review_decision,
+            claimant=principal.principal_id,
+            lease_id=body.lease_id,
+            expected_version=body.expected_task_version,
+            expected_target_version=body.expected_target_version,
+            expected_generation=body.expected_generation,
+            input_binding_hash=body.input_binding_hash,
+            outcome=build_review_outcome(
+                organization_id=body.organization_id,
+                task=task,
+                decision=review_decision,
+                input_binding_hash=body.input_binding_hash,
+                principal_roles=principal.roles,
+            ),
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return {
+        "task_id": terminal.task_id,
+        "task_state": terminal.state.value,
+        "task_version": terminal.version,
+        "decision_id": decision.decision_id,
+        "decision_state": "ACCEPTED",
+        "outcome_id": effect.outcome_id,
+        "effect_state": effect.state.value,
+    }
+
+
+@router.get("/review-tasks")
+def list_review_tasks(
+    organization_id: str,
+    principal: Principal,
+    runtime: Runtime,
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, object]:
+    _authorize(principal, organization_id, role="REVIEWER", scope="quality:read")
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 100")
+    tasks = runtime.list_tasks(organization_id, cursor=cursor, limit=limit + 1)
+    visible = tasks[:limit]
+    return {
+        "items": [runtime.project(task) for task in visible],
+        "next_cursor": visible[-1].task_id if len(tasks) > limit else None,
+    }
+
+
+@router.get("/review-tasks/{task_id}")
+def read_review_task(
+    task_id: str,
+    organization_id: str,
+    principal: Principal,
+    runtime: Runtime,
+    version: int | None = None,
+) -> dict[str, object]:
+    _authorize(principal, organization_id, role="REVIEWER", scope="quality:read")
+    task = runtime.get_task(organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    if version is not None and version != task.version:
+        raise HTTPException(status_code=409, detail="task version conflict")
+    return runtime.project(task)
+
+
+@router.get("/review-tasks/{task_id}/evidence-preview")
+def read_evidence_preview(
+    task_id: str,
+    organization_id: str,
+    principal: Principal,
+    runtime: Runtime,
+) -> dict[str, object]:
+    _authorize(principal, organization_id, role="REVIEWER", scope="quality:read")
+    task = runtime.get_task(organization_id, task_id)
+    if not isinstance(task, ReviewTask):
+        raise HTTPException(status_code=404, detail="resource not found")
+    _task_authorized(task, principal)
+    return {
+        "task_id": task.task_id,
+        "target_id": task.target_id,
+        "target_version": task.target_version,
+        "generation": task.generation,
+        "preview": None,
+        "redaction": "RAW_CONTENT_PII_AND_VECTORS_OMITTED",
+    }
 
 
 @router.get("/quality-reports/{report_id}")
@@ -182,4 +394,4 @@ def revoke_manifest(
     return {"manifest_id": manifest_id, "state": "REVOKE_ACCEPTED"}
 
 
-__all__ = ["TrustedPrincipal", "router"]
+__all__ = ["TrustedPrincipal", "TrustedPrincipalMiddleware", "router"]

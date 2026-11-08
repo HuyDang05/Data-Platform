@@ -153,6 +153,10 @@ from data_platform.layer2.publication.infrastructure.storage import (
     LocalObjectStore,
     S3CompatibleObjectStore,
 )
+from data_platform.layer2.quality_review.infrastructure.db.unit_of_work import (
+    SqlAlchemyUnitOfWork,
+)
+from data_platform.layer2.quality_review.ports.persistence import UnitOfWork as M08UnitOfWork
 from data_platform.layer2.runtime_executors import (
     DocumentExtractionExecutor,
     EntityResolutionExecutor,
@@ -166,10 +170,13 @@ from data_platform.layer2.worker_registry import (
     register_layer2_step_workers,
 )
 from data_platform.layer5.management_gateway.api import (
+    create_layer2_quality_v2_router,
     create_management_router,
     gateway_error_response,
 )
+from data_platform.layer5.management_gateway.api_v2 import TrustedPrincipalMiddleware
 from data_platform.layer5.management_gateway.application import GatewayUnavailable
+from data_platform.layer5.management_gateway.layer2_quality_runtime import Layer2QualityRuntime
 from data_platform.layer5.management_gateway.layer2_runtime import (
     CONSUME_MANIFEST_TASK,
     M01_QUEUE,
@@ -219,6 +226,7 @@ class RuntimeContainer:
     layer1: Layer1Composition
     layer2: Layer2FoundationComposition | None = None
     layer2_management: Layer2ManagementFacade | None = None
+    layer2_quality: Layer2QualityRuntime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -937,6 +945,11 @@ def build_runtime(
         layer1,
         layer2_extended_modules,
     )
+    layer2_quality = None
+    if layer2 is not None:
+        layer2_quality = Layer2QualityRuntime(
+            lambda: cast(M08UnitOfWork, SqlAlchemyUnitOfWork(database.session_factory))
+        )
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,
@@ -953,6 +966,7 @@ def build_runtime(
         layer1=layer1,
         layer2=layer2,
         layer2_management=layer2_management,
+        layer2_quality=layer2_quality,
     )
 
 
@@ -1003,8 +1017,12 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.container = runtime
     app.state.management_gateway = runtime.layer1.management_gateway
     app.state.layer2_management = runtime.layer2_management
+    app.state.layer2_quality_runtime = runtime.layer2_quality
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())
+    if runtime.layer2_quality is not None:
+        app.add_middleware(TrustedPrincipalMiddleware, settings=runtime.settings)
+        app.include_router(create_layer2_quality_v2_router())
     return app
 
 

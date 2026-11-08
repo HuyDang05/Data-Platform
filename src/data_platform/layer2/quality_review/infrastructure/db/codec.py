@@ -14,6 +14,7 @@ from data_platform.layer2.quality_review.domain.manifests import ArtifactManifes
 from data_platform.layer2.quality_review.domain.publication import DurableReceipt, PublicationIntent
 from data_platform.layer2.quality_review.domain.retention import RetentionPin
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
+from data_platform.layer2.quality_review.domain.rework import ReworkLineage
 from data_platform.layer2.quality_review.domain.wait_sets import WaitSet
 from data_platform.layer2.quality_review.public.v1 import QualityReportV1
 
@@ -27,6 +28,7 @@ _TYPES: dict[str, TypeAdapter[Any]] = {
         PublicationIntent,
         QualityReportV1,
         RetentionPin,
+        ReworkLineage,
         ReviewDecision,
         ReviewTask,
         WaitSet,

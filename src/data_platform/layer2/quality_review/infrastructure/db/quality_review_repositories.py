@@ -11,10 +11,18 @@ from data_platform.layer2.quality_review.domain.decisions import ReviewDecision,
 from data_platform.layer2.quality_review.domain.effects import OutcomeEffect
 from data_platform.layer2.quality_review.domain.errors import ConflictError
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
+from data_platform.layer2.quality_review.domain.rework import ReworkLineage
 from data_platform.layer2.quality_review.domain.wait_sets import WaitSet
 
 from .codec import decode, encode, values
-from .models import OUTCOME_EFFECTS, QUALITY_REPORTS, REVIEW_DECISIONS, REVIEW_TASKS, WAIT_SETS
+from .models import (
+    OUTCOME_EFFECTS,
+    QUALITY_REPORTS,
+    REVIEW_DECISIONS,
+    REVIEW_REQUIREMENTS,
+    REVIEW_TASKS,
+    WAIT_SETS,
+)
 
 
 class InMemoryQualityReviewRepository:
@@ -24,9 +32,23 @@ class InMemoryQualityReviewRepository:
         self.effects: dict[tuple[str, str], OutcomeEffect] = {}
         self.wait_sets: dict[tuple[str, str], WaitSet] = {}
         self.reports: dict[tuple[str, str], Any] = {}
+        self.rework_lineages: dict[tuple[str, str], ReworkLineage] = {}
 
     def get_task(self, organization_id: str, task_id: str) -> ReviewTask | None:
         return self.tasks.get((organization_id, task_id))
+
+    def list_tasks(
+        self,
+        organization_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> tuple[ReviewTask, ...]:
+        return tuple(
+            task
+            for (owner, task_id), task in sorted(self.tasks.items())
+            if owner == organization_id and (cursor is None or task_id > cursor)
+        )[: min(limit, 100)]
 
     def save_task(
         self, organization_id: str, task: ReviewTask, *, expected_version: int | None = None
@@ -73,6 +95,25 @@ class InMemoryQualityReviewRepository:
             raise ConflictError("quality report identity conflict")
         self.reports[(organization_id, report_id)] = report
 
+    def get_rework_lineage(
+        self, organization_id: str, root_target_id: str
+    ) -> ReworkLineage | None:
+        return self.rework_lineages.get((organization_id, root_target_id))
+
+    def save_rework_lineage(
+        self,
+        organization_id: str,
+        lineage: ReworkLineage,
+        *,
+        expected_cycles: int | None = None,
+    ) -> None:
+        prior = self.get_rework_lineage(organization_id, lineage.root_target_id)
+        if expected_cycles is not None and (
+            prior is None or prior.content_cycles != expected_cycles
+        ):
+            raise ConflictError("rework lineage conflict")
+        self.rework_lineages[(organization_id, lineage.root_target_id)] = lineage
+
 
 class SqlQualityReviewRepository:
     def __init__(self, session: Session) -> None:
@@ -104,6 +145,24 @@ class SqlQualityReviewRepository:
 
     def get_task(self, organization_id: str, task_id: str) -> ReviewTask | None:
         return cast(ReviewTask | None, self._get(REVIEW_TASKS, organization_id, task_id))
+
+    def list_tasks(
+        self,
+        organization_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> tuple[ReviewTask, ...]:
+        statement = (
+            select(REVIEW_TASKS.c.safe_payload)
+            .where(REVIEW_TASKS.c.organization_id == organization_id)
+            .order_by(REVIEW_TASKS.c.identity)
+            .limit(min(limit, 100))
+        )
+        if cursor is not None:
+            statement = statement.where(REVIEW_TASKS.c.identity > cursor)
+        payloads = self._session.execute(statement).scalars()
+        return tuple(cast(ReviewTask, decode(payload)) for payload in payloads)
 
     def save_task(
         self, organization_id: str, task: ReviewTask, *, expected_version: int | None = None
@@ -221,6 +280,67 @@ class SqlQualityReviewRepository:
 
     def save_report(self, organization_id: str, report_id: str, report: Any) -> None:
         self._insert_immutable(QUALITY_REPORTS, organization_id, report_id, report, aggregate=None)
+
+    def get_rework_lineage(
+        self, organization_id: str, root_target_id: str
+    ) -> ReworkLineage | None:
+        return cast(
+            ReworkLineage | None,
+            self._get(REVIEW_REQUIREMENTS, organization_id, f"rework:{root_target_id}"),
+        )
+
+    def save_rework_lineage(
+        self,
+        organization_id: str,
+        lineage: ReworkLineage,
+        *,
+        expected_cycles: int | None = None,
+    ) -> None:
+        identity = f"rework:{lineage.root_target_id}"
+        if expected_cycles is None:
+            self._insert_immutable(
+                REVIEW_REQUIREMENTS,
+                organization_id,
+                identity,
+                lineage,
+                aggregate=lineage.root_target_id,
+            )
+            self._session.execute(
+                update(REVIEW_REQUIREMENTS)
+                .where(
+                    REVIEW_REQUIREMENTS.c.organization_id == organization_id,
+                    REVIEW_REQUIREMENTS.c.identity == identity,
+                )
+                .values(revision=lineage.content_cycles, state="ACTIVE")
+            )
+            return
+        payload = values(
+            organization_id,
+            identity,
+            lineage,
+            aggregate_id=lineage.root_target_id,
+            revision=lineage.content_cycles,
+            state="ACTIVE",
+        )
+        mutable = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"organization_id", "identity", "created_at"}
+        }
+        result = cast(
+            CursorResult[Any],
+            self._session.execute(
+                update(REVIEW_REQUIREMENTS)
+                .where(
+                    REVIEW_REQUIREMENTS.c.organization_id == organization_id,
+                    REVIEW_REQUIREMENTS.c.identity == identity,
+                    REVIEW_REQUIREMENTS.c.revision == expected_cycles,
+                )
+                .values(**mutable)
+            ),
+        )
+        if result.rowcount != 1:
+            raise ConflictError("rework lineage conflict")
 
 
 __all__ = ["InMemoryQualityReviewRepository", "SqlQualityReviewRepository"]

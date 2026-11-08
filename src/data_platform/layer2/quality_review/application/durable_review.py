@@ -12,7 +12,9 @@ from data_platform.layer2.quality_review.domain.decisions import ReviewDecision,
 from data_platform.layer2.quality_review.domain.effects import OutcomeEffect
 from data_platform.layer2.quality_review.domain.errors import ConflictError
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
+from data_platform.layer2.quality_review.domain.rework import ReworkLineage
 from data_platform.layer2.quality_review.ports.persistence import OutboxRecord, UnitOfWork
+from data_platform.layer2.quality_review.public.v2 import ReviewOutcomeV2
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
 
@@ -100,6 +102,7 @@ class DurableReviewService:
         expected_target_version: int,
         expected_generation: int,
         input_binding_hash: str,
+        outcome: ReviewOutcomeV2 | None = None,
     ) -> tuple[ReviewTask, ReviewDecision, OutcomeEffect]:
         if decision.task_id != task_id:
             raise ConflictError("decision task binding conflict")
@@ -119,6 +122,20 @@ class DurableReviewService:
             )
             if not accepted:
                 raise ConflictError("inbox accepted without durable decision")
+            if decision.action in {"EDIT", "REWORK"}:
+                root_target_id = task.root_target_id or task.target_id
+                prior_lineage = uow.quality_review.get_rework_lineage(
+                    organization_id, root_target_id
+                )
+                lineage = prior_lineage or ReworkLineage(root_target_id)
+                advanced = lineage.consume(decision.action, decision.action == "EDIT")
+                uow.quality_review.save_rework_lineage(
+                    organization_id,
+                    advanced,
+                    expected_cycles=(
+                        None if prior_lineage is None else prior_lineage.content_cycles
+                    ),
+                )
             terminal, stored_decision, effect = submit(
                 task=task,
                 decision=decision,
@@ -143,6 +160,7 @@ class DurableReviewService:
                     aggregate_id=task_id,
                     event_type="layer2.review.outcome.accepted.v2",
                     payload_ref=f"review-outcome://{stored_decision.decision_id}",
+                    payload=None if outcome is None else outcome.model_dump(mode="json"),
                 ),
             )
             uow.commit()

@@ -8,6 +8,9 @@ def test_management_v2_openapi_is_additive_and_exposes_strict_m08_operations() -
     app.include_router(create_layer2_quality_v2_router())
     paths = app.openapi()["paths"]
     expected = {
+        "/api/management/v2/layer2/review-tasks",
+        "/api/management/v2/layer2/review-tasks/{task_id}",
+        "/api/management/v2/layer2/review-tasks/{task_id}/evidence-preview",
         "/api/management/v2/layer2/review-tasks/{task_id}/claim",
         "/api/management/v2/layer2/review-tasks/{task_id}/renew",
         "/api/management/v2/layer2/review-tasks/{task_id}/release",
