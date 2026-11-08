@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from urllib.parse import urlparse
 
 from ...ports.embedding import ProviderBatch, ProviderCapability, ProviderResponse
@@ -16,7 +17,7 @@ class ExternalEmbeddingProvider:
         endpoint: str,
         allowed_hosts: frozenset[str],
         profile_fingerprint: str,
-        transport: object | None = None,
+        transport: Callable[[str, ProviderBatch], ProviderResponse] | None = None,
         enabled: bool = False,
     ) -> None:
         host = urlparse(endpoint).hostname

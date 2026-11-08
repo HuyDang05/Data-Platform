@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from ...ports.embedding import ProviderBatch, ProviderCapability, ProviderResponse
@@ -12,7 +13,7 @@ class LocalRuntimeEmbeddingProvider:
 
     def __init__(
         self,
-        runner: object | None,
+        runner: Callable[[ProviderBatch], ProviderResponse] | None,
         *,
         profile_fingerprint: str,
         runtime_revision: str,

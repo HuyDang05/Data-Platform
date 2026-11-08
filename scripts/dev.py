@@ -25,6 +25,7 @@ EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
 LAYER1_MIGRATION_HEAD = "l1m03_0002"
+LAYER2_MIGRATION_HEAD = "l2m08_0001"
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{2,62}$")
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)(?:_FILE)?$")
@@ -112,7 +113,7 @@ class ProfileConfig:
             "DATA_PLATFORM_SOURCE_REVISION": revision,
             "DATA_PLATFORM_BUILT_AT": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS": ",".join(
-                (FOUNDATION_MIGRATION_HEAD, LAYER1_MIGRATION_HEAD)
+                (FOUNDATION_MIGRATION_HEAD, LAYER1_MIGRATION_HEAD, LAYER2_MIGRATION_HEAD)
             ),
         }
 
@@ -236,13 +237,25 @@ def _prepare_secrets(config: ProfileConfig) -> None:
 
 
 def migration_check() -> dict[str, object]:
-    """Verify the executable foundation and Layer 1 migration heads."""
+    """Verify every executable migration namespace and exact supported head."""
     foundation = ScriptDirectory.from_config(Config(str(PROJECT_ROOT / "alembic.ini"))).get_heads()
     layer1 = ScriptDirectory.from_config(
         Config(str(PROJECT_ROOT / "alembic-layer1.ini"))
     ).get_heads()
-    ok = foundation == [FOUNDATION_MIGRATION_HEAD] and layer1 == [LAYER1_MIGRATION_HEAD]
-    return {"ok": ok, "foundation_heads": foundation, "layer1_heads": layer1}
+    layer2 = ScriptDirectory.from_config(
+        Config(str(PROJECT_ROOT / "alembic-layer2.ini"))
+    ).get_heads()
+    ok = (
+        foundation == [FOUNDATION_MIGRATION_HEAD]
+        and layer1 == [LAYER1_MIGRATION_HEAD]
+        and layer2 == [LAYER2_MIGRATION_HEAD]
+    )
+    return {
+        "ok": ok,
+        "foundation_heads": foundation,
+        "layer1_heads": layer1,
+        "layer2_heads": layer2,
+    }
 
 
 def quality() -> None:

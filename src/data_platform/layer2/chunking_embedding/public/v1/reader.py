@@ -1,7 +1,7 @@
 """Tenant-authorized exact M07 reader protocols."""
 
 from collections.abc import Callable
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from pydantic import Field
 
@@ -101,24 +101,24 @@ class AuthorizedChunkEmbeddingReader:
         return loader(request)
 
     def resolve_chunk_set(self, request: ChunkSetReadRequestV1) -> ChunkSetManifestV1:
-        return self._read("resolve_chunk_set", request)
+        return cast(ChunkSetManifestV1, self._read("resolve_chunk_set", request))
 
     def read_chunk_page(self, request: ChunkSetReadRequestV1) -> ChunkPageV1:
-        return self._read("read_chunk_page", request)
+        return cast(ChunkPageV1, self._read("read_chunk_page", request))
 
     def read_chunk(self, request: ExactChunkReadRequestV1) -> DocumentChunkV1:
-        return self._read("read_chunk", request)
+        return cast(DocumentChunkV1, self._read("read_chunk", request))
 
     def resolve_citation(self, request: CitationResolveRequestV1) -> ChunkCitationMapV1:
-        return self._read("resolve_citation", request)
+        return cast(ChunkCitationMapV1, self._read("resolve_citation", request))
 
     def read_embedding_descriptor(
         self, request: EmbeddingDescriptorReadRequestV1
     ) -> EmbeddingDescriptorV1:
-        return self._read("read_embedding_descriptor", request)
+        return cast(EmbeddingDescriptorV1, self._read("read_embedding_descriptor", request))
 
     def open_vector_payload(self, request: VectorPayloadOpenRequestV1) -> VectorPayloadHandleV1:
-        return self._read("open_vector_payload", request)
+        return cast(VectorPayloadHandleV1, self._read("open_vector_payload", request))
 
 
 __all__ = [

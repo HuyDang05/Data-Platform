@@ -50,23 +50,20 @@ def _owned_table(name: str) -> Table:
     return Table(f"m07_{name}", Base.metadata, *columns)
 
 
-for _name in (
-    "sessions",
-    "chunk_sets",
-    "chunks",
-    "citations",
-    "links",
-    "exclusions",
-    "embedding_jobs",
-    "descriptors",
-    "vector_shards",
-    "cache_entries",
-    "checkpoints",
-    "command_inbox",
-    "effects",
-    "outbox",
-):
-    globals()[_name.upper()] = _owned_table(_name)
+SESSIONS = _owned_table("sessions")
+CHUNK_SETS = _owned_table("chunk_sets")
+CHUNKS = _owned_table("chunks")
+CITATIONS = _owned_table("citations")
+LINKS = _owned_table("links")
+EXCLUSIONS = _owned_table("exclusions")
+EMBEDDING_JOBS = _owned_table("embedding_jobs")
+DESCRIPTORS = _owned_table("descriptors")
+VECTOR_SHARDS = _owned_table("vector_shards")
+CACHE_ENTRIES = _owned_table("cache_entries")
+CHECKPOINTS = _owned_table("checkpoints")
+COMMAND_INBOX = _owned_table("command_inbox")
+EFFECTS = _owned_table("effects")
+OUTBOX = _owned_table("outbox")
 
 
 __all__ = ["LAYER2_SCHEMA", "Base"]

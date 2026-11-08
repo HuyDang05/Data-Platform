@@ -1,43 +1,71 @@
-"""Tenant-scoped management projections over the public L2-M08 surface."""
+"""Tenant-scoped management projections over the durable L2-M08 authority."""
 
-from dataclasses import dataclass, field
-from typing import TypeVar
+from collections.abc import Callable
+from typing import Any, cast
 
-from data_platform.layer2.contracts.v1.common import StrictContract
-from data_platform.layer2.quality_review.public.v1 import (
-    ArtifactManifestV1,
-    QualityReportV1,
-    ReviewEffectV1,
-    ReviewTaskV1,
-)
+from pydantic import TypeAdapter
 
-Projection = TypeVar("Projection", bound=StrictContract)
+from data_platform.layer2.quality_review.ports.persistence import UnitOfWork
+
+UnitOfWorkFactory = Callable[[], UnitOfWork]
 
 
-@dataclass(slots=True)
 class Layer2QualityRuntime:
-    """Composition-owned projection store; writes remain in M08 application services."""
+    """Read M08 state through its owner UoW; local dictionaries are test-only."""
 
-    reports: dict[tuple[str, str], QualityReportV1] = field(default_factory=dict)
-    tasks: dict[tuple[str, str], ReviewTaskV1] = field(default_factory=dict)
-    effects: dict[tuple[str, str], ReviewEffectV1] = field(default_factory=dict)
-    manifests: dict[tuple[str, str], ArtifactManifestV1] = field(default_factory=dict)
+    __slots__ = ("_uow_factory", "effects", "manifests", "reports", "tasks")
+
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory | None = None,
+        *,
+        test_mode: bool = False,
+    ) -> None:
+        if uow_factory is None and not test_mode:
+            raise ValueError("durable M08 unit of work is required")
+        self._uow_factory = uow_factory
+        self.reports: dict[tuple[str, str], Any] = {}
+        self.tasks: dict[tuple[str, str], Any] = {}
+        self.effects: dict[tuple[str, str], Any] = {}
+        self.manifests: dict[tuple[str, str], Any] = {}
+
+    @classmethod
+    def for_test(cls) -> "Layer2QualityRuntime":
+        """Create the explicit process-local projection used by isolated API tests."""
+        return cls(test_mode=True)
 
     @staticmethod
-    def project(value: Projection) -> dict[str, object]:
-        return value.model_dump(mode="json")
+    def project(value: Any) -> dict[str, object]:
+        if hasattr(value, "model_dump"):
+            return cast(dict[str, object], value.model_dump(mode="json"))
+        return cast(
+            dict[str, object],
+            TypeAdapter(type(value)).dump_python(value, mode="json"),
+        )
 
-    def get_report(self, organization_id: str, report_id: str) -> QualityReportV1 | None:
-        return self.reports.get((organization_id, report_id))
+    def get_report(self, organization_id: str, report_id: str) -> Any | None:
+        if self._uow_factory is None:
+            return self.reports.get((organization_id, report_id))
+        with self._uow_factory() as uow:
+            return uow.quality_review.get_report(organization_id, report_id)
 
-    def get_task(self, organization_id: str, task_id: str) -> ReviewTaskV1 | None:
-        return self.tasks.get((organization_id, task_id))
+    def get_task(self, organization_id: str, task_id: str) -> Any | None:
+        if self._uow_factory is None:
+            return self.tasks.get((organization_id, task_id))
+        with self._uow_factory() as uow:
+            return uow.quality_review.get_task(organization_id, task_id)
 
-    def get_effect(self, organization_id: str, outcome_id: str) -> ReviewEffectV1 | None:
-        return self.effects.get((organization_id, outcome_id))
+    def get_effect(self, organization_id: str, outcome_id: str) -> Any | None:
+        if self._uow_factory is None:
+            return self.effects.get((organization_id, outcome_id))
+        with self._uow_factory() as uow:
+            return uow.quality_review.get_effect(organization_id, outcome_id)
 
-    def get_manifest(self, organization_id: str, manifest_id: str) -> ArtifactManifestV1 | None:
-        return self.manifests.get((organization_id, manifest_id))
+    def get_manifest(self, organization_id: str, manifest_id: str) -> Any | None:
+        if self._uow_factory is None:
+            return self.manifests.get((organization_id, manifest_id))
+        with self._uow_factory() as uow:
+            return uow.publication.get_manifest(organization_id, manifest_id)
 
 
-__all__ = ["Layer2QualityRuntime"]
+__all__ = ["Layer2QualityRuntime", "UnitOfWorkFactory"]

@@ -1,4 +1,4 @@
 from .models import Base
-from .unit_of_work import InMemoryUnitOfWork
+from .unit_of_work import InMemoryUnitOfWork, SqlAlchemyUnitOfWork
 
-__all__ = ["Base", "InMemoryUnitOfWork"]
+__all__ = ["Base", "InMemoryUnitOfWork", "SqlAlchemyUnitOfWork"]

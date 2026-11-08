@@ -55,18 +55,21 @@ class InMemoryM07UnitOfWork:
 
 class SqlM07UnitOfWork:
     def __init__(self, session_factory: Callable[[], Session]) -> None:
-        self._factory, self._session = session_factory, None
+        self._factory = session_factory
+        self._session: Session | None = None
+        self.committed = False
 
     def __enter__(self) -> SqlM07UnitOfWork:
-        self._session = self._factory()
+        session = self._factory()
+        self._session = session
         for name, table in _REPOSITORIES.items():
-            setattr(self, name, SqlRepository(self._session, table))
+            setattr(self, name, SqlRepository(session, table))
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         if self._session is None:
             return
-        if exc_type is not None:
+        if exc_type is not None or not self.committed:
             self._session.rollback()
         self._session.close()
 
@@ -74,6 +77,7 @@ class SqlM07UnitOfWork:
         if self._session is None or fence < 1:
             raise RuntimeError("inactive unit of work or invalid fence")
         self._session.commit()
+        self.committed = True
 
     def rollback(self) -> None:
         if self._session is not None:

@@ -286,3 +286,8 @@ T001–T015 contracts
 - [ ] DRAFT contracts are not described as published.
 - [ ] Final evidence distinguishes M06 intermediate acceptance from M08 final publication.
 
+## P1 durable-persistence delta (2026-11-08)
+
+- [X] T121 [I] Make semantic artifact-head replacement an atomic tenant-scoped lock/CAS operation using DB time in `src/data_platform/layer2/semantic_enrichment/infrastructure/db/repositories.py`.
+- [X] T122 [T] Prove committed semantic session restart survival, tenant isolation and uncommitted rollback in `tests/layer2/integration/semantic_enrichment/test_sql_restart.py`.
+

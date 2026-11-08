@@ -2,13 +2,13 @@
 
 import json
 from collections import defaultdict
-from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
 from typing import Any, ClassVar
 
 from pydantic import TypeAdapter
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.semantic_enrichment.domain.artifacts import SemanticArtifact
@@ -55,7 +55,7 @@ def _values(organization_id: str, identity: str, value: Any) -> dict[str, object
         "state": str(getattr(value, "state", "ACTIVE")),
         "checksum": sha256(payload).hexdigest(),
         "revision": int(getattr(value, "revision", 0)),
-        "created_at": datetime.now(UTC),
+        "created_at": func.now(),
         "safe_payload": payload,
     }
 
@@ -186,11 +186,42 @@ class SqlSemanticStore:
         expected_artifact_id: str,
         artifact: SemanticArtifact,
     ) -> None:
-        prior = self.get("artifact_heads", organization_id, logical_id)
+        table = self._table("artifact_heads")
+        payload = self._session.execute(
+            select(table.c.safe_payload)
+            .where(
+                table.c.organization_id == organization_id,
+                table.c.identity == logical_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        prior = None if payload is None else _decode(payload)
         current = "" if prior is None else prior.identity.artifact_id
         if current != expected_artifact_id:
             raise ValueError("stale semantic artifact head")
-        self.upsert("artifact_heads", organization_id, logical_id, artifact)
+        if prior is None:
+            try:
+                with self._session.begin_nested():
+                    self._session.execute(
+                        insert(table).values(**_values(organization_id, logical_id, artifact))
+                    )
+            except IntegrityError:
+                raise ValueError("stale semantic artifact head") from None
+            return
+        encoded = _encode(artifact)
+        self._session.execute(
+            update(table)
+            .where(
+                table.c.organization_id == organization_id,
+                table.c.identity == logical_id,
+            )
+            .values(
+                safe_payload=encoded,
+                checksum=sha256(encoded).hexdigest(),
+                state=str(getattr(artifact, "state", "ACTIVE")),
+                revision=table.c.revision + 1,
+            )
+        )
 
     def get_session(self, organization_id: str, session_id: str) -> SemanticSession | None:
         value = self.get("sessions", organization_id, session_id)

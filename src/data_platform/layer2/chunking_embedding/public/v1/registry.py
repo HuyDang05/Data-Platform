@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
+from ...ports.embedding import ProviderCapability
 from .common import ExactRefV1, ExecutionKind
 from .runtime import M07CapabilityV1
 
 
+class CapabilityRegistry(Protocol):
+    def capability(
+        self, profile_root: str, *, require_real: bool = False
+    ) -> ProviderCapability: ...
+
+
 class M07RegistryV1:
-    def __init__(self, registry: object) -> None:
+    def __init__(self, registry: CapabilityRegistry) -> None:
         self._registry = registry
 
     def capability(

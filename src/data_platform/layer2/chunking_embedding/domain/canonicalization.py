@@ -11,7 +11,7 @@ from typing import Any
 
 
 def _canonical(value: Any) -> Any:
-    if is_dataclass(value):
+    if is_dataclass(value) and not isinstance(value, type):
         return _canonical(asdict(value))
     if isinstance(value, Enum):
         return value.value

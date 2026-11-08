@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from sqlalchemy import insert, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 
@@ -75,7 +76,7 @@ class SqlRepository:
             )
             .values(**asdict(value))
         )
-        return result.rowcount == 1
+        return isinstance(result, CursorResult) and result.rowcount == 1
 
 
 __all__ = ["InMemoryRepository", "SqlRepository", "StoredEnvelope"]

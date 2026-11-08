@@ -279,3 +279,9 @@ integration test before migration/composition, or writing evidence before verifi
 - [X] All acceptance requirements map to implementation, tests and evidence.
 - [X] M07 owns no vector index/search or final publication state.
 - [X] DRAFT contracts are not described as published.
+
+## P1 durable-persistence delta (2026-11-08)
+
+- [X] T140 [I] Replace dynamic SQL table exports and ambiguous UoW/provider/reader typing with explicit durable bindings in `src/data_platform/layer2/chunking_embedding/infrastructure/db/` and its public reader/provider adapters.
+- [X] T141 [T] Prove committed M07 session restart survival, tenant isolation and uncommitted rollback in `tests/layer2/integration/chunking_embedding/test_sql_restart.py`.
+

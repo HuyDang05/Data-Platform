@@ -52,29 +52,26 @@ def _owned_table(name: str) -> Table:
     return Table(f"m08_{name}", Base.metadata, *columns)
 
 
-for _name in (
-    "evaluation_sessions",
-    "rule_bundles",
-    "rule_results",
-    "quality_reports",
-    "review_requirements",
-    "review_tasks",
-    "review_leases",
-    "review_decisions",
-    "rule_adjudications",
-    "outcome_effects",
-    "wait_sets",
-    "publication_intents",
-    "manifests",
-    "manifest_heads",
-    "artifact_receipts",
-    "lifecycle_commands",
-    "retention_pins",
-    "audit_log",
-    "inbox",
-    "outbox",
-):
-    globals()[_name.upper()] = _owned_table(_name)
+EVALUATION_SESSIONS = _owned_table("evaluation_sessions")
+RULE_BUNDLES = _owned_table("rule_bundles")
+RULE_RESULTS = _owned_table("rule_results")
+QUALITY_REPORTS = _owned_table("quality_reports")
+REVIEW_REQUIREMENTS = _owned_table("review_requirements")
+REVIEW_TASKS = _owned_table("review_tasks")
+REVIEW_LEASES = _owned_table("review_leases")
+REVIEW_DECISIONS = _owned_table("review_decisions")
+RULE_ADJUDICATIONS = _owned_table("rule_adjudications")
+OUTCOME_EFFECTS = _owned_table("outcome_effects")
+WAIT_SETS = _owned_table("wait_sets")
+PUBLICATION_INTENTS = _owned_table("publication_intents")
+MANIFESTS = _owned_table("manifests")
+MANIFEST_HEADS = _owned_table("manifest_heads")
+ARTIFACT_RECEIPTS = _owned_table("artifact_receipts")
+LIFECYCLE_COMMANDS = _owned_table("lifecycle_commands")
+RETENTION_PINS = _owned_table("retention_pins")
+AUDIT_LOG = _owned_table("audit_log")
+INBOX = _owned_table("inbox")
+OUTBOX = _owned_table("outbox")
 
 
 __all__ = ["LAYER2_SCHEMA", "Base"]

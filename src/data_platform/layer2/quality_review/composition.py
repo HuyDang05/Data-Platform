@@ -1,24 +1,46 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal, cast
 
+from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.infrastructure.adapters.owners import OwnerReviewAdapter
 from data_platform.layer2.quality_review.infrastructure.adapters.publication import (
     M08PublicationAdapter,
 )
 from data_platform.layer2.quality_review.infrastructure.db import InMemoryUnitOfWork
+from data_platform.layer2.quality_review.ports.persistence import UnitOfWork
 from data_platform.layer2.quality_review.public.v1.service import M08ServiceV1
 
 
 @dataclass(slots=True)
 class M08Composition:
     service: M08ServiceV1
-    uow: InMemoryUnitOfWork
+    durable_review: DurableReviewService
+    uow_factory: Callable[[], UnitOfWork]
     owners: OwnerReviewAdapter
     publication: M08PublicationAdapter
 
 
-def compose_m08() -> M08Composition:
+def compose_m08(
+    *,
+    profile: Literal["test", "development", "checkpoint", "production_like"] = "test",
+    uow_factory: Callable[[], UnitOfWork] | None = None,
+) -> M08Composition:
+    if uow_factory is None:
+        if profile not in {"test", "development"}:
+            raise ValueError("durable M08 unit of work is required outside local profiles")
+        local_uow = InMemoryUnitOfWork()
+
+        def create_local_uow() -> UnitOfWork:
+            return cast(UnitOfWork, local_uow)
+
+        uow_factory = create_local_uow
     return M08Composition(
-        M08ServiceV1(), InMemoryUnitOfWork(), OwnerReviewAdapter(), M08PublicationAdapter()
+        M08ServiceV1(),
+        DurableReviewService(uow_factory),
+        uow_factory,
+        OwnerReviewAdapter(),
+        M08PublicationAdapter(),
     )
 
 

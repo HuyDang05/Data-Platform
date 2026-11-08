@@ -31,7 +31,7 @@ def _task() -> ReviewTaskV1:
 
 def _client(principal: TrustedPrincipal | None) -> TestClient:
     app = FastAPI()
-    runtime = Layer2QualityRuntime()
+    runtime = Layer2QualityRuntime.for_test()
     runtime.tasks[("org-a", str(TASK_ID))] = _task()
     app.state.layer2_quality_runtime = runtime
 

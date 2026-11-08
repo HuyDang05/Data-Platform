@@ -86,21 +86,26 @@ class Layer2ManagementFacade:
         if self._m07_reader is None:
             raise GatewayUnavailable("L2_M07_RUNTIME_UNAVAILABLE", "M07 reader unavailable", 503)
         chunk = self._m07_reader.read_chunk(request)
-        data = chunk.model_dump(mode="json", exclude={"text"})
+        data = cast(dict[str, Any], chunk.model_dump(mode="json", exclude={"text"}))
         data.pop("vector", None)
         return data
 
     def m07_citation_metadata(self, request: Any) -> dict[str, Any]:
         if self._m07_reader is None:
             raise GatewayUnavailable("L2_M07_RUNTIME_UNAVAILABLE", "M07 reader unavailable", 503)
-        return self._m07_reader.resolve_citation(request).model_dump(mode="json")
+        return cast(
+            dict[str, Any], self._m07_reader.resolve_citation(request).model_dump(mode="json")
+        )
 
     def m07_embedding_status(self, request: Any) -> dict[str, Any]:
         if self._m07_reader is None:
             raise GatewayUnavailable("L2_M07_RUNTIME_UNAVAILABLE", "M07 reader unavailable", 503)
         descriptor = self._m07_reader.read_embedding_descriptor(request)
-        return descriptor.model_dump(
-            mode="json", exclude={"vector_ref", "row_checksum", "vector_checksum"}
+        return cast(
+            dict[str, Any],
+            descriptor.model_dump(
+                mode="json", exclude={"vector_ref", "row_checksum", "vector_checksum"}
+            ),
         )
 
     def platform_health(self, organization_id: str) -> dict[str, Any]:

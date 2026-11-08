@@ -296,3 +296,12 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [X] No skipped/xfail/fake/development result is counted as production-like or Layer3 evidence
 - [X] All BR/AC/T08/QR/NFR map to implementation, mandatory tests and final evidence
 - [X] DRAFT contracts/checkpoints are not promoted without their explicit evidence gate
+
+## P1 durable-persistence delta (2026-11-08)
+
+- [X] T143 [A] Add the short-transaction durable review service for DB-clock lease CAS and atomic inbox/decision/effect/outbox writes in `src/data_platform/layer2/quality_review/application/durable_review.py`.
+- [X] T144 [I] Complete tenant-scoped SQL repositories and UoW exposure for review, wait-set, quality report, publication, receipt, retention pin, inbox and outbox authority in `src/data_platform/layer2/quality_review/infrastructure/db/`.
+- [X] T145 [S] Require durable M08 UoW outside explicit test/development profiles and make Layer 5 quality reads use the owner UoW in `src/data_platform/layer2/quality_review/composition.py` and `src/data_platform/layer5/management_gateway/layer2_quality_runtime.py`.
+- [X] T146 [T] Prove restart persistence, tenant isolation, duplicate reuse and atomic rollback locally in `tests/layer2/integration/quality_review/test_durable_review_persistence.py`.
+- [ ] T147 [T] Execute real PostgreSQL competing claim/decision, restart, rollback and migration-upgrade gates using `tests/layer2/integration/quality_review/test_postgres_durable_concurrency.py`; blocked until `L2_P1_POSTGRES_TEST_URL` points at an isolated test database.
+
