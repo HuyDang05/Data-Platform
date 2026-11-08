@@ -1,15 +1,34 @@
 """Idempotent V3 bridge that verifies decrypted plaintext before completion."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, Protocol
 
+from data_platform.layer2.contracts.v2 import ArtifactCatalogReferenceV2
 from data_platform.layer2.contracts.v3 import (
     ArtifactReceiptV3,
     BatchCommitReceiptV3,
     FinalPublicationCommitRequestV3,
     PublicationLifecycleCommandV3,
+    publication_entries_root,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class FinalPublicationArtifactV3:
+    catalog_id: str
+    artifact_id: str
+    artifact_version: int
+    payload_checksum: str
+    size_bytes: int
+    retention_class: str
+
+
+class DurableArtifactReader(Protocol):
+    def resolve(self, organization_id: str, catalog_id: str) -> ArtifactCatalogReferenceV2: ...
+    def open(self, organization_id: str, catalog_id: str) -> object: ...
 
 
 class FinalPublicationBridgeV3:
@@ -94,4 +113,86 @@ class FinalPublicationBridgeV3:
         return self.get_commit_status(organization_id, publication_key)
 
 
-__all__ = ["FinalPublicationBridgeV3"]
+class DurableFinalPublicationBridgeV3(FinalPublicationBridgeV3):
+    """V3 bridge over encrypted Layer 2 artifacts; this is not Layer 3 acceptance."""
+
+    def __init__(
+        self,
+        artifacts: DurableArtifactReader,
+        entries_reader: Callable[
+            [FinalPublicationCommitRequestV3], tuple[FinalPublicationArtifactV3, ...]
+        ],
+        *,
+        environment_kind: Literal["DEVELOPMENT", "PRODUCTION_LIKE"],
+        adapter_id: str = "layer2-durable-artifact-bridge-v3",
+    ) -> None:
+        self._artifacts = artifacts
+        self._entries_reader = entries_reader
+        self._environment_kind = environment_kind
+        self._adapter_id = adapter_id
+        self._plaintext: dict[str, bytes] = {}
+        super().__init__(plaintext_reader=lambda receipt: self._plaintext[receipt.receipt_id])
+
+    def prepare_commit(self, request: FinalPublicationCommitRequestV3) -> BatchCommitReceiptV3:
+        existing = self.get_commit_status(request.organization_id, request.publication_key)
+        if existing is not None:
+            return existing
+        entries = self._entries_reader(request)
+        root = publication_entries_root(
+            tuple(
+                (
+                    entry.artifact_id,
+                    entry.artifact_version,
+                    entry.payload_checksum,
+                    entry.size_bytes,
+                )
+                for entry in entries
+            )
+        )
+        if len(entries) != request.entries_count or root != request.entries_root:
+            raise ValueError("durable bridge manifest entry set mismatch")
+        receipts: list[ArtifactReceiptV3] = []
+        for entry in entries:
+            reference = self._artifacts.resolve(request.organization_id, entry.catalog_id)
+            payload = self._artifacts.open(request.organization_id, entry.catalog_id).read()  # type: ignore[attr-defined]
+            if (
+                reference.organization_id != request.organization_id
+                or str(reference.artifact.artifact_id) != entry.artifact_id
+                or reference.artifact.artifact_version != entry.artifact_version
+                or reference.plaintext_checksum != entry.payload_checksum
+                or reference.plaintext_size != entry.size_bytes
+                or len(payload) != entry.size_bytes
+                or sha256(payload).hexdigest() != entry.payload_checksum
+            ):
+                raise ValueError("durable artifact identity/plaintext mismatch")
+            receipt_id = sha256(
+                f"L2-FINAL-RECEIPT-V3\0{request.publication_key}\0{entry.catalog_id}".encode()
+            ).hexdigest()
+            self._plaintext[receipt_id] = payload
+            receipts.append(
+                ArtifactReceiptV3(
+                    receipt_id=receipt_id,
+                    organization_id=request.organization_id,
+                    publication_key=request.publication_key,
+                    manifest_id=request.desired_manifest_ref.id,
+                    manifest_checksum=request.desired_manifest_checksum,
+                    artifact_id=entry.artifact_id,
+                    artifact_version=entry.artifact_version,
+                    payload_checksum=entry.payload_checksum,
+                    size_bytes=entry.size_bytes,
+                    durable_reference=reference.storage_reference,
+                    retention_class=entry.retention_class,
+                    committed_at=reference.committed_at or datetime.now(UTC),
+                    adapter_id=self._adapter_id,
+                    environment_kind=self._environment_kind,
+                )
+            )
+        self._receipts[(request.organization_id, request.publication_key)] = tuple(receipts)
+        return super().prepare_commit(request)
+
+
+__all__ = [
+    "DurableFinalPublicationBridgeV3",
+    "FinalPublicationArtifactV3",
+    "FinalPublicationBridgeV3",
+]

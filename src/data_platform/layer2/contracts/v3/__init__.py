@@ -4,6 +4,7 @@ from .publication import (
     ExactRefV3,
     FinalPublicationCommitRequestV3,
     PublicationLifecycleCommandV3,
+    publication_entries_root,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "ExactRefV3",
     "FinalPublicationCommitRequestV3",
     "PublicationLifecycleCommandV3",
+    "publication_entries_root",
 ]

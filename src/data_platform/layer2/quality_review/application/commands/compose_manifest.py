@@ -17,6 +17,9 @@ def compose(
     quality_report_id: str,
     lineage_root: str,
     allow_partial: bool,
+    workflow_snapshot_id: str,
+    input_root: str,
+    policy_root: str,
 ) -> ArtifactManifest:
     completeness = validate_partial(groups, omissions, allow_partial)
     return ArtifactManifest(
@@ -32,6 +35,9 @@ def compose(
         quality_report_id,
         lineage_root,
         completeness,
+        workflow_snapshot_id,
+        input_root,
+        policy_root,
     )
 
 

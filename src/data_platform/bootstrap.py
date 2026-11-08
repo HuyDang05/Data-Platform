@@ -140,6 +140,10 @@ from data_platform.layer2.processing_workflow.workers.tasks import consume_manif
 from data_platform.layer2.publication.composition import build_publication_runtime
 from data_platform.layer2.publication.infrastructure.db import SqlArtifactCatalog
 from data_platform.layer2.publication.infrastructure.encryption import EnvelopeCipher
+from data_platform.layer2.publication.infrastructure.final_publication_v3 import (
+    DurableFinalPublicationBridgeV3,
+    FinalPublicationArtifactV3,
+)
 from data_platform.layer2.publication.infrastructure.module_content import (
     ObjectExtractionContentStore,
     ObjectNormalizationContentStore,
@@ -947,8 +951,48 @@ def build_runtime(
     )
     layer2_quality = None
     if layer2 is not None:
+        if layer2.publication is None:
+            raise ValueError("durable Layer 2 publication runtime is required")
+
+        def m08_uow() -> M08UnitOfWork:
+            return cast(M08UnitOfWork, SqlAlchemyUnitOfWork(database.session_factory))
+
+        def final_entries(
+            request: Any,
+        ) -> tuple[FinalPublicationArtifactV3, ...]:
+            with m08_uow() as uow:
+                manifest = uow.publication.get_manifest(
+                    request.organization_id, request.desired_manifest_ref.id
+                )
+            if manifest is None or manifest.content_checksum != request.desired_manifest_checksum:
+                raise ValueError("final publication manifest binding mismatch")
+            return tuple(
+                FinalPublicationArtifactV3(
+                    entry.staging_catalog_id,
+                    entry.artifact_id,
+                    entry.version,
+                    entry.checksum,
+                    entry.size_bytes,
+                    entry.retention_class,
+                )
+                for group in manifest.groups
+                if group.applicable
+                for entry in group.entries
+                if entry.staging_catalog_id is not None
+            )
+
+        final_bridge = DurableFinalPublicationBridgeV3(
+            layer2.publication.artifacts,
+            final_entries,
+            environment_kind=(
+                "PRODUCTION_LIKE"
+                if runtime_settings.profile == "production_like"
+                else "DEVELOPMENT"
+            ),
+        )
         layer2_quality = Layer2QualityRuntime(
-            lambda: cast(M08UnitOfWork, SqlAlchemyUnitOfWork(database.session_factory))
+            m08_uow,
+            publication_bridge=final_bridge,
         )
     return RuntimeContainer(
         settings=runtime_settings,

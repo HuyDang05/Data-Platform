@@ -13,6 +13,10 @@ class ArtifactEntry:
     size_bytes: int
     producer_module: str
     accepted: bool
+    staging_catalog_id: str | None = None
+    retention_class: str = "STANDARD"
+    evidence_reference_ids: tuple[str, ...] = ()
+    source_reference_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.version < 1 or self.size_bytes < 0 or not self.accepted:
@@ -25,6 +29,7 @@ class ArtifactGroup:
     required: bool
     applicable: bool
     entries: tuple[ArtifactEntry, ...]
+    applicability_proof: str | None = None
 
     def __post_init__(self) -> None:
         identities: dict[tuple[str, int], str] = {}

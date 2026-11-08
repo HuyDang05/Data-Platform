@@ -182,6 +182,14 @@ class SqlPublicationRepository:
     def save_head(self, head: ManifestHead, *, expected_revision: int | None = None) -> None:
         if expected_revision is None:
             self._insert(MANIFEST_HEADS, head.organization_id, head.scope_key, head, head.scope_key)
+            self._session.execute(
+                update(MANIFEST_HEADS)
+                .where(
+                    MANIFEST_HEADS.c.organization_id == head.organization_id,
+                    MANIFEST_HEADS.c.identity == head.scope_key,
+                )
+                .values(revision=head.revision, state="ACTIVE")
+            )
             return
         result = cast(
             CursorResult[Any],

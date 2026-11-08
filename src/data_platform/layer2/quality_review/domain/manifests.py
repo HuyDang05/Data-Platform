@@ -30,6 +30,9 @@ class ArtifactManifest:
     quality_report_id: str
     lineage_root: str
     completeness: str
+    workflow_snapshot_id: str = "unbound"
+    input_root: str = "0" * 64
+    policy_root: str = "0" * 64
     lifecycle: ManifestLifecycle = ManifestLifecycle.DRAFT
 
     @property
@@ -45,6 +48,8 @@ class ArtifactManifest:
                 (
                     g.kind,
                     g.required,
+                    g.applicable,
+                    g.applicability_proof,
                     [
                         (e.logical_id, e.version, e.checksum, e.size_bytes)
                         for e in sorted(g.entries, key=lambda x: (x.logical_id, x.version))
@@ -58,6 +63,9 @@ class ArtifactManifest:
             ],
             "quality": self.quality_report_id,
             "lineage": self.lineage_root,
+            "workflow_snapshot": self.workflow_snapshot_id,
+            "input_root": self.input_root,
+            "policy_root": self.policy_root,
             "completeness": self.completeness,
         }
         return canonical_hash("L2-M08-MANIFEST-V1", material)

@@ -207,3 +207,9 @@ M04 contract and consumer compatibility exist; a passing M01 boundary fixture is
 - [X] T088 [S] Add fail-closed M06–M08 runtime bindings, readiness, full-policy selection, dispatcher routes and conditional shared-worker registration to `src/data_platform/bootstrap.py`, `src/data_platform/layer2/composition.py` and `src/data_platform/layer2/worker_registry.py`.
 - [X] T089 [T] Prove full DAG dependency selection, one run-level M08 gate, exact extended queue registration and real composition-root startup in `tests/layer2/unit/processing_workflow/test_snapshots.py`, `tests/layer2/unit/test_worker_registry.py` and `tests/unit/foundation/test_process_shells.py`.
 - [ ] T090 [T] Execute API→broker→separate worker→PostgreSQL handoff for M06–M08 without skips; blocked until the isolated broker/database profile and concrete owner command adapters are configured.
+
+## P4 final-completion consumer delta (2026-11-08)
+
+- [X] T091 [A] Verify run/generation/manifest checksum/publication key/receipt root against the public authoritative M08 PUBLISHED binding before applying final completion.
+- [X] T092 [T] Verify a published required artifact set is consumed as SUCCEEDED and unpublished/revoked bindings remain invisible.
+- [ ] T093 [S] Register the completion consumer on the real M08 outbox/broker route and persist through the M01 workflow UoW; blocked with M08 T165.

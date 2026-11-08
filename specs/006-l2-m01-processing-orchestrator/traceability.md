@@ -98,3 +98,10 @@ the prerequisite bridge; PostgreSQL and real-transport blockers keep `CP-L2-01` 
 - `FINAL_PUBLISH` cannot terminalize successfully without an M08 `FINAL_MANIFEST` artifact.
 - Real owner command adapters and API→broker→separate-worker→PostgreSQL execution remain blocked
   configuration/evidence. Therefore CP-L2-01/02 and final publication status are unchanged.
+
+## P4 integration delta (2026-11-08)
+
+- M01 has a public-contract consumer that rejects completion unless M08 returns the exact
+  authoritative PUBLISHED manifest binding and receipt-set root for the same run/generation.
+- The consumer is locally verified through the encrypted durable publication bridge. Real broker
+  registration and persistence into the M01 workflow UoW remain BLOCKED and are not counted LIVE.

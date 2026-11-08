@@ -1,6 +1,8 @@
 """Final durable publication V3; distinct from intermediate V2 acknowledgement."""
 
+import json
 from datetime import datetime
+from hashlib import sha256
 from typing import Literal
 
 from pydantic import Field
@@ -71,10 +73,19 @@ class PublicationLifecycleCommandV3(StrictContract):
     incident_ref: ExactRefV3 | None = None
 
 
+def publication_entries_root(
+    entries: tuple[tuple[str, int, str, int], ...],
+) -> str:
+    """Hash the exact sorted artifact identity/checksum/size set carried by a manifest."""
+    material = sorted(entries, key=lambda item: (item[0], item[1]))
+    return sha256(json.dumps(material, separators=(",", ":")).encode()).hexdigest()
+
+
 __all__ = [
     "ArtifactReceiptV3",
     "BatchCommitReceiptV3",
     "ExactRefV3",
     "FinalPublicationCommitRequestV3",
     "PublicationLifecycleCommandV3",
+    "publication_entries_root",
 ]

@@ -108,6 +108,9 @@ class EnvironmentConfiguration(BaseSettings):
     enable_layer2_production_index: bool = False
     enable_layer2_recovery_worker: bool = False
     enable_layer2_observability: bool = False
+    management_roles: frozenset[
+        Literal["REVIEWER", "OPERATOR", "DATA_STEWARD", "SECURITY_ADMIN"]
+    ] = frozenset({"REVIEWER", "OPERATOR"})
 
     @property
     def google_drive_runtime_enabled(self) -> bool:

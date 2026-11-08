@@ -322,3 +322,14 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [ ] T157 [I] Configure concrete M05/M06/M07 V2 owner handlers and a broker worker in the deployable runtime; blocked because the current extended module bindings expose step executors only, not typed review apply/query handlers.
 - [ ] T158 [T] Execute the full HTTP→PostgreSQL→broker→real owner successor→receipt→M01 resume journey, two-reviewer/renew race and owner-failure recovery on isolated infrastructure; no isolated PostgreSQL/broker owner runtime is configured in this workspace.
 
+## P4 final-publication delta (2026-11-08)
+
+- [X] T159 [A] Require the complete evidence-backed QR-001..QR-015 content result set for actual machine evaluation without converting ERROR to NOT_APPLICABLE.
+- [X] T160 [D] Bind final manifests to workflow snapshot, input/policy roots, applicability proof, exact accepted entries and evidence/source retention dependencies.
+- [X] T161 [I] Implement the V3 durable encrypted-artifact bridge with plaintext identity/checksum/size verification and truthful DEVELOPMENT/PRODUCTION_LIKE environment kind.
+- [X] T162 [A] Implement durable prepare/external-commit/receipt-verification/head-CAS/published-outbox orchestration with stable publication keys and retry reuse.
+- [X] T163 [A] Replace fixed reconcile/revoke responses with durable commands; gate revoke by server-configured DATA_STEWARD and deny visibility immediately after local REVOKED commit.
+- [X] T164 [T] Prove required publication, exact receipts, retry non-duplication, visibility gating, corrupted required artifact failure and M01 completion binding using the encrypted local bridge.
+- [ ] T165 [S] Register the M08 publication outbox worker and M01 completion consumer on the real broker process; blocked until a concrete M08 worker binding is supplied to bootstrap.
+- [ ] T166 [T] Execute concurrent PostgreSQL head/cancel races, timeout-after-store-commit and broker/process-restart recovery; no isolated PostgreSQL/broker profile was supplied.
+

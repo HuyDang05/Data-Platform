@@ -180,3 +180,14 @@ live broker/object store or Layer 3 result is inferred from the local determinis
 | Authorized readers / NFR08/20 | Cursor-bounded list, exact task detail and redacted evidence metadata preview read through the M08 owner UoW | LOCAL VERIFIED |
 | Live owner successor and M01 resume | Concrete deployable M05/M06/M07 V2 apply/query handlers and broker registration are absent from current runtime bindings | BLOCKED CONFIGURATION/OWNER ADAPTER |
 | Real PostgreSQL races/restart | Harness-level SQLite evidence exists; isolated PostgreSQL URL and broker-backed owner runtime were not supplied | BLOCKED INFRASTRUCTURE |
+
+## P4 final-publication delta — 2026-11-08
+
+| Requirement | Implementation and verification | Status |
+| --- | --- | --- |
+| QR-001..015 actual machine gate | Complete/unique evidence-backed content results; ERROR remains a technical failure | LOCAL VERIFIED |
+| Required/optional manifest closure | Snapshot/input/policy/applicability roots, accepted entries, omission policy and retention pins checked before intent | LOCAL VERIFIED |
+| QR-016 / V3 receipts | Encrypted durable bridge reopens plaintext and verifies exact org/key/manifest/identity/checksum/size set | DURABLE BRIDGE VERIFIED |
+| Intent/head transaction | Stable key, external commit outside SQL, exact receipts, generation/cancel check, head CAS and completion outbox | LOCAL SQL VERIFIED |
+| Reconcile/revoke/visibility | Real commands replace fixed responses; published head is authoritative and REVOKED immediately denies reads | LOCAL VERIFIED |
+| Real broker/PostgreSQL races | Worker registration, timeout/process restart and concurrent head/cancel execution require isolated infrastructure | BLOCKED INFRASTRUCTURE |

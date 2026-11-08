@@ -5,11 +5,15 @@ from typing import Any, cast
 
 from pydantic import TypeAdapter
 
+from data_platform.layer2.quality_review.application.durable_publication import (
+    DurablePublicationService,
+)
 from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.domain.decisions import ReviewDecision
 from data_platform.layer2.quality_review.domain.effects import OutcomeEffect
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
 from data_platform.layer2.quality_review.ports.persistence import UnitOfWork
+from data_platform.layer2.quality_review.ports.publication import Layer3PublicationV3
 from data_platform.layer2.quality_review.public.v2 import ReviewOutcomeV2
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
@@ -19,6 +23,7 @@ class Layer2QualityRuntime:
     """Read M08 state through its owner UoW; local dictionaries are test-only."""
 
     __slots__ = (
+        "_publication_service",
         "_review_service",
         "_uow_factory",
         "effects",
@@ -32,11 +37,17 @@ class Layer2QualityRuntime:
         uow_factory: UnitOfWorkFactory | None = None,
         *,
         test_mode: bool = False,
+        publication_bridge: Layer3PublicationV3 | None = None,
     ) -> None:
         if uow_factory is None and not test_mode:
             raise ValueError("durable M08 unit of work is required")
         self._uow_factory = uow_factory
         self._review_service = None if uow_factory is None else DurableReviewService(uow_factory)
+        self._publication_service = (
+            None
+            if uow_factory is None or publication_bridge is None
+            else DurablePublicationService(uow_factory, publication_bridge)
+        )
         self.reports: dict[tuple[str, str], Any] = {}
         self.tasks: dict[tuple[str, str], Any] = {}
         self.effects: dict[tuple[str, str], Any] = {}
@@ -51,6 +62,11 @@ class Layer2QualityRuntime:
         if self._review_service is None:
             raise RuntimeError("durable review commands are unavailable")
         return self._review_service
+
+    def _publication(self) -> DurablePublicationService:
+        if self._publication_service is None:
+            raise RuntimeError("durable final publication is unavailable")
+        return self._publication_service
 
     @staticmethod
     def project(value: Any) -> dict[str, object]:
@@ -161,6 +177,45 @@ class Layer2QualityRuntime:
             return self.manifests.get((organization_id, manifest_id))
         with self._uow_factory() as uow:
             return uow.publication.get_manifest(organization_id, manifest_id)
+
+    def reconcile_publication(
+        self,
+        organization_id: str,
+        publication_key: str,
+        *,
+        active_generation: int,
+        cancelled: bool,
+    ) -> Any:
+        return self._publication().reconcile(
+            organization_id,
+            publication_key,
+            active_generation=active_generation,
+            cancelled=cancelled,
+        )
+
+    def revoke_manifest(
+        self,
+        organization_id: str,
+        manifest_id: str,
+        *,
+        expected_version: int,
+        actor_role: str,
+        reason_code: str,
+        incident_ref: str,
+        idempotency_key: str,
+    ) -> Any:
+        return self._publication().revoke(
+            organization_id,
+            manifest_id,
+            expected_version=expected_version,
+            actor_role=actor_role,
+            reason_code=reason_code,
+            incident_ref=incident_ref,
+            idempotency_key=idempotency_key,
+        )
+
+    def read_published_binding(self, organization_id: str, manifest_id: str) -> Any | None:
+        return self._publication().published_binding(organization_id, manifest_id)
 
 
 __all__ = ["Layer2QualityRuntime", "UnitOfWorkFactory"]

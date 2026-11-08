@@ -2,11 +2,15 @@ from dataclasses import replace
 
 import pytest
 
+from data_platform.layer2.quality_review.application.commands.evaluate_artifact_set import (
+    evaluate_actual,
+)
 from data_platform.layer2.quality_review.domain.errors import (
     QualityConfigurationError,
     QualityTechnicalError,
 )
 from data_platform.layer2.quality_review.domain.quality import GateDecision, decide_gate
+from data_platform.layer2.quality_review.domain.quality_rules import RULES
 from data_platform.layer2.quality_review.domain.results import RuleResult, RuleStatus
 from data_platform.layer2.quality_review.domain.rules import Dimension, QualityRule, WaiverPolicy
 from data_platform.layer2.quality_review.domain.scoring import final_content_score, score_group
@@ -55,3 +59,34 @@ def test_gate_order_blocker_then_8000_then_9500_and_prerequisites() -> None:
         decide_gate(results=(passing,), content_score_bp=9900, pending_owner_effects=True).decision
         == GateDecision.REVIEW_REQUIRED
     )
+
+
+def test_actual_evaluation_requires_complete_evidence_backed_content_rule_set() -> None:
+    results = tuple(
+        RuleResult(
+            f"result-{descriptor.rule_id}",
+            "target",
+            QualityRule(
+                descriptor.rule_id,
+                1,
+                "a" * 64,
+                Dimension.COMPLETENESS,
+                True,
+                WaiverPolicy.NEVER
+                if descriptor.never_waive
+                else WaiverPolicy.AUTHORIZED_REVIEW,
+            ),
+            RuleStatus.PASS,
+            score_bp=10000,
+            evidence_refs=(f"evidence-{descriptor.rule_id}",),
+        )
+        for descriptor in RULES
+        if descriptor.phase == "CONTENT"
+    )
+    assert evaluate_actual((results,)).gate.decision == GateDecision.PASS
+    with pytest.raises(QualityTechnicalError, match="incomplete"):
+        evaluate_actual((results[:-1],))
+    with pytest.raises(QualityTechnicalError):
+        evaluate_actual(
+            ((replace(results[0], status=RuleStatus.ERROR, score_bp=None), *results[1:]),)
+        )

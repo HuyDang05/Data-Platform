@@ -108,13 +108,37 @@ def test_unverified_header_identity_fails_and_cross_tenant_is_not_disclosed() ->
     assert hidden.status_code == 404
 
 
-def test_reconcile_requires_idempotency_and_returns_accepted() -> None:
+def test_reconcile_requires_complete_command_and_never_returns_false_acceptance() -> None:
     client = _client(_principal())
     url = f"/api/management/v2/layer2/publication-intents/{'1' * 64}/reconcile"
     assert client.post(url, json={"organization_id": "org-a"}).status_code == 422
     response = client.post(
         url,
         headers={"Idempotency-Key": "reconcile-1"},
-        json={"organization_id": "org-a"},
+        json={"organization_id": "org-a", "active_generation": 1, "cancelled": False},
     )
-    assert response.status_code == 202
+    assert response.status_code == 503
+
+
+def test_revoke_requires_server_owned_steward_role_and_real_publication_runtime() -> None:
+    url = "/api/management/v2/layer2/manifests/manifest-1/revoke"
+    body = {
+        "organization_id": "org-a",
+        "expected_manifest_version": 1,
+        "reason_code": "SECURITY_INCIDENT",
+        "incident_ref": "incident-1",
+    }
+    denied = _client(_principal()).post(
+        url, headers={"Idempotency-Key": "revoke-1"}, json=body
+    )
+    assert denied.status_code == 403
+    steward = TrustedPrincipal(
+        "steward",
+        "org-a",
+        frozenset({"DATA_STEWARD"}),
+        frozenset({"publication:revoke"}),
+    )
+    unavailable = _client(steward).post(
+        url, headers={"Idempotency-Key": "revoke-1"}, json=body
+    )
+    assert unavailable.status_code == 503

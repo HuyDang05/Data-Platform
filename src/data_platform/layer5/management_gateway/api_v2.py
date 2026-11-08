@@ -40,9 +40,17 @@ class DecisionCommandV2(LeaseCommandV2):
     approved_evidence_ids: tuple[str, ...] = Field(default=(), max_length=20)
 
 
-class OrganizationCommandV2(StrictContract):
+class PublicationReconcileCommandV2(StrictContract):
     organization_id: str = Field(min_length=1, max_length=64)
-    reason_code: str | None = Field(default=None, min_length=1, max_length=128)
+    active_generation: int = Field(ge=0)
+    cancelled: bool = False
+
+
+class RevokeManifestCommandV2(StrictContract):
+    organization_id: str = Field(min_length=1, max_length=64)
+    expected_manifest_version: int = Field(ge=1)
+    reason_code: str = Field(min_length=1, max_length=128)
+    incident_ref: str = Field(min_length=1, max_length=256)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +86,13 @@ class TrustedPrincipalMiddleware(BaseHTTPMiddleware):
                     request.state.verified_principal = TrustedPrincipal(
                         actor_id,
                         self._settings.tenant_id,
-                        frozenset({"REVIEWER", "OPERATOR"}),
+                        frozenset(
+                            getattr(
+                                self._settings,
+                                "management_roles",
+                                frozenset({"REVIEWER", "OPERATOR"}),
+                            )
+                        ),
                         frozenset(
                             {
                                 "quality:read",
@@ -370,28 +384,53 @@ def read_manifest(
 @router.post("/publication-intents/{publication_key}/reconcile", status_code=202)
 def reconcile_publication(
     publication_key: str,
-    body: OrganizationCommandV2,
+    body: PublicationReconcileCommandV2,
     principal: Principal,
+    runtime: Runtime,
     idempotency_key: IdempotencyKey = None,
-) -> dict[str, str]:
+) -> dict[str, object]:
     _authorize(principal, body.organization_id, role="OPERATOR", scope="publication:write")
     _idempotency(idempotency_key)
-    return {"publication_key": publication_key, "state": "RECONCILE_ACCEPTED"}
+    try:
+        manifest = runtime.reconcile_publication(
+            body.organization_id,
+            publication_key,
+            active_generation=body.active_generation,
+            cancelled=body.cancelled,
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return {
+        "publication_key": publication_key,
+        "manifest_id": manifest.manifest_id,
+        "state": manifest.lifecycle.value,
+        "completion_state": "ENQUEUED",
+    }
 
 
 @router.post("/manifests/{manifest_id}/revoke", status_code=202)
 def revoke_manifest(
     manifest_id: str,
-    body: OrganizationCommandV2,
+    body: RevokeManifestCommandV2,
     principal: Principal,
     runtime: Runtime,
     idempotency_key: IdempotencyKey = None,
 ) -> dict[str, str]:
-    _authorize(principal, body.organization_id, role="OPERATOR", scope="publication:revoke")
-    _idempotency(idempotency_key)
-    if runtime.get_manifest(body.organization_id, manifest_id) is None:
-        raise HTTPException(status_code=404, detail="resource not found")
-    return {"manifest_id": manifest_id, "state": "REVOKE_ACCEPTED"}
+    _authorize(principal, body.organization_id, role="DATA_STEWARD", scope="publication:revoke")
+    key = _idempotency(idempotency_key)
+    try:
+        manifest = runtime.revoke_manifest(
+            body.organization_id,
+            manifest_id,
+            expected_version=body.expected_manifest_version,
+            actor_role="DATA_STEWARD",
+            reason_code=body.reason_code,
+            incident_ref=body.incident_ref,
+            idempotency_key=key,
+        )
+    except Exception as error:
+        raise _command_error(error) from error
+    return {"manifest_id": manifest_id, "state": manifest.lifecycle.value}
 
 
 __all__ = ["TrustedPrincipal", "TrustedPrincipalMiddleware", "router"]
