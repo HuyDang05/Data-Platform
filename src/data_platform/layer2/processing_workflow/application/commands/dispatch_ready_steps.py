@@ -188,7 +188,7 @@ class DispatchReadySteps:
                 steps[node_key] = claimed
                 dispatched += 1
             steps = propagate_dependency_failures(uow.store, organization_id, snapshot, steps)
-            terminalize_run_if_complete(uow.store, run, tuple(steps.values()))
+            terminalize_run_if_complete(uow.store, run, tuple(steps.values()), snapshot)
             uow.commit()
             return dispatched
 

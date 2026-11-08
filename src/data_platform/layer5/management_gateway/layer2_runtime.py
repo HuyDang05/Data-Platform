@@ -49,6 +49,7 @@ class Layer2ManagementFacade:
         layer1_gateway: GatewayService,
         *,
         runtime_status: dict[str, str] | None = None,
+        runtime_readiness: dict[str, Any] | None = None,
         dispatch_run: Callable[[str, UUID], None] | None = None,
         normalization_resolver: Callable[[NormalizationBatchResolveRequestV1], Any] | None = None,
         entity_batch_reader: Callable[[EntityResolutionBatchReadRequestV1], Any] | None = None,
@@ -72,6 +73,7 @@ class Layer2ManagementFacade:
             "L2-M07": "NOT_IMPLEMENTED",
             "L2-M08": "NOT_IMPLEMENTED",
         }
+        self._runtime_readiness = runtime_readiness or {}
         self._dispatch_run = dispatch_run
         self._normalization_resolver = normalization_resolver
         self._entity_batch_reader = entity_batch_reader
@@ -116,6 +118,14 @@ class Layer2ManagementFacade:
         snapshot = self._publication.operations.snapshot(organization_id, self._environment_profile)
         snapshot["latest_backup"] = self._publication.catalog.latest_backup(organization_id)
         snapshot["module_runtime_status"] = dict(self._runtime_status)
+        snapshot["module_runtime_readiness"] = {
+            module: {
+                "state": readiness.state,
+                "reason": readiness.reason,
+                "action": readiness.action,
+            }
+            for module, readiness in self._runtime_readiness.items()
+        }
         return snapshot
 
     def publication_artifacts(

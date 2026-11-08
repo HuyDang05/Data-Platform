@@ -91,7 +91,7 @@ class ApplyStepStatus:
             effective_steps = propagate_dependency_failures(
                 uow.store, status.organization_id, snapshot, effective_steps
             )
-            terminalize_run_if_complete(uow.store, run, tuple(effective_steps.values()))
+            terminalize_run_if_complete(uow.store, run, tuple(effective_steps.values()), snapshot)
             uow.commit()
             return True
 

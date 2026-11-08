@@ -291,3 +291,9 @@ T001–T015 contracts
 - [X] T121 [I] Make semantic artifact-head replacement an atomic tenant-scoped lock/CAS operation using DB time in `src/data_platform/layer2/semantic_enrichment/infrastructure/db/repositories.py`.
 - [X] T122 [T] Prove committed semantic session restart survival, tenant isolation and uncommitted rollback in `tests/layer2/integration/semantic_enrichment/test_sql_restart.py`.
 
+## P2 shared-runtime wiring delta (2026-11-08)
+
+- [X] T123 [S] Allow bootstrap to carry an M06 public runtime and exact M01 command/status adapter only under truthful readiness in `src/data_platform/bootstrap.py` and `src/data_platform/layer2/composition.py`.
+- [X] T124 [T] Verify the M06 queue is registered by the real composition root only when the complete M06–M08 dependency set is ready in `tests/unit/foundation/test_process_shells.py`.
+- [ ] T125 [T] Execute the concrete rule-only M06 owner adapter over real PostgreSQL/broker and upstream M04/M05 public V2 readers; blocked by the currently unconfigured process profile.
+

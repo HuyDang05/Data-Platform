@@ -69,11 +69,24 @@ def terminalize_run_if_complete(
     store: Any,
     run: ProcessingRun,
     steps: tuple[StepRun, ...],
+    snapshot: WorkflowSnapshot | None = None,
 ) -> ProcessingRun:
     if run.state in TERMINAL_RUN_STATES or not steps:
         return run
     if not all(step.state in TERMINAL_STEP_STATES for step in steps):
         return run
+    if snapshot is not None and snapshot.completion_mode == "FINAL_PUBLISH":
+        quality_keys = {node.node_key for node in snapshot.nodes if node.target_module == "L2-M08"}
+        quality_steps = tuple(step for step in steps if step.node_key in quality_keys)
+        has_final_manifest = any(
+            artifact.artifact_kind == "FINAL_MANIFEST"
+            for step in quality_steps
+            for artifact in step.output_artifacts
+        )
+        if not quality_steps or not all(step.state == "SUCCEEDED" for step in quality_steps):
+            return run
+        if not has_final_manifest:
+            return run
     if run.state == "CANCEL_REQUESTED":
         target = "CANCELLED"
     elif any(step.state == "QUARANTINED" for step in steps):

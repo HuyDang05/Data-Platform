@@ -285,3 +285,9 @@ integration test before migration/composition, or writing evidence before verifi
 - [X] T140 [I] Replace dynamic SQL table exports and ambiguous UoW/provider/reader typing with explicit durable bindings in `src/data_platform/layer2/chunking_embedding/infrastructure/db/` and its public reader/provider adapters.
 - [X] T141 [T] Prove committed M07 session restart survival, tenant isolation and uncommitted rollback in `tests/layer2/integration/chunking_embedding/test_sql_restart.py`.
 
+## P2 shared-runtime wiring delta (2026-11-08)
+
+- [X] T142 [S] Add conditional shared M07 queue/dispatcher registration behind exact full-pipeline readiness in `src/data_platform/bootstrap.py` and `src/data_platform/layer2/worker_registry.py`.
+- [X] T143 [T] Prove `SEMANTIC_TEXT` waits for the accepted M06 branch and M07 remains unregistered for an incomplete dependency set in `tests/layer2/unit/processing_workflow/test_snapshots.py` and `tests/unit/foundation/test_process_shells.py`.
+- [ ] T144 [T] Execute a configured tokenizer/embedding profile through a separate M07 worker and durable UoW; blocked because no approved profile is configured.
+

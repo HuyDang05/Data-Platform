@@ -16,12 +16,21 @@ from scripts.dev import (
     up,
 )
 
-from data_platform.bootstrap import build_runtime, create_api_process
+from data_platform.bootstrap import (
+    Layer2ExtendedModuleBinding,
+    build_runtime,
+    create_api_process,
+)
 from data_platform.foundation.api.app import create_app
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.queue.celery_app import (
     FOUNDATION_QUEUE,
     create_celery_app,
+)
+from data_platform.layer2.composition import ModuleReadiness
+from data_platform.layer2.processing_workflow.public.v1 import (
+    ProcessingStepCommandV1,
+    ProcessingStepStatusV1,
 )
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import FixedClock
@@ -135,6 +144,97 @@ def test_composition_root_wires_one_runtime_without_connecting(tmp_path: Path) -
         assert app.state.container is runtime
         assert runtime.clock.now() == instant
         assert runtime.publisher is not None
+    finally:
+        runtime.database.close()
+
+
+@pytest.mark.unit
+def test_real_composition_root_registers_extended_workers_only_when_all_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        lambda *_args, **_kwargs: None,
+    )
+    values = _settings(tmp_path).model_dump()
+    values.update(
+        {
+            "enable_layer2_runtime": True,
+            "layer2_content_root": tmp_path / "layer2",
+        }
+    )
+    settings = EnvironmentConfiguration(_env_file=None, **values)
+
+    def unused_executor(_command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
+        raise AssertionError("registration must not execute a module handler")
+
+    bindings = tuple(
+        Layer2ExtendedModuleBinding(
+            module,
+            object(),
+            unused_executor,
+            ModuleReadiness("READY", "test public adapters are composed"),
+        )
+        for module in ("L2-M06", "L2-M07", "L2-M08")
+    )
+    runtime = build_runtime(
+        settings=settings,
+        clock=FixedClock(datetime(2026, 9, 10, tzinfo=UTC)),
+        build=_build(),
+        layer2_extended_modules=bindings,
+    )
+    try:
+        assert runtime.layer2 is not None and runtime.layer2.business_runtime_mounted
+        for task_name in (
+            "layer2.m06.consume_semantic_step",
+            "layer2.m07.plan_chunk_set",
+            "layer2.m08.validate_quality",
+        ):
+            assert task_name in runtime.celery.tasks
+        assert runtime.layer2_management is not None
+        assert runtime.layer2.module_readiness is not None
+        assert all(item.ready for item in runtime.layer2.module_readiness.values())
+    finally:
+        runtime.database.close()
+
+
+@pytest.mark.unit
+def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        lambda *_args, **_kwargs: None,
+    )
+    values = _settings(tmp_path).model_dump()
+    values.update(
+        {
+            "enable_layer2_runtime": True,
+            "layer2_content_root": tmp_path / "layer2",
+        }
+    )
+    settings = EnvironmentConfiguration(_env_file=None, **values)
+
+    def unused_executor(_command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
+        raise AssertionError("incomplete pipeline must not register the handler")
+
+    runtime = build_runtime(
+        settings=settings,
+        clock=FixedClock(datetime(2026, 9, 10, tzinfo=UTC)),
+        build=_build(),
+        layer2_extended_modules=(
+            Layer2ExtendedModuleBinding(
+                "L2-M06",
+                object(),
+                unused_executor,
+                ModuleReadiness("READY", "M06 test adapters are composed"),
+            ),
+        ),
+    )
+    try:
+        assert runtime.layer2 is not None and runtime.layer2.module_readiness is not None
+        assert runtime.layer2.module_readiness["L2-M06"].state == "REGISTERED_NOT_READY"
+        assert runtime.layer2.business_runtime_mounted is False
     finally:
         runtime.database.close()
 

@@ -84,7 +84,9 @@ def test_windows_worker_uses_solo_pool_while_linux_keeps_default_pool() -> None:
         "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
         "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1,"
         "layer2.m04.normalization.v1,layer2.m04.recovery.v1,"
-        "layer2.m05.entity-resolution.v1,layer2.status.v1,layer2.recovery.v1",
+        "layer2.m05.entity-resolution.v1,layer2.m06.semantic-enrichment.v1,"
+        "layer2.m07.chunking-embedding.v1,layer2.m08.quality-review.v1,"
+        "layer2.status.v1,layer2.recovery.v1",
         "--pool=solo",
     ]
     assert bootstrap._worker_arguments(platform="linux") == [
@@ -94,7 +96,9 @@ def test_windows_worker_uses_solo_pool_while_linux_keeps_default_pool() -> None:
         "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
         "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1,"
         "layer2.m04.normalization.v1,layer2.m04.recovery.v1,"
-        "layer2.m05.entity-resolution.v1,layer2.status.v1,layer2.recovery.v1",
+        "layer2.m05.entity-resolution.v1,layer2.m06.semantic-enrichment.v1,"
+        "layer2.m07.chunking-embedding.v1,layer2.m08.quality-review.v1,"
+        "layer2.status.v1,layer2.recovery.v1",
     ]
 
 

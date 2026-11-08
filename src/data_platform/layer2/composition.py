@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from data_platform.layer1.contracts.v2 import PublishedFileAssetReaderV2
 from data_platform.layer2.cleaning_normalization.composition import (
@@ -65,6 +65,17 @@ from data_platform.layer2.publication.composition import PublicationRuntime
 
 
 @dataclass(frozen=True, slots=True)
+class ModuleReadiness:
+    state: Literal["NOT_CONFIGURED", "DEPENDENCY_UNAVAILABLE", "REGISTERED_NOT_READY", "READY"]
+    reason: str
+    action: str | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self.state == "READY"
+
+
+@dataclass(frozen=True, slots=True)
 class Layer2CapabilityGate:
     contract_bridge_passed: bool
     profile: Literal["development", "checkpoint", "production", "production_like"]
@@ -81,6 +92,9 @@ class Layer2CapabilityGate:
     enable_entity_resolution: bool = False
     entity_resolution_checkpoint_approved: bool = False
     enable_durable_publication: bool = False
+    enable_semantic_enrichment: bool = False
+    enable_chunking_embedding: bool = False
+    enable_quality_review: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +106,10 @@ class Layer2FoundationComposition:
     cleaning_normalization: CleaningNormalizationComposition | None = None
     entity_resolution: EntityResolutionRuntime | None = None
     publication: PublicationRuntime | None = None
+    semantic_enrichment: object | None = None
+    chunking_embedding: object | None = None
+    quality_review: object | None = None
+    module_readiness: dict[str, ModuleReadiness] | None = None
     business_runtime_mounted: bool = False
 
 
@@ -120,6 +138,11 @@ def build_layer2_foundation_composition(
     resolution_organization_id: str | None = None,
     resolution_block_key_provider: Callable[[str], bytes] | None = None,
     publication_runtime: PublicationRuntime | None = None,
+    semantic_enrichment_runtime: object | None = None,
+    chunking_embedding_runtime: object | None = None,
+    quality_review_runtime: object | None = None,
+    extended_readiness: dict[str, ModuleReadiness] | None = None,
+    workflow_policy: object | None = None,
 ) -> Layer2FoundationComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -153,6 +176,7 @@ def build_layer2_foundation_composition(
                 checkpoint_approved=gate.processing_workflow_checkpoint_approved,
             ),
             uow_factory=workflow_uow,
+            policy=cast(Any, workflow_policy),
         )
     database_api_mcp_ingestion = None
     if gate.enable_database_api_mcp_ingestion:
@@ -220,14 +244,14 @@ def build_layer2_foundation_composition(
             organization_id=resolution_organization_id,
             block_key_provider=resolution_block_key_provider,
         )
-    requested = (
+    base_requested = (
         gate.enable_processing_workflow,
         gate.enable_database_api_mcp_ingestion,
         gate.enable_document_extraction,
         gate.enable_cleaning_normalization,
         gate.enable_entity_resolution,
     )
-    mounted = all(requested) and all(
+    base_mounted = all(base_requested) and all(
         component is not None
         for component in (
             processing_workflow,
@@ -237,6 +261,30 @@ def build_layer2_foundation_composition(
             entity_resolution,
         )
     )
+    extended_components = (
+        semantic_enrichment_runtime,
+        chunking_embedding_runtime,
+        quality_review_runtime,
+    )
+    extended_supplied = any(component is not None for component in extended_components)
+    extended_mounted = not extended_supplied or (
+        all(
+            (
+                gate.enable_semantic_enrichment,
+                gate.enable_chunking_embedding,
+                gate.enable_quality_review,
+            )
+        )
+        and all(
+            component is not None
+            for component in (
+                semantic_enrichment_runtime,
+                chunking_embedding_runtime,
+                quality_review_runtime,
+            )
+        )
+    )
+    mounted = base_mounted and extended_mounted
     return Layer2FoundationComposition(
         artifact_port=artifact_port,
         processing_workflow=processing_workflow,
@@ -245,6 +293,10 @@ def build_layer2_foundation_composition(
         cleaning_normalization=cleaning_normalization,
         entity_resolution=entity_resolution,
         publication=publication_runtime,
+        semantic_enrichment=semantic_enrichment_runtime,
+        chunking_embedding=chunking_embedding_runtime,
+        quality_review=quality_review_runtime,
+        module_readiness=extended_readiness or {},
         business_runtime_mounted=mounted,
     )
 
@@ -252,5 +304,6 @@ def build_layer2_foundation_composition(
 __all__ = [
     "Layer2CapabilityGate",
     "Layer2FoundationComposition",
+    "ModuleReadiness",
     "build_layer2_foundation_composition",
 ]

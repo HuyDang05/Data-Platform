@@ -5,6 +5,7 @@ import pytest
 
 from data_platform.layer2.worker_registry import (
     LAYER2_STEP_WORKER_ROUTES,
+    configured_step_worker_routes,
     register_layer2_step_workers,
 )
 
@@ -57,3 +58,18 @@ def test_registration_fails_closed_when_a_module_handler_is_missing() -> None:
                 "L2-M04": lambda _payload: None,
             },
         )
+
+
+def test_extended_routes_are_registered_only_for_ready_modules() -> None:
+    routes = configured_step_worker_routes({"L2-M06": True, "L2-M07": True, "L2-M08": True})
+    celery = _Celery()
+    handlers = {module: (lambda _payload: None) for module in routes}
+
+    registered = register_layer2_step_workers(celery, handlers, routes=routes)
+
+    assert registered == frozenset({"L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M07", "L2-M08"})
+    assert celery.registered["layer2.m06.consume_semantic_step"][0] == (
+        "layer2.m06.semantic-enrichment.v1"
+    )
+    assert celery.registered["layer2.m07.plan_chunk_set"][0] == ("layer2.m07.chunking-embedding.v1")
+    assert celery.registered["layer2.m08.validate_quality"][0] == ("layer2.m08.quality-review.v1")

@@ -19,6 +19,8 @@ class WorkflowPolicy:
     enable_m07: bool = False
     enable_m08: bool = False
     semantic_dependency_profile: Literal["M04_ONLY", "M04_AND_M05"] = "M04_AND_M05"
+    m07_input_profile: Literal["DOCUMENT_TEXT", "RECORD_TEXT", "SEMANTIC_TEXT"] = "DOCUMENT_TEXT"
+    completion_mode: Literal["INTERMEDIATE_ONLY", "FINAL_PUBLISH"] = "INTERMEDIATE_ONLY"
 
     def __post_init__(self) -> None:
         if self.max_attempts_per_step < 1 or self.max_total_attempts < 1:
@@ -31,6 +33,10 @@ class WorkflowPolicy:
             and not self.enable_m05
         ):
             raise ValueError("M04_AND_M05 semantic profile requires M05")
+        if self.m07_input_profile == "SEMANTIC_TEXT" and not self.enable_m06:
+            raise ValueError("SEMANTIC_TEXT requires M06")
+        if self.completion_mode == "FINAL_PUBLISH" and not self.enable_m08:
+            raise ValueError("FINAL_PUBLISH requires M08")
 
 
 __all__ = ["WorkflowPolicy"]

@@ -88,3 +88,13 @@ the prerequisite bridge; PostgreSQL and real-transport blockers keep `CP-L2-01` 
   is executable.
 - Updates to `integration/layer2/contract-registry.md`, `checkpoints.md` and top-level
   `traceability.md` must reflect actual maturity/results, never this plan alone.
+
+## P2 integration delta (2026-11-08)
+
+- Full-pipeline policy selection, exact M06→M07 dependency, one run-level M08 gate, conditional
+  dispatcher routes and structured readiness are implemented and locally verified.
+- The default process remains the immutable M01–M05 policy when any M06–M08 binding is absent.
+  A partially composed owner reports `REGISTERED_NOT_READY` and receives no workflow command.
+- `FINAL_PUBLISH` cannot terminalize successfully without an M08 `FINAL_MANIFEST` artifact.
+- Real owner command adapters and API→broker→separate-worker→PostgreSQL execution remain blocked
+  configuration/evidence. Therefore CP-L2-01/02 and final publication status are unchanged.

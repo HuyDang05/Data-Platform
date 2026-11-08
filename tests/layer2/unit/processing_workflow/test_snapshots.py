@@ -63,3 +63,39 @@ def test_snapshot_checksum_ignores_later_policy_change(manifest_event) -> None:
         ).checksum
     )
     assert snapshot.policy_version == "1.0"
+
+
+def test_full_pipeline_uses_semantic_m07_dependency_and_one_run_gate(manifest_event) -> None:
+    policy = WorkflowPolicy(
+        "full-v2",
+        "2.0",
+        "f" * 64,
+        timedelta(hours=1),
+        timedelta(minutes=5),
+        3,
+        100,
+        enable_m05=True,
+        enable_m06=True,
+        enable_m07=True,
+        enable_m08=True,
+        semantic_dependency_profile="M04_AND_M05",
+        m07_input_profile="SEMANTIC_TEXT",
+        completion_mode="FINAL_PUBLISH",
+    )
+    snapshot = build_snapshot(
+        snapshot_id=UUID(int=99),
+        assets=manifest_event.payload.published_assets,
+        read_reference=manifest_event.payload.read_reference,
+        policy=policy,
+        started_at=manifest_event.occurred_at,
+    )
+    asset_id = manifest_event.payload.published_assets[0].asset_id
+
+    assert snapshot.completion_mode == "FINAL_PUBLISH"
+    assert any(
+        edge.predecessor == f"{asset_id}:semantics" and edge.successor == f"{asset_id}:embedding"
+        for edge in snapshot.edges
+    )
+    assert [node.node_key for node in snapshot.nodes if node.target_module == "L2-M08"] == [
+        "run:quality"
+    ]

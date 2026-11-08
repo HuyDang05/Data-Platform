@@ -305,3 +305,9 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [X] T146 [T] Prove restart persistence, tenant isolation, duplicate reuse and atomic rollback locally in `tests/layer2/integration/quality_review/test_durable_review_persistence.py`.
 - [ ] T147 [T] Execute real PostgreSQL competing claim/decision, restart, rollback and migration-upgrade gates using `tests/layer2/integration/quality_review/test_postgres_durable_concurrency.py`; blocked until `L2_P1_POSTGRES_TEST_URL` points at an isolated test database.
 
+## P2 shared-runtime wiring delta (2026-11-08)
+
+- [X] T148 [S] Add conditional M08 aggregate-gate queue/dispatcher registration and structured readiness without claiming final publication in `src/data_platform/bootstrap.py`, `src/data_platform/layer2/composition.py` and `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
+- [X] T149 [T] Prove exactly one run-level M08 node and require `FINAL_MANIFEST` before M01 final success in `tests/layer2/unit/processing_workflow/test_snapshots.py` and M01 propagation tests.
+- [ ] T150 [T] Execute early review intake, wait-set/rework closure and final publication receipt through the real broker/worker path; deferred to the configured M08/publication prompt and not counted as P2 PASS.
+

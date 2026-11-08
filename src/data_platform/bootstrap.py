@@ -11,7 +11,7 @@ import sys
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
@@ -66,6 +66,7 @@ from data_platform.layer2.cleaning_normalization.infrastructure.db import (
 from data_platform.layer2.composition import (
     Layer2CapabilityGate,
     Layer2FoundationComposition,
+    ModuleReadiness,
     build_layer2_foundation_composition,
 )
 from data_platform.layer2.database_api_mcp_ingestion.application.status import status_state
@@ -117,6 +118,7 @@ from data_platform.layer2.entity_resolution.infrastructure import (
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
 )
+from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
 from data_platform.layer2.processing_workflow.infrastructure.db import (
     SqlDeliveryStore,
     SqlWorkflowStore,
@@ -159,7 +161,10 @@ from data_platform.layer2.runtime_executors import (
 from data_platform.layer2.runtime_executors import (
     failure_status as downstream_failure_status,
 )
-from data_platform.layer2.worker_registry import register_layer2_step_workers
+from data_platform.layer2.worker_registry import (
+    configured_step_worker_routes,
+    register_layer2_step_workers,
+)
 from data_platform.layer5.management_gateway.api import (
     create_management_router,
     gateway_error_response,
@@ -184,6 +189,9 @@ LAYER2_QUEUES = (
     "layer2.m04.normalization.v1",
     "layer2.m04.recovery.v1",
     "layer2.m05.entity-resolution.v1",
+    "layer2.m06.semantic-enrichment.v1",
+    "layer2.m07.chunking-embedding.v1",
+    "layer2.m08.quality-review.v1",
     "layer2.status.v1",
     "layer2.recovery.v1",
 )
@@ -221,6 +229,16 @@ class MigrationRuntime:
     migration: CheckMigration
 
 
+@dataclass(frozen=True, slots=True)
+class Layer2ExtendedModuleBinding:
+    """A public module facade plus its M01 command adapter and truthful readiness."""
+
+    module: Literal["L2-M06", "L2-M07", "L2-M08"]
+    runtime: object
+    execute: Callable[[ProcessingStepCommandV1], ProcessingStepStatusV1]
+    readiness: ModuleReadiness
+
+
 def _build_identity_from_environment() -> ApplicationBuild:
     source_revision = os.environ.get("DATA_PLATFORM_SOURCE_REVISION")
     built_at = os.environ.get("DATA_PLATFORM_BUILT_AT")
@@ -248,6 +266,7 @@ def _build_layer2_runtime(
     database: DatabaseRuntime,
     celery: Celery,
     layer1: Layer1Composition,
+    extended_modules: tuple[Layer2ExtendedModuleBinding, ...] = (),
 ) -> tuple[Layer2FoundationComposition | None, Layer2ManagementFacade | None]:
     if not settings.enable_layer2_runtime:
         return None, None
@@ -357,6 +376,58 @@ def _build_layer2_runtime(
     block_key_provider = (
         OrganizationBlockKeyProvider(master_key, key_version) if production_like else None
     )
+    extended_by_module = {binding.module: binding for binding in extended_modules}
+    if len(extended_by_module) != len(extended_modules):
+        raise ValueError("duplicate Layer 2 extended module binding")
+    extended_readiness = {
+        module: (
+            extended_by_module[module].readiness
+            if module in extended_by_module
+            else ModuleReadiness(
+                "NOT_CONFIGURED",
+                f"{module} runtime dependencies are not configured",
+                "configure the owner public runtime and exact M01 command adapter",
+            )
+        )
+        for module in ("L2-M06", "L2-M07", "L2-M08")
+    }
+    for module, binding in extended_by_module.items():
+        if binding.readiness.ready and binding.runtime is None:
+            raise ValueError(f"{module} cannot be READY without its public runtime")
+    all_extended_ready = all(item.ready for item in extended_readiness.values())
+    if not all_extended_ready:
+        extended_readiness = {
+            module: (
+                ModuleReadiness(
+                    "REGISTERED_NOT_READY",
+                    "owner runtime is composed but the M06-M08 pipeline dependency "
+                    "set is incomplete",
+                    "configure every M06, M07 and M08 binding before activating the full policy",
+                )
+                if readiness.ready
+                else readiness
+            )
+            for module, readiness in extended_readiness.items()
+        }
+    workflow_policy = None
+    if all_extended_ready:
+        policy_material = "thesis-m01-m08-v2|2.0|M04_AND_M05|SEMANTIC_TEXT|FINAL_PUBLISH"
+        workflow_policy = WorkflowPolicy(
+            "thesis-m01-m08-v2",
+            "2.0",
+            hashlib.sha256(policy_material.encode()).hexdigest(),
+            timedelta(hours=2),
+            timedelta(minutes=5),
+            3,
+            12000,
+            enable_m05=True,
+            enable_m06=True,
+            enable_m07=True,
+            enable_m08=True,
+            semantic_dependency_profile="M04_AND_M05",
+            m07_input_profile="SEMANTIC_TEXT",
+            completion_mode="FINAL_PUBLISH",
+        )
     layer2 = build_layer2_foundation_composition(
         Layer2CapabilityGate(
             contract_bridge_passed=True,
@@ -373,6 +444,9 @@ def _build_layer2_runtime(
             enable_entity_resolution=True,
             entity_resolution_checkpoint_approved=True,
             enable_durable_publication=True,
+            enable_semantic_enrichment=all_extended_ready,
+            enable_chunking_embedding=all_extended_ready,
+            enable_quality_review=all_extended_ready,
         ),
         workflow_uow=workflow_uow,
         nosql_reader=structured_reader,
@@ -393,6 +467,17 @@ def _build_layer2_runtime(
         resolution_organization_id=settings.tenant_id,
         resolution_block_key_provider=block_key_provider,
         publication_runtime=publication_runtime,
+        semantic_enrichment_runtime=(
+            extended_by_module["L2-M06"].runtime if "L2-M06" in extended_by_module else None
+        ),
+        chunking_embedding_runtime=(
+            extended_by_module["L2-M07"].runtime if "L2-M07" in extended_by_module else None
+        ),
+        quality_review_runtime=(
+            extended_by_module["L2-M08"].runtime if "L2-M08" in extended_by_module else None
+        ),
+        extended_readiness=extended_readiness,
+        workflow_policy=workflow_policy,
     )
     workflow = layer2.processing_workflow
     if workflow is None:  # pragma: no cover - gate configuration above is closed
@@ -401,11 +486,19 @@ def _build_layer2_runtime(
     if ingestion is None:  # pragma: no cover - gate configuration above is closed
         raise ValueError("M02 composition is required")
 
-    task_by_module = {
+    configured_routes = configured_step_worker_routes(
+        {module: all_extended_ready for module in extended_readiness}
+    )
+    task_by_module: dict[str, tuple[str, str]] = {
         "L2-M02": (M02_PROCESS_TASK, LAYER2_QUEUES[1]),
         "L2-M03": ("layer2.m03.process_step", LAYER2_QUEUES[2]),
         "L2-M04": ("layer2.m04.process_step", LAYER2_QUEUES[3]),
         "L2-M05": ("layer2.m05.process_step", LAYER2_QUEUES[5]),
+        **{
+            module: (route.task_name, route.queue)
+            for module, route in configured_routes.items()
+            if module in extended_by_module
+        },
     }
 
     class CeleryStepPublisher:
@@ -604,13 +697,29 @@ def _build_layer2_runtime(
     def process_m05_step(payload: str) -> dict[str, object]:
         return execute_downstream(payload, "L2-M05", m05_executor)
 
+    extended_handlers: dict[str, Callable[[str], object]] = {}
+    for module, binding in extended_by_module.items():
+        if not all_extended_ready or not binding.readiness.ready:
+            continue
+
+        def process_extended_step(
+            payload: str,
+            owner: str = module,
+            execute: Callable[[ProcessingStepCommandV1], ProcessingStepStatusV1] = binding.execute,
+        ) -> dict[str, object]:
+            return execute_downstream(payload, owner, execute)
+
+        extended_handlers[module] = process_extended_step
+
     registered_step_workers = register_layer2_step_workers(
         celery,
         {
             "L2-M03": process_m03_step,
             "L2-M04": process_m04_step,
             "L2-M05": process_m05_step,
+            **extended_handlers,
         },
+        routes=configured_routes,
     )
 
     def dispatch_layer2_publications() -> int:
@@ -731,10 +840,16 @@ def _build_layer2_runtime(
             "L2-M03": "AVAILABLE" if "L2-M03" in registered_step_workers else "NOT_REGISTERED",
             "L2-M04": "AVAILABLE" if "L2-M04" in registered_step_workers else "NOT_REGISTERED",
             "L2-M05": "AVAILABLE" if "L2-M05" in registered_step_workers else "NOT_REGISTERED",
-            "L2-M06": "NOT_IMPLEMENTED",
-            "L2-M07": "NOT_IMPLEMENTED",
-            "L2-M08": "NOT_IMPLEMENTED",
+            **{
+                module: (
+                    "READY"
+                    if module in registered_step_workers and readiness.ready
+                    else readiness.state
+                )
+                for module, readiness in extended_readiness.items()
+            },
         },
+        runtime_readiness=extended_readiness,
     )
     return layer2, management
 
@@ -744,6 +859,7 @@ def build_runtime(
     settings: EnvironmentConfiguration | None = None,
     clock: Clock | None = None,
     build: ApplicationBuild | None = None,
+    layer2_extended_modules: tuple[Layer2ExtendedModuleBinding, ...] = (),
 ) -> RuntimeContainer:
     """Validate foundation configuration and construct its adapters exactly once."""
     configure_logging()
@@ -819,6 +935,7 @@ def build_runtime(
         database,
         celery,
         layer1,
+        layer2_extended_modules,
     )
     return RuntimeContainer(
         settings=runtime_settings,

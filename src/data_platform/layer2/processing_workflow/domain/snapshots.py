@@ -46,6 +46,8 @@ class WorkflowSnapshot:
     nodes: tuple[SnapshotNode, ...]
     edges: tuple[SnapshotEdge, ...]
     checksum: str
+    completion_mode: str = "INTERMEDIATE_ONLY"
+    generation: int = 0
 
 
 def build_snapshot(
@@ -72,7 +74,6 @@ def build_snapshot(
             )
         )
         edges.append(SnapshotEdge(reader, normalize))
-        branches: list[str] = []
         entity_key = f"{asset.asset_id}:entities"
         for enabled, suffix, module, operation in (
             (policy.enable_m05, "entities", "L2-M05", "RESOLVE_ENTITIES"),
@@ -87,7 +88,7 @@ def build_snapshot(
                     module,
                     operation,
                     "CONDITIONAL" if enabled else "DISABLED",
-                    "DOCUMENT_TEXT" if module == "L2-M07" else None,
+                    policy.m07_input_profile if module == "L2-M07" else None,
                 )
             )
             predecessor = normalize
@@ -97,9 +98,13 @@ def build_snapshot(
                 and policy.semantic_dependency_profile == "M04_AND_M05"
             ):
                 predecessor = entity_key
+            if module == "L2-M07" and enabled:
+                predecessor = select_m07_predecessor(
+                    asset_id=asset.asset_id,
+                    input_profile=policy.m07_input_profile,
+                    semantic_enabled=policy.enable_m06,
+                )
             edges.append(SnapshotEdge(predecessor, key))
-            if enabled:
-                branches.append(key)
     if policy.enable_m08:
         gate = "run:quality"
         nodes.append(SnapshotNode(gate, "", "L2-M08", "VALIDATE_QUALITY", "GATE"))
@@ -121,6 +126,9 @@ def build_snapshot(
         "max_attempts_per_step": policy.max_attempts_per_step,
         "max_total_attempts": policy.max_total_attempts,
         "semantic_dependency_profile": policy.semantic_dependency_profile,
+        "m07_input_profile": policy.m07_input_profile,
+        "completion_mode": policy.completion_mode,
+        "generation": 0,
         "reference_id": str(read_reference.reference_id),
         "reference_expires_at": read_reference.expires_at.isoformat(),
         "assets": [
@@ -153,6 +161,8 @@ def build_snapshot(
         tuple(nodes),
         tuple(edges),
         checksum,
+        policy.completion_mode,
+        0,
     )
 
 

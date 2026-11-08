@@ -84,7 +84,7 @@ def quality_worker_route(
     )
 
 
-LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
+BASE_LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
     "L2-M03": StepWorkerRoute(
         "L2-M03",
         "layer2.m03.process_step",
@@ -101,36 +101,58 @@ LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
         "layer2.m05.entity-resolution.v1",
     ),
 }
+LAYER2_STEP_WORKER_ROUTES = BASE_LAYER2_STEP_WORKER_ROUTES
+
+
+def configured_step_worker_routes(
+    readiness: Mapping[str, bool] | None = None,
+) -> dict[str, StepWorkerRoute]:
+    """Return the exact route set; extended modules appear only when actually ready."""
+    routes = dict(BASE_LAYER2_STEP_WORKER_ROUTES)
+    enabled = readiness or {}
+    for module, route in (
+        ("L2-M06", M06_SEMANTIC_WORKER_ROUTE),
+        ("L2-M07", M07_CHUNKING_WORKER_ROUTE),
+        ("L2-M08", M08_QUALITY_WORKER_ROUTE),
+    ):
+        if enabled.get(module, False):
+            routes[module] = route
+    return routes
 
 
 def register_layer2_step_workers(
     celery: CeleryTaskRegistry,
     handlers: Mapping[str, Callable[[str], object]],
+    *,
+    routes: Mapping[str, StepWorkerRoute] | None = None,
 ) -> frozenset[str]:
-    """Register every M03-M05 entry task or fail before partial activation."""
-    missing = sorted(set(LAYER2_STEP_WORKER_ROUTES).difference(handlers))
+    """Register the exact configured entry-task set or fail before partial activation."""
+    selected = dict(routes or BASE_LAYER2_STEP_WORKER_ROUTES)
+    missing = sorted(set(selected).difference(handlers))
     if missing:
         raise ValueError(f"missing Layer 2 step worker handlers: {', '.join(missing)}")
-    extra = sorted(set(handlers).difference(LAYER2_STEP_WORKER_ROUTES))
+    extra = sorted(set(handlers).difference(selected))
     if extra:
         raise ValueError(f"unknown Layer 2 step worker handlers: {', '.join(extra)}")
-    for module, route in LAYER2_STEP_WORKER_ROUTES.items():
+    for module, route in selected.items():
         celery.task(
             name=route.task_name,
             queue=route.queue,
             acks_late=True,
             ignore_result=True,
         )(handlers[module])
-    return frozenset(LAYER2_STEP_WORKER_ROUTES)
+    return frozenset(selected)
 
 
 __all__ = [
+    "BASE_LAYER2_STEP_WORKER_ROUTES",
     "LAYER2_STEP_WORKER_ROUTES",
     "M06_SEMANTIC_WORKER_ROUTE",
     "M07_CHUNKING_WORKER_ROUTE",
     "M08_QUALITY_WORKER_ROUTE",
     "StepWorkerRoute",
     "chunking_worker_route",
+    "configured_step_worker_routes",
     "quality_worker_route",
     "register_layer2_step_workers",
     "semantic_worker_route",
