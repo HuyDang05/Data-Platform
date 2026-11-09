@@ -145,6 +145,16 @@ Runtime = Annotated[Layer2QualityRuntime, Depends(_runtime)]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 
 
+@router.get("/session")
+def read_session(principal: Principal) -> dict[str, object]:
+    return {
+        "principal_id": principal.principal_id,
+        "organization_id": principal.organization_id,
+        "roles": sorted(principal.roles),
+        "scopes": sorted(principal.scopes),
+    }
+
+
 def _task_authorized(task: ReviewTask, principal: TrustedPrincipal) -> None:
     if task.required_role not in principal.roles:
         raise HTTPException(status_code=403, detail="insufficient task authority")
@@ -375,10 +385,10 @@ def read_manifest(
     manifest_id: str, organization_id: str, principal: Principal, runtime: Runtime
 ) -> dict[str, object]:
     _authorize(principal, organization_id, role="OPERATOR", scope="publication:read")
-    manifest = runtime.get_manifest(organization_id, manifest_id)
+    manifest = runtime.project_manifest(organization_id, manifest_id)
     if manifest is None:
         raise HTTPException(status_code=404, detail="resource not found")
-    return runtime.project(manifest)
+    return manifest
 
 
 @router.post("/publication-intents/{publication_key}/reconcile", status_code=202)

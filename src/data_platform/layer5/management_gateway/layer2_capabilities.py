@@ -32,27 +32,59 @@ REASON_MESSAGES_VI = {
 }
 
 
-def project_layer2_capabilities() -> dict[str, object]:
+def project_layer2_capabilities(
+    runtime: dict[str, dict[str, object]] | None = None,
+    quality: dict[str, bool] | None = None,
+) -> dict[str, object]:
+    runtime = runtime or {}
+    quality = quality or {}
+    m06 = dict(runtime.get("L2-M06", {}))
+    m07 = dict(runtime.get("L2-M07", {}))
+    m08 = dict(runtime.get("L2-M08", {}))
+    m07_ready = bool(m07.get("worker_ready", False))
+    m08_ready = bool(m08.get("worker_ready", False))
+    m07_blocker = m07.get("blocking_reason")
+    m07_blockers = (
+        [m07_blocker]
+        if isinstance(m07_blocker, str) and m07_blocker
+        else ([] if m07_ready else ["L2-EMBEDDING-PROFILE-MISSING"])
+    )
+    m08["review_commands_ready"] = quality.get("review_commands_ready", False)
+    m08["publication_commands_ready"] = quality.get("publication_commands_ready", False)
     return {
         "modules": {
             "L2-M02": [item.model_dump(mode="json") for item in M02_CAPABILITIES],
             "L2-M03": [item.model_dump(mode="json") for item in M03_CAPABILITIES],
+            "L2-M06": m06,
             "L2-M07": {
-                "available": False,
+                **m07,
+                "available": m07_ready,
                 "execution_kind": None,
                 "chunk_counts": {},
                 "embedding_counts": {},
                 "profile_ref": None,
-                "blocking_reasons": ["L2-EMBEDDING-PROFILE-MISSING"],
-                "final_publication_available": False,
+                "blocking_reasons": m07_blockers,
+                "final_publication_available": m07_ready
+                and quality.get("publication_commands_ready", False),
             },
             "L2-M08": {
-                "available": False,
-                "quality_bundle_configured": False,
-                "critic_execution_kind": "DISABLED",
-                "publication_environment_kind": "UNCONFIGURED",
-                "blocking_reasons": ["L2-QUALITY-RULE-BUNDLE-MISSING", "L2-PUBLICATION-V3-MISSING"],
-                "final_publication_available": False,
+                **m08,
+                "available": m08_ready,
+                "quality_bundle_configured": bool(m08.get("configured", False))
+                and quality.get("review_commands_ready", False),
+                "critic_execution_kind": None,
+                "publication_environment_kind": (
+                    "CONFIGURED"
+                    if quality.get("publication_commands_ready", False)
+                    else "UNCONFIGURED"
+                ),
+                "blocking_reasons": [
+                    reason
+                    for reason in (m08.get("blocking_reason"),)
+                    if isinstance(reason, str) and reason
+                ],
+                "final_publication_available": m08_ready
+                and quality.get("publication_commands_ready", False),
             },
         },
         "reason_messages_vi": dict(REASON_MESSAGES_VI),

@@ -14,6 +14,7 @@ from .application import GatewayService, GatewayUnavailable
 from .contracts import CommandRequest, Page
 from .domain import require_page_size
 from .layer2_capabilities import project_layer2_capabilities
+from .layer2_quality_runtime import Layer2QualityRuntime
 from .layer2_runtime import Layer2ManagementFacade
 
 
@@ -61,8 +62,12 @@ def create_management_router() -> APIRouter:
         return Page(items=service.connectors())
 
     @router.get("/layer2/capabilities")
-    def layer2_capabilities() -> dict[str, object]:
-        return project_layer2_capabilities()
+    def layer2_capabilities(request: Request, service: Layer2Service) -> dict[str, object]:
+        quality = getattr(request.app.state, "layer2_quality_runtime", None)
+        quality_snapshot = (
+            quality.capability_snapshot() if isinstance(quality, Layer2QualityRuntime) else None
+        )
+        return project_layer2_capabilities(service.capability_snapshot(), quality_snapshot)
 
     @router.post("/layer2/m07/chunks/read")
     def m07_chunk_metadata(

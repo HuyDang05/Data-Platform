@@ -110,6 +110,25 @@ class Layer2ManagementFacade:
             ),
         )
 
+    def capability_snapshot(self) -> dict[str, dict[str, Any]]:
+        """Expose code/configuration/worker readiness without private owner state."""
+        modules = {f"L2-M{number:02d}" for number in range(1, 9)}
+        result: dict[str, dict[str, Any]] = {}
+        for module in sorted(modules):
+            state = self._runtime_status.get(module, "NOT_REGISTERED")
+            readiness = self._runtime_readiness.get(module)
+            configured = bool(getattr(readiness, "ready", state in {"AVAILABLE", "READY"}))
+            result[module] = {
+                "implemented": True,
+                "enabled": state not in {"NOT_IMPLEMENTED", "DISABLED"},
+                "configured": configured,
+                "worker_ready": state in {"AVAILABLE", "READY"},
+                "state": state,
+                "blocking_reason": getattr(readiness, "reason", None),
+                "required_action": getattr(readiness, "action", None),
+            }
+        return result
+
     def platform_health(self, organization_id: str) -> dict[str, Any]:
         if self._publication is None:
             raise GatewayUnavailable(

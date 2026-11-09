@@ -137,3 +137,18 @@ supported-Node release sign-off plus T093/T094 remain pending.
 | Google Drive detail opens the Google Drive wizard | connector detail carries `connector=google-drive`; source creation validates and consumes the requested connector | `ConnectorDetailPage.test.tsx` and `SourceCreatePage.test.tsx` |
 | Generic source creation keeps its existing behavior | absent or unknown connector values fall back to MongoDB | existing MongoDB source-wizard component tests |
 | Frontend regression safety | connector-specific link and first wizard step are asserted without issuing provider/content requests | 24 unit/component tests, TypeScript, ESLint and production build pass |
+
+## M06–M08 operator workflow delta (P6, 2026-11-08)
+
+| Requirement | Implementation | Verification / evidence | Result |
+| --- | --- | --- | --- |
+| Honest readiness/run completion | capability projection cards; M06–M08 run counts; final-publication warning | Layer2 component tests | AUTOMATED PASS |
+| Trusted review workflow | session-only token, backend session, role-hidden actions, exact binding and evidence | QualityPages component + V2 integration tests | AUTOMATED PASS |
+| Lease/decision semantics | claim/renew/release, stable payload idempotency, 202 polling and 409 reload | API/component and durable backend tests | AUTOMATED PASS |
+| Quality/publication | quality scores/gate, groups, omissions, receipts, reconcile/revoke polling | TypeScript/lint/build and M08 API tests | AUTOMATED PASS |
+| M06/M07 list/detail | honest no-reader state; no fabricated domain rows | route/component inspection | BLOCKED API BINDING |
+| Browser refresh/restart journey | real backend, task, effect, final manifest and screenshots | `integration/layer2/evidence/system-completion/P6.md` | BLOCKED ENVIRONMENT |
+
+The frontend distinguishes code presence, configuration, worker readiness, accepted commands,
+applied effects and final publication. It does not treat a successful processing run as a
+published manifest.

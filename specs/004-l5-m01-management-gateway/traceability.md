@@ -14,3 +14,15 @@ CP03-v2 approval remain `PENDING_EXTERNAL`.
 Evidence: `integration/layer1/evidence/l1-final-release-gate-2026-10-24.md` and
 `integration/layer1/evidence/l1-recovery-backup-2026-10-24.md`. This file does not authorize
 Google Drive default activation or production cutover.
+
+## P6 Layer 2 M06–M08 management delta (2026-11-08)
+
+| Requirement | Implementation | Verification / evidence | Result |
+| --- | --- | --- | --- |
+| Honest M01–M08 readiness | runtime-owned capability snapshot and V1 projection | capability unit tests, Ruff, mypy | AUTOMATED PASS |
+| Trusted UI authority | V2 `/session` reads middleware-installed principal/roles/scopes | V2 contract/integration tests | AUTOMATED PASS |
+| Publication receipts | manifest projection reads receipts through the M08 owner UoW | focused M08 API/runtime tests | AUTOMATED PASS |
+| Real browser workflow | configured model/source/task/effect/manifest and trusted token | `integration/layer2/evidence/system-completion/P6.md` | BLOCKED ENVIRONMENT |
+
+The gateway reports command readiness separately from code presence. It does not return success
+when durable review/publication services are absent.

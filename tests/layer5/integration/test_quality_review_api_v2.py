@@ -56,6 +56,20 @@ def _principal(org: str = "org-a") -> TrustedPrincipal:
     )
 
 
+def test_session_projects_only_server_installed_authority() -> None:
+    response = _client(_principal()).get(
+        "/api/management/v2/layer2/session",
+        headers={"X-Principal-ID": "forged", "X-Roles": "DATA_STEWARD"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "principal_id": "reviewer",
+        "organization_id": "org-a",
+        "roles": ["OPERATOR", "REVIEWER"],
+        "scopes": ["publication:revoke", "publication:write", "quality:read", "quality:review"],
+    }
+
+
 def test_claim_renew_release_and_decision_statuses() -> None:
     client = _client(_principal())
     body = {"organization_id": "org-a", "lease_id": "lease"}
@@ -128,9 +142,7 @@ def test_revoke_requires_server_owned_steward_role_and_real_publication_runtime(
         "reason_code": "SECURITY_INCIDENT",
         "incident_ref": "incident-1",
     }
-    denied = _client(_principal()).post(
-        url, headers={"Idempotency-Key": "revoke-1"}, json=body
-    )
+    denied = _client(_principal()).post(url, headers={"Idempotency-Key": "revoke-1"}, json=body)
     assert denied.status_code == 403
     steward = TrustedPrincipal(
         "steward",
@@ -138,7 +150,5 @@ def test_revoke_requires_server_owned_steward_role_and_real_publication_runtime(
         frozenset({"DATA_STEWARD"}),
         frozenset({"publication:revoke"}),
     )
-    unavailable = _client(steward).post(
-        url, headers={"Idempotency-Key": "revoke-1"}, json=body
-    )
+    unavailable = _client(steward).post(url, headers={"Idempotency-Key": "revoke-1"}, json=body)
     assert unavailable.status_code == 503

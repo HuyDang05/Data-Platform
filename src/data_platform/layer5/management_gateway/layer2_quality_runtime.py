@@ -111,9 +111,7 @@ class Layer2QualityRuntime:
         lease_id: str,
         expected_version: int,
     ) -> ReviewTask:
-        return self._service().claim(
-            organization_id, task_id, claimant, lease_id, expected_version
-        )
+        return self._service().claim(organization_id, task_id, claimant, lease_id, expected_version)
 
     def renew(
         self,
@@ -123,9 +121,7 @@ class Layer2QualityRuntime:
         lease_id: str,
         expected_version: int,
     ) -> ReviewTask:
-        return self._service().renew(
-            organization_id, task_id, claimant, lease_id, expected_version
-        )
+        return self._service().renew(organization_id, task_id, claimant, lease_id, expected_version)
 
     def release(
         self,
@@ -178,6 +174,21 @@ class Layer2QualityRuntime:
         with self._uow_factory() as uow:
             return uow.publication.get_manifest(organization_id, manifest_id)
 
+    def project_manifest(self, organization_id: str, manifest_id: str) -> dict[str, object] | None:
+        manifest = self.get_manifest(organization_id, manifest_id)
+        if manifest is None:
+            return None
+        projection = self.project(manifest)
+        if self._uow_factory is None:
+            projection["receipts"] = []
+            return projection
+        with self._uow_factory() as uow:
+            projection["receipts"] = [
+                self.project(receipt)
+                for receipt in uow.publication.list_receipts(organization_id, manifest_id)
+            ]
+        return projection
+
     def reconcile_publication(
         self,
         organization_id: str,
@@ -216,6 +227,12 @@ class Layer2QualityRuntime:
 
     def read_published_binding(self, organization_id: str, manifest_id: str) -> Any | None:
         return self._publication().published_binding(organization_id, manifest_id)
+
+    def capability_snapshot(self) -> dict[str, bool]:
+        return {
+            "review_commands_ready": self._review_service is not None,
+            "publication_commands_ready": self._publication_service is not None,
+        }
 
 
 __all__ = ["Layer2QualityRuntime", "UnitOfWorkFactory"]

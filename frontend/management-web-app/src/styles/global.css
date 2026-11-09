@@ -53,6 +53,7 @@ pre { white-space: pre-wrap; }
 .layer2-filter-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(200px, .5fr) auto; gap: 14px; align-items: center; }
 .module-status { min-height: 76px; padding: 14px; border: 1px solid #dce6ef; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .module-status > div { display: flex; flex-direction: column; gap: 3px; }
+.module-readiness { min-height: 132px; align-items: flex-start; }
 .lineage-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px; border-radius: 10px; background: #f3f7fb; }
 .lineage-flow span, .lineage-flow strong { padding: 6px 9px; border-radius: 7px; background: #fff; border: 1px solid #dce6ef; }
 .layer2-page .ant-statistic-content { font-size: 26px; }

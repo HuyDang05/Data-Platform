@@ -5,6 +5,8 @@ import {connectorPageSchema, connectorSchema, dashboardSchema} from '../features
 import {runPageSchema, runSchema, sourcePageSchema, sourceSchema, type SourceCreateRequest} from '../features/sources/model';
 import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, genericPageSchema} from '../features/operations/model';
 import {duplicateGroupPageSchema, entityResolutionPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, platformHealthSchema, publicationArtifactPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
+import {decisionReceiptSchema, effectSchema, evidencePreviewSchema, layer2CapabilitiesSchema, manifestSchema, qualityReportSchema, qualitySessionSchema, reviewTaskPageSchema, reviewTaskSchema} from '../features/layer2/qualityModel';
+import {readManagementToken} from './qualityAuth';
 
 const client = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? 'http://localhost',
@@ -26,17 +28,18 @@ export class ManagementApiError extends Error {
     message: string,
     readonly code = 'MANAGEMENT_REQUEST_FAILED',
     readonly correlationId?: string,
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'ManagementApiError';
   }
 }
 
-function toApiError(error: unknown) {
+function toApiError(error: unknown, status?: number) {
   const parsed = problemSchema.safeParse(error);
   if (!parsed.success) return new ManagementApiError('Không thể đọc dữ liệu quản trị lúc này.');
   const detail = parsed.data.detail || parsed.data.title || 'Yêu cầu quản trị không thành công.';
-  return new ManagementApiError(detail, parsed.data.code, parsed.data.correlation_id);
+  return new ManagementApiError(detail, parsed.data.code, parsed.data.correlation_id, status ?? parsed.data.status);
 }
 
 export async function getDashboard() {
@@ -115,7 +118,17 @@ async function layer2Request(path: string, init?: RequestInit) {
   return body;
 }
 
+async function layer2V2Request(path: string, init?: RequestInit) {
+  const token = readManagementToken();
+  if (!token) throw new ManagementApiError('Cần bearer token đã được backend xác thực.', 'AUTH_REQUIRED', undefined, 401);
+  const response = await fetch(path, {headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init?.headers ?? {})}, ...init});
+  const body: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) throw toApiError(body, response.status);
+  return body;
+}
+
 export async function getLayer2Overview() { return layer2OverviewSchema.parse(await layer2Request('/api/management/v1/layer2/overview')); }
+export async function getLayer2Capabilities() { return layer2CapabilitiesSchema.parse(await layer2Request('/api/management/v1/layer2/capabilities')); }
 export async function getLayer2Runs() { return layer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/runs')); }
 export async function getLayer2Run(runId: string) { return layer2RunSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`)); }
 export async function getLayer2RunSteps(runId: string) { return layer2StepPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`)); }
@@ -141,3 +154,15 @@ export async function getPublicationArtifacts() { return publicationArtifactPage
 export async function reconcileLayer2Publication(dryRun = true) { return layer2Request('/api/management/v1/layer2/operations/reconciliation', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({dry_run: dryRun, confirm: !dryRun})}); }
 export async function createLayer2Backup() { return layer2Request('/api/management/v1/layer2/operations/backups', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({confirm: true})}); }
 export async function runLayer2RestoreDrill(backupId: string) { return layer2Request(`/api/management/v1/layer2/operations/backups/${encodeURIComponent(backupId)}/restore-drill`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({confirm: true})}); }
+
+export async function getQualitySession() { return qualitySessionSchema.parse(await layer2V2Request('/api/management/v2/layer2/session')); }
+export async function getReviewTasks(organizationId: string, cursor?: string) { const query = new URLSearchParams({organization_id: organizationId, limit: '50'}); if (cursor) query.set('cursor', cursor); return reviewTaskPageSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-tasks?${query}`)); }
+export async function getReviewTask(organizationId: string, taskId: string, version?: number) { const query = new URLSearchParams({organization_id: organizationId}); if (version) query.set('version', String(version)); return reviewTaskSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-tasks/${encodeURIComponent(taskId)}?${query}`)); }
+export async function getReviewEvidence(organizationId: string, taskId: string) { const query = new URLSearchParams({organization_id: organizationId}); return evidencePreviewSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-tasks/${encodeURIComponent(taskId)}/evidence-preview?${query}`)); }
+export async function changeReviewLease(taskId: string, operation: 'claim'|'renew'|'release', body: {organization_id: string; expected_task_version: number; lease_id: string}) { return reviewTaskSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-tasks/${encodeURIComponent(taskId)}/${operation}`, {method: 'POST', body: JSON.stringify(body)})); }
+export async function submitReviewDecision(taskId: string, idempotencyKey: string, body: Record<string, unknown>) { return decisionReceiptSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-tasks/${encodeURIComponent(taskId)}/decisions`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)})); }
+export async function getReviewEffect(organizationId: string, outcomeId: string) { const query = new URLSearchParams({organization_id: organizationId}); return effectSchema.parse(await layer2V2Request(`/api/management/v2/layer2/review-effects/${encodeURIComponent(outcomeId)}?${query}`)); }
+export async function getQualityReport(organizationId: string, reportId: string) { const query = new URLSearchParams({organization_id: organizationId}); return qualityReportSchema.parse(await layer2V2Request(`/api/management/v2/layer2/quality-reports/${encodeURIComponent(reportId)}?${query}`)); }
+export async function getQualityManifest(organizationId: string, manifestId: string) { const query = new URLSearchParams({organization_id: organizationId}); return manifestSchema.parse(await layer2V2Request(`/api/management/v2/layer2/manifests/${encodeURIComponent(manifestId)}?${query}`)); }
+export async function reconcileQualityPublication(publicationKey: string, idempotencyKey: string, body: {organization_id: string; active_generation: number; cancelled: boolean}) { return layer2V2Request(`/api/management/v2/layer2/publication-intents/${encodeURIComponent(publicationKey)}/reconcile`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }
+export async function revokeQualityManifest(manifestId: string, idempotencyKey: string, body: {organization_id: string; expected_manifest_version: number; reason_code: string; incident_ref: string}) { return layer2V2Request(`/api/management/v2/layer2/manifests/${encodeURIComponent(manifestId)}/revoke`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }

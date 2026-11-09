@@ -223,3 +223,23 @@ tasks.
 
 - [X] T095 [S] Preserve the selected connector when navigating from connector detail to source
   creation, and add Google Drive/MongoDB regression coverage for the wizard entry point.
+
+## Phase 20: M06–M08 operator workflow (P6)
+
+- [X] T096 [A] Add a session-only bearer-token adapter and V2 review/quality/publication API
+  client with runtime validation and Problem Details status preservation.
+- [X] T097 [S] Replace hard-coded future-module cards with backend readiness and extend run detail
+  with M06/M07/M08 step/output counts, honest completion labels and review/publication links.
+- [X] T098 [S] Implement role-gated M08 queue/detail, lease commands, idempotent decisions,
+  202-effect polling, 409 reload and evidence redaction states.
+- [X] T099 [S] Implement quality report, manifest groups/omissions/receipts, reconcile/revoke and
+  authoritative lifecycle polling without optimistic publication success.
+- [X] T100 [S] Add M06/M07 routes that explicitly report missing list-reader bindings instead of
+  presenting fabricated semantic/chunk data.
+- [X] T101 [T] Add component/auth/accessibility regressions and pass typecheck/lint/build/unit
+  gates for the new routes.
+- [ ] T102 [E] Complete the real-browser review/publication journey and screenshots after a
+  configured P5 model/source and durable M08 review task are available.
+
+**Dependency**: T096 → T097/T098/T099/T100 → T101 → T102. T102 cannot be replaced by mocked
+network success or fixture-only state.

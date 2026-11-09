@@ -116,3 +116,18 @@ restart/idempotency/security tests. Earlier unchecked T010/T012/T014–T017/T021
 and T036–T040 are retained as historical convergence rows; implementation portions are superseded
 by the later release phases, while deployment-profile CSRF/CORS, real broker/database recovery and
 cutover evidence remain `PENDING_EXTERNAL`. See `l1-final-release-gate-2026-10-24.md`.
+
+## Phase 12: Layer 2 M06–M08 management projections (P6)
+
+- [X] T049 [A] Project M01–M08 implementation/configuration/worker readiness from the composed
+  runtime instead of frontend constants in `layer2_runtime.py`, `layer2_capabilities.py` and
+  `api.py`.
+- [X] T050 [S] Expose the trusted V2 session projection and include owner-persisted publication
+  receipts in manifest reads without accepting browser-declared roles or cross-owner SQL.
+- [X] T051 [T] Extend management V2 contract/integration coverage for the session route, trusted
+  authority and honest unavailable publication commands.
+- [ ] T052 [E] Execute a real review-to-publication browser journey with configured M06/M07 model,
+  durable M08 data and a trusted environment token; retain refresh/restart evidence.
+
+**Dependency**: T049/T050 → T051 → T052. Automated projection tests do not satisfy the live
+browser/persistence gate.

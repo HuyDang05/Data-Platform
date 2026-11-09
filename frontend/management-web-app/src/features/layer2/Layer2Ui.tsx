@@ -22,6 +22,13 @@ const stateMeta: Record<string, StateMeta> = {
   AVAILABLE: {label: 'Khả dụng', color: 'success', description: 'Module đã được đăng ký và có thể xử lý.', icon: <CheckCircleOutlined />},
   NOT_REGISTERED: {label: 'Chưa đăng ký worker', color: 'warning', description: 'Module có code nhưng worker chưa được bật trong runtime này.', icon: <ExclamationCircleOutlined />},
   NOT_IMPLEMENTED: {label: 'Chưa triển khai', color: 'default', description: 'Module thuộc lộ trình tương lai, không phải lỗi runtime.', icon: <InfoCircleOutlined />},
+  BLOCKED_CONFIGURATION: {label: 'Thiếu cấu hình', color: 'warning', description: 'Implementation tồn tại nhưng thiếu profile hoặc cấu hình operator.', icon: <ExclamationCircleOutlined />},
+  WAITING_REVIEW: {label: 'Chờ review', color: 'gold', description: 'Workflow đang chờ quyết định human review.', icon: <ClockCircleOutlined />},
+  WAITING_DEPENDENCY: {label: 'Chờ dependency', color: 'gold', description: 'Workflow đang chờ output hoặc effect tiền nhiệm.', icon: <ClockCircleOutlined />},
+  PUBLISHED: {label: 'Đã xuất bản', color: 'success', description: 'Authoritative final manifest đã có durable receipts hợp lệ.', icon: <CheckCircleOutlined />},
+  SUPERSEDED: {label: 'Đã thay thế', color: 'default', description: 'Manifest đã được successor published thay thế.', icon: <MinusCircleOutlined />},
+  REVOKED: {label: 'Đã thu hồi', color: 'error', description: 'Authoritative visibility đã bị từ chối.', icon: <CloseCircleOutlined />},
+  COMMITTING: {label: 'Đang commit', color: 'processing', description: 'External commit hoặc local receipt finalization đang diễn ra.', icon: <SyncOutlined spin />},
 };
 
 export function StatusTag({state, cancellationContext}: {state: string; cancellationContext?: string | null}) {

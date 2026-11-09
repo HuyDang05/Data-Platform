@@ -15,6 +15,7 @@ import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunLi
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
 import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
 import {Layer2PlatformHealthPage} from '../features/layer2/PlatformHealthPage';
+import {QualityPublicationPage, ReviewQueuePage, ReviewTaskPage, SemanticChunkPage} from '../features/layer2/QualityPages';
 
 function NotFound() {
   return <Result status="404" title="Không tìm thấy trang" subTitle="Địa chỉ này chưa tồn tại trong Management Web App." extra={<Link to="/dashboard"><Button type="primary">Về tổng quan</Button></Link>} />;
@@ -40,6 +41,11 @@ export const router = createBrowserRouter([
     {path: 'layer2/normalization', element: <Layer2NormalizationPage />},
     {path: 'layer2/entity-resolution', element: <Layer2EntityResolutionPage />},
     {path: 'layer2/platform-health', element: <Layer2PlatformHealthPage />},
+    {path: 'layer2/semantics', element: <SemanticChunkPage kind="semantic" />},
+    {path: 'layer2/chunks', element: <SemanticChunkPage kind="chunk" />},
+    {path: 'layer2/reviews', element: <ReviewQueuePage />},
+    {path: 'layer2/reviews/:taskId', element: <ReviewTaskPage />},
+    {path: 'layer2/publication', element: <QualityPublicationPage />},
     {path: 'approvals', element: <ApprovalListPage />},
     {path: 'approvals/:candidateId', element: <ApprovalDetailPage />},
     {path: 'audit', element: <AuditPage />},

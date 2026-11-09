@@ -13,6 +13,7 @@ import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunLi
 
 vi.mock('../../api/management', () => ({
   controlLayer2Run: vi.fn(), getLayer2Entities: vi.fn(), getLayer2Overview: vi.fn(),
+  getLayer2Capabilities: vi.fn(),
   getLayer2Run: vi.fn(), getLayer2RunAssets: vi.fn(), getLayer2RunOutputs: vi.fn(),
   getLayer2Runs: vi.fn(), getLayer2RunSteps: vi.fn(),
 }));
@@ -64,16 +65,25 @@ afterEach(() => {
 });
 
 describe('Layer 2 management pages', () => {
-  it('renders current operator metrics and separates future modules', async () => {
+  it('renders current operator metrics and honest module readiness', async () => {
     vi.mocked(management.getLayer2Overview).mockResolvedValue({
       total_runs: 2, total_attempts: 4, running_runs: 1, failed_runs: 0, completed_m01_m05_runs: 1,
       processed_assets: 4, normalized_outputs: 4, entity_outputs: 1, needs_review: 0, quarantined_assets: 0,
       attention: [], runtime: {'L2-M01': 'AVAILABLE', 'L2-M03': 'NOT_REGISTERED', 'L2-M08': 'NOT_IMPLEMENTED'},
       completion_label: 'Hoàn thành phạm vi M01–M05',
     });
+    vi.mocked(management.getLayer2Capabilities).mockResolvedValue({
+      modules: {
+        'L2-M01': {implemented: true, configured: true, worker_ready: true},
+        'L2-M03': {implemented: true, configured: false, worker_ready: false, blocking_reason: 'NOT_REGISTERED'},
+        'L2-M08': {implemented: true, configured: false, worker_ready: false, blocking_reason: 'QUALITY_RUNTIME_NOT_CONFIGURED'},
+      },
+      reason_messages_vi: {},
+    });
     renderPage(<Layer2OverviewPage />);
     expect(await screen.findByText('Tổng quan xử lý dữ liệu')).toBeInTheDocument();
-    expect(screen.getAllByText('Chưa triển khai').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Thiếu cấu hình').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Worker chưa sẵn sàng').length).toBeGreaterThan(0);
     expect(screen.getByText('Không có workflow hiện hành cần chú ý')).toBeInTheDocument();
   });
 
@@ -99,7 +109,7 @@ describe('Layer 2 management pages', () => {
     await userEvent.click(screen.getByRole('button', {name: /expand row/i}));
     expect((await screen.findAllByText('Đọc dữ liệu MongoDB')).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('tab', {name: 'Asset branches'}));
-    expect(await screen.findByText('Không áp dụng')).toBeInTheDocument();
+    expect((await screen.findAllByText('Không áp dụng')).length).toBeGreaterThan(0);
     expect(document.querySelector('pre')).not.toBeInTheDocument();
     expect(document.querySelector('.ant-progress-status-active')).not.toBeInTheDocument();
     expect(screen.queryByText('Có kết quả cần human review')).not.toBeInTheDocument();

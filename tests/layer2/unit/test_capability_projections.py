@@ -33,3 +33,17 @@ def test_m04_rejects_future_payload_without_guessing_normalization() -> None:
     for payload_kind in ("SQL_ROW", "REST_ITEM", "MCP_RESULT"):
         with pytest.raises(ValueError, match="L2-M04-RAW-PAYLOAD-KIND-NOT-SUPPORTED"):
             require_supported_raw_payload_kind(payload_kind)
+
+
+def test_extended_capabilities_keep_runtime_and_publication_readiness_distinct() -> None:
+    projection = project_layer2_capabilities(
+        {
+            "L2-M07": {"implemented": True, "configured": True, "worker_ready": True},
+            "L2-M08": {"implemented": True, "configured": True, "worker_ready": False},
+        },
+        {"review_commands_ready": True, "publication_commands_ready": True},
+    )["modules"]
+    assert projection["L2-M07"]["blocking_reasons"] == []
+    assert projection["L2-M07"]["final_publication_available"] is True
+    assert projection["L2-M08"]["quality_bundle_configured"] is True
+    assert projection["L2-M08"]["final_publication_available"] is False
