@@ -57,3 +57,33 @@ def test_management_entrypoint_terminates_the_complete_windows_process_tree(
     module._terminate_process_tree(process, platform="nt")
 
     assert calls[0][0] == ("taskkill.exe", "/PID", "1234", "/T", "/F")
+
+
+def test_management_entrypoint_reports_keyboard_cancel_without_parent_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = _entrypoint_module()
+
+    def cancel() -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(module, "run", cancel)
+
+    assert module.main([]) == 130
+    assert "Startup cancelled by user" in capsys.readouterr().err
+
+
+def test_management_entrypoint_reports_startup_timeout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = _entrypoint_module()
+
+    def time_out() -> None:
+        raise subprocess.TimeoutExpired(("python", "migrate"), 120)
+
+    monkeypatch.setattr(module, "run", time_out)
+
+    assert module.main([]) == 2
+    output = capsys.readouterr().err
+    assert "timed out after 120 seconds" in output
+    assert "migrate" in output

@@ -55,10 +55,7 @@ class DurablePublicationService:
     @staticmethod
     def _entries(manifest: ArtifactManifest) -> tuple[DesiredReceipt, ...]:
         entries = tuple(
-            entry
-            for group in manifest.groups
-            if group.applicable
-            for entry in group.entries
+            entry for group in manifest.groups if group.applicable for entry in group.entries
         )
         if not entries:
             raise PublicationIntegrityError("final manifest has no accepted entries")
@@ -119,9 +116,7 @@ class DurablePublicationService:
             ):
                 raise PublicationIntegrityError("authoritative quality report is not PASS")
             committing, intent = prepare(manifest, uow.db_now() + timedelta(minutes=15))
-            existing = uow.publication.get_intent(
-                manifest.organization_id, intent.publication_key
-            )
+            existing = uow.publication.get_intent(manifest.organization_id, intent.publication_key)
             if existing is not None:
                 if (
                     existing.manifest_id != manifest.manifest_id
@@ -268,9 +263,7 @@ class DurablePublicationService:
                 advanced,
                 expected_revision=None if current_head is None else current_head.revision,
             )
-            uow.publication.save_intent(
-                organization_id, replace(current_intent, state="COMPLETE")
-            )
+            uow.publication.save_intent(organization_id, replace(current_intent, state="COMPLETE"))
             event_id = _digest("L2-M08-PUBLICATION-COMPLETE", publication_key)
             completion = M08FinalCompletionV2(
                 run_id=UUID(published.root_run_id),
@@ -286,9 +279,7 @@ class DurablePublicationService:
                     version=1,
                     checksum=request.entries_root,
                 ),
-                outcome=(
-                    "PARTIAL" if published.completeness == "PARTIAL" else "SUCCEEDED"
-                ),
+                outcome=("PARTIAL" if published.completeness == "PARTIAL" else "SUCCEEDED"),
             )
             uow.messaging.add_outbox(
                 organization_id,
@@ -329,9 +320,7 @@ class DurablePublicationService:
         incident_ref: str,
         idempotency_key: str,
     ) -> ArtifactManifest:
-        command = Revocation(
-            manifest_id, expected_version, actor_role, reason_code, incident_ref
-        )
+        command = Revocation(manifest_id, expected_version, actor_role, reason_code, incident_ref)
         digest = _digest(manifest_id, expected_version, reason_code, incident_ref)
         with self._uow_factory() as uow:
             manifest = uow.publication.get_manifest(organization_id, manifest_id)

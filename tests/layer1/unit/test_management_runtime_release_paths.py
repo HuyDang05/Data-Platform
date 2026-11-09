@@ -255,9 +255,7 @@ def test_publish_replacement_revokes_active_reference_before_new_insert(
         credential_ref_id=uuid4(),
     )
     current = SimpleNamespace(manifest_version=1, status="CURRENT", superseded_at=None)
-    active_reference = SimpleNamespace(
-        status="ACTIVE", aggregate_version=1, terminal_reason=None
-    )
+    active_reference = SimpleNamespace(status="ACTIVE", aggregate_version=1, terminal_reason=None)
     session = _Session(
         scalars=[None, candidate, current, active_reference],
         executes=[[], []],

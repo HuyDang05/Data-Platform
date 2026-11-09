@@ -43,12 +43,8 @@ def test_durable_outbox_dispatches_owner_once_and_reconciles_receipt() -> None:
         root_run_id="run-1",
     )
     composition.durable_review.create_task("org-a", task)
-    claimed = composition.durable_review.claim(
-        "org-a", task.task_id, "reviewer-1", "lease-1", 1
-    )
-    decision = ReviewDecision(
-        "decision-1", "task-1", "APPROVE", "VALID", "3" * 64, "reviewer-1"
-    )
+    claimed = composition.durable_review.claim("org-a", task.task_id, "reviewer-1", "lease-1", 1)
+    decision = ReviewDecision("decision-1", "task-1", "APPROVE", "VALID", "3" * 64, "reviewer-1")
     outcome = build_review_outcome(
         organization_id="org-a",
         task=claimed,

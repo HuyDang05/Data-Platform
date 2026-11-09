@@ -1,4 +1,3 @@
-
 from data_platform.layer2.entity_resolution.application.commands import (
     GenerateCandidates,
     ScoreCandidate,

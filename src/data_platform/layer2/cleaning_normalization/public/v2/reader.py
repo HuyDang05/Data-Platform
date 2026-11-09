@@ -53,9 +53,7 @@ class EvidenceReaderV1(Protocol):
 
 class ChunkingInputReadRequestV2(StrictContract):
     schema_version: Literal["2.0"] = "2.0"
-    message_type: Literal["READ_NORMALIZATION_CHUNKING_INPUT"] = (
-        "READ_NORMALIZATION_CHUNKING_INPUT"
-    )
+    message_type: Literal["READ_NORMALIZATION_CHUNKING_INPUT"] = "READ_NORMALIZATION_CHUNKING_INPUT"
     organization_id: str = Field(min_length=1, max_length=64)
     batch_id: UUID
     batch_version: int = Field(ge=1)

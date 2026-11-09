@@ -32,6 +32,10 @@ playwright-report/
 .pytest-wave*/
 pytest-*/
 .runtime/pytest-*/
+.p[0-9]-*/
+.pytest-cache-*/
+.pytest-layer2-*/
+.pytest-migration-*/
 *.tsbuildinfo
 
 # Runtime configuration and generated secrets

@@ -24,4 +24,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise RuntimeError("L2-M04 uses forward corrective migrations; normalization history is preserved")
+    raise RuntimeError(
+        "L2-M04 uses forward corrective migrations; normalization history is preserved"
+    )

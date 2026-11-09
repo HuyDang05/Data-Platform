@@ -8,7 +8,10 @@ from collections.abc import Sequence
 
 from alembic import op
 
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import LAYER2_SCHEMA, Base
+from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import (
+    LAYER2_SCHEMA,
+    Base,
+)
 
 revision: str = "l2m02_0001"
 down_revision: str | Sequence[str] | None = "l2m01_0001"

@@ -79,3 +79,51 @@ documented in `.env.example` without values. P0 does not invent a secret or read
 - **Serving/index ready:** requires a real downstream consumer acknowledgement. It is not inferred
   from Layer 3 handoff validity or M07 vector artifacts.
 
+## P7 validation snapshot (2026-11-08, working tree on HEAD `8c19bc6`)
+
+This section is the current P7 result; the P0 matrix above remains historical evidence. P7 did not
+rewrite earlier outcomes or infer live readiness from deterministic tests.
+
+| Capability/gate | Implemented | Wired | Configured | Executed | Verified | P7 result |
+| --- | --- | --- | --- | --- | --- | --- |
+| deterministic M06-M08 contracts/domain | yes | owner/public ports | local fixtures | focused + whole repo | functional tests pass | **LOCAL VERIFIED** |
+| trusted review/publication API and UI | yes | API routes/frontend routes | development authority available in code | API/component suites | automated only | **LOCAL VERIFIED; BROWSER BLOCKED** |
+| M06 real model | yes | runtime seam exists | no profile | preflight only | no provider call | **BLOCKED_CONFIGURATION** |
+| M07 real embedding | yes | runtime seam exists | no profile | preflight only | no provider call | **BLOCKED_CONFIGURATION** |
+| M06/M07/M08 workers | handlers/seams partial | queue routes exist; concrete deployable registration incomplete | no | no live workflow | no | **NOT READY** |
+| isolated PostgreSQL concurrency | harness exists | guarded URL | `L2_P1_POSTGRES_TEST_URL` absent | skipped | no | **BLOCKED_INFRASTRUCTURE** |
+| broker restart/fault injection | recovery logic/tests exist | shared runtime partial | Docker daemon unavailable | no | no | **BLOCKED_INFRASTRUCTURE** |
+| encrypted object storage | local encrypted bridge exists | final-publication adapter | no isolated S3-compatible service in Compose | local bridge only | deterministic receipt checks | **LOCAL ONLY** |
+| frontend static/component gates | yes | yes | local toolchain | typecheck/lint/test/a11y/build | pass | **VERIFIED AUTOMATED** |
+| browser journey | code/routes exist | yes | no browser surface | no | no | **BLOCKED_ENVIRONMENT** |
+| full repository tests | yes | n/a | local Python 3.12.11 | 1011 pass, 6 skip | functional pass | **PASS FUNCTIONAL** |
+| repository coverage gate | n/a | n/a | threshold 85% | 78.46% | no | **FAIL** |
+
+P7 verdict: **NOT_READY**. The deterministic demo components are usable with explicit limits, but
+the release gate cannot be promoted while coverage is below 85%, concrete M06-M08 workers are not
+registered/configured, and the isolated durability/browser/live-model gates have not executed.
+
+## P7 validation snapshot (2026-11-08, working tree on HEAD `8c19bc6`)
+
+This section is the current P7 result; the P0 matrix above remains historical evidence. P7 did not
+rewrite earlier outcomes or infer live readiness from deterministic tests.
+
+| Capability/gate | Implemented | Wired | Configured | Executed | Verified | P7 result |
+| --- | --- | --- | --- | --- | --- | --- |
+| deterministic M06-M08 contracts/domain | yes | owner/public ports | local fixtures | focused + whole repo | functional tests pass | **LOCAL VERIFIED** |
+| trusted review/publication API and UI | yes | API routes/frontend routes | development authority available in code | API/component suites | automated only | **LOCAL VERIFIED; BROWSER BLOCKED** |
+| M06 real model | yes | runtime seam exists | no profile | preflight only | no provider call | **BLOCKED_CONFIGURATION** |
+| M07 real embedding | yes | runtime seam exists | no profile | preflight only | no provider call | **BLOCKED_CONFIGURATION** |
+| M06/M07/M08 workers | handlers/seams partial | queue routes exist; concrete deployable registration incomplete | no | no live workflow | no | **NOT READY** |
+| isolated PostgreSQL concurrency | harness exists | guarded URL | `L2_P1_POSTGRES_TEST_URL` absent | skipped | no | **BLOCKED_INFRASTRUCTURE** |
+| broker restart/fault injection | recovery logic/tests exist | shared runtime partial | Docker daemon unavailable | no | no | **BLOCKED_INFRASTRUCTURE** |
+| encrypted object storage | local encrypted bridge exists | final-publication adapter | no isolated S3-compatible service in Compose | local bridge only | deterministic receipt checks | **LOCAL ONLY** |
+| frontend static/component gates | yes | yes | local toolchain | typecheck/lint/test/a11y/build | pass | **VERIFIED AUTOMATED** |
+| browser journey | code/routes exist | yes | no browser surface | no | no | **BLOCKED_ENVIRONMENT** |
+| full repository tests | yes | n/a | local Python 3.12.11 | 1011 pass, 6 skip | functional pass | **PASS FUNCTIONAL** |
+| repository coverage gate | n/a | n/a | threshold 85% | 78.46% | no | **FAIL** |
+
+P7 verdict: **NOT_READY**. The deterministic demo components are usable with explicit limits, but
+the release gate cannot be promoted while coverage is below 85%, concrete M06-M08 workers are not
+registered/configured, and the isolated durability/browser/live-model gates have not executed.
+

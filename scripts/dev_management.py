@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "management-web-app"
 MANAGEMENT_PORTS = (8000, 5173)
+MIGRATION_TIMEOUT_SECONDS = 120
 
 
 def commands() -> tuple[tuple[str, ...], ...]:
@@ -58,6 +59,21 @@ def _require_free_management_ports() -> None:
             f"Management ports {rendered} are already in use by a previous runtime. "
             "Stop the existing dev_management process with Ctrl+C, then start it again."
         )
+
+
+def _run_migration(command: tuple[str, ...], environment: dict[str, str]) -> None:
+    """Run migrations with visible progress and a bounded startup wait."""
+    print("[startup 1/3] Applying database migrations...", flush=True)
+    started = time.monotonic()
+    subprocess.run(  # noqa: S603
+        command,
+        cwd=ROOT,
+        check=True,
+        timeout=MIGRATION_TIMEOUT_SECONDS,
+        env=environment,
+    )
+    elapsed = time.monotonic() - started
+    print(f"[startup 1/3] Migrations ready ({elapsed:.1f}s).", flush=True)
 
 
 def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str = os.name) -> None:
@@ -102,9 +118,8 @@ def run() -> None:
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
-    subprocess.run(  # noqa: S603
-        migration, cwd=ROOT, check=True, timeout=120, env=environment
-    )
+    _run_migration(migration, environment)
+    print("[startup 2/3] Starting API, worker, scheduler, and frontend...", flush=True)
     processes = [
         subprocess.Popen(api, cwd=ROOT, env=environment),  # noqa: S603
         subprocess.Popen(worker, cwd=ROOT, env=environment),  # noqa: S603
@@ -112,6 +127,7 @@ def run() -> None:
         subprocess.Popen(frontend, cwd=FRONTEND, env=environment),  # noqa: S603
     ]
     try:
+        print("[startup 3/3] Waiting for the management API...", flush=True)
         _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
         print("Management runtime ready: http://127.0.0.1:5173/layer2")
         for process in processes:
@@ -133,6 +149,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     try:
         run()
+    except KeyboardInterrupt:
+        print("Startup cancelled by user; child processes have been stopped.", file=sys.stderr)
+        return 130
+    except subprocess.TimeoutExpired as error:
+        print(
+            f"ERROR: Startup phase timed out after {error.timeout} seconds: {error.cmd}",
+            file=sys.stderr,
+        )
+        return 2
     except (RuntimeError, subprocess.CalledProcessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2

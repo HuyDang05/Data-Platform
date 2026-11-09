@@ -169,6 +169,21 @@ live broker/object store or Layer 3 result is inferred from the local determinis
 - Local implementation/contract/domain/application/surface evidence is present. Real PostgreSQL,
   live transports, full performance/chaos and future Layer 3 evidence remain future gates.
 
+## P7 final validation evidence - 2026-11-08
+
+| Gate | Evidence | Status |
+| --- | --- | --- |
+| deterministic recovery/publication/auth | focused 22 passed, 1 PostgreSQL skip; security marker 30 passed | LOCAL VERIFIED |
+| whole repository behavior | 1011 passed, 6 skipped | FUNCTIONAL PASS |
+| branch coverage | 78.46% vs unchanged 85% threshold | FAIL |
+| real PostgreSQL/broker/process recovery | guarded harness exists; isolated URL and Docker daemon absent | BLOCKED |
+| encrypted object-store topology | local encrypted bridge tested; no isolated S3-compatible service in Compose | LOCAL ONLY / BLOCKED LIVE |
+| browser/public UI journey | component/API gates pass; no browser surface | BLOCKED |
+| NFR06/07/09 load/scale/availability | 1001-receipt pagination test passes; 100 concurrent, 1-to-4 workers and chaos not run | DEFERRED |
+
+P7 does not promote CP-L2-04 or claim live/production readiness. The operational evidence and exit
+conditions are recorded in `integration/layer2/evidence/system-completion/P7.md`.
+
 ## P3 integration delta — 2026-11-08
 
 | Requirement | Implementation and verification | Status |

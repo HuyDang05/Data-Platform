@@ -232,9 +232,10 @@ def test_required_set_is_visible_only_after_exact_durable_receipts_and_revoke_de
     assert published.lifecycle == ManifestLifecycle.PUBLISHED
     assert service.visible_manifest("org-a", "scope-1") == published
     assert service.published_binding("org-a", manifest.manifest_id) is not None
-    assert service.publish(
-        "org-a", intent.publication_key, active_generation=1, cancelled=False
-    ) == published
+    assert (
+        service.publish("org-a", intent.publication_key, active_generation=1, cancelled=False)
+        == published
+    )
     with uow_factory() as uow:
         assert len(uow.publication.list_receipts("org-a", intent.publication_key)) == 1
         completion = tuple(

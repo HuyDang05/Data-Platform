@@ -57,3 +57,33 @@ the focused suite (56 tests). CP-L2-04 moves to IN PROGRESS, not PASS: real Post
 live broker/object storage, full repository coverage/load/chaos and a real Layer 3 consumer remain
 open. No local/fake result is promoted to production-like or Layer 3 evidence.
 
+## P7 reconciliation - 2026-11-08
+
+P7 reran the repository from the current working tree on HEAD `8c19bc6`. Architecture, contract,
+migration lineage, Ruff, mypy, dependency-lock validation, frontend gates and 30 security tests
+passed. The focused recovery/publication suite passed 22 tests with one guarded PostgreSQL test
+skipped. The whole repository completed 1011 tests with 6 skips, but the mandatory coverage gate
+failed at 78.46% against 85%.
+
+CP-L2-03 and CP-L2-04 therefore remain **IN PROGRESS**. P7 could not execute isolated Compose fault
+injection because the Docker daemon was unavailable; the Compose topology also lacks a frontend and
+S3-compatible object-store service. Real M06/M07 profiles, concrete M06-M08 worker readiness, a
+browser surface, live sources/models, PostgreSQL/broker recovery, 100-concurrent SLO, 1-to-4 worker
+scaling, chaos, and a real Layer 3 consumer remain unverified. See
+`evidence/system-completion/P7.md` and `P7-operations-runbook.md`.
+
+## P7 reconciliation - 2026-11-08
+
+P7 reran the repository from the current working tree on HEAD `8c19bc6`. Architecture, contract,
+migration lineage, Ruff, mypy, dependency-lock validation, frontend gates and 30 security tests
+passed. The focused recovery/publication suite passed 22 tests with one guarded PostgreSQL test
+skipped. The whole repository completed 1011 tests with 6 skips, but the mandatory coverage gate
+failed at 78.46% against 85%.
+
+CP-L2-03 and CP-L2-04 therefore remain **IN PROGRESS**. P7 could not execute isolated Compose fault
+injection because the Docker daemon was unavailable; the Compose topology also lacks a frontend and
+S3-compatible object-store service. Real M06/M07 profiles, concrete M06-M08 worker readiness, a
+browser surface, live sources/models, PostgreSQL/broker recovery, 100-concurrent SLO, 1-to-4 worker
+scaling, chaos, and a real Layer 3 consumer remain unverified. See
+`evidence/system-completion/P7.md` and `P7-operations-runbook.md`.
+

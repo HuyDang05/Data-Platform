@@ -428,9 +428,7 @@ def test_drive_reader_rejects_wrong_handle_and_out_of_bounds_range() -> None:
             ranged, payload.read_reference, payload.published_assets[0], wrong_handle
         )
 
-    out_of_bounds = request.model_copy(
-        update={"byte_range": ByteRangeV1(start=0, end_exclusive=9)}
-    )
+    out_of_bounds = request.model_copy(update={"byte_range": ByteRangeV1(start=0, end_exclusive=9)})
     with pytest.raises(AssetReadDenied, match="L1-ASSET-RANGE-INVALID"):
         reader.read_file_chunk(
             out_of_bounds, payload.read_reference, payload.published_assets[0], handle

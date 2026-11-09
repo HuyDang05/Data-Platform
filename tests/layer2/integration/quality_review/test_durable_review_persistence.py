@@ -179,9 +179,7 @@ def test_rework_limit_is_durable_across_successor_tasks_and_restart(tmp_path: Pa
             root_target_id="root-target",
         )
         service.create_task("org-a", task)
-        claimed = service.claim(
-            "org-a", task.task_id, "reviewer-1", f"lease-{index}", 1
-        )
+        claimed = service.claim("org-a", task.task_id, "reviewer-1", f"lease-{index}", 1)
         arguments = dict(
             task_id=task.task_id,
             decision=ReviewDecision(

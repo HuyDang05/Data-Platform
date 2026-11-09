@@ -72,9 +72,7 @@ def test_actual_evaluation_requires_complete_evidence_backed_content_rule_set() 
                 "a" * 64,
                 Dimension.COMPLETENESS,
                 True,
-                WaiverPolicy.NEVER
-                if descriptor.never_waive
-                else WaiverPolicy.AUTHORIZED_REVIEW,
+                WaiverPolicy.NEVER if descriptor.never_waive else WaiverPolicy.AUTHORIZED_REVIEW,
             ),
             RuleStatus.PASS,
             score_bp=10000,

@@ -95,9 +95,7 @@ class InMemoryQualityReviewRepository:
             raise ConflictError("quality report identity conflict")
         self.reports[(organization_id, report_id)] = report
 
-    def get_rework_lineage(
-        self, organization_id: str, root_target_id: str
-    ) -> ReworkLineage | None:
+    def get_rework_lineage(self, organization_id: str, root_target_id: str) -> ReworkLineage | None:
         return self.rework_lineages.get((organization_id, root_target_id))
 
     def save_rework_lineage(
@@ -281,9 +279,7 @@ class SqlQualityReviewRepository:
     def save_report(self, organization_id: str, report_id: str, report: Any) -> None:
         self._insert_immutable(QUALITY_REPORTS, organization_id, report_id, report, aggregate=None)
 
-    def get_rework_lineage(
-        self, organization_id: str, root_target_id: str
-    ) -> ReworkLineage | None:
+    def get_rework_lineage(self, organization_id: str, root_target_id: str) -> ReworkLineage | None:
         return cast(
             ReworkLineage | None,
             self._get(REVIEW_REQUIREMENTS, organization_id, f"rework:{root_target_id}"),

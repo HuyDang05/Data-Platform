@@ -22,9 +22,7 @@ def consume_completion(
     completion: M08FinalCompletionV2,
     authority: PublishedManifestAuthority,
 ) -> M08RunProjection:
-    binding = authority.read_published_binding(
-        organization_id, completion.manifest_ref.id
-    )
+    binding = authority.read_published_binding(organization_id, completion.manifest_ref.id)
     if binding is None:
         raise ValueError("L2-PUBLICATION-NOT-AUTHORITATIVE")
     if (

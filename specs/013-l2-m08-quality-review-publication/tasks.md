@@ -333,3 +333,12 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [ ] T165 [S] Register the M08 publication outbox worker and M01 completion consumer on the real broker process; blocked until a concrete M08 worker binding is supplied to bootstrap.
 - [ ] T166 [T] Execute concurrent PostgreSQL head/cancel races, timeout-after-store-commit and broker/process-restart recovery; no isolated PostgreSQL/broker profile was supplied.
 
+## P7 final validation delta (2026-11-08)
+
+- [X] T167 [E] Add the repeatable three-mode operations/recovery handoff in `integration/layer2/P7-operations-runbook.md`.
+- [X] T168 [T] Execute focused recovery/security/performance, architecture, contract, migration, static and frontend gates and record their exact classification in `integration/layer2/evidence/system-completion/P7.md`.
+- [ ] T169 [T] Raise whole-repository branch coverage from 78.46% to the unchanged 85% gate by testing uncovered bootstrap/runtime/management paths; the P7 validation must remain FAIL until this passes.
+- [ ] T170 [T] Execute the PostgreSQL/two-worker/two-reviewer and five process-fault boundaries in an isolated PostgreSQL/broker/encrypted-object-store topology; blocked by the unavailable Docker daemon and missing complete Compose topology.
+- [ ] T171 [T] Execute the trusted browser journey and retain a safe trace/screenshots; blocked because no browser surface is connected.
+- [ ] T172 [T] Execute 100-concurrent status/review load, 1-to-4 worker scaling and chaos measurements with an explicit test environment and acceptance thresholds.
+

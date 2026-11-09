@@ -198,8 +198,7 @@ def test_real_composition_root_registers_extended_workers_only_when_all_ready(
         api = create_api_process(runtime)
         assert api.state.layer2_quality_runtime is runtime.layer2_quality
         assert (
-            "/api/management/v2/layer2/review-tasks/{task_id}/decisions"
-            in api.openapi()["paths"]
+            "/api/management/v2/layer2/review-tasks/{task_id}/decisions" in api.openapi()["paths"]
         )
     finally:
         runtime.database.close()
