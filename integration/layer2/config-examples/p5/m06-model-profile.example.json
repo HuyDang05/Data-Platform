@@ -1,0 +1,23 @@
+{
+  "organization_id": "replace-with-test-tenant",
+  "profile_id": "replace-with-approved-m06-profile",
+  "provider": "replace-with-approved-gateway",
+  "protocol": "DATA_PLATFORM_MODEL_GATEWAY_V1",
+  "endpoint": "https://model-gateway.example.invalid/v1/generate",
+  "allowed_hosts": ["model-gateway.example.invalid"],
+  "secret_root": "C:/run/data-platform/secrets",
+  "secret_ref": "C:/run/data-platform/secrets/m06-model-token",
+  "model_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tokenizer_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "prompt_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "context_root": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "policy_root": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "schema_root": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "calibration_root": "1111111111111111111111111111111111111111111111111111111111111111",
+  "timeout_seconds": 30,
+  "cost_ceiling_microunits": 10000,
+  "input_token_limit": 4096,
+  "output_token_limit": 1024,
+  "maximum_calls": 3,
+  "enabled_modes": ["SINGLE_AGENT", "MULTI_AGENT_BOUNDED"]
+}

@@ -291,3 +291,11 @@ integration test before migration/composition, or writing evidence before verifi
 - [X] T143 [T] Prove `SEMANTIC_TEXT` waits for the accepted M06 branch and M07 remains unregistered for an incomplete dependency set in `tests/layer2/unit/processing_workflow/test_snapshots.py` and `tests/unit/foundation/test_process_shells.py`.
 - [ ] T144 [T] Execute a configured tokenizer/embedding profile through a separate M07 worker and durable UoW; blocked because no approved profile is configured.
 
+## P5 real-embedding and backend-journey delta (2026-11-08)
+
+- [X] T145 [I] Add a strict M07 runtime profile loader which verifies profile, tokenizer, runtime, secret-file, endpoint and artifact digests in `src/data_platform/layer2/chunking_embedding/infrastructure/runtime_profile.py`.
+- [X] T146 [I] Implement the pinned `DATA_PLATFORM_MODEL_GATEWAY_V1` tokenizer/embedding adapter in `src/data_platform/layer2/chunking_embedding/infrastructure/embedding/http_gateway.py` without fake or latest fallback.
+- [X] T147 [T] Replace the environment assertion with real tokenizer/inference/vector-integrity and durable descriptor restart-readback coverage in `tests/layer2/integration/chunking_embedding/test_real_embedding_smoke.py`.
+- [ ] T148 [T] Execute the real embedding smoke and cache/worker restart against an approved profile; blocked because `M07_REAL_EMBEDDING_PROFILE` is not configured.
+- [ ] T149 [E] Execute the Drive document journey through M01/M03/M04/M06/M07/M08 with an authoritative REAL_MODEL descriptor; blocked because no eligible published Drive asset/profile was supplied.
+

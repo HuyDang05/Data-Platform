@@ -31,15 +31,21 @@ class HttpModelAdapter:
             return prior
         if request.organization_id != self._profile.organization_id:
             raise PermissionError("model profile organization mismatch")
+        if request.profile_digest != self._profile.model_digest:
+            raise ValueError("model request profile digest mismatch")
         headers = {
             "Authorization": f"Bearer {self._resolve_secret(self._profile.secret_ref)}",
             "Idempotency-Key": request.request_key,
         }
         payload: dict[str, Any] = {
             "model_digest": self._profile.model_digest,
+            "tokenizer_digest": self._profile.tokenizer_digest,
             "prompt_digest": self._profile.prompt_digest,
             "masked_context_ref": request.masked_context_ref,
+            "masked_context_checksum": request.masked_context_checksum,
             "evidence_refs": request.evidence_refs,
+            "policy_refs": request.policy_refs,
+            "max_input_tokens": request.input_token_limit,
             "max_output_tokens": request.output_token_limit,
         }
         try:
@@ -52,18 +58,23 @@ class HttpModelAdapter:
                 checksum = sha256(body).hexdigest()
                 response_ref = self._stage(request.organization_id, body, checksum)
                 data = response.json()
+                input_tokens = int(data.get("input_tokens", 0))
+                output_tokens = int(data.get("output_tokens", 0))
+                cost_microunits = int(data.get("cost_microunits", 0))
+                if input_tokens < 0 or input_tokens > request.input_token_limit:
+                    raise ValueError("provider input usage exceeds the request budget")
+                if output_tokens < 0 or output_tokens > request.output_token_limit:
+                    raise ValueError("provider output usage exceeds the request budget")
+                if cost_microunits < 0 or cost_microunits > self._profile.cost_ceiling_microunits:
+                    raise ValueError("provider cost usage exceeds the profile budget")
                 result = ModelResult(
                     request_key=request.request_key,
                     state="RESPONDED",
                     response_ref=response_ref,
                     response_checksum=checksum,
-                    input_tokens=min(int(data.get("input_tokens", 0)), request.input_token_limit),
-                    output_tokens=min(
-                        int(data.get("output_tokens", 0)), request.output_token_limit
-                    ),
-                    cost_microunits=min(
-                        int(data.get("cost_microunits", 0)), self._profile.cost_ceiling_microunits
-                    ),
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cost_microunits=cost_microunits,
                 )
         except (httpx.TimeoutException, httpx.TransportError):
             result = ModelResult(

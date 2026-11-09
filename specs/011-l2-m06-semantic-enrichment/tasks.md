@@ -297,3 +297,11 @@ T001–T015 contracts
 - [X] T124 [T] Verify the M06 queue is registered by the real composition root only when the complete M06–M08 dependency set is ready in `tests/unit/foundation/test_process_shells.py`.
 - [ ] T125 [T] Execute the concrete rule-only M06 owner adapter over real PostgreSQL/broker and upstream M04/M05 public V2 readers; blocked by the currently unconfigured process profile.
 
+## P5 real-model and backend-journey delta (2026-11-08)
+
+- [X] T126 [I] Add a digest-bound, HTTPS-allowlisted, secret-file-scoped M06 runtime profile loader and fail-closed preflight in `src/data_platform/layer2/semantic_enrichment/infrastructure/runtime_profile.py` and `scripts/preflight_layer2_models.py`.
+- [X] T127 [I] Bind model requests to the pinned model/tokenizer/prompt/context/policy roots and reject provider usage beyond declared token/cost budgets in `src/data_platform/layer2/semantic_enrichment/infrastructure/model/http_adapter.py`.
+- [X] T128 [T] Replace environment-only model evidence with a configured generator/critic port smoke that validates staged checksums and actual usage in `tests/layer2/integration/semantic_enrichment/test_real_model_smoke.py`.
+- [ ] T129 [T] Execute SINGLE_AGENT and MULTI_AGENT_BOUNDED against an approved model and calibration receipt; blocked because `M06_REAL_MODEL_PROFILE` is not configured.
+- [ ] T130 [E] Execute the MongoDB and Drive backend journeys through M01/M06/M08 and record run/evidence/review/manifest roots; blocked because no test-tenant published asset references or live model profile were supplied.
+

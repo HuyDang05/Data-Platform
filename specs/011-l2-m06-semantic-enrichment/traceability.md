@@ -110,3 +110,15 @@ The concrete package/table/contract design is recorded in [plan.md](plan.md),
 [data-model.md](data-model.md) and [contracts/](contracts/). This mapping is a plan only and does not
 change any checkpoint status.
 
+## P5 real-model delta — 2026-11-08
+
+| Gate | Implementation/test | Result |
+| --- | --- | --- |
+| Immutable profile and registry roots | `M06RuntimeProfile`, `load_m06_runtime_profile`, preflight | PASS_LOCAL_VALIDATION |
+| Secret and endpoint safety | secret file below declared root; HTTPS host allowlist | PASS_LOCAL_VALIDATION |
+| Pinned model request and usage ledger | `HttpModelAdapter` digest binding and hard token/cost rejection | PASS_LOCAL |
+| Real generator/critic smoke | `test_real_model_smoke.py` | BLOCKED_CONFIGURATION — profile absent |
+| Mongo/Drive M01 backend journey | P5 runbook | BLOCKED_INPUT_AND_INFRASTRUCTURE |
+
+RULE_ONLY remains independently verified and does not promote SINGLE_AGENT, critic or calibration.
+

@@ -136,3 +136,15 @@ and [quickstart.md](quickstart.md).
 | NFR04–07/09/24 | provider-scale throughput, service availability and shared retention cleanup | operator/live environment | PARTIAL / NOT PROMOTED |
 
 Evidence: `integration/layer2/evidence/l2-m07-chunking-embedding-2026-11-06.md`.
+
+## P5 real-embedding delta — 2026-11-08
+
+| Gate | Implementation/test | Result |
+| --- | --- | --- |
+| Immutable model/tokenizer/runtime/profile bindings | `M07RuntimeProfile`, `load_m07_runtime_profile` | PASS_LOCAL_VALIDATION |
+| Real provider adapter | `HttpModelGateway` with pinned tokenizer and embedding operations | IMPLEMENTED / NOT_CONFIGURED |
+| Real smoke semantics | inference, exact dimension, finite/non-zero/L2 FLOAT32_LE checksum and SQL descriptor restart readback | IMPLEMENTED / SKIPPED_CONFIGURATION |
+| Configured real inference | `test_real_embedding_smoke.py` | BLOCKED_CONFIGURATION — profile absent |
+| Drive M01→M07→M08 journey | P5 runbook | BLOCKED_INPUT_AND_INFRASTRUCTURE |
+
+The existing TEST_FAKE path remains fixture-only and is not used as evidence for these gates.
