@@ -103,6 +103,46 @@ P7 verdict: **NOT_READY**. The deterministic demo components are usable with exp
 the release gate cannot be promoted while coverage is below 85%, concrete M06-M08 workers are not
 registered/configured, and the isolated durability/browser/live-model gates have not executed.
 
+## Final local-business snapshot (2026-11-09)
+
+This additive section does not rewrite P0-P7. It evaluates only the explicitly scoped durable
+local-development profile.
+
+| Local business gate | Result | Evidence |
+| --- | --- | --- |
+| one-command startup | PASS | `scripts/dev_management.py --profile local-business` |
+| M06/M07/M08 composition | PASS | public step command/status trace persisted in SQLite |
+| truthful capability | PASS | configured and worker-ready; LOCAL_DETERMINISTIC |
+| automatic/document/review journeys | PASS | synthetic IDs in `FINAL-LOCAL-BUSINESS.md` |
+| negative no-publish | PASS | failed run has no manifest/head |
+| restart/idempotency | PASS | process restart readback and stable keys |
+| UI projections | PASS AUTOMATED | typecheck/lint/53 component tests/build |
+| browser walkthrough | BROWSER_MANUAL_PENDING | runbook supplied; non-blocking for local profile |
+| production/live/load/security/coverage/L3 | DEFERRED | outside this local-business gate |
+
+Local verdict: **LOCAL_BUSINESS_WORKFLOW_READY**. Production release remains governed by the
+unchanged P7 and later production-hardening gates.
+
+## Final local-business snapshot (2026-11-09)
+
+This additive section does not rewrite P0-P7. It evaluates only the explicitly scoped durable
+local-development profile.
+
+| Local business gate | Result | Evidence |
+| --- | --- | --- |
+| one-command startup | PASS | `scripts/dev_management.py --profile local-business` |
+| M06/M07/M08 composition | PASS | public step command/status trace persisted in SQLite |
+| truthful capability | PASS | configured and worker-ready; LOCAL_DETERMINISTIC |
+| automatic/document/review journeys | PASS | synthetic IDs in `FINAL-LOCAL-BUSINESS.md` |
+| negative no-publish | PASS | failed run has no manifest/head |
+| restart/idempotency | PASS | process restart readback and stable keys |
+| UI projections | PASS AUTOMATED | typecheck/lint/53 component tests/build |
+| browser walkthrough | BROWSER_MANUAL_PENDING | runbook supplied; non-blocking for local profile |
+| production/live/load/security/coverage/L3 | DEFERRED | outside this local-business gate |
+
+Local verdict: **LOCAL_BUSINESS_WORKFLOW_READY**. Production release remains governed by the
+unchanged P7 and later production-hardening gates.
+
 ## P7 validation snapshot (2026-11-08, working tree on HEAD `8c19bc6`)
 
 This section is the current P7 result; the P0 matrix above remains historical evidence. P7 did not

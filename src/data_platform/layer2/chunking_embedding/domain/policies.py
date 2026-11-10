@@ -8,6 +8,7 @@ from enum import StrEnum
 
 class ExecutionKind(StrEnum):
     REAL_MODEL = "REAL_MODEL"
+    DEVELOPMENT_LOCAL = "DEVELOPMENT_LOCAL"
     TEST_FAKE = "TEST_FAKE"
 
 
@@ -61,7 +62,7 @@ class EmbeddingProfile:
 
     def require_real(self) -> None:
         if self.execution_kind != ExecutionKind.REAL_MODEL:
-            raise ValueError("TEST_FAKE cannot satisfy a real/final embedding gate")
+            raise ValueError("only REAL_MODEL can satisfy a production real-model gate")
 
 
 __all__ = ["ChunkPolicy", "EmbeddingProfile", "ExecutionKind"]

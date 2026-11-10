@@ -5,7 +5,7 @@ import {connectorPageSchema, connectorSchema, dashboardSchema} from '../features
 import {runPageSchema, runSchema, sourcePageSchema, sourceSchema, type SourceCreateRequest} from '../features/sources/model';
 import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, genericPageSchema} from '../features/operations/model';
 import {duplicateGroupPageSchema, entityResolutionPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, platformHealthSchema, publicationArtifactPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
-import {decisionReceiptSchema, effectSchema, evidencePreviewSchema, layer2CapabilitiesSchema, manifestSchema, qualityReportSchema, qualitySessionSchema, reviewTaskPageSchema, reviewTaskSchema} from '../features/layer2/qualityModel';
+import {chunkArtifactPageSchema, decisionReceiptSchema, effectSchema, evidencePreviewSchema, layer2CapabilitiesSchema, manifestSchema, qualityReportSchema, qualitySessionSchema, reviewTaskPageSchema, reviewTaskSchema, semanticArtifactPageSchema} from '../features/layer2/qualityModel';
 import {readManagementToken} from './qualityAuth';
 
 const client = createClient<paths>({
@@ -129,6 +129,8 @@ async function layer2V2Request(path: string, init?: RequestInit) {
 
 export async function getLayer2Overview() { return layer2OverviewSchema.parse(await layer2Request('/api/management/v1/layer2/overview')); }
 export async function getLayer2Capabilities() { return layer2CapabilitiesSchema.parse(await layer2Request('/api/management/v1/layer2/capabilities')); }
+export async function getSemanticArtifacts() { return semanticArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/semantics')); }
+export async function getChunkArtifacts() { return chunkArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/chunks')); }
 export async function getLayer2Runs() { return layer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/runs')); }
 export async function getLayer2Run(runId: string) { return layer2RunSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`)); }
 export async function getLayer2RunSteps(runId: string) { return layer2StepPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`)); }

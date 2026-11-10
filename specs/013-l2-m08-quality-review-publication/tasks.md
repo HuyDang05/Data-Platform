@@ -342,3 +342,12 @@ reported separately. NFR04/05/07/09 remain owner/shared gates where classified p
 - [ ] T171 [T] Execute the trusted browser journey and retain a safe trace/screenshots; blocked because no browser surface is connected.
 - [ ] T172 [T] Execute 100-concurrent status/review load, 1-to-4 worker scaling and chaos measurements with an explicit test environment and acceptance thresholds.
 
+## Final local-business implementation delta (2026-11-09)
+
+- [X] T173 [S] Compose the durable SQLite `LOCAL_BUSINESS` API/dispatcher profile and one-command startup in `src/data_platform/demo/local_business.py`, `local_business_api.py` and `scripts/dev_management.py`.
+- [X] T174 [I] Execute M06 semantics, M07 chunk/local deterministic embedding, M08 quality/review/effect/publication and M01 authoritative completion through public step contracts.
+- [X] T175 [S] Add tenant-scoped semantic/chunk owner projections and connect the production frontend pages without raw vector/evidence payloads.
+- [X] T176 [T] Prove three positive journeys, negative no-publish, duplicate reuse and process restart in `tests/layer2/e2e/test_local_business_runtime.py` and the public HTTP journey script.
+- [X] T177 [T] Make pytest importlib collection mode canonical in `pyproject.toml` without lowering or removing the 85% quality gate.
+- [X] T178 [E] Add the repeatable runbook, safe synthetic trace IDs, readiness matrix section and final local-business evidence.
+

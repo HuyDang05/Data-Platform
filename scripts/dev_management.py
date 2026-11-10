@@ -1,4 +1,4 @@
-"""Run migration, API, worker and the React management app from one local entry point."""
+"""Run the selected API/worker profile and React management app from one entry point."""
 
 from __future__ import annotations
 
@@ -19,10 +19,16 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "management-web-app"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
+LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
 
 
-def commands() -> tuple[tuple[str, ...], ...]:
+def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
     npm = shutil.which("npm") or "npm"
+    if profile == "local-business":
+        return (
+            (sys.executable, "-m", "data_platform.demo.local_business_api"),
+            (npm, "run", "dev"),
+        )
     return (
         (sys.executable, "-m", "data_platform.bootstrap", "migrate"),
         (sys.executable, "-m", "data_platform.bootstrap", "api"),
@@ -97,9 +103,9 @@ def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str =
         process.wait(timeout=5)
 
 
-def run() -> None:
+def run(profile: str = "default") -> None:
     _require_free_management_ports()
-    migration, api, worker, scheduler, frontend = commands()
+    selected_commands = commands(profile)
     environment = os.environ.copy()
     git = shutil.which("git")
     revision = ""
@@ -118,18 +124,44 @@ def run() -> None:
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
-    _run_migration(migration, environment)
-    print("[startup 2/3] Starting API, worker, scheduler, and frontend...", flush=True)
+    process_commands: tuple[tuple[str, ...], ...]
+    if profile == "local-business":
+        api, frontend = selected_commands
+        environment.setdefault(
+            "DATA_PLATFORM_LOCAL_BUSINESS_DB",
+            str(ROOT / ".runtime" / "local-business" / "local-business.db"),
+        )
+        print("[startup 1/3] SQLite local-business store ready.", flush=True)
+        process_commands = (api, frontend)
+    else:
+        migration, api, worker, scheduler, frontend = selected_commands
+        _run_migration(migration, environment)
+        process_commands = (api, worker, scheduler, frontend)
+    process_label = (
+        "local API/inline workers and frontend"
+        if profile == "local-business"
+        else "API, worker, scheduler, and frontend"
+    )
+    print(f"[startup 2/3] Starting {process_label}...", flush=True)
     processes = [
-        subprocess.Popen(api, cwd=ROOT, env=environment),  # noqa: S603
-        subprocess.Popen(worker, cwd=ROOT, env=environment),  # noqa: S603
-        subprocess.Popen(scheduler, cwd=ROOT, env=environment),  # noqa: S603
-        subprocess.Popen(frontend, cwd=FRONTEND, env=environment),  # noqa: S603
+        subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
+            command,
+            cwd=FRONTEND if command == process_commands[-1] else ROOT,
+            env=environment,
+        )
+        for command in process_commands
     ]
     try:
         print("[startup 3/3] Waiting for the management API...", flush=True)
-        _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
+        ready_url = (
+            "http://127.0.0.1:8000/health"
+            if profile == "local-business"
+            else "http://127.0.0.1:8000/api/management/v1/connectors"
+        )
+        _wait_ready(ready_url)
         print("Management runtime ready: http://127.0.0.1:5173/layer2")
+        if profile == "local-business":
+            print(f"Development token: {LOCAL_BUSINESS_TOKEN}")
         for process in processes:
             process.wait()
     except KeyboardInterrupt:
@@ -142,13 +174,17 @@ def run() -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Print the five commands only")
+    parser.add_argument("--profile", choices=("default", "local-business"), default="default")
     arguments = parser.parse_args(argv)
     if arguments.dry_run:
-        for command in commands():
+        for command in commands(arguments.profile):
             print(" ".join(command))
         return 0
     try:
-        run()
+        if arguments.profile == "default":
+            run()
+        else:
+            run(arguments.profile)
     except KeyboardInterrupt:
         print("Startup cancelled by user; child processes have been stopped.", file=sys.stderr)
         return 130

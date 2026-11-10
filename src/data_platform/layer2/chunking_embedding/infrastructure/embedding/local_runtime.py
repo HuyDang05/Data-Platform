@@ -1,4 +1,4 @@
-"""Configured pinned local real-model adapter."""
+"""Configured pinned development-local embedding adapter."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from ...ports.embedding import ProviderBatch, ProviderCapability, ProviderRespon
 
 
 class LocalRuntimeEmbeddingProvider:
-    execution_kind = "REAL_MODEL"
+    execution_kind = "DEVELOPMENT_LOCAL"
 
     def __init__(
         self,

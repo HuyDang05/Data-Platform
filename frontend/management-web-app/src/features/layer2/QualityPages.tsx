@@ -5,7 +5,7 @@ import type {ColumnsType} from 'antd/es/table';
 import {useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Link, useParams} from 'react-router-dom';
-import {changeReviewLease, getQualityManifest, getQualityReport, getQualitySession, getReviewEffect, getReviewEvidence, getReviewTask, getReviewTasks, ManagementApiError, reconcileQualityPublication, revokeQualityManifest, submitReviewDecision} from '../../api/management';
+import {changeReviewLease, getChunkArtifacts, getQualityManifest, getQualityReport, getQualitySession, getReviewEffect, getReviewEvidence, getReviewTask, getReviewTasks, getSemanticArtifacts, ManagementApiError, reconcileQualityPublication, revokeQualityManifest, submitReviewDecision} from '../../api/management';
 import {clearManagementToken, readManagementToken, storeManagementToken} from '../../api/qualityAuth';
 import type {Manifest, QualitySession, ReviewTask} from './qualityModel';
 import {ShortId, StatusTag} from './Layer2Ui';
@@ -190,5 +190,21 @@ function QualityPublication({session}: {session: QualitySession}) {
 
 export function SemanticChunkPage({kind}: {kind:'semantic'|'chunk'}) {
   const title = kind === 'semantic' ? 'Semantic artifacts' : 'Chunks & embeddings';
-  return <div className="page-stack layer2-page"><div className="page-heading"><div><Typography.Text className="eyebrow">LAYER 2 · {kind === 'semantic' ? 'M06' : 'M07'}</Typography.Text><Typography.Title level={1}>{title}</Typography.Title><Typography.Paragraph>Projection này chỉ hiển thị khi owner public reader và worker được cấu hình.</Typography.Paragraph></div></div><Alert type="warning" showIcon title="Chưa có list reader được nối vào management runtime" description={kind === 'semantic' ? 'Backend hiện chưa cung cấp public semantic list/detail projection. Không hiển thị claim ngữ nghĩa như fact đã xác minh.' : 'Backend có exact chunk/embedding metadata reader nhưng chưa có list binding trong runtime hiện tại. Console không dựng chunk hoặc vector giả.'} /><Space><Link to="/layer2"><Button>Xem readiness</Button></Link><Link to="/layer2/reviews"><Button type="primary">Mở review queue</Button></Link></Space></div>;
+  const semantics = useQuery({queryKey:['layer2','semantics'], queryFn:getSemanticArtifacts, enabled:kind==='semantic'});
+  const chunks = useQuery({queryKey:['layer2','chunks'], queryFn:getChunkArtifacts, enabled:kind==='chunk'});
+  const query = kind === 'semantic' ? semantics : chunks;
+  const rows = query.data?.items ?? [];
+  const columns = kind === 'semantic' ? [
+    {title:'Fact / relation', key:'type', render:(_:unknown,row:Record<string,unknown>)=>String(row.fact_type ?? row.relation_type ?? row.kind)},
+    {title:'Statement', key:'statement', render:(_:unknown,row:Record<string,unknown>)=>`${String(row.subject)} ${String(row.predicate)} ${String(row.object)}`},
+    {title:'Confidence', dataIndex:'confidence_bp', render:(value:unknown)=>`${(Number(value)/100).toFixed(2)}%`},
+    {title:'Status', dataIndex:'status', render:(value:unknown)=><StatusTag state={String(value)} />},
+    {title:'Evidence', key:'evidence', render:(_:unknown,row:Record<string,unknown>)=>String((row.evidence as Record<string,unknown>).redaction)},
+  ] : [
+    {title:'Hierarchy', dataIndex:'hierarchy_path', render:(value:unknown)=>Array.isArray(value)?value.join(' / '):''},
+    {title:'Tokens', dataIndex:'token_count'}, {title:'Characters', dataIndex:'character_count'},
+    {title:'Embedding', key:'embedding', render:(_:unknown,row:Record<string,unknown>)=>{const embedding=row.embedding as Record<string,unknown>;return <Space wrap><Tag color="green">{String(embedding.execution_kind)}</Tag><Tag>{String(embedding.profile)}</Tag><Tag>{String(embedding.dimension)}d</Tag></Space>;}},
+    {title:'Checksum', key:'checksum', render:(_:unknown,row:Record<string,unknown>)=><ShortId value={String((row.embedding as Record<string,unknown>).checksum)} label="embedding checksum" />},
+  ];
+  return <div className="page-stack layer2-page"><div className="page-heading"><div><Typography.Text className="eyebrow">LAYER 2 · {kind === 'semantic' ? 'M06' : 'M07'}</Typography.Text><Typography.Title level={1}>{title}</Typography.Title><Typography.Paragraph>Dữ liệu authoritative từ owner projection; vector thô không được trả về UI.</Typography.Paragraph></div></div>{query.isError&&<Alert type="error" showIcon title="Không đọc được projection" description={query.error.message} />}<Card><Table loading={query.isLoading} rowKey={kind==='semantic'?'semantic_id':'chunk_id'} dataSource={rows as Record<string,unknown>[]} columns={columns as ColumnsType<Record<string,unknown>>} locale={{emptyText:<Empty description="Chưa có output; hãy chạy local-business journey" />}} /></Card><Space><Link to="/layer2"><Button>Xem readiness</Button></Link><Link to="/layer2/reviews"><Button type="primary">Mở review queue</Button></Link></Space></div>;
 }

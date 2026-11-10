@@ -53,6 +53,7 @@ package = true
 addopts = [
     "--strict-config",
     "--strict-markers",
+    "--import-mode=importlib",
     "--basetemp=.tmp/pytest",
     "--cov=src/data_platform",
     "--cov-branch",

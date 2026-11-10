@@ -57,7 +57,28 @@ export const layer2CapabilitiesSchema = z.object({
   reason_messages_vi: z.record(z.string(), z.string()).default({}),
 });
 
+export const semanticArtifactSchema = z.object({
+  semantic_id: z.string(), run_id: z.string(), asset_id: z.string(), kind: z.string(),
+  fact_type: z.string().nullable(), relation_type: z.string().nullable(), subject: z.string(),
+  predicate: z.string(), object: z.string(), confidence_bp: z.number(), polarity: z.string(),
+  status: z.string(), review_required: z.boolean(), checksum: z.string(),
+  evidence: z.object({reference: z.string(), redaction: z.string(), checksum: z.string()}),
+}).passthrough();
+export const chunkArtifactSchema = z.object({
+  chunk_id: z.string(), run_id: z.string(), asset_id: z.string(), ordinal: z.number(),
+  parent_chunk_id: z.string().nullable(), hierarchy_path: z.array(z.string()),
+  source_mapping: z.record(z.string(), z.unknown()), token_count: z.number(),
+  character_count: z.number(), checksum: z.string(), embedding: z.object({
+    status: z.string(), profile: z.string(), execution_kind: z.string(),
+    dimension: z.number(), checksum: z.string(),
+  }),
+}).passthrough();
+export const semanticArtifactPageSchema = z.object({items: z.array(semanticArtifactSchema), next_cursor: z.string().nullable().optional()});
+export const chunkArtifactPageSchema = z.object({items: z.array(chunkArtifactSchema), next_cursor: z.string().nullable().optional()});
+
 export type QualitySession = z.infer<typeof qualitySessionSchema>;
 export type ReviewTask = z.infer<typeof reviewTaskSchema>;
 export type Manifest = z.infer<typeof manifestSchema>;
 export type QualityReport = z.infer<typeof qualityReportSchema>;
+export type SemanticArtifact = z.infer<typeof semanticArtifactSchema>;
+export type ChunkArtifact = z.infer<typeof chunkArtifactSchema>;
