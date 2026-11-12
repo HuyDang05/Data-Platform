@@ -107,6 +107,14 @@ class DispatchReadySteps:
                     or now >= snapshot.read_reference.expires_at
                 ):
                     quarantined = ready.transition("QUARANTINED", expected_revision=ready.revision)
+                    quarantined = replace(
+                        quarantined,
+                        terminal_reason_code=(
+                            "L2-M01-READ-REFERENCE-EXPIRED"
+                            if now >= snapshot.read_reference.expires_at
+                            else "L2-M01-READ-REFERENCE-INACTIVE"
+                        ),
+                    )
                     uow.store.save_step(
                         organization_id, quarantined, expected_revision=step.revision
                     )

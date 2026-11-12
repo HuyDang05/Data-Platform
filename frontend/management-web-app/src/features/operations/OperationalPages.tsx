@@ -196,6 +196,7 @@ export function ApprovalDetailPage() {
     <Alert type="info" showIcon title={`Quyết định cấp candidate · ${candidate.assets.length} tài sản`} description={
       <>Ba nút quyết định bên dưới áp dụng cho <strong>toàn bộ candidate</strong>, không phải riêng một dòng. Phê duyệt sẽ cho phép publish {eligibleCount} tài sản ELIGIBLE; {outOfScopeCount} tài sản OUT_OF_SCOPE sẽ không được publish. Dùng cột HITL để xử lý riêng từng tài sản NEEDS_REVIEW.</>
     } />
+    {candidate.publication_blockers?.includes('BUSINESS_OWNER_REQUIRED') && <Alert type="warning" showIcon title="Chưa thể publish manifest" description={<>Source chưa có business owner. Hãy thiết lập owner tại <Link to={`/sources/${candidate.source_id}`}>chi tiết source</Link> trước khi publish.</>} />}
     <Table rowKey="asset_id" dataSource={candidate.assets} columns={[
       {title: 'Tài sản', render: (_, item) => <AssetIdentity asset={item} link />},
       {title: 'Eligibility', dataIndex: 'eligibility_state', render: value => <Tag color={color(value)}>{value}</Tag>},

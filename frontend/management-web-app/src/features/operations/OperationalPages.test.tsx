@@ -6,7 +6,7 @@ import {ApprovalDetailPage, ApprovalListPage, AssetExplorerPage, AuditPage, RunL
 
 const {candidate} = vi.hoisted(() => ({candidate: {
   candidate_id: 'candidate-1', source_id: 'source-1', state: 'READY', publication_gate: 'READY_FOR_REVIEW',
-  expected_manifest_version: 0, decision_version: 0, allowed_actions: ['APPROVE'],
+  expected_manifest_version: 0, decision_version: 0, allowed_actions: ['APPROVE'], publication_blockers: [] as string[],
   assets: [{
     asset_id: 'asset-1', source_id: 'source-1', kind: 'COLLECTION', identity: 'product-managements.accounts',
     parent: 'product-managements', hierarchy: [
@@ -57,4 +57,22 @@ it('renders a readable asset name and hierarchy in candidate review', async () =
   expect(screen.getByRole('button', {name: 'Phê duyệt candidate'})).toBeInTheDocument();
   expect(screen.getByRole('button', {name: 'Yêu cầu sửa candidate'})).toBeInTheDocument();
   expect(screen.getByRole('button', {name: 'Từ chối candidate'})).toBeInTheDocument();
+});
+
+it('blocks publication before the request when the source has no business owner', async () => {
+  candidate.state = 'APPROVED';
+  candidate.publication_gate = 'BUSINESS_OWNER_REQUIRED';
+  candidate.allowed_actions = [];
+  candidate.publication_blockers = ['BUSINESS_OWNER_REQUIRED'];
+
+  renderPage(<ApprovalDetailPage/>);
+
+  expect(await screen.findByText('Chưa thể publish manifest')).toBeInTheDocument();
+  expect(screen.getAllByRole('link', {name: 'chi tiết source'}).at(-1)).toHaveAttribute('href', '/sources/source-1');
+  expect(screen.getAllByRole('button', {name: 'Publish manifest'}).at(-1)).toBeDisabled();
+
+  candidate.state = 'READY';
+  candidate.publication_gate = 'READY_FOR_REVIEW';
+  candidate.allowed_actions = ['APPROVE'];
+  candidate.publication_blockers = [];
 });

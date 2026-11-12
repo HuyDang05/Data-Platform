@@ -1,5 +1,6 @@
 """Tenant-scoped durable normalization persistence ports."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -113,7 +114,14 @@ class NormalizationStore(Protocol):
     def resolve_output_version(
         self, organization_id: str, lineage_key: str, policy_binding_digest: str
     ) -> tuple[int, str | None]: ...
+    def resolve_output_versions(
+        self,
+        organization_id: str,
+        lineage_keys: Mapping[str, str],
+        policy_binding_digest: str,
+    ) -> dict[str, tuple[int, str | None]]: ...
     def put_output_version(self, receipt: OutputVersionReceipt) -> None: ...
+    def put_output_versions(self, receipts: Sequence[OutputVersionReceipt]) -> None: ...
 
 
 class NormalizationUnitOfWork(Protocol):

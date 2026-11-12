@@ -102,6 +102,7 @@ def test_source_onboarding_exchanges_password_for_opaque_reference() -> None:
             "source_key": "atlas-sales",
             "display_name": "Atlas Sales",
             "technical_owner_id": "operator",
+            "business_owner_id": "data-owner",
             "credential": {
                 "username": "atlas-reader",
                 "password": "one-time-password",
@@ -143,6 +144,7 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
             "auth_source": "admin",
         },
         "technical_owner_id": "operator",
+        "business_owner_id": "data-owner",
         "endpoint": {"value": "mongo.internal"},
         "scope": {"path": "sales"},
     }
@@ -238,6 +240,7 @@ def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
             "display_name": "Handoff API",
             "credential_ref": "vault://wave-a/handoff-api",
             "technical_owner_id": "operator",
+            "business_owner_id": "data-owner",
             "endpoint": {"value": "s3.internal"},
             "scope": {"path": "docs/report.pdf"},
         }

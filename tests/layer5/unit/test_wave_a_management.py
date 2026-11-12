@@ -44,6 +44,7 @@ def _body(connector: str, key: str, path: str) -> dict[str, object]:
         "display_name": key,
         "credential_ref": f"vault://wave-a/{key}",
         "technical_owner_id": "operator",
+        "business_owner_id": "data-owner",
         "endpoint": {"value": "provider.internal"},
         "scope": {"path": path},
     }

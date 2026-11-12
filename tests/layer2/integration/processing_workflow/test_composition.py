@@ -1,5 +1,7 @@
 # ruff: noqa: ANN001
 
+from datetime import timedelta
+
 import pytest
 
 from data_platform.layer2.composition import (
@@ -17,6 +19,14 @@ from data_platform.layer2.processing_workflow.workers.tasks import consume_manif
 def test_module_composition_requires_explicit_checkpoint_approval() -> None:
     with pytest.raises(ValueError, match="CP-L2-01"):
         build_processing_workflow_composition(ProcessingWorkflowGate(True, True, False))
+
+
+def test_default_lease_covers_work_waiting_in_a_serial_worker_queue() -> None:
+    composition = build_processing_workflow_composition(
+        ProcessingWorkflowGate(True, True, True)
+    )
+
+    assert composition.dispatch_ready_steps._lease_interval == timedelta(hours=4)
 
 
 def test_layer2_composition_remains_not_globally_mounted() -> None:

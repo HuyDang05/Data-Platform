@@ -454,6 +454,7 @@ export interface components {
             display_name: string;
             credential: components["schemas"]["MongoDBCredentialInput"];
             technical_owner_id: string;
+            business_owner_id: string;
             endpoint: components["schemas"]["MongoDBEndpointInput"];
             scope: components["schemas"]["MongoDBScopeInput"];
         };
@@ -467,6 +468,7 @@ export interface components {
             display_name: string;
             credential: components["schemas"]["GoogleServiceAccountCredentialInput"];
             technical_owner_id: string;
+            business_owner_id: string;
             endpoint: components["schemas"]["GoogleDriveEndpointInput"];
             scope: components["schemas"]["GoogleDriveScopeInput"];
         };
@@ -515,6 +517,7 @@ export interface components {
             discovery_state: string;
             last_run?: string | null;
             technical_owner_id: string;
+            business_owner_id?: string | null;
             updated_at: string;
             credential_ref?: string;
             credential_receipt?: components["schemas"]["CredentialReceipt"];
@@ -619,6 +622,7 @@ export interface components {
             decision_version: number;
             allowed_actions: string[];
             publication_gate: string;
+            publication_blockers?: string[];
             config_version_id?: string;
             discovery_run_id?: string;
             /** @enum {string} */

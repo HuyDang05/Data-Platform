@@ -104,6 +104,7 @@ class PersistentWaveAManager:
             "discovery_state": "NOT_RUN",
             "last_run": None,
             "technical_owner_id": str(body.get("technical_owner_id", "operator")),
+            "business_owner_id": str(body.get("business_owner_id", "")).strip(),
             "updated_at": now,
             "credential_ref": credential_ref,
             "configuration_versions": [

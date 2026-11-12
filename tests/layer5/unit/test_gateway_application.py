@@ -109,6 +109,8 @@ def test_create_source_exchanges_one_time_secret_for_reference() -> None:
             "connector_key": "mongodb",
             "organization_id": "org-one",
             "requested_by": "operator-one",
+            "technical_owner_id": "platform-team",
+            "business_owner_id": "data-owner",
             "credential": {"username": "reader", "password": "raw-secret", "auth_source": "admin"},
         }
     )
@@ -124,6 +126,30 @@ def test_create_source_exchanges_one_time_secret_for_reference() -> None:
             "created_at": "2026-10-23T00:00:00+00:00",
         },
     }
+
+
+def test_create_source_rejects_missing_business_owner_before_storing_credential() -> None:
+    vault = CredentialVault()
+    service = GatewayService(build_connector_catalog_service(), SourceReader(), vault)
+
+    with pytest.raises(GatewayUnavailable) as captured:
+        service.create_source(
+            {
+                "connector_key": "mongodb",
+                "organization_id": "org-one",
+                "requested_by": "operator-one",
+                "technical_owner_id": "platform-team",
+                "credential": {
+                    "username": "reader",
+                    "password": "raw-secret",
+                    "auth_source": "admin",
+                },
+            }
+        )
+
+    assert captured.value.code == "MANAGEMENT_SOURCE_OWNER_REQUIRED"
+    assert captured.value.status_code == 422
+    assert vault.stored is None
 
 
 def test_google_drive_registration_rolls_back_vault_reference_on_failure() -> None:
@@ -142,6 +168,8 @@ def test_google_drive_registration_rolls_back_vault_reference_on_failure() -> No
                 "connector_key": "google-drive",
                 "organization_id": "org-one",
                 "requested_by": "operator-one",
+                "technical_owner_id": "platform-team",
+                "business_owner_id": "data-owner",
                 "credential": {"service_account_json": raw},
             }
         )

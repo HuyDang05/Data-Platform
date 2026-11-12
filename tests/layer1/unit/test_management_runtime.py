@@ -141,6 +141,58 @@ def _facade(run: RunAggregate) -> runtime.Layer1ManagementFacade:
     return value
 
 
+def test_create_source_persists_explicit_business_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+    source_id = uuid4()
+
+    class CapturingRegister:
+        def __init__(
+            self, _uow: Any, owners: Any, _vault: Any, _uuid7: Any, _descriptors: Any
+        ) -> None:
+            captured["owners"] = owners
+
+        def execute(self, command: Any, _metadata: Any) -> Any:
+            captured["command"] = command
+            return SimpleNamespace(body={"source_id": str(source_id)})
+
+    monkeypatch.setattr(runtime, "RegisterSource", CapturingRegister)
+    facade = object.__new__(runtime.Layer1ManagementFacade)
+    facade._uow_factory = object()
+    facade._vault = object()
+    facade._descriptors = object()
+    facade._runtimes = SimpleNamespace(
+        for_connector=lambda _key: SimpleNamespace(
+            parse_configuration=lambda _body: SimpleNamespace()
+        )
+    )
+    facade.source = lambda identifier, organization: {
+        "source_id": identifier,
+        "organization_id": organization,
+    }
+
+    result = facade.create_source(
+        {
+            "connector_key": "mongodb",
+            "organization_id": "thesis-org",
+            "requested_by": "operator",
+            "roles": "PLATFORM_ADMIN",
+            "technical_owner_id": "platform-team",
+            "business_owner_id": "commerce-owner",
+            "source_key": "orders",
+            "display_name": "Orders",
+            "idempotency_key": "create-orders",
+        }
+    )
+
+    assert result["source_id"] == str(source_id)
+    assert captured["command"].technical_owner_id.value == "platform-team"
+    assert captured["command"].business_owner_id.value == "commerce-owner"
+    assert captured["owners"].get_owner("platform-team") is not None
+    assert captured["owners"].get_owner("commerce-owner") is not None
+
+
 def test_descriptor_owner_and_safe_projection_helpers() -> None:
     reader = runtime.mongodb_descriptor_reader()
     descriptor = reader.select_for_new_config(runtime.SourceType.MONGODB, 1)

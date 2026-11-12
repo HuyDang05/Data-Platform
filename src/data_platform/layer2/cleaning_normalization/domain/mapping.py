@@ -20,6 +20,8 @@ def select_rule(policy: MappingPolicyV1, source_path: str) -> MappingDecision:
         return MappingDecision(matches[0])
     if policy.unknown_field_action.value == "REJECT":
         return MappingDecision(None, "UNMAPPED_FIELD", False)
+    if policy.unknown_field_action.value == "IGNORE":
+        return MappingDecision(None)
     return MappingDecision(None, "UNMAPPED_FIELD", True)
 
 

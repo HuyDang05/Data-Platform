@@ -124,6 +124,7 @@ def run(profile: str = "default") -> None:
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
+    environment.setdefault("DATA_PLATFORM_BROKER_VISIBILITY_TIMEOUT_SECONDS", "14400")
     process_commands: tuple[tuple[str, ...], ...]
     if profile == "local-business":
         api, frontend = selected_commands

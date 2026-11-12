@@ -60,6 +60,7 @@ def test_source_create_is_a_secret_safe_discriminated_union() -> None:
         {"$ref": "#/components/schemas/GoogleDriveSourceCreateRequest"},
     ]
     drive = schemas["GoogleDriveSourceCreateRequest"]
+    assert "business_owner_id" in drive["required"]
     assert drive["properties"]["connector_key"] == {"type": "string", "const": "google-drive"}
     assert drive["properties"]["endpoint"]["$ref"].endswith("GoogleDriveEndpointInput")
     assert drive["properties"]["scope"]["$ref"].endswith("GoogleDriveScopeInput")

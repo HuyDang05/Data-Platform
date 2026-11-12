@@ -10,6 +10,7 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
     MappingPolicyV1,
     MappingRuleV1,
     MoneyOptionsV1,
+    NormalizationLimitsV1,
     NormalizationPolicyV1,
     NumericOptionsV1,
     PhoneOptionsV1,
@@ -53,6 +54,23 @@ class StaticPolicyCatalog:
                 input_kind,
             ),
             (organization_id, workflow_policy_id, workflow_policy_version, "*", "*", input_kind),
+            (
+                "*",
+                workflow_policy_id,
+                workflow_policy_version,
+                source_id,
+                asset_id,
+                input_kind,
+            ),
+            (
+                "*",
+                workflow_policy_id,
+                workflow_policy_version,
+                source_id,
+                "*",
+                input_kind,
+            ),
+            ("*", workflow_policy_id, workflow_policy_version, "*", "*", input_kind),
         )
         matches = tuple(self._assignments[key] for key in candidates if key in self._assignments)
         if not matches:
@@ -84,7 +102,12 @@ def _rule(rule_id: str, source: str, canonical: str, kind: str, **options: objec
     )
 
 
-def build_development_policy_catalog(organization_id: str) -> StaticPolicyCatalog:
+def build_development_policy_catalog(
+    organization_id: str,
+    *,
+    workflow_policy_id: str = "default-processing-policy",
+    workflow_policy_version: str = "1.0",
+) -> StaticPolicyCatalog:
     """Seed a conservative, versioned policy; runtime never invents field semantics."""
     normalization_data = {
         "policy_id": "development-normalization",
@@ -93,6 +116,14 @@ def build_development_policy_catalog(organization_id: str) -> StaticPolicyCatalo
         "whitespace_mode": "TRIM_AND_COLLAPSE",
         "case_mode": "PRESERVE",
         "dependency_versions": (("phonenumbers", "9.0.41"), ("idna", "3.20")),
+        # Local demo collections legitimately contain more than 10,000
+        # records/observations in one immutable M02 collection artifact.
+        # Keep a finite guard while allowing that supported development flow.
+        "limits": NormalizationLimitsV1(
+            max_events_per_batch=100_000,
+            max_observations_per_batch=100_000,
+            max_duplicate_candidates=100_000,
+        ),
     }
     normalization = NormalizationPolicyV1.model_validate(
         {**normalization_data, "policy_checksum": "0" * 64}
@@ -178,8 +209,15 @@ def build_development_policy_catalog(organization_id: str) -> StaticPolicyCatalo
             "policy_version": "1.0",
             "input_kind": kind,
             "rules": rules,
-            "unknown_field_action": UnknownFieldAction.OBSERVE_AND_REVIEW,
-            "canonical_schema_id": "development-customer-or-document",
+            # Development mappings are intentionally partial. Unmapped source
+            # fields remain in immutable upstream evidence but are not emitted
+            # as tens of thousands of duplicate review observations.
+            "unknown_field_action": UnknownFieldAction.IGNORE,
+            # A canonical schema version has one record category. Reusing one
+            # identity across Mongo batch/collection and document inputs makes
+            # the SQL registry correctly reject the later policy as an
+            # immutable-schema conflict.
+            "canonical_schema_id": f"development-{kind.value.lower()}",
             "canonical_schema_version": "1.0",
         }
         mapping = MappingPolicyV1.model_validate({**mapping_data, "policy_checksum": "0" * 64})
@@ -191,9 +229,16 @@ def build_development_policy_catalog(organization_id: str) -> StaticPolicyCatalo
                 )
             }
         )
-        assignments[(organization_id, "default-processing-policy", "1.0", "*", "*", kind.value)] = (
-            PolicyAssignment(normalization, mapping)
-        )
+        assignments[
+            (
+                organization_id,
+                workflow_policy_id,
+                workflow_policy_version,
+                "*",
+                "*",
+                kind.value,
+            )
+        ] = PolicyAssignment(normalization, mapping)
     return StaticPolicyCatalog(assignments)
 
 

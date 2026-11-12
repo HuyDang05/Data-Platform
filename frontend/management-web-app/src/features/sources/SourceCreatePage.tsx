@@ -29,7 +29,7 @@ function toSourceRequest(values: SourceForm): SourceCreateRequest {
     return {
       connector_key: 'google-drive', source_key: values.source_key, display_name: values.display_name,
       credential: {service_account_json: values.service_account_json},
-      technical_owner_id: values.technical_owner_id,
+      technical_owner_id: values.technical_owner_id, business_owner_id: values.business_owner_id,
       endpoint: {shared_drive_id: sharedDriveId || null},
       scope: {
         root_folder_ids: splitCsv(values.root_folder_ids), recursive: values.recursive,
@@ -41,7 +41,7 @@ function toSourceRequest(values: SourceForm): SourceCreateRequest {
   return {
     connector_key: 'mongodb', source_key: values.source_key, display_name: values.display_name,
     credential: {username: values.username, password: values.password, auth_source: values.auth_source},
-    technical_owner_id: values.technical_owner_id,
+    technical_owner_id: values.technical_owner_id, business_owner_id: values.business_owner_id,
     endpoint: {srv_host: values.srv_host, database: values.database, tls_mode: 'REQUIRED'},
     scope: {
       database: values.database, include_collections: splitCsv(values.include_collections),
@@ -62,7 +62,7 @@ export function SourceCreatePage() {
   const {control, handleSubmit, trigger, resetField, setValue, formState: {errors}} = useForm<SourceForm>({
     resolver: zodResolver(sourceFormSchema), shouldUnregister: false,
     defaultValues: {
-      connector_key: initialConnector, source_key: '', display_name: '', technical_owner_id: 'operator',
+      connector_key: initialConnector, source_key: '', display_name: '', technical_owner_id: 'operator', business_owner_id: 'operator',
       username: '', password: '', auth_source: 'admin', srv_host: '', database: '', include_collections: '',
       exclude_collections: '', service_account_json: '', root_folder_ids: '', shared_drive_id: '', recursive: true,
       include_mime_types: '', include_shortcuts: false, max_depth: 20,
@@ -75,7 +75,7 @@ export function SourceCreatePage() {
 
   const fieldsForStep = (): (keyof SourceForm)[] => {
     if (step === 0) return ['connector_key'];
-    if (step === 1) return ['source_key', 'display_name', 'technical_owner_id'];
+    if (step === 1) return ['source_key', 'display_name', 'technical_owner_id', 'business_owner_id'];
     if (step === 2) return isDrive ? ['service_account_json'] : ['username', 'password', 'auth_source'];
     if (step === 3) return isDrive
       ? ['root_folder_ids', 'shared_drive_id', 'recursive', 'include_mime_types', 'include_shortcuts', 'max_depth']
@@ -130,6 +130,7 @@ function IdentityFields({control, errors, isDrive}: FormParts & {isDrive: boolea
     <Form.Item label="Mã nguồn" help={errors.source_key?.message} validateStatus={errors.source_key ? 'error' : ''}><Controller control={control} name="source_key" render={({field}) => <Input {...field} aria-label="Mã nguồn" placeholder={isDrive ? 'drive-finance' : 'mongo-orders'} />} /></Form.Item>
     <Form.Item label="Tên hiển thị" help={errors.display_name?.message} validateStatus={errors.display_name ? 'error' : ''}><Controller control={control} name="display_name" render={({field}) => <Input {...field} aria-label="Tên hiển thị" />} /></Form.Item>
     <Form.Item label="Technical owner" help={errors.technical_owner_id?.message} validateStatus={errors.technical_owner_id ? 'error' : ''}><Controller control={control} name="technical_owner_id" render={({field}) => <Input {...field} aria-label="Technical owner" />} /></Form.Item>
+    <Form.Item label="Business owner" help={errors.business_owner_id?.message} validateStatus={errors.business_owner_id ? 'error' : ''} extra="Bắt buộc để publish manifest."><Controller control={control} name="business_owner_id" render={({field}) => <Input {...field} aria-label="Business owner" />} /></Form.Item>
   </>;
 }
 
@@ -175,6 +176,7 @@ function Review({values, isDrive}: {values: SourceForm; isDrive: boolean}) {
   return <Descriptions bordered column={1} title="Review cấu hình đã che thông tin nhạy cảm">
     <Descriptions.Item label="Connector">{isDrive ? 'Google Drive' : 'MongoDB Atlas'}</Descriptions.Item>
     <Descriptions.Item label="Nguồn">{values.display_name} ({values.source_key})</Descriptions.Item>
+    <Descriptions.Item label="Business owner">{values.business_owner_id}</Descriptions.Item>
     {!isDrive && <><Descriptions.Item label="Username">{values.username}</Descriptions.Item><Descriptions.Item label="Password">••••••••</Descriptions.Item><Descriptions.Item label="SRV host">{values.srv_host}</Descriptions.Item><Descriptions.Item label="Database">{values.database}</Descriptions.Item><Descriptions.Item label="Include collections">{values.include_collections || 'Tất cả'}</Descriptions.Item><Descriptions.Item label="Exclude collections">{values.exclude_collections || 'Không có'}</Descriptions.Item></>}
     {isDrive && <><Descriptions.Item label="Service Account">{maskEmail(serviceAccountEmail(values.service_account_json))}</Descriptions.Item><Descriptions.Item label="Private key">•••••••• (chỉ gửi một lần)</Descriptions.Item><Descriptions.Item label="Root folders">{values.root_folder_ids}</Descriptions.Item><Descriptions.Item label="Shared Drive">{values.shared_drive_id || 'My Drive'}</Descriptions.Item><Descriptions.Item label="Recursive / max depth">{values.recursive ? 'Có' : 'Không'} / {values.max_depth}</Descriptions.Item><Descriptions.Item label="MIME types">{values.include_mime_types || 'Tất cả'}</Descriptions.Item></>}
   </Descriptions>;

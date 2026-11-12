@@ -1,5 +1,6 @@
 """Append-only in-memory and SQL implementations of M04 repositories."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -227,25 +228,43 @@ class InMemoryNormalizationStore:
     def resolve_output_version(
         self, organization_id: str, lineage_key: str, policy_binding_digest: str
     ) -> tuple[int, str | None]:
-        history = sorted(
-            (
-                item
-                for (org, candidate_key, _), item in self.output_versions.items()
-                if org == organization_id and candidate_key == lineage_key
-            ),
-            key=lambda item: item.output_version,
-        )
-        matching = next(
-            (
-                item
-                for item in reversed(history)
-                if item.policy_binding_digest == policy_binding_digest
-            ),
-            None,
-        )
-        if matching is not None:
-            return matching.output_version, matching.predecessor_output_id
-        return (1, None) if not history else (history[-1].output_version + 1, history[-1].output_id)
+        return self.resolve_output_versions(
+            organization_id, {lineage_key: lineage_key}, policy_binding_digest
+        )[lineage_key]
+
+    def resolve_output_versions(
+        self,
+        organization_id: str,
+        lineage_keys: Mapping[str, str],
+        policy_binding_digest: str,
+    ) -> dict[str, tuple[int, str | None]]:
+        histories: dict[str, list[OutputVersionReceipt]] = {
+            lineage_key: [] for lineage_key in lineage_keys.values()
+        }
+        for (org, candidate_key, _), item in self.output_versions.items():
+            if org == organization_id and candidate_key in histories:
+                histories[candidate_key].append(item)
+        resolved: dict[str, tuple[int, str | None]] = {}
+        for record_id, lineage_key in lineage_keys.items():
+            history = sorted(histories[lineage_key], key=lambda item: item.output_version)
+            matching = next(
+                (
+                    item
+                    for item in reversed(history)
+                    if item.policy_binding_digest == policy_binding_digest
+                ),
+                None,
+            )
+            resolved[record_id] = (
+                (matching.output_version, matching.predecessor_output_id)
+                if matching is not None
+                else (
+                    (1, None)
+                    if not history
+                    else (history[-1].output_version + 1, history[-1].output_id)
+                )
+            )
+        return resolved
 
     def put_output_version(self, receipt: OutputVersionReceipt) -> None:
         key = (receipt.organization_id, receipt.lineage_key, receipt.output_version)
@@ -253,6 +272,10 @@ class InMemoryNormalizationStore:
         if existing is not None and existing != receipt:
             raise ValueError("output version identity collision")
         self.output_versions[key] = receipt
+
+    def put_output_versions(self, receipts: Sequence[OutputVersionReceipt]) -> None:
+        for receipt in receipts:
+            self.put_output_version(receipt)
 
 
 class SqlNormalizationStore:
@@ -272,6 +295,43 @@ class SqlNormalizationStore:
             .mappings()
             .one_or_none()
         )
+
+    def _insert_immutable_rows(self, table: Any, values: list[dict[str, Any]]) -> None:
+        """Insert immutable safe-payload rows without one round-trip per item."""
+        by_identity: dict[str, dict[str, Any]] = {}
+        for item in values:
+            identity = str(item["identity"])
+            prior = by_identity.get(identity)
+            if prior is not None and prior["checksum"] != item["checksum"]:
+                raise ValueError("normalization evidence identity collision")
+            by_identity[identity] = item
+        pending = tuple(by_identity.values())
+        # Eight bound columns per row keeps 5,000-row inserts below PostgreSQL's
+        # parameter limit while avoiding hundreds of WAN round-trips for large
+        # normalization evidence batches.
+        chunk_size = 5_000
+        for start in range(0, len(pending), chunk_size):
+            chunk = pending[start : start + chunk_size]
+            identities = tuple(str(item["identity"]) for item in chunk)
+            organization_id = str(chunk[0]["organization_id"])
+            existing = dict(
+                self._session.execute(
+                    select(table.c.identity, table.c.checksum).where(
+                        table.c.organization_id == organization_id,
+                        table.c.identity.in_(identities),
+                    )
+                ).all()
+            )
+            missing: list[dict[str, Any]] = []
+            for item in chunk:
+                identity = str(item["identity"])
+                checksum = existing.get(identity)
+                if checksum is None:
+                    missing.append(item)
+                elif checksum != item["checksum"]:
+                    raise ValueError("normalization evidence identity collision")
+            if missing:
+                self._session.execute(insert(table), missing)
 
     def get_command(self, organization_id: str, command_id: UUID) -> CommandReceipt | None:
         row = self._row(COMMAND_INBOX, organization_id, str(command_id))
@@ -512,22 +572,19 @@ class SqlNormalizationStore:
                 for item in evidence.observations
             )
         )
+        grouped: dict[Any, list[dict[str, Any]]] = {}
         for table, adapter, identity, item in rows:
             body = _payload(adapter, item)
-            existing = self._row(table, evidence.organization_id, identity)
-            if existing is None:
-                self._session.execute(
-                    insert(table).values(
-                        **_metadata(
-                            evidence.organization_id,
-                            identity,
-                            body,
-                            session_id=evidence.session_id,
-                        )
-                    )
+            grouped.setdefault(table, []).append(
+                _metadata(
+                    evidence.organization_id,
+                    identity,
+                    body,
+                    session_id=evidence.session_id,
                 )
-            elif existing.checksum != sha256(body).hexdigest():
-                raise ValueError("normalization evidence identity collision")
+            )
+        for table, values in grouped.items():
+            self._insert_immutable_rows(table, values)
         for group in evidence.duplicate_groups:
             body = TypeAdapter(DuplicateEvidence).dump_json(group)
             existing = self._row(DUPLICATE_GROUPS, evidence.organization_id, group.group_id)
@@ -581,6 +638,16 @@ class SqlNormalizationStore:
     def resolve_output_version(
         self, organization_id: str, lineage_key: str, policy_binding_digest: str
     ) -> tuple[int, str | None]:
+        return self.resolve_output_versions(
+            organization_id, {lineage_key: lineage_key}, policy_binding_digest
+        )[lineage_key]
+
+    def resolve_output_versions(
+        self,
+        organization_id: str,
+        lineage_keys: Mapping[str, str],
+        policy_binding_digest: str,
+    ) -> dict[str, tuple[int, str | None]]:
         rows = (
             self._session.execute(
                 select(OUTPUTS).where(
@@ -590,44 +657,53 @@ class SqlNormalizationStore:
             .mappings()
             .all()
         )
-        history = sorted(
-            (
-                item
-                for row in rows
-                for item in (
-                    cast(OutputVersionReceipt, _restore(_OUTPUT_VERSION, row.safe_payload)),
+        requested = frozenset(lineage_keys.values())
+        histories: dict[str, list[OutputVersionReceipt]] = {
+            lineage_key: [] for lineage_key in requested
+        }
+        for row in rows:
+            item = cast(OutputVersionReceipt, _restore(_OUTPUT_VERSION, row.safe_payload))
+            if item.lineage_key in requested:
+                histories[item.lineage_key].append(item)
+        resolved: dict[str, tuple[int, str | None]] = {}
+        for record_id, lineage_key in lineage_keys.items():
+            history = sorted(histories[lineage_key], key=lambda item: item.output_version)
+            matching = next(
+                (
+                    item
+                    for item in reversed(history)
+                    if item.policy_binding_digest == policy_binding_digest
+                ),
+                None,
+            )
+            resolved[record_id] = (
+                (matching.output_version, matching.predecessor_output_id)
+                if matching is not None
+                else (
+                    (1, None)
+                    if not history
+                    else (history[-1].output_version + 1, history[-1].output_id)
                 )
-                if item.lineage_key == lineage_key
-            ),
-            key=lambda item: item.output_version,
-        )
-        matching = next(
-            (
-                item
-                for item in reversed(history)
-                if item.policy_binding_digest == policy_binding_digest
-            ),
-            None,
-        )
-        if matching is not None:
-            return matching.output_version, matching.predecessor_output_id
-        return (1, None) if not history else (history[-1].output_version + 1, history[-1].output_id)
+            )
+        return resolved
 
     def put_output_version(self, receipt: OutputVersionReceipt) -> None:
-        identity = f"{receipt.output_id}:{receipt.output_version}"
-        body = _payload(_OUTPUT_VERSION, receipt)
-        existing = self._row(OUTPUTS, receipt.organization_id, identity)
-        if existing is None:
-            values = _metadata(
-                receipt.organization_id,
-                identity,
-                body,
-                state="CURRENT",
-                revision=receipt.output_version,
+        self.put_output_versions((receipt,))
+
+    def put_output_versions(self, receipts: Sequence[OutputVersionReceipt]) -> None:
+        values: list[dict[str, Any]] = []
+        for receipt in receipts:
+            body = _payload(_OUTPUT_VERSION, receipt)
+            values.append(
+                _metadata(
+                    receipt.organization_id,
+                    f"{receipt.output_id}:{receipt.output_version}",
+                    body,
+                    state="CURRENT",
+                    revision=receipt.output_version,
+                )
             )
-            self._session.execute(insert(OUTPUTS).values(**values))
-        elif existing.checksum != sha256(body).hexdigest():
-            raise ValueError("output version identity collision")
+        self._insert_immutable_rows(OUTPUTS, values)
 
 
 __all__ = ["InMemoryNormalizationStore", "SqlNormalizationStore"]

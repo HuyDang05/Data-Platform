@@ -87,11 +87,40 @@ def terminalize_run_if_complete(
             return run
         if not has_final_manifest:
             return run
+    hard_failure = any(step.state in {"FAILED", "CANCELLED"} for step in steps)
+    has_quarantine = any(step.state == "QUARANTINED" for step in steps)
+    active_keys = (
+        {
+            node.node_key
+            for node in snapshot.nodes
+            if node.activation_mode != "DISABLED"
+        }
+        if snapshot is not None
+        else set()
+    )
+    predecessor_keys = (
+        {
+            edge.predecessor
+            for edge in snapshot.edges
+            if edge.predecessor in active_keys and edge.successor in active_keys
+        }
+        if snapshot is not None
+        else set()
+    )
+    leaf_keys = active_keys - predecessor_keys
+    has_successful_leaf = any(
+        step.node_key in leaf_keys and step.state == "SUCCEEDED" for step in steps
+    )
     if run.state == "CANCEL_REQUESTED":
         target = "CANCELLED"
-    elif any(step.state == "QUARANTINED" for step in steps):
-        target = "QUARANTINED"
-    elif any(step.state in {"FAILED", "CANCELLED", "BLOCKED"} for step in steps):
+    elif hard_failure:
+        target = "FAILED"
+    elif has_quarantine:
+        # Content-local exceptions must not fail successfully completed asset
+        # branches in the same manifest. If no branch reached its enabled
+        # leaf, quarantine the whole run instead.
+        target = "SUCCEEDED" if has_successful_leaf else "QUARANTINED"
+    elif any(step.state == "BLOCKED" for step in steps):
         target = "FAILED"
     else:
         target = "SUCCEEDED"

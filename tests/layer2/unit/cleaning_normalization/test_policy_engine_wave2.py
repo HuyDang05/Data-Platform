@@ -94,3 +94,39 @@ def test_invalid_email_is_not_downgraded_to_valid_text() -> None:
 def test_policy_replay_is_deterministic() -> None:
     raw = BsonValueV1(type="STRING", value="  KH-0001 ")
     assert _run("customer-code", raw) == _run("customer-code", raw)
+
+
+def test_development_catalog_can_bind_the_active_workflow_policy() -> None:
+    catalog = build_development_policy_catalog(
+        "org",
+        workflow_policy_id="thesis-m01-m05-v1",
+        workflow_policy_version="1.0",
+    )
+
+    assignment = catalog.resolve(
+        "org",
+        "thesis-m01-m05-v1",
+        "1.0",
+        "source",
+        "asset",
+        "DOCUMENT_EXTRACTION_BATCH",
+    )
+
+    assert assignment.mapping.input_kind.value == "DOCUMENT_EXTRACTION_BATCH"
+
+
+def test_development_catalog_wildcard_policy_is_safe_for_local_tenants() -> None:
+    catalog = build_development_policy_catalog(
+        "*", workflow_policy_id="thesis-m01-m05-v1"
+    )
+
+    assignment = catalog.resolve(
+        "thesis-org",
+        "thesis-m01-m05-v1",
+        "1.0",
+        "source",
+        "asset",
+        "RAW_ENVELOPE_BATCH",
+    )
+
+    assert assignment.mapping.input_kind.value == "RAW_ENVELOPE_BATCH"

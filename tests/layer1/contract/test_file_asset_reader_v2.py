@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from data_platform.layer1.connector_adapters.infrastructure.asset_readers import (
+    GoogleDriveContentClient,
     GoogleDrivePublishedAssetReader,
 )
 from data_platform.layer1.contracts.v1 import AssetReadDenied
@@ -40,6 +41,27 @@ class Client:
 
     def close(self) -> None:
         return None
+
+
+@pytest.mark.contract
+def test_drive_v3_metadata_request_does_not_select_removed_etag_field() -> None:
+    class Request:
+        def execute(self, *, num_retries: int) -> dict[str, object]:
+            assert num_retries == 0
+            return {"id": "file-1"}
+
+    class Files:
+        fields = ""
+
+        def get(self, **kwargs: object) -> Request:
+            self.fields = str(kwargs["fields"])
+            return Request()
+
+    files = Files()
+    service = type("Service", (), {"files": lambda self: files})()
+
+    assert GoogleDriveContentClient(service).file_metadata("file-1") == {"id": "file-1"}
+    assert "etag" not in files.fields
 
 
 @pytest.mark.contract

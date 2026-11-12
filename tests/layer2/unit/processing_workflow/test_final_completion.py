@@ -82,3 +82,59 @@ def test_final_publish_does_not_succeed_without_exact_manifest(manifest_event: o
 
     assert completed.state == "SUCCEEDED"
     assert store.saved == completed
+
+
+def test_content_quarantine_keeps_successful_asset_branches(manifest_event: object) -> None:
+    event = manifest_event
+    first = event.payload.published_assets[0]  # type: ignore[attr-defined]
+    second = first.model_copy(update={"asset_id": f"{first.asset_id}-scan"})
+    policy = WorkflowPolicy(
+        "partial-v1",
+        "1.0",
+        "a" * 64,
+        timedelta(hours=1),
+        timedelta(minutes=30),
+        3,
+        100,
+        enable_m05=True,
+    )
+    snapshot = build_snapshot(
+        snapshot_id=UUID(int=300),
+        assets=(first, second),
+        read_reference=event.payload.read_reference,  # type: ignore[attr-defined]
+        policy=policy,
+        started_at=event.occurred_at,  # type: ignore[attr-defined]
+    )
+    run = ProcessingRun(
+        UUID(int=301),
+        event.organization_id,  # type: ignore[attr-defined]
+        "b" * 64,
+        snapshot.snapshot_id,
+        snapshot.checksum,
+        "RUNNING",
+        1,
+        UUID(int=301),
+        None,
+        snapshot.deadline_at,
+    )
+    steps = tuple(
+        StepRun(
+            UUID(int=index + 400),
+            run.run_id,
+            node.node_key,
+            state=(
+                "SUCCEEDED"
+                if node.asset_id == first.asset_id and node.activation_mode != "DISABLED"
+                else "SKIPPED"
+                if node.activation_mode == "DISABLED"
+                else "QUARANTINED"
+                if node.node_key.endswith(":read")
+                else "BLOCKED"
+            ),
+        )
+        for index, node in enumerate(snapshot.nodes)
+    )
+
+    completed = terminalize_run_if_complete(_Store(), run, steps, snapshot)
+
+    assert completed.state == "SUCCEEDED"

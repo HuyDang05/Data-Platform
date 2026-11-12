@@ -84,9 +84,12 @@ def build_processing_workflow_composition(
     selected_policy = policy or WorkflowPolicy(
         "thesis-m01-m05-v1",
         "1.0",
-        "10b6795d90728ecb959cc4979f31a11b85deb6cc4b1f7df2bb62842700f3165d",
-        timedelta(hours=1),
-        timedelta(minutes=5),
+        "f22961b41a266977717d9714f620ae6ad24401fcc934b03ad63213d590f507a0",
+        timedelta(hours=4),
+        # A run may dispatch tens of assets to a single Windows worker.  The
+        # lease must cover time spent waiting in that worker's queue as well
+        # as execution time; five minutes made healthy queued PDF work expire.
+        timedelta(hours=4),
         3,
         7000,
         enable_m05=True,

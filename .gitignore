@@ -46,6 +46,7 @@ pytest-*/
 .secrets/
 
 # Generated evidence and local runtime state
+.runtime/
 artifacts/*
 !artifacts/f002/
 artifacts/f002/*

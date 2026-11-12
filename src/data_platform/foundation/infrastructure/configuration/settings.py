@@ -85,7 +85,7 @@ class EnvironmentConfiguration(BaseSettings):
     smoke_deadline_seconds: float = 60.0
     worker_soft_limit_seconds: float = 5.0
     worker_hard_limit_seconds: float = 10.0
-    broker_visibility_timeout_seconds: float = 30.0
+    broker_visibility_timeout_seconds: float = 14_400.0
     graceful_shutdown_seconds: float = 30.0
     max_execution_attempts: int = Field(default=3, ge=1, le=5)
     result_retention_hours: float = 24.0
@@ -203,12 +203,13 @@ class EnvironmentConfiguration(BaseSettings):
         if self.health_check_timeout_seconds > self.health_overall_timeout_seconds:
             raise ValueError("health check timeout must not exceed overall timeout")
         if not (
-            self.worker_soft_limit_seconds
-            < self.worker_hard_limit_seconds
-            < self.broker_visibility_timeout_seconds
-            < self.smoke_deadline_seconds
+            self.worker_soft_limit_seconds < self.worker_hard_limit_seconds
+            and self.worker_hard_limit_seconds < self.broker_visibility_timeout_seconds
+            and self.worker_hard_limit_seconds < self.smoke_deadline_seconds
         ):
-            raise ValueError("worker soft < hard < broker visibility < smoke deadline is required")
+            raise ValueError(
+                "worker soft < hard < broker visibility and smoke deadline is required"
+            )
         if self.result_retention_hours < 24:
             raise ValueError("result retention must be at least 24 hours")
         if self.enable_google_drive_runtime is True and self.profile not in {

@@ -270,25 +270,27 @@ components:
           google-drive: '#/components/schemas/GoogleDriveSourceCreateRequest'
     MongoDBSourceCreateRequest:
       type: object
-      required: [connector_key, source_key, display_name, credential, technical_owner_id, endpoint, scope]
+      required: [connector_key, source_key, display_name, credential, technical_owner_id, business_owner_id, endpoint, scope]
       properties:
         connector_key: {type: string, const: mongodb}
         source_key: {type: string}
         display_name: {type: string}
         credential: {$ref: '#/components/schemas/MongoDBCredentialInput'}
         technical_owner_id: {type: string}
+        business_owner_id: {type: string, minLength: 1}
         endpoint: {$ref: '#/components/schemas/MongoDBEndpointInput'}
         scope: {$ref: '#/components/schemas/MongoDBScopeInput'}
       additionalProperties: false
     GoogleDriveSourceCreateRequest:
       type: object
-      required: [connector_key, source_key, display_name, credential, technical_owner_id, endpoint, scope]
+      required: [connector_key, source_key, display_name, credential, technical_owner_id, business_owner_id, endpoint, scope]
       properties:
         connector_key: {type: string, const: google-drive}
         source_key: {type: string}
         display_name: {type: string}
         credential: {$ref: '#/components/schemas/GoogleServiceAccountCredentialInput'}
         technical_owner_id: {type: string}
+        business_owner_id: {type: string, minLength: 1}
         endpoint: {$ref: '#/components/schemas/GoogleDriveEndpointInput'}
         scope: {$ref: '#/components/schemas/GoogleDriveScopeInput'}
       additionalProperties: false
@@ -371,6 +373,7 @@ components:
         discovery_state: {type: string}
         last_run: {type: [string, 'null']}
         technical_owner_id: {type: string}
+        business_owner_id: {type: [string, 'null']}
         updated_at: {type: string}
         credential_ref: {type: string}
         credential_receipt: {$ref: '#/components/schemas/CredentialReceipt'}
@@ -467,6 +470,7 @@ components:
         decision_version: {type: integer, minimum: 0}
         allowed_actions: {type: array, items: {type: string}}
         publication_gate: {type: string}
+        publication_blockers: {type: array, items: {type: string}}
         config_version_id: {type: string}
         discovery_run_id: {type: string}
         change_type: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}

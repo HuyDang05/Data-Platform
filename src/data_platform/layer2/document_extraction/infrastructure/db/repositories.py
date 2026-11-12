@@ -52,7 +52,7 @@ class SqlExtractionStore:
         )
 
     def add_command(self, receipt: CommandReceipt) -> None:
-        self._session.add(CommandInboxRow(**receipt.__dict__))
+        self._session.add(CommandInboxRow(**asdict(receipt)))
 
     def record_redelivery(self, receipt: CommandReceipt) -> CommandReceipt:
         updated = replace(receipt, delivery_count=receipt.delivery_count + 1)
@@ -216,6 +216,14 @@ class SqlExtractionStore:
     def _add_checkpoint(
         self, organization_id: str, session_id: UUID, checkpoint: ExtractionCheckpoint
     ) -> None:
+        checksum = hashlib.sha256(canonical_json(asdict(checkpoint))).hexdigest()
+        existing = self._session.get(
+            CheckpointRow, (organization_id, checkpoint.reference_id)
+        )
+        if existing is not None:
+            if existing.checksum != checksum:
+                raise ValueError("M03 checkpoint identity collision")
+            return
         self._session.add(
             CheckpointRow(
                 organization_id=organization_id,
@@ -231,7 +239,7 @@ class SqlExtractionStore:
                 position_primary=checkpoint.position.primary,
                 position_secondary=checkpoint.position.secondary,
                 unit_batch_id=checkpoint.unit_batch_id,
-                checksum=hashlib.sha256(canonical_json(asdict(checkpoint))).hexdigest(),
+                checksum=checksum,
                 committed_at=datetime.now(UTC),
             )
         )
@@ -296,43 +304,77 @@ class SqlExtractionStore:
     ) -> None:
         self.save_session(session, expected_revision=expected_revision)
         now = datetime.now(UTC)
-        self._session.add(
-            DocumentVersionRow(
-                organization_id=session.organization_id,
-                document_version_id=document.document_version_id,
-                session_id=session.session_id,
-                raw_file_sha256=document.raw_file_sha256,
-                parser_policy_digest=document.parser_policy_digest,
-                output_checksum=document.output_checksum,
-                root_checksum=document.root_checksum,
-                element_count=len(document.elements),
-                completeness=document.completeness,
-                sealed_at=now,
-            )
+        existing_document = self._session.get(
+            DocumentVersionRow,
+            (session.organization_id, document.document_version_id),
         )
-        self._session.add(
-            RootRow(
-                organization_id=session.organization_id,
-                root_checksum=document.root_checksum,
-                document_version_id=document.document_version_id,
-                content_key=f"root/{document.root_checksum}",
-                canonical_size_bytes=len(canonical_json(document)),
-                sealed=True,
+        if existing_document is None:
+            self._session.add(
+                DocumentVersionRow(
+                    organization_id=session.organization_id,
+                    document_version_id=document.document_version_id,
+                    session_id=session.session_id,
+                    raw_file_sha256=document.raw_file_sha256,
+                    parser_policy_digest=document.parser_policy_digest,
+                    output_checksum=document.output_checksum,
+                    root_checksum=document.root_checksum,
+                    element_count=len(document.elements),
+                    completeness=document.completeness,
+                    sealed_at=now,
+                )
             )
+        # A replay may produce a run-scoped output/root checksum for the same
+        # immutable raw file and parser policy. Keep the first document-version
+        # projection and seal the replay's root/status independently below.
+        elif (
+            existing_document.raw_file_sha256 != document.raw_file_sha256
+            or existing_document.parser_policy_digest != document.parser_policy_digest
+        ):
+            raise ValueError("M03 document version identity collision")
+
+        canonical_size = len(canonical_json(document))
+        existing_root = self._session.get(
+            RootRow, (session.organization_id, document.root_checksum)
         )
+        if existing_root is None:
+            self._session.add(
+                RootRow(
+                    organization_id=session.organization_id,
+                    root_checksum=document.root_checksum,
+                    document_version_id=document.document_version_id,
+                    content_key=f"root/{document.root_checksum}",
+                    canonical_size_bytes=canonical_size,
+                    sealed=True,
+                )
+            )
+        elif (
+            existing_root.document_version_id != document.document_version_id
+            or existing_root.canonical_size_bytes != canonical_size
+            or not existing_root.sealed
+        ):
+            raise ValueError("M03 sealed root identity collision")
+
         payload = json.loads(status_payload)
-        self._session.add(
-            StatusOutboxRow(
-                organization_id=session.organization_id,
-                status_id=UUID(payload["status_id"]),
-                command_id=UUID(payload["command_id"]),
-                payload=status_payload,
-                payload_digest=hashlib.sha256(status_payload).hexdigest(),
-                state="PENDING",
-                attempts=0,
-                next_attempt_at=now,
-            )
+        status_id = UUID(payload["status_id"])
+        payload_digest = hashlib.sha256(status_payload).hexdigest()
+        existing_status = self._session.get(
+            StatusOutboxRow, (session.organization_id, status_id)
         )
+        if existing_status is None:
+            self._session.add(
+                StatusOutboxRow(
+                    organization_id=session.organization_id,
+                    status_id=status_id,
+                    command_id=UUID(payload["command_id"]),
+                    payload=status_payload,
+                    payload_digest=payload_digest,
+                    state="PENDING",
+                    attempts=0,
+                    next_attempt_at=now,
+                )
+            )
+        elif existing_status.payload_digest != payload_digest:
+            raise ValueError("M03 status identity collision")
         self._add_checkpoint(session.organization_id, session.session_id, checkpoint)
 
 

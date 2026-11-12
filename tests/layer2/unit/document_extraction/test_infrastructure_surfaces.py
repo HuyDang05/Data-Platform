@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -20,6 +21,9 @@ from data_platform.layer2.document_extraction.infrastructure.db import (
     SealedDocumentProjection,
     SqlExtractionUnitOfWork,
 )
+from data_platform.layer2.document_extraction.infrastructure.db.repositories import (
+    SqlExtractionStore,
+)
 from data_platform.layer2.document_extraction.infrastructure.layer1_reader import (
     Layer1FileReaderAdapter,
 )
@@ -27,6 +31,7 @@ from data_platform.layer2.document_extraction.infrastructure.messaging.serializa
     deserialize_command,
     serialize_status,
 )
+from data_platform.layer2.document_extraction.ports import CommandReceipt
 from data_platform.layer2.document_extraction.public.v1 import (
     DocumentExtractionBatchReadRequestV1,
     DocumentExtractionPageV1,
@@ -50,6 +55,27 @@ class Registry:
         if format_name != "TXT":
             raise ValueError("unsupported")
         return self.parser
+
+
+@pytest.mark.unit
+def test_sql_store_accepts_slotted_command_receipt() -> None:
+    session = Mock()
+    store = SqlExtractionStore(session)
+    receipt = CommandReceipt(
+        organization_id="acme",
+        command_id=uuid4(),
+        command_digest="a" * 64,
+        semantic_effect_key="b" * 64,
+        session_id=uuid4(),
+        delivery_count=1,
+        accepted_at=datetime.now(UTC),
+    )
+
+    store.add_command(receipt)
+
+    row = session.add.call_args.args[0]
+    assert row.command_id == receipt.command_id
+    assert row.semantic_effect_key == receipt.semantic_effect_key
 
 
 @pytest.mark.unit

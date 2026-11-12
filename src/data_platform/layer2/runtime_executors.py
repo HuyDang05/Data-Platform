@@ -244,6 +244,7 @@ def failure_status(
     producer_module: str,
     reason_code: str,
     retryable: bool = False,
+    quarantined: bool = False,
 ) -> ProcessingStepStatusV1:
     return ProcessingStepStatusV1.model_validate(
         {
@@ -253,7 +254,13 @@ def failure_status(
             "run_id": command.context.run_id,
             "step_run_id": command.context.step_run_id,
             "producer_module": producer_module,
-            "state": "RETRYABLE_FAILED" if retryable else "NON_RETRYABLE_FAILED",
+            "state": (
+                "QUARANTINED"
+                if quarantined
+                else "RETRYABLE_FAILED"
+                if retryable
+                else "NON_RETRYABLE_FAILED"
+            ),
             "attempt": command.attempt,
             "fencing_token": command.fencing_token,
             "retryable": retryable,
@@ -493,6 +500,12 @@ class DocumentExtractionExecutor:
         while True:
             parser_unit_id = unit_id(
                 {
+                    # A replay may resume an asset whose previous session
+                    # committed a parser unit but never sealed the document.
+                    # Unit receipts are keyed by organization + unit_id, so
+                    # bind the unit to this semantic execution to prevent a
+                    # healthy replay colliding with the abandoned receipt.
+                    "semantic_effect_key": command.semantic_effect_key,
                     "document_version_id": document_id,
                     "format": route.format,
                     "start": start_position,
@@ -936,14 +949,11 @@ class MongoNormalizationExecutor:
             for record_id, lineage_key in lineage_keys.items()
         }
         with self.uow_factory() as version_uow:
-            versions = {
-                record_id: version_uow.store.resolve_output_version(
-                    command.context.organization_id,
-                    lineage_keys[record_id],
-                    policy.binding_digest,
-                )
-                for record_id, output_id in output_ids.items()
-            }
+            versions = version_uow.store.resolve_output_versions(
+                command.context.organization_id,
+                lineage_keys,
+                policy.binding_digest,
+            )
         for envelope in envelopes:
             entries = dict(
                 _bson_leaf_paths(
@@ -1024,6 +1034,8 @@ class MongoNormalizationExecutor:
                     source_path == mapped_path or source_path.startswith(f"{mapped_path}/")
                     for mapped_path in mapped_paths
                 ):
+                    continue
+                if assignment.mapping.unknown_field_action.value == "IGNORE":
                     continue
                 evidence_checksum = normalization_checksum(
                     "L2-M04-RAW-V1", raw_value.model_dump(mode="json")
@@ -1338,8 +1350,8 @@ class MongoNormalizationExecutor:
                     rejected_records=tuple(rejected_records),
                 )
             )
-            for output in outputs:
-                uow.store.put_output_version(
+            uow.store.put_output_versions(
+                tuple(
                     OutputVersionReceipt(
                         organization_id=command.context.organization_id,
                         lineage_key=lineage_keys[output.source_record_id],
@@ -1349,7 +1361,9 @@ class MongoNormalizationExecutor:
                         output_checksum=output.output_checksum,
                         predecessor_output_id=output.predecessor_output_id,
                     )
+                    for output in outputs
                 )
+            )
             page_size = 500
             offsets = range(0, max(len(outputs), 1), page_size)
             for start in offsets:
@@ -1732,7 +1746,12 @@ class EntityResolutionExecutor:
                 organization_id=command.context.organization_id, artifact=artifact
             )
         )
-        work_results: list[ResolutionRuntimeResult] = []
+        decisions: list[Any] = []
+        snapshots: list[Any] = []
+        relations: list[Any] = []
+        transitions: list[Any] = []
+        evaluations: dict[str, Any] = {}
+        policy_checksums: set[str] = set()
         normalized_output_count = 0
         cursor: str | None = None
         while True:
@@ -1753,37 +1772,34 @@ class EntityResolutionExecutor:
             )
             normalized_output_count += len(page_outputs)
             if page_outputs:
-                work_results.append(self.engine.execute(page_outputs, reference.root_checksum))
+                page_result = self.engine.execute(page_outputs, reference.root_checksum)
+                # The engine durably stores member/candidate/feature evidence.
+                # Holding those potentially combinatorial collections for all
+                # pages caused large Mongo batches to exhaust the solo worker.
+                decisions.extend(page_result.decisions)
+                snapshots.extend(page_result.snapshots)
+                relations.extend(page_result.relations)
+                transitions.extend(page_result.transitions)
+                evaluations.update(
+                    {item.evaluation_checksum: item for item in page_result.evaluations}
+                )
+                policy_checksums.update(page_result.policy_checksums)
             cursor = page.next_cursor
             if cursor is None:
                 break
         if normalized_output_count != reference.output_count:
             raise ValueError("L2-M05-UPSTREAM-COUNT-MISMATCH")
         runtime_result = ResolutionRuntimeResult(
-            members=tuple(item for result in work_results for item in result.members),
-            candidates=tuple(item for result in work_results for item in result.candidates),
-            feature_vectors=tuple(
-                item for result in work_results for item in result.feature_vectors
-            ),
-            decisions=tuple(item for result in work_results for item in result.decisions),
-            review_requirements=tuple(
-                item for result in work_results for item in result.review_requirements
-            ),
-            snapshots=tuple(item for result in work_results for item in result.snapshots),
-            relations=tuple(item for result in work_results for item in result.relations),
-            transitions=tuple(item for result in work_results for item in result.transitions),
-            evaluations=tuple(
-                {
-                    item.evaluation_checksum: item
-                    for result in work_results
-                    for item in result.evaluations
-                }.values()
-            ),
-            policy_checksums=tuple(
-                sorted(
-                    {checksum for result in work_results for checksum in result.policy_checksums}
-                )
-            ),
+            members=(),
+            candidates=(),
+            feature_vectors=(),
+            decisions=tuple(decisions),
+            review_requirements=(),
+            snapshots=tuple(snapshots),
+            relations=tuple(relations),
+            transitions=tuple(transitions),
+            evaluations=tuple(evaluations.values()),
+            policy_checksums=tuple(sorted(policy_checksums)),
         )
         batch_id = stable_uuid("m05-batch", command.semantic_effect_key)
         checkpoint_id = stable_uuid("m05-checkpoint", command.semantic_effect_key)

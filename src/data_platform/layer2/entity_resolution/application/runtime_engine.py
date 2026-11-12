@@ -162,6 +162,8 @@ class ResolutionRuntimeEngine:
         document_reading_order: int | None = None,
         mention_type: str | None = None,
         normalized_identifier_checksum: str | None = None,
+        logical_member_id: str | None = None,
+        prior_head: dict[str, Any] | None = None,
     ) -> RuntimeProfile:
         resolved = self._resolved(output)
         schema = resolved.schema
@@ -183,7 +185,7 @@ class ResolutionRuntimeEngine:
             rendered = _render_value(field)
             if rendered is not None:
                 values[binding.role.value] = rendered
-        logical_member_id = digest(
+        logical_member_id = logical_member_id or digest(
             "logical-member",
             [output.organization_id, source_identity, schema.entity_type, schema.assignment_id],
         )
@@ -203,10 +205,6 @@ class ResolutionRuntimeEngine:
                 member_evidence_root,
             ],
         )
-        with self.uow_factory() as uow:
-            prior_head = uow.store.get(
-                "member_logical_heads", output.organization_id, logical_member_id
-            )
         predecessor = None
         if isinstance(prior_head, dict):
             predecessor = cast(str | None, prior_head.get("member_version_id"))
@@ -266,17 +264,19 @@ class ResolutionRuntimeEngine:
     def _profiles(
         self, outputs: tuple[NormalizedRecordV1 | NormalizedArtifactV1, ...]
     ) -> tuple[RuntimeProfile, ...]:
-        profiles: list[RuntimeProfile] = []
+        specs: list[
+            tuple[
+                NormalizedRecordV1 | NormalizedArtifactV1,
+                tuple[NormalizedFieldV1, ...],
+                dict[str, Any],
+            ]
+        ] = []
         for output in outputs:
             if isinstance(output, NormalizedRecordV1):
                 if output.rejected:
                     continue
-                profiles.append(
-                    self._make_profile(
-                        output,
-                        output.fields,
-                        source_identity=output.source_record_id,
-                    )
+                specs.append(
+                    (output, output.fields, {"source_identity": output.source_record_id})
                 )
                 continue
             resolved = self._resolved(output)
@@ -287,66 +287,109 @@ class ResolutionRuntimeEngine:
                 source_citation = str(
                     element.source_citation_locator_id or element.citation_locator_id
                 )
-                profiles.append(
-                    self._make_profile(
+                specs.append(
+                    (
                         output,
                         element.fields,
-                        source_identity=source_element,
-                        document_element_id=source_element,
-                        document_version_id=output.document_version_id,
-                        citation_locator_id=source_citation,
-                        document_reading_order=element.reading_order,
-                        mention_type=element.element_kind.value,
-                        normalized_identifier_checksum=(
-                            element.extracted_text_checksum or element.element_checksum
-                        ),
+                        {
+                            "source_identity": source_element,
+                            "document_element_id": source_element,
+                            "document_version_id": output.document_version_id,
+                            "citation_locator_id": source_citation,
+                            "document_reading_order": element.reading_order,
+                            "mention_type": element.element_kind.value,
+                            "normalized_identifier_checksum": (
+                                element.extracted_text_checksum or element.element_checksum
+                            ),
+                        },
                     )
                 )
+        logical_ids: list[str] = []
+        for output, _fields, arguments in specs:
+            schema = self._resolved(output).schema
+            logical_ids.append(
+                digest(
+                    "logical-member",
+                    [
+                        output.organization_id,
+                        arguments["source_identity"],
+                        schema.entity_type,
+                        schema.assignment_id,
+                    ],
+                )
+            )
+        heads: dict[str, Any] = {}
+        if specs:
+            with self.uow_factory() as uow:
+                heads = uow.store.get_many(
+                    "member_logical_heads", specs[0][0].organization_id, tuple(logical_ids)
+                )
+        profiles = [
+            self._make_profile(
+                output,
+                fields,
+                **arguments,
+                logical_member_id=logical_id,
+                prior_head=(
+                    head if isinstance((head := heads.get(logical_id)), dict) else None
+                ),
+            )
+            for (output, fields, arguments), logical_id in zip(specs, logical_ids, strict=True)
+        ]
         return tuple(sorted(profiles, key=lambda item: item.member.member_version_id))
 
-    def _persist_profile(self, profile: RuntimeProfile) -> None:
-        organization_id = profile.member.organization_id
-        with self.uow_factory() as uow:
+    def _persist_profiles(self, profiles: tuple[RuntimeProfile, ...]) -> None:
+        if not profiles:
+            return
+        organization_id = profiles[0].member.organization_id
+        successors: list[tuple[str, Any]] = []
+        members: list[tuple[str, Any]] = []
+        stored_profiles: list[tuple[str, Any]] = []
+        logical_heads: list[tuple[str, Any]] = []
+        for profile in profiles:
+            if profile.member.organization_id != organization_id:
+                raise ValueError("L2-M05-MIXED-ORGANIZATION-PAGE")
             if profile.member.predecessor_member_version_id:
                 self.block_index.supersede(
                     organization_id, profile.member.predecessor_member_version_id
                 )
-                uow.store.upsert(
-                    "member_successors",
-                    organization_id,
-                    profile.member.predecessor_member_version_id,
+                successors.append(
+                    (
+                        profile.member.predecessor_member_version_id,
+                        {
+                            "predecessor_member_version_id": (
+                                profile.member.predecessor_member_version_id
+                            ),
+                            "successor_member_version_id": profile.member.member_version_id,
+                        },
+                    )
+                )
+            members.append((profile.member.member_version_id, profile.member))
+            stored_profiles.append(
+                (
+                    profile.member.member_version_id,
                     {
-                        "predecessor_member_version_id": (
-                            profile.member.predecessor_member_version_id
-                        ),
-                        "successor_member_version_id": profile.member.member_version_id,
+                        "member": profile.member.model_dump(mode="json"),
+                        "assignment_id": profile.assignment_id,
+                        "segment_id": profile.segment_id,
+                        "policy_checksum": profile.policy_checksum,
+                        "source_trust_rank": profile.source_trust_rank,
+                        "content_checksum": profile.content_checksum,
                     },
                 )
-            uow.store.append(
-                "members",
-                organization_id,
-                profile.member.member_version_id,
-                profile.member,
             )
-            uow.store.append(
-                "member_profiles",
-                organization_id,
-                profile.member.member_version_id,
-                {
-                    "member": profile.member.model_dump(mode="json"),
-                    "assignment_id": profile.assignment_id,
-                    "segment_id": profile.segment_id,
-                    "policy_checksum": profile.policy_checksum,
-                    "source_trust_rank": profile.source_trust_rank,
-                    "content_checksum": profile.content_checksum,
-                },
+            logical_heads.append(
+                (
+                    cast(str, profile.member.logical_member_id),
+                    {"member_version_id": profile.member.member_version_id},
+                )
             )
-            uow.store.upsert(
-                "member_logical_heads",
-                organization_id,
-                cast(str, profile.member.logical_member_id),
-                {"member_version_id": profile.member.member_version_id},
-            )
+        with self.uow_factory() as uow:
+            if successors:
+                uow.store.upsert_many("member_successors", organization_id, successors)
+            uow.store.append_many("members", organization_id, members)
+            uow.store.append_many("member_profiles", organization_id, stored_profiles)
+            uow.store.upsert_many("member_logical_heads", organization_id, logical_heads)
             uow.commit()
 
     def _load_profile(self, organization_id: str, member_id: str) -> RuntimeProfile:
@@ -354,6 +397,22 @@ class ResolutionRuntimeEngine:
             stored = uow.store.get("member_profiles", organization_id, member_id)
         if not isinstance(stored, dict):
             raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
+        return self._decode_profile(organization_id, stored)
+
+    def _load_profiles(
+        self, organization_id: str, member_ids: tuple[str, ...]
+    ) -> dict[str, RuntimeProfile]:
+        with self.uow_factory() as uow:
+            stored_profiles = uow.store.get_many(
+                "member_profiles", organization_id, member_ids
+            )
+        return {
+            member_id: self._decode_profile(organization_id, stored)
+            for member_id, stored in stored_profiles.items()
+            if isinstance(stored, dict)
+        }
+
+    def _decode_profile(self, organization_id: str, stored: dict[str, Any]) -> RuntimeProfile:
         body = json.loads(self.content_store.read(organization_id, stored["content_checksum"]))
         return RuntimeProfile(
             member=EntityMemberVersionV1.model_validate(stored["member"]),
@@ -647,9 +706,15 @@ class ResolutionRuntimeEngine:
         return decision, requirement
 
     def _current_entity(self, organization_id: str, member_id: str) -> str | None:
+        cache = getattr(self, "_current_entity_cache", None)
+        if isinstance(cache, dict) and member_id in cache:
+            return cast(str | None, cache[member_id])
         with self.uow_factory() as uow:
             value = uow.store.get("member_entity_heads", organization_id, member_id)
-        return str(value["entity_id"]) if isinstance(value, dict) else None
+        entity_id = str(value["entity_id"]) if isinstance(value, dict) else None
+        if isinstance(cache, dict):
+            cache[member_id] = entity_id
+        return entity_id
 
     def _relation_candidate_decision(
         self,
@@ -658,6 +723,7 @@ class ResolutionRuntimeEngine:
         rule: Any,
         resolved: Any,
         input_root: str,
+        head: Any | None,
     ) -> tuple[
         EntityCandidateV1,
         CandidateFeatureVectorV1,
@@ -674,8 +740,6 @@ class ResolutionRuntimeEngine:
             "relation-work-manifest",
             [input_root, left, right, rule.relation_type, resolved.policy.policy_checksum],
         )
-        with self.uow_factory() as uow:
-            head = uow.store.get("candidate_pair_heads", organization_id, candidate_id)
         same_input = (
             isinstance(head, dict)
             and head.get("policy_checksum") == resolved.policy.policy_checksum
@@ -702,6 +766,9 @@ class ResolutionRuntimeEngine:
             priority=100,
             evidence_root=evidence_root,
         )
+        predecessor_candidate_id = (
+            candidate_id if isinstance(head, dict) and not same_input else None
+        )
         candidate_material = [
             candidate_id,
             version,
@@ -709,8 +776,10 @@ class ResolutionRuntimeEngine:
             right,
             rule.relation_type,
             admission.model_dump(mode="json"),
+            0,
             work_root,
             resolved.policy.policy_checksum,
+            predecessor_candidate_id,
         ]
         candidate = EntityCandidateV1(
             organization_id=organization_id,
@@ -723,9 +792,7 @@ class ResolutionRuntimeEngine:
             admitted_by=(admission,),
             policy_checksum=resolved.policy.policy_checksum,
             work_manifest_root=work_root,
-            predecessor_candidate_id=(
-                candidate_id if isinstance(head, dict) and not same_input else None
-            ),
+            predecessor_candidate_id=predecessor_candidate_id,
             candidate_checksum=digest("candidate", candidate_material),
         )
         feature = CandidateFeatureV1(
@@ -896,8 +963,14 @@ class ResolutionRuntimeEngine:
             ],
         )
         entity_id = existing_entity or f"ent_{entity_digest[:32]}"
-        with self.uow_factory() as uow:
-            current = uow.store.get("entity_heads", organization_id, entity_id)
+        entity_head_cache = getattr(self, "_entity_head_cache", None)
+        if isinstance(entity_head_cache, dict) and entity_id in entity_head_cache:
+            current = entity_head_cache[entity_id]
+        else:
+            with self.uow_factory() as uow:
+                current = uow.store.get("entity_heads", organization_id, entity_id)
+            if isinstance(entity_head_cache, dict):
+                entity_head_cache[entity_id] = current
         if isinstance(current, dict):
             current = CanonicalEntitySnapshotV1.model_validate(current)
         if current is not None and inherit_predecessor:
@@ -964,39 +1037,67 @@ class ResolutionRuntimeEngine:
             predecessor_snapshot_id=predecessor,
             snapshot_checksum=digest("snapshot", snapshot_material),
         )
-        with self.uow_factory() as uow:
-            uow.store.append("snapshots", organization_id, snapshot.snapshot_id, snapshot)
-            uow.store.compare_and_swap(
-                organization_id,
-                entity_id,
-                None if current is None else current.snapshot_checksum,
-                snapshot,
+        memberships = tuple(
+            EntityMembershipV1(
+                entity_id=entity_id,
+                snapshot_id=snapshot.snapshot_id,
+                member_version_id=item.member.member_version_id,
+                decision_id=decision_ids.get(
+                    item.member.member_version_id,
+                    digest("singleton-decision", item.member.member_version_id),
+                ),
+                state=MembershipState.ACTIVE,
+                valid_from=item.member.valid_from,
             )
-            for item in profiles:
-                member_id = item.member.member_version_id
-                uow.store.upsert(
-                    "member_entity_heads",
-                    organization_id,
-                    member_id,
+            for item in profiles
+        )
+        if resolved.policy.policy_id == "development-m05-resolution":
+            self._pending_snapshots.append((snapshot.snapshot_id, snapshot))
+            self._pending_entity_heads.append((entity_id, snapshot))
+            self._pending_member_entity_heads.extend(
+                (
+                    item.member.member_version_id,
                     {"entity_id": entity_id, "snapshot_id": snapshot.snapshot_id},
                 )
-                membership = EntityMembershipV1(
-                    entity_id=entity_id,
-                    snapshot_id=snapshot.snapshot_id,
-                    member_version_id=member_id,
-                    decision_id=decision_ids.get(
-                        member_id, digest("singleton-decision", member_id)
-                    ),
-                    state=MembershipState.ACTIVE,
-                    valid_from=item.member.valid_from,
-                )
-                uow.store.append(
-                    "memberships",
-                    organization_id,
+                for item in profiles
+            )
+            self._pending_memberships.extend(
+                (
                     digest("membership", membership.model_dump(mode="json")),
                     membership,
                 )
-            uow.commit()
+                for membership in memberships
+            )
+        else:
+            with self.uow_factory() as uow:
+                uow.store.append("snapshots", organization_id, snapshot.snapshot_id, snapshot)
+                uow.store.compare_and_swap(
+                    organization_id,
+                    entity_id,
+                    None if current is None else current.snapshot_checksum,
+                    snapshot,
+                )
+                for item, membership in zip(profiles, memberships, strict=True):
+                    member_id = item.member.member_version_id
+                    uow.store.upsert(
+                        "member_entity_heads",
+                        organization_id,
+                        member_id,
+                        {"entity_id": entity_id, "snapshot_id": snapshot.snapshot_id},
+                    )
+                    uow.store.append(
+                        "memberships",
+                        organization_id,
+                        digest("membership", membership.model_dump(mode="json")),
+                        membership,
+                    )
+                uow.commit()
+        if isinstance(entity_head_cache, dict):
+            entity_head_cache[entity_id] = snapshot
+        current_entity_cache = getattr(self, "_current_entity_cache", None)
+        if isinstance(current_entity_cache, dict):
+            for item in profiles:
+                current_entity_cache[item.member.member_version_id] = entity_id
         return snapshot
 
     def execute(
@@ -1013,6 +1114,58 @@ class ResolutionRuntimeEngine:
         transitions: list[EntityTransitionV1] = []
         policy_checksums: set[str] = set()
         seen_candidate_ids: set[str] = set()
+        conflict_records: list[tuple[str, tuple[Any, ...]]] = []
+        self._pending_snapshots: list[tuple[str, Any]] = []
+        self._pending_entity_heads: list[tuple[str, Any]] = []
+        self._pending_member_entity_heads: list[tuple[str, Any]] = []
+        self._pending_memberships: list[tuple[str, Any]] = []
+
+        self._persist_profiles(profiles)
+        if profiles:
+            organization_id = profiles[0].member.organization_id
+            member_ids = tuple(
+                dict.fromkeys(
+                    member_id
+                    for profile in profiles
+                    for member_id in (
+                        profile.member.member_version_id,
+                        profile.member.predecessor_member_version_id,
+                    )
+                    if member_id is not None
+                )
+            )
+            with self.uow_factory() as uow:
+                member_heads = uow.store.get_many(
+                    "member_entity_heads", organization_id, member_ids
+                )
+            self._current_entity_cache = {
+                member_id: (
+                    str(value["entity_id"]) if isinstance(value, dict) else None
+                )
+                for member_id in member_ids
+                for value in (member_heads.get(member_id),)
+            }
+            candidate_entity_ids = tuple(
+                {
+                    "ent_"
+                    + digest(
+                        "entity-id",
+                        [organization_id, profile.member.logical_member_id, None],
+                    )[:32]
+                    for profile in profiles
+                }
+                | {
+                    entity_id
+                    for entity_id in self._current_entity_cache.values()
+                    if entity_id is not None
+                }
+            )
+            with self.uow_factory() as uow:
+                self._entity_head_cache = uow.store.get_many(
+                    "entity_heads", organization_id, candidate_entity_ids
+                )
+            for entity_id in candidate_entity_ids:
+                self._entity_head_cache.setdefault(entity_id, None)
 
         for profile in profiles:
             resolved = self._resolved(
@@ -1024,7 +1177,6 @@ class ResolutionRuntimeEngine:
                 )
             )
             policy_checksums.add(resolved.policy.policy_checksum)
-            self._persist_profile(profile)
             block_hits: dict[str, list[BlockAdmissionV1]] = {}
             for block_code, digest_key, evidence_root in self._blocks(profile, resolved):
                 for other_id in self.block_index.lookup(
@@ -1059,10 +1211,20 @@ class ResolutionRuntimeEngine:
             )
             if len(ranked) > resolved.policy.limits.max_candidates_per_member:
                 raise ValueError("L2-M05-CANDIDATE-LIMIT-EXCEEDED")
-            for rank, (other_id, admissions) in enumerate(ranked):
-                other = profile_by_id.get(other_id) or self._load_profile(
-                    profile.member.organization_id, other_id
+            missing_profile_ids = tuple(
+                other_id for other_id, _ in ranked if other_id not in profile_by_id
+            )
+            if missing_profile_ids:
+                profile_by_id.update(
+                    self._load_profiles(profile.member.organization_id, missing_profile_ids)
                 )
+            ranked_candidates: list[
+                tuple[int, RuntimeProfile, str, str, str, tuple[BlockAdmissionV1, ...]]
+            ] = []
+            for rank, (other_id, admissions) in enumerate(ranked):
+                other = profile_by_id.get(other_id)
+                if other is None:
+                    raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
                 profile_by_id[other_id] = other
                 if other.member.entity_type != profile.member.entity_type:
                     continue
@@ -1081,6 +1243,16 @@ class ResolutionRuntimeEngine:
                 )
                 if candidate_id in seen_candidate_ids:
                     continue
+                ranked_candidates.append(
+                    (rank, other, left, right, candidate_id, tuple(admissions))
+                )
+            with self.uow_factory() as uow:
+                candidate_heads = uow.store.get_many(
+                    "candidate_pair_heads",
+                    profile.member.organization_id,
+                    tuple(item[4] for item in ranked_candidates),
+                )
+            for rank, other, left, right, candidate_id, admissions in ranked_candidates:
                 seen_candidate_ids.add(candidate_id)
                 work_root = digest(
                     "work-manifest",
@@ -1090,12 +1262,7 @@ class ResolutionRuntimeEngine:
                         resolved.policy.policy_checksum,
                     ],
                 )
-                with self.uow_factory() as uow:
-                    candidate_head = uow.store.get(
-                        "candidate_pair_heads",
-                        profile.member.organization_id,
-                        candidate_id,
-                    )
+                candidate_head = candidate_heads.get(candidate_id)
                 same_candidate_input = (
                     isinstance(candidate_head, dict)
                     and candidate_head.get("policy_checksum") == resolved.policy.policy_checksum
@@ -1110,14 +1277,21 @@ class ResolutionRuntimeEngine:
                         else 1
                     )
                 )
+                predecessor_candidate_id = (
+                    candidate_id
+                    if isinstance(candidate_head, dict) and not same_candidate_input
+                    else None
+                )
                 material = [
                     candidate_id,
                     candidate_version,
                     left,
                     right,
                     [item.model_dump(mode="json") for item in admissions],
+                    rank,
                     work_root,
                     resolved.policy.policy_checksum,
+                    predecessor_candidate_id,
                 ]
                 candidate = EntityCandidateV1(
                     organization_id=profile.member.organization_id,
@@ -1132,11 +1306,7 @@ class ResolutionRuntimeEngine:
                     bounded_rank=rank,
                     policy_checksum=resolved.policy.policy_checksum,
                     work_manifest_root=work_root,
-                    predecessor_candidate_id=(
-                        candidate_id
-                        if isinstance(candidate_head, dict) and not same_candidate_input
-                        else None
-                    ),
+                    predecessor_candidate_id=predecessor_candidate_id,
                     candidate_checksum=digest("candidate", material),
                 )
                 left_profile = profile if profile.member.member_version_id == left else other
@@ -1153,48 +1323,93 @@ class ResolutionRuntimeEngine:
                 decisions.append(decision)
                 if requirement is not None:
                     requirements.append(requirement)
-                with self.uow_factory() as uow:
-                    uow.store.append(
-                        "candidates",
-                        candidate.organization_id,
-                        f"{candidate.candidate_id}:{candidate.candidate_version}",
-                        candidate,
-                    )
-                    uow.store.upsert(
-                        "candidate_pair_heads",
-                        candidate.organization_id,
-                        candidate.candidate_id,
-                        {
-                            "candidate_id": candidate.candidate_id,
-                            "candidate_version": candidate.candidate_version,
-                            "candidate_checksum": candidate.candidate_checksum,
-                            "policy_checksum": candidate.policy_checksum,
-                            "work_manifest_root": candidate.work_manifest_root,
-                        },
-                    )
-                    uow.store.append(
-                        "features",
-                        candidate.organization_id,
-                        vector.feature_vector_checksum,
-                        vector,
-                    )
-                    uow.store.append(
-                        "conflicts",
-                        candidate.organization_id,
-                        digest("conflicts", [item.model_dump(mode="json") for item in conflicts]),
+                conflict_records.append(
+                    (
+                        digest(
+                            "candidate-conflicts",
+                            [
+                                candidate.candidate_id,
+                                candidate.candidate_version,
+                                candidate.candidate_checksum,
+                                [item.model_dump(mode="json") for item in conflicts],
+                            ],
+                        ),
                         tuple(conflicts),
                     )
-                    uow.store.append(
-                        "decisions", candidate.organization_id, decision.decision_id, decision
-                    )
-                    if requirement is not None:
-                        uow.store.append(
-                            "review_requirements",
-                            candidate.organization_id,
-                            requirement.review_requirement_id,
-                            requirement,
+                )
+
+        if candidates:
+            organization_id = candidates[0].organization_id
+            with self.uow_factory() as uow:
+                uow.store.append_many(
+                    "candidates",
+                    organization_id,
+                    tuple(
+                        (
+                            digest(
+                                "candidate-storage-id",
+                                item.model_dump(mode="json"),
+                            ),
+                            item,
                         )
-                    uow.commit()
+                        for item in candidates
+                    ),
+                )
+                uow.store.upsert_many(
+                    "candidate_pair_heads",
+                    organization_id,
+                    tuple(
+                        (
+                            item.candidate_id,
+                            {
+                                "candidate_id": item.candidate_id,
+                                "candidate_version": item.candidate_version,
+                                "candidate_checksum": item.candidate_checksum,
+                                "policy_checksum": item.policy_checksum,
+                                "work_manifest_root": item.work_manifest_root,
+                            },
+                        )
+                        for item in candidates
+                    ),
+                )
+                uow.store.append_many(
+                    "features",
+                    organization_id,
+                    tuple(
+                        (
+                            digest("feature-storage-id", item.model_dump(mode="json")),
+                            item,
+                        )
+                        for item in vectors
+                    ),
+                )
+                uow.store.append_many("conflicts", organization_id, tuple(conflict_records))
+                uow.store.append_many(
+                    "decisions",
+                    organization_id,
+                    tuple(
+                        (
+                            digest("decision-storage-id", item.model_dump(mode="json")),
+                            item,
+                        )
+                        for item in decisions
+                    ),
+                )
+                uow.store.append_many(
+                    "review_requirements",
+                    organization_id,
+                    tuple(
+                        (
+                            digest(
+                                "review-requirement-storage-id",
+                                item.model_dump(mode="json"),
+                            ),
+                            item,
+                        )
+                        for item in requirements
+                    ),
+                )
+                uow.commit()
 
         parent = {member_id: member_id for member_id in profile_by_id}
 
@@ -1387,6 +1602,30 @@ class ResolutionRuntimeEngine:
                     )
                     uow.commit()
 
+        if profiles and self._pending_snapshots:
+            organization_id = profiles[0].member.organization_id
+            with self.uow_factory() as uow:
+                uow.store.append_many(
+                    "snapshots", organization_id, self._pending_snapshots
+                )
+                uow.store.upsert_many(
+                    "entity_heads", organization_id, self._pending_entity_heads
+                )
+                uow.store.upsert_many(
+                    "member_entity_heads",
+                    organization_id,
+                    self._pending_member_entity_heads,
+                )
+                uow.store.append_many(
+                    "memberships", organization_id, self._pending_memberships
+                )
+                uow.commit()
+
+        entity_by_member = {
+            member_id: snapshot.entity_id
+            for snapshot in snapshots.values()
+            for member_id in snapshot.member_version_ids
+        }
         resolved_by_type: dict[str, Any] = {}
         for profile in profiles:
             resolved_by_type[profile.member.entity_type.value] = self._resolved(
@@ -1418,6 +1657,11 @@ class ResolutionRuntimeEngine:
                     )
                     relation_rules[key] = (rule, resolved)
 
+        relation_candidates: list[EntityCandidateV1] = []
+        relation_vectors: list[CandidateFeatureVectorV1] = []
+        relation_decisions: list[EntityLinkDecisionV1] = []
+        relation_requirements: list[EntityReviewRequirementV1] = []
+
         for rule, rule_policy in relation_rules.values():
             if CandidateKind.TYPED_RELATION not in rule_policy.record.allowed_candidate_kinds:
                 continue
@@ -1443,12 +1687,22 @@ class ResolutionRuntimeEngine:
                     digest_key,
                     rule_policy.policy.limits.max_candidates_per_member + 1,
                 )
+                missing_profile_ids = tuple(
+                    other_id
+                    for other_id in other_ids
+                    if other_id != profile.member.member_version_id
+                    and other_id not in profile_by_id
+                )
+                if missing_profile_ids:
+                    profile_by_id.update(
+                        self._load_profiles(organization_id, missing_profile_ids)
+                    )
                 for other_id in other_ids:
                     if other_id == profile.member.member_version_id:
                         continue
-                    other = profile_by_id.get(other_id) or self._load_profile(
-                        organization_id, other_id
-                    )
+                    other = profile_by_id.get(other_id)
+                    if other is None:
+                        raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
                     source, target = (profile, other) if is_source else (other, profile)
                     if (
                         source.member.entity_type != rule.source_type
@@ -1473,11 +1727,52 @@ class ResolutionRuntimeEngine:
                 )
             if len(matched_pairs) > rule_policy.policy.limits.max_pairs_per_unit:
                 raise ValueError("L2-M05-RELATION-PAIR-LIMIT-EXCEEDED")
-            for source, target in (matched_pairs[key] for key in sorted(matched_pairs)):
+            relation_pairs = tuple(matched_pairs[key] for key in sorted(matched_pairs))
+            relation_candidate_ids = tuple(
+                digest(
+                    "candidate-id",
+                    [
+                        source.member.organization_id,
+                        *sorted(
+                            (
+                                source.member.member_version_id,
+                                target.member.member_version_id,
+                            )
+                        ),
+                        CandidateKind.TYPED_RELATION,
+                        rule.relation_type,
+                    ],
+                )
+                for source, target in relation_pairs
+            )
+            with self.uow_factory() as uow:
+                relation_heads = uow.store.get_many(
+                    "candidate_pair_heads", organization_id, relation_candidate_ids
+                )
+            for source, target in relation_pairs:
                 if source.member.member_version_id == target.member.member_version_id:
                     continue
+                relation_candidate_id = digest(
+                    "candidate-id",
+                    [
+                        source.member.organization_id,
+                        *sorted(
+                            (
+                                source.member.member_version_id,
+                                target.member.member_version_id,
+                            )
+                        ),
+                        CandidateKind.TYPED_RELATION,
+                        rule.relation_type,
+                    ],
+                )
                 candidate, vector, decision, requirement = self._relation_candidate_decision(
-                    source, target, rule, rule_policy, input_root
+                    source,
+                    target,
+                    rule,
+                    rule_policy,
+                    input_root,
+                    relation_heads.get(relation_candidate_id),
                 )
                 if candidate.candidate_id not in seen_candidate_ids:
                     if len(candidates) >= rule_policy.policy.limits.max_pairs_per_unit:
@@ -1486,55 +1781,24 @@ class ResolutionRuntimeEngine:
                     candidates.append(candidate)
                     vectors.append(vector)
                     decisions.append(decision)
+                    relation_candidates.append(candidate)
+                    relation_vectors.append(vector)
+                    relation_decisions.append(decision)
                     if requirement is not None:
                         requirements.append(requirement)
-                    with self.uow_factory() as uow:
-                        uow.store.append(
-                            "candidates",
-                            candidate.organization_id,
-                            f"{candidate.candidate_id}:{candidate.candidate_version}",
-                            candidate,
-                        )
-                        uow.store.upsert(
-                            "candidate_pair_heads",
-                            candidate.organization_id,
-                            candidate.candidate_id,
-                            {
-                                "candidate_id": candidate.candidate_id,
-                                "candidate_version": candidate.candidate_version,
-                                "candidate_checksum": candidate.candidate_checksum,
-                                "policy_checksum": candidate.policy_checksum,
-                                "work_manifest_root": candidate.work_manifest_root,
-                            },
-                        )
-                        uow.store.append(
-                            "features",
-                            candidate.organization_id,
-                            vector.feature_vector_checksum,
-                            vector,
-                        )
-                        uow.store.append(
-                            "decisions",
-                            candidate.organization_id,
-                            decision.decision_id,
-                            decision,
-                        )
-                        if requirement is not None:
-                            uow.store.append(
-                                "review_requirements",
-                                candidate.organization_id,
-                                requirement.review_requirement_id,
-                                requirement,
-                            )
-                        uow.commit()
+                        relation_requirements.append(requirement)
                 if decision.decision_zone != DecisionZone.AUTO_LINK:
                     continue
-                source_ref = self._current_entity(
-                    source.member.organization_id, source.member.member_version_id
-                )
-                target_ref = self._current_entity(
-                    target.member.organization_id, target.member.member_version_id
-                )
+                source_ref = entity_by_member.get(source.member.member_version_id)
+                target_ref = entity_by_member.get(target.member.member_version_id)
+                if source_ref is None:
+                    source_ref = self._current_entity(
+                        source.member.organization_id, source.member.member_version_id
+                    )
+                if target_ref is None:
+                    target_ref = self._current_entity(
+                        target.member.organization_id, target.member.member_version_id
+                    )
                 if source_ref is None or target_ref is None or source_ref == target_ref:
                     continue
                 evidence_root = digest(
@@ -1563,14 +1827,87 @@ class ResolutionRuntimeEngine:
                     relation_checksum=digest("relation", material),
                 )
                 relations.append(relation)
-                with self.uow_factory() as uow:
-                    uow.store.append(
-                        "relations",
-                        relation.organization_id,
-                        relation.relation_id,
-                        relation,
-                    )
-                    uow.commit()
+
+        if relation_candidates:
+            organization_id = relation_candidates[0].organization_id
+            with self.uow_factory() as uow:
+                uow.store.append_many(
+                    "candidates",
+                    organization_id,
+                    tuple(
+                        (
+                            digest(
+                                "candidate-storage-id",
+                                item.model_dump(mode="json"),
+                            ),
+                            item,
+                        )
+                        for item in relation_candidates
+                    ),
+                )
+                uow.store.upsert_many(
+                    "candidate_pair_heads",
+                    organization_id,
+                    tuple(
+                        (
+                            item.candidate_id,
+                            {
+                                "candidate_id": item.candidate_id,
+                                "candidate_version": item.candidate_version,
+                                "candidate_checksum": item.candidate_checksum,
+                                "policy_checksum": item.policy_checksum,
+                                "work_manifest_root": item.work_manifest_root,
+                            },
+                        )
+                        for item in relation_candidates
+                    ),
+                )
+                uow.store.append_many(
+                    "features",
+                    organization_id,
+                    tuple(
+                        (
+                            digest("feature-storage-id", item.model_dump(mode="json")),
+                            item,
+                        )
+                        for item in relation_vectors
+                    ),
+                )
+                uow.store.append_many(
+                    "decisions",
+                    organization_id,
+                    tuple(
+                        (
+                            digest("decision-storage-id", item.model_dump(mode="json")),
+                            item,
+                        )
+                        for item in relation_decisions
+                    ),
+                )
+                uow.store.append_many(
+                    "review_requirements",
+                    organization_id,
+                    tuple(
+                        (
+                            digest(
+                                "review-requirement-storage-id",
+                                item.model_dump(mode="json"),
+                            ),
+                            item,
+                        )
+                        for item in relation_requirements
+                    ),
+                )
+                uow.commit()
+        if relations:
+            organization_id = relations[0].organization_id
+            with self.uow_factory() as uow:
+                uow.store.append_many(
+                    "relations",
+                    organization_id,
+                    tuple((item.relation_id, item) for item in relations),
+                )
+                uow.commit()
 
         with self.uow_factory() as uow:
             evaluation_rows = (

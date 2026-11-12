@@ -1,5 +1,6 @@
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
@@ -7,6 +8,7 @@ from typing import Any, ClassVar
 
 from pydantic import TypeAdapter
 from sqlalchemy import delete, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.entity_resolution.application.models import WorkResult
@@ -83,6 +85,15 @@ class InMemoryResolutionStore:
             return self.heads.get((organization_id, object_id))
         return self.collections[collection].get((organization_id, object_id))
 
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        return {
+            object_id: value
+            for object_id in object_ids
+            if (value := self.get(collection, organization_id, object_id)) is not None
+        }
+
     def append(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
         with self.lock:
             key = (organization_id, object_id)
@@ -91,9 +102,30 @@ class InMemoryResolutionStore:
                 raise ValueError("append-only identity collision")
             self.collections[collection][key] = value
 
+    def append_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None:
+        for object_id, value in values:
+            self.append(collection, organization_id, object_id, value)
+
     def upsert(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
         with self.lock:
+            if collection == "entity_heads":
+                self.heads[(organization_id, object_id)] = value
+                return
             self.collections[collection][(organization_id, object_id)] = value
+
+    def upsert_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None:
+        for object_id, value in values:
+            self.upsert(collection, organization_id, object_id, value)
 
     def list_collection(
         self, collection: str, organization_id: str, *, limit: int = 500
@@ -176,6 +208,20 @@ class SqlResolutionStore:
         )
         return None if row is None else _decode(row.safe_payload)
 
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        if not object_ids:
+            return {}
+        table = self._table(collection)
+        rows = self._session.execute(
+            select(table.c.identity, table.c.safe_payload).where(
+                table.c.organization_id == organization_id,
+                table.c.identity.in_(tuple(dict.fromkeys(object_ids))),
+            )
+        ).all()
+        return {str(row.identity): _decode(row.safe_payload) for row in rows}
+
     def append(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
         table = self._table(collection)
         prior = self.get(collection, organization_id, str(object_id))
@@ -199,6 +245,55 @@ class SqlResolutionStore:
                 )
             )
         )
+
+    def append_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None:
+        table = self._table(collection)
+        encoded: dict[str, dict[str, object]] = {}
+        for object_id, value in values:
+            payload = _encode(value)
+            row = _values(
+                organization_id,
+                str(object_id),
+                payload,
+                session_id=(
+                    str(value.session_id)
+                    if getattr(value, "session_id", None) is not None
+                    else None
+                ),
+                state=str(getattr(value, "state", "ACTIVE")),
+                revision=int(getattr(value, "revision", 0)),
+            )
+            prior = encoded.get(str(object_id))
+            if prior is not None and prior["checksum"] != row["checksum"]:
+                raise ValueError("append-only identity collision")
+            encoded[str(object_id)] = row
+        rows = tuple(encoded.values())
+        for start in range(0, len(rows), 5_000):
+            chunk = rows[start : start + 5_000]
+            identities = tuple(str(row["identity"]) for row in chunk)
+            existing = dict(
+                self._session.execute(
+                    select(table.c.identity, table.c.checksum).where(
+                        table.c.organization_id == organization_id,
+                        table.c.identity.in_(identities),
+                    )
+                ).all()
+            )
+            pending: list[dict[str, object]] = []
+            for row in chunk:
+                identity = str(row["identity"])
+                checksum = existing.get(identity)
+                if checksum is None:
+                    pending.append(row)
+                elif checksum != row["checksum"]:
+                    raise ValueError("append-only identity collision")
+            if pending:
+                self._session.execute(insert(table), pending)
 
     def upsert(self, collection: str, organization_id: str, object_id: str, value: Any) -> None:
         table = self._table(collection)
@@ -226,6 +321,34 @@ class SqlResolutionStore:
                 revision=table.c.revision + 1,
             )
         )
+
+    def upsert_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None:
+        table = self._table(collection)
+        rows_by_identity: dict[str, dict[str, object]] = {}
+        for object_id, value in values:
+            rows_by_identity[str(object_id)] = _values(
+                organization_id, str(object_id), _encode(value)
+            )
+        rows = tuple(rows_by_identity.values())
+        for start in range(0, len(rows), 5_000):
+            chunk = rows[start : start + 5_000]
+            statement = pg_insert(table).values(chunk)
+            self._session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[table.c.organization_id, table.c.identity],
+                    set_={
+                        "safe_payload": statement.excluded.safe_payload,
+                        "checksum": statement.excluded.checksum,
+                        "state": statement.excluded.state,
+                        "revision": table.c.revision + 1,
+                    },
+                )
+            )
 
     def list_collection(
         self, collection: str, organization_id: str, *, limit: int = 500

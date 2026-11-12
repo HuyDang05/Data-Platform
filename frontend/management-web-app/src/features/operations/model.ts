@@ -14,6 +14,7 @@ export const assetPageSchema = z.object({items: z.array(assetSchema), next_curso
 export const candidateSchema: z.ZodType<Candidate> = z.object({
   candidate_id: z.string(), source_id: z.string(), state: z.string(), assets: z.array(assetSchema),
   expected_manifest_version: z.number(), decision_version: z.number().default(0), publication_gate: z.string(),
+  publication_blockers: z.array(z.string()).default([]),
   allowed_actions: z.array(z.string()).default([]),
 }).passthrough();
 export const candidatePageSchema = z.object({items: z.array(candidateSchema), next_cursor: z.string().nullable().optional()});

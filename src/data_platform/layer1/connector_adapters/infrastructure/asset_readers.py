@@ -5,6 +5,7 @@ from __future__ import annotations
 import binascii
 import hashlib
 import json
+import logging
 from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -54,6 +55,8 @@ from data_platform.layer1.validation_discovery.contracts.v1.events import Publis
 from data_platform.layer1.validation_discovery.contracts.v1.references import (
     ConnectorReadReferenceV1,
 )
+
+logger = logging.getLogger(__name__)
 
 DRIVE_CONTENT_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 SUPPORTED_DRIVE_MIME_TYPES = frozenset(
@@ -177,7 +180,7 @@ class GoogleDriveContentClient:
             .get(
                 fileId=file_id,
                 fields=(
-                    "id,driveId,mimeType,size,md5Checksum,version,modifiedTime,etag,trashed,"
+                    "id,driveId,mimeType,size,md5Checksum,version,modifiedTime,trashed,"
                     "capabilities(canDownload)"
                 ),
                 supportsAllDrives=True,
@@ -510,10 +513,17 @@ class GoogleDrivePublishedAssetReader:
         )
         client = self._factory(material)
         metadata = client.file_metadata(snapshot.provider_file_id)
+        raw_modified_at = str(metadata.get("modifiedTime") or "")
+        try:
+            observed_modified_at: datetime | None = datetime.fromisoformat(
+                raw_modified_at.replace("Z", "+00:00")
+            )
+        except ValueError:
+            observed_modified_at = None
         observed = (
             str(metadata.get("id") or ""),
             str(metadata.get("version") or ""),
-            str(metadata.get("modifiedTime") or ""),
+            observed_modified_at,
             str(metadata.get("mimeType") or ""),
             int(metadata.get("size") or 0),
             str(metadata.get("md5Checksum") or ""),
@@ -522,17 +532,41 @@ class GoogleDrivePublishedAssetReader:
         expected = (
             snapshot.provider_file_id,
             snapshot.provider_version,
-            snapshot.provider_modified_at.isoformat().replace("+00:00", "Z"),
+            snapshot.provider_modified_at,
             snapshot.mime_type,
             snapshot.size,
             snapshot.provider_checksum,
             snapshot.etag,
+        )
+        binding_fields = (
+            "provider_file_id",
+            "provider_version",
+            "provider_modified_at",
+            "mime_type",
+            "size",
+            "provider_checksum",
+            "etag",
         )
         if (
             observed != expected
             or metadata.get("trashed") is True
             or metadata.get("capabilities", {}).get("canDownload") is False
         ):
+            mismatches = [
+                name
+                for name, observed_value, expected_value in zip(
+                    binding_fields, observed, expected, strict=True
+                )
+                if observed_value != expected_value
+            ]
+            if metadata.get("trashed") is True:
+                mismatches.append("trashed")
+            if metadata.get("capabilities", {}).get("canDownload") is False:
+                mismatches.append("can_download")
+            logger.warning(
+                "Google Drive published asset binding mismatch: fields=%s",
+                ",".join(mismatches),
+            )
             client.close()
             raise AssetReadDenied("L1-ASSET-PROVIDER-BINDING-MISMATCH")
         return client, reference, snapshot, metadata

@@ -795,13 +795,16 @@ class Layer2ManagementFacade:
         action: str,
         actor_id: str,
     ) -> dict[str, Any]:
-        current = self.run(organization_id, run_id)
+        with self._workflow.uow_factory() as uow:
+            current = uow.store.get_run(organization_id, UUID(run_id))
+        if current is None:
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "Layer 2 run was not found", 404)
         command = WorkflowControlCommandV1(
             command_id=uuid4(),
             organization_id=organization_id,
             run_id=UUID(run_id),
             action="REPLAY" if action == "retry" else "CANCEL",
-            expected_revision=int(current["revision"]),
+            expected_revision=current.revision,
             actor_id=actor_id,
             reason_code="L2-M01-OPERATOR-REQUEST",
             requested_at=datetime.now(UTC),
@@ -1199,7 +1202,12 @@ class Layer2ManagementFacade:
                 "correlation_id": str(run.correlation_id),
                 "state": run.state,
                 "completion_label": (
-                    "Ho\u00e0n th\u00e0nh ph\u1ea1m vi M01\u2013M05"
+                    (
+                        f"Ho\u00e0n th\u00e0nh M01\u2013M05 v\u1edbi "
+                        f"{quarantined_asset_count} asset \u0111\u01b0\u1ee3c c\u00e1ch ly"
+                        if quarantined_asset_count
+                        else "Ho\u00e0n th\u00e0nh ph\u1ea1m vi M01\u2013M05"
+                    )
                     if run.state == "SUCCEEDED"
                     else None
                 ),

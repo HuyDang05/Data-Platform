@@ -21,6 +21,11 @@ class SleepingParser:
         raise AssertionError("watchdog did not terminate child")
 
 
+class LargeTextReader:
+    def __call__(self, _reference: str) -> bytes:
+        return b"x" * (512 * 1024)
+
+
 @pytest.mark.security
 def test_xml_entity_binary_and_prompt_injection_are_fail_closed_or_inert() -> None:
     with pytest.raises(ValueError, match="MALFORMED-XML"):
@@ -37,3 +42,10 @@ def test_parser_watchdog_terminates_hung_child() -> None:
     parser_unit = replace(unit("TXT"), timeout_seconds=1)
     with pytest.raises(ValueError, match="PARSER-TIMEOUT"):
         IsolatedParserRunner().run(SleepingParser(), parser_unit)  # type: ignore[arg-type]
+
+
+@pytest.mark.security
+def test_parser_runner_drains_large_result_before_joining_child() -> None:
+    result = IsolatedParserRunner().run(StrictTextParser(LargeTextReader()), unit("TXT"))
+
+    assert len(result.elements[0].text) == 512 * 1024

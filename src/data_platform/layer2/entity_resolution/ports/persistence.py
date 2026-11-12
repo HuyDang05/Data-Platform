@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from data_platform.layer2.entity_resolution.public.v1 import (
@@ -9,8 +10,23 @@ from data_platform.layer2.entity_resolution.public.v1 import (
 
 class ResolutionStore(Protocol):
     def get(self, collection: str, organization_id: str, object_id: str) -> Any | None: ...
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]: ...
     def append(self, collection: str, organization_id: str, object_id: str, value: Any) -> None: ...
+    def append_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None: ...
     def upsert(self, collection: str, organization_id: str, object_id: str, value: Any) -> None: ...
+    def upsert_many(
+        self,
+        collection: str,
+        organization_id: str,
+        values: Sequence[tuple[str, Any]],
+    ) -> None: ...
     def list_collection(
         self, collection: str, organization_id: str, *, limit: int = 500
     ) -> tuple[Any, ...]: ...

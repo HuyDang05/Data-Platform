@@ -389,7 +389,7 @@ class InMemoryPolicyCatalog:
         matches = [
             assignment
             for (owner, _), assignment in self.schema_assignments.items()
-            if owner == organization_id
+            if owner in {organization_id, "*"}
             and assignment.mapping_policy_id == mapping_policy_id
             and assignment.mapping_policy_version == mapping_policy_version
             and assignment.normalization_policy_root in {None, normalization_policy_root}
@@ -411,7 +411,7 @@ class InMemoryPolicyCatalog:
         candidates = [
             value
             for (owner, _), value in self.policies.items()
-            if owner == organization_id
+            if owner in {organization_id, "*"}
             and value[0].state
             in {ResolutionPolicyState.REVIEW_ONLY, ResolutionPolicyState.AUTO_LINK_PROMOTED}
             and (value[0].effective_from is None or value[0].effective_from <= effective_time)
@@ -430,7 +430,7 @@ class InMemoryPolicyCatalog:
         record, policy = candidates[-1]
         promotion = self.promotions.get(
             (organization_id, schema.segment_id, policy.policy_checksum)
-        )
+        ) or self.promotions.get(("*", schema.segment_id, policy.policy_checksum))
         return ResolvedResolutionPolicy(policy, record, schema, promotion)
 
     def list_policies(self, organization_id: str) -> list[dict[str, Any]]:

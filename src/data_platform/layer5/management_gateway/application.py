@@ -183,6 +183,14 @@ class GatewayService:
             raise GatewayUnavailable(
                 "MANAGEMENT_CREDENTIAL_INVALID", "Credential context is required", 422
             )
+        if not str(body.get("technical_owner_id", "")).strip() or not str(
+            body.get("business_owner_id", "")
+        ).strip():
+            raise GatewayUnavailable(
+                "MANAGEMENT_SOURCE_OWNER_REQUIRED",
+                "Technical owner and business owner are required",
+                422,
+            )
         try:
             if connector_key == "mongodb":
                 username = str(credential.get("username", "")).strip()

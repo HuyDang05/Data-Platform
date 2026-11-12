@@ -89,6 +89,7 @@ it('preserves every field across back/next navigation and submits the complete p
   expect(await screen.findByLabelText('Mã nguồn')).toHaveValue('atlas-sales');
   expect(screen.getByLabelText('Tên hiển thị')).toHaveValue('Atlas Sales');
   expect(screen.getByLabelText('Technical owner')).toHaveValue('data-team');
+  expect(screen.getByLabelText('Business owner')).toHaveValue('operator');
   fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
   expect(await screen.findByLabelText('Atlas username')).toHaveValue('atlas_reader');
   expect(screen.getByLabelText('Atlas password')).toHaveValue('Secret-123!');
@@ -123,6 +124,7 @@ it('preserves every field across back/next navigation and submits the complete p
     display_name: 'Atlas Sales',
     credential: {username: 'atlas_reader', password: 'Secret-123!', auth_source: 'admin'},
     technical_owner_id: 'data-team',
+    business_owner_id: 'operator',
     endpoint: {srv_host: 'cluster0.example.mongodb.net', database: 'sales', tls_mode: 'REQUIRED'},
     scope: {database: 'sales', include_collections: ['orders', 'customers'], exclude_collections: ['audit_*']},
   });
@@ -145,6 +147,7 @@ it('creates a draft Google Drive source without starting a run or exposing the p
   fireEvent.change(await screen.findByLabelText('Mã nguồn'), {target: {value: 'drive-finance'}});
   fireEvent.change(screen.getByLabelText('Tên hiển thị'), {target: {value: 'Drive Finance'}});
   fireEvent.change(screen.getByLabelText('Technical owner'), {target: {value: 'data-team'}});
+  fireEvent.change(screen.getByLabelText('Business owner'), {target: {value: 'finance-owner'}});
   fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
 
   const privateKey = '-----BEGIN PRIVATE KEY-----\\nPRIVATE-TEST\\n-----END PRIVATE KEY-----\\n';
@@ -169,7 +172,7 @@ it('creates a draft Google Drive source without starting a run or exposing the p
   await waitFor(() => expect(createSource).toHaveBeenCalledTimes(1));
   expect(createSource).toHaveBeenCalledWith({
     connector_key: 'google-drive', source_key: 'drive-finance', display_name: 'Drive Finance',
-    credential: {service_account_json: serviceAccount}, technical_owner_id: 'data-team',
+    credential: {service_account_json: serviceAccount}, technical_owner_id: 'data-team', business_owner_id: 'finance-owner',
     endpoint: {shared_drive_id: 'shared-1'},
     scope: {
       root_folder_ids: ['root-a', 'root-b'], recursive: true,

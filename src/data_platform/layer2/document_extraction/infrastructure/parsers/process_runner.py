@@ -29,15 +29,21 @@ class IsolatedParserRunner:
         output = context.Queue(maxsize=1)
         process = context.Process(target=_child, args=(output, parser, unit), daemon=True)
         process.start()
-        process.join(unit.timeout_seconds)
+        try:
+            # Read before join: a large ParserUnitResult can fill the pipe while
+            # the queue feeder is flushing. Joining first deadlocks the child and
+            # turns successful PDF extraction into a false parser timeout.
+            frame = output.get(timeout=unit.timeout_seconds)
+        except queue.Empty as error:
+            if process.is_alive():
+                process.terminate()
+                process.join(5)
+                raise ValueError("L2-M03-PARSER-TIMEOUT") from error
+            raise ValueError("L2-M03-CORRUPT-FILE") from error
+        process.join(5)
         if process.is_alive():
             process.terminate()
             process.join(5)
-            raise ValueError("L2-M03-PARSER-TIMEOUT")
-        try:
-            frame = output.get(timeout=1)
-        except queue.Empty as error:
-            raise ValueError("L2-M03-CORRUPT-FILE") from error
         if frame[0] != "ok":
             reason = frame[2]
             if isinstance(reason, str) and reason.startswith("L2-M03-"):

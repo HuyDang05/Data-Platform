@@ -6,6 +6,7 @@ import argparse
 import base64
 import hashlib
 import json
+import logging
 import os
 import sys
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -63,6 +64,9 @@ from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     SqlNormalizationUnitOfWorkFactory,
     SqlPolicyRegistry,
 )
+from data_platform.layer2.cleaning_normalization.infrastructure.policy_catalog import (
+    build_development_policy_catalog,
+)
 from data_platform.layer2.composition import (
     Layer2CapabilityGate,
     Layer2FoundationComposition,
@@ -107,13 +111,14 @@ from data_platform.layer2.document_extraction.ports import (
 )
 from data_platform.layer2.entity_resolution.application import ReadResolutionPage
 from data_platform.layer2.entity_resolution.infrastructure import (
-    LocalContentStore as LocalResolutionContentStore,
-)
-from data_platform.layer2.entity_resolution.infrastructure import (
+    LocalBlockingIndex,
     ObjectResolutionContentStore,
     OrganizationBlockKeyProvider,
     SqlBlockingIndex,
     SqlResolutionPolicyCatalog,
+)
+from data_platform.layer2.entity_resolution.infrastructure import (
+    LocalContentStore as LocalResolutionContentStore,
 )
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
@@ -190,6 +195,8 @@ from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
 from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2m08_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
@@ -384,7 +391,9 @@ def _build_layer2_runtime(
     normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(database.session_factory)
     resolution_uow_factory = SqlResolutionUnitOfWorkFactory(database.session_factory)
     resolution_policy_catalog = SqlResolutionPolicyCatalog(resolution_uow_factory)
-    resolution_block_index = SqlBlockingIndex(database.session_factory)
+    resolution_block_index = (
+        SqlBlockingIndex(database.session_factory) if production_like else LocalBlockingIndex()
+    )
     block_key_provider = (
         OrganizationBlockKeyProvider(master_key, key_version) if production_like else None
     )
@@ -423,13 +432,16 @@ def _build_layer2_runtime(
         }
     workflow_policy = None
     if all_extended_ready:
-        policy_material = "thesis-m01-m08-v2|2.0|M04_AND_M05|SEMANTIC_TEXT|FINAL_PUBLISH"
+        policy_material = (
+            "thesis-m01-m08-v2|2.0|deadline=14400|lease=14400|"
+            "M04_AND_M05|SEMANTIC_TEXT|FINAL_PUBLISH"
+        )
         workflow_policy = WorkflowPolicy(
             "thesis-m01-m08-v2",
             "2.0",
             hashlib.sha256(policy_material.encode()).hexdigest(),
-            timedelta(hours=2),
-            timedelta(minutes=5),
+            timedelta(hours=4),
+            timedelta(hours=4),
             3,
             12000,
             enable_m05=True,
@@ -476,7 +488,7 @@ def _build_layer2_runtime(
         resolution_policy_catalog=resolution_policy_catalog,
         resolution_block_index=resolution_block_index,
         resolution_content_store=resolution_content_store,
-        resolution_organization_id=settings.tenant_id,
+        resolution_organization_id=(settings.tenant_id if production_like else "*"),
         resolution_block_key_provider=block_key_provider,
         publication_runtime=publication_runtime,
         semantic_enrichment_runtime=(
@@ -667,12 +679,30 @@ def _build_layer2_runtime(
     )
     m03_executor = DocumentExtractionExecutor(extraction, extraction_uow, document_artifacts)
     policy_registry = SqlPolicyRegistry(database.session_factory)
+    # Development has a conservative checked-in policy set so a fresh local
+    # environment can execute M04 end to end. Production-like profiles keep
+    # requiring explicitly created and activated SQL policies.
+    m04_policy_catalog = (
+        policy_registry
+        if production_like
+        else build_development_policy_catalog(
+            "*",
+            workflow_policy_id=(
+                workflow_policy.policy_id
+                if workflow_policy is not None
+                else "thesis-m01-m05-v1"
+            ),
+            workflow_policy_version=(
+                workflow_policy.version if workflow_policy is not None else "1.0"
+            ),
+        )
+    )
     m04_executor = MongoNormalizationExecutor(
         ingestion,
         normalization,
         normalization_uow_factory,
         document_artifacts,
-        policy_registry,
+        m04_policy_catalog,
     )
     m05_executor = EntityResolutionExecutor(normalization, resolution)
 
@@ -685,6 +715,12 @@ def _build_layer2_runtime(
         try:
             status = executor(command)
         except Exception as error:
+            logger.exception(
+                "Layer 2 downstream step failed: module=%s run_id=%s step_run_id=%s",
+                module,
+                command.context.run_id,
+                command.context.step_run_id,
+            )
             rendered = str(error)
             reason = rendered if rendered.startswith(f"{module}-") else f"{module}-EXECUTION-FAILED"
             status = downstream_failure_status(
@@ -692,6 +728,14 @@ def _build_layer2_runtime(
                 producer_module=module,
                 reason_code=reason,
                 retryable="TIMEOUT" in reason or "UNAVAILABLE" in reason,
+                quarantined=(
+                    module == "L2-M03"
+                    and reason
+                    in {
+                        "L2-M03-ENCRYPTED-FILE",
+                        "L2-M03-OCR-NOT-AVAILABLE",
+                    }
+                ),
             )
         apply_status_and_continue(status)
         return {
@@ -1084,6 +1128,9 @@ def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
         "worker",
         "--loglevel=INFO",
         f"--queues={','.join((FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES))}",
+        "--without-gossip",
+        "--without-mingle",
+        "--without-heartbeat",
     ]
     if platform == "win32":
         arguments.append("--pool=solo")

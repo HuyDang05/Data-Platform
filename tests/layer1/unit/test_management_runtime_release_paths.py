@@ -321,7 +321,11 @@ def test_candidate_decision_enforces_review_gate_then_approves() -> None:
         )
 
     candidate = _candidate(state="READY")
-    session = _Session(scalars=[candidate, 0], executes=[[], []])
+    session = _Session(
+        scalars=[candidate, 0],
+        executes=[[], []],
+        gets={(SourceRow, candidate.source_id): SimpleNamespace(business_owner_id="data-owner")},
+    )
     projection = _facade(session).decide_candidate(
         str(candidate.candidate_id),
         action="APPROVE",
@@ -399,9 +403,20 @@ def test_read_models_return_runs_assets_candidates_manifests_and_audit() -> None
     assert assets[0]["asset_id"] == _asset_id(candidate)
     assert assets[0]["hierarchy"][0]["kind"] == "DRIVE"
 
-    candidate_session = _Session(executes=[[candidate], []], scalars=[0])
+    candidate_session = _Session(
+        executes=[[candidate], []],
+        scalars=[0],
+        gets={(SourceRow, candidate.source_id): SimpleNamespace(business_owner_id="data-owner")},
+    )
     candidates, _ = _facade(candidate_session).list_candidates("thesis-org")
     assert candidates[0]["publication_gate"] == "READY_FOR_PUBLICATION"
+    assert candidates[0]["publication_blockers"] == []
+
+    blocked_session = _Session(executes=[[candidate], []], scalars=[0])
+    blocked, _ = _facade(blocked_session).list_candidates("thesis-org")
+    assert blocked[0]["publication_gate"] == "BUSINESS_OWNER_REQUIRED"
+    assert blocked[0]["publication_blockers"] == ["BUSINESS_OWNER_REQUIRED"]
+    assert "PUBLISH" not in blocked[0]["allowed_actions"]
 
     manifest_session = _Session(executes=[[manifest]], scalars=[reference])
     manifests, _ = _facade(manifest_session).manifests(str(candidate.source_id), "thesis-org")

@@ -324,10 +324,15 @@ class Layer1ManagementFacade:
         roles = frozenset(
             item.strip() for item in str(body.get("roles", "")).split(",") if item.strip()
         )
-        owner_id = str(body["technical_owner_id"])
+        owner_id = str(body["technical_owner_id"]).strip()
+        business_owner_id = str(body["business_owner_id"]).strip()
+        if not owner_id or not business_owner_id:
+            raise ValueError("technical and business owners are required")
         register = RegisterSource(
             self._uow_factory,
-            _RequestOwnerDirectory(organization_id, frozenset({owner_id})),
+            _RequestOwnerDirectory(
+                organization_id, frozenset({owner_id, business_owner_id})
+            ),
             self._vault,
             SystemUuid7Generator(),
             self._descriptors,
@@ -339,7 +344,7 @@ class Layer1ManagementFacade:
                 display_name=DisplayName.parse(str(body["display_name"])),
                 configuration=cast(ConfigurationInput, binding.parse_configuration(body)),
                 technical_owner_id=OwnerId(owner_id),
-                business_owner_id=None,
+                business_owner_id=OwnerId(business_owner_id),
             ),
             CommandMetadata(
                 context=context,
@@ -382,6 +387,7 @@ class Layer1ManagementFacade:
             if discovery or validation
             else None,
             "technical_owner_id": source.technical_owner_id,
+            "business_owner_id": source.business_owner_id,
             "updated_at": self._iso(source.updated_at),
             "credential_ref": str(history[-1]["credential_ref_id"]) if history else "",
             "configuration": history[-1] if history else {},
@@ -1452,6 +1458,8 @@ class Layer1ManagementFacade:
     def _candidate_projection(cls, session: Any, row: ManifestCandidateRow) -> dict[str, Any]:
         assets = cls._candidate_assets(session, row)
         review_required = any(item["eligibility_state"] == "NEEDS_REVIEW" for item in assets)
+        source = session.get(SourceRow, row.source_id)
+        business_owner_ready = bool(source and source.business_owner_id)
         current_version = session.scalar(
             select(func.coalesce(func.max(SourceManifestRow.manifest_version), 0)).where(
                 SourceManifestRow.source_id == row.source_id
@@ -1462,8 +1470,9 @@ class Layer1ManagementFacade:
             allowed = ["REVIEW_ASSET", "REJECT", "REQUEST_CHANGES"]
             if not review_required:
                 allowed.append("APPROVE")
-        elif row.state == "APPROVED":
+        elif row.state == "APPROVED" and business_owner_ready:
             allowed = ["PUBLISH"]
+        publication_blockers = [] if business_owner_ready else ["BUSINESS_OWNER_REQUIRED"]
         return {
             "candidate_id": str(row.candidate_id),
             "source_id": str(row.source_id),
@@ -1478,11 +1487,16 @@ class Layer1ManagementFacade:
             "assets": assets,
             "decision_version": row.decision_version,
             "expected_manifest_version": int(current_version or 0),
-            "publication_gate": "REVIEW_REQUIRED"
-            if review_required
-            else "READY_FOR_PUBLICATION"
-            if row.state == "APPROVED"
-            else "READY_FOR_REVIEW",
+            "publication_gate": (
+                "BUSINESS_OWNER_REQUIRED"
+                if not business_owner_ready
+                else "REVIEW_REQUIRED"
+                if review_required
+                else "READY_FOR_PUBLICATION"
+                if row.state == "APPROVED"
+                else "READY_FOR_REVIEW"
+            ),
+            "publication_blockers": publication_blockers,
             "allowed_actions": allowed,
         }
 

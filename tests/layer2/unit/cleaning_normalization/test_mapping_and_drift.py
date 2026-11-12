@@ -35,3 +35,15 @@ def test_mapping_is_exact_and_unknowns_are_reviewable() -> None:
     assert map_enum(decision.rule, "X") == (None, "UNMAPPED_ENUM")
     unknown = select_rule(policy(), "new_field")
     assert unknown.observation_code == "UNMAPPED_FIELD" and unknown.review_required
+
+
+def test_explicit_ignore_policy_does_not_create_unknown_observations() -> None:
+    ignored = policy().model_copy(
+        update={"unknown_field_action": UnknownFieldAction.IGNORE}
+    )
+
+    decision = select_rule(ignored, "new_field")
+
+    assert decision.rule is None
+    assert decision.observation_code is None
+    assert decision.review_required is False

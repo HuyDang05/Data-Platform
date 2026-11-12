@@ -33,6 +33,7 @@ class CaseMode(StrEnum):
 class UnknownFieldAction(StrEnum):
     OBSERVE_AND_REVIEW = "OBSERVE_AND_REVIEW"
     REJECT = "REJECT"
+    IGNORE = "IGNORE"
 
 
 class InvalidValueAction(StrEnum):

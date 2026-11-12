@@ -49,3 +49,20 @@ def test_sql_policy_catalog_survives_adapter_restart() -> None:
     assert restarted.list_policies("org-a") == first.list_policies("org-a")
     assert restarted.list_assignments("org-a") == first.list_assignments("org-a")
     assert restarted.list_policies("org-b") == []
+
+
+def test_development_policy_can_be_shared_without_sharing_tenant_data() -> None:
+    catalog = InMemoryPolicyCatalog()
+    seed_development_resolution_catalog(catalog, "*")
+
+    resolved = catalog.resolve_runtime(
+        "thesis-org",
+        mapping_policy_id="development-raw_envelope_batch-mapping",
+        mapping_policy_version="1.0",
+        input_kind="RAW_ENVELOPE_BATCH",
+        source_id="source",
+        asset_id="asset",
+    )
+
+    assert resolved.schema.input_kind == "RAW_ENVELOPE_BATCH"
+    assert resolved.record.state.value == "REVIEW_ONLY"
