@@ -1,1 +1,1 @@
-"""PostgreSQL adapter boundary; NOT_IMPLEMENTED."""
+"""Legacy namespace; PostgreSQL implementation moved to connector_adapters.infrastructure."""

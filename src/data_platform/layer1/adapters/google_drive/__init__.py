@@ -1,1 +1,1 @@
-"""Google Drive adapter boundary; NOT_IMPLEMENTED."""
+"""Legacy namespace; Google Drive implementation moved to connector_adapters.infrastructure."""

@@ -1,6 +1,6 @@
 # Layer 1 — Integration & Connector
 
-Status: **MODULE-LOCAL / INCOMPLETE / GLOBALLY DISABLED**.
+Status: **IMPLEMENTED / CAPABILITY-GATED / LIVE ACCEPTANCE PENDING**.
 
 Layer 1 contains exactly three module ownership boundaries:
 
@@ -17,11 +17,11 @@ Layer 1 may import foundation/shared public packages. It must not import another
 application, repository, ORM or infrastructure. Inter-layer communication uses versioned public
 contracts only.
 
-The repository now has module-local M01/M02/M03 contracts, domain/application code, persistence,
-routers, worker shells, migrations, and a partial PostgreSQL metadata adapter. These pieces are not
-composed into `data_platform.bootstrap`: M01/M03 routers are unmounted, Layer 1 worker tasks are
-unregistered, M03 HTTP handlers still return stub values, operational PostgreSQL/security/recovery
-evidence is incomplete, and `LAYER1_IMPLEMENTED` remains `False`. See
-`integration/layer1/layer1-operational-gap-report.md` for the P0 inventory. Do not claim CP03 or
-Layer 1 completion from module-local tests.
+The repository has executable M01/M02/M03 contracts, domain/application code, persistence,
+routers, workers, migrations, management projections and provider runtime factories. Composition
+is capability-gated: a connector can be visible without being enabled for source creation or live
+execution. MongoDB and Google Drive have exact adapter bindings; other connector states come from
+the runtime catalog. Production completion still requires owner-supplied provider, restart,
+security and recovery evidence. Historical P0 inventories under `integration/layer1` describe the
+state at their recorded checkpoint and are not the current implementation status.
 

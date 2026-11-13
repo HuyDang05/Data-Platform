@@ -21,7 +21,7 @@ const stateMeta: Record<string, StateMeta> = {
   CANCELLED: {label: 'Đã dừng', color: 'default', description: 'Run hoặc bước đã được đóng an toàn; output đã commit vẫn được giữ.', icon: <MinusCircleOutlined />},
   AVAILABLE: {label: 'Khả dụng', color: 'success', description: 'Module đã được đăng ký và có thể xử lý.', icon: <CheckCircleOutlined />},
   NOT_REGISTERED: {label: 'Chưa đăng ký worker', color: 'warning', description: 'Module có code nhưng worker chưa được bật trong runtime này.', icon: <ExclamationCircleOutlined />},
-  NOT_IMPLEMENTED: {label: 'Chưa triển khai', color: 'default', description: 'Module thuộc lộ trình tương lai, không phải lỗi runtime.', icon: <InfoCircleOutlined />},
+  NOT_IMPLEMENTED: {label: 'Route chưa hỗ trợ', color: 'default', description: 'Trạng thái tương thích cho sub-capability/route; không mô tả mức hoàn thành của toàn module.', icon: <InfoCircleOutlined />},
   BLOCKED_CONFIGURATION: {label: 'Thiếu cấu hình', color: 'warning', description: 'Implementation tồn tại nhưng thiếu profile hoặc cấu hình operator.', icon: <ExclamationCircleOutlined />},
   WAITING_REVIEW: {label: 'Chờ review', color: 'gold', description: 'Workflow đang chờ quyết định human review.', icon: <ClockCircleOutlined />},
   WAITING_DEPENDENCY: {label: 'Chờ dependency', color: 'gold', description: 'Workflow đang chờ output hoặc effect tiền nhiệm.', icon: <ClockCircleOutlined />},

@@ -20,6 +20,14 @@ def test_capability_matrices_are_safe_and_visible_to_layer5() -> None:
     }
     assert any(item.reason_code == "L2-M03-OCR-NOT-AVAILABLE" for item in M03)
     projection = project_layer2_capabilities()
+    assert projection["status_schema_version"] == "2.0"
+    statuses = projection["module_statuses"]
+    assert set(statuses) == {f"L2-M{number:02d}" for number in range(1, 9)}
+    assert {status["implementation_status"] for status in statuses.values()} == {
+        "IMPLEMENTED"
+    }
+    assert statuses["L2-M08"]["runtime_status"] == "NOT_CONFIGURED"
+    assert statuses["L2-M08"]["production_status"] == "PENDING_LIVE_EVIDENCE"
     assert projection["reason_messages_vi"]["L2-M03-OCR-NOT-AVAILABLE"]
     assert "L2-M02" in projection["modules"] and "L2-M03" in projection["modules"]
     assert any(
@@ -47,3 +55,13 @@ def test_extended_capabilities_keep_runtime_and_publication_readiness_distinct()
     assert projection["L2-M07"]["final_publication_available"] is True
     assert projection["L2-M08"]["quality_bundle_configured"] is True
     assert projection["L2-M08"]["final_publication_available"] is False
+
+
+def test_module_status_does_not_downgrade_implemented_code_when_runtime_is_unconfigured() -> None:
+    projection = project_layer2_capabilities(
+        {"L2-M06": {"state": "NOT_CONFIGURED", "configured": False, "worker_ready": False}}
+    )
+    status = projection["module_statuses"]["L2-M06"]
+    assert status["implementation_status"] == "IMPLEMENTED"
+    assert status["runtime_status"] == "NOT_CONFIGURED"
+    assert status["configured"] is False

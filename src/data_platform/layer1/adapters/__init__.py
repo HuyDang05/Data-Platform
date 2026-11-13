@@ -1,1 +1,1 @@
-"""Layer 1 adapter package; NOT_IMPLEMENTED."""
+"""Legacy namespace; active adapters live in layer1.connector_adapters.infrastructure."""

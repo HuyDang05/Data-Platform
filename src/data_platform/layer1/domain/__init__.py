@@ -1,1 +1,1 @@
-"""Pure Layer 1 domain package; NOT_IMPLEMENTED."""
+"""Compatibility namespace; domain models live in the owning Layer 1 modules."""

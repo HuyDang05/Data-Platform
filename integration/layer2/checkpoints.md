@@ -72,6 +72,15 @@ browser surface, live sources/models, PostgreSQL/broker recovery, 100-concurrent
 scaling, chaos, and a real Layer 3 consumer remain unverified. See
 `evidence/system-completion/P7.md` and `P7-operations-runbook.md`.
 
+## Status reconciliation - 2026-11-13
+
+The current source contains executable M01-M08 modules. The management capability API now reports
+implementation, runtime configuration, worker readiness, local verification and production
+evidence independently. M06-M08 are `IMPLEMENTED`; the default process remains `NOT_CONFIGURED`
+for their explicit profiles/bindings, and no production completion is claimed. The P7 evidence
+above remains an immutable record of that run; current human-readable status is indexed in
+`docs/module-status.md`.
+
 ## P7 reconciliation - 2026-11-08
 
 P7 reran the repository from the current working tree on HEAD `8c19bc6`. Architecture, contract,

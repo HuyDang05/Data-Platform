@@ -2,9 +2,9 @@
 
 ## Status and scope
 
-Wave 4 supplies a production-like durability seam for the implemented M01-M05 runtime. It does
-not make Layer 2 complete: M06, M07 and M08 are absent, so every Layer 3 handoff remains
-`BLOCKED_INCOMPLETE_LAYER2`. There is no force-publish operation. Live MongoDB Atlas and Google
+Wave 4 supplies a production-like durability seam originally scoped to M01-M05. Layer 2 M06,
+M07 and M08 are now implemented, but this profile does not configure or provide live acceptance
+for them, so every Layer 3 handoff remains `BLOCKED_INCOMPLETE_LAYER2`. There is no force-publish operation. Live MongoDB Atlas and Google
 Drive acceptance are `PENDING` until dedicated credentials and synthetic datasets are supplied.
 
 | Capability | Status |
@@ -41,8 +41,8 @@ share one database transaction; retries use deterministic catalog/handoff IDs an
 organization-scoped idempotency key. A conflicting checksum is rejected.
 
 The outbox contains only immutable identity, version, checksum, lineage and completeness state.
-M01-M05 output is intermediate. Until M06-M08 exist, acknowledgement cannot turn it into a final
-Layer 3-visible artifact.
+M01-M05 output is intermediate. Until M06-M08 bindings and final-publication evidence are active,
+acknowledgement cannot turn it into a final Layer 3-visible artifact.
 
 ## Reconciliation, retention and recovery
 
@@ -82,7 +82,7 @@ timestamps, counts and checksums; never record raw data or secrets. If secrets a
 
 ## Known limitations
 
-- M06-M08 and a real Layer 3 consumer do not exist.
+- M06-M08 code exists; production runtime profiles, live evidence and a real Layer 3 consumer are missing.
 - S3/MinIO, live PostgreSQL, Atlas and Drive have no Wave 4 live evidence in this workspace.
 - Object reconciliation reads each bounded ciphertext to verify its checksum; tune the limit for
   large artifacts.

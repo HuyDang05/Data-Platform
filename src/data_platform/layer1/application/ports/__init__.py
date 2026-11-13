@@ -1,1 +1,1 @@
-"""Layer 1 application port package; NOT_IMPLEMENTED."""
+"""Compatibility namespace; active ports live in the owning Layer 1 modules."""

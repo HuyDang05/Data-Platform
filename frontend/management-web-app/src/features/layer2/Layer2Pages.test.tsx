@@ -69,10 +69,17 @@ describe('Layer 2 management pages', () => {
     vi.mocked(management.getLayer2Overview).mockResolvedValue({
       total_runs: 2, total_attempts: 4, running_runs: 1, failed_runs: 0, completed_m01_m05_runs: 1,
       processed_assets: 4, normalized_outputs: 4, entity_outputs: 1, needs_review: 0, quarantined_assets: 0,
-      attention: [], runtime: {'L2-M01': 'AVAILABLE', 'L2-M03': 'NOT_REGISTERED', 'L2-M08': 'NOT_IMPLEMENTED'},
+      attention: [], runtime: {'L2-M01': 'AVAILABLE', 'L2-M03': 'NOT_CONFIGURED', 'L2-M08': 'NOT_CONFIGURED'},
       completion_label: 'Hoàn thành phạm vi M01–M05',
     });
     vi.mocked(management.getLayer2Capabilities).mockResolvedValue({
+      status_schema_version: '2.0',
+      module_statuses: Object.fromEntries(Array.from({length: 8}, (_, index) => {
+        const module = `L2-M${String(index + 1).padStart(2, '0')}`;
+        const ready = module === 'L2-M01';
+        return [module, {module_id: module, display_name: module, implementation_status: 'IMPLEMENTED', runtime_status: ready ? 'AVAILABLE' : 'NOT_CONFIGURED', configured: ready, worker_ready: ready, verification_status: 'LOCAL_AUTOMATED_VERIFIED', production_status: 'PENDING_LIVE_EVIDENCE', blocking_reason: ready ? null : 'RUNTIME_NOT_CONFIGURED', required_action: null}];
+      })),
+      status_legend: {},
       modules: {
         'L2-M01': {implemented: true, configured: true, worker_ready: true},
         'L2-M03': {implemented: true, configured: false, worker_ready: false, blocking_reason: 'NOT_REGISTERED'},
@@ -82,7 +89,8 @@ describe('Layer 2 management pages', () => {
     });
     renderPage(<Layer2OverviewPage />);
     expect(await screen.findByText('Tổng quan xử lý dữ liệu')).toBeInTheDocument();
-    expect(screen.getAllByText('Thiếu cấu hình').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Runtime: Chưa cấu hình').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Code: Đã triển khai')).toHaveLength(8);
     expect(screen.getAllByText('Worker chưa sẵn sàng').length).toBeGreaterThan(0);
     expect(screen.getByText('Không có workflow hiện hành cần chú ý')).toBeInTheDocument();
   });

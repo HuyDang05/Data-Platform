@@ -47,7 +47,7 @@ feature spec.
 | M07 chunk/citation/policy/read contracts V1 | L2-M07 | L2-M08/L5/future retrieval | DRAFT / LOCAL CONTRACT+DETERMINISTIC VERIFIED |
 | M07 embedding profile/descriptor/result/vector-reference contracts V1 | L2-M07 | L2-M08/artifact port/future Layer 3 | DRAFT / LOCAL FAKE+INTEGRITY VERIFIED / REAL MODEL BLOCKED |
 | `StageArtifactRequestV2` / `ArtifactCatalogReferenceV2` | Layer 2 publication seam | M01-M08 application services and operations | CANDIDATE / LOCAL PRODUCER-STORAGE VERIFIED / LIVE S3 PENDING |
-| `Layer3HandoffV2` | Layer 2 publication seam | Future real Layer 3 consumer | CANDIDATE / REFERENCE-ONLY CONTRACT VERIFIED / REAL CONSUMER AND M06-M08 PENDING |
+| `Layer3HandoffV2` | Layer 2 publication seam | Future real Layer 3 consumer | CANDIDATE / REFERENCE-ONLY CONTRACT VERIFIED / REAL CONSUMER AND M06-M08 LIVE CONFIGURATION PENDING |
 | `PublicationAcknowledgementV2` | Future Layer 3 consumer | Layer 2 publication seam | CANDIDATE / LOCAL IDEMPOTENCY VERIFIED / REAL CONSUMER PENDING |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
@@ -91,5 +91,5 @@ and a production Layer 3 consumer are not verified. No vector index is owned or 
 
 Wave 4 V2 entries are additive and do not change V1 semantics. They remain `CANDIDATE`, not
 `STABLE`: live PostgreSQL/S3, provider E2E, a real Layer 3 consumer, full replay/failure evidence
-and M06-M08 completion are missing. Rollback keeps V1 and disables the Wave 4 capability gate;
+and M06-M08 live configuration/final-publication evidence are missing. Rollback keeps V1 and disables the Wave 4 capability gate;
 published V2 metadata is retained for roll-forward migration.

@@ -53,6 +53,14 @@ export const qualityReportSchema = z.object({
 }).passthrough();
 
 export const layer2CapabilitiesSchema = z.object({
+  status_schema_version: z.string().default('1.0'),
+  module_statuses: z.record(z.string(), z.object({
+    module_id: z.string(), display_name: z.string(), implementation_status: z.string(),
+    runtime_status: z.string(), configured: z.boolean(), worker_ready: z.boolean(),
+    verification_status: z.string(), production_status: z.string(),
+    blocking_reason: z.string().nullable().optional(), required_action: z.string().nullable().optional(),
+  }).passthrough()).default({}),
+  status_legend: z.record(z.string(), z.string()).default({}),
   modules: z.record(z.string(), z.unknown()),
   reason_messages_vi: z.record(z.string(), z.string()).default({}),
 });

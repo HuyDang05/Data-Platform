@@ -24,7 +24,7 @@
 | Layer 1 migration head | `l1m03_0002`; automated head check passes; fresh/upgrade live cutover evidence pending |
 | Layer 1 contracts | Mixed DRAFT/implemented; see `integration/layer1/contract-registry.md` |
 | Six core connector adapters | Injected-client metadata adapters; all `BETA`, VIEW-only |
-| Layer 2 foundation | importable skeleton; business runtime absent |
+| Layer 2 modules | M01-M08 implemented; M06-M08 not configured by default; live production evidence pending |
 
 PyMongo is now pinned for the MongoDB Atlas onboarding increment; the other provider SDKs remain
 outside the core dependency set. Adapters consume narrow injected client protocols. Live-provider

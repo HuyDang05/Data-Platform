@@ -1,1 +1,1 @@
-"""MongoDB adapter boundary; NOT_IMPLEMENTED."""
+"""Legacy namespace; MongoDB implementation moved to connector_adapters.infrastructure."""

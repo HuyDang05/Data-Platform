@@ -26,8 +26,23 @@ class FakeStore:
             return None
         return self.snapshot
 
+    def get_snapshots(
+        self, organization_id: str, snapshot_ids: tuple[UUID, ...]
+    ) -> dict[UUID, Any]:
+        snapshot = self.get_snapshot(organization_id, self.snapshot.snapshot_id)
+        return (
+            {self.snapshot.snapshot_id: snapshot}
+            if snapshot is not None and self.snapshot.snapshot_id in snapshot_ids
+            else {}
+        )
+
     def list_steps(self, organization_id: str, run_id: UUID) -> tuple[Any, ...]:
         return self.steps.get(run_id, ()) if organization_id == "org-a" else ()
+
+    def list_steps_for_runs(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, tuple[Any, ...]]:
+        return {run_id: self.list_steps(organization_id, run_id) for run_id in run_ids}
 
 
 class FakeUow(AbstractContextManager[Any]):
@@ -52,7 +67,11 @@ class FakeWorkflow:
 
 
 class FakeLayer1:
+    def __init__(self) -> None:
+        self.source_calls = 0
+
     def source(self, source_id: str, organization_id: str) -> dict[str, Any]:
+        self.source_calls += 1
         assert source_id == str(UUID(int=20))
         if organization_id != "org-a":
             raise LookupError
@@ -238,6 +257,7 @@ def test_run_projection_groups_replay_lineage_without_deleting_history() -> None
     assert runs[0]["is_historical"] is True
     assert runs[1]["run_id"] == str(replay_id)
     assert runs[1]["is_latest_attempt"] is True
+    assert facade._layer1.source_calls == 1
 
 
 def test_asset_step_artifact_projection_is_related_deterministic_and_safe() -> None:

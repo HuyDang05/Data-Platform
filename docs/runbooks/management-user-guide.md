@@ -21,8 +21,9 @@ provider evidence. The source wizard therefore remains correctly locked in the d
 
 `/layer2` summarizes only current replay lineages. Output totals prefer successful current
 attempts, so partial artifacts from failed or cancelled historical attempts are not silently mixed
-into the headline metrics. M01-M05 runtime availability is separate from the future M06-M08 group;
-`NOT_IMPLEMENTED` is roadmap state rather than an incident.
+into the headline metrics. All M01-M08 modules are implemented. The overview deliberately shows
+implementation, runtime configuration, worker readiness and production evidence separately;
+`NOT_CONFIGURED` means the current process lacks a profile or binding, not that source code is absent.
 
 `/layer2/runs` groups attempts by `root_run_id`. The main row is the current/latest attempt; enable
 **Hiển thị lịch sử replay** and expand the row for immutable prior attempts and their partial-output
@@ -43,7 +44,8 @@ M05 currently runs in conservative singleton mode with auto-link disabled. When 
 reader returns canonical snapshots, `/layer2/entities` is an Entity Explorer. Otherwise it is
 explicitly labelled **Kết quả xử lý M05** and each row is a batch artifact, not an entity. Missing
 pair decisions are shown as **Chưa có pair decision**; the UI never fabricates `UNAVAILABLE` as a
-decision. M08 review controls are absent until a real review backend exists.
+decision. M08 review and publication controls use the v2 quality backend. They remain unavailable
+when the quality runtime, authorization context or publication profile is not configured.
 
 **Dừng run** preserves the manifest and committed outputs. **Chạy lại manifest** creates a new run
 ID for the same immutable manifest and preserves the prior run for audit. If source data changed,

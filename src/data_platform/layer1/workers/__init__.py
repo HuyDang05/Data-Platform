@@ -1,1 +1,1 @@
-"""Layer 1 worker package; NOT_IMPLEMENTED."""
+"""Compatibility namespace; active workers live in the owning Layer 1 module packages."""

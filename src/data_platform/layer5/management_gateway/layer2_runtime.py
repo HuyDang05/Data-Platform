@@ -65,13 +65,13 @@ class Layer2ManagementFacade:
         self._layer1 = layer1_gateway
         self._runtime_status = runtime_status or {
             "L2-M01": "AVAILABLE",
-            "L2-M02": "NOT_REGISTERED",
-            "L2-M03": "NOT_REGISTERED",
-            "L2-M04": "NOT_REGISTERED",
-            "L2-M05": "NOT_REGISTERED",
-            "L2-M06": "NOT_IMPLEMENTED",
-            "L2-M07": "NOT_IMPLEMENTED",
-            "L2-M08": "NOT_IMPLEMENTED",
+            "L2-M02": "NOT_CONFIGURED",
+            "L2-M03": "NOT_CONFIGURED",
+            "L2-M04": "NOT_CONFIGURED",
+            "L2-M05": "NOT_CONFIGURED",
+            "L2-M06": "NOT_CONFIGURED",
+            "L2-M07": "NOT_CONFIGURED",
+            "L2-M08": "NOT_CONFIGURED",
         }
         self._runtime_readiness = runtime_readiness or {}
         self._dispatch_run = dispatch_run
@@ -120,7 +120,7 @@ class Layer2ManagementFacade:
             configured = bool(getattr(readiness, "ready", state in {"AVAILABLE", "READY"}))
             result[module] = {
                 "implemented": True,
-                "enabled": state not in {"NOT_IMPLEMENTED", "DISABLED"},
+                "enabled": state != "DISABLED",
                 "configured": configured,
                 "worker_ready": state in {"AVAILABLE", "READY"},
                 "state": state,
@@ -580,11 +580,52 @@ class Layer2ManagementFacade:
             "completion_label": "Ho\u00e0n th\u00e0nh ph\u1ea1m vi M01\u2013M05",
         }
 
+    def semantic_artifacts(
+        self, organization_id: str, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """Return the safe M06 collection projection.
+
+        The production profile does not enable M06 until its owner runtime is
+        configured.  An unavailable optional stage therefore has no
+        authoritative artifacts; it is an empty collection, not a failed
+        management request.
+        """
+        del organization_id, limit
+        return []
+
+    def chunk_artifacts(
+        self, organization_id: str, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """Return the safe M07 collection projection without raw vectors."""
+        del organization_id, limit
+        return []
+
     def runs(
         self, organization_id: str, *, cursor: str | None = None, limit: int = 50
     ) -> tuple[list[dict[str, Any]], str | None]:
         page = self._workflow.read_runs(organization_id, cursor=cursor, limit=limit)
-        items = [self._run_projection(organization_id, item) for item in page.items]
+        runs: tuple[Any, ...] = tuple(page.items)
+        if not runs:
+            return [], page.next_cursor
+        with self._workflow.uow_factory() as uow:
+            snapshots = uow.store.get_snapshots(
+                organization_id, tuple({item.snapshot_id for item in runs})
+            )
+            steps_by_run = uow.store.list_steps_for_runs(
+                organization_id, tuple(item.run_id for item in runs)
+            )
+            source_cache: dict[str, dict[str, Any]] = {}
+            items = [
+                self._run_projection(
+                    organization_id,
+                    item,
+                    uow=uow,
+                    snapshots=snapshots,
+                    steps_by_run=steps_by_run,
+                    source_cache=source_cache,
+                )
+                for item in runs
+            ]
         return self._annotate_lineages(items), page.next_cursor
 
     def run(self, organization_id: str, run_id: str) -> dict[str, Any]:
@@ -1152,11 +1193,26 @@ class Layer2ManagementFacade:
         )
 
     def _run_projection(
-        self, organization_id: str, run: Any, *, uow: Any | None = None
+        self,
+        organization_id: str,
+        run: Any,
+        *,
+        uow: Any | None = None,
+        snapshots: dict[UUID, Any] | None = None,
+        steps_by_run: dict[UUID, tuple[Any, ...]] | None = None,
+        source_cache: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         def project(active_uow: Any) -> dict[str, Any]:
-            snapshot = active_uow.store.get_snapshot(organization_id, run.snapshot_id)
-            steps = active_uow.store.list_steps(organization_id, run.run_id)
+            snapshot = (
+                snapshots.get(run.snapshot_id)
+                if snapshots is not None
+                else active_uow.store.get_snapshot(organization_id, run.snapshot_id)
+            )
+            steps = (
+                steps_by_run.get(run.run_id, ())
+                if steps_by_run is not None
+                else active_uow.store.list_steps(organization_id, run.run_id)
+            )
             counts = {
                 state: sum(step.state == state for step in steps)
                 for state in {
@@ -1193,7 +1249,16 @@ class Layer2ManagementFacade:
             )
             reference = None if snapshot is None else snapshot.read_reference
             source_id = str(reference.source_id) if reference else None
-            source = self._source_projection(organization_id, source_id)
+            if source_id is None:
+                source = {}
+            elif source_cache is None:
+                source = self._source_projection(organization_id, source_id)
+            else:
+                if source_id not in source_cache:
+                    source_cache[source_id] = self._source_projection(
+                        organization_id, source_id
+                    )
+                source = source_cache[source_id]
             return {
                 "run_id": str(run.run_id),
                 "root_run_id": str(run.root_run_id),

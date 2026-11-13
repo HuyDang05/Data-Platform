@@ -1,1 +1,1 @@
-"""Layer 1 application package; NOT_IMPLEMENTED."""
+"""Compatibility namespace; application services live in the owning Layer 1 modules."""

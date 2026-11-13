@@ -28,7 +28,16 @@ export function Layer2OverviewPage() {
   if (query.isError) return failure(query.error);
   if (!query.data) return <Card loading />;
   const data = query.data;
-  const moduleCapabilities = capabilities.data?.modules ?? {};
+  const moduleCapabilities = capabilities.data?.module_statuses ?? {};
+  const statusRows = Object.keys(moduleCapabilities).length
+    ? Object.entries(moduleCapabilities)
+    : Object.entries(data.runtime).map(([module, runtimeStatus]) => [module, {
+        module_id: module, display_name: moduleNames[module] ?? module,
+        implementation_status: 'IMPLEMENTED', runtime_status: runtimeStatus,
+        configured: false, worker_ready: false,
+        verification_status: 'UNKNOWN', production_status: 'PENDING_LIVE_EVIDENCE',
+        blocking_reason: null, required_action: null,
+      }] as const);
   return <div className="page-stack layer2-page">
     <PageHeading eyebrow="LAYER 2 · OPERATOR CONSOLE" title="Tổng quan xử lý dữ liệu" description="Theo dõi implementation, cấu hình, worker readiness và workflow M01–M08 từ backend." actions={<Space><Link to="/layer2/reviews"><Button>Review queue</Button></Link><Link to="/layer2/runs"><Button type="primary">Processing runs</Button></Link></Space>} />
     <Row gutter={[16, 16]}>{[
@@ -36,8 +45,9 @@ export function Layer2OverviewPage() {
       ['Asset đã xử lý', data.processed_assets, <DatabaseOutlined />], ['Workflow thất bại', data.failed_runs, <AlertOutlined />],
       ['Batch đã chuẩn hóa', data.normalized_outputs, <FileSearchOutlined />], ['Output M05', data.entity_outputs, <NodeIndexOutlined />],
     ].map(([title, value, icon]) => <Col xs={24} sm={12} lg={8} key={String(title)}><Card className="summary-card"><Space align="start"><span className="summary-icon">{icon}</span><Statistic title={title} value={value as number} /></Space></Card></Col>)}</Row>
-    <Card title="Readiness M01–M08" extra={<Tooltip title="Implemented, configured và worker ready là các trạng thái độc lập."><SafetyCertificateOutlined /></Tooltip>}>
-      <Row gutter={[12, 12]}>{Object.entries(data.runtime).map(([module, state]) => {const capability = moduleCapabilities[module] as Record<string, unknown> | undefined; return <Col xs={24} md={12} xl={8} key={module}><div className="module-status module-readiness"><div><Typography.Text strong>{moduleNames[module] ?? module}</Typography.Text><Typography.Text type="secondary">{module}</Typography.Text><Space wrap><Tag color={capability?.implemented ? 'blue' : undefined}>Code {capability?.implemented ? 'có' : 'chưa xác nhận'}</Tag><Tag color={capability?.configured ? 'cyan' : 'gold'}>{capability?.configured ? 'Đã cấu hình' : 'Thiếu cấu hình'}</Tag><Tag color={capability?.worker_ready ? 'success' : 'warning'}>{capability?.worker_ready ? 'Worker sẵn sàng' : 'Worker chưa sẵn sàng'}</Tag></Space>{typeof capability?.blocking_reason === 'string' && capability.blocking_reason && <Typography.Text type="danger">{capability.blocking_reason}</Typography.Text>}{typeof capability?.required_action === 'string' && capability.required_action && <Typography.Text type="secondary">Cần: {capability.required_action}</Typography.Text>}</div><StatusTag state={state} /></div></Col>;})}</Row>
+    <Card title="Trạng thái M01–M08" extra={<Tooltip title="Trạng thái code, runtime, xác minh và production là bốn khái niệm độc lập."><SafetyCertificateOutlined /></Tooltip>}>
+      <Alert type="info" showIcon title="Code đã hoàn thành không đồng nghĩa runtime hiện tại đã được cấu hình hoặc đã có bằng chứng production." style={{marginBottom: 12}} />
+      <Row gutter={[12, 12]}>{statusRows.map(([module, capability]) => <Col xs={24} md={12} xl={8} key={module}><div className="module-status module-readiness"><div><Typography.Text strong>{moduleNames[module] ?? capability.display_name}</Typography.Text><Typography.Text type="secondary">{module}</Typography.Text><Space wrap><Tag color="blue">Code: Đã triển khai</Tag><Tag color={capability.configured ? 'cyan' : 'gold'}>Runtime: {capability.configured ? 'Đã cấu hình' : 'Chưa cấu hình'}</Tag><Tag color={capability.worker_ready ? 'success' : 'warning'}>{capability.worker_ready ? 'Worker sẵn sàng' : 'Worker chưa sẵn sàng'}</Tag><Tag color={capability.production_status === 'VERIFIED' ? 'success' : 'default'}>Production: {capability.production_status === 'VERIFIED' ? 'Đã xác minh' : 'Chờ bằng chứng live'}</Tag></Space>{capability.blocking_reason && <Typography.Text type="danger">{capability.blocking_reason}</Typography.Text>}{capability.required_action && <Typography.Text type="secondary">Cần: {capability.required_action}</Typography.Text>}</div><StatusTag state={capability.runtime_status} /></div></Col>)}</Row>
     </Card>
     <Card title="Cần chú ý" extra={<Link to="/layer2/runs">Mở danh sách run</Link>}>
       {data.attention.length ? <Space orientation="vertical" style={{width: '100%'}}>{data.attention.map((item, index) => <Alert key={`${String(item.kind)}-${index}`} type="warning" showIcon title={String(item.message ?? 'Cần kiểm tra')} action={item.run_id ? <Link to={`/layer2/runs/${String(item.run_id)}`}>Mở run</Link> : undefined} />)}</Space> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có workflow hiện hành cần chú ý" />}

@@ -90,6 +90,14 @@ class Layer2Stub:
     def overview(self, organization_id: str) -> dict[str, Any]:
         return {"organization_id": organization_id, "runtime": {"L2-M01": "AVAILABLE"}}
 
+    def semantic_artifacts(
+        self, organization_id: str, *, limit: int
+    ) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "semantic_id": "semantic-1"}][:limit]
+
+    def chunk_artifacts(self, organization_id: str, *, limit: int) -> list[dict[str, Any]]:
+        return [{"organization_id": organization_id, "chunk_id": "chunk-1"}][:limit]
+
     def runs(
         self, organization_id: str, *, cursor: str | None, limit: int
     ) -> tuple[list[dict[str, Any]], str | None]:
@@ -145,6 +153,19 @@ def test_layer2_read_namespace_is_tenant_scoped_and_distinct() -> None:
     assert overview.json()["organization_id"] == "org-a"
     assert runs.status_code == 200
     assert runs.json()["items"][0]["organization_id"] == "org-a"
+
+
+def test_optional_m06_m07_collections_are_real_routes_not_unavailable_fallbacks() -> None:
+    client = _client()
+    headers = {"X-Organization-ID": "org-a"}
+
+    semantics = client.get("/api/management/v1/layer2/semantics", headers=headers)
+    chunks = client.get("/api/management/v1/layer2/chunks", headers=headers)
+
+    assert semantics.status_code == 200
+    assert semantics.json()["items"][0]["semantic_id"] == "semantic-1"
+    assert chunks.status_code == 200
+    assert chunks.json()["items"][0]["chunk_id"] == "chunk-1"
 
 
 def test_platform_health_and_safe_operations_require_confirmation_and_idempotency() -> None:

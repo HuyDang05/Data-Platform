@@ -140,6 +140,15 @@ class InMemoryWorkflowStore:
     def get_snapshot(self, organization_id: str, snapshot_id: UUID) -> WorkflowSnapshot | None:
         return self.snapshots.get((organization_id, snapshot_id))
 
+    def get_snapshots(
+        self, organization_id: str, snapshot_ids: tuple[UUID, ...]
+    ) -> dict[UUID, WorkflowSnapshot]:
+        return {
+            snapshot_id: snapshot
+            for snapshot_id in snapshot_ids
+            if (snapshot := self.snapshots.get((organization_id, snapshot_id))) is not None
+        }
+
     def list_steps(self, organization_id: str, run_id: UUID) -> tuple[StepRun, ...]:
         return tuple(
             sorted(
@@ -151,6 +160,11 @@ class InMemoryWorkflowStore:
                 key=lambda item: item.node_key,
             )
         )
+
+    def list_steps_for_runs(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, tuple[StepRun, ...]]:
+        return {run_id: self.list_steps(organization_id, run_id) for run_id in run_ids}
 
     def get_step(self, organization_id: str, step_run_id: UUID) -> StepRun | None:
         return self.steps.get((organization_id, step_run_id))
@@ -444,6 +458,19 @@ class SqlWorkflowStore:
             else _load(_SNAPSHOT, row.domain_payload)
         )
 
+    def get_snapshots(
+        self, organization_id: str, snapshot_ids: tuple[UUID, ...]
+    ) -> dict[UUID, WorkflowSnapshot]:
+        if not snapshot_ids:
+            return {}
+        rows = self._session.scalars(
+            select(WorkflowSnapshotRow).where(
+                WorkflowSnapshotRow.organization_id == organization_id,
+                WorkflowSnapshotRow.snapshot_id.in_(snapshot_ids),
+            )
+        )
+        return {row.snapshot_id: _load(_SNAPSHOT, row.domain_payload) for row in rows}
+
     def list_steps(self, organization_id: str, run_id: UUID) -> tuple[StepRun, ...]:
         rows = self._session.scalars(
             select(StepRunRow)
@@ -454,6 +481,24 @@ class SqlWorkflowStore:
             .order_by(StepRunRow.node_key)
         )
         return tuple(_load(_STEP, row.domain_payload) for row in rows)
+
+    def list_steps_for_runs(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, tuple[StepRun, ...]]:
+        if not run_ids:
+            return {}
+        rows = self._session.scalars(
+            select(StepRunRow)
+            .where(
+                StepRunRow.organization_id == organization_id,
+                StepRunRow.run_id.in_(run_ids),
+            )
+            .order_by(StepRunRow.run_id, StepRunRow.node_key)
+        )
+        grouped: dict[UUID, list[StepRun]] = {run_id: [] for run_id in run_ids}
+        for row in rows:
+            grouped[row.run_id].append(_load(_STEP, row.domain_payload))
+        return {run_id: tuple(steps) for run_id, steps in grouped.items()}
 
     def get_step(self, organization_id: str, step_run_id: UUID) -> StepRun | None:
         row = self._session.get(StepRunRow, step_run_id)

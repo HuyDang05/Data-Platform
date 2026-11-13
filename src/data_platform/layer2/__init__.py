@@ -1,4 +1,4 @@
-"""Layer 2 foundation package; business behavior remains module-owned and absent."""
+"""Layer 2 boundary; executable business behavior is owned by modules M01 through M08."""
 
 from data_platform.layer2.composition import (
     Layer2CapabilityGate,

@@ -106,6 +106,22 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         return service.overview(organization_id)
 
+    @router.get("/layer2/semantics", response_model=Page)
+    def layer2_semantics(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        page_size: int = Query(default=100, ge=1, le=200),
+    ) -> Page:
+        return Page(items=service.semantic_artifacts(organization_id, limit=page_size))
+
+    @router.get("/layer2/chunks", response_model=Page)
+    def layer2_chunks(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        page_size: int = Query(default=100, ge=1, le=200),
+    ) -> Page:
+        return Page(items=service.chunk_artifacts(organization_id, limit=page_size))
+
     @router.get("/layer2/platform-health")
     def layer2_platform_health(
         service: Layer2Service,

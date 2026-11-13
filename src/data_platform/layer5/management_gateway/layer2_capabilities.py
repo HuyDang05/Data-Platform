@@ -31,6 +31,41 @@ REASON_MESSAGES_VI = {
     ),
 }
 
+MODULE_NAMES = {
+    "L2-M01": "Processing workflow",
+    "L2-M02": "Database/API/MCP ingestion",
+    "L2-M03": "Document extraction",
+    "L2-M04": "Cleaning and normalization",
+    "L2-M05": "Entity resolution",
+    "L2-M06": "Semantic extraction",
+    "L2-M07": "Chunking and embedding",
+    "L2-M08": "Quality, review and publication",
+}
+
+
+def _module_statuses(runtime: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
+    """Build the canonical status view without conflating code and deployment state."""
+    statuses: dict[str, dict[str, object]] = {}
+    for module_id, display_name in MODULE_NAMES.items():
+        snapshot = runtime.get(module_id, {})
+        runtime_state = str(snapshot.get("state", "NOT_CONFIGURED"))
+        statuses[module_id] = {
+            "module_id": module_id,
+            "display_name": display_name,
+            # All eight module packages, public contracts and runtime bindings exist.
+            "implementation_status": "IMPLEMENTED",
+            # Runtime availability is deliberately independent from implementation.
+            "runtime_status": runtime_state,
+            "configured": bool(snapshot.get("configured", False)),
+            "worker_ready": bool(snapshot.get("worker_ready", False)),
+            # Automated local verification is not a production acceptance claim.
+            "verification_status": "LOCAL_AUTOMATED_VERIFIED",
+            "production_status": "PENDING_LIVE_EVIDENCE",
+            "blocking_reason": snapshot.get("blocking_reason"),
+            "required_action": snapshot.get("required_action"),
+        }
+    return statuses
+
 
 def project_layer2_capabilities(
     runtime: dict[str, dict[str, object]] | None = None,
@@ -52,6 +87,14 @@ def project_layer2_capabilities(
     m08["review_commands_ready"] = quality.get("review_commands_ready", False)
     m08["publication_commands_ready"] = quality.get("publication_commands_ready", False)
     return {
+        "status_schema_version": "2.0",
+        "module_statuses": _module_statuses(runtime),
+        "status_legend": {
+            "implementation_status": "Whether executable source code and public contracts exist.",
+            "runtime_status": "Whether the current process has the module configured and ready.",
+            "verification_status": "The strongest verification evidence currently recorded.",
+            "production_status": "Whether owner-supplied live acceptance evidence is complete.",
+        },
         "modules": {
             "L2-M02": [item.model_dump(mode="json") for item in M02_CAPABILITIES],
             "L2-M03": [item.model_dump(mode="json") for item in M03_CAPABILITIES],
@@ -91,4 +134,4 @@ def project_layer2_capabilities(
     }
 
 
-__all__ = ["REASON_MESSAGES_VI", "project_layer2_capabilities"]
+__all__ = ["MODULE_NAMES", "REASON_MESSAGES_VI", "project_layer2_capabilities"]

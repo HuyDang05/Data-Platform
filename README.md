@@ -1,6 +1,8 @@
-# Data Platform — capability-gated Layer 1 transition
+# Data Platform — capability-gated management and processing platform
 
-This repository contains the executable foundation runtime and a release-candidate Layer 1.
+This repository contains the executable foundation, Layer 1 management runtime, and Layer 2
+processing modules M01–M08. Implementation, runtime configuration, local verification and
+production acceptance are tracked separately in [the current module status](docs/module-status.md).
 The main API exposes browser-safe management surfaces and provider-neutral durable run orchestration.
 MongoDB and Google Drive have exact-pinned metadata runtimes, durable candidate/review/publication
 state and Layer 2 handoff projections. Google Drive remains disabled by default outside development
@@ -27,9 +29,9 @@ read models are composed from durable backend state. CP03-v2 is NOT PASS. Contra
 maturity is mixed and recorded in
 [integration/layer1/contract-registry.md](integration/layer1/contract-registry.md). See the
 [P0 operational gap report](integration/layer1/layer1-operational-gap-report.md) for the executable
-baseline and remaining gaps. No Layer 2 business runtime or production frontend cutover is active. An explicit,
-non-production Demo-0..5 console is available for the narrow PostgreSQL journey below; it does not
-change any checkpoint status.
+baseline and remaining gaps. The React management application and Layer 2 business runtime are
+implemented in the development composition. Production cutover and owner-supplied live acceptance
+remain separate release gates.
 
 ## Repository shape
 
@@ -92,8 +94,9 @@ See [docs/runbooks/local-development.md](docs/runbooks/local-development.md) and
 For the Layer 2 Wave 4 durability profile, configuration, lifecycle, reconciliation, retention,
 backup/restore drill, evidence status and known limitations, see the
 [production-like runbook](docs/runbooks/layer2-wave4-production-like.md). This profile covers the
-M01-M05 durability seam only; final Layer 3 publication is blocked until M06-M08 and a real
-consumer exist.
+M01-M05 durability seam. M06-M08 are now implemented, but their production profiles are not
+configured by default; final Layer 3 publication remains blocked until those profiles and a real
+consumer have live acceptance evidence.
 
 ## Demo-0 through Demo-5 management console
 

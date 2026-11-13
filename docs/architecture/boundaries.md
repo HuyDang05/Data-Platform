@@ -71,7 +71,8 @@ Business modules depend on injected ports/composition and do not call PostgreSQL
 V2 artifact contracts extend V1 additively. PostgreSQL owns safe catalog/outbox metadata; encrypted
 content lives in an injected object store. Production-like composition rejects local storage,
 in-memory M05 indexes and test consumers. M01-M05 cannot cross the M08 final-publication gate;
-handoffs remain `BLOCKED_INCOMPLETE_LAYER2` while M06-M08 are absent.
+handoffs remain `BLOCKED_INCOMPLETE_LAYER2` while the implemented M06-M08 runtime bindings and
+final-publication evidence are not configured and verified.
 
 ## Layer 1 management release boundary
 

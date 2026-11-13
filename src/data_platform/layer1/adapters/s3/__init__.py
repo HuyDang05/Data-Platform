@@ -1,1 +1,1 @@
-"""S3-compatible adapter boundary; NOT_IMPLEMENTED."""
+"""Legacy namespace; S3 capability is reported by connector_adapters runtime catalog."""
