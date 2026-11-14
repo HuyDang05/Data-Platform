@@ -5,7 +5,12 @@ import type {PropsWithChildren} from 'react';
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
-      queries: {staleTime: 30_000, retry: 1, refetchOnWindowFocus: false},
+      queries: {
+        staleTime: 30_000,
+        retry: 3,
+        retryDelay: attempt => Math.min(500 * 2 ** attempt, 2_000),
+        refetchOnWindowFocus: false,
+      },
       mutations: {retry: false},
     },
   });

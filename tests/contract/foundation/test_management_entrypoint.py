@@ -87,3 +87,32 @@ def test_management_entrypoint_reports_startup_timeout(
     output = capsys.readouterr().err
     assert "timed out after 120 seconds" in output
     assert "migrate" in output
+
+
+def test_management_entrypoint_starts_frontend_only_after_api_is_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _entrypoint_module()
+    events: list[str] = []
+
+    class Process:
+        def __init__(self, command: tuple[str, ...], **_: object) -> None:
+            events.append("frontend" if command[-2:] == ("run", "dev") else command[-1])
+            self.pid = len(events)
+
+        def wait(self) -> None:
+            if events[-1] == "frontend":
+                raise KeyboardInterrupt
+
+        def poll(self) -> int:
+            return 0
+
+    monkeypatch.setattr(module, "_require_free_management_ports", lambda: None)
+    monkeypatch.setattr(module, "_run_migration", lambda *_: events.append("migration"))
+    monkeypatch.setattr(module, "_wait_ready", lambda *_: events.append("api-ready"))
+    monkeypatch.setattr(module.subprocess, "Popen", Process)
+    monkeypatch.setattr(module.shutil, "which", lambda _: None)
+
+    module.run()
+
+    assert events.index("api-ready") < events.index("frontend")

@@ -1,8 +1,14 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
-import {expect, it, vi} from 'vitest';
-import {ApprovalDetailPage, ApprovalListPage, AssetExplorerPage, AuditPage, RunListPage} from './OperationalPages';
+import {afterEach, expect, it, vi} from 'vitest';
+import {getAssets, getConnectors, getSources} from '../../api/management';
+import {
+  ApprovalDetailPage, ApprovalListPage, AssetExplorerPage, AuditPage, filterAssetsByType,
+  RunListPage,
+} from './OperationalPages';
+import type {Asset} from './model';
 
 const {candidate} = vi.hoisted(() => ({candidate: {
   candidate_id: 'candidate-1', source_id: 'source-1', state: 'READY', publication_gate: 'READY_FOR_REVIEW',
@@ -22,6 +28,8 @@ const {candidate} = vi.hoisted(() => ({candidate: {
 
 vi.mock('../../api/management', () => ({
   getAssets: vi.fn().mockResolvedValue({items: []}),
+  getConnectors: vi.fn().mockResolvedValue({items: []}),
+  getSources: vi.fn().mockResolvedValue({items: []}),
   getRuns: vi.fn().mockResolvedValue({items: []}),
   getCandidates: vi.fn().mockResolvedValue({items: []}),
   getCandidate: vi.fn().mockResolvedValue(candidate),
@@ -33,8 +41,11 @@ vi.mock('../../api/management', () => ({
 }));
 
 function renderPage(page: React.ReactNode) {
-  return render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{page}</QueryClientProvider></MemoryRouter>);
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  return render(<MemoryRouter><QueryClientProvider client={client}>{page}</QueryClientProvider></MemoryRouter>);
 }
+
+afterEach(cleanup);
 
 it.each([
   [<AssetExplorerPage/>, 'Tài sản & mô hình dữ liệu', 'Chưa có tài sản được discovery'],
@@ -57,6 +68,44 @@ it('renders a readable asset name and hierarchy in candidate review', async () =
   expect(screen.getByRole('button', {name: 'Phê duyệt candidate'})).toBeInTheDocument();
   expect(screen.getByRole('button', {name: 'Yêu cầu sửa candidate'})).toBeInTheDocument();
   expect(screen.getByRole('button', {name: 'Từ chối candidate'})).toBeInTheDocument();
+});
+
+it('builds catalog labels and filters assets by data type and connector', async () => {
+  const mongoAsset = candidate.assets[0] as Asset;
+  const driveAsset: Asset = {
+    ...mongoAsset,
+    asset_id: 'asset-2',
+    source_id: 'source-2',
+    kind: 'FILE' as const,
+    identity: 'gdrive://reports/summary.pdf',
+    hierarchy: [{kind: 'FILE', identity: 'gdrive://reports/summary.pdf'}],
+    technical_metadata: {name: 'summary.pdf'},
+  };
+  vi.mocked(getAssets).mockResolvedValue({items: [mongoAsset, driveAsset]});
+  vi.mocked(getSources).mockResolvedValue({items: [
+    {source_id: 'source-1', connector_key: 'mongodb'},
+    {source_id: 'source-2', connector_key: 'google-drive'},
+  ] as Awaited<ReturnType<typeof getSources>>['items']});
+  vi.mocked(getConnectors).mockResolvedValue({items: [
+    {key: 'mongodb', native_category: 'NOSQL_DATABASE'},
+    {key: 'google-drive', native_category: 'COLLABORATIVE_FILE_STORAGE'},
+    {key: 'postgresql', native_category: 'RELATIONAL_DATABASE'},
+  ] as Awaited<ReturnType<typeof getConnectors>>['items']});
+
+  const user = userEvent.setup();
+  renderPage(<AssetExplorerPage/>);
+
+  expect(await screen.findByRole('link', {name: 'accounts'})).toBeInTheDocument();
+  expect(screen.getByRole('link', {name: 'summary.pdf'})).toBeInTheDocument();
+  await user.click(screen.getByRole('combobox', {name: /connector/i}));
+  expect(await screen.findByRole('option', {name: 'nosql - mongodb'})).toBeInTheDocument();
+  expect(await screen.findByRole('option', {name: 'relational - postgresql'})).toBeInTheDocument();
+  expect(filterAssetsByType(
+    [mongoAsset, driveAsset],
+    'nosql - mongodb',
+    new Map([['source-1', 'mongodb'], ['source-2', 'google-drive']]),
+    new Map([['mongodb', 'nosql'], ['google-drive', 'unstructured file']]),
+  )).toEqual([mongoAsset]);
 });
 
 it('blocks publication before the request when the source has no business owner', async () => {

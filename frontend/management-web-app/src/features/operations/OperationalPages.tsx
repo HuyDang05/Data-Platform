@@ -7,8 +7,10 @@ import {useMemo, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {
   cancelRun, decideCandidate, getAsset, getAssets, getAudit, getCandidate, getCandidates,
-  getManifests, getRun, getRuns, publishCandidate, retryRun, reviewCandidateAsset,
+  getConnectors, getManifests, getRun, getRuns, getSources, publishCandidate, retryRun,
+  reviewCandidateAsset,
 } from '../../api/management';
+import type {ConnectorDefinition} from '../management/model';
 import type {Asset} from './model';
 
 const color = (value: string) => value === 'ELIGIBLE' || value === 'SUCCEEDED' || value === 'APPROVED'
@@ -23,6 +25,74 @@ const failure = (error: Error) => (
 
 function readableValue(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+const connectorDataTypeFallbacks: Record<string, string> = {
+  mongodb: 'nosql',
+  dynamodb: 'nosql',
+  cassandra: 'nosql',
+  's3-compatible': 'unstructured file',
+  'google-drive': 'unstructured file',
+  sharepoint: 'unstructured file',
+  postgresql: 'relational',
+  mysql: 'relational',
+  snowflake: 'data warehouse',
+  bigquery: 'data warehouse',
+  kafka: 'streaming',
+  salesforce: 'crm',
+  'rest-api': 'api',
+  tableau: 'bi',
+  'power-bi': 'bi',
+};
+
+const categoryDataTypes: Record<ConnectorDefinition['native_category'], string> = {
+  NOSQL_DATABASE: 'nosql',
+  OBJECT_STORAGE: 'unstructured file',
+  COLLABORATIVE_FILE_STORAGE: 'unstructured file',
+  ENTERPRISE_DOCUMENT_STORAGE: 'unstructured file',
+  RELATIONAL_DATABASE: 'relational',
+  CLOUD_DATA_WAREHOUSE: 'data warehouse',
+  STREAMING_MESSAGING: 'streaming',
+  SAAS_CRM: 'crm',
+  API: 'api',
+  BI_DASHBOARD: 'bi',
+};
+
+function connectorFromProvenance(value: unknown) {
+  if (!value || typeof value !== 'object') return undefined;
+  const provenance = value as Record<string, unknown>;
+  const explicit = readableValue(provenance.connector_key);
+  if (explicit) return explicit.toLocaleLowerCase();
+  const adapter = provenance.adapter;
+  if (!adapter || typeof adapter !== 'object') return undefined;
+  const adapterKey = readableValue((adapter as Record<string, unknown>).key);
+  return adapterKey?.replace(/-metadata$/, '').toLocaleLowerCase();
+}
+
+export function assetTypeConnector(
+  asset: Asset,
+  sourceConnectors: ReadonlyMap<string, string> = new Map(),
+  connectorDataTypes: ReadonlyMap<string, string> = new Map(),
+) {
+  const connector = connectorFromProvenance(asset.provenance)
+    ?? connectorFromProvenance(asset.candidate_provenance)
+    ?? sourceConnectors.get(asset.source_id)
+    ?? 'unknown';
+  const dataType = connectorDataTypes.get(connector)
+    ?? connectorDataTypeFallbacks[connector]
+    ?? (['DRIVE', 'ROOT', 'FOLDER', 'FILE'].includes(asset.kind) ? 'unstructured file' : 'unknown');
+  return `${dataType} - ${connector}`;
+}
+
+export function filterAssetsByType(
+  assets: Asset[],
+  filter?: string,
+  sourceConnectors?: ReadonlyMap<string, string>,
+  connectorDataTypes?: ReadonlyMap<string, string>,
+) {
+  return filter
+    ? assets.filter(asset => assetTypeConnector(asset, sourceConnectors, connectorDataTypes) === filter)
+    : assets;
 }
 
 function assetPath(asset: Asset) {
@@ -63,12 +133,48 @@ function AssetIdentity({asset, link = false}: {asset: Asset; link?: boolean}) {
 
 export function AssetExplorerPage() {
   const query = useQuery({queryKey: ['assets'], queryFn: getAssets});
+  const connectorsQuery = useQuery({queryKey: ['connectors'], queryFn: getConnectors});
+  const sourcesQuery = useQuery({queryKey: ['sources'], queryFn: getSources});
+  const [typeConnector, setTypeConnector] = useState<string>();
+  const assets = useMemo(() => query.data?.items ?? [], [query.data]);
+  const sourceConnectors = useMemo(() => new Map(
+    (sourcesQuery.data?.items ?? []).map(source => [source.source_id, source.connector_key]),
+  ), [sourcesQuery.data]);
+  const connectorDataTypes = useMemo(() => new Map(
+    (connectorsQuery.data?.items ?? []).map(connector => [connector.key, categoryDataTypes[connector.native_category]]),
+  ), [connectorsQuery.data]);
+  const typeConnectorOptions = useMemo(() => [...new Set([
+    ...(connectorsQuery.data?.items ?? []).map(connector => `${categoryDataTypes[connector.native_category]} - ${connector.key}`),
+    ...assets.map(asset => assetTypeConnector(asset, sourceConnectors, connectorDataTypes)),
+  ])]
+    .sort((left, right) => left.localeCompare(right))
+    .map(value => ({value, label: value})), [assets, connectorDataTypes, connectorsQuery.data, sourceConnectors]);
+  const filteredAssets = useMemo(
+    () => filterAssetsByType(assets, typeConnector, sourceConnectors, connectorDataTypes),
+    [assets, connectorDataTypes, sourceConnectors, typeConnector],
+  );
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
     <Typography.Title level={2}>Tài sản & mô hình dữ liệu</Typography.Title>
     <Typography.Text type="secondary">Metadata kỹ thuật; không hiển thị nội dung bản ghi hoặc tệp.</Typography.Text>
+    <Space wrap>
+      <Select
+        aria-label="Lọc loại dữ liệu và connector"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        placeholder="Loại dữ liệu - connector"
+        style={{minWidth: 280}}
+        loading={connectorsQuery.isLoading || sourcesQuery.isLoading}
+        value={typeConnector}
+        onChange={setTypeConnector}
+        options={typeConnectorOptions}
+      />
+      <Typography.Text type="secondary">Hiển thị {filteredAssets.length}/{assets.length} tài sản</Typography.Text>
+    </Space>
     {query.isError && failure(query.error)}
-    <Table rowKey="asset_id" loading={query.isLoading} dataSource={query.data?.items ?? []} locale={{emptyText: <Empty description="Chưa có tài sản được discovery" />}} columns={[
+    <Table rowKey="asset_id" loading={query.isLoading} dataSource={filteredAssets} locale={{emptyText: <Empty description={assets.length ? "Không có tài sản phù hợp bộ lọc" : "Chưa có tài sản được discovery"} />}} columns={[
       {title: 'Hierarchy', render: (_, item) => <AssetIdentity asset={item} link />},
+      {title: 'Loại dữ liệu - connector', render: (_, item) => <Tag>{assetTypeConnector(item, sourceConnectors, connectorDataTypes)}</Tag>},
       {title: 'Fact', dataIndex: 'fact_origin', render: value => <Tag>{value}</Tag>},
       {title: 'Eligibility', dataIndex: 'eligibility_state', render: value => <Tag color={color(value)}>{value}</Tag>},
       {title: 'Lý do', dataIndex: 'eligibility_reason'},

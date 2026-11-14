@@ -139,27 +139,36 @@ def run(profile: str = "default") -> None:
         _run_migration(migration, environment)
         process_commands = (api, worker, scheduler, frontend)
     process_label = (
-        "local API/inline workers and frontend"
+        "local API and inline workers"
         if profile == "local-business"
-        else "API, worker, scheduler, and frontend"
+        else "API, worker, and scheduler"
     )
     print(f"[startup 2/3] Starting {process_label}...", flush=True)
+    backend_commands = process_commands[:-1]
+    frontend_command = process_commands[-1]
     processes = [
         subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
             command,
-            cwd=FRONTEND if command == process_commands[-1] else ROOT,
+            cwd=ROOT,
             env=environment,
         )
-        for command in process_commands
+        for command in backend_commands
     ]
     try:
-        print("[startup 3/3] Waiting for the management API...", flush=True)
+        print("[startup 3/3] Waiting for API before starting frontend...", flush=True)
         ready_url = (
             "http://127.0.0.1:8000/health"
             if profile == "local-business"
             else "http://127.0.0.1:8000/api/management/v1/connectors"
         )
         _wait_ready(ready_url)
+        processes.append(
+            subprocess.Popen(  # noqa: S603 - fixed npm frontend command
+                frontend_command,
+                cwd=FRONTEND,
+                env=environment,
+            )
+        )
         print("Management runtime ready: http://127.0.0.1:5173/layer2")
         if profile == "local-business":
             print(f"Development token: {LOCAL_BUSINESS_TOKEN}")
