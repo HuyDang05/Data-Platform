@@ -275,4 +275,10 @@ require real PostgreSQL concurrency/reconnect/cutover proof. Automated M01 regre
 - [X] T115 [T] Prove parse limits, unknown-field rejection, redaction, restart resolution, revoke and organization isolation in `tests/layer1/unit/source_registry/`.
 - [X] T116 [E] Record CP-L1-B credential evidence and rollback without retaining private-key material.
 
+## Phase 15: MongoDB identity binding repair (2026-11-14)
+
+- [X] T117 [C] Add `auto` as the safe MongoDB `_id` binding default while preserving explicit supported BSON types in `src/data_platform/layer1/contracts/v1/source_registry.py` and the M01 domain scope.
+- [X] T118 [S] Carry the MongoDB `_id` selection through management source creation and configuration parsing without rewriting existing source data in `src/data_platform/layer1/composition.py`.
+- [X] T119 [T] Verify default/explicit MongoDB scope compatibility and persistence with focused source-registry and gateway tests.
+
 **Dependency**: T114 → T115 → T116.

@@ -329,3 +329,8 @@ provider-neutral run, durable Drive checkpoint, candidate and production review/
 implementation. They remain unchecked because their original wording includes live provider,
 broker and PostgreSQL recovery evidence that is still `PENDING_EXTERNAL`. The authoritative
 remaining acceptance work is L5-M02 T093/T094 plus CP-L1-A through CP-L1-F.
+
+## Phase 16: MongoDB manifest identity binding (2026-11-14)
+
+- [X] T184 [D] Preserve per-collection `id_bson_type` and `id_bson_type_source` through candidate, canonical metadata and published asset provenance without retaining sampled `_id` values.
+- [X] T185 [T] Verify observed, mixed and empty collection identity bindings reach immutable handoff projections and remain fail-closed after an observed type drift.

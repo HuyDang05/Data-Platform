@@ -139,3 +139,8 @@ browser/persistence gate.
 - [X] T055 [A] Keep default step pages lightweight by returning output counts/references without resolving embedded artifacts in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
 - [X] T056 [T] Verify lineage, safe lightweight step projection, filters and cursors in `tests/layer5/unit/test_layer2_runtime_projection.py` and gateway integration tests.
 - [X] T057 [A] Project end-to-end M01–M05 asset completion and per-module success without counting policy-skipped steps in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
+
+## Phase 14: MongoDB identity recovery guidance (2026-11-14)
+
+- [X] T058 [C] Extend MongoDB source creation with `id_bson_type=auto|objectId|string|int|long|uuid`, defaulting to `auto`, in the management OpenAPI contract.
+- [X] T059 [S] Project a safe Vietnamese recovery message for M02 identity/binding quarantine without exposing provider values.

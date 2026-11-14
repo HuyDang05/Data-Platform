@@ -227,3 +227,9 @@ pass. Local content/M04 protocol fixtures never prove production storage or M04 
       provider is represented as live Atlas, production storage or downstream completion.
 - [x] No task adds non-MongoDB providers, restores legacy Layer 2, normalizes data, imports internals,
       queries cross-module tables, writes Layer 3 or globally activates M02 before approval.
+
+## MongoDB legacy identity-binding repair (2026-11-14)
+
+- [X] T110 [C] Add the stable `L2-M02-ID-TYPE-MISMATCH` reason while retaining generic binding compatibility.
+- [X] T111 [I] Treat only unobserved legacy `objectId` defaults as `auto`, accept supported typed BSON identities without data rewrites, and keep observed manifests strict in the Layer 1 reader adapter.
+- [X] T112 [T] Prove legacy replay succeeds for seeded string IDs while newly observed ObjectId manifests quarantine real type drift.

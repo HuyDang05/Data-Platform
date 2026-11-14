@@ -89,7 +89,7 @@ class MongoDBScope(StrictContract):
     database: NonEmpty
     include_collections: StringList = Field(default_factory=list)
     exclude_collections: StringList = Field(default_factory=list)
-    id_bson_type: Literal["objectId", "string", "int", "long", "uuid"] = "objectId"
+    id_bson_type: Literal["auto", "objectId", "string", "int", "long", "uuid"] = "auto"
 
 
 class S3Endpoint(StrictContract):

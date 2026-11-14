@@ -108,6 +108,8 @@ def _translate_reader_error(error: AssetReadDenied) -> Exception:
         )
     if error.code in {"L1-ASSET-RECORD-TOO-LARGE", "L1-ASSET-PAGE-BYTES-EXCEEDED"}:
         return PayloadLimitError()
+    if error.code == "L1-ASSET-ID-TYPE-MISMATCH":
+        return BindingError("L2-M02-ID-TYPE-MISMATCH")
     return BindingError("L2-M02-BINDING-MISMATCH")
 
 

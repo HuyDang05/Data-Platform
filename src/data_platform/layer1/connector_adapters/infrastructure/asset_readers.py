@@ -14,6 +14,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from bson import BSON
 from bson.binary import Binary
+from bson.int64 import Int64
 from bson.objectid import ObjectId
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
@@ -327,8 +328,18 @@ class MongoPublishedAssetReader:
         if not database or not host or len(parts) != 2 or parts[0] != database:
             raise AssetReadDenied("L1-ASSET-PUBLISHED-SCOPE-MISMATCH")
         declared_id_type = current_asset.provenance.get("id_bson_type")
-        if declared_id_type not in {"objectId", "string", "int", "long", "uuid"}:
+        if declared_id_type not in {"auto", "objectId", "string", "int", "long", "uuid"}:
             raise AssetReadDenied("L1-ASSET-ID-TYPE-UNSUPPORTED")
+        # Before identity-only discovery existed, every MongoDB manifest was stamped with the
+        # implicit ObjectId default even though the UI offered no choice and no provider value
+        # had been observed. Treat only those unmarked legacy declarations as auto. New manifests
+        # carry id_bson_type_source and therefore remain strict and drift-sensitive.
+        effective_id_type = (
+            "auto"
+            if declared_id_type == "objectId"
+            and not current_asset.provenance.get("id_bson_type_source")
+            else declared_id_type
+        )
         binding = _structured_binding_digest(request, current_asset)
         after_id, page_sequence = _decode_keyset_cursor(request.cursor, binding)
         material = self._vault.resolve_username_password(
@@ -376,7 +387,7 @@ class MongoPublishedAssetReader:
                 has_more = True
                 break
             if "_id" not in document or not _id_matches_declared_type(
-                document["_id"], declared_id_type
+                document["_id"], effective_id_type
             ):
                 raise AssetReadDenied("L1-ASSET-ID-TYPE-MISMATCH")
             accepted.append((document, raw))
@@ -477,12 +488,19 @@ def _encode_eof_checkpoint(binding: str, sequence: int, checksum: str) -> str:
 
 
 def _id_matches_declared_type(value: object, declared: str) -> bool:
+    if declared == "auto":
+        return any(
+            _id_matches_declared_type(value, candidate)
+            for candidate in ("objectId", "string", "int", "long", "uuid")
+        )
     if declared == "objectId":
         return isinstance(value, ObjectId)
     if declared == "string":
         return isinstance(value, str)
-    if declared in {"int", "long"}:
-        return isinstance(value, int) and not isinstance(value, bool)
+    if declared == "int":
+        return isinstance(value, int) and not isinstance(value, (bool, Int64))
+    if declared == "long":
+        return isinstance(value, Int64)
     return declared == "uuid" and isinstance(value, Binary) and value.subtype == 4
 
 

@@ -251,3 +251,8 @@ network success or fixture-only state.
 - [X] T105 [D] Accept lightweight step projections with output counts and omitted embedded output bodies in `frontend/management-web-app/src/features/layer2/model.ts`.
 - [X] T106 [T] Pass strict TypeScript no-emit checking and ESLint for the changed Layer 2 frontend surfaces.
 - [X] T107 [S] Replace skipped-step progress with backend-authoritative end-to-end asset progress and M02–M05 module counters in `frontend/management-web-app/src/features/layer2/Layer2Pages.tsx`.
+
+## Phase 22: MongoDB `_id` binding UX (2026-11-14)
+
+- [X] T108 [S] Add an `_id` type selector defaulting to per-collection automatic detection and explain the bounded identity-only behavior in `SourceCreatePage.tsx`.
+- [X] T109 [T] Verify the wizard preserves and submits `id_bson_type=auto` without exposing credentials or sampled identities.

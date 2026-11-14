@@ -34,6 +34,7 @@ from data_platform.layer2.processing_workflow.public.v1 import (
 from data_platform.layer2.publication.composition import PublicationRuntime
 
 from .application import GatewayService, GatewayUnavailable
+from .layer2_capabilities import REASON_MESSAGES_VI
 
 M01_QUEUE = "layer2.processing-workflow.v1"
 CONSUME_MANIFEST_TASK = "layer2.m01.consume_manifest"
@@ -729,7 +730,10 @@ class Layer2ManagementFacade:
                         "outputs": outputs,
                         "dependency_node_keys": sorted(predecessors.get(step.node_key, [])),
                         "safe_error_code": getattr(step, "terminal_reason_code", None),
-                        "safe_error_message": getattr(step, "terminal_reason_code", None),
+                        "safe_error_message": REASON_MESSAGES_VI.get(
+                            str(getattr(step, "terminal_reason_code", "")),
+                            getattr(step, "terminal_reason_code", None),
+                        ),
                         "blocked_by_step_run_id": (
                             str(getattr(step, "blocked_by_step_run_id", None))
                             if getattr(step, "blocked_by_step_run_id", None)

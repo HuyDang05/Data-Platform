@@ -358,6 +358,7 @@ def _parse_mongodb_configuration(body: Any) -> ConfigurationInput:
             database=str(scope["database"]),
             include_collections=tuple(scope.get("include_collections") or ()),
             exclude_collections=tuple(scope.get("exclude_collections") or ()),
+            id_bson_type=str(scope.get("id_bson_type") or "auto"),
         ),
         credential_ref_id=UUID(str(body["credential_ref"])),
     )

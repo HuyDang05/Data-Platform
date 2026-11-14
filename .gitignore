@@ -24,6 +24,7 @@ venv/
 coverage.xml
 htmlcov/
 test-results/
+test-artifacts/
 node_modules/
 playwright-report/
 

@@ -32,6 +32,7 @@ export const sourceFormSchema = z.object({
   technical_owner_id: z.string().min(2), business_owner_id: z.string().min(2),
   username: z.string(), password: z.string(), auth_source: z.string(),
   srv_host: z.string(), database: z.string(), include_collections: z.string(), exclude_collections: z.string(),
+  id_bson_type: z.enum(['auto', 'objectId', 'string', 'int', 'long', 'uuid']),
   service_account_json: z.string(), root_folder_ids: z.string(), shared_drive_id: z.string(),
   recursive: z.boolean(), include_mime_types: z.string(), include_shortcuts: z.boolean(),
   max_depth: z.number().int().min(1).max(100),

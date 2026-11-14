@@ -100,6 +100,7 @@ it('preserves every field across back/next navigation and submits the complete p
   fireEvent.change(screen.getByLabelText('Database'), {target: {value: 'sales'}});
   fireEvent.change(screen.getByLabelText('Chỉ include collections'), {target: {value: 'orders,customers'}});
   fireEvent.change(screen.getByLabelText('Loại trừ collections'), {target: {value: 'audit_*'}});
+  expect(screen.getByText('Tự động phát hiện (khuyến nghị)')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', {name: 'Quay lại'}));
   expect(await screen.findByLabelText('Atlas username')).toHaveValue('atlas_reader');
@@ -126,7 +127,7 @@ it('preserves every field across back/next navigation and submits the complete p
     technical_owner_id: 'data-team',
     business_owner_id: 'operator',
     endpoint: {srv_host: 'cluster0.example.mongodb.net', database: 'sales', tls_mode: 'REQUIRED'},
-    scope: {database: 'sales', include_collections: ['orders', 'customers'], exclude_collections: ['audit_*']},
+    scope: {database: 'sales', include_collections: ['orders', 'customers'], exclude_collections: ['audit_*'], id_bson_type: 'auto'},
   });
 }, 30_000);
 

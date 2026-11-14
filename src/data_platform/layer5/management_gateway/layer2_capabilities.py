@@ -10,6 +10,14 @@ from data_platform.layer2.document_extraction.public.v1 import (
 )
 
 REASON_MESSAGES_VI = {
+    "L2-M02-ID-TYPE-MISMATCH": (
+        "Kiểu _id thực tế của collection đã thay đổi so với manifest. "
+        "Hãy chạy discovery và publish manifest mới; không cần sửa dữ liệu MongoDB."
+    ),
+    "L2-M02-BINDING-MISMATCH": (
+        "Binding của asset không còn khớp manifest đã publish. Hãy kiểm tra source, "
+        "chạy discovery và publish manifest mới trước khi chạy lại Layer 2."
+    ),
     "L2-M02-INGESTION-ROUTE-NOT-IMPLEMENTED": (
         "Ki\u1ec3u ngu\u1ed3n d\u1eef li\u1ec7u n\u00e0y "
         "ch\u01b0a \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3 x\u1eed l\u00fd "

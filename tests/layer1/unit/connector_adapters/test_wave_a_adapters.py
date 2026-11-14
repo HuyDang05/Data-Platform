@@ -1,5 +1,7 @@
 # ruff: noqa: ANN001, ANN003, ANN201, ANN202, RUF012
 
+from bson import ObjectId
+
 from data_platform.layer1.connector_adapters.infrastructure.wave_a import (
     GoogleDriveMetadataAdapter,
     MongoDBMetadataAdapter,
@@ -27,6 +29,10 @@ class MongoClient:
 
     def list_indexes(self, database, collection):
         return [{"name": "_id_", "key": {"_id": 1}}]
+
+    def sample_ids(self, database, collection, limit=32):
+        assert (database, collection, limit) == ("shop", "orders", 32)
+        return ["order-1", "order-2"]
 
     def close(self):
         self.closed = True
@@ -67,7 +73,7 @@ class DriveClient:
         }
 
 
-def test_mongodb_is_declared_metadata_only_and_closes():
+def test_mongodb_observes_only_bounded_ids_and_closes():
     client = MongoClient()
     adapter = MongoDBMetadataAdapter(client)
     facts, error = adapter.validate()
@@ -75,8 +81,25 @@ def test_mongodb_is_declared_metadata_only_and_closes():
     adapter.close()
     assert error is None and facts[0].status == "AVAILABLE"
     assert [item.kind.value for item in page.items] == ["COLLECTION", "INDEX"]
-    assert all("find" not in operation.lower() for operation in page.operations)
+    collection = next(item for item in page.items if item.kind.value == "COLLECTION")
+    assert collection.attributes["id_bson_type"] == "string"
+    assert collection.attributes["id_bson_type_source"] == "OBSERVED_SAMPLE"
+    assert "sampleIds:shop.orders" in page.operations
     assert client.closed
+
+
+def test_mongodb_uses_auto_for_mixed_supported_collection_ids():
+    client = MongoClient()
+    client.sample_ids = lambda *_args, **_kwargs: [ObjectId(), "legacy-id"]
+
+    collection = next(
+        item
+        for item in MongoDBMetadataAdapter(client, id_bson_type="auto").discover().items
+        if item.kind.value == "COLLECTION"
+    )
+
+    assert collection.attributes["id_bson_type"] == "auto"
+    assert collection.attributes["id_bson_type_source"] == "MIXED_SAMPLE"
 
 
 def test_s3_never_exposes_object_read_operation():

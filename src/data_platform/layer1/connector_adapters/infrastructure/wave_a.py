@@ -1,7 +1,8 @@
-"""Executable metadata-only adapters for the Wave A provider boundary.
+"""Executable catalog adapters for the Wave A provider boundary.
 
 Provider SDK clients are injected deliberately: credentials are resolved by the server and the
-adapter only invokes the reviewed metadata operations listed by each protocol.
+adapter only invokes reviewed catalog operations. MongoDB additionally samples at most 32 `_id`
+values per collection to bind the manifest without exposing business fields or sampled values.
 """
 
 from __future__ import annotations
@@ -11,6 +12,10 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+from bson.binary import Binary
+from bson.int64 import Int64
+from bson.objectid import ObjectId
 
 from ..application.ports import ValidationProviderFact
 from ..domain.drive_traversal import DriveFolderWorkV1, DriveTraversalCheckpointV1
@@ -23,6 +28,7 @@ class MongoMetadataClient(Protocol):
     def list_database_names(self) -> list[str]: ...
     def list_collections(self, database: str) -> list[Mapping[str, Any]]: ...
     def list_indexes(self, database: str, collection: str) -> list[Mapping[str, Any]]: ...
+    def sample_ids(self, database: str, collection: str, limit: int = 32) -> list[object]: ...
     def close(self) -> None: ...
 
 
@@ -102,9 +108,9 @@ def _failure(provider: str, operation: str, error: Exception, attempt: int = 1) 
 
 
 class MongoDBMetadataAdapter:
-    """Uses ping/hello and catalog metadata; never calls find, aggregate or sample."""
+    """Uses catalog metadata plus a bounded identity-only sample for manifest binding."""
 
-    def __init__(self, client: MongoMetadataClient, *, id_bson_type: str = "objectId") -> None:
+    def __init__(self, client: MongoMetadataClient, *, id_bson_type: str = "auto") -> None:
         self._client = client
         self._id_bson_type = id_bson_type
 
@@ -124,6 +130,11 @@ class MongoDBMetadataAdapter:
                 operations.append(f"listCollections:{database}")
                 for raw in self._client.list_collections(database):
                     name = str(raw["name"])
+                    id_bson_type, id_bson_type_source = _observe_id_bson_type(
+                        self._client, database, name, self._id_bson_type
+                    )
+                    if id_bson_type_source != "CONFIGURED_FALLBACK":
+                        operations.append(f"sampleIds:{database}.{name}")
                     validator = (
                         raw.get("options", {}).get("validator")
                         if isinstance(raw.get("options"), Mapping)
@@ -144,7 +155,8 @@ class MongoDBMetadataAdapter:
                                 if validator
                                 else "UNAVAILABLE",
                                 "document_count_estimate": raw.get("estimatedDocumentCount"),
-                                "id_bson_type": self._id_bson_type,
+                                "id_bson_type": id_bson_type,
+                                "id_bson_type_source": id_bson_type_source,
                             },
                         )
                     )
@@ -168,6 +180,36 @@ class MongoDBMetadataAdapter:
 
     def close(self) -> None:
         self._client.close()
+
+
+def _observe_id_bson_type(
+    client: MongoMetadataClient, database: str, collection: str, fallback: str
+) -> tuple[str, str]:
+    sampler = getattr(client, "sample_ids", None)
+    if not callable(sampler):
+        return fallback, "CONFIGURED_FALLBACK"
+    sample = sampler(database, collection, limit=32)
+    observed = {_bson_id_type(value) for value in sample}
+    observed.discard(None)
+    if not sample:
+        return fallback, "EMPTY_COLLECTION"
+    if len(observed) == 1:
+        return str(next(iter(observed))), "OBSERVED_SAMPLE"
+    return "auto", "MIXED_SAMPLE"
+
+
+def _bson_id_type(value: object) -> str | None:
+    if isinstance(value, ObjectId):
+        return "objectId"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, Int64):
+        return "long"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return "int"
+    if isinstance(value, Binary) and value.subtype == 4:
+        return "uuid"
+    return None
 
 
 class S3MetadataAdapter:

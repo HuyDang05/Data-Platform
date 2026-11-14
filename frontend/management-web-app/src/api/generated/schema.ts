@@ -490,6 +490,11 @@ export interface components {
             database: string;
             include_collections?: string[];
             exclude_collections?: string[];
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            id_bson_type: "auto" | "objectId" | "string" | "int" | "long" | "uuid";
         };
         GoogleServiceAccountCredentialInput: {
             /** Format: password */

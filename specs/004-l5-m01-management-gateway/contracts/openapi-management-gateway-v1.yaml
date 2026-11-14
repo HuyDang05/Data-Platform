@@ -317,6 +317,7 @@ components:
         database: {type: string, minLength: 1}
         include_collections: {type: array, items: {type: string}}
         exclude_collections: {type: array, items: {type: string}}
+        id_bson_type: {type: string, enum: [auto, objectId, string, int, long, uuid], default: auto}
       additionalProperties: false
     GoogleServiceAccountCredentialInput:
       type: object

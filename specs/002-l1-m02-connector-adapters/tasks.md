@@ -280,3 +280,9 @@ remains `PENDING_EXTERNAL`. Production Google Drive activation is not authorized
   `test` launchers, retain explicit-disable support and CI fail-closed behavior, and prove the
   profile matrix in `src/data_platform/foundation/infrastructure/configuration/settings.py`,
   `scripts/dev.py`, and the Foundation settings/process/topology tests.
+
+## Phase 15: MongoDB per-collection identity observation (2026-11-14)
+
+- [X] T116 [C] Amend the MongoDB discovery boundary to permit only a bounded projection of `_id`, never business fields or sampled values in candidate/public responses.
+- [X] T117 [I] Infer `objectId|string|int|long|uuid|auto` per collection from at most 32 projected identities and persist only the type plus observation source in `connector_adapters/infrastructure/`.
+- [X] T118 [T] Prove Atlas scope bounds, projection-only reads, mixed/empty collection fallback, secret safety and deterministic closure in connector adapter tests.

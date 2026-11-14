@@ -19,6 +19,19 @@ class _Collection:
     def list_indexes(self) -> list[dict[str, object]]:
         return [{"name": f"{self._name}_id", "key": {"_id": 1}}]
 
+    def find(self, _query: object, projection: object) -> _Cursor:
+        assert projection == {"_id": 1}
+        return _Cursor([{"_id": "order-1"}, {"_id": "order-2"}])
+
+
+class _Cursor(list[dict[str, object]]):
+    def sort(self, key: str, direction: int) -> _Cursor:
+        assert (key, direction) == ("_id", 1)
+        return self
+
+    def limit(self, value: int) -> _Cursor:
+        return _Cursor(self[:value])
+
 
 class _Database:
     def list_collections(self) -> list[dict[str, object]]:
@@ -65,6 +78,8 @@ def test_atlas_client_builds_tls_srv_connection_and_enforces_scope(
     assert [item["name"] for item in client.list_collections("sales")] == ["orders"]
     assert client.list_collections("other") == []
     assert client.list_indexes("sales", "orders")[0]["name"] == "orders_id"
+    assert client.sample_ids("sales", "orders", limit=1) == ["order-1"]
+    assert client.sample_ids("other", "orders") == []
     assert _MongoClient.last_args is not None
     args, options = _MongoClient.last_args
     assert args == ("mongodb+srv://cluster0.example.mongodb.net",)

@@ -54,7 +54,7 @@ class MongoDBScope:
     database: str
     include_collections: tuple[str, ...] = ()
     exclude_collections: tuple[str, ...] = ()
-    id_bson_type: str = "objectId"
+    id_bson_type: str = "auto"
 
     def __post_init__(self) -> None:
         if not self.database.strip():
@@ -62,7 +62,7 @@ class MongoDBScope:
         includes = _patterns(self.include_collections, "scope.include_collections")
         excludes = _patterns(self.exclude_collections, "scope.exclude_collections")
         _no_direct_contradiction(includes, excludes, "scope.collections")
-        if self.id_bson_type not in {"objectId", "string", "int", "long", "uuid"}:
+        if self.id_bson_type not in {"auto", "objectId", "string", "int", "long", "uuid"}:
             raise validation_error(
                 "L1-INVALID-SCOPE", "unsupported MongoDB _id BSON type", "scope.id_bson_type"
             )

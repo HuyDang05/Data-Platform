@@ -34,6 +34,10 @@ class MongoProtocolEmulator:
         self.operations.append("listIndexes")
         return []
 
+    def sample_ids(self, database, collection, limit=32):
+        self.operations.append("sampleIds")
+        return ["order-1"]
+
     def close(self):
         self.closed = True
 
@@ -62,12 +66,13 @@ class DriveProtocolEmulator:
         return {"files": [{"id": "1", "name": "report.pdf", "mimeType": "application/pdf"}]}
 
 
-def test_wave_a_protocols_execute_metadata_only_and_page_safely():
+def test_wave_a_protocols_execute_identity_only_sampling_and_page_safely():
     mongo = MongoProtocolEmulator()
     mongo_adapter = MongoDBMetadataAdapter(mongo)
     assert mongo_adapter.validate()[1] is None and mongo_adapter.discover().items
     mongo_adapter.close()
-    assert mongo.closed and not ({"find", "aggregate", "sample"} & set(mongo.operations))
+    assert mongo.closed and "sampleIds" in mongo.operations
+    assert not ({"findBusinessFields", "aggregate"} & set(mongo.operations))
 
     s3 = S3ProtocolEmulator()
     s3_adapter = S3MetadataAdapter(s3, "documents")

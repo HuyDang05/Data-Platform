@@ -45,7 +45,7 @@ function toSourceRequest(values: SourceForm): SourceCreateRequest {
     endpoint: {srv_host: values.srv_host, database: values.database, tls_mode: 'REQUIRED'},
     scope: {
       database: values.database, include_collections: splitCsv(values.include_collections),
-      exclude_collections: splitCsv(values.exclude_collections),
+      exclude_collections: splitCsv(values.exclude_collections), id_bson_type: values.id_bson_type,
     },
   };
 }
@@ -64,7 +64,7 @@ export function SourceCreatePage() {
     defaultValues: {
       connector_key: initialConnector, source_key: '', display_name: '', technical_owner_id: 'operator', business_owner_id: 'operator',
       username: '', password: '', auth_source: 'admin', srv_host: '', database: '', include_collections: '',
-      exclude_collections: '', service_account_json: '', root_folder_ids: '', shared_drive_id: '', recursive: true,
+      exclude_collections: '', id_bson_type: 'auto', service_account_json: '', root_folder_ids: '', shared_drive_id: '', recursive: true,
       include_mime_types: '', include_shortcuts: false, max_depth: 20,
     },
   });
@@ -79,7 +79,7 @@ export function SourceCreatePage() {
     if (step === 2) return isDrive ? ['service_account_json'] : ['username', 'password', 'auth_source'];
     if (step === 3) return isDrive
       ? ['root_folder_ids', 'shared_drive_id', 'recursive', 'include_mime_types', 'include_shortcuts', 'max_depth']
-      : ['srv_host', 'database', 'include_collections', 'exclude_collections'];
+      : ['srv_host', 'database', 'include_collections', 'exclude_collections', 'id_bson_type'];
     return [];
   };
 
@@ -158,6 +158,11 @@ function MongoScope({control, errors}: FormParts) {
     <Form.Item label="Database" help={errors.database?.message} validateStatus={errors.database ? 'error' : ''}><Controller control={control} name="database" render={({field}) => <Input {...field} aria-label="Database" placeholder="sales" />} /></Form.Item>
     <Form.Item label="Chỉ include collections" extra="Tùy chọn, phân cách bằng dấu phẩy"><Controller control={control} name="include_collections" render={({field}) => <Input {...field} aria-label="Chỉ include collections" placeholder="orders,customers" />} /></Form.Item>
     <Form.Item label="Loại trừ collections" extra="Tùy chọn, phân cách bằng dấu phẩy"><Controller control={control} name="exclude_collections" render={({field}) => <Input {...field} aria-label="Loại trừ collections" />} /></Form.Item>
+    <Form.Item label="Kiểu MongoDB _id" extra="Nên để Tự động: discovery chỉ lấy mẫu tối đa 32 giá trị _id mỗi collection và ghi kiểu thực tế vào manifest."><Controller control={control} name="id_bson_type" render={({field}) => <Select {...field} aria-label="Kiểu MongoDB _id" options={[
+      {value: 'auto', label: 'Tự động phát hiện (khuyến nghị)'},
+      {value: 'objectId', label: 'ObjectId'}, {value: 'string', label: 'String'},
+      {value: 'int', label: 'Int32'}, {value: 'long', label: 'Int64'}, {value: 'uuid', label: 'UUID binary'},
+    ]} />} /></Form.Item>
   </>;
 }
 
@@ -177,7 +182,7 @@ function Review({values, isDrive}: {values: SourceForm; isDrive: boolean}) {
     <Descriptions.Item label="Connector">{isDrive ? 'Google Drive' : 'MongoDB Atlas'}</Descriptions.Item>
     <Descriptions.Item label="Nguồn">{values.display_name} ({values.source_key})</Descriptions.Item>
     <Descriptions.Item label="Business owner">{values.business_owner_id}</Descriptions.Item>
-    {!isDrive && <><Descriptions.Item label="Username">{values.username}</Descriptions.Item><Descriptions.Item label="Password">••••••••</Descriptions.Item><Descriptions.Item label="SRV host">{values.srv_host}</Descriptions.Item><Descriptions.Item label="Database">{values.database}</Descriptions.Item><Descriptions.Item label="Include collections">{values.include_collections || 'Tất cả'}</Descriptions.Item><Descriptions.Item label="Exclude collections">{values.exclude_collections || 'Không có'}</Descriptions.Item></>}
+    {!isDrive && <><Descriptions.Item label="Username">{values.username}</Descriptions.Item><Descriptions.Item label="Password">••••••••</Descriptions.Item><Descriptions.Item label="SRV host">{values.srv_host}</Descriptions.Item><Descriptions.Item label="Database">{values.database}</Descriptions.Item><Descriptions.Item label="Include collections">{values.include_collections || 'Tất cả'}</Descriptions.Item><Descriptions.Item label="Exclude collections">{values.exclude_collections || 'Không có'}</Descriptions.Item><Descriptions.Item label="Kiểu _id">{values.id_bson_type === 'auto' ? 'Tự động theo từng collection' : values.id_bson_type}</Descriptions.Item></>}
     {isDrive && <><Descriptions.Item label="Service Account">{maskEmail(serviceAccountEmail(values.service_account_json))}</Descriptions.Item><Descriptions.Item label="Private key">•••••••• (chỉ gửi một lần)</Descriptions.Item><Descriptions.Item label="Root folders">{values.root_folder_ids}</Descriptions.Item><Descriptions.Item label="Shared Drive">{values.shared_drive_id || 'My Drive'}</Descriptions.Item><Descriptions.Item label="Recursive / max depth">{values.recursive ? 'Có' : 'Không'} / {values.max_depth}</Descriptions.Item><Descriptions.Item label="MIME types">{values.include_mime_types || 'Tất cả'}</Descriptions.Item></>}
   </Descriptions>;
 }

@@ -1,7 +1,7 @@
 """Provider-aware Layer 1 asset eligibility policy v1.
 
-Eligibility means metadata is ready for a Layer 2 handoff. It never means
-provider content was read or validated.
+Eligibility means catalog metadata and required identity binding are ready for a Layer 2 handoff.
+It never means business fields or provider content were read or validated.
 """
 
 from __future__ import annotations

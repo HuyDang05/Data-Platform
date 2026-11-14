@@ -1,8 +1,4 @@
-"""PyMongo-backed metadata client for MongoDB Atlas.
-
-The client is deliberately scoped to server/catalog metadata operations. It never exposes a
-generic collection handle and therefore cannot read source documents.
-"""
+"""PyMongo-backed catalog client with bounded identity-only MongoDB sampling."""
 
 from __future__ import annotations
 
@@ -63,6 +59,18 @@ class PyMongoMetadataClient:
         if database != self._database or not self._allowed(collection):
             return []
         return list(self._client[database][collection].list_indexes())
+
+    def sample_ids(self, database: str, collection: str, limit: int = 32) -> list[object]:
+        if database != self._database or not self._allowed(collection):
+            return []
+        bounded = max(1, min(limit, 32))
+        cursor = (
+            self._client[database][collection]
+            .find({}, {"_id": 1})
+            .sort("_id", 1)
+            .limit(bounded)
+        )
+        return [document["_id"] for document in cursor if "_id" in document]
 
     def close(self) -> None:
         self._client.close()

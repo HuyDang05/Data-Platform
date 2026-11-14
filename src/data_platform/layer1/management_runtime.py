@@ -1650,13 +1650,12 @@ class Layer1ManagementFacade:
             for key, value in dict(item.get("provenance") or {}).items()
             if value is not None
         }
-        for key in ("modified_at", "id_bson_type"):
+        for key in ("modified_at", "id_bson_type", "id_bson_type_source"):
             if metadata.get(key) is not None:
                 provenance[key] = str(metadata[key])
-        # Historical MongoDB candidates predate the v2 keyset-reader identity
-        # declaration. MongoDB/Mongoose uses ObjectId by default; preserving
-        # that explicit compatibility default makes old published manifests
-        # readable while all new discoveries persist the configured type.
+        # Historical MongoDB candidates predate per-collection identity observation. Keep the
+        # marker-less default only as a legacy signal; the reader treats that exact legacy shape
+        # as auto, while new discoveries persist both the observed type and its source marker.
         if not is_drive:
             provenance.setdefault("id_bson_type", "objectId")
         return PublishedAssetV1(

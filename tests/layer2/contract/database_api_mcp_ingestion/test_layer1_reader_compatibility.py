@@ -40,6 +40,7 @@ class Vault:
         ("L1-ASSET-TIMEOUT", SourceUnavailableError),
         ("L1-ASSET-SOURCE-UNAVAILABLE", SourceUnavailableError),
         ("L1-ASSET-RECORD-TOO-LARGE", PayloadLimitError),
+        ("L1-ASSET-ID-TYPE-MISMATCH", BindingError),
         ("L1-ASSET-PUBLISHED-SCOPE-MISMATCH", BindingError),
     ],
 )
@@ -118,6 +119,59 @@ def test_v2_reader_uses_bound_keyset_and_lossless_bson() -> None:
         asset,  # type: ignore[arg-type]
     )
     assert resumed.next_cursor is None and client.after == [None, "o-1"]
+
+
+@pytest.mark.contract
+def test_v2_reader_auto_binding_accepts_supported_seeded_string_ids() -> None:
+    read, reference, asset = request()
+    asset = asset.model_copy(
+        update={"provenance": {"id_bson_type": "auto", "id_bson_type_source": "EMPTY_COLLECTION"}}
+    )
+    reader = MongoPublishedAssetReader(
+        Vault(),
+        client_factory=lambda _host, _material: Client(),
+        clock=lambda: datetime(2026, 10, 27, tzinfo=UTC),
+    )
+
+    batch = reader.read_structured_batch_v2(read, reference, asset)  # type: ignore[arg-type]
+
+    assert batch.records and BSON(batch.records[0].raw_bson).decode()["_id"] == "o-1"
+
+
+@pytest.mark.contract
+def test_v2_reader_repairs_unobserved_legacy_object_id_default_without_data_rewrite() -> None:
+    read, reference, asset = request()
+    asset = asset.model_copy(update={"provenance": {"id_bson_type": "objectId"}})
+    reader = MongoPublishedAssetReader(
+        Vault(),
+        client_factory=lambda _host, _material: Client(),
+        clock=lambda: datetime(2026, 10, 27, tzinfo=UTC),
+    )
+
+    batch = reader.read_structured_batch_v2(read, reference, asset)  # type: ignore[arg-type]
+
+    assert batch.records
+
+
+@pytest.mark.contract
+def test_v2_reader_keeps_observed_manifest_id_type_fail_closed() -> None:
+    read, reference, asset = request()
+    asset = asset.model_copy(
+        update={
+            "provenance": {
+                "id_bson_type": "objectId",
+                "id_bson_type_source": "OBSERVED_SAMPLE",
+            }
+        }
+    )
+    reader = MongoPublishedAssetReader(
+        Vault(),
+        client_factory=lambda _host, _material: Client(),
+        clock=lambda: datetime(2026, 10, 27, tzinfo=UTC),
+    )
+
+    with pytest.raises(AssetReadDenied, match="L1-ASSET-ID-TYPE-MISMATCH"):
+        reader.read_structured_batch_v2(read, reference, asset)  # type: ignore[arg-type]
 
 
 @pytest.mark.contract

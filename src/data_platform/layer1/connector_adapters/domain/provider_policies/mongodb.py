@@ -1,8 +1,10 @@
-"""MongoDB metadata-only business policy."""
+"""MongoDB catalog and bounded identity-only discovery policy."""
 
 from ..technical_metadata import TechnicalItem, TechnicalItemKind
 
-PERMITTED = frozenset({"VALIDATE_CONNECTION", "LIST_COLLECTIONS", "DESCRIBE_VALIDATOR"})
+PERMITTED = frozenset(
+    {"VALIDATE_CONNECTION", "LIST_COLLECTIONS", "DESCRIBE_VALIDATOR", "SAMPLE_ID_TYPES"}
+)
 
 
 def permits(operation: str) -> bool:
