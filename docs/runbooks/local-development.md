@@ -74,7 +74,7 @@ those external gates pass. See [troubleshooting.md](troubleshooting.md).
 ## L5-M02 management web application
 
 With PostgreSQL/Redis (local or managed) and secret files already configured, start migration,
-backend API, worker, recovery scheduler and Vite frontend together:
+backend API, queue-scoped workers, recovery scheduler and Vite frontend together:
 
 ```powershell
 .venv\Scripts\python.exe scripts/dev_management.py
@@ -83,10 +83,29 @@ backend API, worker, recovery scheduler and Vite frontend together:
 The local `development` profile enables both MongoDB and Google Drive runtimes automatically; no
 feature-flag command is required. CI and production remain fail-closed for Google Drive.
 
-Use `--dry-run` to inspect the five commands without starting processes. On Windows, Ctrl+C now
-terminates the complete API, worker and Vite process trees (including executable wrappers); it does
+Use `--dry-run` to inspect every command without starting processes. Windows uses multiple
+queue-scoped `pool=solo` worker processes so the expensive stages can progress independently
+without sharing one serial worker. The connection-safe default is 9 processes: one control,
+four shared M02/M03 ingestion, one M04, two downstream M05-M08 and one maintenance worker. The
+shared ingestion group automatically gives all four slots to PDF extraction or MongoDB ingestion
+when only one source kind is active. Override them
+only by rebalancing within the same total process budget, for example:
+
+```powershell
+$env:DATA_PLATFORM_INGESTION_WORKER_PROCESSES = "3"
+$env:DATA_PLATFORM_M04_WORKER_PROCESSES = "2"
+.venv\Scripts\python.exe scripts/dev_management.py
+```
+
+Supported group suffixes are `CONTROL`, `INGESTION`, `M04`, `DOWNSTREAM` and `MAINTENANCE`;
+each value must be between 1 and 16 and their sum cannot exceed 9. On Windows, Ctrl+C now
+terminates the complete API, all worker and Vite process trees (including executable wrappers); it does
 not delete data or volumes. Startup fails explicitly when port 8000 or 5173 is already occupied, so
 a stale runtime cannot be mistaken for the newly started code.
+
+Workers disable Celery remote-control/pidbox and cap their broker pool at one connection. These
+features are unused by the application and disabling them preserves Redis Cloud client capacity for
+the task consumers and publishers that the pipeline actually needs.
 
 Start the main API on `127.0.0.1:8000`, then run:
 

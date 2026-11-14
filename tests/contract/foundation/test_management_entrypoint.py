@@ -31,6 +31,56 @@ def test_management_entrypoint_exposes_migration_api_worker_and_frontend() -> No
     assert "npm" in output and "run dev" in output
 
 
+def test_management_entrypoint_starts_queue_scoped_windows_workers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _entrypoint_module()
+    monkeypatch.delenv("DATA_PLATFORM_INGESTION_WORKER_PROCESSES", raising=False)
+
+    workers = module.worker_commands()
+    queue_arguments = [
+        next(part for part in command if part.startswith("--queues=")) for command in workers
+    ]
+
+    assert len([item for item in queue_arguments if "document-extraction" in item]) == 4
+    assert len(workers) == 9
+    assert len([item for item in queue_arguments if "normalization" in item]) == 1
+    assert len([item for item in queue_arguments if "entity-resolution" in item]) == 2
+    assert len([item for item in queue_arguments if "m02.nosql-ingestion.v1" in item]) == 4
+    assert all(
+        "m02.nosql-ingestion.v1" in item
+        for item in queue_arguments
+        if "document-extraction" in item
+    )
+    assert any(
+        "foundation.smoke.v1" in item and "processing-workflow" in item
+        for item in queue_arguments
+    )
+    assert any("quality-review" in item and "entity-resolution" in item for item in queue_arguments)
+    assert any("layer2.maintenance.v1" in item for item in queue_arguments)
+    assert all("--concurrency=1" in command for command in workers)
+
+
+def test_management_entrypoint_rejects_invalid_worker_process_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _entrypoint_module()
+    monkeypatch.setenv("DATA_PLATFORM_INGESTION_WORKER_PROCESSES", "0")
+
+    with pytest.raises(RuntimeError, match="between 1 and 16"):
+        module.worker_commands()
+
+
+def test_management_entrypoint_rejects_worker_total_above_connection_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _entrypoint_module()
+    monkeypatch.setenv("DATA_PLATFORM_INGESTION_WORKER_PROCESSES", "5")
+
+    with pytest.raises(RuntimeError, match="exceeds the safe connection budget"):
+        module.worker_commands()
+
+
 def test_management_entrypoint_rejects_stale_listener_before_false_readiness(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

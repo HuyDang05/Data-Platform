@@ -21,6 +21,13 @@ class FakeStore:
         run = self.runs.get(run_id)
         return run if run is not None and run.organization_id == organization_id else None
 
+    def list_lineage(self, organization_id: str, root_run_id: UUID) -> tuple[Any, ...]:
+        return tuple(
+            run
+            for run in self.runs.values()
+            if run.organization_id == organization_id and run.root_run_id == root_run_id
+        )
+
     def get_snapshot(self, organization_id: str, snapshot_id: UUID) -> Any | None:
         if organization_id != "org-a" or snapshot_id != self.snapshot.snapshot_id:
             return None
@@ -257,6 +264,11 @@ def test_run_projection_groups_replay_lineage_without_deleting_history() -> None
     assert runs[0]["is_historical"] is True
     assert runs[1]["run_id"] == str(replay_id)
     assert runs[1]["is_latest_attempt"] is True
+    assert runs[1]["completed_assets"] == 1
+    assert runs[1]["failed_assets"] == 0
+    assert runs[1]["module_progress"]["L2-M05"] == {"total": 1, "succeeded": 1}
+    assert runs[0]["completed_assets"] == 0
+    assert runs[0]["failed_assets"] == 1
     assert facade._layer1.source_calls == 1
 
 
@@ -275,6 +287,33 @@ def test_asset_step_artifact_projection_is_related_deterministic_and_safe() -> N
     serialized = json.dumps({"assets": assets, "steps": steps, "outputs": outputs})
     assert "must-not-leak" not in serialized
     assert "credential" not in serialized
+
+
+def test_run_collections_are_cursor_paginated_and_steps_are_lightweight() -> None:
+    facade, _, replay_id = _fixture()
+
+    first, cursor = facade.step_page(
+        "org-a", str(replay_id), cursor=None, limit=2, module=None, state=None, asset_id=None
+    )
+    second, final_cursor = facade.step_page(
+        "org-a", str(replay_id), cursor=cursor, limit=2, module=None, state=None, asset_id=None
+    )
+
+    assert len(first) == 2
+    assert cursor == "2"
+    assert all(step["outputs"] == [] and step["output_count"] == 1 for step in first)
+    assert len(second) == 1
+    assert final_cursor is None
+
+    filtered, _ = facade.output_page(
+        "org-a",
+        str(replay_id),
+        cursor=None,
+        limit=10,
+        module="L2-M05",
+        asset_id="asset-b",
+    )
+    assert [item["module_owner"] for item in filtered] == ["L2-M05"]
 
 
 def test_entities_use_real_public_m05_snapshots_without_synthetic_decisions() -> None:

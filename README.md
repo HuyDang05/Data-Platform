@@ -60,12 +60,19 @@ uv run python scripts/dev.py up
 uv run python scripts/dev.py down
 ```
 
-For the complete management development process set (migration, API, worker and React frontend)
+For the complete management development process set (migration, API, queue-scoped Windows workers
+and React frontend)
 against already configured PostgreSQL/Redis, use:
 
 ```powershell
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
+
+The launcher uses 9 bounded local `pool=solo` processes for control, shared M02/M03 ingestion, M04,
+downstream M05-M08 and maintenance queues. This provides real asset-level parallelism on Windows
+without requiring Linux, Docker or a thread-safe rewrite while respecting the current managed
+PostgreSQL/Redis connection limits. See the local-development runbook for balanced worker-count
+environment overrides.
 
 This is a development entry point, not cutover evidence. MongoDB Atlas and feature-gated Google
 Drive source creation, validation and metadata-only discovery are implemented. DynamoDB,

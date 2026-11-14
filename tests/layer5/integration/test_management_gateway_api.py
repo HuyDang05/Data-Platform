@@ -34,6 +34,31 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
+def test_layer2_run_collection_contract_exposes_bounded_cursor_filters() -> None:
+    app = FastAPI()
+    app.state.management_gateway = GatewayService(build_connector_catalog_service())
+    app.include_router(create_management_router())
+    paths = app.openapi()["paths"]
+
+    expected = {
+        "/api/management/v1/layer2/runs/{run_id}/steps": {
+            "cursor", "page_size", "module", "state", "asset_id"
+        },
+        "/api/management/v1/layer2/runs/{run_id}/assets": {
+            "cursor", "page_size", "state", "module"
+        },
+        "/api/management/v1/layer2/runs/{run_id}/outputs": {
+            "cursor", "page_size", "module", "asset_id"
+        },
+    }
+    for path, names in expected.items():
+        parameters = paths[path]["get"]["parameters"]
+        query_names = {item["name"] for item in parameters if item["in"] == "query"}
+        assert query_names == names
+        page_size = next(item for item in parameters if item["name"] == "page_size")
+        assert page_size["schema"]["maximum"] == 200
+
+
 def test_catalog_is_real_and_unsupported_command_fails_explicitly() -> None:
     client = _client()
     catalog = client.get("/api/management/v1/connectors")

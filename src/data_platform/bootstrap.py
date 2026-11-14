@@ -213,6 +213,7 @@ LAYER2_QUEUES = (
     "layer2.status.v1",
     "layer2.recovery.v1",
 )
+LAYER2_MAINTENANCE_QUEUE = "layer2.maintenance.v1"
 LAYER1_LAYER2_OUTBOX_TASK = "layer1.m03.dispatch_layer2_publications"
 M02_PROCESS_TASK = "layer2.m02.process_step"
 LAYER2_RECOVERY_TASK = "layer2.m01.recover_runtime"
@@ -811,7 +812,7 @@ def _build_layer2_runtime(
 
     celery.task(
         name=LAYER1_LAYER2_OUTBOX_TASK,
-        queue=M01_QUEUE,
+        queue=LAYER2_MAINTENANCE_QUEUE,
         acks_late=True,
         ignore_result=True,
     )(dispatch_layer2_publications)
@@ -848,7 +849,7 @@ def _build_layer2_runtime(
 
     celery.task(
         name=LAYER2_RECOVERY_TASK,
-        queue=LAYER2_QUEUES[-1],
+        queue=LAYER2_MAINTENANCE_QUEUE,
         acks_late=True,
         ignore_result=True,
     )(recover_layer2_runtime)
@@ -857,12 +858,18 @@ def _build_layer2_runtime(
             "layer2-runtime-recovery": {
                 "task": LAYER2_RECOVERY_TASK,
                 "schedule": settings.layer2_recovery_interval_seconds,
-                "options": {"queue": LAYER2_QUEUES[-1]},
+                "options": {
+                    "queue": LAYER2_MAINTENANCE_QUEUE,
+                    "expires": max(1.0, settings.layer2_recovery_interval_seconds * 2),
+                },
             },
             "layer1-layer2-outbox-reconciliation": {
                 "task": LAYER1_LAYER2_OUTBOX_TASK,
                 "schedule": settings.layer2_outbox_interval_seconds,
-                "options": {"queue": M01_QUEUE},
+                "options": {
+                    "queue": LAYER2_MAINTENANCE_QUEUE,
+                    "expires": max(1.0, settings.layer2_outbox_interval_seconds * 2),
+                },
             },
         }
 
@@ -1119,21 +1126,50 @@ def _argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "role", choices=("api", "worker", "scheduler", "migrate", "migration-status")
     )
+    parser.add_argument(
+        "--queues",
+        help="Comma-separated queues consumed by this worker process",
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        help="Worker concurrency. Windows solo workers must use one process each.",
+    )
+    parser.add_argument("--worker-name", help="Stable Celery worker node name")
     return parser
 
 
-def _worker_arguments(*, platform: str = sys.platform) -> list[str]:
+def _worker_arguments(
+    *,
+    platform: str = sys.platform,
+    queues: str | None = None,
+    concurrency: int | None = None,
+    worker_name: str | None = None,
+) -> list[str]:
     """Select a Celery pool compatible with the current process platform."""
+    if concurrency is not None and concurrency < 1:
+        raise ValueError("worker concurrency must be at least one")
+    if platform == "win32" and concurrency not in {None, 1}:
+        raise ValueError("Windows solo workers require concurrency=1; start multiple processes")
+    selected_queues = queues or ",".join(
+        (FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES, LAYER2_MAINTENANCE_QUEUE)
+    )
     arguments = [
         "worker",
         "--loglevel=INFO",
-        f"--queues={','.join((FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES))}",
+        f"--queues={selected_queues}",
         "--without-gossip",
         "--without-mingle",
         "--without-heartbeat",
     ]
+    if worker_name:
+        arguments.append(f"--hostname={worker_name}@%h")
     if platform == "win32":
         arguments.append("--pool=solo")
+        if concurrency is not None:
+            arguments.append(f"--concurrency={concurrency}")
+    elif concurrency is not None:
+        arguments.append(f"--concurrency={concurrency}")
     return arguments
 
 
@@ -1226,7 +1262,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:
-        runtime.celery.worker_main(_worker_arguments())
+        runtime.celery.worker_main(
+            _worker_arguments(
+                queues=arguments.queues,
+                concurrency=arguments.concurrency,
+                worker_name=arguments.worker_name,
+            )
+        )
         return 0
     finally:
         worker_process_init.disconnect(reset_database_pool_after_fork)

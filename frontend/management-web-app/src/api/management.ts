@@ -133,9 +133,21 @@ export async function getSemanticArtifacts() { return semanticArtifactPageSchema
 export async function getChunkArtifacts() { return chunkArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/chunks')); }
 export async function getLayer2Runs() { return layer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/runs')); }
 export async function getLayer2Run(runId: string) { return layer2RunSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`)); }
-export async function getLayer2RunSteps(runId: string) { return layer2StepPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`)); }
-export async function getLayer2RunAssets(runId: string) { return layer2AssetPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/assets`)); }
-export async function getLayer2RunOutputs(runId: string) { return layer2ArtifactPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs`)); }
+async function getAllLayer2Pages<T>(path: string, parse: (value: unknown) => {items: T[]; next_cursor?: string | null}) {
+  const items: T[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const separator = path.includes('?') ? '&' : '?';
+    const suffix = `${separator}page_size=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const page = parse(await layer2Request(`${path}${suffix}`));
+    items.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return {items, next_cursor: null};
+}
+export async function getLayer2RunSteps(runId: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/steps`, value => layer2StepPageSchema.parse(value)); }
+export async function getLayer2RunAssets(runId: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/assets`, value => layer2AssetPageSchema.parse(value)); }
+export async function getLayer2RunOutputs(runId: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs`, value => layer2ArtifactPageSchema.parse(value)); }
 export async function getLayer2Entities(includeHistory = false) { return layer2EntityPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entities?include_history=${includeHistory}`)); }
 export async function controlLayer2Run(runId: string, action: 'retry' | 'cancel') { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/actions/${action}`, {method: 'POST'}); }
 export async function processLayer2Manifest(manifestId: string) { return layer2Request(`/api/management/v1/layer2/manifests/${encodeURIComponent(manifestId)}/actions/process`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}}); }

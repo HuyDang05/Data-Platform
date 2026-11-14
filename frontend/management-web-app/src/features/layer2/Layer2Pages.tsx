@@ -178,12 +178,13 @@ function EntityResolutionPanel({steps, outputs, needsReview}: {steps: Layer2Step
 
 export function Layer2RunDetailPage() {
   const {runId = ''} = useParams();
+  const [activeTab, setActiveTab] = useState('assets');
   const {modal, message} = App.useApp();
   const cache = useQueryClient();
   const run = useQuery({queryKey: ['layer2', 'runs', runId], queryFn: () => getLayer2Run(runId), refetchInterval: query => ['PLANNED', 'RUNNING', 'CANCEL_REQUESTED'].includes(query.state.data?.state ?? '') ? 2000 : false});
   const steps = useQuery({queryKey: ['layer2', 'runs', runId, 'steps'], queryFn: () => getLayer2RunSteps(runId)});
   const assets = useQuery({queryKey: ['layer2', 'runs', runId, 'assets'], queryFn: () => getLayer2RunAssets(runId)});
-  const outputs = useQuery({queryKey: ['layer2', 'runs', runId, 'outputs'], queryFn: () => getLayer2RunOutputs(runId)});
+  const outputs = useQuery({queryKey: ['layer2', 'runs', runId, 'outputs'], queryFn: () => getLayer2RunOutputs(runId), enabled: activeTab === 'outputs' || activeTab === 'resolution'});
   const command = useMutation({mutationFn: (action: 'retry' | 'cancel') => controlLayer2Run(runId, action), onSuccess: (result, action) => { void message.success(action === 'retry' ? 'Đã tạo processing run mới' : 'Đã yêu cầu dừng run an toàn'); void cache.invalidateQueries({queryKey: ['layer2', 'runs']}); }});
   if (run.isError) return failure(run.error);
   if (!run.data) return <Card loading />;
@@ -193,22 +194,24 @@ export function Layer2RunDetailPage() {
   const terminalRun = ['SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED'].includes(data.state);
   const progressStatus = data.state === 'FAILED' ? 'exception' : data.state === 'SUCCEEDED' ? 'success' : 'normal';
   const runSteps = steps.data?.items ?? [];
-  const moduleSummary = ['L2-M06', 'L2-M07', 'L2-M08'].map(module => {
+  const moduleSummary = ['L2-M02', 'L2-M03', 'L2-M04', 'L2-M05'].map(module => {
     const owned = runSteps.filter(step => step.module_owner === module);
-    return {module, total: owned.length, succeeded: owned.filter(step => step.state === 'SUCCEEDED').length, outputs: owned.reduce((sum, step) => sum + step.output_count, 0)};
+    const summary = data.module_progress[module];
+    return {module, total: summary?.total ?? owned.length, succeeded: summary?.succeeded ?? owned.filter(step => step.state === 'SUCCEEDED').length, outputs: owned.reduce((sum, step) => sum + step.output_count, 0)};
   });
   const confirmCancel = () => modal.confirm({title: 'Dừng run này?', content: 'Manifest và các output đã commit sẽ không bị xóa. Run sẽ được đóng tại ranh giới an toàn.', okText: 'Dừng run', okButtonProps: {danger: true}, cancelText: 'Tiếp tục xử lý', onOk: () => command.mutateAsync('cancel')});
   const confirmReplay = () => modal.confirm({title: 'Chạy lại manifest này?', width: 600, content: <Space orientation="vertical"><span>Hệ thống tạo run ID mới và giữ run hiện tại làm lịch sử.</span><span>Không discover lại, không tạo manifest mới và không đọc version ngoài manifest. Checkpoint/effect đã commit an toàn có thể được tái sử dụng.</span><strong>Nếu dữ liệu nguồn đã thay đổi, hãy quay lại Layer 1 để discover và publish manifest mới.</strong></Space>, okText: 'Tạo lần chạy mới', cancelText: 'Hủy', onOk: () => command.mutateAsync('retry')});
   return <div className="page-stack layer2-page">
-    <PageHeading eyebrow={`LAYER 2 · ATTEMPT ${data.attempt_number}`} title={data.source_display_name ?? `Processing run ${runId.slice(0, 12)}`} description={`Manifest v${data.manifest_version ?? '—'} · ${data.asset_count} asset · ${data.is_latest_attempt ? 'Attempt hiện hành' : 'Attempt lịch sử'}`} actions={<Space><Button danger disabled={terminalRun || data.state === 'CANCEL_REQUESTED'} onClick={confirmCancel}>Dừng run</Button><Tooltip title="Tạo processing run mới cho cùng manifest và giữ nguyên lịch sử."><Button type="primary" icon={<ReloadOutlined />} disabled={!['FAILED', 'CANCELLED'].includes(data.state)} onClick={confirmReplay}>Chạy lại manifest</Button></Tooltip></Space>} />
+    <PageHeading eyebrow={`LAYER 2 · ATTEMPT ${data.attempt_number}`} title={data.source_display_name ?? `Processing run ${runId.slice(0, 12)}`} description={`Manifest v${data.manifest_version ?? '—'} · ${data.asset_count} asset · ${data.is_latest_attempt ? 'Attempt hiện hành' : 'Attempt lịch sử'}`} actions={<Space><Button danger disabled={terminalRun || data.state === 'CANCEL_REQUESTED'} onClick={confirmCancel}>Dừng run</Button><Tooltip title="Tạo processing run mới cho cùng manifest và giữ nguyên lịch sử."><Button type="primary" icon={<ReloadOutlined />} disabled={!['FAILED', 'CANCELLED', 'QUARANTINED'].includes(data.state)} onClick={confirmReplay}>Chạy lại manifest</Button></Tooltip></Space>} />
     {!data.is_latest_attempt && <Alert type="warning" showIcon title="Đây là attempt lịch sử" description={<span>Attempt hiện hành là <Link to={`/layer2/runs/${data.latest_run_id}`}>{data.latest_run_id?.slice(0, 12)}</Link>.</span>} />}
     <Alert type={data.completion_label?.toUpperCase().includes('FINAL') ? 'success' : 'info'} showIcon title={data.completion_label || 'Chưa có nhãn hoàn tất từ backend'} description="Trạng thái SUCCEEDED của processing run không tự động đồng nghĩa final publication đã PUBLISHED. Hãy kiểm tra authoritative manifest và durable receipts." action={<Link to="/layer2/publication">Mở publication</Link>} />
     <Row gutter={[16, 16]}><Col xs={24} sm={12} lg={6}><Card><Statistic title="Trạng thái" valueRender={() => <StatusTag state={data.state} cancellationContext={data.cancellation_context} />} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Assets" value={data.asset_count} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Batch chuẩn hóa" value={data.normalized_outputs} /></Card></Col><Col xs={24} sm={12} lg={6}><Card><Statistic title="Output M05" value={data.entity_outputs} /></Card></Col></Row>
-    <Row gutter={[16, 16]}>{moduleSummary.map(item => <Col xs={24} md={8} key={item.module}><Card><Statistic title={`${item.module} bước thành công`} value={item.succeeded} suffix={`/ ${item.total}`} /><Typography.Text type="secondary">{item.outputs} artifact đã commit</Typography.Text></Card></Col>)}</Row>
+    <Row gutter={[16, 16]}>{moduleSummary.filter(item => item.total > 0).map(item => <Col xs={24} sm={12} lg={6} key={item.module}><Card><Statistic title={`${item.module} bước thành công`} value={item.succeeded} suffix={`/ ${item.total}`} /><Typography.Text type="secondary">{item.outputs} artifact đã commit</Typography.Text></Card></Col>)}</Row>
     {!!data.needs_review && <Alert type="warning" showIcon title={`${data.needs_review} kết quả đang cần human review`} action={<Link to="/layer2/reviews">Mở review queue</Link>} />}
-    <Card title={<HelpLabel help="Đây là tỷ lệ bước workflow đã đi đến trạng thái terminal, không phải tỷ lệ records/documents đã đọc.">Tiến độ bước xử lý</HelpLabel>}>
-      <Progress percent={total ? Math.round(terminal * 100 / total) : 0} status={progressStatus} />
-      <Typography.Text>{data.state === 'SUCCEEDED' ? `Đã hoàn thành ${terminal}/${total} bước.` : data.state === 'FAILED' ? `Đã kết thúc ${terminal}/${total} bước trước khi dừng do lỗi.` : data.state === 'CANCELLED' ? `Đã dừng tại ${terminal}/${total} bước.` : `Đã kết thúc ${terminal}/${total} bước.`}</Typography.Text>
+    <Card title={<HelpLabel help="Asset chỉ được tính hoàn thành khi module cuối đang bật trong phạm vi M01–M05 đã thành công; các bước SKIPPED không làm tăng tiến độ.">Tiến độ asset end-to-end</HelpLabel>}>
+      <Progress percent={data.asset_count ? Math.round(data.completed_assets * 100 / data.asset_count) : 0} status={progressStatus} />
+      <Typography.Text>{`Hoàn thành ${data.completed_assets}/${data.asset_count} asset · ${data.in_progress_assets} đang xử lý · ${data.failed_assets} lỗi/cách ly.`}</Typography.Text>
+      <br /><Typography.Text type="secondary">{`Tiến độ kỹ thuật: ${terminal}/${total} bước đã terminal.`}</Typography.Text>
     </Card>
     <Card title="Manifest & ngữ cảnh thực thi"><Descriptions column={{xs: 1, lg: 2}} items={[
       {key: 'manifest', label: <HelpLabel help="Bản kê khai bất biến xác định chính xác asset và version Layer 2 được phép xử lý.">Manifest</HelpLabel>, children: <Space>v{data.manifest_version ?? '—'}<ShortId value={data.manifest_id} label="manifest ID" /></Space>},
@@ -218,7 +221,7 @@ export function Layer2RunDetailPage() {
       {key: 'started', label: 'Bắt đầu', children: formatDate(data.started_at)}, {key: 'finished', label: 'Kết thúc', children: formatDate(data.finished_at)},
     ]} /></Card>
     <Card title="Pipeline theo asset" extra={<Typography.Text type="secondary">Mở từng asset để xem các bước theo đúng thứ tự pipeline</Typography.Text>}><AssetPipeline assets={assets.data?.items ?? []} steps={steps.data?.items ?? []} loading={assets.isLoading || steps.isLoading} /></Card>
-    <Tabs items={[
+    <Tabs activeKey={activeTab} onChange={setActiveTab} destroyOnHidden items={[
       {key: 'assets', label: 'Asset branches', children: <AssetBranches assets={assets.data?.items ?? []} loading={assets.isLoading} />},
       {key: 'outputs', label: 'Outputs & provenance', children: <OutputTable outputs={outputs.data?.items ?? []} loading={outputs.isLoading} />},
       {key: 'resolution', label: 'Entity Resolution', children: <EntityResolutionPanel steps={steps.data?.items ?? []} outputs={outputs.data?.items ?? []} needsReview={data.needs_review} />},

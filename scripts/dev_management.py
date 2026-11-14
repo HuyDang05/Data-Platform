@@ -20,6 +20,71 @@ FRONTEND = ROOT / "frontend" / "management-web-app"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
 LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
+MAX_LOCAL_WORKER_PROCESSES = 9
+
+LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
+    (
+        "control",
+        "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
+        "layer2.status.v1",
+        1,
+    ),
+    (
+        "ingestion",
+        "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1",
+        4,
+    ),
+    ("m04", "layer2.m04.normalization.v1,layer2.m04.recovery.v1", 1),
+    (
+        "downstream",
+        "layer2.m05.entity-resolution.v1,layer2.m06.semantic-enrichment.v1,"
+        "layer2.m07.chunking-embedding.v1,layer2.m08.quality-review.v1",
+        2,
+    ),
+    ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
+)
+
+
+def _worker_process_count(group: str, default: int) -> int:
+    variable = f"DATA_PLATFORM_{group.upper()}_WORKER_PROCESSES"
+    raw = os.environ.get(variable, str(default))
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise RuntimeError(f"{variable} must be an integer") from error
+    if not 1 <= value <= 16:
+        raise RuntimeError(f"{variable} must be between 1 and 16")
+    return value
+
+
+def worker_commands() -> tuple[tuple[str, ...], ...]:
+    """Build bounded Windows-safe solo workers with explicit queue ownership."""
+    process_counts = {
+        group: _worker_process_count(group, default)
+        for group, _queues, default in LOCAL_WORKER_GROUPS
+    }
+    total_processes = sum(process_counts.values())
+    if total_processes > MAX_LOCAL_WORKER_PROCESSES:
+        raise RuntimeError(
+            "local worker process total "
+            f"{total_processes} exceeds the safe connection budget "
+            f"{MAX_LOCAL_WORKER_PROCESSES}; rebalance DATA_PLATFORM_*_WORKER_PROCESSES"
+        )
+    commands: list[tuple[str, ...]] = []
+    for group, queues, _default in LOCAL_WORKER_GROUPS:
+        for index in range(1, process_counts[group] + 1):
+            commands.append(
+                (
+                    sys.executable,
+                    "-m",
+                    "data_platform.bootstrap",
+                    "worker",
+                    f"--queues={queues}",
+                    "--concurrency=1",
+                    f"--worker-name=local-{group}-{index}",
+                )
+            )
+    return tuple(commands)
 
 
 def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
@@ -32,7 +97,7 @@ def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
     return (
         (sys.executable, "-m", "data_platform.bootstrap", "migrate"),
         (sys.executable, "-m", "data_platform.bootstrap", "api"),
-        (sys.executable, "-m", "data_platform.bootstrap", "worker"),
+        *worker_commands(),
         (sys.executable, "-m", "data_platform.bootstrap", "scheduler"),
         (npm, "run", "dev"),
     )
@@ -135,13 +200,15 @@ def run(profile: str = "default") -> None:
         print("[startup 1/3] SQLite local-business store ready.", flush=True)
         process_commands = (api, frontend)
     else:
-        migration, api, worker, scheduler, frontend = selected_commands
+        migration = selected_commands[0]
+        api = selected_commands[1]
+        frontend = selected_commands[-1]
         _run_migration(migration, environment)
-        process_commands = (api, worker, scheduler, frontend)
+        process_commands = (api, *selected_commands[2:-1], frontend)
     process_label = (
         "local API and inline workers"
         if profile == "local-business"
-        else "API, worker, and scheduler"
+        else f"API, {len(process_commands) - 3} bounded queue workers, and scheduler"
     )
     print(f"[startup 2/3] Starting {process_label}...", flush=True)
     backend_commands = process_commands[:-1]

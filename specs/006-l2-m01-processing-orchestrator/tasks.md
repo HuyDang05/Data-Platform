@@ -213,3 +213,11 @@ M04 contract and consumer compatibility exist; a passing M01 boundary fixture is
 - [X] T091 [A] Verify run/generation/manifest checksum/publication key/receipt root against the public authoritative M08 PUBLISHED binding before applying final completion.
 - [X] T092 [T] Verify a published required artifact set is consumed as SUCCEEDED and unpublished/revoked bindings remain invisible.
 - [ ] T093 [S] Register the completion consumer on the real M08 outbox/broker route and persist through the M01 workflow UoW; blocked with M08 T165.
+
+## P7 Windows-local pipeline performance hardening (2026-11-14)
+
+- [X] T094 [S] Add queue-scoped worker CLI arguments and isolate M01 control, M02, M03, M04, M05 and maintenance queues in `src/data_platform/bootstrap.py` and `scripts/dev_management.py`.
+- [X] T095 [I] Route recovery and Layer 1 publication reconciliation through the dedicated maintenance queue with bounded expiry in `src/data_platform/bootstrap.py`.
+- [X] T096 [A] Add organization/root-bound replay-lineage lookup so a run detail never projects up to 200 unrelated runs in `src/data_platform/layer2/processing_workflow/ports/persistence.py` and `src/data_platform/layer2/processing_workflow/infrastructure/db/repositories.py`.
+- [X] T097 [T] Verify Windows solo-process routing, configurable process bounds and launcher lifecycle in `tests/unit/foundation/test_migration_process_roles.py` and `tests/contract/foundation/test_management_entrypoint.py`.
+- [X] T098 [E] Document the Windows-local worker topology and bounded overrides in `docs/runbooks/local-development.md` and `README.md`.

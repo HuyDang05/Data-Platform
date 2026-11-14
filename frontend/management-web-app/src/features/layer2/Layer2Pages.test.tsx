@@ -29,7 +29,11 @@ const baseRun: Layer2Run = {
   revision: 4, source_id: 'source-1', source_display_name: 'Kho bán hàng', manifest_id: 'manifest-1',
   manifest_version: 2, policy_id: 'default', policy_version: '1.0', deadline_at: '2026-10-31T10:00:00Z',
   step_counts: {SUCCEEDED: 3, SKIPPED: 2}, current_modules: [], asset_count: 1,
-  normalized_outputs: 1, entity_outputs: 1, needs_review: 0, attempt_number: 2, attempt_count: 2,
+  normalized_outputs: 1, entity_outputs: 1, completed_assets: 1, failed_assets: 0,
+  in_progress_assets: 0, module_progress: {
+    'L2-M02': {total: 1, succeeded: 1}, 'L2-M03': {total: 0, succeeded: 0},
+    'L2-M04': {total: 1, succeeded: 1}, 'L2-M05': {total: 1, succeeded: 1},
+  }, needs_review: 0, attempt_number: 2, attempt_count: 2,
   is_latest_attempt: true, is_historical: false, latest_run_id: 'run-current-000000', latest_state: 'SUCCEEDED',
   partial_output_count: 2, cancellation_context: null, started_at: null, updated_at: null,
   finished_at: null, duration_seconds: null,
@@ -118,6 +122,8 @@ describe('Layer 2 management pages', () => {
     expect((await screen.findAllByText('Đọc dữ liệu MongoDB')).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('tab', {name: 'Asset branches'}));
     expect((await screen.findAllByText('Không áp dụng')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Hoàn thành 1/1 asset · 0 đang xử lý · 0 lỗi/cách ly.')).toBeInTheDocument();
+    expect(management.getLayer2RunOutputs).not.toHaveBeenCalled();
     expect(document.querySelector('pre')).not.toBeInTheDocument();
     expect(document.querySelector('.ant-progress-status-active')).not.toBeInTheDocument();
     expect(screen.queryByText('Có kết quả cần human review')).not.toBeInTheDocument();

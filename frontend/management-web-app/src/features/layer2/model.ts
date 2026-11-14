@@ -10,6 +10,9 @@ export const layer2RunSchema = z.object({
   policy_version: nullableString, deadline_at: z.string(),
   step_counts: z.record(z.string(), z.number()), current_modules: z.array(z.string()),
   asset_count: z.number(), normalized_outputs: z.number(), entity_outputs: z.number(),
+  completed_assets: z.number().default(0), failed_assets: z.number().default(0),
+  in_progress_assets: z.number().default(0),
+  module_progress: z.record(z.string(), z.object({total: z.number(), succeeded: z.number()})).default({}),
   needs_review: z.number(), attempt_number: z.number().default(1), attempt_count: z.number().default(1),
   is_latest_attempt: z.boolean().default(true), is_historical: z.boolean().default(false),
   latest_run_id: z.string().optional(), latest_state: z.string().optional(),
@@ -44,7 +47,7 @@ export const layer2ArtifactSchema = z.object({
 export const layer2StepSchema = z.object({
   step_run_id: z.string(), node_key: z.string(), asset_id: z.string(), asset_display_name: z.string(),
   module_owner: z.string(), operation: z.string(), activation_mode: z.string(), pipeline_order: z.number(),
-  state: z.string(), attempt: z.number(), output_count: z.number(), outputs: z.array(layer2ArtifactSchema),
+  state: z.string(), attempt: z.number(), output_count: z.number(), outputs: z.array(layer2ArtifactSchema).default([]),
   dependency_node_keys: z.array(z.string()).default([]), safe_error_code: nullableString,
   safe_error_message: nullableString, blocked_by_step_run_id: nullableString.optional(),
   started_at: nullableString, finished_at: nullableString,

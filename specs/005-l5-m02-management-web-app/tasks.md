@@ -243,3 +243,11 @@ tasks.
 
 **Dependency**: T096 → T097/T098/T099/T100 → T101 → T102. T102 cannot be replaced by mocked
 network success or fixture-only state.
+
+## Phase 21: Layer 2 run-detail performance (2026-11-14)
+
+- [X] T103 [A] Consume paginated Layer 2 step/asset/output collections without a single multi-megabyte response in `frontend/management-web-app/src/api/management.ts`.
+- [X] T104 [S] Load output projection only after the operator opens Outputs or Entity Resolution in `frontend/management-web-app/src/features/layer2/Layer2Pages.tsx`.
+- [X] T105 [D] Accept lightweight step projections with output counts and omitted embedded output bodies in `frontend/management-web-app/src/features/layer2/model.ts`.
+- [X] T106 [T] Pass strict TypeScript no-emit checking and ESLint for the changed Layer 2 frontend surfaces.
+- [X] T107 [S] Replace skipped-step progress with backend-authoritative end-to-end asset progress and M02–M05 module counters in `frontend/management-web-app/src/features/layer2/Layer2Pages.tsx`.

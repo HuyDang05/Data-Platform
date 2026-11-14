@@ -131,3 +131,11 @@ cutover evidence remain `PENDING_EXTERNAL`. See `l1-final-release-gate-2026-10-2
 
 **Dependency**: T049/T050 → T051 → T052. Automated projection tests do not satisfy the live
 browser/persistence gate.
+
+## Phase 13: Layer 2 management projection performance (2026-11-14)
+
+- [X] T053 [A] Project a run from its exact replay lineage with bulk snapshot/step reads instead of scanning unrelated runs in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
+- [X] T054 [S] Add bounded cursor pagination and module/state/asset filters for Layer 2 steps, assets and outputs in `src/data_platform/layer5/management_gateway/api.py`.
+- [X] T055 [A] Keep default step pages lightweight by returning output counts/references without resolving embedded artifacts in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
+- [X] T056 [T] Verify lineage, safe lightweight step projection, filters and cursors in `tests/layer5/unit/test_layer2_runtime_projection.py` and gateway integration tests.
+- [X] T057 [A] Project end-to-end M01–M05 asset completion and per-module success without counting policy-skipped steps in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.

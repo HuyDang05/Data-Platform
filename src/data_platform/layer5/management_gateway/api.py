@@ -460,24 +460,62 @@ def create_management_router() -> APIRouter:
         run_id: str,
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
+        module: str | None = Query(default=None),
+        state: str | None = Query(default=None),
+        asset_id: str | None = Query(default=None),
     ) -> Page:
-        return Page(items=service.steps(organization_id, run_id))
+        items, next_cursor = service.step_page(
+            organization_id,
+            run_id,
+            cursor=cursor,
+            limit=page_size,
+            module=module,
+            state=state,
+            asset_id=asset_id,
+        )
+        return Page(items=items, next_cursor=next_cursor)
 
     @router.get("/layer2/runs/{run_id}/assets", response_model=Page)
     def layer2_assets(
         run_id: str,
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
+        state: str | None = Query(default=None),
+        module: str | None = Query(default=None),
     ) -> Page:
-        return Page(items=service.assets(organization_id, run_id))
+        items, next_cursor = service.asset_page(
+            organization_id,
+            run_id,
+            cursor=cursor,
+            limit=page_size,
+            state=state,
+            module=module,
+        )
+        return Page(items=items, next_cursor=next_cursor)
 
     @router.get("/layer2/runs/{run_id}/outputs", response_model=Page)
     def layer2_outputs(
         run_id: str,
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
+        module: str | None = Query(default=None),
+        asset_id: str | None = Query(default=None),
     ) -> Page:
-        return Page(items=service.outputs(organization_id, run_id))
+        items, next_cursor = service.output_page(
+            organization_id,
+            run_id,
+            cursor=cursor,
+            limit=page_size,
+            module=module,
+            asset_id=asset_id,
+        )
+        return Page(items=items, next_cursor=next_cursor)
 
     @router.post("/layer2/manifests/{manifest_id}/actions/process", status_code=202)
     def layer2_process_manifest(

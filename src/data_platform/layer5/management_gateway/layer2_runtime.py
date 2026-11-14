@@ -633,15 +633,36 @@ class Layer2ManagementFacade:
             run = uow.store.get_run(organization_id, UUID(run_id))
             if run is None:
                 raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "Layer 2 run was not found", 404)
-            projected = self._run_projection(organization_id, run, uow=uow)
-        page = self._workflow.read_runs(organization_id, limit=200)
-        lineage = self._annotate_lineages(
-            [self._run_projection(organization_id, item) for item in page.items]
-        )
-        fallback = self._annotate_lineages([projected])[0]
-        return next((item for item in lineage if item["run_id"] == run_id), fallback)
+            lineage_runs = uow.store.list_lineage(organization_id, run.root_run_id)
+            snapshots = uow.store.get_snapshots(
+                organization_id, tuple({item.snapshot_id for item in lineage_runs})
+            )
+            steps_by_run = uow.store.list_steps_for_runs(
+                organization_id, tuple(item.run_id for item in lineage_runs)
+            )
+            source_cache: dict[str, dict[str, Any]] = {}
+            lineage = self._annotate_lineages(
+                [
+                    self._run_projection(
+                        organization_id,
+                        item,
+                        uow=uow,
+                        snapshots=snapshots,
+                        steps_by_run=steps_by_run,
+                        source_cache=source_cache,
+                    )
+                    for item in lineage_runs
+                ]
+            )
+        return next(item for item in lineage if item["run_id"] == run_id)
 
-    def steps(self, organization_id: str, run_id: str) -> list[dict[str, Any]]:
+    def steps(
+        self,
+        organization_id: str,
+        run_id: str,
+        *,
+        include_outputs: bool = True,
+    ) -> list[dict[str, Any]]:
         with self._workflow.uow_factory() as uow:
             run = uow.store.get_run(organization_id, UUID(run_id))
             if run is None:
@@ -666,21 +687,25 @@ class Layer2ManagementFacade:
                     for predecessor in predecessors.get(step.node_key, [])
                     for artifact in step_by_node[predecessor].output_artifacts
                 ]
-                outputs = [
-                    self._artifact_projection(
-                        organization_id,
-                        artifact,
-                        run_id=str(run.run_id),
-                        manifest_id=str(snapshot.read_reference.manifest_id),
-                        manifest_version=snapshot.read_reference.manifest_version,
-                        asset_id=node.asset_id,
-                        asset_display_name=asset_context[node.asset_id]["display_name"],
-                        module_owner=node.target_module,
-                        step_run_id=str(step.step_run_id),
-                        upstream=upstream,
-                    )
-                    for artifact in step.output_artifacts
-                ]
+                outputs = (
+                    [
+                        self._artifact_projection(
+                            organization_id,
+                            artifact,
+                            run_id=str(run.run_id),
+                            manifest_id=str(snapshot.read_reference.manifest_id),
+                            manifest_version=snapshot.read_reference.manifest_version,
+                            asset_id=node.asset_id,
+                            asset_display_name=asset_context[node.asset_id]["display_name"],
+                            module_owner=node.target_module,
+                            step_run_id=str(step.step_run_id),
+                            upstream=upstream,
+                        )
+                        for artifact in step.output_artifacts
+                    ]
+                    if include_outputs
+                    else []
+                )
                 projected.append(
                     {
                         "step_run_id": str(step.step_run_id),
@@ -700,7 +725,7 @@ class Layer2ManagementFacade:
                             else None
                         ),
                         "effect_receipt_id": step.effect_receipt_id,
-                        "output_count": len(outputs),
+                        "output_count": len(step.output_artifacts),
                         "outputs": outputs,
                         "dependency_node_keys": sorted(predecessors.get(step.node_key, [])),
                         "safe_error_code": getattr(step, "terminal_reason_code", None),
@@ -723,6 +748,145 @@ class Layer2ManagementFacade:
                     str(item["node_key"]),
                 ),
             )
+
+    @staticmethod
+    def _cursor_page(
+        items: list[dict[str, Any]], *, cursor: str | None, limit: int
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        try:
+            offset = int(cursor) if cursor is not None else 0
+        except ValueError as error:
+            raise GatewayUnavailable("MANAGEMENT_CURSOR_INVALID", "invalid cursor", 422) from error
+        if offset < 0:
+            raise GatewayUnavailable("MANAGEMENT_CURSOR_INVALID", "invalid cursor", 422)
+        page = items[offset : offset + limit]
+        next_offset = offset + len(page)
+        return page, str(next_offset) if next_offset < len(items) else None
+
+    def step_page(
+        self,
+        organization_id: str,
+        run_id: str,
+        *,
+        cursor: str | None,
+        limit: int,
+        module: str | None = None,
+        state: str | None = None,
+        asset_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        items = self.steps(organization_id, run_id, include_outputs=False)
+        filtered = [
+            item
+            for item in items
+            if (module is None or item["module_owner"] == module)
+            and (state is None or item["state"] == state)
+            and (asset_id is None or item["asset_id"] == asset_id)
+        ]
+        return self._cursor_page(filtered, cursor=cursor, limit=limit)
+
+    def asset_page(
+        self,
+        organization_id: str,
+        run_id: str,
+        *,
+        cursor: str | None,
+        limit: int,
+        state: str | None = None,
+        module: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        items = self.assets(organization_id, run_id)
+        filtered = [
+            item
+            for item in items
+            if (state is None or item["branch_status"] == state)
+            and (
+                module is None
+                or module in item["step_states"]
+                or item["current_or_failed_module"] == module
+            )
+        ]
+        return self._cursor_page(filtered, cursor=cursor, limit=limit)
+
+    def output_page(
+        self,
+        organization_id: str,
+        run_id: str,
+        *,
+        cursor: str | None,
+        limit: int,
+        module: str | None = None,
+        asset_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        with self._workflow.uow_factory() as uow:
+            run = uow.store.get_run(organization_id, UUID(run_id))
+            if run is None:
+                raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "Layer 2 run was not found", 404)
+            snapshot = uow.store.get_snapshot(organization_id, run.snapshot_id)
+            if snapshot is None:
+                raise GatewayUnavailable(
+                    "MANAGEMENT_DEPENDENCY_FAILED", "workflow snapshot is unavailable", 503
+                )
+            nodes = {node.node_key: node for node in snapshot.nodes}
+            steps = uow.store.list_steps(organization_id, run.run_id)
+            step_by_node = {step.node_key: step for step in steps}
+            predecessors: dict[str, list[str]] = defaultdict(list)
+            for edge in snapshot.edges:
+                predecessors[edge.successor].append(edge.predecessor)
+            asset_context = self._asset_context(organization_id, snapshot)
+            candidates = [
+                (step, nodes[step.node_key], artifact)
+                for step in steps
+                if step.node_key in nodes
+                for artifact in step.output_artifacts
+                if (module is None or nodes[step.node_key].target_module == module)
+                and (asset_id is None or nodes[step.node_key].asset_id == asset_id)
+            ]
+            candidates.sort(
+                key=lambda item: (
+                    asset_context[item[1].asset_id]["display_name"].casefold(),
+                    self._pipeline_order(item[1].target_module),
+                    str(item[2].artifact_id),
+                )
+            )
+            try:
+                offset = int(cursor) if cursor is not None else 0
+            except ValueError as error:
+                raise GatewayUnavailable(
+                    "MANAGEMENT_CURSOR_INVALID", "invalid cursor", 422
+                ) from error
+            if offset < 0:
+                raise GatewayUnavailable("MANAGEMENT_CURSOR_INVALID", "invalid cursor", 422)
+            selected = candidates[offset : offset + limit]
+            lineage = uow.store.list_lineage(organization_id, run.root_run_id)
+            is_current = not any(item.replay_of_run_id == run.run_id for item in lineage)
+            items = []
+            for step, node, artifact in selected:
+                upstream = [
+                    upstream_artifact
+                    for predecessor in predecessors.get(step.node_key, [])
+                    for upstream_artifact in step_by_node[predecessor].output_artifacts
+                ]
+                projected = self._artifact_projection(
+                    organization_id,
+                    artifact,
+                    run_id=str(run.run_id),
+                    manifest_id=str(snapshot.read_reference.manifest_id),
+                    manifest_version=snapshot.read_reference.manifest_version,
+                    asset_id=node.asset_id,
+                    asset_display_name=asset_context[node.asset_id]["display_name"],
+                    module_owner=node.target_module,
+                    step_run_id=str(step.step_run_id),
+                    upstream=upstream,
+                )
+                items.append(
+                    {
+                        **projected,
+                        "is_current_attempt": is_current,
+                        "history_status": "CURRENT" if is_current else "HISTORICAL",
+                    }
+                )
+        next_offset = offset + len(selected)
+        return items, str(next_offset) if next_offset < len(candidates) else None
 
     def assets(self, organization_id: str, run_id: str) -> list[dict[str, Any]]:
         with self._workflow.uow_factory() as uow:
@@ -1247,6 +1411,37 @@ class Layer2ManagementFacade:
                 for step in steps
                 if nodes.get(step.node_key) and nodes[step.node_key].target_module == "L2-M05"
             )
+            step_by_node = {step.node_key: step for step in steps}
+            module_progress = {
+                module: {
+                    "total": sum(node.target_module == module for node in nodes.values()),
+                    "succeeded": sum(
+                        step.state == "SUCCEEDED"
+                        and nodes.get(step.node_key) is not None
+                        and nodes[step.node_key].target_module == module
+                        for step in steps
+                    ),
+                }
+                for module in ("L2-M02", "L2-M03", "L2-M04", "L2-M05")
+            }
+            terminal_failure_states = {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"}
+            final_states: list[str] = []
+            if snapshot is not None:
+                for asset in snapshot.assets:
+                    asset_nodes = sorted(
+                        (node for node in snapshot.nodes if node.asset_id == asset.asset_id),
+                        key=lambda node: self._pipeline_order(node.target_module),
+                    )
+                    meaningful = [
+                        node
+                        for node in asset_nodes
+                        if node.target_module in {"L2-M02", "L2-M03", "L2-M04", "L2-M05"}
+                        and step_by_node[node.node_key].state != "SKIPPED"
+                    ]
+                    if meaningful:
+                        final_states.append(step_by_node[meaningful[-1].node_key].state)
+            completed_assets = sum(state == "SUCCEEDED" for state in final_states)
+            failed_assets = sum(state in terminal_failure_states for state in final_states)
             reference = None if snapshot is None else snapshot.read_reference
             source_id = str(reference.source_id) if reference else None
             if source_id is None:
@@ -1303,6 +1498,12 @@ class Layer2ManagementFacade:
                 "quarantined_asset_count": quarantined_asset_count,
                 "normalized_outputs": normalized,
                 "entity_outputs": entities,
+                "completed_assets": completed_assets,
+                "failed_assets": failed_assets,
+                "in_progress_assets": max(
+                    0, len(final_states) - completed_assets - failed_assets
+                ),
+                "module_progress": module_progress,
                 "needs_review": 0,
             }
 

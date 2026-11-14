@@ -91,8 +91,10 @@ def test_celery_shell_is_foundation_only_json_and_resultless(tmp_path: Path) -> 
     assert app.conf.task_acks_late is True
     assert app.conf.task_ignore_result is True
     assert app.conf.result_backend is None
+    assert app.conf.broker_pool_limit == 1
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
     assert app.conf.task_routes == {"data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}}
+    assert app.conf.worker_enable_remote_control is False
 
 
 @pytest.mark.unit

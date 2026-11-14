@@ -22,6 +22,7 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
         accept_content=["json"],
         broker_connection_retry_on_startup=True,
         broker_connection_timeout=transport_timeout,
+        broker_pool_limit=1,
         broker_transport_options={
             "visibility_timeout": int(settings.broker_visibility_timeout_seconds),
             "socket_connect_timeout": transport_timeout,
@@ -37,6 +38,7 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
         task_routes={SMOKE_TASK_NAME: {"queue": FOUNDATION_QUEUE}},
         task_serializer="json",
         worker_cancel_long_running_tasks_on_connection_loss=True,
+        worker_enable_remote_control=False,
         worker_prefetch_multiplier=1,
     )
     return app

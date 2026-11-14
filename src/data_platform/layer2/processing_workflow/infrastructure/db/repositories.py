@@ -120,6 +120,13 @@ class InMemoryWorkflowStore:
     def get_run(self, organization_id: str, run_id: UUID) -> ProcessingRun | None:
         return self.runs.get((organization_id, run_id))
 
+    def list_lineage(self, organization_id: str, root_run_id: UUID) -> tuple[ProcessingRun, ...]:
+        return tuple(
+            run
+            for (org, _), run in self.runs.items()
+            if org == organization_id and run.root_run_id == root_run_id
+        )
+
     def save_run(self, run: ProcessingRun, *, expected_revision: int) -> None:
         if run.replay_of_run_id is not None and (run.organization_id, run.run_id) not in self.runs:
             self.runs[(run.organization_id, run.run_id)] = run
@@ -431,6 +438,15 @@ class SqlWorkflowStore:
             if row is None or row.organization_id != organization_id
             else _load(_RUN, row.domain_payload)
         )
+
+    def list_lineage(self, organization_id: str, root_run_id: UUID) -> tuple[ProcessingRun, ...]:
+        rows = self._session.scalars(
+            select(ProcessingRunRow).where(
+                ProcessingRunRow.organization_id == organization_id,
+                ProcessingRunRow.root_run_id == root_run_id,
+            )
+        )
+        return tuple(_load(_RUN, row.domain_payload) for row in rows)
 
     def save_run(self, run: ProcessingRun, *, expected_revision: int) -> None:
         row = self._session.get(ProcessingRunRow, run.run_id)
