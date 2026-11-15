@@ -21,6 +21,14 @@ MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
 LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
 MAX_LOCAL_WORKER_PROCESSES = 9
+SUPABASE_SESSION_POOLER_PORT = "5432"
+SUPABASE_TRANSACTION_POOLER_PORT = "6543"
+LAUNCHER_DATABASE_KEYS = frozenset(
+    {
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST",
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT",
+    }
+)
 
 LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
     (
@@ -32,14 +40,18 @@ LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
     (
         "ingestion",
         "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1",
-        4,
+        3,
     ),
-    ("m04", "layer2.m04.normalization.v1,layer2.m04.recovery.v1", 1),
+    ("m04", "layer2.m04.normalization.v1,layer2.m04.recovery.v1", 2),
+    # M05 mutates one organization-wide blocking index.  A dedicated solo
+    # consumer preserves cohort ordering so two sources cannot both perform
+    # lookup-before-add concurrently and miss a cross-source candidate pair.
+    ("entity_resolution", "layer2.m05.entity-resolution.v1", 1),
     (
         "downstream",
-        "layer2.m05.entity-resolution.v1,layer2.m06.semantic-enrichment.v1,"
-        "layer2.m07.chunking-embedding.v1,layer2.m08.quality-review.v1",
-        2,
+        "layer2.m06.semantic-enrichment.v1,layer2.m07.chunking-embedding.v1,"
+        "layer2.m08.quality-review.v1",
+        1,
     ),
     ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
 )
@@ -85,6 +97,46 @@ def worker_commands() -> tuple[tuple[str, ...], ...]:
                 )
             )
     return tuple(commands)
+
+
+def _command_environment(
+    command: tuple[str, ...], base: dict[str, str]
+) -> dict[str, str]:
+    """Route Supabase runtime traffic through transaction pooling.
+
+    Migration is executed before this function and keeps the session-pooler
+    endpoint from ``.env``.  API, workers and scheduler share backend database
+    connections through Supavisor instead of reserving one session per process.
+    """
+
+    environment = base.copy()
+    host = environment.get("DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST", "").lower()
+    port = environment.get("DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT", "")
+    if host.endswith(".pooler.supabase.com") and port == SUPABASE_SESSION_POOLER_PORT:
+        environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] = (
+            SUPABASE_TRANSACTION_POOLER_PORT
+        )
+        environment["DATA_PLATFORM_DATABASE_POOL_MODE"] = "transaction"
+    return environment
+
+
+def _hydrate_launcher_database_environment(
+    environment: dict[str, str], env_file: Path = ROOT / ".env"
+) -> dict[str, str]:
+    """Load only non-secret routing fields needed before child settings exist."""
+
+    hydrated = environment.copy()
+    if not env_file.is_file():
+        return hydrated
+    for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key in LAUNCHER_DATABASE_KEYS and key not in hydrated:
+            hydrated[key] = value.strip().strip('"').strip("'")
+    return hydrated
 
 
 def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
@@ -171,7 +223,7 @@ def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str =
 def run(profile: str = "default") -> None:
     _require_free_management_ports()
     selected_commands = commands(profile)
-    environment = os.environ.copy()
+    environment = _hydrate_launcher_database_environment(os.environ.copy())
     git = shutil.which("git")
     revision = ""
     if git is not None:
@@ -217,7 +269,7 @@ def run(profile: str = "default") -> None:
         subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
             command,
             cwd=ROOT,
-            env=environment,
+            env=_command_environment(command, environment),
         )
         for command in backend_commands
     ]

@@ -5,6 +5,7 @@ const nullableString = z.string().nullable();
 export const layer2RunSchema = z.object({
   run_id: z.string(), root_run_id: z.string(), replay_of_run_id: nullableString,
   correlation_id: z.string(), state: z.string(), completion_label: nullableString,
+  workflow_phase: z.string().optional(),
   revision: z.number(), source_id: nullableString, source_display_name: nullableString.optional(),
   manifest_id: nullableString, manifest_version: z.number().nullable(), policy_id: nullableString,
   policy_version: nullableString, deadline_at: z.string(),

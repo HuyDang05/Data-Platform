@@ -39,8 +39,18 @@ def semantic_intake_key(
     )
 
 
-def semantic_effect_key(*, semantic_key: str, snapshot_checksum: str, node_key: str) -> str:
-    return _digest(("l2-m01-effect-v1", semantic_key, snapshot_checksum, node_key))
+def semantic_effect_key(
+    *,
+    semantic_key: str,
+    snapshot_checksum: str,
+    node_key: str,
+    execution_id: UUID | None = None,
+) -> str:
+    if execution_id is None:
+        return _digest(("l2-m01-effect-v1", semantic_key, snapshot_checksum, node_key))
+    return _digest(
+        ("l2-m01-effect-v1", semantic_key, snapshot_checksum, node_key, execution_id)
+    )
 
 
 def command_idempotency_key(*, step_run_id: UUID, attempt: int, effect_key: str) -> str:

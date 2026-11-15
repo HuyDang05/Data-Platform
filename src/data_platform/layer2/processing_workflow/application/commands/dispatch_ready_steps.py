@@ -37,7 +37,14 @@ class DispatchReadySteps:
         self._ids = ids
         self._lease_interval = lease_interval
 
-    def __call__(self, organization_id: str, run_id: UUID, *, worker: str = "m01-dispatch") -> int:
+    def __call__(
+        self,
+        organization_id: str,
+        run_id: UUID,
+        *,
+        worker: str = "m01-dispatch",
+        allowed_manual_modules: frozenset[str] = frozenset(),
+    ) -> int:
         with self._uow_factory() as uow:
             run = uow.store.get_run(organization_id, run_id)
             if run is None:
@@ -87,6 +94,12 @@ class DispatchReadySteps:
             for node_key in sorted(nodes):
                 node = nodes[node_key]
                 step = steps[node_key]
+                if (
+                    step.state == "PENDING"
+                    and node.activation_mode == "MANUAL"
+                    and node.target_module not in allowed_manual_modules
+                ):
+                    continue
                 if step.state == "PENDING" and node.activation_mode == "DISABLED":
                     skipped = step.transition("SKIPPED", expected_revision=step.revision)
                     uow.store.save_step(organization_id, skipped, expected_revision=step.revision)

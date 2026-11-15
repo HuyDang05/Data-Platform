@@ -87,7 +87,11 @@ def build_snapshot(
                     asset.asset_id,
                     module,
                     operation,
-                    "CONDITIONAL" if enabled else "DISABLED",
+                    (
+                        "MANUAL"
+                        if enabled and module == "L2-M05"
+                        else "CONDITIONAL" if enabled else "DISABLED"
+                    ),
                     policy.m07_input_profile if module == "L2-M07" else None,
                 )
             )

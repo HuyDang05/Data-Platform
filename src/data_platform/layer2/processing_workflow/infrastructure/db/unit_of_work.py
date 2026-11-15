@@ -29,6 +29,8 @@ class InMemoryUnitOfWork:
             self.store.controls.copy(),
             self.store.deliveries.copy(),
             self.store.effects.copy(),
+            self.store.decisions.copy(),
+            self.store.checkpoints.copy(),
         )
         return self
 
@@ -48,6 +50,8 @@ class InMemoryUnitOfWork:
                 self.store.controls,
                 self.store.deliveries,
                 self.store.effects,
+                self.store.decisions,
+                self.store.checkpoints,
             ) = self._backup
         self.store.lock.release()
 

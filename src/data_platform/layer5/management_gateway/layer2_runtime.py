@@ -27,6 +27,7 @@ from data_platform.layer2.entity_resolution.public.v1 import (
     SegmentPromotionV1,
 )
 from data_platform.layer2.processing_workflow.composition import ProcessingWorkflowComposition
+from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
 from data_platform.layer2.processing_workflow.public.v1 import (
     CorrelationV1,
     WorkflowControlCommandV1,
@@ -629,6 +630,103 @@ class Layer2ManagementFacade:
             ]
         return self._annotate_lineages(items), page.next_cursor
 
+    def entity_resolution_readiness(self, organization_id: str) -> dict[str, Any]:
+        """Project current source runs that may participate in one M05 cohort."""
+        projected, _ = self.runs(organization_id, limit=200)
+        latest = [item for item in projected if item.get("is_latest_attempt", True)]
+        items: list[dict[str, Any]] = []
+        with self._workflow.uow_factory() as uow:
+            for item in latest:
+                run_id = UUID(str(item["run_id"]))
+                run = uow.store.get_run(organization_id, run_id)
+                if run is None:
+                    continue
+                snapshot = uow.store.get_snapshot(organization_id, run.snapshot_id)
+                if snapshot is None:
+                    continue
+                nodes = {node.node_key: node for node in snapshot.nodes}
+                steps = {
+                    step.node_key: step
+                    for step in uow.store.list_steps(organization_id, run_id)
+                }
+                m04 = [steps[key] for key, node in nodes.items() if node.target_module == "L2-M04"]
+                m05 = [steps[key] for key, node in nodes.items() if node.target_module == "L2-M05"]
+                legacy = bool(m05) and any(
+                    nodes[step.node_key].activation_mode != "MANUAL" for step in m05
+                )
+                failed = sum(
+                    step.state in {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"}
+                    for step in m04
+                )
+                m04_succeeded = sum(step.state == "SUCCEEDED" for step in m04)
+                m05_started = sum(step.state != "PENDING" for step in m05)
+                ready = (
+                    bool(m04)
+                    and bool(m05)
+                    and not legacy
+                    and run.state == "RUNNING"
+                    and m04_succeeded == len(m04)
+                )
+                if legacy:
+                    reason = "LEGACY_RUN_RESTART_REQUIRED"
+                elif failed:
+                    reason = "NORMALIZATION_FAILED"
+                elif run.state != "RUNNING":
+                    reason = "RUN_NOT_ACTIVE"
+                elif m04_succeeded != len(m04):
+                    reason = "NORMALIZATION_INCOMPLETE"
+                elif m05_started:
+                    reason = "ENTITY_RESOLUTION_STARTED"
+                else:
+                    reason = None
+                items.append(
+                    {
+                        "run_id": str(run_id),
+                        "source_id": item.get("source_id"),
+                        "source_display_name": item.get("source_display_name")
+                        or item.get("source_id"),
+                        "manifest_id": item.get("manifest_id"),
+                        "manifest_version": item.get("manifest_version"),
+                        "run_state": run.state,
+                        "m04_total": len(m04),
+                        "m04_succeeded": m04_succeeded,
+                        "m04_failed": failed,
+                        "m05_total": len(m05),
+                        "m05_started": m05_started,
+                        "ready": ready and not m05_started,
+                        "blocking_reason": reason,
+                    }
+                )
+        return {
+            "items": items,
+            "minimum_sources": 2,
+            "ready_sources": sum(bool(item["ready"]) for item in items),
+        }
+
+    def start_entity_resolution(
+        self,
+        organization_id: str,
+        run_ids: tuple[str, ...],
+    ) -> dict[str, Any]:
+        try:
+            outcome = self._workflow.start_entity_resolution(
+                organization_id, tuple(UUID(item) for item in run_ids)
+            )
+        except (ValueError, WorkflowError) as exc:
+            code = exc.code if isinstance(exc, WorkflowError) else "L2-M05-INVALID-RUN-ID"
+            raise GatewayUnavailable(code, str(code), 422) from exc
+        if self._dispatch_run is not None:
+            # The application use case has already created M05 intents.  This callback
+            # flushes the durable outbox; its ordinary dispatch pass cannot reopen the gate.
+            for run_id in outcome.run_ids:
+                self._dispatch_run(organization_id, run_id)
+        return {
+            "cohort_id": outcome.cohort_id,
+            "run_ids": [str(item) for item in outcome.run_ids],
+            "dispatched_steps": outcome.dispatched_steps,
+            "outcome": outcome.outcome,
+        }
+
     def run(self, organization_id: str, run_id: str) -> dict[str, Any]:
         with self._workflow.uow_factory() as uow:
             run = uow.store.get_run(organization_id, UUID(run_id))
@@ -1006,26 +1104,67 @@ class Layer2ManagementFacade:
     ) -> dict[str, Any]:
         with self._workflow.uow_factory() as uow:
             current = uow.store.get_run(organization_id, UUID(run_id))
+            lineage = (
+                ()
+                if current is None
+                else uow.store.list_lineage(organization_id, current.root_run_id)
+            )
         if current is None:
             raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "Layer 2 run was not found", 404)
+        referenced = {
+            item.replay_of_run_id for item in lineage if item.replay_of_run_id is not None
+        }
+        leaves = [item for item in lineage if item.run_id not in referenced]
+        if leaves:
+            current = max(leaves, key=lambda item: str(item.run_id))
         command = WorkflowControlCommandV1(
             command_id=uuid4(),
             organization_id=organization_id,
-            run_id=UUID(run_id),
-            action="REPLAY" if action == "retry" else "CANCEL",
+            run_id=current.run_id,
+            action="REPLAY" if action in {"retry", "restart"} else "CANCEL",
             expected_revision=current.revision,
             actor_id=actor_id,
-            reason_code="L2-M01-OPERATOR-REQUEST",
+            reason_code=(
+                "L2-M01-OPERATOR-FRESH-RESTART"
+                if action == "restart"
+                else "L2-M01-OPERATOR-REQUEST"
+            ),
             requested_at=datetime.now(UTC),
             correlation=CorrelationV1(correlation_id=uuid4()),
         )
         outcome = self._workflow.control_run(command)
-        if action == "retry" and self._dispatch_run is not None:
+        if action in {"retry", "restart"} and self._dispatch_run is not None:
             self._dispatch_run(organization_id, outcome.outcome_run_id)
         return {
             "run_id": str(outcome.outcome_run_id),
-            "state": "QUEUED" if action == "retry" else "CANCEL_REQUESTED",
+            "state": "QUEUED" if action in {"retry", "restart"} else "CANCELLED",
             "revision": outcome.resulting_revision,
+            "restart_mode": (
+                "FROM_SCRATCH"
+                if action == "restart"
+                else "REUSE_COMMITTED" if action == "retry" else None
+            ),
+        }
+
+    def delete_process(
+        self,
+        organization_id: str,
+        run_id: str,
+        actor_id: str,
+    ) -> dict[str, Any]:
+        try:
+            root_run_id, deleted_attempts = self._workflow.delete_process(
+                organization_id, UUID(run_id)
+            )
+        except (KeyError, ValueError):
+            raise GatewayUnavailable(
+                "MANAGEMENT_NOT_FOUND", "Layer 2 process was not found", 404
+            ) from None
+        return {
+            "root_run_id": str(root_run_id),
+            "deleted_attempts": deleted_attempts,
+            "state": "DELETED",
+            "deleted_by": actor_id,
         }
 
     def entities(
@@ -1446,6 +1585,24 @@ class Layer2ManagementFacade:
                         final_states.append(step_by_node[meaningful[-1].node_key].state)
             completed_assets = sum(state == "SUCCEEDED" for state in final_states)
             failed_assets = sum(state in terminal_failure_states for state in final_states)
+            m04_steps = [
+                step
+                for step in steps
+                if step.node_key in nodes and nodes[step.node_key].target_module == "L2-M04"
+            ]
+            manual_m05_steps = [
+                step
+                for step in steps
+                if step.node_key in nodes
+                and nodes[step.node_key].target_module == "L2-M05"
+                and nodes[step.node_key].activation_mode == "MANUAL"
+            ]
+            ready_for_entity_resolution = (
+                bool(m04_steps)
+                and bool(manual_m05_steps)
+                and all(step.state == "SUCCEEDED" for step in m04_steps)
+                and all(step.state == "PENDING" for step in manual_m05_steps)
+            )
             reference = None if snapshot is None else snapshot.read_reference
             source_id = str(reference.source_id) if reference else None
             if source_id is None:
@@ -1466,7 +1623,9 @@ class Layer2ManagementFacade:
                 "correlation_id": str(run.correlation_id),
                 "state": run.state,
                 "completion_label": (
-                    (
+                    "M04 hoàn tất — sẵn sàng chọn cohort để chạy Entity Resolution"
+                    if ready_for_entity_resolution
+                    else (
                         f"Ho\u00e0n th\u00e0nh M01\u2013M05 v\u1edbi "
                         f"{quarantined_asset_count} asset \u0111\u01b0\u1ee3c c\u00e1ch ly"
                         if quarantined_asset_count
@@ -1474,6 +1633,14 @@ class Layer2ManagementFacade:
                     )
                     if run.state == "SUCCEEDED"
                     else None
+                ),
+                "workflow_phase": (
+                    "READY_FOR_ENTITY_RESOLUTION"
+                    if ready_for_entity_resolution
+                    else "ENTITY_RESOLUTION"
+                    if manual_m05_steps
+                    and any(step.state != "PENDING" for step in manual_m05_steps)
+                    else "SOURCE_PROCESSING"
                 ),
                 "revision": run.revision,
                 "source_id": source_id,

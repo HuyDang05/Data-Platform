@@ -7,8 +7,8 @@ import {useMemo, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {
   cancelRun, decideCandidate, getAsset, getAssets, getAudit, getCandidate, getCandidates,
-  getConnectors, getManifests, getRun, getRuns, getSources, publishCandidate, retryRun,
-  reviewCandidateAsset,
+  getConnectors, getLayer2Runs, getManifests, getRun, getRuns, getSources,
+  processLayer2Manifest, publishCandidate, retryRun, reviewCandidateAsset,
 } from '../../api/management';
 import type {ConnectorDefinition} from '../management/model';
 import type {Asset} from './model';
@@ -283,13 +283,33 @@ export function ApprovalDetailPage() {
   const [reason, setReason] = useState('Đã kiểm tra evidence kỹ thuật');
   const query = useQuery({queryKey: ['candidates', candidateId], queryFn: () => getCandidate(candidateId)});
   const manifests = useQuery({queryKey: ['manifests', query.data?.source_id], queryFn: () => getManifests(query.data?.source_id ?? ''), enabled: Boolean(query.data?.source_id)});
-  const refresh = () => client.invalidateQueries({queryKey: ['candidates']});
+  const layer2Runs = useQuery({queryKey: ['layer2', 'runs'], queryFn: getLayer2Runs});
+  const refresh = async () => {
+    await Promise.all([
+      client.invalidateQueries({queryKey: ['candidates']}),
+      client.invalidateQueries({queryKey: ['manifests']}),
+      client.invalidateQueries({queryKey: ['layer2', 'runs']}),
+    ]);
+  };
   const mutation = useMutation({mutationFn: (action: 'approve' | 'reject' | 'request-changes') => decideCandidate(candidateId, action, reason, query.data?.decision_version ?? -1), onSuccess: refresh});
   const review = useMutation({mutationFn: ({assetId, decision}: {assetId: string; decision: 'ELIGIBLE' | 'OUT_OF_SCOPE'}) => reviewCandidateAsset(candidateId, assetId, decision, reason, query.data?.decision_version ?? -1), onSuccess: refresh});
-  const publication = useMutation({mutationFn: () => publishCandidate(candidateId, query.data?.expected_manifest_version ?? -1, reason), onSuccess: refresh});
-  if (query.isError) return failure(query.error);
-  if (!query.data) return <Card loading />;
   const candidate = query.data;
+  const sourceLayer2Run = layer2Runs.data?.items.find(item => item.source_id === candidate?.source_id);
+  const currentManifest = manifests.data?.items.find(item => item.status === 'CURRENT' && item.candidate_id === candidate?.candidate_id)
+    ?? manifests.data?.items.find(item => item.status === 'CURRENT');
+  const canCreateManifest = candidate?.allowed_actions?.includes('PUBLISH') ?? false;
+  const canRehandoffManifest = candidate?.state === 'PUBLISHED' && Boolean(currentManifest);
+  const canPublishToLayer2 = !sourceLayer2Run && (canCreateManifest || canRehandoffManifest);
+  const publication = useMutation({
+    mutationFn: async () => {
+      if (canCreateManifest && candidate) return {kind: 'PUBLISHED' as const, result: await publishCandidate(candidateId, candidate.expected_manifest_version, reason)};
+      if (canRehandoffManifest && currentManifest) return {kind: 'REHANDOFF' as const, result: await processLayer2Manifest(String(currentManifest.manifest_id))};
+      throw new Error('Source chưa đủ điều kiện publish hoặc đã có process ở Layer 2.');
+    },
+    onSuccess: refresh,
+  });
+  if (query.isError) return failure(query.error);
+  if (!candidate) return <Card loading />;
   const eligibleCount = candidate.assets.filter(item => item.eligibility_state === 'ELIGIBLE').length;
   const outOfScopeCount = candidate.assets.filter(item => item.eligibility_state === 'OUT_OF_SCOPE').length;
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
@@ -303,6 +323,8 @@ export function ApprovalDetailPage() {
       <>Ba nút quyết định bên dưới áp dụng cho <strong>toàn bộ candidate</strong>, không phải riêng một dòng. Phê duyệt sẽ cho phép publish {eligibleCount} tài sản ELIGIBLE; {outOfScopeCount} tài sản OUT_OF_SCOPE sẽ không được publish. Dùng cột HITL để xử lý riêng từng tài sản NEEDS_REVIEW.</>
     } />
     {candidate.publication_blockers?.includes('BUSINESS_OWNER_REQUIRED') && <Alert type="warning" showIcon title="Chưa thể publish manifest" description={<>Source chưa có business owner. Hãy thiết lập owner tại <Link to={`/sources/${candidate.source_id}`}>chi tiết source</Link> trước khi publish.</>} />}
+    {sourceLayer2Run && <Alert type="info" showIcon title="Source đã có process ở Layer 2" description="Xóa process hiện tại trước nếu bạn muốn publish lại manifest cho source này." action={<Link to={`/layer2/runs/${sourceLayer2Run.run_id}`}>Mở process</Link>} />}
+    {!sourceLayer2Run && canRehandoffManifest && <Alert type="success" showIcon title="Có thể publish lại vào Layer 2" description="Process cũ đã được xóa. Manifest hiện hành vẫn còn và có thể được handoff lại mà không tạo thêm manifest trùng lặp." />}
     <Table rowKey="asset_id" dataSource={candidate.assets} columns={[
       {title: 'Tài sản', render: (_, item) => <AssetIdentity asset={item} link />},
       {title: 'Eligibility', dataIndex: 'eligibility_state', render: value => <Tag color={color(value)}>{value}</Tag>},
@@ -320,13 +342,14 @@ export function ApprovalDetailPage() {
       <Popconfirm title="Từ chối toàn bộ candidate?" description="Không tài sản nào trong candidate này có thể được publish." onConfirm={() => mutation.mutate('reject')} okText="Từ chối" cancelText="Hủy">
         <Button danger disabled={!candidate.allowed_actions?.includes('REJECT')} loading={mutation.isPending}>Từ chối candidate</Button>
       </Popconfirm>
-      <Button type="primary" disabled={!candidate.allowed_actions?.includes('PUBLISH')} loading={publication.isPending} onClick={() => publication.mutate()}>Publish manifest</Button>
+      <Button type="primary" disabled={!canPublishToLayer2 || layer2Runs.isLoading || manifests.isLoading} loading={publication.isPending} onClick={() => publication.mutate()}>{canRehandoffManifest ? 'Publish lại vào Layer 2' : 'Publish manifest'}</Button>
     </Space>
     {mutation.error && <Alert type="error" showIcon title="Không thực hiện được quyết định candidate" description={mutation.error.message} />}
     {review.error && <Alert type="error" showIcon title="Không cập nhật được tài sản" description={review.error.message} />}
     {publication.error && <Alert type="error" showIcon title="Không publish được manifest" description={publication.error.message} />}
     {mutation.data && <Alert type="success" showIcon title={`Candidate đã chuyển sang ${mutation.data.state}`} />}
-    {publication.data && <Alert type="success" showIcon title={`Manifest v${publication.data.manifest_version} đã publish`} description={`Receipt: ${publication.data.receipt_id} · Layer 2: ${publication.data.handoff.delivery_state}`} />}
+    {publication.data?.kind === 'PUBLISHED' && <Alert type="success" showIcon title={`Manifest v${String((publication.data.result as Record<string, unknown>).manifest_version)} đã publish`} description="Manifest đã được tạo và xếp hàng xử lý ở Layer 2." />}
+    {publication.data?.kind === 'REHANDOFF' && <Alert type="success" showIcon title="Manifest đã được publish lại vào Layer 2" description="Một process Layer 2 mới đang được tạo từ manifest hiện hành." />}
     <Card title="Manifest history">
       <Table rowKey={item => String(item.manifest_id)} loading={manifests.isLoading} dataSource={manifests.data?.items ?? []} pagination={false} columns={[
         {title: 'Version', dataIndex: 'manifest_version'},

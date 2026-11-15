@@ -9,7 +9,9 @@ import {Layer2EntityResolutionPage} from './EntityResolutionPage';
 vi.mock('../../api/management', () => ({
   evaluateEntityResolutionPolicy: vi.fn(),
   getEntityResolutionCollection: vi.fn(),
+  getEntityResolutionReadiness: vi.fn(),
   promoteEntityResolutionSegment: vi.fn(),
+  startEntityResolution: vi.fn(),
 }));
 
 describe('Layer2EntityResolutionPage', () => {
@@ -18,6 +20,7 @@ describe('Layer2EntityResolutionPage', () => {
       items: collection === 'policies' ? [{identity: 'policy-safe-1', state: 'REVIEW_ONLY'}] : [],
       next_cursor: null,
     }));
+    vi.mocked(management.getEntityResolutionReadiness).mockResolvedValue({items: [], minimum_sources: 2, ready_sources: 0});
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
 
     render(<AntApp><QueryClientProvider client={client}><MemoryRouter><Layer2EntityResolutionPage /></MemoryRouter></QueryClientProvider></AntApp>);

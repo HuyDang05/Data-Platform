@@ -5,6 +5,10 @@ from datetime import timedelta
 from hashlib import sha256
 
 from data_platform.layer2.processing_workflow.application.models import ControlOutcome
+from data_platform.layer2.processing_workflow.domain import (
+    TERMINAL_RUN_STATES,
+    TERMINAL_STEP_STATES,
+)
 from data_platform.layer2.processing_workflow.domain.errors import ConflictError, WorkflowError
 from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, UnitOfWorkFactory
 from data_platform.layer2.processing_workflow.public.v1 import WorkflowControlCommandV1
@@ -25,6 +29,10 @@ class ControlRun:
 
     def __call__(self, command: WorkflowControlCommandV1) -> ControlOutcome:
         digest = sha256(command.model_dump_json(exclude_none=False).encode()).hexdigest()
+        fresh_restart = (
+            command.action == "REPLAY"
+            and command.reason_code == "L2-M01-OPERATOR-FRESH-RESTART"
+        )
         with self._uow_factory() as uow:
             prior = uow.store.get_control(command.organization_id, command.command_id)
             if prior is not None:
@@ -52,6 +60,7 @@ class ControlRun:
                 run = cancelled
                 replay_expected_revision = cancelled.revision
             old_revision = run.revision
+            save_expected_revision = old_revision
             if command.action == "PAUSE":
                 changed = run.transition(
                     "PAUSE_REQUESTED", expected_revision=command.expected_revision
@@ -59,9 +68,31 @@ class ControlRun:
             elif command.action == "RESUME":
                 changed = run.transition("RUNNING", expected_revision=command.expected_revision)
             elif command.action == "CANCEL":
-                changed = run.transition(
-                    "CANCEL_REQUESTED", expected_revision=command.expected_revision
-                )
+                if run.state in TERMINAL_RUN_STATES:
+                    changed = run
+                else:
+                    if run.state != "CANCEL_REQUESTED":
+                        cancel_requested = run.transition(
+                            "CANCEL_REQUESTED", expected_revision=command.expected_revision
+                        )
+                        uow.store.save_run(cancel_requested, expected_revision=run.revision)
+                        run = cancel_requested
+                        save_expected_revision = run.revision
+                    for step in uow.store.list_steps(command.organization_id, run.run_id):
+                        if step.state in TERMINAL_STEP_STATES:
+                            continue
+                        cancelled_step = replace(
+                            step.transition("CANCELLED", expected_revision=step.revision),
+                            lease_owner=None,
+                            lease_expires_at=None,
+                            terminal_reason_code="L2-M01-OPERATOR-CANCELLED",
+                        )
+                        uow.store.save_step(
+                            command.organization_id,
+                            cancelled_step,
+                            expected_revision=step.revision,
+                        )
+                    changed = run.transition("CANCELLED", expected_revision=run.revision)
             else:
                 changed = run.replay(
                     self._ids.new(),
@@ -76,16 +107,21 @@ class ControlRun:
                         run_id=changed.run_id,
                         semantic_effect_key=(
                             step.semantic_effect_key
-                            if uow.store.effect_receipt(
+                            if not fresh_restart
+                            and uow.store.effect_receipt(
                                 command.organization_id, step.semantic_effect_key
                             )
                             else sha256(
-                                (f"replay:{step.semantic_effect_key}:{changed.run_id}").encode()
+                                (
+                                    f"{'restart' if fresh_restart else 'replay'}:"
+                                    f"{step.semantic_effect_key}:{changed.run_id}"
+                                ).encode()
                             ).hexdigest()
                         ),
                         state=(
                             "SUCCEEDED"
-                            if uow.store.effect_receipt(
+                            if not fresh_restart
+                            and uow.store.effect_receipt(
                                 command.organization_id, step.semantic_effect_key
                             )
                             else "PENDING"
@@ -99,8 +135,8 @@ class ControlRun:
                     for step in uow.store.list_steps(command.organization_id, run.run_id)
                 )
                 uow.store.add_replay(changed, replay_steps)
-            else:
-                uow.store.save_run(changed, expected_revision=old_revision)
+            elif changed is not run:
+                uow.store.save_run(changed, expected_revision=save_expected_revision)
             outcome = ControlOutcome(
                 command.organization_id,
                 command.command_id,

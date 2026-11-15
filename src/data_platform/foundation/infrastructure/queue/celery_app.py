@@ -17,16 +17,15 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
     """Create the foundation worker with safe serialization and finite transport waits."""
     broker_url = settings.broker_connection_url().get_secret_value()
     app = Celery("data-platform-foundation", broker=broker_url, backend=None)
-    transport_timeout = min(0.5, settings.publish_timeout_seconds / 3)
     app.conf.update(
         accept_content=["json"],
         broker_connection_retry_on_startup=True,
-        broker_connection_timeout=transport_timeout,
+        broker_connection_timeout=settings.broker_connection_timeout_seconds,
         broker_pool_limit=1,
         broker_transport_options={
             "visibility_timeout": int(settings.broker_visibility_timeout_seconds),
-            "socket_connect_timeout": transport_timeout,
-            "socket_timeout": transport_timeout,
+            "socket_connect_timeout": settings.broker_connection_timeout_seconds,
+            "socket_timeout": settings.broker_socket_timeout_seconds,
         },
         result_accept_content=["json"],
         result_backend=None,

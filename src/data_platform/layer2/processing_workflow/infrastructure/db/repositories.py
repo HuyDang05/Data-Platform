@@ -10,7 +10,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.processing_workflow.domain import (
@@ -41,6 +41,8 @@ from .models import (
     SnapshotAssetRow,
     SnapshotEdgeRow,
     SnapshotNodeRow,
+    StepArtifactLinkRow,
+    StepEvidenceLinkRow,
     StepRunRow,
     WorkflowSnapshotRow,
 )
@@ -126,6 +128,88 @@ class InMemoryWorkflowStore:
             for (org, _), run in self.runs.items()
             if org == organization_id and run.root_run_id == root_run_id
         )
+
+    def delete_lineage(self, organization_id: str, root_run_id: UUID) -> int:
+        lineage = self.list_lineage(organization_id, root_run_id)
+        if not lineage:
+            return 0
+        run_ids = {run.run_id for run in lineage}
+        snapshot_ids = {run.snapshot_id for run in lineage}
+        semantic_keys = {run.semantic_intake_key for run in lineage}
+        step_ids = {
+            step.step_run_id
+            for (org, _), step in self.steps.items()
+            if org == organization_id and step.run_id in run_ids
+        }
+        effect_keys = {
+            step.semantic_effect_key
+            for (org, _), step in self.steps.items()
+            if org == organization_id and step.step_run_id in step_ids
+        }
+        checkpoint_ids = {
+            step.checkpoint_reference_id
+            for (org, _), step in self.steps.items()
+            if org == organization_id
+            and step.step_run_id in step_ids
+            and step.checkpoint_reference_id is not None
+        }
+        self.inbox = {
+            key: value
+            for key, value in self.inbox.items()
+            if not (key[0] == organization_id and value.semantic_intake_key in semantic_keys)
+        }
+        self.originals = {
+            key: value
+            for key, value in self.originals.items()
+            if not (key[0] == organization_id and key[1] in semantic_keys)
+        }
+        self.runs = {
+            key: value
+            for key, value in self.runs.items()
+            if not (key[0] == organization_id and key[1] in run_ids)
+        }
+        self.snapshots = {
+            key: value
+            for key, value in self.snapshots.items()
+            if not (key[0] == organization_id and key[1] in snapshot_ids)
+        }
+        self.steps = {
+            key: value
+            for key, value in self.steps.items()
+            if not (key[0] == organization_id and key[1] in step_ids)
+        }
+        self.controls = {
+            key: value
+            for key, value in self.controls.items()
+            if not (
+                key[0] == organization_id
+                and (value.run_id in run_ids or value.outcome_run_id in run_ids)
+            )
+        }
+        self.deliveries = {
+            key: value
+            for key, value in self.deliveries.items()
+            if not (key[0] == organization_id and value.step_run_id in step_ids)
+        }
+        self.effects = {
+            key: value
+            for key, value in self.effects.items()
+            if not (key[0] == organization_id and key[1] in effect_keys)
+        }
+        self.decisions = [
+            value
+            for value in self.decisions
+            if not (
+                value.organization_id == organization_id
+                and (value.run_id in run_ids or value.step_run_id in step_ids)
+            )
+        ]
+        self.checkpoints = {
+            key: value
+            for key, value in self.checkpoints.items()
+            if not (key[0] == organization_id and key[1] in checkpoint_ids)
+        }
+        return len(lineage)
 
     def save_run(self, run: ProcessingRun, *, expected_revision: int) -> None:
         if run.replay_of_run_id is not None and (run.organization_id, run.run_id) not in self.runs:
@@ -447,6 +531,119 @@ class SqlWorkflowStore:
             )
         )
         return tuple(_load(_RUN, row.domain_payload) for row in rows)
+
+    def delete_lineage(self, organization_id: str, root_run_id: UUID) -> int:
+        run_rows = tuple(
+            self._session.scalars(
+                select(ProcessingRunRow).where(
+                    ProcessingRunRow.organization_id == organization_id,
+                    ProcessingRunRow.root_run_id == root_run_id,
+                )
+            )
+        )
+        if not run_rows:
+            return 0
+        run_ids = tuple(row.run_id for row in run_rows)
+        snapshot_ids = tuple({row.snapshot_id for row in run_rows})
+        semantic_keys = tuple({row.semantic_intake_key for row in run_rows})
+        step_rows = tuple(
+            self._session.scalars(
+                select(StepRunRow).where(
+                    StepRunRow.organization_id == organization_id,
+                    StepRunRow.run_id.in_(run_ids),
+                )
+            )
+        )
+        step_ids = tuple(row.step_run_id for row in step_rows)
+        effect_keys = tuple({row.semantic_effect_key for row in step_rows})
+        if step_ids:
+            self._session.execute(
+                delete(CommandDeliveryRow).where(
+                    CommandDeliveryRow.organization_id == organization_id,
+                    CommandDeliveryRow.step_run_id.in_(step_ids),
+                )
+            )
+            self._session.execute(
+                delete(StepArtifactLinkRow).where(
+                    StepArtifactLinkRow.step_run_id.in_(step_ids)
+                )
+            )
+            self._session.execute(
+                delete(StepEvidenceLinkRow).where(
+                    StepEvidenceLinkRow.step_run_id.in_(step_ids)
+                )
+            )
+            self._session.execute(
+                delete(CheckpointReferenceRow).where(
+                    CheckpointReferenceRow.organization_id == organization_id,
+                    CheckpointReferenceRow.step_run_id.in_(step_ids),
+                )
+            )
+            self._session.execute(
+                delete(OrchestrationDecisionRow).where(
+                    OrchestrationDecisionRow.organization_id == organization_id,
+                    or_(
+                        OrchestrationDecisionRow.run_id.in_(run_ids),
+                        OrchestrationDecisionRow.step_run_id.in_(step_ids),
+                    ),
+                )
+            )
+        if effect_keys:
+            self._session.execute(
+                delete(EffectReceiptLinkRow).where(
+                    EffectReceiptLinkRow.organization_id == organization_id,
+                    EffectReceiptLinkRow.semantic_effect_key.in_(effect_keys),
+                )
+            )
+        self._session.execute(
+            delete(ControlCommandRow).where(
+                ControlCommandRow.organization_id == organization_id,
+                or_(
+                    ControlCommandRow.run_id.in_(run_ids),
+                    ControlCommandRow.outcome_run_id.in_(run_ids),
+                ),
+            )
+        )
+        self._session.execute(
+            delete(StepRunRow).where(
+                StepRunRow.organization_id == organization_id,
+                StepRunRow.run_id.in_(run_ids),
+            )
+        )
+        self._session.execute(
+            delete(ProcessingRunRow).where(
+                ProcessingRunRow.organization_id == organization_id,
+                ProcessingRunRow.run_id.in_(run_ids),
+            )
+        )
+        self._session.execute(
+            delete(InboxRecordRow).where(
+                InboxRecordRow.organization_id == organization_id,
+                InboxRecordRow.semantic_intake_key.in_(semantic_keys),
+            )
+        )
+        self._session.execute(
+            delete(SemanticIntakeKeyRow).where(
+                SemanticIntakeKeyRow.organization_id == organization_id,
+                SemanticIntakeKeyRow.semantic_intake_key.in_(semantic_keys),
+            )
+        )
+        self._session.execute(
+            delete(SnapshotEdgeRow).where(SnapshotEdgeRow.snapshot_id.in_(snapshot_ids))
+        )
+        self._session.execute(
+            delete(SnapshotNodeRow).where(SnapshotNodeRow.snapshot_id.in_(snapshot_ids))
+        )
+        self._session.execute(
+            delete(SnapshotAssetRow).where(SnapshotAssetRow.snapshot_id.in_(snapshot_ids))
+        )
+        self._session.execute(
+            delete(WorkflowSnapshotRow).where(
+                WorkflowSnapshotRow.organization_id == organization_id,
+                WorkflowSnapshotRow.snapshot_id.in_(snapshot_ids),
+            )
+        )
+        return len(run_rows)
 
     def save_run(self, run: ProcessingRun, *, expected_revision: int) -> None:
         row = self._session.get(ProcessingRunRow, run.run_id)

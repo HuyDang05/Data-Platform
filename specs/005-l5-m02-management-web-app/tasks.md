@@ -256,3 +256,41 @@ network success or fixture-only state.
 
 - [X] T108 [S] Add an `_id` type selector defaulting to per-collection automatic detection and explain the bounded identity-only behavior in `SourceCreatePage.tsx`.
 - [X] T109 [T] Verify the wizard preserves and submits `id_bson_type=auto` without exposing credentials or sampled identities.
+
+## Phase 23: Layer 2 operator run controls (2026-11-15)
+
+- [X] T110 [A] Add the typed `restart` control client alongside cancel and checkpoint-reusing replay in `frontend/management-web-app/src/api/management.ts`.
+- [X] T111 [S] Expose stop, safe replay, stop-and-fresh-restart and bulk stop controls with explicit confirmations on Layer 2 run list/detail pages in `frontend/management-web-app/src/features/layer2/Layer2Pages.tsx`.
+- [X] T112 [T] Verify active fresh restart and bulk active-run cancellation in `frontend/management-web-app/src/features/layer2/Layer2Pages.test.tsx`.
+
+## Phase 24: Cancellation dead-end recovery (2026-11-15)
+
+- [X] T113 [S] Treat `CANCEL_REQUESTED` as operator-controllable on list and detail pages instead of disabling every action in `frontend/management-web-app/src/features/layer2/Layer2Pages.tsx`.
+- [X] T114 [S] Expose `Hoàn tất dừng`, safe replay and fresh restart concurrently for a cancellation-pending current attempt, and include pending cancellations in bulk stop.
+- [X] T115 [T] Add a regression proving cancellation-pending controls stay enabled and dispatch the authoritative backend action in `frontend/management-web-app/src/features/layer2/Layer2Pages.test.tsx`.
+
+## Phase 25: Simplified process controls (2026-11-15)
+
+- [X] T116 [S] Replace stop, safe replay, fresh restart and bulk stop UI with exactly `Xóa process` and `Chạy lại process` on list/detail pages.
+- [X] T117 [S] Keep both controls enabled on historical attempts and confirm destructive lineage deletion explicitly.
+- [X] T118 [T] Verify the two-control surface, historical-attempt restart and delete navigation in `frontend/management-web-app/src/features/layer2/Layer2Pages.test.tsx`.
+
+## Phase 26: Approval-to-Layer-2 re-handoff (2026-11-15)
+
+- [X] T119 [A] Load the complete paginated Layer 2 run inventory before deciding whether an approval source already has a process.
+- [X] T120 [S] Enable `Publish lại vào Layer 2` for a PUBLISHED candidate whose source has no Layer 2 process, reusing its CURRENT manifest instead of creating a duplicate manifest version.
+- [X] T121 [S] Keep publication disabled with a direct process link while the source still exists in Layer 2 processing.
+- [X] T122 [T] Verify both deleted-process re-handoff and existing-process blocking in `frontend/management-web-app/src/features/operations/OperationalPages.test.tsx`.
+
+## Phase 27: Layer 2 mutation header integrity (2026-11-15)
+
+- [X] T123 [A] Merge per-request headers with the required management actor headers without allowing `RequestInit` to replace the complete header set.
+- [X] T124 [S] Preserve HTTP status and render FastAPI validation issue locations instead of collapsing 422 responses into a generic message.
+- [X] T125 [T] Verify re-handoff sends organization, principal, role and idempotency headers together in `frontend/management-web-app/src/api/management.test.ts`.
+
+## Phase 28: Manual M05 cohort launcher (2026-11-15)
+
+- [X] T126 [S] Add a live readiness table on the Entity Resolution page with per-source M04 progress and blocking reason.
+- [X] T127 [S] Require at least two backend-ready selected sources before enabling `Bắt đầu Entity Resolution`.
+- [X] T128 [S] Label M04-complete processing rows as `Sẵn sàng chạy M05` instead of generic running.
+- [X] T129 [T] Pass strict TypeScript production build and the Entity Resolution page regression test.

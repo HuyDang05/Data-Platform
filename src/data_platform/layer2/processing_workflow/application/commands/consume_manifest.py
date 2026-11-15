@@ -144,6 +144,7 @@ class ConsumeManifest:
                         semantic_key=key,
                         snapshot_checksum=snapshot.checksum,
                         node_key=node.node_key,
+                        execution_id=run_id,
                     ),
                 )
                 for node in snapshot.nodes

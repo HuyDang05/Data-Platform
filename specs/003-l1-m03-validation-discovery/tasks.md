@@ -334,3 +334,9 @@ remaining acceptance work is L5-M02 T093/T094 plus CP-L1-A through CP-L1-F.
 
 - [X] T184 [D] Preserve per-collection `id_bson_type` and `id_bson_type_source` through candidate, canonical metadata and published asset provenance without retaining sampled `_id` values.
 - [X] T185 [T] Verify observed, mixed and empty collection identity bindings reach immutable handoff projections and remain fail-closed after an observed type drift.
+
+## Phase 17: Deleted-process re-handoff recovery (2026-11-15)
+
+- [X] T186 [A] Issue a fresh event identity for an operator-requested manifest re-handoff so the Layer 2 durable inbox distinguishes replay from broker redelivery.
+- [X] T187 [S] Renew an expired ACTIVE read reference for the same immutable CURRENT manifest while keeping disabled/archived sources fail-closed.
+- [X] T188 [T] Verify renewed reference persistence, immutable manifest/assets and replay causation in `tests/layer1/unit/test_management_runtime_release_paths.py`.

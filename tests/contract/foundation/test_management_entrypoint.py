@@ -42,11 +42,11 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
         next(part for part in command if part.startswith("--queues=")) for command in workers
     ]
 
-    assert len([item for item in queue_arguments if "document-extraction" in item]) == 4
+    assert len([item for item in queue_arguments if "document-extraction" in item]) == 3
     assert len(workers) == 9
-    assert len([item for item in queue_arguments if "normalization" in item]) == 1
-    assert len([item for item in queue_arguments if "entity-resolution" in item]) == 2
-    assert len([item for item in queue_arguments if "m02.nosql-ingestion.v1" in item]) == 4
+    assert len([item for item in queue_arguments if "normalization" in item]) == 2
+    assert len([item for item in queue_arguments if "entity-resolution" in item]) == 1
+    assert len([item for item in queue_arguments if "m02.nosql-ingestion.v1" in item]) == 3
     assert all(
         "m02.nosql-ingestion.v1" in item
         for item in queue_arguments
@@ -56,7 +56,10 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
         "foundation.smoke.v1" in item and "processing-workflow" in item
         for item in queue_arguments
     )
-    assert any("quality-review" in item and "entity-resolution" in item for item in queue_arguments)
+    assert any(
+        "quality-review" in item and "entity-resolution" not in item
+        for item in queue_arguments
+    )
     assert any("layer2.maintenance.v1" in item for item in queue_arguments)
     assert all("--concurrency=1" in command for command in workers)
 
@@ -79,6 +82,63 @@ def test_management_entrypoint_rejects_worker_total_above_connection_budget(
 
     with pytest.raises(RuntimeError, match="exceeds the safe connection budget"):
         module.worker_commands()
+
+
+def test_supabase_runtime_uses_transaction_pooler_without_changing_migration() -> None:
+    module = _entrypoint_module()
+    base = {
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST": (
+            "aws-0-ap-southeast-1.pooler.supabase.com"
+        ),
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT": "5432",
+    }
+    api = (sys.executable, "-m", "data_platform.bootstrap", "api")
+    worker = (sys.executable, "-m", "data_platform.bootstrap", "worker")
+
+    api_environment = module._command_environment(api, base)
+    worker_environment = module._command_environment(worker, base)
+
+    assert base["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] == "5432"
+    assert api_environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] == "6543"
+    assert worker_environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] == "6543"
+    assert api_environment["DATA_PLATFORM_DATABASE_POOL_MODE"] == "transaction"
+    assert worker_environment["DATA_PLATFORM_DATABASE_POOL_MODE"] == "transaction"
+
+
+def test_non_supabase_runtime_keeps_configured_database_endpoint() -> None:
+    module = _entrypoint_module()
+    base = {
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST": "127.0.0.1",
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT": "5432",
+    }
+
+    result = module._command_environment(
+        (sys.executable, "-m", "data_platform.bootstrap", "api"), base
+    )
+
+    assert result == base
+
+
+def test_launcher_reads_only_non_secret_database_routing_from_dotenv(
+    tmp_path: Path,
+) -> None:
+    module = _entrypoint_module()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST=aws.example.pooler.supabase.com\n"
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT=5432\n"
+        "DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE=secret-path\n",
+        encoding="utf-8",
+    )
+
+    result = module._hydrate_launcher_database_environment({}, env_file)
+
+    assert result == {
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST": (
+            "aws.example.pooler.supabase.com"
+        ),
+        "DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT": "5432",
+    }
 
 
 def test_management_entrypoint_rejects_stale_listener_before_false_readiness(

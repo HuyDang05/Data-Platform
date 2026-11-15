@@ -1,6 +1,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {App as AntApp} from 'antd';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type {ReactNode} from 'react';
@@ -12,7 +12,7 @@ import type {Layer2Artifact, Layer2Asset, Layer2Run, Layer2Step} from './model';
 import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from './Layer2Pages';
 
 vi.mock('../../api/management', () => ({
-  controlLayer2Run: vi.fn(), getLayer2Entities: vi.fn(), getLayer2Overview: vi.fn(),
+  controlLayer2Run: vi.fn(), deleteLayer2Process: vi.fn(), getLayer2Entities: vi.fn(), getLayer2Overview: vi.fn(),
   getLayer2Capabilities: vi.fn(),
   getLayer2Run: vi.fn(), getLayer2RunAssets: vi.fn(), getLayer2RunOutputs: vi.fn(),
   getLayer2Runs: vi.fn(), getLayer2RunSteps: vi.fn(),
@@ -127,6 +127,49 @@ describe('Layer 2 management pages', () => {
     expect(document.querySelector('pre')).not.toBeInTheDocument();
     expect(document.querySelector('.ant-progress-status-active')).not.toBeInTheDocument();
     expect(screen.queryByText('Có kết quả cần human review')).not.toBeInTheDocument();
+  });
+
+  it('offers only delete and restart, including on a historical attempt', async () => {
+    const historical = {...baseRun, state: 'QUARANTINED', attempt_number: 2, is_latest_attempt: false, is_historical: true, latest_run_id: 'run-current-latest'};
+    vi.mocked(management.getLayer2Run).mockResolvedValue(historical);
+    vi.mocked(management.getLayer2RunSteps).mockResolvedValue({items: steps, next_cursor: null});
+    vi.mocked(management.getLayer2RunAssets).mockResolvedValue({items: [asset], next_cursor: null});
+    vi.mocked(management.controlLayer2Run).mockResolvedValue({run_id: 'run-fresh-000000', state: 'QUEUED', restart_mode: 'FROM_SCRATCH'});
+    renderPage(<Routes><Route path="/layer2/runs/:runId" element={<Layer2RunDetailPage />} /></Routes>, `/layer2/runs/${historical.run_id}`);
+
+    expect((await screen.findByText('Xóa process')).closest('button')).toBeEnabled();
+    expect(screen.getByText('Chạy lại process').closest('button')).toBeEnabled();
+    expect(screen.queryByText('Dừng run')).not.toBeInTheDocument();
+    expect(screen.queryByText('Replay an toàn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Chạy lại process').closest('button')!);
+    const restartButtons = await screen.findAllByText('Chạy lại process');
+    fireEvent.click(restartButtons.at(-1)!.closest('button')!);
+
+    await waitFor(() => expect(management.controlLayer2Run).toHaveBeenCalledWith(historical.run_id, 'restart'));
+  });
+
+  it('deletes the whole process from a detail page', async () => {
+    vi.mocked(management.getLayer2Run).mockResolvedValue(baseRun);
+    vi.mocked(management.getLayer2RunSteps).mockResolvedValue({items: steps, next_cursor: null});
+    vi.mocked(management.getLayer2RunAssets).mockResolvedValue({items: [asset], next_cursor: null});
+    vi.mocked(management.deleteLayer2Process).mockResolvedValue({root_run_id: baseRun.root_run_id, state: 'DELETED'});
+    renderPage(<Routes><Route path="/layer2/runs/:runId" element={<Layer2RunDetailPage />} /><Route path="/layer2/runs" element={<div>Danh sách process</div>} /></Routes>, `/layer2/runs/${baseRun.run_id}`);
+    fireEvent.click((await screen.findByText('Xóa process')).closest('button')!);
+    const deleteButtons = await screen.findAllByText('Xóa process');
+    fireEvent.click(deleteButtons.at(-1)!.closest('button')!);
+
+    await waitFor(() => expect(management.deleteLayer2Process).toHaveBeenCalledWith(baseRun.run_id));
+    expect(await screen.findByText('Danh sách process')).toBeInTheDocument();
+  });
+
+  it('shows exactly two process controls in the run list', async () => {
+    const running = {...baseRun, state: 'RUNNING', attempt_number: 3};
+    vi.mocked(management.getLayer2Runs).mockResolvedValue({items: [running], next_cursor: null});
+    renderPage(<Layer2RunListPage />, '/layer2/runs');
+
+    expect((await screen.findByText('Xóa process')).closest('button')).toBeEnabled();
+    expect(screen.getByText('Chạy lại process').closest('button')).toBeEnabled();
+    expect(screen.queryByText(/Dừng tất cả/)).not.toBeInTheDocument();
   });
 
   it('renders canonical entities without a synthetic unavailable decision', async () => {

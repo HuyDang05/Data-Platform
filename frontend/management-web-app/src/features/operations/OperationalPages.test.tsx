@@ -1,9 +1,9 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, expect, it, vi} from 'vitest';
-import {getAssets, getConnectors, getSources} from '../../api/management';
+import {getAssets, getConnectors, getLayer2Runs, getManifests, getSources, processLayer2Manifest} from '../../api/management';
 import {
   ApprovalDetailPage, ApprovalListPage, AssetExplorerPage, AuditPage, filterAssetsByType,
   RunListPage,
@@ -34,10 +34,12 @@ vi.mock('../../api/management', () => ({
   getCandidates: vi.fn().mockResolvedValue({items: []}),
   getCandidate: vi.fn().mockResolvedValue(candidate),
   getManifests: vi.fn().mockResolvedValue({items: []}),
+  getLayer2Runs: vi.fn().mockResolvedValue({items: [], next_cursor: null}),
   getAudit: vi.fn().mockResolvedValue({items: []}),
   decideCandidate: vi.fn(),
   reviewCandidateAsset: vi.fn(),
   publishCandidate: vi.fn(),
+  processLayer2Manifest: vi.fn(),
 }));
 
 function renderPage(page: React.ReactNode) {
@@ -124,4 +126,49 @@ it('blocks publication before the request when the source has no business owner'
   candidate.publication_gate = 'READY_FOR_REVIEW';
   candidate.allowed_actions = ['APPROVE'];
   candidate.publication_blockers = [];
+});
+
+it('enables Layer 2 re-handoff after the source process was deleted', async () => {
+  candidate.state = 'PUBLISHED';
+  candidate.allowed_actions = [];
+  candidate.publication_gate = 'READY_FOR_PUBLICATION';
+  vi.mocked(getLayer2Runs).mockResolvedValue({items: [], next_cursor: null});
+  vi.mocked(getManifests).mockResolvedValue({items: [{
+    manifest_id: 'manifest-current', candidate_id: candidate.candidate_id,
+    source_id: candidate.source_id, status: 'CURRENT', manifest_version: 1,
+    published_at: '2026-11-15T00:00:00Z', handoff_state: 'ACTIVE', checksum: 'a'.repeat(64),
+  }], next_cursor: null} as Awaited<ReturnType<typeof getManifests>>);
+  vi.mocked(processLayer2Manifest).mockResolvedValue({manifest_id: 'manifest-current', state: 'QUEUED'});
+  const user = userEvent.setup();
+  renderPage(<ApprovalDetailPage/>);
+
+  const publishAgain = await screen.findByRole('button', {name: 'Publish lại vào Layer 2'});
+  expect(publishAgain).toBeEnabled();
+  expect(screen.getByText('Có thể publish lại vào Layer 2')).toBeInTheDocument();
+  await user.click(publishAgain);
+  await waitFor(() => expect(processLayer2Manifest).toHaveBeenCalledWith('manifest-current'));
+
+  candidate.state = 'READY';
+  candidate.allowed_actions = ['APPROVE'];
+  candidate.publication_gate = 'READY_FOR_REVIEW';
+});
+
+it('keeps publish disabled while the source still has a Layer 2 process', async () => {
+  candidate.state = 'PUBLISHED';
+  candidate.allowed_actions = [];
+  vi.mocked(getLayer2Runs).mockResolvedValue({items: [{
+    run_id: 'layer2-run-1', source_id: candidate.source_id,
+  }], next_cursor: null} as Awaited<ReturnType<typeof getLayer2Runs>>);
+  vi.mocked(getManifests).mockResolvedValue({items: [{
+    manifest_id: 'manifest-current', candidate_id: candidate.candidate_id,
+    source_id: candidate.source_id, status: 'CURRENT', manifest_version: 1,
+    published_at: '2026-11-15T00:00:00Z', handoff_state: 'ACTIVE', checksum: 'a'.repeat(64),
+  }], next_cursor: null} as Awaited<ReturnType<typeof getManifests>>);
+  renderPage(<ApprovalDetailPage/>);
+
+  expect(await screen.findByText('Source đã có process ở Layer 2')).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: /Publish/})).toBeDisabled();
+
+  candidate.state = 'READY';
+  candidate.allowed_actions = ['APPROVE'];
 });

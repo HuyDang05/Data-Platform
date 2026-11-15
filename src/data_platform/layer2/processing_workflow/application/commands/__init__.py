@@ -1,13 +1,18 @@
 from .apply_step_status import ApplyStepStatus
 from .consume_manifest import ConsumeManifest
 from .control_run import ControlRun
+from .delete_process import DeleteProcess
 from .dispatch_ready_steps import DispatchReadySteps
 from .recover_leases import RecoverLeases
+from .start_entity_resolution import EntityResolutionStartOutcome, StartEntityResolution
 
 __all__ = [
     "ApplyStepStatus",
     "ConsumeManifest",
     "ControlRun",
+    "DeleteProcess",
     "DispatchReadySteps",
+    "EntityResolutionStartOutcome",
     "RecoverLeases",
+    "StartEntityResolution",
 ]

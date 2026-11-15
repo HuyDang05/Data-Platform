@@ -124,6 +124,7 @@ from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work impor
     SqlResolutionUnitOfWorkFactory,
 )
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
+from data_platform.layer2.processing_workflow.domain.errors import ConflictError
 from data_platform.layer2.processing_workflow.infrastructure.db import (
     SqlDeliveryStore,
     SqlWorkflowStore,
@@ -544,10 +545,44 @@ def _build_layer2_runtime(
         CeleryStepPublisher(),
     )
 
+    def command_is_active(command: ProcessingStepCommandV1) -> bool:
+        """Discard broker residue after an operator deletes/restarts a process."""
+        with workflow.uow_factory() as uow:
+            run = uow.store.get_run(
+                command.context.organization_id, command.context.run_id
+            )
+            step = uow.store.get_step(
+                command.context.organization_id, command.context.step_run_id
+            )
+            return bool(
+                run is not None
+                and run.state == "RUNNING"
+                and step is not None
+                and step.run_id == run.run_id
+                and step.accepts_token(command.fencing_token)
+            )
+
     def apply_status_and_continue(status: ProcessingStepStatusV1) -> None:
-        if not workflow.apply_step_status(status):
+        applied = False
+        for attempt in range(3):
+            try:
+                applied = workflow.apply_step_status(status)
+                break
+            except ConflictError:
+                if attempt == 2:
+                    raise
+        if not applied:
             return
-        workflow.dispatch_ready_steps(status.organization_id, status.run_id)
+        # Multiple assets commonly finish together. Their status handlers may
+        # race on the same run revision; reload and retry instead of failing a
+        # healthy step with L2-M01-REVISION-CONFLICT.
+        for attempt in range(3):
+            try:
+                workflow.dispatch_ready_steps(status.organization_id, status.run_id)
+                break
+            except ConflictError:
+                if attempt == 2:
+                    raise
         dispatcher.dispatch()
 
     def consume_layer1_manifest(payload: str) -> dict[str, object]:
@@ -579,6 +614,12 @@ def _build_layer2_runtime(
 
     def process_m02_step(payload: str) -> dict[str, object]:
         command = ProcessingStepCommandV1.model_validate_json(payload)
+        if not command_is_active(command):
+            return {
+                "state": "IGNORED",
+                "reason_code": "L2-M01-STALE-COMMAND",
+                "step_run_id": str(command.context.step_run_id),
+            }
         try:
             intake = ingestion.consume_step(command)
             result = ingestion.ingest_next_batch(command.context.organization_id, intake.session_id)
@@ -713,6 +754,13 @@ def _build_layer2_runtime(
         executor: Callable[[ProcessingStepCommandV1], ProcessingStepStatusV1],
     ) -> dict[str, object]:
         command = ProcessingStepCommandV1.model_validate_json(payload)
+        if not command_is_active(command):
+            return {
+                "state": "IGNORED",
+                "module": module,
+                "reason_code": "L2-M01-STALE-COMMAND",
+                "step_run_id": str(command.context.step_run_id),
+            }
         try:
             status = executor(command)
         except Exception as error:

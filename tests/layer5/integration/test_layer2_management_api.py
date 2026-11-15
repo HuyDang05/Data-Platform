@@ -63,6 +63,32 @@ class Layer2Stub:
     def resolution_policies(self, organization_id: str) -> list[dict[str, Any]]:
         return [{"organization_id": organization_id, "policy_id": "resolution-1"}]
 
+    def entity_resolution_readiness(self, organization_id: str) -> dict[str, Any]:
+        return {
+            "items": [
+                {
+                    "run_id": "run-1",
+                    "source_id": "source-1",
+                    "m04_total": 1,
+                    "m04_succeeded": 1,
+                    "ready": True,
+                }
+            ],
+            "minimum_sources": 2,
+            "ready_sources": 1,
+            "organization_id": organization_id,
+        }
+
+    def start_entity_resolution(
+        self, organization_id: str, run_ids: tuple[str, ...]
+    ) -> dict[str, Any]:
+        return {
+            "organization_id": organization_id,
+            "cohort_id": "cohort-1",
+            "run_ids": list(run_ids),
+            "outcome": "STARTED",
+        }
+
     def resolution_assignments(self, organization_id: str) -> list[dict[str, Any]]:
         return []
 
@@ -110,6 +136,16 @@ class Layer2Stub:
         self, organization_id: str, run_id: str, action: str, actor_id: str
     ) -> dict[str, Any]:
         return {"run_id": run_id, "action": action, "actor_id": actor_id}
+
+    def delete_process(
+        self, organization_id: str, run_id: str, actor_id: str
+    ) -> dict[str, Any]:
+        return {
+            "root_run_id": run_id,
+            "deleted_attempts": 3,
+            "state": "DELETED",
+            "deleted_by": actor_id,
+        }
 
     def entities(
         self, organization_id: str, *, limit: int, include_history: bool
@@ -237,6 +273,40 @@ def test_normalization_policy_assignment_and_baseline_api_is_tenant_scoped() -> 
     assert duplicates.json()["items"][0]["organization_id"] == "org-a"
 
 
+def test_entity_resolution_cohort_start_requires_operator_and_idempotency() -> None:
+    client = _client()
+    readiness = client.get(
+        "/api/management/v1/layer2/entity-resolution/readiness",
+        headers={"X-Organization-ID": "org-a"},
+    )
+    denied = client.post(
+        "/api/management/v1/layer2/entity-resolution/actions/start",
+        headers={
+            "X-Organization-ID": "org-a",
+            "X-Principal-ID": "viewer",
+            "X-Roles": "VIEWER",
+            "Idempotency-Key": "cohort-1",
+        },
+        json={"run_ids": ["run-1", "run-2"]},
+    )
+    accepted = client.post(
+        "/api/management/v1/layer2/entity-resolution/actions/start",
+        headers={
+            "X-Organization-ID": "org-a",
+            "X-Principal-ID": "operator",
+            "X-Roles": "OPERATOR",
+            "Idempotency-Key": "cohort-1",
+        },
+        json={"run_ids": ["run-1", "run-2"]},
+    )
+
+    assert readiness.status_code == 200
+    assert readiness.json()["items"][0]["ready"] is True
+    assert denied.status_code == 403
+    assert accepted.status_code == 202
+    assert accepted.json()["cohort_id"] == "cohort-1"
+
+
 def test_layer2_process_and_control_require_operator_headers() -> None:
     client = _client()
     denied = client.post(
@@ -261,6 +331,38 @@ def test_layer2_process_and_control_require_operator_headers() -> None:
     assert denied.status_code == 403
     assert accepted.status_code == 202
     assert accepted.json()["state"] == "QUEUED"
+
+    restarted = client.post(
+        "/api/management/v1/layer2/runs/run-1/actions/restart",
+        headers={
+            "X-Organization-ID": "org-a",
+            "X-Principal-ID": "operator",
+            "X-Roles": "OPERATOR",
+        },
+    )
+    assert restarted.status_code == 202
+    assert restarted.json()["action"] == "restart"
+
+    delete_denied = client.delete(
+        "/api/management/v1/layer2/runs/run-1",
+        headers={
+            "X-Organization-ID": "org-a",
+            "X-Principal-ID": "viewer",
+            "X-Roles": "VIEWER",
+        },
+    )
+    deleted = client.delete(
+        "/api/management/v1/layer2/runs/run-1",
+        headers={
+            "X-Organization-ID": "org-a",
+            "X-Principal-ID": "operator",
+            "X-Roles": "OPERATOR",
+        },
+    )
+    assert delete_denied.status_code == 403
+    assert deleted.status_code == 200
+    assert deleted.json()["state"] == "DELETED"
+    assert deleted.json()["deleted_attempts"] == 3
 
 
 def test_layer2_entities_are_bounded_and_history_is_explicit() -> None:

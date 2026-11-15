@@ -221,3 +221,28 @@ M04 contract and consumer compatibility exist; a passing M01 boundary fixture is
 - [X] T096 [A] Add organization/root-bound replay-lineage lookup so a run detail never projects up to 200 unrelated runs in `src/data_platform/layer2/processing_workflow/ports/persistence.py` and `src/data_platform/layer2/processing_workflow/infrastructure/db/repositories.py`.
 - [X] T097 [T] Verify Windows solo-process routing, configurable process bounds and launcher lifecycle in `tests/unit/foundation/test_migration_process_roles.py` and `tests/contract/foundation/test_management_entrypoint.py`.
 - [X] T098 [E] Document the Windows-local worker topology and bounded overrides in `docs/runbooks/local-development.md` and `README.md`.
+
+## Operator-controlled fresh restart (2026-11-15)
+
+- [X] T099 [A] Distinguish checkpoint-reusing replay from operator-requested fresh restart while preserving the V1 control action in `src/data_platform/layer2/processing_workflow/application/commands/control_run.py`.
+- [X] T100 [A] Reset every fresh-restart step to `PENDING` with a new semantic effect key so prior receipts cannot mark the new attempt complete.
+- [X] T101 [T] Verify active-run supersession, safe replay receipt reuse and fresh-restart receipt isolation in `tests/layer2/unit/processing_workflow/test_control_run.py`.
+- [X] T102 [A] Make operator cancellation terminalize every non-terminal step and the run atomically, clearing leases so `CANCEL_REQUESTED` cannot become a permanent state in `src/data_platform/layer2/processing_workflow/application/commands/control_run.py`.
+- [X] T103 [T] Verify cancel produces `CANCELLED` run/steps and remains compatible with safe replay in `tests/layer2/unit/processing_workflow/test_control_run.py`.
+
+## Operator process deletion (2026-11-15)
+
+- [X] T104 [A] Add an organization-scoped application command that removes an entire replay lineage, its workflow snapshots, steps, checkpoints, deliveries, controls and semantic intake locks.
+- [X] T105 [I] Implement atomic in-memory and PostgreSQL lineage deletion in `src/data_platform/layer2/processing_workflow/infrastructure/db/repositories.py` without deleting the Layer 1 manifest or provider data.
+- [X] T106 [T] Verify lineage deletion removes every attempt and permits the same manifest event to be consumed again in `tests/layer2/unit/processing_workflow/test_control_run.py`.
+
+## Manual cross-source M05 gate (2026-11-15)
+
+- [X] T107 [D] Mark enabled M05 snapshot nodes as `MANUAL` so automatic source-local processing stops after M04.
+- [X] T108 [A] Add a fail-closed cohort start command requiring at least two distinct active sources with every M04 step successful.
+- [X] T109 [A] Permit only the explicit cohort command to dispatch manual M05 nodes while recovery and ordinary status continuation keep the gate closed.
+- [X] T110 [T] Prove ordinary dispatch leaves M05 pending and explicit manual dispatch creates an M05 command.
+- [X] T111 [S] Retry bounded concurrent continuation conflicts and bound per-process PostgreSQL pools for the local multi-worker runtime.
+- [X] T112 [S] Preflight broker commands against the active run/step fence and discard deleted-process residue as `L2-M01-STALE-COMMAND` before expensive M02–M05 work.
+- [X] T113 [S] Isolate M05 on one dedicated solo consumer so cohort sources update the organization-wide blocking index in deterministic queue order without cross-source lookup/add races.
+- [X] T114 [S] Split Supabase database routing so migrations retain session mode on port 5432 while API, workers and scheduler use transaction mode on port 6543 with prepared statements and persistent client pooling disabled.

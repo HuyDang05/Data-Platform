@@ -7,6 +7,7 @@ import json
 from collections import deque
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
@@ -226,6 +227,52 @@ def test_publish_replays_matching_receipt_and_rejects_key_reuse() -> None:
             expected_version=2,
             idempotency_key="publish-2",
         )
+
+
+def test_publication_event_renews_expired_reference_with_fresh_event_identity() -> None:
+    examples = json.loads(
+        (
+            Path(__file__).resolve().parents[3]
+            / "specs/003-l1-m03-validation-discovery/contracts/examples/event-envelope-v1.json"
+        ).read_text(encoding="utf-8")
+    )["events"]
+    original_payload = next(
+        item for item in examples if item["event_type"].endswith("manifest.published.v1")
+    )
+    original = EventEnvelopeV1.model_validate(original_payload)
+    published = original.payload
+    expired = SimpleNamespace(
+        binding={"canonical_reference": published.read_reference.model_dump(mode="json")},
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+        status="ACTIVE",
+        aggregate_version=published.read_reference.aggregate_version,
+        terminal_reason=None,
+    )
+    source = SimpleNamespace(
+        organization_id=original.organization_id,
+        lifecycle="ACTIVE",
+    )
+    session = _Session(
+        scalars=[SimpleNamespace(payload=original_payload), expired],
+        gets={(SourceRow, published.manifest.source_id): source},
+    )
+
+    replay = EventEnvelopeV1.model_validate_json(
+        _facade(session).publication_event(
+            str(original.aggregate_id), original.organization_id
+        )
+    )
+
+    assert replay.event_id != original.event_id
+    assert replay.causation_id == original.event_id
+    assert replay.payload.manifest == published.manifest
+    assert replay.payload.published_assets == published.published_assets
+    assert replay.payload.read_reference.reference_id != published.read_reference.reference_id
+    assert replay.payload.read_reference.status == "ACTIVE"
+    assert replay.payload.read_reference.expires_at > datetime.now(UTC)
+    assert expired.status == "EXPIRED" and expired.terminal_reason == "EXPIRED"
+    renewed = next(item for item in session.added if isinstance(item, ReadReferenceRow))
+    assert renewed.reference_id == replay.payload.read_reference.reference_id
 
 
 def test_publish_replacement_revokes_active_reference_before_new_insert(

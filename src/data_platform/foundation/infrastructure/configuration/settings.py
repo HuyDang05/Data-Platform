@@ -79,6 +79,16 @@ class EnvironmentConfiguration(BaseSettings):
     broker_password_file: Path | None = None
     broker_tls: bool | None = None
 
+    # Every API/worker process owns an engine.  Keep each process to one
+    # connection so the local multi-process profile fits Supabase session-mode
+    # pool limits instead of multiplying SQLAlchemy's default 5+10 pool.
+    database_pool_size: int = Field(default=1, ge=1, le=10)
+    database_max_overflow: int = Field(default=0, ge=0, le=10)
+    database_pool_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    database_pool_mode: Literal["session", "transaction"] = "session"
+    broker_connection_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
+    broker_socket_timeout_seconds: float = Field(default=10.0, ge=2.0, le=60.0)
+
     health_check_timeout_seconds: float = 2.0
     health_overall_timeout_seconds: float = 5.0
     publish_timeout_seconds: float = 5.0

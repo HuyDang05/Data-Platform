@@ -314,6 +314,36 @@ def create_management_router() -> APIRouter:
     ) -> Page:
         return Page(items=service.resolution_policies(organization_id))
 
+    @router.get("/layer2/entity-resolution/readiness")
+    def entity_resolution_readiness(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.entity_resolution_readiness(organization_id)
+
+    @router.post("/layer2/entity-resolution/actions/start", status_code=202)
+    def start_entity_resolution(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable(
+                "IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422
+            )
+        raw_run_ids = payload.get("run_ids")
+        if not isinstance(raw_run_ids, list) or not all(
+            isinstance(item, str) for item in raw_run_ids
+        ):
+            raise GatewayUnavailable(
+                "L2-M05-RUN-IDS-REQUIRED", "run_ids must be a list of strings", 422
+            )
+        return service.start_entity_resolution(organization_id, tuple(raw_run_ids))
+
     @router.post("/layer2/entity-resolution/policies", status_code=201)
     def create_entity_resolution_policy(
         service: Layer2Service,
@@ -543,9 +573,20 @@ def create_management_router() -> APIRouter:
         roles: Annotated[str, Header(alias="X-Roles")],
     ) -> dict[str, Any]:
         _actor(principal_id, roles, frozenset({"OPERATOR"}))
-        if action not in {"retry", "cancel"}:
+        if action not in {"retry", "restart", "cancel"}:
             raise GatewayUnavailable("MANAGEMENT_ACTION_INVALID", "invalid action", 422)
         return service.control(organization_id, run_id, action, principal_id)
+
+    @router.delete("/layer2/runs/{run_id}")
+    def layer2_delete_process(
+        run_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        return service.delete_process(organization_id, run_id, principal_id)
 
     @router.get("/layer2/entities", response_model=Page)
     def layer2_entities(

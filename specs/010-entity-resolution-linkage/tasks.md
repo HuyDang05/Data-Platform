@@ -217,3 +217,10 @@ CP-L2-03 only to IN PROGRESS; it cannot complete M06/M07, publish M08 or claim p
 - [X] Every BR, NFR and AC maps to implementation, verification and evidence tasks.
 - [X] No skipped/xfail test, DRAFT contract, M08 oracle, local adapter or synthetic gold result is counted as published/live acceptance.
 - [X] CP-L2-02/03/04 retain honest status unless exact approved evidence independently satisfies every gate.
+
+## Operator-triggered cross-source execution delta (2026-11-15)
+
+- [X] T120 [A] Treat M05 execution as an explicit multi-source cohort action after every selected source has completed M04.
+- [X] T121 [S] Revalidate distinct-source membership and M04 success in the backend immediately before dispatch; never trust browser readiness alone.
+- [X] T122 [A] Keep repeated cohort starts effect-safe by dispatching only still-pending manual nodes and returning `ALREADY_STARTED` otherwise.
+- [X] T123 [T] Verify the manual orchestration gate while retaining the existing durable global entity indexes used across M05 batches.

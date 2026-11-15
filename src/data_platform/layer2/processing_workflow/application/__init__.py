@@ -4,8 +4,10 @@ from .commands import (
     ApplyStepStatus,
     ConsumeManifest,
     ControlRun,
+    DeleteProcess,
     DispatchReadySteps,
     RecoverLeases,
+    StartEntityResolution,
 )
 from .queries import ReadRuns
 
@@ -13,7 +15,9 @@ __all__ = [
     "ApplyStepStatus",
     "ConsumeManifest",
     "ControlRun",
+    "DeleteProcess",
     "DispatchReadySteps",
     "ReadRuns",
     "RecoverLeases",
+    "StartEntityResolution",
 ]

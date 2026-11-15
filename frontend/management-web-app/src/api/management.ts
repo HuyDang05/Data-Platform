@@ -15,7 +15,7 @@ const client = createClient<paths>({
 
 const problemSchema = z.object({
   title: z.string().optional(),
-  detail: z.string().nullable().optional(),
+  detail: z.unknown().optional(),
   status: z.number().optional(),
   code: z.string().optional(),
   correlation_id: z.string().optional(),
@@ -38,7 +38,16 @@ export class ManagementApiError extends Error {
 function toApiError(error: unknown, status?: number) {
   const parsed = problemSchema.safeParse(error);
   if (!parsed.success) return new ManagementApiError('Không thể đọc dữ liệu quản trị lúc này.');
-  const detail = parsed.data.detail || parsed.data.title || 'Yêu cầu quản trị không thành công.';
+  const detail = typeof parsed.data.detail === 'string'
+    ? parsed.data.detail
+    : Array.isArray(parsed.data.detail)
+      ? parsed.data.detail.map(item => {
+        if (!item || typeof item !== 'object') return String(item);
+        const issue = item as {loc?: unknown[]; msg?: unknown};
+        const location = Array.isArray(issue.loc) ? issue.loc.join('.') : '';
+        return `${location ? `${location}: ` : ''}${String(issue.msg ?? 'Yêu cầu không hợp lệ')}`;
+      }).join('; ')
+      : parsed.data.title || 'Yêu cầu quản trị không thành công.';
   return new ManagementApiError(detail, parsed.data.code, parsed.data.correlation_id, status ?? parsed.data.status);
 }
 
@@ -112,16 +121,20 @@ export async function getAudit() { const {data,error}=await client.GET('/api/man
 export async function getManifests(sourceId:string) { const {data,error}=await client.GET('/api/management/v1/sources/{source_id}/manifests',{params:{path:{source_id:sourceId},header:actorHeaders}}); if(error||!data) throw toApiError(error); return genericPageSchema.parse(data); }
 
 async function layer2Request(path: string, init?: RequestInit) {
-  const response = await fetch(path, {headers: {...actorHeaders, 'Content-Type': 'application/json', ...(init?.headers ?? {})}, ...init});
+  const headers = new Headers({...actorHeaders, 'Content-Type': 'application/json'});
+  new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+  const response = await fetch(path, {...init, headers});
   const body: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw toApiError(body);
+  if (!response.ok) throw toApiError(body, response.status);
   return body;
 }
 
 async function layer2V2Request(path: string, init?: RequestInit) {
   const token = readManagementToken();
   if (!token) throw new ManagementApiError('Cần bearer token đã được backend xác thực.', 'AUTH_REQUIRED', undefined, 401);
-  const response = await fetch(path, {headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init?.headers ?? {})}, ...init});
+  const headers = new Headers({Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'});
+  new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+  const response = await fetch(path, {...init, headers});
   const body: unknown = await response.json().catch(() => ({}));
   if (!response.ok) throw toApiError(body, response.status);
   return body;
@@ -131,7 +144,7 @@ export async function getLayer2Overview() { return layer2OverviewSchema.parse(aw
 export async function getLayer2Capabilities() { return layer2CapabilitiesSchema.parse(await layer2Request('/api/management/v1/layer2/capabilities')); }
 export async function getSemanticArtifacts() { return semanticArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/semantics')); }
 export async function getChunkArtifacts() { return chunkArtifactPageSchema.parse(await layer2Request('/api/management/v1/layer2/chunks')); }
-export async function getLayer2Runs() { return layer2PageSchema.parse(await layer2Request('/api/management/v1/layer2/runs')); }
+export async function getLayer2Runs() { return getAllLayer2Pages('/api/management/v1/layer2/runs', value => layer2PageSchema.parse(value)); }
 export async function getLayer2Run(runId: string) { return layer2RunSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`)); }
 async function getAllLayer2Pages<T>(path: string, parse: (value: unknown) => {items: T[]; next_cursor?: string | null}) {
   const items: T[] = [];
@@ -149,7 +162,8 @@ export async function getLayer2RunSteps(runId: string) { return getAllLayer2Page
 export async function getLayer2RunAssets(runId: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/assets`, value => layer2AssetPageSchema.parse(value)); }
 export async function getLayer2RunOutputs(runId: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs`, value => layer2ArtifactPageSchema.parse(value)); }
 export async function getLayer2Entities(includeHistory = false) { return layer2EntityPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entities?include_history=${includeHistory}`)); }
-export async function controlLayer2Run(runId: string, action: 'retry' | 'cancel') { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/actions/${action}`, {method: 'POST'}); }
+export async function controlLayer2Run(runId: string, action: 'retry' | 'restart' | 'cancel') { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/actions/${action}`, {method: 'POST'}); }
+export async function deleteLayer2Process(runId: string) { return layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}`, {method: 'DELETE'}); }
 export async function processLayer2Manifest(manifestId: string) { return layer2Request(`/api/management/v1/layer2/manifests/${encodeURIComponent(manifestId)}/actions/process`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}}); }
 export async function getNormalizationPolicies() { return normalizationPolicyPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/policies')); }
 export async function createNormalizationPolicy(body: {kind: string; policy: Record<string, unknown>; change_reason: string}) { return layer2Request('/api/management/v1/layer2/normalization/policies', {method: 'POST', body: JSON.stringify(body)}); }
@@ -161,6 +175,18 @@ export async function decideSchemaBaseline(baselineId: string, action: 'accept' 
 export async function getNormalizationObservations() { return normalizationObservationPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/observations')); }
 export async function getNormalizationDuplicateGroups() { return duplicateGroupPageSchema.parse(await layer2Request('/api/management/v1/layer2/normalization/duplicate-groups')); }
 export async function getEntityResolutionCollection(collection: string) { return entityResolutionPageSchema.parse(await layer2Request(`/api/management/v1/layer2/entity-resolution/${encodeURIComponent(collection)}`)); }
+export type EntityResolutionReadinessItem = {
+  run_id: string; source_id: string | null; source_display_name: string | null;
+  manifest_id: string | null; manifest_version: number | null; run_state: string;
+  m04_total: number; m04_succeeded: number; m04_failed: number;
+  m05_total: number; m05_started: number; ready: boolean; blocking_reason: string | null;
+};
+export async function getEntityResolutionReadiness() {
+  return layer2Request('/api/management/v1/layer2/entity-resolution/readiness') as Promise<{items: EntityResolutionReadinessItem[]; minimum_sources: number; ready_sources: number}>;
+}
+export async function startEntityResolution(runIds: string[]) {
+  return layer2Request('/api/management/v1/layer2/entity-resolution/actions/start', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})});
+}
 export async function evaluateEntityResolutionPolicy(body: Record<string, unknown>) { return layer2Request('/api/management/v1/layer2/entity-resolution/evaluations', {method: 'POST', body: JSON.stringify(body)}); }
 export async function promoteEntityResolutionSegment(body: Record<string, unknown>) { return layer2Request('/api/management/v1/layer2/entity-resolution/promotions', {method: 'POST', body: JSON.stringify(body)}); }
 export async function getLayer2PlatformHealth() { return platformHealthSchema.parse(await layer2Request('/api/management/v1/layer2/platform-health')); }

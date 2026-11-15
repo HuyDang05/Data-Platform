@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import MetaData, create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 
@@ -51,11 +52,29 @@ class DatabaseRuntime:
 
 def create_database_runtime(settings: EnvironmentConfiguration) -> DatabaseRuntime:
     """Create a sync operational DB runtime without leaking connection parameters."""
+    connect_args: dict[str, object] = {
+        "connect_timeout": max(1, math.ceil(settings.health_check_timeout_seconds))
+    }
+    engine_options: dict[str, object] = {
+        "pool_pre_ping": True,
+        "hide_parameters": True,
+    }
+    if settings.database_pool_mode == "transaction":
+        # Shared Supavisor transaction mode does not support prepared
+        # statements.  NullPool also prevents every long-lived local worker
+        # from reserving one session while it is idle.
+        connect_args["prepare_threshold"] = None
+        engine_options["poolclass"] = NullPool
+    else:
+        engine_options.update(
+            pool_size=settings.database_pool_size,
+            max_overflow=settings.database_max_overflow,
+            pool_timeout=settings.database_pool_timeout_seconds,
+        )
     engine = create_engine(
         settings.operational_database_url(),
-        connect_args={"connect_timeout": max(1, math.ceil(settings.health_check_timeout_seconds))},
-        pool_pre_ping=True,
-        hide_parameters=True,
+        connect_args=connect_args,
+        **engine_options,
     )
     return DatabaseRuntime(
         engine=engine,

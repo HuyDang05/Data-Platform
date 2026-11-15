@@ -13,9 +13,11 @@ from data_platform.layer2.processing_workflow.application import (
     ApplyStepStatus,
     ConsumeManifest,
     ControlRun,
+    DeleteProcess,
     DispatchReadySteps,
     ReadRuns,
     RecoverLeases,
+    StartEntityResolution,
 )
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
 from data_platform.layer2.processing_workflow.infrastructure.db import (
@@ -50,8 +52,10 @@ class ProcessingWorkflowComposition:
     consume_manifest: ConsumeManifest
     apply_step_status: ApplyStepStatus
     control_run: ControlRun
+    delete_process: DeleteProcess
     dispatch_ready_steps: DispatchReadySteps
     recover_leases: RecoverLeases
+    start_entity_resolution: StartEntityResolution
     read_runs: ReadRuns
     store: Any
     uow_factory: UnitOfWorkFactory
@@ -104,6 +108,12 @@ def build_processing_workflow_composition(
     )
     runtime_clock = clock or SystemClock()
     runtime_ids = ids or Uuid7Generator()
+    ready_dispatcher = DispatchReadySteps(
+        selected_uow_factory,
+        runtime_clock,
+        runtime_ids,
+        lease_interval=selected_policy.lease_interval,
+    )
     return ProcessingWorkflowComposition(
         consume_manifest=ConsumeManifest(
             selected_uow_factory, policies, runtime_clock, runtime_ids
@@ -115,13 +125,12 @@ def build_processing_workflow_composition(
             runtime_clock,
             selected_policy.deadline,
         ),
-        dispatch_ready_steps=DispatchReadySteps(
-            selected_uow_factory,
-            runtime_clock,
-            runtime_ids,
-            lease_interval=selected_policy.lease_interval,
-        ),
+        delete_process=DeleteProcess(selected_uow_factory),
+        dispatch_ready_steps=ready_dispatcher,
         recover_leases=RecoverLeases(selected_uow_factory),
+        start_entity_resolution=StartEntityResolution(
+            selected_uow_factory, ready_dispatcher
+        ),
         read_runs=ReadRuns(selected_uow_factory),
         store=backing_store,
         uow_factory=selected_uow_factory,

@@ -859,8 +859,13 @@ class Layer1ManagementFacade:
             )
 
     def publication_event(self, manifest_id: str, organization_id: str) -> bytes:
-        """Resolve the committed canonical event without rebuilding its payload."""
-        with self._database.session_factory() as session:
+        """Create a replay-safe publication event and renew an expired read reference.
+
+        The manifest and published assets remain immutable.  A replay receives a fresh
+        event identity so Layer 2's durable inbox does not mistake an operator-requested
+        re-handoff for a broker redelivery.
+        """
+        with self._database.session_factory.begin() as session:
             event = session.scalar(
                 select(OutboxEventRow).where(
                     OutboxEventRow.aggregate_id == UUID(manifest_id),
@@ -872,7 +877,84 @@ class Layer1ManagementFacade:
             payload = EventEnvelopeV1.model_validate(event.payload)
             if payload.organization_id != organization_id:
                 raise LookupError("publication event was not found")
-            return payload.model_dump_json(exclude_none=False).encode("utf-8")
+            published = ManifestPublishedPayloadV1.model_validate(payload.payload)
+            source = session.get(SourceRow, published.manifest.source_id)
+            if (
+                source is None
+                or source.organization_id != organization_id
+                or source.lifecycle in {"DISABLED", "ARCHIVED"}
+            ):
+                raise ManagementConflict(
+                    "M03-REFERENCE-UNAVAILABLE", "source is not available for Layer 2"
+                )
+
+            now = datetime.now(UTC)
+            reference_row = session.scalar(
+                select(ReadReferenceRow)
+                .where(
+                    ReadReferenceRow.organization_id == organization_id,
+                    ReadReferenceRow.source_id == published.manifest.source_id,
+                    ReadReferenceRow.manifest_id == published.manifest.manifest_id,
+                    ReadReferenceRow.status == "ACTIVE",
+                )
+                .with_for_update()
+            )
+            reference = (
+                ConnectorReadReferenceV1.model_validate(
+                    reference_row.binding.get("canonical_reference")
+                )
+                if reference_row is not None
+                and reference_row.binding.get("canonical_reference") is not None
+                else published.read_reference
+            )
+            if reference_row is None or now >= reference_row.expires_at:
+                if reference_row is not None:
+                    reference_row.status = "EXPIRED"
+                    reference_row.aggregate_version += 1
+                    reference_row.terminal_reason = "EXPIRED"
+                    session.flush()
+                reference = reference.model_copy(
+                    update={
+                        "reference_id": uuid4(),
+                        "aggregate_version": reference.aggregate_version + 1,
+                        "issued_at": now,
+                        "expires_at": now + timedelta(hours=24),
+                        "status": "ACTIVE",
+                        "revoked_at": None,
+                        "revoke_reason": None,
+                    }
+                )
+                session.add(
+                    ReadReferenceRow(
+                        reference_id=reference.reference_id,
+                        organization_id=organization_id,
+                        source_id=reference.source_id,
+                        config_version_id=reference.config_version_id,
+                        manifest_id=reference.manifest_id,
+                        binding={
+                            "audience": "layer2-ingestion",
+                            "allowed_operations": ["READ_PUBLISHED_ASSET"],
+                            "asset_ids": [item.asset_id for item in published.published_assets],
+                            "canonical_reference": reference.model_dump(mode="json"),
+                        },
+                        status="ACTIVE",
+                        aggregate_version=reference.aggregate_version,
+                        issued_at=reference.issued_at,
+                        expires_at=reference.expires_at,
+                        terminal_reason=None,
+                    )
+                )
+
+            replay_event_id = uuid4()
+            replay = payload.model_copy(
+                update={
+                    "event_id": replay_event_id,
+                    "occurred_at": now,
+                    "causation_id": payload.event_id,
+                    "payload": published.model_copy(update={"read_reference": reference}),
+                }
+            )
+            return replay.model_dump_json(exclude_none=False).encode("utf-8")
 
     def resolve_published_asset(
         self, organization_id: str, reference_id: object, asset_id: object
@@ -897,6 +979,12 @@ class Layer1ManagementFacade:
                 return None
             envelope = EventEnvelopeV1.model_validate(event.payload)
             payload = ManifestPublishedPayloadV1.model_validate(envelope.payload)
+            canonical_reference = reference.binding.get("canonical_reference")
+            resolved_reference = (
+                ConnectorReadReferenceV1.model_validate(canonical_reference)
+                if canonical_reference is not None
+                else payload.read_reference
+            )
             asset = next(
                 (item for item in payload.published_assets if item.asset_id == str(asset_id)),
                 None,
@@ -916,7 +1004,7 @@ class Layer1ManagementFacade:
                         }
                     }
                 )
-            return payload.read_reference, asset
+            return resolved_reference, asset
 
     def resolve_published_file(
         self, organization_id: str, reference_id: object, asset_id: object

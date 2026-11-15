@@ -144,3 +144,21 @@ browser/persistence gate.
 
 - [X] T058 [C] Extend MongoDB source creation with `id_bson_type=auto|objectId|string|int|long|uuid`, defaulting to `auto`, in the management OpenAPI contract.
 - [X] T059 [S] Project a safe Vietnamese recovery message for M02 identity/binding quarantine without exposing provider values.
+
+## Phase 15: Layer 2 operator run controls (2026-11-15)
+
+- [X] T060 [S] Accept an operator-authorized `restart` action for active or terminal Layer 2 attempts in `src/data_platform/layer5/management_gateway/api.py`.
+- [X] T061 [A] Map `restart` to a fresh-restart reason, dispatch the new run and report `FROM_SCRATCH` separately from checkpoint-reusing replay in `src/data_platform/layer5/management_gateway/layer2_runtime.py`.
+- [X] T062 [T] Verify the management route accepts fresh restart only through the operator control boundary in `tests/layer5/integration/test_layer2_management_api.py`.
+
+## Phase 16: Simplified process controls (2026-11-15)
+
+- [X] T063 [A] Resolve fresh restart against the current leaf of a replay lineage even when an operator opens a historical attempt.
+- [X] T064 [S] Add an operator-authorized `DELETE /layer2/runs/{run_id}` boundary that delegates deletion to the M01-owned application command.
+- [X] T065 [T] Verify restart and process deletion require operator authority in `tests/layer5/integration/test_layer2_management_api.py`.
+
+## Phase 17: Cross-source Entity Resolution control (2026-11-15)
+
+- [X] T066 [A] Project latest-run M04/M05 readiness and explicit blocking reasons without reading provider payloads.
+- [X] T067 [S] Add operator-authorized readiness and idempotent cohort-start endpoints for M05.
+- [X] T068 [A] Expose `READY_FOR_ENTITY_RESOLUTION` as a distinct workflow phase instead of mislabeling a healthy manual gate as stalled processing.
