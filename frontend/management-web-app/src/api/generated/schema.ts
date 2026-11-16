@@ -551,8 +551,26 @@ export interface components {
             created_at: string;
         };
         SourcePage: {
-            items: components["schemas"]["Source"][];
+            items: components["schemas"]["SourceSummary"][];
             next_cursor?: string | null;
+        };
+        SourceSummary: {
+            source_id: string;
+            source_key: string;
+            display_name: string;
+            connector_key: string;
+            connector_name?: string;
+            lifecycle: string;
+            validation_state: string;
+            discovery_state: string;
+            last_run?: string | null;
+            technical_owner_id: string;
+            business_owner_id?: string | null;
+            updated_at: string;
+            allowed_actions: string[];
+            publication_state?: string;
+        } & {
+            [key: string]: unknown;
         };
         Run: {
             run_id: string;
@@ -643,8 +661,26 @@ export interface components {
             [key: string]: unknown;
         };
         CandidatePage: {
-            items: components["schemas"]["Candidate"][];
+            items: components["schemas"]["CandidateSummary"][];
             next_cursor?: string | null;
+        };
+        CandidateSummary: {
+            candidate_id: string;
+            source_id: string;
+            state: string;
+            expected_manifest_version: number;
+            decision_version: number;
+            publication_gate: string;
+            publication_blockers?: string[];
+            config_version_id?: string;
+            discovery_run_id?: string;
+            /** @enum {string} */
+            change_type?: "INITIAL" | "NO_CHANGE" | "CONFIG_ONLY" | "NON_BREAKING" | "BREAKING";
+            checksum?: string;
+            /** Format: date-time */
+            created_at?: string;
+        } & {
+            [key: string]: unknown;
         };
         ReviewRequest: {
             /** @enum {string} */
@@ -756,7 +792,10 @@ export interface operations {
     };
     listSources: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                page_size?: number;
+            };
             header: {
                 "X-Principal-ID": string;
                 "X-Roles": string;
@@ -1064,7 +1103,10 @@ export interface operations {
     };
     listCandidates: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                page_size?: number;
+            };
             header: {
                 "X-Organization-ID": string;
             };
@@ -1073,7 +1115,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Candidate page */
+            /** @description Candidate summary page */
             200: {
                 headers: {
                     [name: string]: unknown;

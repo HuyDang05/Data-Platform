@@ -30,7 +30,12 @@ class GatewayUnavailable(RuntimeError):
 
 class SourceReader(Protocol):
     def list_sources(
-        self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
+        self,
+        organization_id: str,
+        principal_id: str,
+        roles: frozenset[str],
+        page_size: int,
+        cursor: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]: ...
 
     def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]: ...
@@ -43,7 +48,12 @@ class SourceReader(Protocol):
     def list_runs(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]: ...
     def list_assets(self) -> tuple[list[dict[str, Any]], str | None]: ...
     def asset(self, asset_id: str) -> dict[str, Any]: ...
-    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]: ...
+    def list_candidates(
+        self,
+        organization_id: str = "",
+        cursor: str | None = None,
+        page_size: int = 50,
+    ) -> tuple[list[dict[str, Any]], str | None]: ...
     def candidate(self, candidate_id: str) -> dict[str, Any]: ...
     def review_asset(
         self, candidate_id: str, asset_id: str, *, decision: str, actor: str, reason: str
@@ -148,11 +158,23 @@ class GatewayService:
         return cast(dict[str, Any], sanitize_projection(asdict(definition)))
 
     def sources(
-        self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
+        self,
+        organization_id: str,
+        principal_id: str,
+        roles: frozenset[str],
+        page_size: int,
+        cursor: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         method = self._reader_method("list_sources", "sources")
-        items, cursor = method(organization_id, principal_id, roles, page_size)
-        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
+        if cursor is not None or len(signature(method).parameters) > 4:
+            items, next_cursor = method(
+                organization_id, principal_id, roles, page_size, cursor
+            )
+        else:
+            items, next_cursor = method(
+                organization_id, principal_id, roles, page_size
+            )
+        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], next_cursor
 
     def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("source", "source detail")
@@ -274,11 +296,23 @@ class GatewayService:
         return cast(dict[str, Any], sanitize_projection(method(*args)))
 
     def page(
-        self, capability: str, organization_id: str = ""
+        self,
+        capability: str,
+        organization_id: str = "",
+        *,
+        cursor: str | None = None,
+        page_size: int | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         method = self._reader_method(f"list_{capability}", capability)
-        items, cursor = method(organization_id) if len(signature(method).parameters) else method()
-        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], cursor
+        parameter_count = len(signature(method).parameters)
+        if page_size is not None and parameter_count >= 3:
+            result = method(organization_id, cursor, page_size)
+        elif parameter_count:
+            result = method(organization_id)
+        else:
+            result = method()
+        items, next_cursor = result
+        return [cast(dict[str, Any], sanitize_projection(item)) for item in items], next_cursor
 
     def asset(self, asset_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("asset", "assets")

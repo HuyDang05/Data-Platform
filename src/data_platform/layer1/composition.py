@@ -392,11 +392,19 @@ class SourceRegistryQueryFacade:
         self._list = ListSources(cast(UnitOfWorkFactory, new_uow))
 
     def list_sources(
-        self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
+        self,
+        organization_id: str,
+        principal_id: str,
+        roles: frozenset[str],
+        page_size: int,
+        cursor: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         context = AccessContext(organization_id, principal_id, roles, uuid4(), uuid4())
         page = self._list.execute(
-            SourceFilter(organization_id=organization_id, page_size=page_size), context
+            SourceFilter(
+                organization_id=organization_id, page_size=page_size, cursor=cursor
+            ),
+            context,
         )
         return [asdict(item) for item in page.items], page.next_cursor
 

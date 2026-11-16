@@ -187,7 +187,13 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "X-Principal-ID": "operator",
         "X-Roles": "PLATFORM_ADMIN",
     }
-    assert client.get("/api/management/v1/sources", headers=headers).json()["items"]
+    source_list_item = client.get(
+        "/api/management/v1/sources", headers=headers
+    ).json()["items"][0]
+    assert "assets" not in source_list_item
+    assert "activity" not in source_list_item
+    assert "configuration" not in source_list_item
+    assert "configuration_versions" not in source_list_item
     assert (
         client.get(f"/api/management/v1/sources/{source_id}", headers=OPERATOR_HEADERS).status_code
         == 200
@@ -268,6 +274,7 @@ def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
             "business_owner_id": "data-owner",
             "endpoint": {"value": "s3.internal"},
             "scope": {"path": "docs/report.pdf"},
+            "organization_id": "org",
         }
     )
     for kind in ("validate", "discover"):
@@ -277,6 +284,7 @@ def test_review_publish_handoff_routes_and_role_gate(tmp_path: Path) -> None:
     candidate = client.get("/api/management/v1/candidates", headers=OPERATOR_HEADERS).json()[
         "items"
     ][0]
+    assert "assets" not in candidate
     forbidden = client.post(
         f"/api/management/v1/candidates/{candidate['candidate_id']}/actions/approve",
         headers={"X-Organization-ID": "org", "X-Principal-ID": "viewer", "X-Roles": "VIEWER"},

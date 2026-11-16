@@ -88,8 +88,9 @@ export const normalizationAssignmentPageSchema = z.object({items: z.array(normal
 export const schemaBaselinePageSchema = z.object({items: z.array(schemaBaselineSchema)});
 export const normalizationObservationPageSchema = z.object({items: z.array(z.object({
   observation_id: z.string(), code: z.string(), severity: z.string(), review_required: z.boolean(),
+  run_id: z.string(), source_id: z.string(), asset_id: z.string(),
   source_path: z.string(), affected_count: z.number(), evidence_checksum: z.string(),
-}).passthrough())});
+}).passthrough()), next_cursor: nullableString.optional()});
 export const duplicateGroupPageSchema = z.object({items: z.array(z.object({
   group_id: z.string(), state: z.string(), checksum: z.string(), member_count: z.number(),
 }).passthrough())});

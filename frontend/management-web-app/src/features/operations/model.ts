@@ -17,5 +17,10 @@ export const candidateSchema: z.ZodType<Candidate> = z.object({
   publication_blockers: z.array(z.string()).default([]),
   allowed_actions: z.array(z.string()).default([]),
 }).passthrough();
-export const candidatePageSchema = z.object({items: z.array(candidateSchema), next_cursor: z.string().nullable().optional()});
+export const candidateSummarySchema = z.object({
+  candidate_id: z.string(), source_id: z.string(), state: z.string(),
+  expected_manifest_version: z.number(), decision_version: z.number().default(0),
+  publication_gate: z.string(), publication_blockers: z.array(z.string()).default([]),
+}).passthrough();
+export const candidatePageSchema = z.object({items: z.array(candidateSummarySchema), next_cursor: z.string().nullable().optional()});
 export const genericPageSchema = z.object({items: z.array(z.record(z.string(), z.unknown())), next_cursor: z.string().nullable().optional()});

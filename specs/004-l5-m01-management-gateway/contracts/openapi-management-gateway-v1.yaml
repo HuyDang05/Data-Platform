@@ -49,6 +49,8 @@ paths:
         - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
         - {name: X-Roles, in: header, required: true, schema: {type: string}}
         - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
+        - {name: cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
       responses:
         '200': {description: Source page, content: {application/json: {schema: {$ref: '#/components/schemas/SourcePage'}}}}
     post:
@@ -103,7 +105,7 @@ paths:
       parameters: [{name: asset_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
       responses: {'200': {description: Asset detail, content: {application/json: {schema: {$ref: '#/components/schemas/Asset'}}}}}
   /api/management/v1/candidates:
-    get: {operationId: listCandidates, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Candidate page, content: {application/json: {schema: {$ref: '#/components/schemas/CandidatePage'}}}}}}
+    get: {operationId: listCandidates, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: cursor, in: query, required: false, schema: {type: string}}, {name: page_size, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}], responses: {'200': {description: Candidate summary page, content: {application/json: {schema: {$ref: '#/components/schemas/CandidatePage'}}}}}}
   /api/management/v1/candidates/{candidate_id}:
     get:
       operationId: getCandidate
@@ -398,9 +400,28 @@ components:
       type: object
       required: [items]
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/Source'}}
+        items: {type: array, items: {$ref: '#/components/schemas/SourceSummary'}}
         next_cursor: {type: [string, 'null']}
       additionalProperties: false
+    SourceSummary:
+      type: object
+      required: [source_id, source_key, display_name, connector_key, lifecycle, validation_state, discovery_state, technical_owner_id, updated_at, allowed_actions]
+      properties:
+        source_id: {type: string}
+        source_key: {type: string}
+        display_name: {type: string}
+        connector_key: {type: string}
+        connector_name: {type: string}
+        lifecycle: {type: string}
+        validation_state: {type: string}
+        discovery_state: {type: string}
+        last_run: {type: [string, 'null']}
+        technical_owner_id: {type: string}
+        business_owner_id: {type: [string, 'null']}
+        updated_at: {type: string}
+        allowed_actions: {type: array, items: {type: string}}
+        publication_state: {type: string}
+      additionalProperties: true
     Run:
       type: object
       required: [run_id, source_id, kind, state, progress, current_step, created_at, updated_at, correlation_id, allowed_actions]
@@ -483,8 +504,25 @@ components:
     CandidatePage:
       type: object
       required: [items]
-      properties: {items: {type: array, items: {$ref: '#/components/schemas/Candidate'}}, next_cursor: {type: [string, 'null']}}
+      properties: {items: {type: array, items: {$ref: '#/components/schemas/CandidateSummary'}}, next_cursor: {type: [string, 'null']}}
       additionalProperties: false
+    CandidateSummary:
+      type: object
+      required: [candidate_id, source_id, state, decision_version, expected_manifest_version, publication_gate]
+      properties:
+        candidate_id: {type: string}
+        source_id: {type: string}
+        state: {type: string}
+        expected_manifest_version: {type: integer, minimum: 0}
+        decision_version: {type: integer, minimum: 0}
+        publication_gate: {type: string}
+        publication_blockers: {type: array, items: {type: string}}
+        config_version_id: {type: string}
+        discovery_run_id: {type: string}
+        change_type: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
+        checksum: {type: string}
+        created_at: {type: string, format: date-time}
+      additionalProperties: true
     ReviewRequest:
       type: object
       required: [decision, reason, expected_version]

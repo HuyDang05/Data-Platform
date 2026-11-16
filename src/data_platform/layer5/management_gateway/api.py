@@ -16,6 +16,7 @@ from .domain import require_page_size
 from .layer2_capabilities import project_layer2_capabilities
 from .layer2_quality_runtime import Layer2QualityRuntime
 from .layer2_runtime import Layer2ManagementFacade
+from .normalized_output_preview import PREVIEW_MAX_PAGE_SIZE
 
 
 def _service(request: Request) -> GatewayService:
@@ -281,8 +282,23 @@ def create_management_router() -> APIRouter:
     def normalization_observations(
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
+        run_id: str | None = Query(default=None),
+        source_id: str | None = Query(default=None),
+        asset_id: str | None = Query(default=None),
+        severity: str | None = Query(default=None),
     ) -> Page:
-        return Page(items=service.normalization_observations(organization_id))
+        items, next_cursor = service.normalization_observations(
+            organization_id,
+            cursor=cursor,
+            limit=page_size,
+            run_id=run_id,
+            source_id=source_id,
+            asset_id=asset_id,
+            severity=severity,
+        )
+        return Page(items=items, next_cursor=next_cursor)
 
     @router.get("/layer2/normalization/duplicate-groups", response_model=Page)
     def normalization_duplicate_groups(
@@ -547,6 +563,28 @@ def create_management_router() -> APIRouter:
         )
         return Page(items=items, next_cursor=next_cursor)
 
+    @router.get("/layer2/runs/{run_id}/outputs/{artifact_id}/normalized-outputs")
+    def layer2_normalized_outputs(
+        run_id: str,
+        artifact_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None, max_length=4096),
+        page_size: int = Query(default=25, ge=1, le=PREVIEW_MAX_PAGE_SIZE),
+    ) -> dict[str, Any]:
+        return service.normalized_output_page(
+            organization_id, run_id, artifact_id, cursor=cursor, limit=page_size
+        )
+
+    @router.get("/layer2/runs/{run_id}/outputs/{artifact_id}/normalized-summary")
+    def layer2_normalized_summary(
+        run_id: str,
+        artifact_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.normalized_output_summary(organization_id, run_id, artifact_id)
+
     @router.post("/layer2/manifests/{manifest_id}/actions/process", status_code=202)
     def layer2_process_manifest(
         manifest_id: str,
@@ -628,12 +666,14 @@ def create_management_router() -> APIRouter:
         principal_id: Annotated[str, Header(alias="X-Principal-ID")],
         roles: Annotated[str, Header(alias="X-Roles")],
         page_size: int = Query(default=50, ge=1, le=200),
+        cursor: str | None = Query(default=None),
     ) -> Page:
         items, cursor = service.sources(
             organization_id,
             principal_id,
             frozenset(item.strip() for item in roles.split(",") if item.strip()),
             page_size,
+            cursor,
         )
         return Page(items=items, next_cursor=cursor)
 
@@ -761,10 +801,15 @@ def create_management_router() -> APIRouter:
 
     @router.get("/candidates", response_model=Page)
     def candidates(
-        service: Service, organization_id: Annotated[str, Header(alias="X-Organization-ID")]
+        service: Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        cursor: str | None = Query(default=None),
+        page_size: int = Query(default=50, ge=1, le=200),
     ) -> Page:
-        items, cursor = service.page("candidates", organization_id)
-        return Page(items=items, next_cursor=cursor)
+        items, next_cursor = service.page(
+            "candidates", organization_id, cursor=cursor, page_size=page_size
+        )
+        return Page(items=items, next_cursor=next_cursor)
 
     @router.get("/candidates/{candidate_id}")
     def candidate(

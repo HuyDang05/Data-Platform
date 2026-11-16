@@ -331,6 +331,28 @@ def test_entities_use_real_public_m05_snapshots_without_synthetic_decisions() ->
     assert "UNAVAILABLE" not in json.dumps(entities)
 
 
+def test_delete_process_cleans_normalization_observations_for_entire_lineage() -> None:
+    facade, original_id, replay_id = _fixture()
+    deleted: list[tuple[str, tuple[str, ...]]] = []
+
+    class Registry:
+        @staticmethod
+        def delete_observations(
+            organization_id: str, run_ids: tuple[str, ...]
+        ) -> int:
+            deleted.append((organization_id, run_ids))
+            return 7
+
+    facade._policy_registry = Registry()
+    facade._workflow.delete_process = lambda organization_id, run_id: (original_id, 2)
+
+    result = facade.delete_process("org-a", str(replay_id), "operator")
+
+    assert deleted == [("org-a", (str(original_id), str(replay_id)))]
+    assert result["deleted_attempts"] == 2
+    assert result["deleted_normalization_observations"] == 7
+
+
 def test_tenant_scope_returns_no_cross_organization_runs() -> None:
     facade, _, _ = _fixture()
     runs, _ = facade.runs("org-b")

@@ -53,12 +53,32 @@ class PersistentWaveAManager:
 
     def list_sources(self, *_: Any, **__: Any) -> tuple[list[dict[str, Any]], str | None]:
         organization_id = str(_[0]) if _ else ""
+        page_size = int(_[3]) if len(_) > 3 else 50
+        cursor = str(_[4]) if len(_) > 4 and _[4] else None
         values = [
             source
             for source in self._state["sources"].values()
             if not organization_id or source.get("organization_id") == organization_id
         ]
-        return values, None
+        start = (
+            0
+            if cursor is None
+            else next(
+                (
+                    index + 1
+                    for index, source in enumerate(values)
+                    if source.get("source_id") == cursor
+                ),
+                len(values),
+            )
+        )
+        selected = values[start : start + page_size]
+        next_cursor = (
+            str(selected[-1]["source_id"])
+            if selected and start + page_size < len(values)
+            else None
+        )
+        return [self._source_list_projection(source) for source in selected], next_cursor
 
     def source(self, source_id: str) -> dict[str, Any]:
         try:
@@ -239,11 +259,44 @@ class PersistentWaveAManager:
                 return item
         raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "asset was not found", 404)
 
-    def list_candidates(self) -> tuple[list[dict[str, Any]], str | None]:
+    def list_candidates(
+        self,
+        organization_id: str = "",
+        cursor: str | None = None,
+        page_size: int = 50,
+    ) -> tuple[list[dict[str, Any]], str | None]:
         values = sorted(
-            self._state["candidates"].values(), key=lambda item: item["created_at"], reverse=True
+            (
+                item
+                for item in self._state["candidates"].values()
+                if not organization_id
+                or self._state["sources"]
+                .get(str(item.get("source_id")), {})
+                .get("organization_id")
+                == organization_id
+            ),
+            key=lambda item: item["created_at"],
+            reverse=True,
         )
-        return [dict(item) for item in values], None
+        start = (
+            0
+            if cursor is None
+            else next(
+                (
+                    index + 1
+                    for index, item in enumerate(values)
+                    if item.get("candidate_id") == cursor
+                ),
+                len(values),
+            )
+        )
+        selected = values[start : start + page_size]
+        next_cursor = (
+            str(selected[-1]["candidate_id"])
+            if selected and start + page_size < len(values)
+            else None
+        )
+        return [self._candidate_list_projection(item) for item in selected], next_cursor
 
     def candidate(self, candidate_id: str) -> dict[str, Any]:
         try:
@@ -746,3 +799,43 @@ class PersistentWaveAManager:
         result = dict(source)
         result["credential_ref"] = "****" + str(source["credential_ref"])[-4:]
         return result
+
+    @staticmethod
+    def _source_list_projection(source: dict[str, Any]) -> dict[str, Any]:
+        return {
+            key: source.get(key)
+            for key in (
+                "source_id",
+                "source_key",
+                "display_name",
+                "connector_key",
+                "connector_name",
+                "lifecycle",
+                "validation_state",
+                "discovery_state",
+                "last_run",
+                "technical_owner_id",
+                "business_owner_id",
+                "updated_at",
+                "allowed_actions",
+                "publication_state",
+            )
+        }
+
+    @staticmethod
+    def _candidate_list_projection(candidate: dict[str, Any]) -> dict[str, Any]:
+        return {
+            key: candidate.get(key)
+            for key in (
+                "candidate_id",
+                "source_id",
+                "config_version_id",
+                "run_id",
+                "state",
+                "change_status",
+                "expected_manifest_version",
+                "decision_version",
+                "publication_gate",
+                "created_at",
+            )
+        }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 from dataclasses import asdict
@@ -9,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from data_platform.foundation.infrastructure.db.session import DatabaseRuntime
 from data_platform.layer1.connector_adapters.application.descriptor_reader import (
@@ -200,15 +202,76 @@ class Layer1ManagementFacade:
         self._list = ListSources(self._uow_factory)
 
     def list_sources(
-        self, organization_id: str, principal_id: str, roles: frozenset[str], page_size: int
+        self,
+        organization_id: str,
+        principal_id: str,
+        roles: frozenset[str],
+        page_size: int,
+        cursor: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         context = self._context(organization_id, principal_id, roles)
         page = self._list.execute(
-            SourceFilter(organization_id=organization_id, page_size=page_size), context
+            SourceFilter(
+                organization_id=organization_id, page_size=page_size, cursor=cursor
+            ),
+            context,
         )
-        return [
-            self.source(str(item.source_id), organization_id) for item in page.items
-        ], page.next_cursor
+        source_ids = tuple(item.source_id for item in page.items)
+        validation_by_source: dict[UUID, ValidationRunRow] = {}
+        discovery_by_source: dict[UUID, DiscoveryRunRow] = {}
+        if source_ids:
+            with self._database.session_factory() as session:
+                validations = session.scalars(
+                    select(ValidationRunRow)
+                    .where(
+                        ValidationRunRow.organization_id == organization_id,
+                        ValidationRunRow.source_id.in_(source_ids),
+                    )
+                    .order_by(ValidationRunRow.queued_at.desc())
+                )
+                discoveries = session.scalars(
+                    select(DiscoveryRunRow)
+                    .where(
+                        DiscoveryRunRow.organization_id == organization_id,
+                        DiscoveryRunRow.source_id.in_(source_ids),
+                    )
+                    .order_by(DiscoveryRunRow.queued_at.desc())
+                )
+                for validation_row in validations:
+                    validation_by_source.setdefault(
+                        validation_row.source_id, validation_row
+                    )
+                for discovery_row in discoveries:
+                    discovery_by_source.setdefault(
+                        discovery_row.source_id, discovery_row
+                    )
+
+        items: list[dict[str, Any]] = []
+        for item in page.items:
+            validation = validation_by_source.get(item.source_id)
+            discovery = discovery_by_source.get(item.source_id)
+            connector_key = self._connector_key(item.source_type.value)
+            latest = discovery or validation
+            items.append(
+                {
+                    "source_id": str(item.source_id),
+                    "source_key": item.source_key,
+                    "display_name": item.display_name,
+                    "connector_key": connector_key,
+                    "connector_name": connector_key,
+                    "lifecycle": item.lifecycle.value,
+                    "validation_state": validation.state if validation else "NOT_RUN",
+                    "discovery_state": discovery.state if discovery else "NOT_RUN",
+                    "last_run": self._iso(latest.queued_at) if latest else None,
+                    "technical_owner_id": item.technical_owner_id,
+                    "business_owner_id": item.business_owner_id,
+                    "updated_at": item.updated_at.isoformat(),
+                    "allowed_actions": self._source_actions(
+                        self._runtime_available(connector_key), validation, discovery
+                    ),
+                }
+            )
+        return items, page.next_cursor
 
     def dashboard_summary(self, organization_id: str) -> dict[str, Any]:
         """Compose organization-scoped operational counts without inventing missing signals."""
@@ -484,16 +547,60 @@ class Layer1ManagementFacade:
                 return item
         raise LookupError("asset was not found")
 
-    def list_candidates(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
+    def list_candidates(
+        self,
+        organization_id: str = "",
+        cursor: str | None = None,
+        page_size: int = 50,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        bounded = max(1, min(page_size, 200))
         with self._database.session_factory() as session:
             statement = select(ManifestCandidateRow)
             if organization_id:
                 statement = statement.where(ManifestCandidateRow.organization_id == organization_id)
+            if cursor:
+                try:
+                    padded = cursor + "=" * (-len(cursor) % 4)
+                    created_at_text, candidate_id_text = json.loads(
+                        base64.urlsafe_b64decode(padded).decode()
+                    )
+                    created_at = datetime.fromisoformat(str(created_at_text))
+                    candidate_id = UUID(str(candidate_id_text))
+                except (
+                    ValueError,
+                    TypeError,
+                    UnicodeDecodeError,
+                    binascii.Error,
+                    json.JSONDecodeError,
+                ) as error:
+                    raise ValueError("candidate cursor is invalid") from error
+                statement = statement.where(
+                    or_(
+                        ManifestCandidateRow.created_at < created_at,
+                        and_(
+                            ManifestCandidateRow.created_at == created_at,
+                            ManifestCandidateRow.candidate_id < candidate_id,
+                        ),
+                    )
+                )
             rows = session.execute(
-                statement.order_by(ManifestCandidateRow.created_at.desc())
+                statement.order_by(
+                    ManifestCandidateRow.created_at.desc(),
+                    ManifestCandidateRow.candidate_id.desc(),
+                ).limit(bounded + 1)
             ).scalars()
-            values = [self._candidate_projection(session, row) for row in rows]
-        return values, None
+            selected = list(rows)
+            has_more = len(selected) > bounded
+            selected = selected[:bounded]
+            values = [self._candidate_list_projection(session, row) for row in selected]
+        next_cursor = None
+        if has_more and selected:
+            material = json.dumps(
+                [selected[-1].created_at.isoformat(), str(selected[-1].candidate_id)],
+                separators=(",", ":"),
+            ).encode()
+            next_cursor = base64.urlsafe_b64encode(material).decode().rstrip("=")
+        return values, next_cursor
 
     def candidate(self, candidate_id: str, organization_id: str = "") -> dict[str, Any]:
         with self._database.session_factory() as session:
@@ -1586,6 +1693,38 @@ class Layer1ManagementFacade:
             ),
             "publication_blockers": publication_blockers,
             "allowed_actions": allowed,
+        }
+
+    @staticmethod
+    def _candidate_list_projection(session: Any, row: ManifestCandidateRow) -> dict[str, Any]:
+        source = session.get(SourceRow, row.source_id)
+        business_owner_ready = bool(source and source.business_owner_id)
+        current_version = session.scalar(
+            select(func.coalesce(func.max(SourceManifestRow.manifest_version), 0)).where(
+                SourceManifestRow.source_id == row.source_id
+            )
+        )
+        return {
+            "candidate_id": str(row.candidate_id),
+            "source_id": str(row.source_id),
+            "config_version_id": str(row.config_version_id),
+            "discovery_run_id": str(row.discovery_run_id),
+            "state": row.state,
+            "change_type": row.change_type,
+            "checksum": row.fingerprint,
+            "created_at": row.created_at.isoformat(),
+            "decision_version": row.decision_version,
+            "expected_manifest_version": int(current_version or 0),
+            "publication_gate": (
+                "BUSINESS_OWNER_REQUIRED"
+                if not business_owner_ready
+                else "READY_FOR_PUBLICATION"
+                if row.state == "APPROVED"
+                else "READY_FOR_REVIEW"
+            ),
+            "publication_blockers": (
+                [] if business_owner_ready else ["BUSINESS_OWNER_REQUIRED"]
+            ),
         }
 
     @staticmethod

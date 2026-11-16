@@ -68,6 +68,20 @@ def test_manager_persists_sources_runs_and_two_golden_result_shapes(tmp_path: Pa
 
     restored = PersistentWaveAManager(_catalog(), snapshot)
     assert len(restored.list_sources()[0]) == 3
+    first_page, source_cursor = restored.list_sources("", "viewer", frozenset(), 2)
+    second_page, final_source_cursor = restored.list_sources(
+        "", "viewer", frozenset(), 2, source_cursor
+    )
+    assert len(first_page) == 2 and len(second_page) == 1
+    assert source_cursor is not None and final_source_cursor is None
+    assert all("assets" not in item and "activity" not in item for item in first_page)
+    first_candidates, candidate_cursor = restored.list_candidates(page_size=2)
+    second_candidates, final_candidate_cursor = restored.list_candidates(
+        cursor=candidate_cursor, page_size=2
+    )
+    assert len(first_candidates) == 2 and len(second_candidates) == 1
+    assert candidate_cursor is not None and final_candidate_cursor is None
+    assert all("assets" not in item for item in first_candidates)
     assert restored.source(mongo["source_id"])["assets"][0]["kind"] == "COLLECTION"
     assert restored.source(pdf["source_id"])["assets"][0]["eligibility_state"] == "ELIGIBLE"
     assert {item["eligibility_state"] for item in restored.source(csv["source_id"])["assets"]} == {
@@ -162,7 +176,8 @@ def test_review_and_publication_negative_gates(tmp_path: Path) -> None:
     manager = PersistentWaveAManager(_catalog(), tmp_path / "negative.json")
     unknown = manager.create_source(_body("google-drive", "review-file", "docs/blob.bin"))
     _complete_discovery(manager, unknown["source_id"])
-    candidate = manager.list_candidates()[0][0]
+    candidate_summary = manager.list_candidates()[0][0]
+    candidate = manager.candidate(candidate_summary["candidate_id"])
     with pytest.raises(GatewayUnavailable, match="resolved"):
         manager.decide_candidate(
             candidate["candidate_id"], action="APPROVE", actor="steward", reason="too soon"

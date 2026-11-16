@@ -54,8 +54,19 @@ class Layer2Stub:
     def normalization_baselines(self, organization_id: str) -> list[dict[str, Any]]:
         return [{"organization_id": organization_id, "baseline_id": "baseline-1"}]
 
-    def normalization_observations(self, organization_id: str) -> list[dict[str, Any]]:
-        return [{"organization_id": organization_id, "observation_id": "observation-1"}]
+    def normalization_observations(
+        self, organization_id: str, **filters: Any
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        return (
+            [
+                {
+                    "organization_id": organization_id,
+                    "observation_id": "observation-1",
+                    **filters,
+                }
+            ],
+            "next-page" if filters.get("limit") == 1 else None,
+        )
 
     def normalization_duplicate_groups(self, organization_id: str) -> list[dict[str, Any]]:
         return [{"organization_id": organization_id, "group_id": "group-1"}]
@@ -143,6 +154,7 @@ class Layer2Stub:
         return {
             "root_run_id": run_id,
             "deleted_attempts": 3,
+            "deleted_normalization_observations": 2,
             "state": "DELETED",
             "deleted_by": actor_id,
         }
@@ -271,6 +283,34 @@ def test_normalization_policy_assignment_and_baseline_api_is_tenant_scoped() -> 
     assert baselines.json()["items"][0]["organization_id"] == "org-a"
     assert observations.json()["items"][0]["organization_id"] == "org-a"
     assert duplicates.json()["items"][0]["organization_id"] == "org-a"
+
+
+def test_normalization_observations_accept_cursor_paging_and_lineage_filters() -> None:
+    response = _client().get(
+        "/api/management/v1/layer2/normalization/observations",
+        headers={"X-Organization-ID": "org-a"},
+        params={
+            "page_size": 1,
+            "cursor": "opaque",
+            "run_id": "run-1",
+            "source_id": "source-1",
+            "asset_id": "asset-1",
+            "severity": "WARNING",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["next_cursor"] == "next-page"
+    assert response.json()["items"][0] == {
+        "organization_id": "org-a",
+        "observation_id": "observation-1",
+        "cursor": "opaque",
+        "limit": 1,
+        "run_id": "run-1",
+        "source_id": "source-1",
+        "asset_id": "asset-1",
+        "severity": "WARNING",
+    }
 
 
 def test_entity_resolution_cohort_start_requires_operator_and_idempotency() -> None:
