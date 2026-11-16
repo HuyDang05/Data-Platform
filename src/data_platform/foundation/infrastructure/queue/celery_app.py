@@ -20,6 +20,10 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
     app.conf.update(
         accept_content=["json"],
         broker_connection_retry_on_startup=True,
+        # A broker outage or refused reconnect must make the worker wait, not
+        # exit after Celery's default 100 retries and silently strand its queue.
+        broker_connection_retry=True,
+        broker_connection_max_retries=None,
         broker_connection_timeout=settings.broker_connection_timeout_seconds,
         broker_pool_limit=1,
         broker_transport_options={

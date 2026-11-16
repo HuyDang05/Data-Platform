@@ -5,18 +5,23 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "management-web-app"
+# Every backend child also appends its console output here, so a worker that
+# exits can be diagnosed after the fact (e.g. .runtime/logs/local-m04-1.log).
+PROCESS_LOG_ROOT = ROOT / ".runtime" / "logs"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
 LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
@@ -30,19 +35,35 @@ LAUNCHER_DATABASE_KEYS = frozenset(
     }
 )
 
+# Redis client budget guard.  A solo Celery worker holds 2 broker connections
+# while idle and 4 while a task publishes status/dispatches (consumer +
+# producer channels); the API publishes commands and the scheduler only
+# produces.  The default matches the configured Redis Cloud database
+# (256 connections max); override DATA_PLATFORM_BROKER_MAX_CLIENTS if the
+# broker plan changes.
+BROKER_CLIENTS_PER_WORKER = 4
+BROKER_CLIENTS_API = 4
+BROKER_CLIENTS_SCHEDULER = 2
+BROKER_CLIENT_HEADROOM = 2  # ad-hoc tooling such as `celery inspect`
+DEFAULT_BROKER_MAX_CLIENTS = 256
+# Supervision: a process that exits unexpectedly is restarted, but a crash
+# loop stops the runtime with a clear error instead of flapping forever.
+SUPERVISOR_POLL_SECONDS = 2.0
+SUPERVISOR_RESTART_WINDOW_SECONDS = 600.0
+SUPERVISOR_MAX_RESTARTS_PER_WINDOW = 5
+
 LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
     (
         "control",
-        "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,"
-        "layer2.status.v1",
+        "foundation.smoke.v1,layer1.m03.runs.v1,layer2.processing-workflow.v1,layer2.status.v1",
         1,
     ),
-    (
-        "ingestion",
-        "layer2.m02.nosql-ingestion.v1,layer2.m03.document-extraction.v1",
-        3,
-    ),
-    ("m04", "layer2.m04.normalization.v1,layer2.m04.recovery.v1", 2),
+    # M02 performs network-bound structured reads while M03 performs CPU-bound
+    # document parsing.  Keeping them on separate consumers prevents a large
+    # file manifest from starving a concurrently published database manifest.
+    ("nosql_ingestion", "layer2.m02.nosql-ingestion.v1", 1),
+    ("document_extraction", "layer2.m03.document-extraction.v1", 2),
+    ("m04", "layer2.m04.normalization.v1,layer2.m04.recovery.v1", 1),
     # M05 mutates one organization-wide blocking index.  A dedicated solo
     # consumer preserves cohort ordering so two sources cannot both perform
     # lookup-before-add concurrently and miss a cross-source candidate pair.
@@ -69,6 +90,24 @@ def _worker_process_count(group: str, default: int) -> int:
     return value
 
 
+def broker_max_clients() -> int:
+    raw = os.environ.get("DATA_PLATFORM_BROKER_MAX_CLIENTS", str(DEFAULT_BROKER_MAX_CLIENTS))
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise RuntimeError("DATA_PLATFORM_BROKER_MAX_CLIENTS must be an integer") from error
+    if value < 10:
+        raise RuntimeError("DATA_PLATFORM_BROKER_MAX_CLIENTS must be at least 10")
+    return value
+
+
+def broker_client_estimate(worker_processes: int) -> int:
+    """Peak Redis clients for the API, scheduler and busy solo workers."""
+    return (
+        BROKER_CLIENTS_API + BROKER_CLIENTS_SCHEDULER + worker_processes * BROKER_CLIENTS_PER_WORKER
+    )
+
+
 def worker_commands() -> tuple[tuple[str, ...], ...]:
     """Build bounded Windows-safe solo workers with explicit queue ownership."""
     process_counts = {
@@ -81,6 +120,15 @@ def worker_commands() -> tuple[tuple[str, ...], ...]:
             "local worker process total "
             f"{total_processes} exceeds the safe connection budget "
             f"{MAX_LOCAL_WORKER_PROCESSES}; rebalance DATA_PLATFORM_*_WORKER_PROCESSES"
+        )
+    broker_clients = broker_client_estimate(total_processes)
+    broker_budget = broker_max_clients() - BROKER_CLIENT_HEADROOM
+    if broker_clients > broker_budget:
+        raise RuntimeError(
+            f"peak Redis client total {broker_clients} exceeds the safe connection budget "
+            f"{broker_budget} (DATA_PLATFORM_BROKER_MAX_CLIENTS minus headroom); lower "
+            "DATA_PLATFORM_*_WORKER_PROCESSES or raise DATA_PLATFORM_BROKER_MAX_CLIENTS "
+            "after upgrading the Redis plan"
         )
     commands: list[tuple[str, ...]] = []
     for group, queues, _default in LOCAL_WORKER_GROUPS:
@@ -99,9 +147,7 @@ def worker_commands() -> tuple[tuple[str, ...], ...]:
     return tuple(commands)
 
 
-def _command_environment(
-    command: tuple[str, ...], base: dict[str, str]
-) -> dict[str, str]:
+def _command_environment(command: tuple[str, ...], base: dict[str, str]) -> dict[str, str]:
     """Route Supabase runtime traffic through transaction pooling.
 
     Migration is executed before this function and keeps the session-pooler
@@ -113,9 +159,7 @@ def _command_environment(
     host = environment.get("DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST", "").lower()
     port = environment.get("DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT", "")
     if host.endswith(".pooler.supabase.com") and port == SUPABASE_SESSION_POOLER_PORT:
-        environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] = (
-            SUPABASE_TRANSACTION_POOLER_PORT
-        )
+        environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] = SUPABASE_TRANSACTION_POOLER_PORT
         environment["DATA_PLATFORM_DATABASE_POOL_MODE"] = "transaction"
     return environment
 
@@ -155,14 +199,14 @@ def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _wait_ready(url: str, attempts: int = 40) -> None:
+def _wait_ready(url: str, attempts: int = 120) -> None:
     for _ in range(attempts):
         try:
-            with urllib.request.urlopen(url, timeout=1) as response:  # noqa: S310 - local URL
+            with urllib.request.urlopen(url, timeout=3) as response:  # noqa: S310 - local URL
                 if response.status < 500:
                     return
         except (urllib.error.URLError, TimeoutError):
-            time.sleep(0.25)
+            time.sleep(0.5)
     raise RuntimeError(f"management API did not become ready: {url}")
 
 
@@ -199,25 +243,178 @@ def _run_migration(command: tuple[str, ...], environment: dict[str, str]) -> Non
     print(f"[startup 1/3] Migrations ready ({elapsed:.1f}s).", flush=True)
 
 
+def _force_terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
+    """Last-resort Windows tree termination after graceful shutdown times out."""
+
+    taskkill = shutil.which("taskkill")
+    if taskkill is not None:
+        subprocess.run(  # noqa: S603 - resolved Windows binary and numeric child PID
+            (taskkill, "/PID", str(process.pid), "/T", "/F"),
+            check=False,
+            capture_output=True,
+            timeout=10,
+        )
+        return
+    process.kill()
+    process.wait(timeout=5)
+
+
 def _terminate_process_tree(process: subprocess.Popen[bytes], *, platform: str = os.name) -> None:
     if process.poll() is not None:
         return
     if platform == "nt":
-        taskkill = shutil.which("taskkill")
-        if taskkill is not None:
-            subprocess.run(  # noqa: S603 - resolved Windows binary and numeric child PID
-                (taskkill, "/PID", str(process.pid), "/T", "/F"),
-                check=False,
-                capture_output=True,
-                timeout=10,
-            )
-            return
+        ctrl_break = getattr(signal, "CTRL_BREAK_EVENT", None)
+        if ctrl_break is not None:
+            try:
+                # Workers are launched in independent process groups below.
+                # CTRL_BREAK lets Celery restore unacked Redis deliveries before
+                # the process exits; taskkill /F left them invisible for the
+                # four-hour broker visibility timeout.
+                process.send_signal(ctrl_break)
+                process.wait(timeout=20)
+                return
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        _force_terminate_process_tree(process)
+        return
     process.terminate()
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=5)
+
+
+class ManagedProcess:
+    """One supervised child with everything needed to relaunch it identically."""
+
+    __slots__ = ("command", "creationflags", "cwd", "env", "label", "process", "restarts")
+
+    def __init__(
+        self,
+        label: str,
+        command: tuple[str, ...],
+        cwd: Path,
+        env: dict[str, str],
+        creationflags: int,
+        process: subprocess.Popen[bytes],
+    ) -> None:
+        self.label = label
+        self.command = command
+        self.cwd = cwd
+        self.env = env
+        self.creationflags = creationflags
+        self.process = process
+        self.restarts: list[float] = []
+
+
+def _process_label(command: tuple[str, ...]) -> str:
+    for part in command:
+        if part.startswith("--worker-name="):
+            return part.split("=", 1)[1]
+    if command[-2:] == ("run", "dev"):
+        return "frontend"
+    return command[-1]
+
+
+def _pump_output(stream: object, log_path: Path) -> None:
+    """Copy one child's output to the console and to its persistent log file."""
+    console = sys.stdout.buffer
+    with log_path.open("ab") as log:
+        for line in iter(stream.readline, b""):  # type: ignore[attr-defined]
+            console.write(line)
+            console.flush()
+            log.write(line)
+            log.flush()
+
+
+def _spawn(
+    command: tuple[str, ...],
+    cwd: Path,
+    env: dict[str, str],
+    creationflags: int,
+    *,
+    tee: bool = True,
+) -> subprocess.Popen[bytes]:
+    if not tee:
+        return subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
+            command, cwd=cwd, env=env, creationflags=creationflags
+        )
+    PROCESS_LOG_ROOT.mkdir(parents=True, exist_ok=True)
+    log_path = PROCESS_LOG_ROOT / f"{_process_label(command)}.log"
+    with log_path.open("ab") as log:
+        log.write(f"\n===== started {datetime.now(UTC).isoformat()} =====\n".encode())
+    process = subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
+        command,
+        cwd=cwd,
+        env=env,
+        creationflags=creationflags,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    stream = getattr(process, "stdout", None)
+    if stream is not None:
+        threading.Thread(target=_pump_output, args=(stream, log_path), daemon=True).start()
+    return process
+
+
+def _launch(
+    command: tuple[str, ...],
+    cwd: Path,
+    env: dict[str, str],
+    creationflags: int,
+    *,
+    tee: bool = True,
+) -> ManagedProcess:
+    process = _spawn(command, cwd, env, creationflags, tee=tee)
+    return ManagedProcess(_process_label(command), command, cwd, env, creationflags, process)
+
+
+def _supervise(
+    managed: list[ManagedProcess],
+    *,
+    poll_seconds: float = SUPERVISOR_POLL_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    max_cycles: int | None = None,
+) -> None:
+    """Keep every child alive; restart unexpected exits within a crash budget."""
+
+    cycles = 0
+    while max_cycles is None or cycles < max_cycles:
+        cycles += 1
+        for item in managed:
+            code = item.process.poll()
+            if code is None:
+                continue
+            now = clock()
+            item.restarts = [
+                started
+                for started in item.restarts
+                if now - started < SUPERVISOR_RESTART_WINDOW_SECONDS
+            ]
+            if len(item.restarts) >= SUPERVISOR_MAX_RESTARTS_PER_WINDOW:
+                raise RuntimeError(
+                    f"{item.label} exited {len(item.restarts) + 1} times within "
+                    f"{SUPERVISOR_RESTART_WINDOW_SECONDS:.0f}s (last exit code {code}); "
+                    "stopping the runtime - see the log above for its error"
+                )
+            item.restarts.append(now)
+            print(
+                f"[supervisor] {item.label} exited with code {code}; restarting "
+                f"({len(item.restarts)}/{SUPERVISOR_MAX_RESTARTS_PER_WINDOW} in "
+                f"{SUPERVISOR_RESTART_WINDOW_SECONDS / 60:.0f} min)",
+                file=sys.stderr,
+                flush=True,
+            )
+            item.process = _spawn(
+                item.command,
+                item.cwd,
+                item.env,
+                item.creationflags,
+                tee=item.label != "frontend",
+            )
+        sleep(poll_seconds)
 
 
 def run(profile: str = "default") -> None:
@@ -265,12 +462,18 @@ def run(profile: str = "default") -> None:
     print(f"[startup 2/3] Starting {process_label}...", flush=True)
     backend_commands = process_commands[:-1]
     frontend_command = process_commands[-1]
-    processes = [
-        subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
-            command,
-            cwd=ROOT,
-            env=_command_environment(command, environment),
+    process_group_flags = (
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+    )
+    if profile != "local-business":
+        workers = len(process_commands) - 3
+        print(
+            f"[startup 2/3] Redis client budget: {broker_client_estimate(workers)} peak / "
+            f"{broker_max_clients()} max",
+            flush=True,
         )
+    managed = [
+        _launch(command, ROOT, _command_environment(command, environment), process_group_flags)
         for command in backend_commands
     ]
     try:
@@ -281,23 +484,19 @@ def run(profile: str = "default") -> None:
             else "http://127.0.0.1:8000/api/management/v1/connectors"
         )
         _wait_ready(ready_url)
-        processes.append(
-            subprocess.Popen(  # noqa: S603 - fixed npm frontend command
-                frontend_command,
-                cwd=FRONTEND,
-                env=environment,
-            )
+        # Vite keeps its interactive console; only backend output is persisted.
+        managed.append(
+            _launch(frontend_command, FRONTEND, environment, process_group_flags, tee=False)
         )
         print("Management runtime ready: http://127.0.0.1:5173/layer2")
         if profile == "local-business":
             print(f"Development token: {LOCAL_BUSINESS_TOKEN}")
-        for process in processes:
-            process.wait()
+        _supervise(managed)
     except KeyboardInterrupt:
         pass
     finally:
-        for process in reversed(processes):
-            _terminate_process_tree(process)
+        for item in reversed(managed):
+            _terminate_process_tree(item.process)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

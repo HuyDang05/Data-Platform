@@ -28,6 +28,11 @@ PUBLIC_RESET_TABLES = {
     "demo_order_items",
 }
 CONFIRMATION = "DELETE_OLD_RUNTIME_DATA"
+# Layer 1 source registry (L1-M01): connector configuration and its audit
+# history.  ``--keep-sources`` preserves it together with the encrypted source
+# credentials so a fresh run only needs new discovery/validation/manifests.
+SOURCE_REGISTRY_SCHEMA = "layer1_integration"
+SOURCE_REGISTRY_PREFIX = "m01_"
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,19 +46,30 @@ def _quote(connection: Connection, value: str) -> str:
     return connection.dialect.identifier_preparer.quote(value)
 
 
-def _owned_tables(connection: Connection) -> tuple[tuple[str, str], ...]:
+def _is_source_registry(table: tuple[str, str]) -> bool:
+    schema, name = table
+    return schema == SOURCE_REGISTRY_SCHEMA and name.startswith(SOURCE_REGISTRY_PREFIX)
+
+
+def _owned_tables(
+    connection: Connection, *, keep_sources: bool = False
+) -> tuple[tuple[str, str], ...]:
     inspector = inspect(connection)
     tables: list[tuple[str, str]] = []
     for schema in OWNED_SCHEMAS:
         tables.extend((schema, name) for name in inspector.get_table_names(schema=schema))
     public = set(inspector.get_table_names(schema="public"))
     tables.extend(("public", name) for name in sorted(public & PUBLIC_RESET_TABLES))
-    return tuple(sorted(item for item in tables if item not in MIGRATION_TABLES))
+    return tuple(
+        sorted(
+            item
+            for item in tables
+            if item not in MIGRATION_TABLES and not (keep_sources and _is_source_registry(item))
+        )
+    )
 
 
-def _row_counts(
-    connection: Connection, tables: tuple[tuple[str, str], ...]
-) -> dict[str, int]:
+def _row_counts(connection: Connection, tables: tuple[tuple[str, str], ...]) -> dict[str, int]:
     if not tables:
         return {}
     queries = []
@@ -122,6 +138,16 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--confirm")
+    parser.add_argument(
+        "--keep-sources",
+        action="store_true",
+        help="preserve Layer 1 source registry rows (m01_*) and encrypted source credentials",
+    )
+    parser.add_argument(
+        "--skip-local-files",
+        action="store_true",
+        help="reset PostgreSQL and Redis only; leave .runtime/credential files untouched",
+    )
     arguments = parser.parse_args()
     if arguments.apply and arguments.confirm != CONFIRMATION:
         parser.error(f"--apply requires --confirm {CONFIRMATION}")
@@ -131,7 +157,7 @@ def main() -> None:
     runtime_root = (workspace / ".runtime").resolve()
     credential_records = (
         settings.credential_store_root.resolve() / "source-credentials"
-        if settings.credential_store_root is not None
+        if settings.credential_store_root is not None and not arguments.keep_sources
         else None
     )
     _assert_workspace_target(workspace, runtime_root)
@@ -147,8 +173,10 @@ def main() -> None:
     )
     try:
         with engine.connect() as connection:
-            tables = _owned_tables(connection)
+            tables = _owned_tables(connection, keep_sources=arguments.keep_sources)
             before_counts = _row_counts(connection, tables)
+        if arguments.keep_sources:
+            print(f"kept_source_registry={SOURCE_REGISTRY_SCHEMA}.{SOURCE_REGISTRY_PREFIX}*")
         before_redis = int(redis.dbsize())
         before_runtime = _inventory(runtime_root)
         before_credentials = _inventory(credential_records)
@@ -166,8 +194,9 @@ def main() -> None:
             if qualified:
                 connection.execute(text(f"TRUNCATE TABLE {qualified} RESTART IDENTITY CASCADE"))
         redis.flushdb(asynchronous=False)
-        _clear_directory(workspace, runtime_root)
-        _clear_directory(workspace, credential_records)
+        if not arguments.skip_local_files:
+            _clear_directory(workspace, runtime_root)
+            _clear_directory(workspace, credential_records)
 
         with engine.connect() as connection:
             after_counts = _row_counts(connection, tables)
@@ -175,14 +204,14 @@ def main() -> None:
         after_runtime = _inventory(runtime_root)
         after_credentials = _inventory(credential_records)
         _print_summary(after_counts, after_redis, after_runtime, after_credentials)
-        dirty = (
-            any(after_counts.values())
-            or after_redis
-            or after_runtime.files
-            or after_runtime.inaccessible_paths
-            or after_credentials.files
-            or after_credentials.inaccessible_paths
-        )
+        dirty = bool(any(after_counts.values()) or after_redis)
+        if not arguments.skip_local_files:
+            dirty = dirty or bool(
+                after_runtime.files
+                or after_runtime.inaccessible_paths
+                or after_credentials.files
+                or after_credentials.inaccessible_paths
+            )
         if dirty:
             raise RuntimeError("operational reset verification failed")
         print("mode=APPLIED")
@@ -194,4 +223,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

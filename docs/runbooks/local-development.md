@@ -14,7 +14,7 @@ uv run python scripts/dev.py verify
 ```
 
 `doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
-`l1m03_0002`, and Layer 2 head `l2m08_0001`. `quality` and `verify` run the same complete
+`l1m03_0002`, and Layer 2 head `l2c_0002`. `quality` and `verify` run the same complete
 deterministic repository gate; neither
 performs live provider acceptance.
 
@@ -83,25 +83,38 @@ backend API, queue-scoped workers, recovery scheduler and Vite frontend together
 The local `development` profile enables both MongoDB and Google Drive runtimes automatically; no
 feature-flag command is required. CI and production remain fail-closed for Google Drive.
 
-Use `--dry-run` to inspect every command without starting processes. Windows uses multiple
-queue-scoped `pool=solo` worker processes so the expensive stages can progress independently
-without sharing one serial worker. The connection-safe default is 9 processes: one control,
-four shared M02/M03 ingestion, one M04, two downstream M05-M08 and one maintenance worker. The
-shared ingestion group automatically gives all four slots to PDF extraction or MongoDB ingestion
-when only one source kind is active. Override them
-only by rebalancing within the same total process budget, for example:
+Use `--dry-run` to inspect every command without starting processes. Windows uses
+queue-scoped `pool=solo` worker processes so the expensive stages progress independently. The
+default is 8 workers:
 
-```powershell
-$env:DATA_PLATFORM_INGESTION_WORKER_PROCESSES = "3"
-$env:DATA_PLATFORM_M04_WORKER_PROCESSES = "2"
-.venv\Scripts\python.exe scripts/dev_management.py
-```
+| Group | Processes | Queues |
+| --- | --- | --- |
+| `CONTROL` | 1 | L1 validation/discovery, M01 workflow and status |
+| `NOSQL_INGESTION` | 1 | M02 MongoDB reads |
+| `DOCUMENT_EXTRACTION` | 2 | M03 PDF/DOCX/TXT extraction |
+| `M04` | 1 | M04 normalization and recovery |
+| `ENTITY_RESOLUTION` | 1 | M05 (solo, cohort-ordered) |
+| `DOWNSTREAM` | 1 | optional M06-M08 stages |
+| `MAINTENANCE` | 1 | maintenance and recovery beats |
 
-Supported group suffixes are `CONTROL`, `INGESTION`, `M04`, `DOWNSTREAM` and `MAINTENANCE`;
-each value must be between 1 and 16 and their sum cannot exceed 9. On Windows, Ctrl+C now
-terminates the complete API, all worker and Vite process trees (including executable wrappers); it does
-not delete data or volumes. Startup fails explicitly when port 8000 or 5173 is already occupied, so
-a stale runtime cannot be mistaken for the newly started code.
+Override a group with `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (1-16, at most 9 processes in
+total for the PostgreSQL pooler). The launcher also checks the Redis connection budget: a busy
+solo worker holds 4 broker connections, the API 4 and the scheduler 2 (38 at peak by default), and
+the peak must stay below `DATA_PLATFORM_BROKER_MAX_CLIENTS` minus 2 for tooling. The default of
+256 matches the configured Redis Cloud database; set the variable only if the broker plan changes.
+
+The launcher supervises every child: a worker, scheduler or API process that exits unexpectedly
+is restarted and reported as `[supervisor] ... restarting`; more than 5 exits of one process within
+10 minutes stops the runtime with an explicit error instead of flapping. Workers also retry a
+refused broker connection indefinitely instead of exiting.
+
+M01 leases: a dispatched command may wait in a solo worker queue for up to the broker visibility
+window (4 hours) before it is presumed lost; once a worker reports `RUNNING`, a 15-minute execution
+lease starts and M02, M04 and M05 renew it with heartbeats.
+
+On Windows, Ctrl+C terminates the complete API, all worker and Vite process trees (including
+executable wrappers); it does not delete data or volumes. Startup fails explicitly when port 8000 or
+5173 is already occupied, so a stale runtime cannot be mistaken for the newly started code.
 
 Workers disable Celery remote-control/pidbox and cap their broker pool at one connection. These
 features are unused by the application and disabling them preserves Redis Cloud client capacity for

@@ -92,6 +92,9 @@ def test_celery_shell_is_foundation_only_json_and_resultless(tmp_path: Path) -> 
     assert app.conf.task_ignore_result is True
     assert app.conf.result_backend is None
     assert app.conf.broker_pool_limit == 1
+    # A capped managed Redis must never make a worker exit after N reconnects.
+    assert app.conf.broker_connection_retry is True
+    assert app.conf.broker_connection_max_retries is None
     assert app.conf.task_default_queue == FOUNDATION_QUEUE
     assert app.conf.task_routes == {"data_platform.foundation.smoke": {"queue": FOUNDATION_QUEUE}}
     assert app.conf.worker_enable_remote_control is False
@@ -266,7 +269,7 @@ def test_profile_advertises_all_independent_migration_heads(tmp_path: Path) -> N
     config = ProfileConfig.for_profile("test", run_id="headset", project_root=tmp_path)
 
     assert config.compose_environment()["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
-        "f000_0001,l1m03_0002,l2m08_0001"
+        "f000_0001,l1m03_0002,l2c_0002"
     )
 
 

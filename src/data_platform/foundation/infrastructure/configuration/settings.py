@@ -86,6 +86,9 @@ class EnvironmentConfiguration(BaseSettings):
     database_max_overflow: int = Field(default=0, ge=0, le=10)
     database_pool_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
     database_pool_mode: Literal["session", "transaction"] = "session"
+    # Establishing a TLS session to a remote pooler can legitimately exceed the
+    # 2-second health-probe budget; workers must not fail a step for that.
+    database_connect_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
     broker_connection_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
     broker_socket_timeout_seconds: float = Field(default=10.0, ge=2.0, le=60.0)
 

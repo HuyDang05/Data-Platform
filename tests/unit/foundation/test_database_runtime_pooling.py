@@ -3,13 +3,19 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.pool import NullPool
 
 from data_platform.foundation.infrastructure.db import session as session_module
 
+KEEPALIVES = {
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+}
+
 
 @pytest.mark.unit
-def test_transaction_pooler_disables_client_pool_and_prepared_statements(
+def test_transaction_pooler_keeps_persistent_pool_without_prepared_statements(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, object] = {}
@@ -24,6 +30,7 @@ def test_transaction_pooler_disables_client_pool_and_prepared_statements(
     settings = SimpleNamespace(
         operational_database_url=lambda: "postgresql+psycopg://redacted",
         health_check_timeout_seconds=2,
+        database_connect_timeout_seconds=10,
         database_pool_mode="transaction",
         database_pool_size=1,
         database_max_overflow=0,
@@ -33,12 +40,18 @@ def test_transaction_pooler_disables_client_pool_and_prepared_statements(
     runtime = session_module.create_database_runtime(settings)
 
     assert runtime.engine is engine
-    assert captured["poolclass"] is NullPool
+    assert "poolclass" not in captured
+    # One step can hold an advisory-lock transaction while its unit of work
+    # needs another connection, so transaction mode never drops below two.
+    assert captured["pool_size"] == 2
+    assert captured["max_overflow"] == 4
+    assert captured["pool_recycle"] == session_module.POOL_RECYCLE_SECONDS
+    assert captured["pool_pre_ping"] is True
     assert captured["connect_args"] == {
-        "connect_timeout": 2,
+        "connect_timeout": 10,
         "prepare_threshold": None,
+        **KEEPALIVES,
     }
-    assert "pool_size" not in captured
 
 
 @pytest.mark.unit
@@ -56,6 +69,7 @@ def test_session_pooler_retains_bounded_application_pool(
     settings = SimpleNamespace(
         operational_database_url=lambda: "postgresql+psycopg://redacted",
         health_check_timeout_seconds=2,
+        database_connect_timeout_seconds=10,
         database_pool_mode="session",
         database_pool_size=1,
         database_max_overflow=0,
@@ -67,5 +81,30 @@ def test_session_pooler_retains_bounded_application_pool(
     assert captured["pool_size"] == 1
     assert captured["max_overflow"] == 0
     assert captured["pool_timeout"] == 30
-    assert captured["connect_args"] == {"connect_timeout": 2}
+    assert captured["connect_args"] == {"connect_timeout": 10, **KEEPALIVES}
     assert "poolclass" not in captured
+
+
+@pytest.mark.unit
+def test_connect_timeout_falls_back_to_health_budget_for_legacy_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        session_module,
+        "create_engine",
+        lambda url, **options: captured.update(url=url, **options) or object(),
+    )
+    monkeypatch.setattr(session_module, "sessionmaker", lambda **_: "sessions")
+    settings = SimpleNamespace(
+        operational_database_url=lambda: "postgresql+psycopg://redacted",
+        health_check_timeout_seconds=2,
+        database_pool_mode="session",
+        database_pool_size=1,
+        database_max_overflow=0,
+        database_pool_timeout_seconds=30,
+    )
+
+    session_module.create_database_runtime(settings)
+
+    assert captured["connect_args"]["connect_timeout"] == 2  # type: ignore[index]
