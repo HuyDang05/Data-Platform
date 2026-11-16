@@ -35,8 +35,28 @@ def record_checksum(binding: str, document: BsonValue, observation_identity: str
     return _hash("L2-M02-RECORD-BODY-V1", binding, observation_identity, canonical_bytes(document))
 
 
-def semantic_batch_key(binding: str, policy: str, ordering: str, input_cursor: str) -> str:
-    return _hash("L2-M02-SEMANTIC-BATCH-V1", binding, policy, ordering, input_cursor)
+def semantic_batch_key(
+    semantic_effect_key: str,
+    binding: str,
+    policy: str,
+    ordering: str,
+    input_cursor: str,
+) -> str:
+    """Scope replay identity to one workflow effect/session lineage.
+
+    A fresh process restart intentionally owns a new semantic effect. Reusing a
+    non-terminal batch from an older effect leaves the new session without its
+    checkpoint and makes the caller repeat the same historical page forever.
+    """
+
+    return _hash(
+        "L2-M02-SEMANTIC-BATCH-V2",
+        semantic_effect_key,
+        binding,
+        policy,
+        ordering,
+        input_cursor,
+    )
 
 
 def batch_id(semantic_key: str, records: Iterable[tuple[str, str]], next_cursor: str) -> str:

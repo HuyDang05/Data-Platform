@@ -22,6 +22,7 @@ from celery import Celery
 from celery.signals import worker_process_init
 from fastapi import FastAPI
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
@@ -132,6 +133,7 @@ from data_platform.layer2.processing_workflow.infrastructure.db import (
 from data_platform.layer2.processing_workflow.infrastructure.db import (
     SqlUnitOfWork as SqlWorkflowUnitOfWork,
 )
+from data_platform.layer2.processing_workflow.infrastructure.db.models import ProcessingRunRow
 from data_platform.layer2.processing_workflow.infrastructure.messaging.dispatcher import (
     OutboxDispatcher,
 )
@@ -199,7 +201,7 @@ from data_platform.shared.observability.logging import configure_logging
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2m08_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2c_0002"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -548,12 +550,8 @@ def _build_layer2_runtime(
     def command_is_active(command: ProcessingStepCommandV1) -> bool:
         """Discard broker residue after an operator deletes/restarts a process."""
         with workflow.uow_factory() as uow:
-            run = uow.store.get_run(
-                command.context.organization_id, command.context.run_id
-            )
-            step = uow.store.get_step(
-                command.context.organization_id, command.context.step_run_id
-            )
+            run = uow.store.get_run(command.context.organization_id, command.context.run_id)
+            step = uow.store.get_step(command.context.organization_id, command.context.step_run_id)
             return bool(
                 run is not None
                 and run.state == "RUNNING"
@@ -562,15 +560,67 @@ def _build_layer2_runtime(
                 and step.accepts_token(command.fencing_token)
             )
 
-    def apply_status_and_continue(status: ProcessingStepStatusV1) -> None:
-        applied = False
+    def apply_status(status: ProcessingStepStatusV1) -> bool:
         for attempt in range(3):
             try:
-                applied = workflow.apply_step_status(status)
-                break
+                return workflow.apply_step_status(status)
             except ConflictError:
                 if attempt == 2:
                     raise
+        return False  # pragma: no cover - the bounded loop always returns or raises
+
+    def mark_step_running(command: ProcessingStepCommandV1, module: str) -> None:
+        apply_status(
+            ProcessingStepStatusV1.model_validate(
+                {
+                    "status_id": uuid4(),
+                    "command_id": command.command_id,
+                    "organization_id": command.context.organization_id,
+                    "run_id": command.context.run_id,
+                    "step_run_id": command.context.step_run_id,
+                    "producer_module": module,
+                    "state": "RUNNING",
+                    "attempt": command.attempt,
+                    "fencing_token": command.fencing_token,
+                    "retryable": False,
+                    "reason_code": None,
+                    "checkpoint": None,
+                    "output_artifacts": (),
+                    "evidence": (),
+                    "effect_receipt_id": None,
+                    "occurred_at": datetime.now(UTC),
+                    "correlation": command.context.correlation,
+                }
+            )
+        )
+
+    def heartbeat_step(command: ProcessingStepCommandV1, module: str) -> None:
+        status = ProcessingStepStatusV1.model_validate(
+            {
+                "status_id": uuid4(),
+                "command_id": command.command_id,
+                "organization_id": command.context.organization_id,
+                "run_id": command.context.run_id,
+                "step_run_id": command.context.step_run_id,
+                "producer_module": module,
+                "state": "CHECKPOINTED",
+                "attempt": command.attempt,
+                "fencing_token": command.fencing_token,
+                "retryable": False,
+                "reason_code": None,
+                "checkpoint": None,
+                "output_artifacts": (),
+                "evidence": (),
+                "effect_receipt_id": None,
+                "occurred_at": datetime.now(UTC),
+                "correlation": command.context.correlation,
+            }
+        )
+        if not apply_status(status):
+            raise RuntimeError("L2-M01-STALE-COMMAND")
+
+    def apply_status_and_continue(status: ProcessingStepStatusV1) -> None:
+        applied = apply_status(status)
         if not applied:
             return
         # Multiple assets commonly finish together. Their status handlers may
@@ -620,13 +670,18 @@ def _build_layer2_runtime(
                 "reason_code": "L2-M01-STALE-COMMAND",
                 "step_run_id": str(command.context.step_run_id),
             }
+        mark_step_running(command, "L2-M02")
         try:
             intake = ingestion.consume_step(command)
             result = ingestion.ingest_next_batch(command.context.organization_id, intake.session_id)
+            pages = 1
             while not result.terminal:
                 result = ingestion.ingest_next_batch(
                     command.context.organization_id, intake.session_id
                 )
+                pages += 1
+                if pages % 10 == 0:
+                    heartbeat_step(command, "L2-M02")
             root = ingestion.terminalize_collection(
                 command.context.organization_id,
                 intake.session_id,
@@ -698,6 +753,30 @@ def _build_layer2_runtime(
                     "correlation": command.context.correlation,
                 }
             )
+        except Exception as error:
+            error_type = type(error).__name__
+            logger.exception(
+                "Layer 2 ingestion step failed: run_id=%s step_run_id=%s",
+                command.context.run_id,
+                command.context.step_run_id,
+                extra={"error_type": error_type},
+            )
+            retryable = isinstance(
+                error, (ConnectionError, OSError, DBAPIError, TimeoutError)
+            ) or error_type in {
+                "AutoReconnect",
+                "ConnectionFailure",
+                "NetworkTimeout",
+                "ServerSelectionTimeoutError",
+            }
+            status = downstream_failure_status(
+                command,
+                producer_module="L2-M02",
+                reason_code=(
+                    "L2-M02-UPSTREAM-UNAVAILABLE" if retryable else "L2-M02-EXECUTION-FAILED"
+                ),
+                retryable=retryable,
+            )
         apply_status_and_continue(status)
         return {"state": status.state, "step_run_id": str(status.step_run_id)}
 
@@ -706,6 +785,9 @@ def _build_layer2_runtime(
         queue=LAYER2_QUEUES[1],
         acks_late=True,
         ignore_result=True,
+        autoretry_for=(Exception,),
+        retry_backoff=True,
+        retry_kwargs={"max_retries": 3},
     )(process_m02_step)
 
     extraction = layer2.document_extraction
@@ -730,9 +812,7 @@ def _build_layer2_runtime(
         else build_development_policy_catalog(
             "*",
             workflow_policy_id=(
-                workflow_policy.policy_id
-                if workflow_policy is not None
-                else "thesis-m01-m05-v1"
+                workflow_policy.policy_id if workflow_policy is not None else "thesis-m01-m05-v1"
             ),
             workflow_policy_version=(
                 workflow_policy.version if workflow_policy is not None else "1.0"
@@ -745,8 +825,13 @@ def _build_layer2_runtime(
         normalization_uow_factory,
         document_artifacts,
         m04_policy_catalog,
+        heartbeat=lambda command: heartbeat_step(command, "L2-M04"),
     )
-    m05_executor = EntityResolutionExecutor(normalization, resolution)
+    m05_executor = EntityResolutionExecutor(
+        normalization,
+        resolution,
+        heartbeat=lambda command: heartbeat_step(command, "L2-M05"),
+    )
 
     def execute_downstream(
         payload: str,
@@ -761,22 +846,40 @@ def _build_layer2_runtime(
                 "reason_code": "L2-M01-STALE-COMMAND",
                 "step_run_id": str(command.context.step_run_id),
             }
+        mark_step_running(command, module)
         try:
             status = executor(command)
         except Exception as error:
+            error_type = type(error).__name__
             logger.exception(
                 "Layer 2 downstream step failed: module=%s run_id=%s step_run_id=%s",
                 module,
                 command.context.run_id,
                 command.context.step_run_id,
+                extra={"error_type": error_type},
             )
             rendered = str(error)
-            reason = rendered if rendered.startswith(f"{module}-") else f"{module}-EXECUTION-FAILED"
+            retryable = isinstance(error, (ConnectionError, OSError, DBAPIError, TimeoutError))
+            if rendered.startswith(f"{module}-"):
+                reason = rendered
+            elif error_type in {
+                "IntegrityError",
+                "OperationalError",
+                "InternalError",
+                "DatabaseError",
+            }:
+                reason = f"{module}-PERSISTENCE-FAILED"
+            elif error_type in {"ValidationError", "TypeError", "KeyError"}:
+                reason = f"{module}-CONTRACT-FAILED"
+            elif isinstance(error, OSError):
+                reason = f"{module}-ARTIFACT-IO-FAILED"
+            else:
+                reason = f"{module}-EXECUTION-FAILED"
             status = downstream_failure_status(
                 command,
                 producer_module=module,
                 reason_code=reason,
-                retryable="TIMEOUT" in reason or "UNAVAILABLE" in reason,
+                retryable=retryable or "TIMEOUT" in reason or "UNAVAILABLE" in reason,
                 quarantined=(
                     module == "L2-M03"
                     and reason
@@ -868,20 +971,20 @@ def _build_layer2_runtime(
     def recover_layer2_runtime() -> dict[str, int]:
         recovered = 0
         examined = 0
-        cursor: str | None = None
         now = datetime.now(UTC)
-        while examined < 1000:
-            page = workflow.read_runs(settings.tenant_id, cursor=cursor, limit=100)
-            for item in page.items:
-                run = cast(Any, item)
-                if run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}:
-                    continue
-                recovered += workflow.recover_leases(settings.tenant_id, run.run_id, now=now)
-                workflow.dispatch_ready_steps(settings.tenant_id, run.run_id)
-                examined += 1
-            cursor = page.next_cursor
-            if cursor is None or not page.items:
-                break
+        with database.session_factory() as session:
+            active_runs = tuple(
+                session.execute(
+                    select(ProcessingRunRow.organization_id, ProcessingRunRow.run_id)
+                    .where(ProcessingRunRow.state.in_(("PLANNED", "RUNNING")))
+                    .order_by(ProcessingRunRow.run_id)
+                    .limit(1000)
+                )
+            )
+        for organization_id, run_id in active_runs:
+            recovered += workflow.recover_leases(organization_id, run_id, now=now)
+            workflow.dispatch_ready_steps(organization_id, run_id)
+            examined += 1
         deliveries = dispatcher.dispatch()
         publication_anomalies = (
             publication_runtime.operations.reconcile(settings.tenant_id, dry_run=False, limit=200)
@@ -932,6 +1035,11 @@ def _build_layer2_runtime(
         dispatch_run=dispatch_replay,
         normalization_resolver=(
             layer2.cleaning_normalization.resolve_normalization_batch_reference
+            if layer2.cleaning_normalization is not None
+            else None
+        ),
+        normalized_page_reader=(
+            layer2.cleaning_normalization.read_normalized_page
             if layer2.cleaning_normalization is not None
             else None
         ),

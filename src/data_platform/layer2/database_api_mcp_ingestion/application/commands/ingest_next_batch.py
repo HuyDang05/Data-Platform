@@ -67,6 +67,7 @@ class IngestNextBatch:
         cursor = checkpoint.cursor if checkpoint is not None else None
         input_digest = cursor_digest(cursor)
         semantic_key = semantic_batch_key(
+            session.semantic_effect_key,
             session.source_binding_digest,
             policy.version,
             policy.ordering_version,
@@ -75,6 +76,8 @@ class IngestNextBatch:
         with self._uow_factory() as uow:
             prior = uow.store.get_batch_by_semantic_key(organization_id, semantic_key)
             if prior is not None:
+                if prior.session_id != session.session_id:
+                    raise BindingError("L2-M02-CROSS-SESSION-BATCH-CONFLICT")
                 prior_checkpoint = uow.store.get_checkpoint(organization_id, prior.session_id)
                 if prior_checkpoint is None:
                     raise BindingError("L2-M02-CHECKPOINT-NOT-FOUND")

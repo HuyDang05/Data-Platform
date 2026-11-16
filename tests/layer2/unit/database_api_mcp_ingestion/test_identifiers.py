@@ -20,9 +20,19 @@ def test_identity_domains_are_deterministic_and_do_not_alias() -> None:
     first = record_id(binding, identifier)
     assert first == record_id(binding, identifier)
     body = record_checksum(binding, document, "observation-1")
-    semantic = semantic_batch_key(binding, "1.0", "ID_ASC", cursor_digest(None))
+    semantic = semantic_batch_key("effect-1", binding, "1.0", "ID_ASC", cursor_digest(None))
     batch = batch_id(semantic, [(first, body)], cursor_digest("next"))
     assert len({first, body, semantic, batch, content_key(b"value")}) == 5
+
+
+@pytest.mark.unit
+def test_fresh_effect_never_aliases_historical_batch() -> None:
+    binding = binding_digest({"organization": "org", "asset": "customers"})
+    cursor = cursor_digest(None)
+
+    assert semantic_batch_key("effect-1", binding, "1.0", "ID_ASC", cursor) != (
+        semantic_batch_key("effect-2", binding, "1.0", "ID_ASC", cursor)
+    )
 
 
 @pytest.mark.unit

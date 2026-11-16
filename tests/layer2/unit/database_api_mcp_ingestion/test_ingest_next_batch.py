@@ -1,5 +1,6 @@
 import math
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -88,6 +89,49 @@ def test_two_pages_resume_from_last_committed_cursor(tmp_path: Path) -> None:
     assert not ingest("acme-data", intake.session_id).terminal
     assert ingest("acme-data", intake.session_id).terminal
     assert reader.calls == [None, "opaque-next"]
+
+
+@pytest.mark.unit
+def test_fresh_effect_reads_its_own_first_page_instead_of_reusing_old_checkpoint(
+    tmp_path: Path,
+) -> None:
+    uow = InMemoryUnitOfWorkFactory()
+    ids = SequentialIds()
+    clock = FixedClock()
+    original_command = command()
+    original = ConsumeStep(uow, clock, ids)(original_command)
+    reader = FakeReader([page(cursor="old-next"), page(identifier="C-002")])
+    ingest = IngestNextBatch(
+        uow,
+        reader,
+        LocalRawContentStore(tmp_path),
+        StaticIngestionPolicyCatalog(),
+        clock,
+        ids,
+    )
+    assert not ingest("acme-data", original.session_id).terminal
+
+    fresh_context = original_command.context.model_copy(
+        update={
+            "run_id": UUID("00000000-0000-4000-8000-000000006211"),
+            "step_run_id": UUID("00000000-0000-4000-8000-000000006212"),
+        }
+    )
+    fresh_command = original_command.model_copy(
+        update={
+            "command_id": UUID("00000000-0000-4000-8000-000000006213"),
+            "semantic_effect_key": "f" * 64,
+            "context": fresh_context,
+        }
+    )
+    fresh = ConsumeStep(uow, clock, ids)(fresh_command)
+
+    result = ingest("acme-data", fresh.session_id)
+
+    assert result.terminal
+    assert reader.calls == [None, None]
+    checkpoint = uow.store.get_checkpoint("acme-data", fresh.session_id)
+    assert checkpoint is not None and checkpoint.sequence == 1
 
 
 @pytest.mark.unit

@@ -80,11 +80,12 @@ class StaticPolicyCatalog:
     def record_schema_observation(
         self,
         organization_id: str,
+        run_id: str,
         source_id: str,
         asset_id: str,
         records: tuple[dict[str, str], ...],
     ) -> str | None:
-        del organization_id, source_id, asset_id, records
+        del organization_id, run_id, source_id, asset_id, records
         return None
 
 

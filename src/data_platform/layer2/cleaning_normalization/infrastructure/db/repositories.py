@@ -1,5 +1,6 @@
 """Append-only in-memory and SQL implementations of M04 repositories."""
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -9,13 +10,14 @@ from typing import Any, cast
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.cleaning_normalization.domain import NormalizationSession
 from data_platform.layer2.cleaning_normalization.ports import (
     CommandReceipt,
     DuplicateEvidence,
+    NormalizationContentStore,
     NormalizationEvidence,
     OutputVersionReceipt,
     RejectedRecordEvidence,
@@ -163,8 +165,11 @@ class InMemoryNormalizationStore:
                 raise ValueError("stale session revision")
             unit_key = (receipt.organization_id, receipt.unit_id)
             existing = self.units.get(unit_key)
-            if existing is not None and existing != receipt:
-                raise ValueError("unit receipt collision")
+            if existing is not None:
+                if existing != receipt:
+                    raise ValueError("unit receipt collision")
+                # Replaying an already committed unit after a retry is a no-op.
+                return
             self.units[unit_key] = receipt
             self.checkpoints[(checkpoint.organization_id, checkpoint.checkpoint_id)] = checkpoint
             self.sessions[(session.organization_id, session.session_id)] = session
@@ -195,6 +200,11 @@ class InMemoryNormalizationStore:
         if (page.organization_id, page.batch_id) not in self.batches:
             raise ValueError("cannot expose page before terminal batch seal")
         self.pages[(page.organization_id, page.batch_id, cursor)] = page
+
+    def count_batch_pages(self, organization_id: str, batch_id: UUID) -> int:
+        return sum(
+            1 for org, batch, _cursor in self.pages if org == organization_id and batch == batch_id
+        )
 
     def get_batch(
         self, organization_id: str, batch_id: UUID
@@ -278,11 +288,41 @@ class InMemoryNormalizationStore:
             self.put_output_version(receipt)
 
 
+#: Marker for a batch-page row whose normalized outputs live in the M04 content
+#: store.  Legacy rows hold the serialized page inline and never start with it.
+PAGE_CONTENT_REFERENCE_PREFIX = b"L2-M04-PAGE-REF-V1:"
+
+
+def encode_page_reference(content_key: str, content_checksum: str) -> bytes:
+    return (
+        PAGE_CONTENT_REFERENCE_PREFIX
+        + json.dumps(
+            {"content_key": content_key, "sha256": content_checksum},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    )
+
+
+def decode_page_reference(payload: bytes) -> tuple[str, str] | None:
+    if not payload.startswith(PAGE_CONTENT_REFERENCE_PREFIX):
+        return None
+    reference = json.loads(payload[len(PAGE_CONTENT_REFERENCE_PREFIX) :])
+    return str(reference["content_key"]), str(reference["sha256"])
+
+
 class SqlNormalizationStore:
     """Organization-scoped durable metadata; large normalized content stays in content storage."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(
+        self, session: Session, page_content: NormalizationContentStore | None = None
+    ) -> None:
         self._session = session
+        # Batch pages carry every normalized record (~3.5 MB per 500 records).
+        # Keeping them inline filled the operational database on large NoSQL
+        # collections; when a content store is bound the row keeps only a
+        # checksum-verified pointer.
+        self._page_content = page_content
 
     def _row(self, table: Any, organization_id: str, identity: str) -> Any | None:
         return (
@@ -314,14 +354,15 @@ class SqlNormalizationStore:
             chunk = pending[start : start + chunk_size]
             identities = tuple(str(item["identity"]) for item in chunk)
             organization_id = str(chunk[0]["organization_id"])
-            existing = dict(
-                self._session.execute(
+            existing: dict[str, str] = {
+                str(row.identity): str(row.checksum)
+                for row in self._session.execute(
                     select(table.c.identity, table.c.checksum).where(
                         table.c.organization_id == organization_id,
                         table.c.identity.in_(identities),
                     )
-                ).all()
-            )
+                )
+            }
             missing: list[dict[str, Any]] = []
             for item in chunk:
                 identity = str(item["identity"])
@@ -446,18 +487,22 @@ class SqlNormalizationStore:
             prior = cast(UnitReceipt, _restore(_UNIT, existing.safe_payload))
             if prior != receipt:
                 raise ValueError("unit receipt collision")
-        else:
-            body = _payload(_UNIT, receipt)
-            self._session.execute(
-                insert(UNIT_RECEIPTS).values(
-                    **_metadata(
-                        receipt.organization_id,
-                        receipt.unit_id,
-                        body,
-                        session_id=receipt.session_id,
-                    )
+            # The unit id binds session, position and content checksum.  A
+            # retried step replays committed units; advancing the checkpoint
+            # again would derive a different revision for the same checkpoint
+            # id and fail the whole step with an identity collision.
+            return
+        body = _payload(_UNIT, receipt)
+        self._session.execute(
+            insert(UNIT_RECEIPTS).values(
+                **_metadata(
+                    receipt.organization_id,
+                    receipt.unit_id,
+                    body,
+                    session_id=receipt.session_id,
                 )
             )
+        )
         self._put_checkpoint(checkpoint, session.session_id)
         self.save_session(session, expected_revision=expected_revision)
 
@@ -524,16 +569,51 @@ class SqlNormalizationStore:
             raise ValueError("cannot expose page before terminal batch seal")
         identity = f"{page.batch_id}:{cursor or 'ROOT'}"
         body = _payload(_PAGE, page)
+        values = _metadata(page.organization_id, identity, body, state="SEALED")
+        if self._page_content is not None:
+            # Content is checksum-addressed, so a rolled-back transaction only
+            # leaves an unreferenced immutable blob behind.
+            staging_key, content_checksum, _ = self._page_content.stage(page.organization_id, body)
+            content_key = self._page_content.seal(
+                page.organization_id, staging_key, content_checksum
+            )
+            values["safe_payload"] = encode_page_reference(content_key, content_checksum)
         self._session.execute(
             delete(BATCH_PAGES).where(
                 BATCH_PAGES.c.organization_id == page.organization_id,
                 BATCH_PAGES.c.identity == identity,
             )
         )
-        self._session.execute(
-            insert(BATCH_PAGES).values(
-                **_metadata(page.organization_id, identity, body, state="SEALED")
-            )
+        self._session.execute(insert(BATCH_PAGES).values(**values))
+
+    def _page_body(self, organization_id: str, row: Any) -> bytes:
+        payload = cast(bytes | None, row.safe_payload)
+        if payload is None:
+            raise ValueError("L2-M04-DURABLE-PAYLOAD-MISSING")
+        reference = decode_page_reference(bytes(payload))
+        if reference is None:
+            return bytes(payload)
+        if self._page_content is None:
+            raise ValueError("L2-M04-PAGE-CONTENT-STORE-UNAVAILABLE")
+        content_key, content_checksum = reference
+        with self._page_content.open(organization_id, content_key) as stream:
+            body = stream.read()
+        digest = sha256(body).hexdigest()
+        if digest != content_checksum or digest != row.checksum:
+            raise ValueError("L2-M04-CONTENT-CHECKSUM-MISMATCH")
+        return body
+
+    def count_batch_pages(self, organization_id: str, batch_id: UUID) -> int:
+        prefix = f"{batch_id}:"
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(BATCH_PAGES)
+                .where(
+                    BATCH_PAGES.c.organization_id == organization_id,
+                    BATCH_PAGES.c.identity.startswith(prefix, autoescape=True),
+                )
+            ).scalar_one()
         )
 
     def get_batch(
@@ -557,7 +637,10 @@ class SqlNormalizationStore:
         return (
             None
             if row is None
-            else cast(NormalizationBatchPageV1, _restore(_PAGE, row.safe_payload))
+            else cast(
+                NormalizationBatchPageV1,
+                _restore(_PAGE, self._page_body(request.organization_id, row)),
+            )
         )
 
     def put_evidence(self, evidence: NormalizationEvidence) -> None:
@@ -575,14 +658,20 @@ class SqlNormalizationStore:
         grouped: dict[Any, list[dict[str, Any]]] = {}
         for table, adapter, identity, item in rows:
             body = _payload(adapter, item)
-            grouped.setdefault(table, []).append(
-                _metadata(
-                    evidence.organization_id,
-                    identity,
-                    body,
-                    session_id=evidence.session_id,
-                )
+            metadata = _metadata(
+                evidence.organization_id,
+                identity,
+                body,
+                session_id=evidence.session_id,
             )
+            if table is VALIDATION_OBSERVATIONS:
+                metadata.update(
+                    run_id=str(evidence.run_id),
+                    source_id=evidence.source_id,
+                    asset_id=evidence.asset_id,
+                    severity=str(cast(ValidationObservationV1, item).severity),
+                )
+            grouped.setdefault(table, []).append(metadata)
         for table, values in grouped.items():
             self._insert_immutable_rows(table, values)
         for group in evidence.duplicate_groups:
@@ -648,16 +737,17 @@ class SqlNormalizationStore:
         lineage_keys: Mapping[str, str],
         policy_binding_digest: str,
     ) -> dict[str, tuple[int, str | None]]:
+        requested = frozenset(lineage_keys.values())
         rows = (
             self._session.execute(
                 select(OUTPUTS).where(
                     OUTPUTS.c.organization_id == organization_id,
+                    OUTPUTS.c.lineage_key.in_(requested),
                 )
             )
             .mappings()
             .all()
         )
-        requested = frozenset(lineage_keys.values())
         histories: dict[str, list[OutputVersionReceipt]] = {
             lineage_key: [] for lineage_key in requested
         }
@@ -695,15 +785,27 @@ class SqlNormalizationStore:
         for receipt in receipts:
             body = _payload(_OUTPUT_VERSION, receipt)
             values.append(
-                _metadata(
-                    receipt.organization_id,
-                    f"{receipt.output_id}:{receipt.output_version}",
-                    body,
-                    state="CURRENT",
-                    revision=receipt.output_version,
-                )
+                {
+                    **_metadata(
+                        receipt.organization_id,
+                        f"{receipt.output_id}:{receipt.output_version}",
+                        body,
+                        state="CURRENT",
+                        revision=receipt.output_version,
+                    ),
+                    "lineage_key": receipt.lineage_key,
+                    "policy_binding_digest": receipt.policy_binding_digest,
+                    "output_id": receipt.output_id,
+                    "output_version": receipt.output_version,
+                }
             )
         self._insert_immutable_rows(OUTPUTS, values)
 
 
-__all__ = ["InMemoryNormalizationStore", "SqlNormalizationStore"]
+__all__ = [
+    "PAGE_CONTENT_REFERENCE_PREFIX",
+    "InMemoryNormalizationStore",
+    "SqlNormalizationStore",
+    "decode_page_reference",
+    "encode_page_reference",
+]

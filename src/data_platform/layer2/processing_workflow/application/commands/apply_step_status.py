@@ -1,6 +1,7 @@
 """Apply a versioned downstream status using revision and fencing guards."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 from data_platform.layer2.processing_workflow.application.propagation import (
     propagate_dependency_failures,
@@ -13,6 +14,10 @@ from data_platform.layer2.processing_workflow.domain import (
 from data_platform.layer2.processing_workflow.domain.errors import QuarantineError, WorkflowError
 from data_platform.layer2.processing_workflow.ports import UnitOfWorkFactory
 from data_platform.layer2.processing_workflow.public.v1 import ProcessingStepStatusV1
+
+#: Liveness window of a running step; workers renew it with CHECKPOINTED
+#: heartbeats.  A crashed worker is detected and retried after this window.
+EXECUTION_LEASE = timedelta(minutes=15)
 
 
 class ApplyStepStatus:
@@ -56,6 +61,15 @@ class ApplyStepStatus:
                 if target == step.state
                 else step.transition(target, expected_revision=step.revision)
             )
+            if status.state in {"RUNNING", "CHECKPOINTED"} and target == "RUNNING":
+                # The execution lease starts when a worker actually picks the
+                # command up (and is renewed by heartbeats).  Time the command
+                # spent queued behind other work must not eat into it.
+                changed = replace(
+                    changed,
+                    revision=changed.revision + 1,
+                    lease_expires_at=min(status.occurred_at + EXECUTION_LEASE, run.deadline_at),
+                )
             changed = replace(
                 changed,
                 checkpoint_reference_id=status.checkpoint.checkpoint_reference_id

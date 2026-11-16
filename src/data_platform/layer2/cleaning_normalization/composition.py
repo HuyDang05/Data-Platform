@@ -78,6 +78,9 @@ def build_cleaning_normalization_composition(
             raise ValueError("an M04 content adapter is required")
         selected_content = build_local_content_store(gate.profile, local_content_root)
     factory = uow_factory or InMemoryUnitOfWorkFactory()
+    bind_page_content = getattr(factory, "bind_page_content", None)
+    if callable(bind_page_content):
+        bind_page_content(selected_content)
     return CleaningNormalizationComposition(
         consume_step=ConsumeStep(factory, SystemClock(), Uuid7Generator()),
         resolve_input=ResolveInput(),

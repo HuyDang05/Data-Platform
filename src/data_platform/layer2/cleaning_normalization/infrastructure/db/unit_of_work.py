@@ -1,7 +1,10 @@
 """Unit-of-work reference implementation for deterministic tests."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from threading import RLock
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.cleaning_normalization.infrastructure.db.repositories import (
@@ -9,6 +12,7 @@ from data_platform.layer2.cleaning_normalization.infrastructure.db.repositories 
     SqlNormalizationStore,
 )
 from data_platform.layer2.cleaning_normalization.ports import (
+    NormalizationContentStore,
     NormalizationStore,
     NormalizationUnitOfWork,
 )
@@ -36,20 +40,32 @@ class InMemoryUnitOfWork(NormalizationUnitOfWork):
 class InMemoryUnitOfWorkFactory:
     def __init__(self, store: InMemoryNormalizationStore | None = None) -> None:
         self.store = store or InMemoryNormalizationStore()
+        self._execution_lock = RLock()
 
     def __call__(self) -> NormalizationUnitOfWork:
         return InMemoryUnitOfWork(self.store)
 
+    @contextmanager
+    def execution_lock(self, organization_id: str, semantic_effect_key: str) -> Iterator[None]:
+        del organization_id, semantic_effect_key
+        with self._execution_lock:
+            yield
+
 
 class SqlNormalizationUnitOfWork:
-    def __init__(self, session_factory: Callable[[], Session]) -> None:
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        page_content: NormalizationContentStore | None = None,
+    ) -> None:
         self._factory = session_factory
+        self._page_content = page_content
         self._session: Session | None = None
         self.store: NormalizationStore
 
     def __enter__(self) -> NormalizationUnitOfWork:
         self._session = self._factory()
-        self.store = SqlNormalizationStore(self._session)
+        self.store = SqlNormalizationStore(self._session, self._page_content)
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
@@ -70,11 +86,34 @@ class SqlNormalizationUnitOfWork:
 
 
 class SqlNormalizationUnitOfWorkFactory:
-    def __init__(self, session_factory: Callable[[], Session]) -> None:
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        page_content: NormalizationContentStore | None = None,
+    ) -> None:
         self._factory = session_factory
+        self._page_content = page_content
+
+    def bind_page_content(self, content: NormalizationContentStore) -> None:
+        """Store large batch pages in M04 content storage instead of inline rows."""
+        self._page_content = content
 
     def __call__(self) -> NormalizationUnitOfWork:
-        return SqlNormalizationUnitOfWork(self._factory)
+        return SqlNormalizationUnitOfWork(self._factory, self._page_content)
+
+    @contextmanager
+    def execution_lock(self, organization_id: str, semantic_effect_key: str) -> Iterator[None]:
+        """Serialize one semantic effect across processes without holding row state open."""
+
+        lock_key = f"m04:{organization_id}:{semantic_effect_key}"
+        with self._factory() as session, session.begin():
+            # A transaction-scoped advisory lock is safe with Supavisor's
+            # transaction pooling and releases automatically on every exit path.
+            session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": lock_key},
+            )
+            yield
 
 
 __all__ = [

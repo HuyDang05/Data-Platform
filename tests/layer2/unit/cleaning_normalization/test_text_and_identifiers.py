@@ -29,4 +29,6 @@ def test_identifiers_preserve_local_part_and_leading_zero() -> None:
     assert normalize_customer_code("00120") == "00120"
     with pytest.raises(ValueError, match="PHONE_REGION_MISSING"):
         normalize_phone("0901234567")
+    with pytest.raises(ValueError, match="INVALID_PHONE"):
+        normalize_phone("+not-a-number")
     assert normalize_phone("+84901234567") == "+84901234567"

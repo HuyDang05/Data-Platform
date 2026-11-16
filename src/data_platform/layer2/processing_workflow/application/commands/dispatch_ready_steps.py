@@ -31,11 +31,17 @@ class DispatchReadySteps:
         ids: IdGenerator,
         *,
         lease_interval: timedelta,
+        queue_lease_interval: timedelta | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._ids = ids
-        self._lease_interval = lease_interval
+        # A dispatched command may legitimately wait in a solo worker's queue
+        # behind other runs.  Its lease therefore covers the broker's own
+        # redelivery window; the shorter execution lease starts once a worker
+        # reports RUNNING.  Expiring queued work re-dispatched duplicates and
+        # burned the attempt budget of healthy steps.
+        self._lease_interval = max(lease_interval, queue_lease_interval or lease_interval)
 
     def __call__(
         self,
@@ -91,9 +97,21 @@ class DispatchReadySteps:
                 for key in nodes
             }
             dispatched = 0
+            in_flight = {
+                module: sum(
+                    1
+                    for key, active in steps.items()
+                    if nodes[key].target_module == module
+                    and active.state in {"DISPATCHED", "RUNNING"}
+                )
+                for module in ("L2-M02", "L2-M04")
+            }
             for node_key in sorted(nodes):
                 node = nodes[node_key]
                 step = steps[node_key]
+                capacity = {"L2-M02": 1, "L2-M04": 1}.get(node.target_module)
+                if capacity is not None and in_flight[node.target_module] >= capacity:
+                    continue
                 if (
                     step.state == "PENDING"
                     and node.activation_mode == "MANUAL"
@@ -142,7 +160,7 @@ class DispatchReadySteps:
                     continue
                 claimed = ready.claim(
                     owner=worker,
-                    expires_at=now + self._lease_interval,
+                    expires_at=min(now + self._lease_interval, run.deadline_at),
                     max_attempts=snapshot.max_attempts_per_step,
                 )
                 command_id = self._ids.new()
@@ -207,6 +225,8 @@ class DispatchReadySteps:
                 uow.store.save_step(organization_id, claimed, expected_revision=step.revision)
                 uow.store.add_delivery(intent)
                 steps[node_key] = claimed
+                if capacity is not None:
+                    in_flight[node.target_module] += 1
                 dispatched += 1
             steps = propagate_dependency_failures(uow.store, organization_id, snapshot, steps)
             terminalize_run_if_complete(uow.store, run, tuple(steps.values()), snapshot)

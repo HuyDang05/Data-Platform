@@ -41,7 +41,7 @@ class NormalizationBatchReadRequestV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["READ_NORMALIZATION_BATCH"] = "READ_NORMALIZATION_BATCH"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08"]
+    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08", "L5-MANAGEMENT"]
     batch_id: UUID
     root_checksum: Sha256
     cursor: str | None = Field(default=None, max_length=4096)

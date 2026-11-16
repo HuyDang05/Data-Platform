@@ -1,6 +1,7 @@
 """Tenant-scoped durable normalization persistence ports."""
 
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -44,6 +45,9 @@ class NormalizationEvidence:
 
     organization_id: str
     session_id: UUID
+    run_id: UUID
+    source_id: str
+    asset_id: str
     events: tuple[TransformationEventV1, ...] = ()
     edges: tuple[LineageEdgeV1, ...] = ()
     observations: tuple[ValidationObservationV1, ...] = ()
@@ -135,6 +139,10 @@ class NormalizationUnitOfWork(Protocol):
 
 class UnitOfWorkFactory(Protocol):
     def __call__(self) -> NormalizationUnitOfWork: ...
+
+    def execution_lock(
+        self, organization_id: str, semantic_effect_key: str
+    ) -> AbstractContextManager[None]: ...
 
 
 __all__ = [

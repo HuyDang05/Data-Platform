@@ -184,6 +184,8 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
     ):
         assert metadata in environment
     assert sorted(path.name for path in revisions) == [
+        "l2c_0001_observation_lineage.py",
+        "l2c_0002_output_lineage_lookup.py",
         "l2m01_0001_processing_workflow.py",
         "l2m02_0001_nosql_ingestion.py",
         "l2m03_0001_document_extraction.py",

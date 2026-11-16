@@ -1,6 +1,7 @@
 # ruff: noqa: ANN001
 
 from dataclasses import replace
+from datetime import timedelta
 from uuid import UUID
 
 from data_platform.layer2.processing_workflow.public.v1 import CorrelationV1, ProcessingStepStatusV1
@@ -88,3 +89,82 @@ def test_terminal_upstream_failure_blocks_transitive_successors_and_fails_run(
         manifest_event.organization_id, receipt.processing_run_id
     )
     assert run is not None and run.state == "FAILED"
+
+
+def _running_status(manifest_event, run_id, step, *, occurred_at) -> ProcessingStepStatusV1:
+    return ProcessingStepStatusV1(
+        status_id=UUID(int=94),
+        command_id=UUID(int=95),
+        organization_id=manifest_event.organization_id,
+        run_id=run_id,
+        step_run_id=step.step_run_id,
+        producer_module="L2-M02",
+        state="RUNNING",
+        attempt=step.attempt,
+        fencing_token=step.fencing_token,
+        retryable=False,
+        reason_code=None,
+        checkpoint=None,
+        output_artifacts=(),
+        evidence=(),
+        effect_receipt_id=None,
+        occurred_at=occurred_at,
+        correlation=CorrelationV1(
+            correlation_id=manifest_event.correlation_id, causation_id=UUID(int=95)
+        ),
+    )
+
+
+def test_queued_dispatch_is_not_recovered_as_lost_before_broker_redelivery(
+    workflow_composition, manifest_event
+) -> None:
+    receipt = workflow_composition.consume_manifest(manifest_event)
+    run_id = receipt.processing_run_id
+    workflow_composition.dispatch_ready_steps(manifest_event.organization_id, run_id)
+    dispatched = next(
+        step
+        for step in workflow_composition.store.list_steps(manifest_event.organization_id, run_id)
+        if step.state == "DISPATCHED"
+    )
+
+    recovered = workflow_composition.recover_leases(
+        manifest_event.organization_id,
+        run_id,
+        now=manifest_event.occurred_at + timedelta(minutes=20),
+    )
+
+    assert recovered == 0
+    assert dispatched.lease_expires_at >= manifest_event.occurred_at + timedelta(hours=1)
+
+
+def test_running_status_starts_a_fresh_execution_lease(
+    workflow_composition, manifest_event
+) -> None:
+    receipt = workflow_composition.consume_manifest(manifest_event)
+    run_id = receipt.processing_run_id
+    workflow_composition.dispatch_ready_steps(manifest_event.organization_id, run_id)
+    dispatched = next(
+        step
+        for step in workflow_composition.store.list_steps(manifest_event.organization_id, run_id)
+        if step.state == "DISPATCHED"
+    )
+    started_at = manifest_event.occurred_at + timedelta(minutes=30)
+
+    assert workflow_composition.apply_step_status(
+        _running_status(manifest_event, run_id, dispatched, occurred_at=started_at)
+    )
+
+    running = workflow_composition.store.get_step(
+        manifest_event.organization_id, dispatched.step_run_id
+    )
+    assert running.state == "RUNNING"
+    assert running.lease_expires_at == started_at + timedelta(minutes=15)
+    # A worker that dies after starting is still detected after one lease.
+    assert (
+        workflow_composition.recover_leases(
+            manifest_event.organization_id,
+            run_id,
+            now=started_at + timedelta(minutes=16),
+        )
+        == 1
+    )

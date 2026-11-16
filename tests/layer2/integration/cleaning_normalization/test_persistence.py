@@ -2,9 +2,27 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 from data_platform.layer2.cleaning_normalization.domain import NormalizationSession, SessionState
-from data_platform.layer2.cleaning_normalization.infrastructure.db import InMemoryNormalizationStore
+from data_platform.layer2.cleaning_normalization.infrastructure.db import (
+    InMemoryNormalizationStore,
+    SqlNormalizationStore,
+)
+from data_platform.layer2.cleaning_normalization.infrastructure.db.models import (
+    OUTPUTS,
+    VALIDATION_OBSERVATIONS,
+)
+from data_platform.layer2.cleaning_normalization.ports import (
+    NormalizationEvidence,
+    OutputVersionReceipt,
+)
+from data_platform.layer2.cleaning_normalization.public.v1 import (
+    ObservationCode,
+    ObservationSeverity,
+    ValidationObservationV1,
+)
 
 
 def test_semantic_effect_is_unique_and_session_updates_use_cas() -> None:
@@ -25,3 +43,70 @@ def test_semantic_effect_is_unique_and_session_updates_use_cas() -> None:
     store.save_session(advanced, expected_revision=0)
     with pytest.raises(ValueError, match="stale"):
         store.save_session(advanced, expected_revision=0)
+
+
+def test_sql_observation_evidence_persists_mandatory_lineage_columns() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        VALIDATION_OBSERVATIONS.create(connection)
+    observation = ValidationObservationV1(
+        observation_id="1" * 64,
+        code=ObservationCode.INVALID_FORMAT,
+        severity=ObservationSeverity.ERROR,
+        review_required=True,
+        source_path="/email",
+        expected_type="EMAIL",
+        observed_type="TEXT",
+        evidence_checksum="2" * 64,
+        observation_checksum="3" * 64,
+    )
+    run_id = UUID(int=10)
+    with Session(engine) as session, session.begin():
+        SqlNormalizationStore(session).put_evidence(
+            NormalizationEvidence(
+                organization_id="org",
+                session_id=UUID(int=11),
+                run_id=run_id,
+                source_id="source-1",
+                asset_id="asset-1",
+                observations=(observation,),
+            )
+        )
+    with Session(engine) as session:
+        row = session.execute(select(VALIDATION_OBSERVATIONS)).mappings().one()
+    assert row["run_id"] == str(run_id)
+    assert row["source_id"] == "source-1"
+    assert row["asset_id"] == "asset-1"
+    assert row["severity"] == "ERROR"
+
+
+def test_sql_output_version_resolution_uses_denormalized_lineage_lookup() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        OUTPUTS.create(connection)
+    selected = OutputVersionReceipt(
+        organization_id="org",
+        lineage_key="a" * 64,
+        output_id="b" * 64,
+        output_version=1,
+        policy_binding_digest="c" * 64,
+        output_checksum="d" * 64,
+    )
+    unrelated = OutputVersionReceipt(
+        organization_id="org",
+        lineage_key="e" * 64,
+        output_id="f" * 64,
+        output_version=1,
+        policy_binding_digest="c" * 64,
+        output_checksum="0" * 64,
+    )
+    with Session(engine) as session, session.begin():
+        store = SqlNormalizationStore(session)
+        store.put_output_versions((selected, unrelated))
+    with Session(engine) as session:
+        result = SqlNormalizationStore(session).resolve_output_version(
+            "org", selected.lineage_key, selected.policy_binding_digest
+        )
+    assert result == (1, None)

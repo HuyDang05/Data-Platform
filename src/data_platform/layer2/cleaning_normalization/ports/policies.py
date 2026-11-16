@@ -29,6 +29,7 @@ class PolicyCatalog(Protocol):
     def record_schema_observation(
         self,
         organization_id: str,
+        run_id: str,
         source_id: str,
         asset_id: str,
         records: tuple[dict[str, str], ...],

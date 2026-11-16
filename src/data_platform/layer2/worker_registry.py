@@ -135,11 +135,21 @@ def register_layer2_step_workers(
     if extra:
         raise ValueError(f"unknown Layer 2 step worker handlers: {', '.join(extra)}")
     for module, route in selected.items():
+        retry_options = (
+            {
+                "autoretry_for": (Exception,),
+                "retry_backoff": True,
+                "retry_kwargs": {"max_retries": 3},
+            }
+            if module == "L2-M04"
+            else {}
+        )
         celery.task(
             name=route.task_name,
             queue=route.queue,
             acks_late=True,
             ignore_result=True,
+            **retry_options,
         )(handlers[module])
     return frozenset(selected)
 

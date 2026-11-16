@@ -133,13 +133,50 @@ def test_schema_observation_creates_reviewable_drift_and_never_auto_promotes() -
     registry = SqlPolicyRegistry(lambda: Session(engine))
 
     candidate_id = registry.record_schema_observation(
-        "org", "source", "asset", ({"/name": "STRING"},)
+        "org", "run-1", "source", "asset", ({"/name": "STRING"},)
     )
 
     assert candidate_id is not None
     assert registry.list_baselines("org")[0]["state"] == "CANDIDATE"
-    assert registry.list_observations("org")[0]["code"] == "FIELD_ADDED"
+    observations, cursor = registry.list_observations("org")
+    assert cursor is None
+    assert observations[0]["code"] == "FIELD_ADDED"
+    assert observations[0]["run_id"] == "run-1"
+    assert observations[0]["source_id"] == "source"
+    assert observations[0]["asset_id"] == "asset"
     registry.decide_baseline("org", candidate_id, "accept")
     assert (
-        registry.record_schema_observation("org", "source", "asset", ({"/name": "STRING"},)) is None
+        registry.record_schema_observation(
+            "org", "run-2", "source", "asset", ({"/name": "STRING"},)
+        )
+        is None
     )
+
+
+def test_observations_are_bounded_filterable_and_deleted_by_run_lineage() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        for table in (
+            SCHEMA_BASELINE_CANDIDATES,
+            SCHEMA_BASELINES,
+            VALIDATION_OBSERVATIONS,
+        ):
+            table.create(connection)
+    registry = SqlPolicyRegistry(lambda: Session(engine))
+    records = ({"/name": "STRING", "/age": "INTEGER"},)
+
+    registry.record_schema_observation("org", "run-1", "source-1", "asset-1", records)
+    registry.record_schema_observation("org", "run-2", "source-1", "asset-1", records)
+
+    first, cursor = registry.list_observations("org", limit=1, run_id="run-1")
+    assert len(first) == 1
+    assert cursor is not None
+    second, next_cursor = registry.list_observations(
+        "org", cursor=cursor, limit=1, run_id="run-1", severity="WARNING"
+    )
+    assert len(second) == 1
+    assert next_cursor is None
+    assert registry.delete_observations("org", ("run-1",)) == 2
+    remaining, _ = registry.list_observations("org")
+    assert {item["run_id"] for item in remaining} == {"run-2"}

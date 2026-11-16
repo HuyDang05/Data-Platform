@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.cleaning_normalization.domain.canonicalization import checksum
@@ -176,20 +177,65 @@ class SqlPolicyRegistry:
             for row in candidates
         ]
 
-    def list_observations(self, organization_id: str) -> list[dict[str, Any]]:
+    @staticmethod
+    def _observation_cursor(identity: str) -> str:
+        return base64.urlsafe_b64encode(identity.encode()).decode().rstrip("=")
+
+    @staticmethod
+    def _decode_observation_cursor(cursor: str) -> str:
+        try:
+            padded = cursor + "=" * (-len(cursor) % 4)
+            identity = base64.urlsafe_b64decode(padded).decode()
+        except (ValueError, UnicodeDecodeError) as error:
+            raise ValueError("L2-M04-OBSERVATION-CURSOR-INVALID") from error
+        if not identity:
+            raise ValueError("L2-M04-OBSERVATION-CURSOR-INVALID")
+        return identity
+
+    def list_observations(
+        self,
+        organization_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 50,
+        run_id: str | None = None,
+        source_id: str | None = None,
+        asset_id: str | None = None,
+        severity: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        bounded = max(1, min(limit, 200))
+        statement = select(VALIDATION_OBSERVATIONS).where(
+            VALIDATION_OBSERVATIONS.c.organization_id == organization_id
+        )
+        for column, value in (
+            (VALIDATION_OBSERVATIONS.c.run_id, run_id),
+            (VALIDATION_OBSERVATIONS.c.source_id, source_id),
+            (VALIDATION_OBSERVATIONS.c.asset_id, asset_id),
+            (VALIDATION_OBSERVATIONS.c.severity, severity),
+        ):
+            if value is not None:
+                statement = statement.where(column == value)
+        if cursor is not None:
+            statement = statement.where(
+                VALIDATION_OBSERVATIONS.c.identity
+                > self._decode_observation_cursor(cursor)
+            )
         with self._sessions() as session:
             rows = (
                 session.execute(
-                    select(VALIDATION_OBSERVATIONS).where(
-                        VALIDATION_OBSERVATIONS.c.organization_id == organization_id
-                    )
+                    statement.order_by(VALIDATION_OBSERVATIONS.c.identity).limit(bounded + 1)
                 )
                 .mappings()
                 .all()
             )
-        return [
+        has_more = len(rows) > bounded
+        rows = rows[:bounded]
+        items = [
             {
                 "observation_id": row["identity"],
+                "run_id": row["run_id"],
+                "source_id": row["source_id"],
+                "asset_id": row["asset_id"],
                 **{
                     key: value
                     for key, value in json.loads(bytes(row["safe_payload"])).items()
@@ -209,6 +255,24 @@ class SqlPolicyRegistry:
             }
             for row in rows
         ]
+        next_cursor = (
+            self._observation_cursor(str(rows[-1]["identity"]))
+            if has_more and rows
+            else None
+        )
+        return items, next_cursor
+
+    def delete_observations(self, organization_id: str, run_ids: tuple[str, ...]) -> int:
+        if not run_ids:
+            return 0
+        with self._sessions() as session, session.begin():
+            result = session.execute(
+                delete(VALIDATION_OBSERVATIONS).where(
+                    VALIDATION_OBSERVATIONS.c.organization_id == organization_id,
+                    VALIDATION_OBSERVATIONS.c.run_id.in_(run_ids),
+                )
+            )
+            return int(getattr(result, "rowcount", 0) or 0)
 
     def list_duplicate_groups(self, organization_id: str) -> list[dict[str, Any]]:
         with self._sessions() as session:
@@ -234,6 +298,7 @@ class SqlPolicyRegistry:
     def record_schema_observation(
         self,
         organization_id: str,
+        run_id: str,
         source_id: str,
         asset_id: str,
         records: tuple[dict[str, str], ...],
@@ -304,6 +369,7 @@ class SqlPolicyRegistry:
             for finding in candidate.findings:
                 material = {
                     "candidate": candidate.candidate_id,
+                    "run_id": run_id,
                     "source_id": source_id,
                     "asset_id": asset_id,
                     "path": finding.source_path,
@@ -316,6 +382,9 @@ class SqlPolicyRegistry:
                     "schema_version": "1.0",
                     "message_type": "VALIDATION_OBSERVATION",
                     "observation_id": observation_id,
+                    "run_id": run_id,
+                    "source_id": source_id,
+                    "asset_id": asset_id,
                     "code": finding.code,
                     "severity": "WARNING",
                     "review_required": True,
@@ -340,6 +409,10 @@ class SqlPolicyRegistry:
                         insert(VALIDATION_OBSERVATIONS).values(
                             organization_id=organization_id,
                             identity=observation_id,
+                            run_id=run_id,
+                            source_id=source_id,
+                            asset_id=asset_id,
+                            severity=observation["severity"],
                             state="ACTIVE",
                             checksum=observation["observation_checksum"],
                             revision=0,

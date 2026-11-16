@@ -19,7 +19,10 @@ def normalize_phone(value: str, *, region: str | None = None) -> str:
         raise RuntimeError("PHONE_METADATA_UNAVAILABLE") from exc
     if not value.startswith("+") and not region:
         raise ValueError("PHONE_REGION_MISSING")
-    parsed = phonenumbers.parse(value, region)
+    try:
+        parsed = phonenumbers.parse(value, region)
+    except phonenumbers.NumberParseException as exc:
+        raise ValueError("INVALID_PHONE") from exc
     if not phonenumbers.is_possible_number(parsed) or not phonenumbers.is_valid_number(parsed):
         raise ValueError("INVALID_PHONE")
     return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)

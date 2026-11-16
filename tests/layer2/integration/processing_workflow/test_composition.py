@@ -26,6 +26,8 @@ def test_default_lease_covers_work_waiting_in_a_serial_worker_queue() -> None:
         ProcessingWorkflowGate(True, True, True)
     )
 
+    # Queued commands are only presumed lost after the broker redelivery window;
+    # the 15-minute execution lease starts when a worker reports RUNNING.
     assert composition.dispatch_ready_steps._lease_interval == timedelta(hours=4)
 
 

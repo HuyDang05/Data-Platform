@@ -40,6 +40,12 @@ class Uuid7Generator:
         return uuid7()
 
 
+#: Matches the default broker visibility timeout: an unacknowledged Redis
+#: delivery is redelivered within this window, so a queued command is only
+#: presumed lost after it.
+DEFAULT_DISPATCH_QUEUE_LEASE = timedelta(hours=4)
+
+
 @dataclass(frozen=True, slots=True)
 class ProcessingWorkflowGate:
     contract_bridge_passed: bool
@@ -69,6 +75,7 @@ def build_processing_workflow_composition(
     policy: WorkflowPolicy | None = None,
     clock: Clock | None = None,
     ids: IdGenerator | None = None,
+    dispatch_queue_lease: timedelta | None = DEFAULT_DISPATCH_QUEUE_LEASE,
 ) -> ProcessingWorkflowComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -89,11 +96,11 @@ def build_processing_workflow_composition(
         "thesis-m01-m05-v1",
         "1.0",
         "f22961b41a266977717d9714f620ae6ad24401fcc934b03ad63213d590f507a0",
-        timedelta(hours=4),
+        timedelta(hours=12),
         # A run may dispatch tens of assets to a single Windows worker.  The
         # lease must cover time spent waiting in that worker's queue as well
         # as execution time; five minutes made healthy queued PDF work expire.
-        timedelta(hours=4),
+        timedelta(minutes=15),
         3,
         7000,
         enable_m05=True,
@@ -113,6 +120,7 @@ def build_processing_workflow_composition(
         runtime_clock,
         runtime_ids,
         lease_interval=selected_policy.lease_interval,
+        queue_lease_interval=dispatch_queue_lease,
     )
     return ProcessingWorkflowComposition(
         consume_manifest=ConsumeManifest(
@@ -128,9 +136,7 @@ def build_processing_workflow_composition(
         delete_process=DeleteProcess(selected_uow_factory),
         dispatch_ready_steps=ready_dispatcher,
         recover_leases=RecoverLeases(selected_uow_factory),
-        start_entity_resolution=StartEntityResolution(
-            selected_uow_factory, ready_dispatcher
-        ),
+        start_entity_resolution=StartEntityResolution(selected_uow_factory, ready_dispatcher),
         read_runs=ReadRuns(selected_uow_factory),
         store=backing_store,
         uow_factory=selected_uow_factory,
