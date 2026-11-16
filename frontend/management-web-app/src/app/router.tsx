@@ -13,6 +13,7 @@ import {
 } from '../features/operations/OperationalPages';
 import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from '../features/layer2/Layer2Pages';
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
+import {Layer2M04OutputPage} from '../features/layer2/M04OutputPage';
 import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
 import {Layer2PlatformHealthPage} from '../features/layer2/PlatformHealthPage';
 import {QualityPublicationPage, ReviewQueuePage, ReviewTaskPage, SemanticChunkPage} from '../features/layer2/QualityPages';
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
     {path: 'layer2/runs/:runId', element: <Layer2RunDetailPage />},
     {path: 'layer2/entities', element: <Layer2EntitiesPage />},
     {path: 'layer2/normalization', element: <Layer2NormalizationPage />},
+    {path: 'layer2/m04-outputs', element: <Layer2M04OutputPage />},
     {path: 'layer2/entity-resolution', element: <Layer2EntityResolutionPage />},
     {path: 'layer2/platform-health', element: <Layer2PlatformHealthPage />},
     {path: 'layer2/semantics', element: <SemanticChunkPage kind="semantic" />},

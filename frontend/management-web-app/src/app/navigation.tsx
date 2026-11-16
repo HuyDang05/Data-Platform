@@ -19,6 +19,7 @@ export const navigationItems: NavigationItem[] = [
   {key: 'layer2-runs', label: 'Layer 2 / Processing Runs', icon: <ThunderboltOutlined />, path: '/layer2/runs'},
   {key: 'layer2-entities', label: 'Layer 2 / Entities', icon: <ClusterOutlined />, path: '/layer2/entities'},
   {key: 'layer2-normalization', label: 'Layer 2 / Normalization', icon: <SettingOutlined />, path: '/layer2/normalization'},
+  {key: 'layer2-m04-outputs', label: 'Layer 2 / Output M04', icon: <FileSearchOutlined />, path: '/layer2/m04-outputs'},
   {key: 'layer2-entity-resolution', label: 'Layer 2 / Entity Resolution', icon: <ClusterOutlined />, path: '/layer2/entity-resolution'},
   {key: 'layer2-platform-health', label: 'Layer 2 / Platform Health', icon: <SafetyCertificateOutlined />, path: '/layer2/platform-health'},
   {key: 'layer2-semantics', label: 'Layer 2 / Semantics', icon: <FileSearchOutlined />, path: '/layer2/semantics'},

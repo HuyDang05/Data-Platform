@@ -7,6 +7,7 @@ import {assetPageSchema, assetSchema, candidatePageSchema, candidateSchema, gene
 import {duplicateGroupPageSchema, entityResolutionPageSchema, layer2ArtifactPageSchema, layer2AssetPageSchema, layer2EntityPageSchema, layer2OverviewSchema, layer2PageSchema, layer2RunSchema, layer2StepPageSchema, normalizationAssignmentPageSchema, normalizationObservationPageSchema, normalizationPolicyPageSchema, platformHealthSchema, publicationArtifactPageSchema, schemaBaselinePageSchema} from '../features/layer2/model';
 import {chunkArtifactPageSchema, decisionReceiptSchema, effectSchema, evidencePreviewSchema, layer2CapabilitiesSchema, manifestSchema, qualityReportSchema, qualitySessionSchema, reviewTaskPageSchema, reviewTaskSchema, semanticArtifactPageSchema} from '../features/layer2/qualityModel';
 import {readManagementToken} from './qualityAuth';
+import {m04OutputPageSchema, m04SummarySchema} from '../features/layer2/m04OutputModel';
 
 const client = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? 'http://localhost',
@@ -206,3 +207,11 @@ export async function getQualityReport(organizationId: string, reportId: string)
 export async function getQualityManifest(organizationId: string, manifestId: string) { const query = new URLSearchParams({organization_id: organizationId}); return manifestSchema.parse(await layer2V2Request(`/api/management/v2/layer2/manifests/${encodeURIComponent(manifestId)}?${query}`)); }
 export async function reconcileQualityPublication(publicationKey: string, idempotencyKey: string, body: {organization_id: string; active_generation: number; cancelled: boolean}) { return layer2V2Request(`/api/management/v2/layer2/publication-intents/${encodeURIComponent(publicationKey)}/reconcile`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }
 export async function revokeQualityManifest(manifestId: string, idempotencyKey: string, body: {organization_id: string; expected_manifest_version: number; reason_code: string; incident_ref: string}) { return layer2V2Request(`/api/management/v2/layer2/manifests/${encodeURIComponent(manifestId)}/revoke`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }
+export async function getLayer2RunOutputsByModule(runId: string, module: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs?module=${encodeURIComponent(module)}`, value => layer2ArtifactPageSchema.parse(value)); }
+export async function getM04OutputPage(runId: string, artifactId: string, cursor: string | null, pageSize: number) {
+  const query = new URLSearchParams({page_size: String(pageSize)});
+  if (cursor) query.set('cursor', cursor);
+  return m04OutputPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(artifactId)}/normalized-outputs?${query.toString()}`));
+}
+export async function getM04OutputSummary(runId: string, artifactId: string) { return m04SummarySchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(artifactId)}/normalized-summary`)); }
+export async function getM04Observations(runId: string, assetId: string) { return normalizationObservationPageSchema.parse(await layer2Request(`/api/management/v1/layer2/normalization/observations?run_id=${encodeURIComponent(runId)}&asset_id=${encodeURIComponent(assetId)}&page_size=200`)); }
