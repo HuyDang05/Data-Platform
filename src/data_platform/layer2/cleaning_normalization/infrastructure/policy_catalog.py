@@ -1,6 +1,11 @@
 """Append-only deterministic policy assignment catalog and development seed."""
 
 from data_platform.layer2.cleaning_normalization.domain.canonicalization import checksum
+from data_platform.layer2.cleaning_normalization.infrastructure.commerce_mappings import (
+    COMMERCE_COLLECTIONS,
+    COMMERCE_INPUT_KINDS,
+    build_commerce_mapping_policy,
+)
 from data_platform.layer2.cleaning_normalization.ports import PolicyAssignment
 from data_platform.layer2.cleaning_normalization.public.v1 import (
     CaseMode,
@@ -21,11 +26,18 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
 )
 
 AssignmentKey = tuple[str, str, str, str, str, str]
+#: (organization, workflow policy id, workflow policy version, asset name, input kind)
+NamedAssignmentKey = tuple[str, str, str, str, str]
 
 
 class StaticPolicyCatalog:
-    def __init__(self, assignments: dict[AssignmentKey, PolicyAssignment]) -> None:
+    def __init__(
+        self,
+        assignments: dict[AssignmentKey, PolicyAssignment],
+        named_assignments: dict[NamedAssignmentKey, PolicyAssignment] | None = None,
+    ) -> None:
         self._assignments = dict(assignments)
+        self._named = dict(named_assignments or {})
 
     def resolve(
         self,
@@ -35,7 +47,29 @@ class StaticPolicyCatalog:
         source_id: str,
         asset_id: str,
         input_kind: str,
+        *,
+        asset_name: str | None = None,
     ) -> PolicyAssignment:
+        """Resolve exact asset, then provider asset name, then wildcard scopes."""
+        exact = self._assignments.get(
+            (
+                organization_id,
+                workflow_policy_id,
+                workflow_policy_version,
+                source_id,
+                asset_id,
+                input_kind,
+            )
+        )
+        if exact is not None:
+            return exact
+        if asset_name is not None:
+            for owner in (organization_id, "*"):
+                named = self._named.get(
+                    (owner, workflow_policy_id, workflow_policy_version, asset_name, input_kind)
+                )
+                if named is not None:
+                    return named
         candidates = (
             (
                 organization_id,
@@ -240,7 +274,25 @@ def build_development_policy_catalog(
                 kind.value,
             )
         ] = PolicyAssignment(normalization, mapping)
-    return StaticPolicyCatalog(assignments)
+    # Collection-specific canonical schemas for the seeded commerce dataset.
+    # The generic mapping above remains the fallback for unknown assets.
+    named: dict[NamedAssignmentKey, PolicyAssignment] = {
+        (
+            organization_id,
+            workflow_policy_id,
+            workflow_policy_version,
+            collection,
+            input_kind.value,
+        ): PolicyAssignment(normalization, build_commerce_mapping_policy(collection, input_kind))
+        for collection in COMMERCE_COLLECTIONS
+        for input_kind in COMMERCE_INPUT_KINDS
+    }
+    return StaticPolicyCatalog(assignments, named)
 
 
-__all__ = ["AssignmentKey", "StaticPolicyCatalog", "build_development_policy_catalog"]
+__all__ = [
+    "AssignmentKey",
+    "NamedAssignmentKey",
+    "StaticPolicyCatalog",
+    "build_development_policy_catalog",
+]

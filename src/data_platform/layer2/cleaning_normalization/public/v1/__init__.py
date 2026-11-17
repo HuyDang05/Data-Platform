@@ -17,6 +17,7 @@ from .outputs import (
     NormalizedDocumentElementV1,
     NormalizedOutputV1,
     NormalizedRecordV1,
+    ReviewReasonV1,
 )
 from .policies import (
     CaseMode,
@@ -101,6 +102,7 @@ __all__ = [
     "QuantityOptionsV1",
     "RawEvidenceReferenceV1",
     "RedactionOptionsV1",
+    "ReviewReasonV1",
     "SourceBindingV1",
     "TemporalOptionsV1",
     "TextOptionsV1",

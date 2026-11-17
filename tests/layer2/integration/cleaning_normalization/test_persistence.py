@@ -110,3 +110,38 @@ def test_sql_output_version_resolution_uses_denormalized_lineage_lookup() -> Non
             "org", selected.lineage_key, selected.policy_binding_digest
         )
     assert result == (1, None)
+
+
+def test_sql_duplicate_members_fit_the_bounded_identity_column() -> None:
+    from data_platform.layer2.cleaning_normalization.infrastructure.db.models import (
+        DUPLICATE_GROUPS,
+        DUPLICATE_MEMBERS,
+    )
+    from data_platform.layer2.cleaning_normalization.ports.persistence import DuplicateEvidence
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        DUPLICATE_GROUPS.create(connection)
+        DUPLICATE_MEMBERS.create(connection)
+    group = DuplicateEvidence(group_id="a" * 64, member_ids=("b" * 64, "c" * 64))
+    evidence = NormalizationEvidence(
+        organization_id="org",
+        session_id=UUID(int=11),
+        run_id=UUID(int=10),
+        source_id="source-1",
+        asset_id="asset-1",
+        duplicate_groups=(group,),
+    )
+    for _ in range(2):  # replaying the same evidence is idempotent
+        with Session(engine) as session, session.begin():
+            SqlNormalizationStore(session).put_evidence(evidence)
+    with Session(engine) as session:
+        rows = session.execute(select(DUPLICATE_MEMBERS)).mappings().all()
+    limit = DUPLICATE_MEMBERS.c.identity.type.length
+    assert len(rows) == 2
+    assert all(len(row["identity"]) <= limit for row in rows)
+    assert {bytes(row["safe_payload"]).decode() for row in rows} == {
+        f"{'a' * 64}:{'b' * 64}",
+        f"{'a' * 64}:{'c' * 64}",
+    }

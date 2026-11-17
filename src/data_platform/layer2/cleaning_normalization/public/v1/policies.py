@@ -55,6 +55,13 @@ class EmailOptionsV1(StrictContract):
 
 class PhoneOptionsV1(StrictContract):
     region: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    #: ``VALID_NUMBER`` requires an allocated numbering range;
+    #: ``POSSIBLE_NUMBER`` only requires a structurally possible number for the
+    #: region.  The default is omitted from serialization so existing policy
+    #: checksums are unchanged.
+    validation: Literal["VALID_NUMBER", "POSSIBLE_NUMBER"] = Field(
+        default="VALID_NUMBER", exclude_if=lambda value: value == "VALID_NUMBER"
+    )
 
 
 class IdentifierOptionsV1(StrictContract):

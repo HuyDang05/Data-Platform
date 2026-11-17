@@ -246,6 +246,10 @@ def normalize_field(
                 normalized = normalize_phone(
                     str(scalar),
                     region=None if rule.phone_options is None else rule.phone_options.region,
+                    require_valid=(
+                        rule.phone_options is None
+                        or rule.phone_options.validation == "VALID_NUMBER"
+                    ),
                 )
                 value, reasons = NormalizedValueV1(kind=kind, value=normalized), ("PHONE_E164",)
             elif kind == ValueKind.CUSTOMER_CODE:

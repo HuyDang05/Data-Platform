@@ -48,6 +48,22 @@ class NormalizedDocumentElementV1(StrictContract):
         return self
 
 
+class ReviewReasonV1(StrictContract):
+    """One specific, machine-readable reason why an output needs review.
+
+    ``code`` is an ``ObservationCode`` value or a duplicate classification
+    (``DUPLICATE_REPLAY``: identical later copy of ``related_*``;
+    ``DUPLICATE_KEY_CONFLICT``: same duplicate key, different content).
+    """
+
+    code: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    canonical_path: str | None = Field(default=None, max_length=512)
+    source_path: str | None = Field(default=None, max_length=1024)
+    expected_type: str | None = Field(default=None, max_length=64)
+    related_source_record_id: Sha256 | None = None
+    related_source_id: str | None = Field(default=None, max_length=512)
+
+
 class NormalizedOutputBaseV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     organization_id: str = Field(min_length=1, max_length=64)
@@ -64,6 +80,11 @@ class NormalizedOutputBaseV1(StrictContract):
     predecessor_output_id: Sha256 | None = None
     created_at: datetime
     output_checksum: Sha256
+    #: Specific reasons behind ``REVIEW_REQUIRED``.  Omitted from serialization
+    #: when empty so outputs sealed before this field existed keep their bytes.
+    review_reasons: tuple[ReviewReasonV1, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
 
     @field_validator("created_at")
     @classmethod
@@ -127,4 +148,5 @@ __all__ = [
     "NormalizedDocumentElementV1",
     "NormalizedOutputV1",
     "NormalizedRecordV1",
+    "ReviewReasonV1",
 ]

@@ -24,7 +24,11 @@ class PolicyCatalog(Protocol):
         source_id: str,
         asset_id: str,
         input_kind: str,
-    ) -> PolicyAssignment: ...
+        *,
+        asset_name: str | None = None,
+    ) -> PolicyAssignment:
+        """``asset_name`` is the provider asset (e.g. Mongo collection) name, if known."""
+        ...
 
     def record_schema_observation(
         self,

@@ -62,6 +62,11 @@ _OBSERVATION = TypeAdapter(ValidationObservationV1)
 _OUTPUT_VERSION = TypeAdapter(OutputVersionReceipt)
 
 
+def duplicate_member_identity(group_id: str, member_id: str) -> str:
+    """Bounded (64-char) row identity of one duplicate-group membership."""
+    return sha256(f"L2-M04-DUPLICATE-MEMBER-V1:{group_id}:{member_id}".encode()).hexdigest()
+
+
 def _payload(adapter: TypeAdapter[Any], value: object) -> bytes:
     return adapter.dump_json(value)
 
@@ -692,8 +697,11 @@ class SqlNormalizationStore:
             elif existing.checksum != sha256(body).hexdigest():
                 raise ValueError("duplicate group identity collision")
             for member_id in group.member_ids:
-                member_identity = f"{group.group_id}:{member_id}"
-                member_body = member_identity.encode()
+                # group and member ids are both SHA-256 hex; joined they exceed
+                # the 128-character identity column, so the row identity is the
+                # digest of the pair and the pair itself is the payload.
+                member_body = f"{group.group_id}:{member_id}".encode()
+                member_identity = duplicate_member_identity(group.group_id, member_id)
                 if self._row(DUPLICATE_MEMBERS, evidence.organization_id, member_identity) is None:
                     self._session.execute(
                         insert(DUPLICATE_MEMBERS).values(

@@ -617,7 +617,12 @@ class SqlPolicyRegistry:
         source_id: str,
         asset_id: str,
         input_kind: str,
+        *,
+        asset_name: str | None = None,
     ) -> PolicyAssignment:
+        # Governed SQL assignments are scoped by source/asset identity only;
+        # the provider asset name is a development-catalog convenience.
+        del asset_name
         with self._sessions() as session:
             rows = (
                 session.execute(

@@ -41,7 +41,7 @@ def normalize_email(value: str) -> str:
     return f"{local}@{idna.encode(domain, uts46=False).decode('ascii').lower()}"
 
 
-def normalize_phone(value: str, *, region: str | None = None) -> str:
+def normalize_phone(value: str, *, region: str | None = None, require_valid: bool = True) -> str:
     try:
         import phonenumbers
     except ImportError as exc:  # pragma: no cover - installation gate
@@ -54,7 +54,9 @@ def normalize_phone(value: str, *, region: str | None = None) -> str:
         # Provider data is untrusted. A syntactically invalid phone value is
         # field-level normalization evidence, not a module-level crash.
         raise ValueError("INVALID_PHONE") from exc
-    if not phonenumbers.is_possible_number(parsed) or not phonenumbers.is_valid_number(parsed):
+    if not phonenumbers.is_possible_number(parsed) or (
+        require_valid and not phonenumbers.is_valid_number(parsed)
+    ):
         raise ValueError("INVALID_PHONE")
     return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
 
