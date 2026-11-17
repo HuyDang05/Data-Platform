@@ -180,11 +180,98 @@ export type EntityResolutionReadinessItem = {
   run_id: string; source_id: string | null; source_display_name: string | null;
   manifest_id: string | null; manifest_version: number | null; run_state: string;
   m04_total: number; m04_succeeded: number; m04_failed: number;
-  m05_total: number; m05_started: number; ready: boolean; blocking_reason: string | null;
+  m05_total: number; m05_started: number; m05_succeeded?: number; m05_pending?: number; resumable?: boolean;
+  ready: boolean; blocking_reason: string | null;
 };
 export async function getEntityResolutionReadiness() {
   return layer2Request('/api/management/v1/layer2/entity-resolution/readiness') as Promise<{items: EntityResolutionReadinessItem[]; minimum_sources: number; ready_sources: number}>;
 }
+export type EntityResolutionStepCounts = {steps: number; succeeded: number; running: number; queued: number; not_started?: number; failed: number};
+export type EntityResolutionProgressStep = {
+  step_run_id: string; asset_id: string; asset_display_name: string; state: string; attempt: number;
+  workload_outputs: number | null; members: number | null; out_of_scope: Record<string, number>;
+  error_code: string | null; error_message: string | null;
+};
+export type EntityResolutionProgressRun = {
+  run_id: string; source_id: string | null; source_display_name: string | null;
+  summary: EntityResolutionStepCounts; workload_total: number; workload_done: number; members: number; percent: number;
+  running_steps: EntityResolutionProgressStep[]; failed_steps: EntityResolutionProgressStep[]; steps: EntityResolutionProgressStep[];
+  estimate?: {remaining_seconds: number | null; queued_behind_other_sources?: boolean; records_per_minute?: number};
+};
+export type EntityResolutionProgress = {
+  state: 'NOT_STARTED' | 'WAITING_FOR_START' | 'RUNNING' | 'RUNNING_WITH_FAILURES' | 'SUCCEEDED' | 'FAILED';
+  percent: number; steps: EntityResolutionStepCounts; workload_total: number; workload_done: number;
+  totals: Record<'members' | 'entities' | 'candidates' | 'decisions' | 'review_requirements' | 'relations', number | null>;
+  out_of_scope: Record<string, number>; purged_blocks: Record<string, number>;
+  estimate: {remaining_seconds: number | null; partial?: boolean; unknown_sources?: string[]; observed_seconds?: number; records_per_minute?: number};
+  runs: EntityResolutionProgressRun[];
+};
+export async function getEntityResolutionProgress() {
+  return layer2Request('/api/management/v1/layer2/entity-resolution/progress') as Promise<EntityResolutionProgress>;
+}
+export type ExplorerStatus = {
+  state: 'IDLE' | 'BUILDING' | 'READY' | 'ERROR'; refreshing: boolean; stage: string;
+  done: number; total: number; error: string | null; elapsed_seconds: number; built_at: string | null;
+};
+export type EntityCard = {
+  entity_id: string; entity_type: string; title: string; subtitle: string | null; member_count: number;
+  sources: string[]; assets: string[]; relation_counts: Record<string, number>; in_review: boolean; version: number;
+  relation_summary?: {type: string; direction: 'IN' | 'OUT'; count: number}[];
+  golden?: GoldenAttribute[]; mentions?: MentionEvidence[];
+};
+export type GoldenAttribute = {
+  role: string; canonical_path: string | null; value: string | null; selected_member: string;
+  contributors: number; distinct_values: number; rule: string | null;
+};
+export type MentionEvidence = {
+  mention_type: string | null; document_name: string | null; reading_order: number | null; text: string | null; value: string | null;
+};
+export type MatchedValue = {left_role: string; right_role: string; value: string};
+export type ExplorerMember = {
+  member_id: string; entity_type: string; source_display_name: string | null; asset_display_name: string | null;
+  values: Record<string, string>; states: Record<string, string>; references: Record<string, string[]>;
+  record?: {fields: Record<string, {state: string; value: unknown}>; completeness: string} | null;
+  mention?: MentionEvidence;
+};
+export type LinkDecision = {
+  zone: string; reason_codes: string[]; score_bp: number | null; conflicts: {code: string; severity: string}[];
+  matched: MatchedValue[]; blocks: string[]; members?: string[]; member?: string; other_member?: string; other?: string;
+  other_card?: EntityCard;
+};
+export type ExplorerReview = {
+  review_requirement_id: string; candidate_kind: string | null; relation_type: string | null; reason_codes: string[];
+  members: string[]; entities: (string | null)[]; matched: MatchedValue[]; requirement_count?: number;
+  sides: {member: ExplorerMember; entity: EntityCard | null}[];
+};
+export type EntityDetail = EntityCard & {
+  golden: GoldenAttribute[]; members: ExplorerMember[]; linking: LinkDecision[];
+  relations: {type: string; direction: 'IN' | 'OUT'; total: number; items: EntityCard[]}[];
+  near_misses: LinkDecision[]; near_miss_total: number; reviews: ExplorerReview[];
+};
+export type ExplorerSummary = {
+  status: ExplorerStatus;
+  sources?: {source_display_name: string; data_kind: string | null; assets: number; records: number; members: number}[];
+  members_by_type?: Record<string, number>; entities_by_type?: Record<string, number>;
+  size_distribution?: Record<string, Record<string, number>>; merged_entities_by_type?: Record<string, number>;
+  relations_by_type?: Record<string, number>; decisions_by_zone?: Record<string, number>; decision_reasons?: Record<string, number>;
+  reviews?: number; review_requirements?: number; out_of_scope?: Record<string, number>; out_of_scope_by_asset?: Record<string, Record<string, number>>;
+  cross_source?: {entities_mentioned_in_documents: number; documents_linked_to_records: number};
+  showcase?: EntityCard[];
+};
+export type ExplorerPage<T> = {status: ExplorerStatus; items: T[]; total: number; next_offset: number | null};
+const explorerBase = '/api/management/v1/layer2/entity-resolution/explorer';
+export async function getEntityExplorerSummary() { return layer2Request(`${explorerBase}/summary`) as Promise<ExplorerSummary>; }
+export async function getEntityExplorerEntities(params: {entityType?: string; q?: string; facet?: string; offset?: number; limit?: number}) {
+  const query = new URLSearchParams();
+  if (params.entityType) query.set('entity_type', params.entityType);
+  if (params.q) query.set('q', params.q);
+  if (params.facet) query.set('facet', params.facet);
+  query.set('offset', String(params.offset ?? 0));
+  query.set('limit', String(params.limit ?? 25));
+  return layer2Request(`${explorerBase}/entities?${query.toString()}`) as Promise<ExplorerPage<EntityCard>>;
+}
+export async function getEntityExplorerEntity(entityId: string) { return layer2Request(`${explorerBase}/entities/${encodeURIComponent(entityId)}`) as Promise<EntityDetail>; }
+export async function getEntityExplorerReviews(offset = 0, limit = 10) { return layer2Request(`${explorerBase}/reviews?offset=${offset}&limit=${limit}`) as Promise<ExplorerPage<ExplorerReview>>; }
 export async function startEntityResolution(runIds: string[]) {
   return layer2Request('/api/management/v1/layer2/entity-resolution/actions/start', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})});
 }
@@ -208,9 +295,10 @@ export async function getQualityManifest(organizationId: string, manifestId: str
 export async function reconcileQualityPublication(publicationKey: string, idempotencyKey: string, body: {organization_id: string; active_generation: number; cancelled: boolean}) { return layer2V2Request(`/api/management/v2/layer2/publication-intents/${encodeURIComponent(publicationKey)}/reconcile`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }
 export async function revokeQualityManifest(manifestId: string, idempotencyKey: string, body: {organization_id: string; expected_manifest_version: number; reason_code: string; incident_ref: string}) { return layer2V2Request(`/api/management/v2/layer2/manifests/${encodeURIComponent(manifestId)}/revoke`, {method: 'POST', headers: {'Idempotency-Key': idempotencyKey}, body: JSON.stringify(body)}); }
 export async function getLayer2RunOutputsByModule(runId: string, module: string) { return getAllLayer2Pages(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs?module=${encodeURIComponent(module)}`, value => layer2ArtifactPageSchema.parse(value)); }
-export async function getM04OutputPage(runId: string, artifactId: string, cursor: string | null, pageSize: number) {
+export async function getM04OutputPage(runId: string, artifactId: string, cursor: string | null, pageSize: number, includeSource = false) {
   const query = new URLSearchParams({page_size: String(pageSize)});
   if (cursor) query.set('cursor', cursor);
+  if (includeSource) query.set('include_source', 'true');
   return m04OutputPageSchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(artifactId)}/normalized-outputs?${query.toString()}`));
 }
 export async function getM04OutputSummary(runId: string, artifactId: string) { return m04SummarySchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(artifactId)}/normalized-summary`)); }

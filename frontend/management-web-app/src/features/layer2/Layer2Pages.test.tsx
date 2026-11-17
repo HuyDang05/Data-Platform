@@ -2,14 +2,13 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {App as AntApp} from 'antd';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axe from 'axe-core';
 import type {ReactNode} from 'react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import * as management from '../../api/management';
 import type {Layer2Artifact, Layer2Asset, Layer2Run, Layer2Step} from './model';
-import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from './Layer2Pages';
+import {Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from './Layer2Pages';
 
 vi.mock('../../api/management', () => ({
   controlLayer2Run: vi.fn(), deleteLayer2Process: vi.fn(), getLayer2Entities: vi.fn(), getLayer2Overview: vi.fn(),
@@ -45,7 +44,7 @@ const artifact: Layer2Artifact = {
   manifest_version: 2, asset_id: 'asset-1', asset_display_name: 'sales.customers', step_run_id: 'step-m05',
   module_owner: 'L2-M05', upstream_artifact_ids: ['artifact-m04'], item_count: 1, history_status: 'CURRENT',
   decision_summary: {AUTO_LINK: 0, NEEDS_REVIEW: 0, NO_LINK: 0, hard_conflicts: 0, decision_count: 0},
-  resolution: {mode: 'CONSERVATIVE_SINGLETON', auto_link_enabled: false, snapshots: [{entity_id: 'ent-1'}], decisions: []},
+  resolution: {mode: 'DETERMINISTIC_THEN_REVIEW', auto_link_enabled: true, snapshot_count: 1, relation_count: 0},
 };
 
 const steps: Layer2Step[] = [
@@ -170,21 +169,21 @@ describe('Layer 2 management pages', () => {
     expect((await screen.findByText('Xóa process')).closest('button')).toBeEnabled();
     expect(screen.getByText('Chạy lại process').closest('button')).toBeEnabled();
     expect(screen.queryByText(/Dừng tất cả/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Tiếp tục')).not.toBeInTheDocument();
   });
 
-  it('renders canonical entities without a synthetic unavailable decision', async () => {
-    vi.mocked(management.getLayer2Entities).mockResolvedValue({items: [{projection_kind: 'CANONICAL_ENTITY', entity_id: 'ent-1', entity_type: 'CUSTOMER', entity_version: 1, linked_record_count: 1, source_display_name: 'Kho bán hàng', asset_display_name: 'sales.customers', history_status: 'CURRENT', run_id: baseRun.run_id}], next_cursor: null});
-    renderPage(<Layer2EntitiesPage />, '/layer2/entities');
-    expect(await screen.findByText('Entity Explorer')).toBeInTheDocument();
-    expect(screen.queryByText('UNAVAILABLE')).not.toBeInTheDocument();
-  });
+  it('resumes a stopped process from where it stopped instead of restarting it', async () => {
+    const stopped = {...baseRun, state: 'FAILED', attempt_number: 1};
+    vi.mocked(management.getLayer2Runs).mockResolvedValue({items: [stopped], next_cursor: null});
+    vi.mocked(management.controlLayer2Run).mockResolvedValue({run_id: 'run-resumed-0000', state: 'QUEUED', restart_mode: 'REUSE_COMMITTED'});
+    renderPage(<Layer2RunListPage />, '/layer2/runs');
 
-  it('labels a fallback M05 artifact as a batch rather than an entity', async () => {
-    vi.mocked(management.getLayer2Entities).mockResolvedValue({items: [{projection_kind: 'M05_BATCH', artifact_id: 'batch-1', source_display_name: 'Kho bán hàng', asset_display_name: 'sales.customers', manifest_version: 2, mode: 'CONSERVATIVE_SINGLETON', decision_summary: {decision_count: 0}, history_status: 'CURRENT', run_id: baseRun.run_id}], next_cursor: null});
-    renderPage(<Layer2EntitiesPage />, '/layer2/entities');
-    expect(await screen.findByText('Kết quả xử lý M05')).toBeInTheDocument();
-    expect(await screen.findByText('Đây là output batch, không phải canonical entity')).toBeInTheDocument();
-    expect(await screen.findByText('Chưa có pair decision')).toBeInTheDocument();
+    fireEvent.click((await screen.findByText('Tiếp tục')).closest('button')!);
+    expect((await screen.findAllByText('Tiếp tục process từ chỗ dừng?')).length).toBeGreaterThan(0);
+    const resumeButtons = await screen.findAllByText('Tiếp tục');
+    fireEvent.click(resumeButtons.at(-1)!.closest('button')!);
+
+    await waitFor(() => expect(management.controlLayer2Run).toHaveBeenCalledWith(stopped.run_id, 'retry'));
   });
 
   it('renders an API error without inventing results', async () => {
@@ -193,11 +192,4 @@ describe('Layer 2 management pages', () => {
     expect(await screen.findByText('Không tải được dữ liệu Layer 2')).toBeInTheDocument();
   });
 
-  it('has no serious or critical accessibility violations on the M05 output view', async () => {
-    vi.mocked(management.getLayer2Entities).mockResolvedValue({items: [{projection_kind: 'M05_BATCH', artifact_id: 'batch-1', source_display_name: 'Kho bán hàng', asset_display_name: 'sales.customers', manifest_version: 2, mode: 'CONSERVATIVE_SINGLETON', decision_summary: {decision_count: 0}, history_status: 'CURRENT', run_id: baseRun.run_id}], next_cursor: null});
-    const {container} = renderPage(<Layer2EntitiesPage />, '/layer2/entities');
-    await screen.findByText('Chưa có pair decision');
-    const result = await axe.run(container);
-    expect(result.violations.filter(item => ['serious', 'critical'].includes(item.impact ?? ''))).toEqual([]);
-  }, 20_000);
 });

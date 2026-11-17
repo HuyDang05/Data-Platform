@@ -6,8 +6,8 @@ import {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {getLayer2RunAssets, getLayer2RunOutputsByModule, getLayer2Runs, getM04Observations, getM04OutputPage, getM04OutputSummary} from '../../api/management';
-import {formatM04Value} from './m04OutputModel';
-import type {M04Element, M04Field, M04FieldSummary, M04Output, M04OutputPage} from './m04OutputModel';
+import {formatM04Value, reviewReasonHelp, reviewReasonLabel} from './m04OutputModel';
+import type {M04Element, M04Field, M04FieldSummary, M04Output, M04OutputPage, M04ReviewReason, M04Summary} from './m04OutputModel';
 import type {Layer2Artifact, Layer2Asset} from './model';
 import {ShortId, StatusTag} from './Layer2Ui';
 
@@ -42,6 +42,27 @@ function CompletenessTag({value}: {value: string}) {
   return <Tag color={meta.color}>{meta.label}</Tag>;
 }
 
+const reasonColor = (code: string) => code.startsWith('DUPLICATE_') ? 'purple' : code === 'UNMAPPED_ENUM' ? 'orange' : code === 'UNMAPPED_FIELD' ? 'gold' : 'red';
+
+function ReviewReasonTag({reason}: {reason: M04ReviewReason}) {
+  return <Tooltip title={reviewReasonHelp(reason)}><Tag color={reasonColor(reason.code)}>{reviewReasonLabel(reason)}</Tag></Tooltip>;
+}
+
+/** Specific review status: “Đầy đủ”, or one tag per concrete review reason. */
+function ReviewStatus({output}: {output: M04Output}) {
+  if (output.completeness !== 'REVIEW_REQUIRED') {
+    const primary = (output.duplicate_group_ids ?? []).length > 0;
+    return primary
+      ? <Tooltip title="Bản gốc (đến trước) của một nhóm trùng; các bản lặp phía sau mang nhãn “Bản lặp của …”."><Tag color="success">Đầy đủ</Tag></Tooltip>
+      : <CompletenessTag value={output.completeness} />;
+  }
+  if (!output.review_reasons.length) return <CompletenessTag value={output.completeness} />;
+  return <Space size={[0, 4]} wrap>{output.review_reasons.map((reason, index) => <ReviewReasonTag key={`${reason.code}-${reason.canonical_path ?? ''}-${index}`} reason={reason} />)}</Space>;
+}
+
+const reviewSummaryText = (output: M04Output) =>
+  output.completeness !== 'REVIEW_REQUIRED' ? '' : ` — ${output.review_reasons.map(reviewReasonLabel).join('; ') || 'cần review'}`;
+
 function FieldValue({field}: {field: M04Field}) {
   if (field.state !== 'VALID') return <FieldStateTag state={field.state} />;
   const text = formatM04Value(field.display_value);
@@ -57,17 +78,91 @@ function JsonBlock({value}: {value: unknown}) {
   </div>;
 }
 
+const changeMeta: Record<string, {label: string; color: string; help: string}> = {
+  UNCHANGED: {label: 'Giữ nguyên', color: 'default', help: 'Giá trị sau M04 giống hệt giá trị gốc.'},
+  TRANSFORMED: {label: 'Đã chuẩn hóa', color: 'blue', help: 'M04 đã đổi định dạng/kiểu (ví dụ thêm đơn vị tiền tệ, chuẩn E.164, chuẩn UTC, NFC, cắt khoảng trắng).'},
+  ABSENT_IN_SOURCE: {label: 'Không có trong nguồn', color: 'default', help: 'Bản ghi gốc không có trường này → MISSING.'},
+  INVALID: {label: 'Bị đánh không hợp lệ', color: 'error', help: 'Giá trị gốc sai định dạng hoặc nằm ngoài tập giá trị policy cho phép; M04 không đoán giá trị.'},
+  EXPLICIT_NULL: {label: 'Null giữ nguyên', color: 'purple', help: 'Nguồn ghi null; M04 giữ trạng thái null.'},
+  EMPTY: {label: 'Rỗng', color: 'gold', help: 'Nguồn là chuỗi/mảng rỗng.'},
+  WHITESPACE: {label: 'Chỉ khác khoảng trắng', color: 'blue', help: 'Nội dung chữ giữ nguyên; M04 chỉ cắt/gộp khoảng trắng, xuống dòng.'},
+  UNICODE: {label: 'Chuẩn Unicode NFC', color: 'blue', help: 'Ký tự có dấu được chuẩn về dạng NFC; nhìn giống nhau nhưng mã khác.'},
+  UNICODE_AND_WHITESPACE: {label: 'NFC + khoảng trắng', color: 'blue', help: 'Chuẩn Unicode NFC và cắt/gộp khoảng trắng.'},
+  CONTENT: {label: 'Nội dung khác', color: 'orange', help: 'Văn bản khác về nội dung.'},
+};
+
+function ChangeTag({change}: {change?: string | null}) {
+  if (!change) return <Tag>—</Tag>;
+  const meta = changeMeta[change] ?? {label: change, color: 'default', help: change};
+  return <Tooltip title={meta.help}><Tag color={meta.color}>{meta.label}</Tag></Tooltip>;
+}
+
+/** Make whitespace visible so a trimmed newline is not an invisible change. */
+function VisibleText({text}: {text: string}) {
+  return <span className="m04-visible-text">{text.replace(/\n/g, '↵\n').replace(/\t/g, '→')}</span>;
+}
+
+function SourceValue({field}: {field: M04Field}) {
+  if (!field.source_present) return <Typography.Text type="secondary">(không có)</Typography.Text>;
+  if (field.source_value === null || field.source_value === undefined) return <Typography.Text type="secondary">null</Typography.Text>;
+  return <Typography.Text>{formatM04Value(field.source_value)}</Typography.Text>;
+}
+
 function FieldTable({fields}: {fields: M04Field[]}) {
+  const withSource = fields.some(field => field.change !== undefined);
   const columns: ColumnsType<M04Field> = [
     {title: 'Trường chuẩn (canonical path)', dataIndex: 'canonical_path', render: value => <Typography.Text code>{String(value)}</Typography.Text>},
-    {title: 'Trạng thái', dataIndex: 'state', render: value => <FieldStateTag state={String(value)} />},
-    {title: 'Kiểu', dataIndex: 'value_kind', render: value => value ?? '—'},
-    {title: 'Giá trị chuẩn hóa', render: (_, row) => row.state === 'VALID' ? <Typography.Text>{formatM04Value(row.display_value)}</Typography.Text> : (row.empty_subtype ?? '—')},
+    ...(withSource ? [
+      {title: 'Giá trị gốc (trước M04)', key: 'source', render: (_: unknown, row: M04Field) => <SourceValue field={row} />},
+      {title: 'Kiểu gốc', dataIndex: 'source_type', render: (value: unknown) => value ? <Tag>{String(value)}</Tag> : '—'},
+    ] : []),
+    {title: withSource ? 'Giá trị sau M04' : 'Giá trị chuẩn hóa', render: (_, row) => row.state === 'VALID' ? <Typography.Text>{formatM04Value(row.display_value)}</Typography.Text> : <FieldStateTag state={row.state} />},
+    {title: 'Kiểu canonical', dataIndex: 'value_kind', render: value => value ?? '—'},
+    ...(withSource ? [{title: 'Thay đổi', key: 'change', render: (_: unknown, row: M04Field) => <ChangeTag change={row.change} />}] : [{title: 'Trạng thái', dataIndex: 'state', render: (value: unknown) => <FieldStateTag state={String(value)} />}]),
     {title: 'Trường nguồn', dataIndex: 'source_paths', render: (value: string[]) => value.map(item => <Tag key={item}>{item}</Tag>)},
     {title: 'Rule mapping', dataIndex: 'mapping_rule_id', render: value => value ?? '—'},
-    {title: 'Lý do biến đổi', dataIndex: 'transformation_reason'},
   ];
-  return <Table rowKey="field_id" size="small" pagination={false} columns={columns} dataSource={fields} scroll={{x: 1000}} />;
+  return <Table rowKey="field_id" size="small" pagination={false} columns={columns} dataSource={fields} scroll={{x: 1100}} />;
+}
+
+function RecordCompare({page}: {page: M04OutputPage}) {
+  const [index, setIndex] = useState(0);
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const output = page.items[Math.min(index, page.items.length - 1)];
+  if (!output) return <Empty description="Không có output trên trang này" />;
+  const fields = onlyChanged ? output.fields.filter(field => field.change !== 'UNCHANGED') : output.fields;
+  const counts = output.fields.reduce<Record<string, number>>((acc, field) => {const key = field.change ?? '—'; acc[key] = (acc[key] ?? 0) + 1; return acc;}, {});
+  return <Space orientation="vertical" size="middle" style={{width: '100%'}}>
+    <Alert type="info" showIcon title="So sánh bản ghi trước và sau M04" description="Cột “Giá trị gốc” lấy trực tiếp từ envelope M02 (dữ liệu đọc từ MongoDB, chưa xử lý). Cột “Giá trị sau M04” là output chuẩn hóa. Cặp ghép theo source_record_id, không suy đoán." />
+    <Space wrap>
+      <Select style={{minWidth: 220}} value={Math.min(index, page.items.length - 1)} onChange={setIndex} aria-label="Chọn bản ghi để so sánh" options={page.items.map((item, itemIndex) => ({value: itemIndex, label: `Bản ghi #${item.position + 1}${reviewSummaryText(item)}`}))} />
+      <Switch checked={onlyChanged} onChange={setOnlyChanged} aria-label="Chỉ hiện trường có thay đổi" /><span>Ẩn các trường giữ nguyên</span>
+      {Object.entries(counts).map(([change, count]) => <span key={change}><ChangeTag change={change === '—' ? null : change} />{count}</span>)}
+    </Space>
+    {output.source_available === false && <Alert type="warning" showIcon title="Không tìm thấy bản ghi gốc M02 tương ứng" />}
+    <FieldTable fields={fields} />
+    <Row gutter={[12, 12]}>
+      <Col xs={24} lg={12}><Card size="small" title="TRƯỚC — bản ghi gốc M02 (MongoDB)"><JsonBlock value={output.source_document ?? null} /></Card></Col>
+      <Col xs={24} lg={12}><Card size="small" title="SAU — giá trị chuẩn hóa M04"><JsonBlock value={output.values ?? {}} /></Card></Col>
+    </Row>
+  </Space>;
+}
+
+function DocumentCompare({output}: {output: M04Output}) {
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const elements = (output.elements ?? []).filter(element => !onlyChanged || element.text_changed);
+  const changed = (output.elements ?? []).filter(element => element.text_changed).length;
+  return <Space orientation="vertical" size="middle" style={{width: '100%'}}>
+    <Alert type="info" showIcon title="So sánh văn bản trước và sau M04" description="“Trước” là văn bản M03 trích xuất từ PDF (ký tự ↵ là xuống dòng, → là tab, để thấy được khoảng trắng). “Sau” là văn bản M04 đã chuẩn hóa. Ghép theo source_document_element_id." />
+    <Space wrap><Switch checked={onlyChanged} onChange={setOnlyChanged} aria-label="Chỉ hiện element có thay đổi" /><span>Chỉ hiện element có thay đổi ({changed}/{output.elements?.length ?? 0})</span></Space>
+    <Table rowKey="document_element_id" size="small" dataSource={elements} pagination={{pageSize: 50}} scroll={{x: 1000}} columns={[
+      {title: '#', dataIndex: 'reading_order', width: 60},
+      {title: 'Loại', width: 130, render: (_, row: M04Element) => <Space orientation="vertical" size={0}><Tag>{row.source_kind ?? '—'}</Tag><Typography.Text type="secondary">→ {row.element_kind}</Typography.Text></Space>},
+      {title: 'TRƯỚC — văn bản M03', render: (_, row: M04Element) => row.source_text == null ? <Typography.Text type="secondary">(không có)</Typography.Text> : <VisibleText text={row.source_text} />},
+      {title: 'SAU — văn bản M04', dataIndex: 'text', render: value => <VisibleText text={String(value)} />},
+      {title: 'Thay đổi', width: 150, render: (_, row: M04Element) => <ChangeTag change={row.text_changed ? row.text_change_kind : 'UNCHANGED'} />},
+    ]} />
+  </Space>;
 }
 
 function RecordDrawer({output, onClose}: {output?: M04Output; onClose: () => void}) {
@@ -77,7 +172,7 @@ function RecordDrawer({output, onClose}: {output?: M04Output; onClose: () => voi
         {key: 'output', label: 'Output ID', children: <ShortId value={output.output_id} label="output ID" />},
         ...(output.source_record_id ? [{key: 'source', label: 'Source record ID', children: <ShortId value={output.source_record_id} label="source record ID" />}] : []),
         ...(output.document_version_id ? [{key: 'document', label: 'Document version ID', children: <ShortId value={output.document_version_id} label="document version ID" />}] : []),
-        {key: 'completeness', label: 'Mức đầy đủ', children: <CompletenessTag value={output.completeness} />},
+        {key: 'completeness', label: 'Trạng thái / lý do review', children: <ReviewStatus output={output} />},
         ...(output.rejected !== undefined ? [{key: 'rejected', label: 'Bị loại', children: output.rejected ? <Tag color="error">Có · {(output.rejection_codes ?? []).join(', ')}</Tag> : <Tag>Không</Tag>}] : []),
         ...(output.duplicate_group_ids ? [{key: 'duplicates', label: 'Nhóm nghi trùng', children: output.duplicate_group_ids.length ? output.duplicate_group_ids.map(item => <ShortId key={item} value={item} label="duplicate group" />) : 'Không'}] : []),
         {key: 'policy', label: 'Normalization policy', children: output.normalization_policy},
@@ -105,7 +200,7 @@ function RecordTable({page, onOpen}: {page: M04OutputPage; onOpen: (output: M04O
   const visible = onlyPopulated ? paths.filter(path => populated.has(path)) : paths;
   const columns: ColumnsType<M04Output> = [
     {title: '#', dataIndex: 'position', fixed: 'left', width: 70, render: value => Number(value) + 1},
-    {title: 'Mức đầy đủ', dataIndex: 'completeness', width: 120, render: value => <CompletenessTag value={String(value)} />},
+    {title: 'Trạng thái / lý do', dataIndex: 'completeness', width: 260, render: (_, row) => <ReviewStatus output={row} />},
     ...visible.map(path => ({
       title: <Typography.Text code>{path}</Typography.Text>,
       key: path,
@@ -148,6 +243,18 @@ function PageSchema({items}: {items: M04Output[]}) {
   </Space>;
 }
 
+function ReviewReasonSummary({data}: {data: M04Summary}) {
+  if (!data.review_reasons.length) return <Alert type="success" showIcon title="Không có bản ghi nào cần review trong batch này" />;
+  return <Card size="small" title="Lý do cần review (toàn batch)">
+    <Table rowKey={row => `${row.code}|${row.path ?? ''}|${row.expected_type ?? ''}`} size="small" pagination={false} dataSource={data.review_reasons} scroll={{x: 800}} columns={[
+      {title: 'Nhãn', render: (_, row) => <ReviewReasonTag reason={{code: row.code, canonical_path: row.path, expected_type: row.expected_type, related_source_id: row.code === 'DUPLICATE_REPLAY' ? '…' : null}} />},
+      {title: 'Mã', dataIndex: 'code', render: value => <Typography.Text code>{String(value)}</Typography.Text>},
+      {title: 'Số bản ghi', dataIndex: 'count', render: (value: number) => value.toLocaleString('vi-VN')},
+      {title: 'Ví dụ (_id)', dataIndex: 'examples', render: (value: string[]) => value.length ? value.join(', ') : '—'},
+    ]} />
+  </Card>;
+}
+
 function BatchSummaryPanel({runId, artifactId, isDocument}: {runId: string; artifactId: string; isDocument: boolean}) {
   const [requested, setRequested] = useState(false);
   const query = useQuery({queryKey: ['layer2', 'm04-output', runId, artifactId, 'summary'], queryFn: () => getM04OutputSummary(runId, artifactId), enabled: requested, staleTime: Infinity});
@@ -172,7 +279,8 @@ function BatchSummaryPanel({runId, artifactId, isDocument}: {runId: string; arti
         ? <><Col xs={12} md={6}><Card size="small"><Statistic title="Tổng element" value={data.element_count} /></Card></Col><Col xs={12} md={6}><Card size="small"><Statistic title="Số ký tự văn bản" value={data.text_characters} /></Card></Col><Col xs={12} md={6}><Card size="small"><Statistic title="Loại element" value={Object.entries(data.element_kinds).map(([kind, count]) => `${kind}: ${count}`).join(' · ') || '—'} valueStyle={{fontSize: 14}} /></Card></Col></>
         : <><Col xs={12} md={6}><Card size="small"><Statistic title="Bị loại (rejected)" value={data.rejected} /></Card></Col><Col xs={12} md={6}><Card size="small"><Statistic title="Thuộc nhóm nghi trùng" value={data.duplicate_flagged} /></Card></Col><Col xs={12} md={6}><Card size="small"><Statistic title="Trường không có giá trị hợp lệ nào" value={noValid} suffix={`/ ${data.fields.length}`} /></Card></Col></>}
     </Row>
-    <Space wrap>Mức đầy đủ: {Object.entries(data.completeness).map(([value, count]) => <span key={value}><CompletenessTag value={value} />{count.toLocaleString('vi-VN')}</span>)}</Space>
+    <Space wrap>Mức đầy đủ: {Object.entries(data.completeness).map(([value, count]) => <span key={value}><CompletenessTag value={value} />{count.toLocaleString('vi-VN')}</span>)}{data.duplicate_primary > 0 && <Typography.Text type="secondary">· trong đó {data.duplicate_primary.toLocaleString('vi-VN')} bản gốc của nhóm trùng vẫn “Đầy đủ”</Typography.Text>}</Space>
+    <ReviewReasonSummary data={data} />
     {!isDocument && noValid > 0 && <Alert type="warning" showIcon title={`${noValid}/${data.fields.length} trường chuẩn không có giá trị hợp lệ nào trong toàn batch`} description="Thường do mapping policy đang áp dụng không khớp tên trường của collection này (trường nguồn không tồn tại → MISSING) hoặc giá trị nguồn không đúng định dạng/tập giá trị mà policy yêu cầu (→ INVALID). Đối chiếu cột “Trường nguồn” với dữ liệu MongoDB thực tế." />}
     <Table rowKey="canonical_path" size="small" pagination={false} columns={columns} dataSource={data.fields} scroll={{x: 1100}} />
   </Space>;
@@ -237,10 +345,12 @@ function M04BatchViewer({runId, artifactId}: {runId: string; artifactId: string}
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState<M04Output>();
   const [jsonIndex, setJsonIndex] = useState(0);
+  const [activeTab, setActiveTab] = useState<string>();
+  const includeSource = activeTab === 'compare';
   const cursor = cursors[cursors.length - 1] ?? null;
   const query = useQuery({
-    queryKey: ['layer2', 'm04-output', runId, artifactId, cursor, pageSize],
-    queryFn: () => getM04OutputPage(runId, artifactId, cursor, pageSize),
+    queryKey: ['layer2', 'm04-output', runId, artifactId, cursor, pageSize, includeSource],
+    queryFn: () => getM04OutputPage(runId, artifactId, cursor, pageSize, includeSource),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   });
@@ -283,8 +393,15 @@ function M04BatchViewer({runId, artifactId}: {runId: string; artifactId: string}
         {key: 'root', label: 'Root checksum', children: <ShortId value={page.root_checksum} label="root checksum" />},
         {key: 'step', label: 'Step run', children: <ShortId value={page.step_run_id} label="step run ID" />},
       ]} />
-      <Tabs items={[
+      <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
         ...(isDocument ? documentTabs : recordTabs),
+        {key: 'compare', label: 'So sánh trước / sau M04', children: <Space orientation="vertical" style={{width: '100%'}}>
+          {page.source_error && <Alert type="error" showIcon title="Không đọc được dữ liệu gốc" description={page.source_error} />}
+          {!page.source_included && !page.source_error && query.isFetching && <Card loading title="Đang đọc dữ liệu gốc từ M02/M03…" />}
+          {page.source_included && (isDocument
+            ? page.items.map(item => <DocumentCompare key={item.output_id} output={item} />)
+            : <Space orientation="vertical" style={{width: '100%'}}>{pager}<RecordCompare page={page} /></Space>)}
+        </Space>},
         {key: 'summary', label: 'Thống kê toàn batch', children: <BatchSummaryPanel runId={runId} artifactId={artifactId} isDocument={isDocument} />},
         {key: 'observations', label: 'Observations', children: <ObservationPanel runId={runId} assetId={page.asset_id} />},
         {key: 'json', label: 'JSON output chuẩn', children: jsonTab},

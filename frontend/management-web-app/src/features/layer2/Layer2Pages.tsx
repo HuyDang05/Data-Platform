@@ -1,12 +1,12 @@
-import {AlertOutlined, ApartmentOutlined, DatabaseOutlined, DeleteOutlined, FileSearchOutlined, HistoryOutlined, NodeIndexOutlined, ReloadOutlined, SafetyCertificateOutlined} from '@ant-design/icons';
+import {AlertOutlined, ApartmentOutlined, CaretRightOutlined, DatabaseOutlined, DeleteOutlined, FileSearchOutlined, HistoryOutlined, NodeIndexOutlined, ReloadOutlined, SafetyCertificateOutlined} from '@ant-design/icons';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Alert, App, Button, Card, Col, Descriptions, Drawer, Empty, Input, Progress, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography} from 'antd';
 import type {ColumnsType} from 'antd/es/table';
 import {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Link, useNavigate, useParams} from 'react-router-dom';
-import {controlLayer2Run, deleteLayer2Process, getLayer2Capabilities, getLayer2Entities, getLayer2Overview, getLayer2Run, getLayer2RunAssets, getLayer2RunOutputs, getLayer2Runs, getLayer2RunSteps} from '../../api/management';
-import type {Layer2Artifact, Layer2Asset, Layer2Entity, Layer2Run, Layer2Step} from './model';
+import {controlLayer2Run, deleteLayer2Process, getLayer2Capabilities, getLayer2Overview, getLayer2Run, getLayer2RunAssets, getLayer2RunOutputs, getLayer2Runs, getLayer2RunSteps} from '../../api/management';
+import type {Layer2Artifact, Layer2Asset, Layer2Run, Layer2Step} from './model';
 import {artifactLabels, groupRunLineages, HelpLabel, OperationLabel, ShortId, StatusTag, terminalStepCount, totalStepCount} from './Layer2Ui';
 
 const failure = (error: Error) => <Alert type="error" showIcon title="Không tải được dữ liệu Layer 2" description={error.message} />;
@@ -17,12 +17,24 @@ const moduleNames: Record<string, string> = {
 };
 const dataKindLabel = (kind: string) => kind === 'MONGODB_DOCUMENTS' ? 'MongoDB collection' : kind === 'FILE_BYTES' ? 'Tệp tài liệu' : kind;
 const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Không có dữ liệu';
-type ProcessAction = 'restart' | 'delete';
+type ProcessAction = 'restart' | 'retry' | 'delete';
+/** A stopped attempt can continue: committed steps are reused, the rest run again. */
+const resumableStates = new Set(['FAILED', 'CANCELLED']);
+const actionSuccess: Record<ProcessAction, string> = {
+  delete: 'Đã xóa process',
+  restart: 'Đã tạo process mới chạy lại từ đầu',
+  retry: 'Đã tạo attempt mới tiếp tục từ chỗ dừng (giữ các bước đã hoàn tất)',
+};
+const runProcessAction = (runId: string, action: ProcessAction) => action === 'delete' ? deleteLayer2Process(runId) : controlLayer2Run(runId, action);
+const resumeConfirmation = {
+  title: 'Tiếp tục process từ chỗ dừng?',
+  content: 'Backend tạo attempt mới: mọi bước đã hoàn tất và đã commit kết quả (M02–M05) được giữ nguyên, chỉ các bước bị dừng/lỗi chạy lại. Attempt mới có deadline mới. Nếu M05 là bước thủ công, hãy mở lại cohort ở trang Entity resolution sau đó.',
+  okText: 'Tiếp tục',
+};
 
 function PageHeading({eyebrow, title, description, actions}: {eyebrow: string; title: string; description: string; actions?: ReactNode}) {
   return <div className="page-heading"><div><Typography.Text className="eyebrow">{eyebrow}</Typography.Text><Typography.Title level={1}>{title}</Typography.Title><Typography.Paragraph>{description}</Typography.Paragraph></div>{actions}</div>;
 }
-
 export function Layer2OverviewPage() {
   const query = useQuery({queryKey: ['layer2', 'overview'], queryFn: getLayer2Overview, refetchInterval: 5000});
   const capabilities = useQuery({queryKey: ['layer2', 'capabilities'], queryFn: getLayer2Capabilities, refetchInterval: 10000});
@@ -70,18 +82,20 @@ export function Layer2RunListPage() {
   const allLineages = useMemo(() => groupRunLineages(query.data?.items ?? []), [query.data]);
   const lineages = useMemo(() => allLineages.filter(({latest}) => (!stateFilter || latest.state === stateFilter) && (!search || `${latest.source_display_name ?? ''} ${latest.source_id ?? ''} ${latest.manifest_version ?? ''}`.toLowerCase().includes(search.toLowerCase()))), [allLineages, search, stateFilter]);
   const command = useMutation({
-    mutationFn: ({runId, action}: {runId: string; action: ProcessAction}) => action === 'delete' ? deleteLayer2Process(runId) : controlLayer2Run(runId, 'restart'),
+    mutationFn: ({runId, action}: {runId: string; action: ProcessAction}) => runProcessAction(runId, action),
     onSuccess: async (_, variables) => {
-      void message.success(variables.action === 'delete' ? 'Đã xóa process' : 'Đã tạo process mới chạy lại từ đầu');
+      void message.success(actionSuccess[variables.action]);
       await cache.invalidateQueries({queryKey: ['layer2', 'runs']});
     },
   });
   const confirmRowAction = (run: Layer2Run, action: ProcessAction) => modal.confirm({
-    title: action === 'delete' ? 'Xóa toàn bộ process này?' : 'Chạy lại process từ đầu?',
+    title: action === 'delete' ? 'Xóa toàn bộ process này?' : action === 'retry' ? resumeConfirmation.title : 'Chạy lại process từ đầu?',
     content: action === 'delete'
       ? 'Toàn bộ attempt, step, checkpoint và lịch sử điều khiển của process sẽ bị xóa. Manifest và dữ liệu nguồn không bị xóa; bạn có thể publish lại manifest sau đó.'
-      : 'Backend tự tìm attempt hiện hành, đóng nó nếu cần và tạo attempt mới với toàn bộ bước bắt đầu lại từ PENDING.',
-    okText: action === 'delete' ? 'Xóa process' : 'Chạy lại process',
+      : action === 'retry'
+        ? resumeConfirmation.content
+        : 'Backend tự tìm attempt hiện hành, đóng nó nếu cần và tạo attempt mới với toàn bộ bước bắt đầu lại từ PENDING.',
+    okText: action === 'delete' ? 'Xóa process' : action === 'retry' ? resumeConfirmation.okText : 'Chạy lại process',
     okButtonProps: {danger: action === 'delete'},
     cancelText: 'Hủy',
     onOk: () => command.mutateAsync({runId: run.run_id, action}),
@@ -104,7 +118,8 @@ export function Layer2RunListPage() {
     {title: 'Replay', render: (_, row) => <Tag icon={<HistoryOutlined />}>{row.attempts.length} attempt</Tag>},
     {title: 'Điều khiển', render: (_, row) => <Space wrap size="small">
       <Button danger size="small" icon={<DeleteOutlined />} loading={command.isPending} onClick={() => confirmRowAction(row.latest, 'delete')}>Xóa process</Button>
-      <Button size="small" type="primary" icon={<ReloadOutlined />} loading={command.isPending} onClick={() => confirmRowAction(row.latest, 'restart')}>Chạy lại process</Button>
+      {resumableStates.has(row.latest.state) && <Button size="small" type="primary" icon={<CaretRightOutlined />} loading={command.isPending} onClick={() => confirmRowAction(row.latest, 'retry')}>Tiếp tục</Button>}
+      <Button size="small" type={resumableStates.has(row.latest.state) ? 'default' : 'primary'} icon={<ReloadOutlined />} loading={command.isPending} onClick={() => confirmRowAction(row.latest, 'restart')}>Chạy lại process</Button>
     </Space>},
   ];
   return <div className="page-stack layer2-page">
@@ -186,14 +201,17 @@ function OutputTable({outputs, loading}: {outputs: Layer2Artifact[]; loading: bo
 function EntityResolutionPanel({steps, outputs, needsReview}: {steps: Layer2Step[]; outputs: Layer2Artifact[]; needsReview: number}) {
   const m05Steps = steps.filter(step => step.module_owner === 'L2-M05');
   const m05Outputs = outputs.filter(output => output.module_owner === 'L2-M05');
-  const snapshots = m05Outputs.reduce((sum, output) => sum + (output.resolution?.snapshots.length ?? 0), 0);
+  const snapshots = m05Outputs.reduce((sum, output) => sum + (output.resolution?.snapshot_count ?? 0), 0);
   const decisions = m05Outputs.reduce((sum, output) => sum + (output.decision_summary?.decision_count ?? 0), 0);
+  const automatic = m05Outputs.reduce((sum, output) => sum + (output.decision_summary?.AUTO_LINK ?? 0), 0);
+  const blocked = m05Outputs.reduce((sum, output) => sum + (output.decision_summary?.NO_LINK ?? 0), 0);
+  const relations = m05Outputs.reduce((sum, output) => sum + (output.decision_summary?.relation_count ?? 0), 0);
   return <Space orientation="vertical" size="large" style={{width: '100%'}}>
-    <Row gutter={[12, 12]}><Col xs={24} md={8}><Card><Statistic title="M05 steps thành công" value={m05Steps.filter(step => step.state === 'SUCCEEDED').length} suffix={`/ ${m05Steps.length}`} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Output batches M05" value={m05Outputs.length} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Canonical snapshots" value={snapshots} /></Card></Col></Row>
-    {m05Steps.length ? <Alert type="success" showIcon title="M05 đã được thực thi" description="M05 hoàn thành ở chế độ bảo thủ. Hệ thống tạo canonical snapshot ổn định theo từng normalized input và chưa tự động merge record khi thiếu evidence." /> : <Alert type="info" showIcon title="M05 chưa chạy trong run này" />}
+    <Row gutter={[12, 12]}><Col xs={24} md={8}><Card><Statistic title="M05 steps thành công" value={m05Steps.filter(step => step.state === 'SUCCEEDED').length} suffix={`/ ${m05Steps.length}`} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Output batches M05" value={m05Outputs.length} /></Card></Col><Col xs={24} md={8}><Card><Statistic title="Snapshot thực thể" value={snapshots} /></Card></Col></Row>
+    {m05Steps.length ? <Alert type="success" showIcon title="M05 đã được thực thi" description={<span>Liên kết tự động chỉ khi trùng mã định danh tin cậy hoặc tham chiếu mã chính xác; trường hợp mơ hồ được đưa ra người duyệt. <Link to="/layer2/entities">Xem kết quả hợp nhất thực thể</Link></span>} /> : <Alert type="info" showIcon title="M05 chưa chạy trong run này" />}
     <Descriptions bordered column={{xs: 1, md: 2}} items={[
-      {key: 'mode', label: 'Chế độ', children: 'Conservative singleton'}, {key: 'autolink', label: 'Tự động liên kết', children: 'Đang tắt'},
-      {key: 'decisions', label: 'Pair decisions', children: decisions ? `${decisions} quyết định` : 'Chưa có quyết định liên kết cặp record trong output này.'},
+      {key: 'mode', label: 'Chế độ', children: 'Tất định (mã tin cậy) + người duyệt cho ca mơ hồ'}, {key: 'autolink', label: 'Tự động liên kết', children: `${automatic.toLocaleString('vi-VN')} quyết định · ${relations.toLocaleString('vi-VN')} quan hệ`},
+      {key: 'decisions', label: 'Pair decisions', children: decisions ? `${decisions.toLocaleString('vi-VN')} quyết định (${blocked.toLocaleString('vi-VN')} bị chặn vì xung đột)` : 'Chưa có quyết định liên kết cặp record trong output này.'},
       {key: 'review', label: 'Cần human review', children: needsReview ? needsReview : 'Không có dữ liệu NEEDS_REVIEW'},
     ]} />
     {!!needsReview && <Alert type="warning" showIcon title="Có kết quả cần human review" description={<span>M08 sở hữu durable review workflow. <Link to="/layer2/reviews">Mở review queue</Link> để claim và quyết định theo quyền hiện tại.</span>} />}
@@ -211,8 +229,8 @@ export function Layer2RunDetailPage() {
   const steps = useQuery({queryKey: ['layer2', 'runs', runId, 'steps'], queryFn: () => getLayer2RunSteps(runId)});
   const assets = useQuery({queryKey: ['layer2', 'runs', runId, 'assets'], queryFn: () => getLayer2RunAssets(runId)});
   const outputs = useQuery({queryKey: ['layer2', 'runs', runId, 'outputs'], queryFn: () => getLayer2RunOutputs(runId), enabled: activeTab === 'outputs' || activeTab === 'resolution'});
-  const command = useMutation({mutationFn: (action: ProcessAction) => action === 'delete' ? deleteLayer2Process(runId) : controlLayer2Run(runId, 'restart'), onSuccess: (result, action) => {
-    void message.success(action === 'delete' ? 'Đã xóa process' : 'Đã tạo process mới chạy lại từ đầu');
+  const command = useMutation({mutationFn: (action: ProcessAction) => runProcessAction(runId, action), onSuccess: (result, action) => {
+    void message.success(actionSuccess[action]);
     void cache.invalidateQueries({queryKey: ['layer2', 'runs']});
     if (action === 'delete') navigate('/layer2/runs');
     else if (result && typeof result === 'object' && 'run_id' in result && typeof result.run_id === 'string') navigate(`/layer2/runs/${result.run_id}`);
@@ -230,11 +248,13 @@ export function Layer2RunDetailPage() {
     return {module, total: summary?.total ?? owned.length, succeeded: summary?.succeeded ?? owned.filter(step => step.state === 'SUCCEEDED').length, outputs: owned.reduce((sum, step) => sum + step.output_count, 0)};
   });
   const confirmDelete = () => modal.confirm({title: 'Xóa toàn bộ process này?', width: 620, content: <Space orientation="vertical"><strong>Thao tác này xóa toàn bộ attempt thuộc cùng process, kể cả khi bạn đang mở một attempt lịch sử.</strong><span>Step, checkpoint, liên kết output và khóa chống publish trùng của process sẽ được dọn khỏi Layer 2.</span><span>Manifest và dữ liệu MongoDB/file nguồn không bị xóa. Sau đó bạn có thể publish lại manifest để tạo process mới.</span></Space>, okText: 'Xóa process', okButtonProps: {danger: true}, cancelText: 'Hủy', onOk: () => command.mutateAsync('delete')});
+  const confirmResume = () => modal.confirm({title: resumeConfirmation.title, width: 620, content: resumeConfirmation.content, okText: resumeConfirmation.okText, cancelText: 'Hủy', onOk: () => command.mutateAsync('retry')});
   const confirmRestart = () => modal.confirm({title: 'Chạy lại process từ đầu?', width: 620, content: <Space orientation="vertical"><span>Backend tự tìm attempt hiện hành, kể cả khi trang đang mở là attempt lịch sử.</span><span>Attempt hiện hành được đóng nếu cần, sau đó process mới bắt đầu lại toàn bộ bước từ PENDING với effect key mới.</span><span>Manifest và dữ liệu MongoDB/file nguồn không bị xóa hoặc sửa.</span></Space>, okText: 'Chạy lại process', cancelText: 'Hủy', onOk: () => command.mutateAsync('restart')});
   return <div className="page-stack layer2-page">
     <PageHeading eyebrow={`LAYER 2 · ATTEMPT ${data.attempt_number}`} title={data.source_display_name ?? `Processing run ${runId.slice(0, 12)}`} description={`Manifest v${data.manifest_version ?? '—'} · ${data.asset_count} asset · ${data.is_latest_attempt ? 'Attempt hiện hành' : 'Attempt lịch sử'}`} actions={<Space wrap>
       <Button danger icon={<DeleteOutlined />} loading={command.isPending} onClick={confirmDelete}>Xóa process</Button>
-      <Button type="primary" icon={<ReloadOutlined />} loading={command.isPending} onClick={confirmRestart}>Chạy lại process</Button>
+      {data.is_latest_attempt && resumableStates.has(data.state) && <Button type="primary" icon={<CaretRightOutlined />} loading={command.isPending} onClick={confirmResume}>Tiếp tục</Button>}
+      <Button type={data.is_latest_attempt && resumableStates.has(data.state) ? 'default' : 'primary'} icon={<ReloadOutlined />} loading={command.isPending} onClick={confirmRestart}>Chạy lại process</Button>
     </Space>} />
     {!data.is_latest_attempt && <Alert type="warning" showIcon title="Đây là attempt lịch sử" description={<span>Attempt hiện hành là <Link to={`/layer2/runs/${data.latest_run_id}`}>{data.latest_run_id?.slice(0, 12)}</Link>.</span>} />}
     <Alert type={data.completion_label?.toUpperCase().includes('FINAL') ? 'success' : 'info'} showIcon title={data.completion_label || 'Chưa có nhãn hoàn tất từ backend'} description="Trạng thái SUCCEEDED của processing run không tự động đồng nghĩa final publication đã PUBLISHED. Hãy kiểm tra authoritative manifest và durable receipts." action={<Link to="/layer2/publication">Mở publication</Link>} />
@@ -259,34 +279,5 @@ export function Layer2RunDetailPage() {
       {key: 'outputs', label: 'Outputs & provenance', children: <OutputTable outputs={outputs.data?.items ?? []} loading={outputs.isLoading} />},
       {key: 'resolution', label: 'Entity Resolution', children: <EntityResolutionPanel steps={steps.data?.items ?? []} outputs={outputs.data?.items ?? []} needsReview={data.needs_review} />},
     ]} />
-  </div>;
-}
-
-export function Layer2EntitiesPage() {
-  const [includeHistory, setIncludeHistory] = useState(false);
-  const query = useQuery({queryKey: ['layer2', 'entities', includeHistory], queryFn: () => getLayer2Entities(includeHistory)});
-  const items = (query.data?.items ?? []) as Layer2Entity[];
-  const hasCanonical = items.some(item => item.projection_kind === 'CANONICAL_ENTITY');
-  const canonicalColumns: ColumnsType<Layer2Entity> = [
-    {title: 'Entity ID', dataIndex: 'entity_id', render: value => <ShortId value={String(value)} label="entity ID" />},
-    {title: 'Loại thực thể', dataIndex: 'entity_type'}, {title: 'Phiên bản', dataIndex: 'entity_version', render: value => `v${value}`},
-    {title: 'Records liên kết', dataIndex: 'linked_record_count'}, {title: 'Nguồn', dataIndex: 'source_display_name'},
-    {title: 'Asset', dataIndex: 'asset_display_name'}, {title: 'Trạng thái', dataIndex: 'history_status', render: value => value === 'CURRENT' ? <Tag color="success">Hiện hành</Tag> : <Tag>Lịch sử</Tag>},
-    {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>Mở run</Link>},
-  ];
-  const batchColumns: ColumnsType<Layer2Entity> = [
-    {title: 'Output artifact', dataIndex: 'artifact_id', render: value => <ShortId value={String(value)} label="artifact ID" />},
-    {title: 'Nguồn / asset', render: (_, row) => `${String(row.source_display_name ?? 'Không có tên nguồn')} · ${String(row.asset_display_name ?? 'Không có tên asset')}`},
-    {title: 'Manifest', dataIndex: 'manifest_version', render: value => `v${String(value ?? '—')}`},
-    {title: 'Chế độ', dataIndex: 'mode', render: value => value === 'CONSERVATIVE_SINGLETON' ? 'Bảo thủ / singleton' : String(value ?? 'Không có dữ liệu')},
-    {title: 'Pair decisions', render: (_, row) => Number((row.decision_summary as Record<string, number> | null)?.decision_count ?? 0) ? `${Number((row.decision_summary as Record<string, number>).decision_count)} quyết định` : 'Chưa có pair decision'},
-    {title: 'Trạng thái', dataIndex: 'history_status', render: value => value === 'CURRENT' ? <Tag color="success">Hiện hành</Tag> : <Tag>Lịch sử</Tag>},
-    {title: 'Run', dataIndex: 'run_id', render: value => <Link to={`/layer2/runs/${value}`}>Mở run</Link>},
-  ];
-  return <div className="page-stack layer2-page">
-    <PageHeading eyebrow="LAYER 2 · M05" title={hasCanonical ? 'Entity Explorer' : 'Kết quả xử lý M05'} description={hasCanonical ? 'Canonical entity snapshots thực sự được đọc từ public M05 output; không suy diễn từ artifact metadata.' : 'Runtime hiện có M05 batch artifacts nhưng chưa cung cấp canonical entity projection cho các output này.'} actions={<Space><Switch checked={includeHistory} onChange={setIncludeHistory} aria-label="Hiển thị output lịch sử" /><span>Output lịch sử</span></Space>} />
-    {query.isError && failure(query.error)}
-    {!hasCanonical && !query.isLoading && <Alert type="info" showIcon title="Đây là output batch, không phải canonical entity" description="Không có Decision = UNAVAILABLE. Khi pair decision không tồn tại, console hiển thị rõ là chưa có pair decision." />}
-    <Table rowKey={row => String(row.entity_id ?? row.artifact_id)} loading={query.isLoading} dataSource={items} columns={hasCanonical ? canonicalColumns : batchColumns} scroll={{x: 1100}} locale={{emptyText: <Empty description="Chưa có output M05 hiện hành" />}} />
   </div>;
 }

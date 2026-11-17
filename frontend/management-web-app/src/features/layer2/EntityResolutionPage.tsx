@@ -2,6 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Alert, App, Button, Card, Checkbox, Col, Input, Progress, Row, Table, Tabs, Tag, Typography} from 'antd';
 import {useState} from 'react';
 import {evaluateEntityResolutionPolicy, getEntityResolutionCollection, getEntityResolutionReadiness, promoteEntityResolutionSegment, startEntityResolution, type EntityResolutionReadinessItem} from '../../api/management';
+import {EntityResolutionProgressPanel} from './EntityResolutionProgress';
 
 const collections = ['policies', 'assignments', 'gold-fixtures', 'promotions', 'members', 'candidates', 'decisions', 'review_requirements', 'snapshots', 'relations', 'transitions', 'evaluations'] as const;
 
@@ -40,14 +41,6 @@ function CollectionTable({collection}: {collection: string}) {
   return <Table rowKey={row => entityRowKey(collection, row)} loading={query.isLoading} dataSource={rows} columns={columns} scroll={{x: 1000}} locale={{emptyText: 'No governed records yet'}} />;
 }
 
-function SummaryCard({collection}: {collection: string}) {
-  const query = useQuery({
-    queryKey: ['layer2', 'entity-resolution', collection],
-    queryFn: () => getEntityResolutionCollection(collection),
-  });
-  return <Card><Typography.Text type="secondary">{collection.replaceAll('_', ' ')}</Typography.Text><Typography.Title level={2}>{query.data?.items.length ?? '—'}</Typography.Title></Card>;
-}
-
 const evaluationTemplate = JSON.stringify({policy_checksum: '', segment_id: '', calibration_fixture_checksum: '', held_out_fixture_checksum: '', calibration_cluster_ids: [], held_out_cluster_ids: [], positive_pairs: [], negative_pairs: [], predicted_links: [], candidates: []}, null, 2);
 const promotionTemplate = JSON.stringify({promotion_id: '', segment_id: '', policy_checksum: '', evaluation_checksum: '', state: 'PROMOTED', promotion_checksum: ''}, null, 2);
 
@@ -56,7 +49,8 @@ const blockingLabels: Record<string, string> = {
   NORMALIZATION_FAILED: 'M04 có dữ liệu lỗi hoặc bị cách ly',
   RUN_NOT_ACTIVE: 'Run không còn hoạt động',
   NORMALIZATION_INCOMPLETE: 'M04 chưa hoàn tất',
-  ENTITY_RESOLUTION_STARTED: 'M05 đã được bắt đầu',
+  ENTITY_RESOLUTION_STARTED: 'M05 đang chạy',
+  ENTITY_RESOLUTION_COMPLETED: 'M05 đã hoàn tất',
 };
 
 function EntityResolutionLauncher() {
@@ -88,7 +82,11 @@ function EntityResolutionLauncher() {
     },
     {
       title: 'Trạng thái',
-      render: (_: unknown, row: EntityResolutionReadinessItem) => row.ready ? <Tag color="green">Sẵn sàng</Tag> : <Tag color={row.m04_failed ? 'red' : 'default'}>{blockingLabels[row.blocking_reason ?? ''] ?? 'Đang chờ'}</Tag>,
+      render: (_: unknown, row: EntityResolutionReadinessItem) => row.ready
+        ? row.resumable
+          ? <Tag color="green">Sẵn sàng tiếp tục · M05 đã xong {row.m05_succeeded}/{row.m05_total}</Tag>
+          : <Tag color="green">Sẵn sàng</Tag>
+        : <Tag color={row.m04_failed ? 'red' : row.blocking_reason === 'ENTITY_RESOLUTION_COMPLETED' ? 'success' : 'default'}>{blockingLabels[row.blocking_reason ?? ''] ?? 'Đang chờ'}</Tag>,
     },
   ];
   const enoughSources = selected.length >= (query.data?.minimum_sources ?? 2);
@@ -132,8 +130,8 @@ export function Layer2EntityResolutionPage() {
   return <div className="page-stack layer2-page">
     <div className="page-heading"><div><Typography.Text className="eyebrow">LAYER 2 · M05 GOVERNANCE</Typography.Text><Typography.Title level={1}>Entity resolution</Typography.Title><Typography.Paragraph>Inspect policy-bound members, bounded candidates, decisions, canonical snapshots, and immutable evidence.</Typography.Paragraph></div><Tag color="gold">Review-only by default</Tag></div>
     <EntityResolutionLauncher />
+    <EntityResolutionProgressPanel />
     <Alert type="info" showIcon title="Đang chờ quy trình review của M08" description="Wave 3 chỉ cho phép đọc review requirement; các lệnh Approve và Reject chưa được cung cấp." />
-    <Row gutter={[16, 16]}>{['members', 'candidates', 'decisions', 'review_requirements'].map(name => <Col xs={24} md={6} key={name}><SummaryCard collection={name} /></Col>)}</Row>
     <Tabs items={[...collections.map(collection => ({key: collection, label: collection.replaceAll('_', ' '), children: <CollectionTable collection={collection} />})), {key: 'evaluation-controls', label: 'evaluation controls', children: <EvaluationControls />}]} />
   </div>;
 }

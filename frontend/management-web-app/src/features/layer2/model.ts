@@ -40,8 +40,7 @@ export const layer2ArtifactSchema = z.object({
   created_at: nullableString.optional(), is_current_attempt: z.boolean().optional(), history_status: z.string().optional(),
   decision_summary: z.record(z.string(), z.number()).nullable().optional(),
   resolution: z.object({
-    mode: z.string(), auto_link_enabled: z.boolean(), snapshots: z.array(z.record(z.string(), z.unknown())),
-    decisions: z.array(z.record(z.string(), z.unknown())),
+    mode: z.string(), auto_link_enabled: z.boolean(), snapshot_count: z.number().optional(), relation_count: z.number().optional(),
   }).nullable().optional(),
 }).passthrough();
 

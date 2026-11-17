@@ -11,7 +11,9 @@ import {
   ApprovalDetailPage, ApprovalListPage, AssetDetailPage, AssetExplorerPage,
   AuditPage, RunDetailPage, RunListPage,
 } from '../features/operations/OperationalPages';
-import {Layer2EntitiesPage, Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from '../features/layer2/Layer2Pages';
+import {Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from '../features/layer2/Layer2Pages';
+import {M05EntityDetailPage} from '../features/layer2/m05/EntityDetailPage';
+import {M05ResultsPage} from '../features/layer2/m05/EntityResultsPage';
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
 import {Layer2M04OutputPage} from '../features/layer2/M04OutputPage';
 import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
@@ -38,7 +40,8 @@ export const router = createBrowserRouter([
     {path: 'layer2', element: <Layer2OverviewPage />},
     {path: 'layer2/runs', element: <Layer2RunListPage />},
     {path: 'layer2/runs/:runId', element: <Layer2RunDetailPage />},
-    {path: 'layer2/entities', element: <Layer2EntitiesPage />},
+    {path: 'layer2/entities', element: <M05ResultsPage />},
+    {path: 'layer2/entities/:entityId', element: <M05EntityDetailPage />},
     {path: 'layer2/normalization', element: <Layer2NormalizationPage />},
     {path: 'layer2/m04-outputs', element: <Layer2M04OutputPage />},
     {path: 'layer2/entity-resolution', element: <Layer2EntityResolutionPage />},
