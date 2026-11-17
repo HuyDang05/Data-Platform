@@ -1,22 +1,30 @@
 """Append-only M05 policy, schema-assignment and segment-promotion catalog."""
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import sqrt
 from typing import Any
+
+from sqlalchemy.exc import IntegrityError
 
 from data_platform.layer2.entity_resolution.domain import digest
 from data_platform.layer2.entity_resolution.infrastructure.gold_evaluator import (
     DeterministicGoldEvaluator,
 )
 from data_platform.layer2.entity_resolution.public.v1 import (
+    CandidateKind,
+    DeterministicLinkRuleV1,
     EntityResolutionEvaluationV1,
     EntityResolutionPolicyV1,
     EntitySchemaAssignmentV1,
     EntityType,
     FixtureRole,
     GoldFixtureVersionV1,
+    MentionExtractorV1,
     PromotionDecision,
+    RelationRuleV1,
+    RelationType,
     ResolutionFieldBindingV1,
     ResolutionFieldRole,
     ResolutionPolicyRecordV1,
@@ -53,6 +61,50 @@ class InMemoryPolicyCatalog:
         self.promotions: dict[tuple[str, str, str], SegmentPromotionV1] = {}
         self.evaluations: dict[tuple[str, str], dict[str, Any]] = {}
         self.gold_fixtures: dict[tuple[str, str], tuple[GoldFixtureVersionV1, dict[str, Any]]] = {}
+        #: (organization, mapping policy id) -> safe reason code.  Normalized
+        #: outputs of these mappings are explicitly outside the entity model
+        #: (they are facts joined by an exact business key downstream), which
+        #: is different from a missing assignment (a configuration error).
+        self.out_of_scope: dict[tuple[str, str], str] = {}
+
+    def register_out_of_scope(
+        self, organization_id: str, mapping_policy_id: str, reason_code: str
+    ) -> None:
+        key = (organization_id, mapping_policy_id)
+        existing = self.out_of_scope.get(key)
+        if existing is not None and existing != reason_code:
+            raise ValueError("out-of-scope declaration is immutable")
+        self.out_of_scope[key] = reason_code
+
+    def out_of_scope_reason(self, organization_id: str, mapping_policy_id: str) -> str | None:
+        return self.out_of_scope.get((organization_id, mapping_policy_id)) or (
+            self.out_of_scope.get(("*", mapping_policy_id))
+        )
+
+    def list_current_assignments(self, organization_id: str) -> list[EntitySchemaAssignmentV1]:
+        """Assignments that ``resolve_runtime`` can still select (newest per scope).
+
+        Superseded schema versions stay in the append-only catalog for audit but
+        must not contribute relation rules any more.
+        """
+        newest: dict[tuple[Any, ...], EntitySchemaAssignmentV1] = {}
+        for (owner, _), assignment in sorted(self.schema_assignments.items()):
+            if owner not in {organization_id, "*"}:
+                continue
+            scope = (
+                assignment.mapping_policy_id,
+                assignment.mapping_policy_version,
+                assignment.normalization_policy_root,
+                assignment.input_kind,
+                assignment.source_id,
+                assignment.asset_id,
+            )
+            current = newest.get(scope)
+            if current is None or _schema_version_key(
+                assignment.canonical_schema_version
+            ) > _schema_version_key(current.canonical_schema_version):
+                newest[scope] = assignment
+        return [newest[key] for key in sorted(newest, key=str)]
 
     def assign(
         self,
@@ -399,10 +451,13 @@ class InMemoryPolicyCatalog:
         ]
         if not matches:
             raise ValueError("L2-M05-ENTITY-SCHEMA-ASSIGNMENT-NOT-FOUND")
+        # Most specific scope first; among equally specific assignments a newer
+        # canonical schema version supersedes older immutable ones.
         matches.sort(
             key=lambda item: (
                 item.source_id != source_id,
                 item.asset_id != asset_id,
+                tuple(-part for part in _schema_version_key(item.canonical_schema_version)),
                 item.assignment_id,
             )
         )
@@ -509,31 +564,50 @@ class SqlResolutionPolicyCatalog(InMemoryPolicyCatalog):
     ) -> None:
         self._refresh(organization_id)
         super().register_policy(organization_id, record, policy)
-        with self._uow_factory() as uow:
-            uow.store.append(
-                "policy_registry",
-                organization_id,
-                record.identity,
-                {
-                    "record": record.model_dump(mode="json"),
-                    "policy": policy.model_dump(mode="json"),
-                },
-            )
-            uow.commit()
+        self._append_once(
+            "policy_registry",
+            organization_id,
+            record.identity,
+            {
+                "record": record.model_dump(mode="json"),
+                "policy": policy.model_dump(mode="json"),
+            },
+        )
+
+    def _append_once(
+        self, collection: str, organization_id: str, object_id: str, value: dict[str, Any]
+    ) -> None:
+        """Append an immutable seed row, tolerating an identical concurrent insert.
+
+        Every worker process seeds the development catalog at startup.  The
+        store's check-then-insert is not atomic across processes, so two
+        workers can both see "absent" and both insert; the loser gets a
+        unique violation.  An identical row is the same immutable fact and is
+        accepted; a different row under the same identity is still an error.
+        """
+        try:
+            with self._uow_factory() as uow:
+                uow.store.append(collection, organization_id, object_id, value)
+                uow.commit()
+        except IntegrityError:
+            with self._uow_factory() as uow:
+                existing = uow.store.get(collection, organization_id, object_id)
+            if existing is None or json.dumps(existing, sort_keys=True) != json.dumps(
+                value, sort_keys=True
+            ):
+                raise
 
     def register_schema_assignment(
         self, organization_id: str, assignment: EntitySchemaAssignmentV1
     ) -> None:
         self._refresh(organization_id)
         super().register_schema_assignment(organization_id, assignment)
-        with self._uow_factory() as uow:
-            uow.store.append(
-                "policy_assignments",
-                organization_id,
-                assignment.assignment_id,
-                assignment.model_dump(mode="json"),
-            )
-            uow.commit()
+        self._append_once(
+            "policy_assignments",
+            organization_id,
+            assignment.assignment_id,
+            assignment.model_dump(mode="json"),
+        )
 
     def activate_policy(
         self, organization_id: str, policy_id: str, policy_version: str
@@ -625,6 +699,10 @@ class SqlResolutionPolicyCatalog(InMemoryPolicyCatalog):
         self._refresh(organization_id)
         return super().list_promotions(organization_id)
 
+    def list_current_assignments(self, organization_id: str) -> list[EntitySchemaAssignmentV1]:
+        self._refresh(organization_id)
+        return super().list_current_assignments(organization_id)
+
 
 def _field(
     role: ResolutionFieldRole,
@@ -647,11 +725,70 @@ def _field(
     )
 
 
-def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> None:
-    """Register an explicit review-only development policy; never infer field semantics."""
-    policy_data = {
-        "policy_id": "development-m05-resolution",
-        "policy_version": "1.0",
+#: Collections of the seeded thesis commerce dataset that M04 normalizes with
+#: collection-specific mapping policies (owned by M04; mirrored here because
+#: module internals are not importable across Layer 2 modules).
+DEVELOPMENT_COMMERCE_COLLECTIONS = (
+    "carts",
+    "channel_customers",
+    "order_events",
+    "orders",
+    "payments",
+    "product_listings",
+    "promotions",
+    "return_requests",
+    "shipments",
+    "tickets",
+)
+
+
+COMMERCE_RESOLUTION_SCHEMA_VERSION = "1.1"
+#: Schema 1.2 types every commerce collection by what it is in the entity
+#: model instead of treating every collection as CUSTOMER.
+TYPED_COMMERCE_SCHEMA_VERSION = "1.2"
+DOCUMENT_MENTION_SCHEMA_VERSION = "1.1"
+DEVELOPMENT_RESOLUTION_POLICY_ID = "development-m05-resolution"
+DEVELOPMENT_RESOLUTION_POLICY_VERSION = "1.1"
+
+#: Collections whose records are entities of the canonical model.
+DEVELOPMENT_COMMERCE_ENTITY_TYPES: dict[str, EntityType] = {
+    "channel_customers": EntityType.CUSTOMER,
+    "orders": EntityType.ORDER,
+    "tickets": EntityType.TICKET_COMPLAINT,
+}
+
+#: Collections that are not resolved as entities, with the reason.  They are
+#: transaction facts or reference data that already carry an exact business
+#: key (``order_id``, ``sku_id``...) and are joined downstream, not matched.
+DEVELOPMENT_COMMERCE_OUT_OF_SCOPE: dict[str, str] = {
+    "carts": "TRANSIENT_SESSION_NOT_IN_ENTITY_MODEL",
+    "order_events": "ORDER_FACT_JOINED_BY_EXACT_ORDER_KEY",
+    "payments": "ORDER_FACT_JOINED_BY_EXACT_ORDER_KEY",
+    "product_listings": "CATALOG_REFERENCE_DATA_NOT_IN_ENTITY_MODEL",
+    "promotions": "CATALOG_REFERENCE_DATA_NOT_IN_ENTITY_MODEL",
+    "return_requests": "ORDER_FACT_JOINED_BY_EXACT_ORDER_KEY",
+    "shipments": "ORDER_FACT_JOINED_BY_EXACT_ORDER_KEY",
+}
+
+
+def _schema_version_key(version: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in version.split("."))
+    except ValueError:
+        return (0,)
+
+
+def development_commerce_mapping_policy_id(collection: str, input_kind: str) -> str:
+    """M04 mapping policy id of one commerce collection (same convention as M04)."""
+    return f"development-mongo-{collection.replace('_', '-')}-{input_kind.lower()}-mapping"
+
+
+def _policy(
+    version: str, **extra: Any
+) -> tuple[ResolutionPolicyRecordV1, EntityResolutionPolicyV1]:
+    policy_data: dict[str, Any] = {
+        "policy_id": DEVELOPMENT_RESOLUTION_POLICY_ID,
+        "policy_version": version,
         "blocking_version": "development-blocking-1",
         "feature_version": "development-features-1",
         "conflict_version": "development-conflicts-1",
@@ -660,11 +797,13 @@ def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> N
         "auto_link_threshold_bp": 9000,
         "review_threshold_bp": 7000,
         "auto_link_enabled": False,
+        **extra,
     }
     policy_checksum = digest("resolution-policy", policy_data)
     policy = EntityResolutionPolicyV1.model_validate(
         {**policy_data, "policy_checksum": policy_checksum}
     )
+    current = version != "1.0"
     record = ResolutionPolicyRecordV1(
         identity=digest("resolution-policy-identity", [policy.policy_id, policy.policy_version]),
         policy_id=policy.policy_id,
@@ -682,9 +821,357 @@ def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> N
             ResolutionFieldRole.TRUSTED_IDENTIFIER,
             ResolutionFieldRole.EMAIL,
             ResolutionFieldRole.PHONE,
+            *((ResolutionFieldRole.MENTION_KEY,) if current else ()),
+        ),
+        allowed_candidate_kinds=(
+            (CandidateKind.SAME_ENTITY, CandidateKind.TYPED_RELATION)
+            if current
+            else (CandidateKind.SAME_ENTITY,)
         ),
     )
+    return record, policy
+
+
+#: Deterministic tier of the development policy 1.1.  Probabilistic
+#: auto-link stays disabled until a gold-set evaluation promotes a segment.
+DEVELOPMENT_DETERMINISTIC_RULES = (
+    DeterministicLinkRuleV1(
+        rule_id="SAME_TRUSTED_IDENTIFIER",
+        candidate_kind=CandidateKind.SAME_ENTITY,
+        entity_types=(
+            EntityType.CUSTOMER,
+            EntityType.ORDER,
+            EntityType.TICKET_COMPLAINT,
+            EntityType.DOCUMENT_MENTION,
+        ),
+        # A district-level address legitimately differs between channels of
+        # one customer; it is evidence, not a reason to doubt a system code.
+        tolerated_conflicts=("ADDRESS_TRUST_TIE_CONFLICT",),
+    ),
+    DeterministicLinkRuleV1(
+        rule_id="EXACT_TYPED_REFERENCE",
+        candidate_kind=CandidateKind.TYPED_RELATION,
+        relation_types=(
+            RelationType.PLACED,
+            RelationType.RAISED_BY,
+            RelationType.CONCERNS_ORDER,
+            RelationType.MENTIONS,
+        ),
+    ),
+)
+
+
+def _rule(
+    relation: RelationType,
+    source: tuple[EntityType, ResolutionFieldRole],
+    target: tuple[EntityType, ResolutionFieldRole],
+    *,
+    review: bool,
+    fallback_for: ResolutionFieldRole | None = None,
+) -> RelationRuleV1:
+    return RelationRuleV1(
+        relation_type=relation,
+        source_type=source[0],
+        source_role=source[1],
+        target_type=target[0],
+        target_role=target[1],
+        review_required=review,
+        fallback_for_role=fallback_for,
+    )
+
+
+_SchemaSpec = tuple[EntityType, tuple[ResolutionFieldBindingV1, ...], tuple[RelationRuleV1, ...]]
+
+
+def _typed_commerce_schemas() -> dict[str, _SchemaSpec]:
+    role = ResolutionFieldRole
+    customer = EntityType.CUSTOMER
+    order = EntityType.ORDER
+    ticket = EntityType.TICKET_COMPLAINT
+    customer_fields = (
+        _field(
+            role.TRUSTED_IDENTIFIER,
+            "/customer_code",
+            "EXACT_TRUSTED_IDENTIFIER",
+            block="EXACT_IDENTIFIER",
+            weight=5000,
+            trusted=True,
+            minimum=True,
+        ),
+        _field(
+            role.EMAIL,
+            "/email",
+            "EXACT_EMAIL",
+            block="NORMALIZED_EMAIL",
+            weight=2000,
+            minimum=True,
+        ),
+        _field(
+            role.PHONE,
+            "/phone",
+            "EXACT_PHONE",
+            block="NORMALIZED_PHONE",
+            weight=2000,
+            minimum=True,
+        ),
+        _field(role.NAME, "/full_name", "NAME_SIMILARITY", block="NAME_PREFIX", weight=500),
+        # District/province only: compared, never a blocking key (see 1.1).
+        _field(role.ADDRESS, "/address", "ADDRESS_SIMILARITY", weight=500),
+        _field(role.EVENT_TIME, "/created_at", "TEMPORAL_COMPATIBILITY"),
+    )
+    order_fields = (
+        _field(
+            role.TRUSTED_IDENTIFIER,
+            "/order_id",
+            "EXACT_ORDER_IDENTIFIER",
+            block="EXACT_ORDER_IDENTIFIER",
+            weight=10_000,
+            trusted=True,
+            minimum=True,
+        ),
+        _field(role.CUSTOMER_REFERENCE, "/customer_code", "ORDER_CUSTOMER_REFERENCE"),
+        _field(role.EMAIL, "/email", "ORDER_BUYER_EMAIL"),
+        _field(role.PHONE, "/phone", "ORDER_BUYER_PHONE"),
+        _field(role.NAME, "/full_name", "ORDER_BUYER_NAME"),
+        _field(role.AMOUNT, "/total_amount", "ORDER_TOTAL_AMOUNT"),
+        _field(role.EVENT_TIME, "/created_at", "ORDER_CREATED_AT"),
+    )
+    ticket_fields = (
+        _field(
+            role.TRUSTED_IDENTIFIER,
+            "/ticket_id",
+            "EXACT_TICKET_IDENTIFIER",
+            block="EXACT_TICKET_IDENTIFIER",
+            weight=10_000,
+            trusted=True,
+            minimum=True,
+        ),
+        _field(role.CUSTOMER_REFERENCE, "/customer_code", "TICKET_CUSTOMER_REFERENCE"),
+        _field(role.ORDER_REFERENCE, "/order_refs", "TICKET_ORDER_REFERENCE"),
+        _field(role.EMAIL, "/email", "TICKET_CONTACT_EMAIL"),
+        _field(role.PHONE, "/phone", "TICKET_CONTACT_PHONE"),
+        _field(role.EVENT_TIME, "/created_at", "TICKET_CREATED_AT"),
+    )
+    customer_rules = (
+        # An order names its customer by the system code: exact typed reference.
+        _rule(
+            RelationType.PLACED,
+            (customer, role.TRUSTED_IDENTIFIER),
+            (order, role.CUSTOMER_REFERENCE),
+            review=False,
+        ),
+        # Guest orders carry no customer code; a shared contact is only a
+        # proposal (phones/emails can be shared or recycled) -> human review.
+        _rule(
+            RelationType.PLACED,
+            (customer, role.PHONE),
+            (order, role.PHONE),
+            review=True,
+            fallback_for=role.CUSTOMER_REFERENCE,
+        ),
+        _rule(
+            RelationType.PLACED,
+            (customer, role.EMAIL),
+            (order, role.EMAIL),
+            review=True,
+            fallback_for=role.CUSTOMER_REFERENCE,
+        ),
+    )
+    ticket_rules = (
+        _rule(
+            RelationType.RAISED_BY,
+            (ticket, role.CUSTOMER_REFERENCE),
+            (customer, role.TRUSTED_IDENTIFIER),
+            review=False,
+        ),
+        _rule(
+            RelationType.RAISED_BY,
+            (ticket, role.PHONE),
+            (customer, role.PHONE),
+            review=True,
+            fallback_for=role.CUSTOMER_REFERENCE,
+        ),
+        _rule(
+            RelationType.RAISED_BY,
+            (ticket, role.EMAIL),
+            (customer, role.EMAIL),
+            review=True,
+            fallback_for=role.CUSTOMER_REFERENCE,
+        ),
+        _rule(
+            RelationType.CONCERNS_ORDER,
+            (ticket, role.ORDER_REFERENCE),
+            (order, role.TRUSTED_IDENTIFIER),
+            review=False,
+        ),
+    )
+    return {
+        "channel_customers": (customer, customer_fields, customer_rules),
+        "orders": (order, order_fields, ()),
+        "tickets": (ticket, ticket_fields, ticket_rules),
+    }
+
+
+def _document_mention_schema() -> tuple[
+    tuple[ResolutionFieldBindingV1, ...],
+    tuple[RelationRuleV1, ...],
+    tuple[MentionExtractorV1, ...],
+]:
+    role = ResolutionFieldRole
+    mention = EntityType.DOCUMENT_MENTION
+    fields = (
+        # "<KIND>:<normalized identifier>": mentions of one identifier corefer.
+        _field(
+            role.MENTION_KEY,
+            "/mention/key",
+            "EXACT_MENTION_IDENTIFIER",
+            block="MENTION_KEY",
+            weight=10_000,
+            trusted=True,
+            minimum=True,
+        ),
+        _field(role.CUSTOMER_REFERENCE, "/mention/customer_code", "MENTIONED_CUSTOMER_CODE"),
+        _field(role.ORDER_REFERENCE, "/mention/order_id", "MENTIONED_ORDER_ID"),
+        _field(role.TICKET_NUMBER, "/mention/ticket_id", "MENTIONED_TICKET_ID"),
+        _field(role.EMAIL, "/mention/email", "MENTIONED_EMAIL"),
+        _field(role.PHONE, "/mention/phone", "MENTIONED_PHONE"),
+    )
+    rules = (
+        _rule(
+            RelationType.MENTIONS,
+            (mention, role.CUSTOMER_REFERENCE),
+            (EntityType.CUSTOMER, role.TRUSTED_IDENTIFIER),
+            review=False,
+        ),
+        _rule(
+            RelationType.MENTIONS,
+            (mention, role.ORDER_REFERENCE),
+            (EntityType.ORDER, role.TRUSTED_IDENTIFIER),
+            review=False,
+        ),
+        _rule(
+            RelationType.MENTIONS,
+            (mention, role.TICKET_NUMBER),
+            (EntityType.TICKET_COMPLAINT, role.TRUSTED_IDENTIFIER),
+            review=False,
+        ),
+        # A contact value is evidence about a person, not a key: review.
+        _rule(
+            RelationType.MENTIONS,
+            (mention, role.EMAIL),
+            (EntityType.CUSTOMER, role.EMAIL),
+            review=True,
+        ),
+        _rule(
+            RelationType.MENTIONS,
+            (mention, role.PHONE),
+            (EntityType.CUSTOMER, role.PHONE),
+            review=True,
+        ),
+    )
+    boundary = r"(?<![A-Za-z0-9-])"
+    extractors = (
+        MentionExtractorV1(
+            extractor_id="CUSTOMER_CODE",
+            role=role.CUSTOMER_REFERENCE,
+            pattern=boundary + r"QH-CUST-\d{6}(?![0-9])",
+            normalization="UPPER",
+        ),
+        MentionExtractorV1(
+            extractor_id="ORDER_NUMBER",
+            role=role.ORDER_REFERENCE,
+            pattern=boundary + r"QH-ORD-(?:\d{4}-\d{6}|\d{7})(?![0-9])",
+            normalization="UPPER",
+        ),
+        MentionExtractorV1(
+            extractor_id="TICKET_NUMBER",
+            role=role.TICKET_NUMBER,
+            pattern=boundary + r"QH-TKT-(?:\d{4}-\d{6}|\d{7})(?![0-9])",
+            normalization="UPPER",
+        ),
+        MentionExtractorV1(
+            extractor_id="EMAIL",
+            role=role.EMAIL,
+            pattern=r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",
+            normalization="LOWER",
+        ),
+        MentionExtractorV1(
+            extractor_id="PHONE",
+            role=role.PHONE,
+            pattern=r"(?<![0-9+])\+84\d{8,10}(?![0-9])",
+            normalization="PHONE_E164",
+        ),
+    )
+    return fields, rules, extractors
+
+
+def _register_assignment(
+    catalog: Any,
+    organization_id: str,
+    policy: EntityResolutionPolicyV1,
+    *,
+    mapping_policy_id: str,
+    canonical_schema_id: str,
+    schema_version: str,
+    input_kind: str,
+    entity_type: EntityType,
+    fields: tuple[ResolutionFieldBindingV1, ...],
+    relation_rules: tuple[RelationRuleV1, ...] = (),
+    mention_extractors: tuple[MentionExtractorV1, ...] = (),
+) -> None:
+    material: list[Any] = [
+        canonical_schema_id,
+        schema_version,
+        mapping_policy_id,
+        input_kind,
+        entity_type,
+        [item.model_dump(mode="json") for item in fields],
+    ]
+    # Appended only when present so the identities of the 1.0/1.1 assignments
+    # (already persisted, immutable) are unchanged.
+    if relation_rules:
+        material.append([item.model_dump(mode="json") for item in relation_rules])
+    if mention_extractors:
+        material.append([item.model_dump(mode="json") for item in mention_extractors])
+    assignment = EntitySchemaAssignmentV1(
+        assignment_id=digest("schema-assignment-id", material),
+        canonical_schema_id=canonical_schema_id,
+        canonical_schema_version=schema_version,
+        mapping_policy_id=mapping_policy_id,
+        mapping_policy_version="1.0",
+        resolution_policy_id=policy.policy_id,
+        resolution_policy_version=policy.policy_version,
+        input_kind=input_kind,
+        entity_type=entity_type,
+        segment_id=f"development-{entity_type.value.lower()}",
+        source_trust_rank=100,
+        field_bindings=fields,
+        relation_rules=relation_rules,
+        mention_extractors=mention_extractors,
+        assignment_checksum=digest("schema-assignment", material),
+    )
+    catalog.register_schema_assignment(organization_id, assignment)
+
+
+def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> None:
+    """Register the explicit development policies and typed schema assignments.
+
+    Field semantics are never inferred: every collection is declared either an
+    entity of the canonical model (with its trusted identifier and typed
+    references) or explicitly out of scope.  Earlier versions stay registered
+    because the catalog is append-only; ``resolve_runtime`` selects the newest.
+    """
+    legacy_record, legacy_policy = _policy("1.0")
+    catalog.register_policy(organization_id, legacy_record, legacy_policy)
+    record, policy = _policy(
+        DEVELOPMENT_RESOLUTION_POLICY_VERSION,
+        deterministic_rules=[
+            item.model_dump(mode="json") for item in DEVELOPMENT_DETERMINISTIC_RULES
+        ],
+    )
     catalog.register_policy(organization_id, record, policy)
+
+    # --- historical assignments (policy 1.0), kept for audit and replay ---
     record_fields = (
         _field(
             ResolutionFieldRole.TRUSTED_IDENTIFIER,
@@ -727,54 +1214,97 @@ def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> N
         ),
         _field(ResolutionFieldRole.EVENT_TIME, "/created_at", "TEMPORAL_COMPATIBILITY"),
     )
+    document_fields = (
+        _field(
+            ResolutionFieldRole.MENTION_KEY,
+            "/text",
+            "EXACT_MENTION_IDENTIFIER",
+            block="MENTION_KEY",
+            weight=7000,
+            minimum=True,
+        ),
+    )
     for input_kind, entity_type, fields in (
         ("RAW_ENVELOPE_BATCH", EntityType.CUSTOMER, record_fields),
         ("RAW_ENVELOPE_COLLECTION", EntityType.CUSTOMER, record_fields),
-        (
-            "DOCUMENT_EXTRACTION_BATCH",
-            EntityType.DOCUMENT_MENTION,
-            (
-                _field(
-                    ResolutionFieldRole.MENTION_KEY,
-                    "/text",
-                    "EXACT_MENTION_IDENTIFIER",
-                    block="MENTION_KEY",
-                    weight=7000,
-                    minimum=True,
-                ),
-            ),
-        ),
+        ("DOCUMENT_EXTRACTION_BATCH", EntityType.DOCUMENT_MENTION, document_fields),
     ):
-        mapping_policy_id = f"development-{input_kind.lower()}-mapping"
-        material = [
-            "development-customer-or-document",
-            "1.0",
-            mapping_policy_id,
-            input_kind,
-            entity_type,
-            [item.model_dump(mode="json") for item in fields],
-        ]
-        assignment = EntitySchemaAssignmentV1(
-            assignment_id=digest("schema-assignment-id", material),
+        _register_assignment(
+            catalog,
+            organization_id,
+            legacy_policy,
+            mapping_policy_id=f"development-{input_kind.lower()}-mapping",
             canonical_schema_id="development-customer-or-document",
-            canonical_schema_version="1.0",
-            mapping_policy_id=mapping_policy_id,
-            mapping_policy_version="1.0",
-            resolution_policy_id=policy.policy_id,
-            resolution_policy_version=policy.policy_version,
+            schema_version="1.0",
             input_kind=input_kind,
             entity_type=entity_type,
-            segment_id=f"development-{entity_type.value.lower()}",
-            source_trust_rank=100,
-            field_bindings=fields,
-            assignment_checksum=digest("schema-assignment", material),
+            fields=fields,
         )
-        catalog.register_schema_assignment(organization_id, assignment)
+    commerce_fields = tuple(
+        item.model_copy(update={"block_code": None})
+        if item.role == ResolutionFieldRole.ADDRESS
+        else item
+        for item in record_fields
+    )
+    for collection in DEVELOPMENT_COMMERCE_COLLECTIONS:
+        for input_kind in ("RAW_ENVELOPE_BATCH", "RAW_ENVELOPE_COLLECTION"):
+            _register_assignment(
+                catalog,
+                organization_id,
+                legacy_policy,
+                mapping_policy_id=development_commerce_mapping_policy_id(collection, input_kind),
+                canonical_schema_id=f"commerce-{collection.replace('_', '-')}",
+                schema_version=COMMERCE_RESOLUTION_SCHEMA_VERSION,
+                input_kind=input_kind,
+                entity_type=EntityType.CUSTOMER,
+                fields=commerce_fields,
+            )
+
+    # --- current assignments (policy 1.1) -------------------------------
+    for collection, (entity_type, typed_fields, rules) in _typed_commerce_schemas().items():
+        for input_kind in ("RAW_ENVELOPE_BATCH", "RAW_ENVELOPE_COLLECTION"):
+            _register_assignment(
+                catalog,
+                organization_id,
+                policy,
+                mapping_policy_id=development_commerce_mapping_policy_id(collection, input_kind),
+                canonical_schema_id=f"commerce-{collection.replace('_', '-')}",
+                schema_version=TYPED_COMMERCE_SCHEMA_VERSION,
+                input_kind=input_kind,
+                entity_type=entity_type,
+                fields=typed_fields,
+                relation_rules=rules,
+            )
+    for collection, reason in DEVELOPMENT_COMMERCE_OUT_OF_SCOPE.items():
+        for input_kind in ("RAW_ENVELOPE_BATCH", "RAW_ENVELOPE_COLLECTION"):
+            catalog.register_out_of_scope(
+                organization_id,
+                development_commerce_mapping_policy_id(collection, input_kind),
+                reason,
+            )
+    mention_fields, mention_rules, extractors = _document_mention_schema()
+    _register_assignment(
+        catalog,
+        organization_id,
+        policy,
+        mapping_policy_id="development-document_extraction_batch-mapping",
+        canonical_schema_id="development-document-mentions",
+        schema_version=DOCUMENT_MENTION_SCHEMA_VERSION,
+        input_kind="DOCUMENT_EXTRACTION_BATCH",
+        entity_type=EntityType.DOCUMENT_MENTION,
+        fields=mention_fields,
+        relation_rules=mention_rules,
+        mention_extractors=extractors,
+    )
 
 
 __all__ = [
+    "DEVELOPMENT_COMMERCE_COLLECTIONS",
+    "DEVELOPMENT_COMMERCE_ENTITY_TYPES",
+    "DEVELOPMENT_COMMERCE_OUT_OF_SCOPE",
     "InMemoryPolicyCatalog",
     "ResolvedResolutionPolicy",
     "SqlResolutionPolicyCatalog",
+    "development_commerce_mapping_policy_id",
     "seed_development_resolution_catalog",
 ]

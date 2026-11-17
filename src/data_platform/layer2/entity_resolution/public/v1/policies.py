@@ -6,7 +6,14 @@ from pydantic import Field, model_validator
 
 from data_platform.layer2.contracts.v1.common import Sha256, StrictContract
 
-from .common import BasisPoints, CanonicalizationVersion, EntityType
+from .common import (
+    BasisPoints,
+    CandidateKind,
+    CanonicalizationVersion,
+    EntityType,
+    RelationType,
+    SafeCode,
+)
 
 
 class ResolutionLimitsV1(StrictContract):
@@ -33,6 +40,38 @@ class SegmentPromotionGateV1(StrictContract):
     maximum_false_split_bp: BasisPoints = 500
 
 
+class DeterministicLinkRuleV1(StrictContract):
+    """An explicitly approved exact-match rule (the deterministic matching tier).
+
+    Probabilistic auto-link still requires a gold-set segment promotion.  A
+    deterministic rule instead links only on exact agreement of evidence the
+    policy declares authoritative:
+
+    * ``SAME_ENTITY``: both members carry the same value for a *trusted*
+      schema binding (e.g. a system customer code), no trusted binding
+      disagrees, there is no FATAL conflict and every REVIEWABLE conflict is
+      listed in ``tolerated_conflicts``.
+    * ``TYPED_RELATION``: an exact typed reference (e.g. ``order.customer_code``
+      -> ``customer.customer_code``) of a relation rule that does not itself
+      require review.
+    """
+
+    rule_id: SafeCode
+    candidate_kind: CandidateKind
+    entity_types: tuple[EntityType, ...] = ()
+    relation_types: tuple[RelationType, ...] = ()
+    tolerated_conflicts: tuple[SafeCode, ...] = ()
+
+    @model_validator(mode="after")
+    def scope_matches_kind(self) -> "DeterministicLinkRuleV1":
+        if self.candidate_kind == CandidateKind.SAME_ENTITY:
+            if not self.entity_types or self.relation_types:
+                raise ValueError("same-entity rules are scoped by entity types only")
+        elif not self.relation_types or self.entity_types:
+            raise ValueError("typed-relation rules are scoped by relation types only")
+        return self
+
+
 class EntityResolutionPolicyV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["ENTITY_RESOLUTION_POLICY"] = "ENTITY_RESOLUTION_POLICY"
@@ -51,6 +90,11 @@ class EntityResolutionPolicyV1(StrictContract):
     limits: ResolutionLimitsV1 = ResolutionLimitsV1()
     promotion_gates: tuple[SegmentPromotionGateV1, ...] = ()
     predecessor_checksum: Sha256 | None = None
+    # Omitted from serialization when empty so policies registered before
+    # deterministic rules existed keep their stored payload byte-for-byte.
+    deterministic_rules: tuple[DeterministicLinkRuleV1, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def thresholds_are_ordered(self) -> "EntityResolutionPolicyV1":
@@ -61,4 +105,9 @@ class EntityResolutionPolicyV1(StrictContract):
         return self
 
 
-__all__ = ["EntityResolutionPolicyV1", "ResolutionLimitsV1", "SegmentPromotionGateV1"]
+__all__ = [
+    "DeterministicLinkRuleV1",
+    "EntityResolutionPolicyV1",
+    "ResolutionLimitsV1",
+    "SegmentPromotionGateV1",
+]

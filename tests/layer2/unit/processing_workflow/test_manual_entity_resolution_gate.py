@@ -57,12 +57,53 @@ def test_m05_waits_for_explicit_cohort_dispatch(workflow_composition, manifest_e
     )
     assert entity_step.state == "PENDING"
 
-    assert workflow_composition.dispatch_ready_steps(
-        manifest_event.organization_id,
-        run_id,
-        allowed_manual_modules=frozenset({"L2-M05"}),
-    ) == 1
-    delivery = workflow_composition.store.list_deliveries(
-        manifest_event.organization_id, run_id
-    )[-1]
+    assert (
+        workflow_composition.dispatch_ready_steps(
+            manifest_event.organization_id,
+            run_id,
+            allowed_manual_modules=frozenset({"L2-M05"}),
+        )
+        == 1
+    )
+    delivery = workflow_composition.store.list_deliveries(manifest_event.organization_id, run_id)[
+        -1
+    ]
     assert ProcessingStepCommandV1.model_validate_json(delivery.payload).target_module == "L2-M05"
+
+
+def test_opening_the_m05_gate_renews_a_deadline_consumed_while_waiting(
+    workflow_composition, manifest_event
+) -> None:
+    """The operator wait before M05 must not count against the processing window."""
+    from datetime import datetime, timedelta
+
+    from data_platform.layer2.processing_workflow.application.commands.start_entity_resolution import (  # noqa: E501
+        StartEntityResolution,
+    )
+
+    receipt = workflow_composition.consume_manifest(manifest_event)
+    run_id = receipt.processing_run_id
+    assert run_id is not None
+    organization_id = manifest_event.organization_id
+    original = workflow_composition.store.get_run(organization_id, run_id)
+    assert original is not None
+
+    class _Later:
+        def now(self) -> datetime:  # the gate opens 11 hours after the run started
+            return manifest_event.occurred_at + timedelta(hours=11)
+
+    gate = StartEntityResolution(
+        workflow_composition.uow_factory,
+        workflow_composition.dispatch_ready_steps,
+        _Later(),
+        timedelta(hours=12),
+    )
+    gate._renew_deadlines(organization_id, (run_id,))
+    renewed = workflow_composition.store.get_run(organization_id, run_id)
+    assert renewed is not None
+    assert renewed.deadline_at == manifest_event.occurred_at + timedelta(hours=23)
+    assert renewed.revision == original.revision + 1
+
+    # Opening it again earlier than the renewed window never shortens it.
+    gate._renew_deadlines(organization_id, (run_id,))
+    assert workflow_composition.store.get_run(organization_id, run_id) == renewed

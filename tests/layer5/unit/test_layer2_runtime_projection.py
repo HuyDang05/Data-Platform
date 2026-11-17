@@ -7,7 +7,10 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
+import pytest
+
 from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
+from data_platform.layer5.management_gateway.application import GatewayUnavailable
 from data_platform.layer5.management_gateway.layer2_runtime import Layer2ManagementFacade
 
 
@@ -316,19 +319,14 @@ def test_run_collections_are_cursor_paginated_and_steps_are_lightweight() -> Non
     assert [item["module_owner"] for item in filtered] == ["L2-M05"]
 
 
-def test_entities_use_real_public_m05_snapshots_without_synthetic_decisions() -> None:
+def test_entities_are_never_invented_without_the_m05_read_model() -> None:
+    """Canonical entities come only from the M05 runtime (explorer read model)."""
     facade, _, _ = _fixture()
-    entities = facade.entities("org-a")
 
-    assert entities == [
-        {
-            **entities[0],
-            "projection_kind": "CANONICAL_ENTITY",
-            "entity_id": "ent-customer-1",
-            "decision_zone": None,
-        }
-    ]
-    assert "UNAVAILABLE" not in json.dumps(entities)
+    with pytest.raises(GatewayUnavailable) as raised:
+        facade.entities("org-a")
+
+    assert raised.value.code == "L2_M05_RUNTIME_UNAVAILABLE"
 
 
 def test_delete_process_cleans_normalization_observations_for_entire_lineage() -> None:
@@ -337,9 +335,7 @@ def test_delete_process_cleans_normalization_observations_for_entire_lineage() -
 
     class Registry:
         @staticmethod
-        def delete_observations(
-            organization_id: str, run_ids: tuple[str, ...]
-        ) -> int:
+        def delete_observations(organization_id: str, run_ids: tuple[str, ...]) -> int:
             deleted.append((organization_id, run_ids))
             return 7
 

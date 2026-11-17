@@ -90,11 +90,7 @@ def terminalize_run_if_complete(
     hard_failure = any(step.state in {"FAILED", "CANCELLED"} for step in steps)
     has_quarantine = any(step.state == "QUARANTINED" for step in steps)
     active_keys = (
-        {
-            node.node_key
-            for node in snapshot.nodes
-            if node.activation_mode != "DISABLED"
-        }
+        {node.node_key for node in snapshot.nodes if node.activation_mode != "DISABLED"}
         if snapshot is not None
         else set()
     )

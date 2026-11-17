@@ -36,7 +36,12 @@ from .evaluation import (
     PromotionDecision,
 )
 from .members import EntityMemberVersionV1
-from .policies import EntityResolutionPolicyV1, ResolutionLimitsV1, SegmentPromotionGateV1
+from .policies import (
+    DeterministicLinkRuleV1,
+    EntityResolutionPolicyV1,
+    ResolutionLimitsV1,
+    SegmentPromotionGateV1,
+)
 from .reader import (
     EntityResolutionBatchPageV1,
     EntityResolutionBatchReaderV1,
@@ -46,6 +51,7 @@ from .reader import (
 from .registry import SUPPORTED_CONTRACTS, supports
 from .runtime import (
     EntitySchemaAssignmentV1,
+    MentionExtractorV1,
     RelationRuleV1,
     ResolutionFieldBindingV1,
     ResolutionFieldRole,
@@ -66,6 +72,7 @@ __all__ = [
     "ConflictAssessmentV1",
     "ConflictSeverity",
     "DecisionZone",
+    "DeterministicLinkRuleV1",
     "EntityCandidateV1",
     "EntityLinkDecisionV1",
     "EntityMemberVersionV1",
@@ -87,6 +94,7 @@ __all__ = [
     "FixtureRole",
     "GoldFixtureVersionV1",
     "MembershipState",
+    "MentionExtractorV1",
     "PromotionDecision",
     "RelationRuleV1",
     "RelationType",

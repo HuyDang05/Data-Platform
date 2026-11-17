@@ -30,8 +30,7 @@ class ControlRun:
     def __call__(self, command: WorkflowControlCommandV1) -> ControlOutcome:
         digest = sha256(command.model_dump_json(exclude_none=False).encode()).hexdigest()
         fresh_restart = (
-            command.action == "REPLAY"
-            and command.reason_code == "L2-M01-OPERATOR-FRESH-RESTART"
+            command.action == "REPLAY" and command.reason_code == "L2-M01-OPERATOR-FRESH-RESTART"
         )
         with self._uow_factory() as uow:
             prior = uow.store.get_control(command.organization_id, command.command_id)

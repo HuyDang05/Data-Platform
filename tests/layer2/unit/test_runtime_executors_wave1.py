@@ -282,6 +282,24 @@ def test_m04_consumes_every_collection_record_across_output_pages(
     assert first_output.duplicate_group_ids
     assert len(normalization_uow.store.output_versions) == record_count
     assert first_output.output_version == 1
+    # All records are identical copies under one duplicate key: the first in
+    # source order is the primary, every later copy is a replay pointing to it.
+    first_page = normalization.read_normalized_page(
+        NormalizationBatchReadRequestV1(
+            organization_id="org-gold",
+            consumer_module="L2-M05",
+            batch_id=output.artifact_id,
+            root_checksum=output.checksum_sha256,
+        )
+    ).outputs
+    assert all(item.code != "DUPLICATE_REPLAY" for item in first_page[0].review_reasons)
+    for later in first_page[1:]:
+        replay = [item for item in later.review_reasons if item.code == "DUPLICATE_REPLAY"]
+        assert len(replay) == 1
+        assert replay[0].related_source_record_id == first_page[0].source_record_id
+        assert later.completeness.value == "REVIEW_REQUIRED"
+    for item in first_page:
+        assert (item.completeness.value == "REVIEW_REQUIRED") == bool(item.review_reasons)
     replay_status = executor(command)
     assert replay_status.output_artifacts[0] == status.output_artifacts[0]
     assert len(normalization_uow.store.output_versions) == record_count

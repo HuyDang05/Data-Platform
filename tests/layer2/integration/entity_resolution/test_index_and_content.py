@@ -58,3 +58,39 @@ def test_sql_blocking_index_survives_adapter_restart_and_supersedes_members() ->
     assert restarted.lookup("org-b", "a" * 64, 10) == ()
     restarted.supersede("org-a", "member-a")
     assert restarted.lookup("org-a", "a" * 64, 10) == ("member-b",)
+
+
+def _sqlite_index() -> SqlBlockingIndex:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.connect() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS layer2_processing")
+        Base.metadata.create_all(connection)
+    return SqlBlockingIndex(sessionmaker(bind=engine))
+
+
+def test_sql_blocking_index_page_batches_match_single_member_operations() -> None:
+    index = _sqlite_index()
+    rows = [
+        ("a" * 64, f"member-{position:02d}", "EXACT_IDENTIFIER", "1.0", "b" * 64)
+        for position in range(5)
+    ] + [("c" * 64, "member-00", "NORMALIZED_PHONE", "1.0", "d" * 64)]
+    index.add_many("org-a", rows)
+    index.add_many("org-a", rows)  # idempotent upsert
+
+    found = index.lookup_many("org-a", ["a" * 64, "c" * 64, "e" * 64], 3)
+
+    assert found == {
+        "a" * 64: ("member-00", "member-01", "member-02"),
+        "c" * 64: ("member-00",),
+        "e" * 64: (),
+    }
+    assert found["a" * 64] == index.lookup("org-a", "a" * 64, 3)
+    assert index.lookup_many("org-b", ["a" * 64], 3) == {"a" * 64: ()}
+    index.supersede_many("org-a", ["member-00", "member-01"])
+    assert index.lookup_many("org-a", ["a" * 64, "c" * 64], 10) == {
+        "a" * 64: ("member-02", "member-03", "member-04"),
+        "c" * 64: (),
+    }
+    # A superseded member re-admitted by a later version becomes active again.
+    index.add_many("org-a", rows[:1])
+    assert index.lookup("org-a", "a" * 64, 1) == ("member-00",)

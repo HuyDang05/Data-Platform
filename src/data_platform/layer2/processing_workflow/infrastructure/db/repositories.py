@@ -564,14 +564,10 @@ class SqlWorkflowStore:
                 )
             )
             self._session.execute(
-                delete(StepArtifactLinkRow).where(
-                    StepArtifactLinkRow.step_run_id.in_(step_ids)
-                )
+                delete(StepArtifactLinkRow).where(StepArtifactLinkRow.step_run_id.in_(step_ids))
             )
             self._session.execute(
-                delete(StepEvidenceLinkRow).where(
-                    StepEvidenceLinkRow.step_run_id.in_(step_ids)
-                )
+                delete(StepEvidenceLinkRow).where(StepEvidenceLinkRow.step_run_id.in_(step_ids))
             )
             self._session.execute(
                 delete(CheckpointReferenceRow).where(
@@ -654,6 +650,7 @@ class SqlWorkflowStore:
             raise ConflictError()
         row.state, row.revision = run.state, run.revision
         row.attempts_consumed = run.attempts_consumed
+        row.deadline_at = run.deadline_at
         row.updated_at = datetime.now(UTC)
         row.domain_payload = _dump(_RUN, run)
 

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any, cast
 
 from data_platform.layer2.cleaning_normalization.public.v1 import (
@@ -17,6 +19,7 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
     NormalizedArtifactV1,
     NormalizedFieldV1,
     NormalizedRecordV1,
+    NormalizedValueV1,
 )
 from data_platform.layer2.entity_resolution.domain import (
     AttributeEvidence,
@@ -67,6 +70,9 @@ class RuntimeProfile:
     states: dict[str, str]
     evidence: dict[str, str]
     content_checksum: str
+    #: role -> every scalar value of a multi-valued reference (e.g. a ticket's
+    #: ``order_refs`` array); single-valued roles are read from ``values``.
+    references: dict[str, tuple[str, ...]] = dataclass_field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +87,14 @@ class ResolutionRuntimeResult:
     transitions: tuple[EntityTransitionV1, ...]
     evaluations: tuple[EntityResolutionEvaluationV1, ...]
     policy_checksums: tuple[str, ...]
+    #: safe reason code -> normalized outputs explicitly outside the entity model
+    out_of_scope: dict[str, int] = dataclass_field(default_factory=dict)
+    #: block code -> members whose key was too common to admit candidates
+    purged_blocks: dict[str, int] = dataclass_field(default_factory=dict)
+
+
+def _is_scalar(value: NormalizedValueV1) -> bool:
+    return value.value is not None and value.items is None and value.entries is None
 
 
 def _render_value(field: NormalizedFieldV1) -> str | None:
@@ -89,7 +103,43 @@ def _render_value(field: NormalizedFieldV1) -> str | None:
     value = field.value
     if value.value is not None:
         return str(value.value)
+    if value.items is not None and all(_is_scalar(item) for item in value.items):
+        # Canonical list of scalar members (compared as a whole, referenced
+        # element by element through ``_reference_values``).
+        return json.dumps(
+            [str(item.value) for item in value.items], ensure_ascii=False, separators=(",", ":")
+        )
+    if value.entries is not None and all(_is_scalar(item) for _, item in value.entries):
+        # A flat structure such as an address is compared as its text tokens
+        # ("Quận 1 Hà Nội ...") rather than as one opaque JSON token.
+        return " ".join(str(item.value) for _, item in value.entries)
     return json.dumps(value.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+
+
+def _reference_values(field: NormalizedFieldV1) -> tuple[str, ...]:
+    """Scalar members of a VALID array field, in order and without repeats."""
+    value = field.value
+    if field.state != FieldState.VALID or value is None or value.items is None:
+        return ()
+    return tuple(dict.fromkeys(str(item.value) for item in value.items if _is_scalar(item)))
+
+
+def _role_values(profile: RuntimeProfile, role: str) -> tuple[str, ...]:
+    references = profile.references.get(role)
+    if references:
+        return references
+    value = profile.values.get(role)
+    return (value,) if value else ()
+
+
+def _normalize_mention(value: str, normalization: str) -> str:
+    if normalization == "UPPER":
+        return value.upper()
+    if normalization == "LOWER":
+        return value.lower()
+    if normalization == "PHONE_E164":
+        return "+" + "".join(char for char in value if char.isdigit())
+    return value
 
 
 def _profile_payload(profile: RuntimeProfile) -> bytes:
@@ -136,6 +186,19 @@ class ResolutionRuntimeEngine:
                 f"L2-M05-DEVELOPMENT-BLOCK-KEY\0{organization_id}".encode()
             ).digest()
         )
+        #: block code -> number of members whose key in that block was too
+        #: common to admit candidates (purged as non-discriminating).
+        self.purged_blocks: dict[str, int] = {}
+        #: reason code -> normalized outputs outside the entity model (last execute)
+        self.out_of_scope: dict[str, int] = {}
+
+    def _out_of_scope_reason(self, output: NormalizedRecordV1 | NormalizedArtifactV1) -> str | None:
+        lookup = getattr(self.policy_catalog, "out_of_scope_reason", None)
+        if not callable(lookup):
+            return None
+        return cast(
+            str | None, lookup(output.organization_id, output.policy_binding.mapping_policy_id)
+        )
 
     def _resolved(self, output: NormalizedRecordV1 | NormalizedArtifactV1) -> Any:
         source = output.input_binding.source
@@ -164,27 +227,40 @@ class ResolutionRuntimeEngine:
         normalized_identifier_checksum: str | None = None,
         logical_member_id: str | None = None,
         prior_head: dict[str, Any] | None = None,
+        derived: dict[str, tuple[str, str]] | None = None,
     ) -> RuntimeProfile:
+        """Build one member profile.
+
+        ``derived`` maps a role to ``(value, evidence checksum)`` for values the
+        policy derives instead of reading a bound field (document mentions).
+        """
         resolved = self._resolved(output)
         schema = resolved.schema
-        by_path = {field.canonical_path: field for field in fields}
+        by_path = {item.canonical_path: item for item in fields}
         values: dict[str, str] = {}
         states: dict[str, str] = {}
         evidence: dict[str, str] = {}
+        references: dict[str, tuple[str, ...]] = {}
         for binding in schema.field_bindings:
-            field = by_path.get(binding.canonical_path)
-            states[binding.role.value] = (
-                FeatureAvailability.MISSING.value if field is None else field.state.value
-            )
-            if field is None:
-                evidence[binding.role.value] = digest(
+            role = binding.role.value
+            if derived is not None and role in derived:
+                values[role], evidence[role] = derived[role]
+                states[role] = FieldState.VALID.value
+                continue
+            bound = by_path.get(binding.canonical_path)
+            states[role] = FeatureAvailability.MISSING.value if bound is None else bound.state.value
+            if bound is None:
+                evidence[role] = digest(
                     "missing-field-evidence", [source_identity, binding.canonical_path]
                 )
                 continue
-            evidence[binding.role.value] = field.field_checksum
-            rendered = _render_value(field)
+            evidence[role] = bound.field_checksum
+            rendered = _render_value(bound)
             if rendered is not None:
-                values[binding.role.value] = rendered
+                values[role] = rendered
+            multiple = _reference_values(bound)
+            if multiple:
+                references[role] = multiple
         logical_member_id = logical_member_id or digest(
             "logical-member",
             [output.organization_id, source_identity, schema.entity_type, schema.assignment_id],
@@ -240,11 +316,10 @@ class ResolutionRuntimeEngine:
         }
         member_checksum = digest("member", member_data)
         member = EntityMemberVersionV1(**member_data, member_checksum=member_checksum)
-        body = json.dumps(
-            {"values": values, "states": states, "evidence": evidence},
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode()
+        content: dict[str, Any] = {"values": values, "states": states, "evidence": evidence}
+        if references:
+            content["references"] = {key: list(items) for key, items in references.items()}
+        body = json.dumps(content, sort_keys=True, separators=(",", ":")).encode()
         content_checksum = hashlib.sha256(body).hexdigest()
         profile = RuntimeProfile(
             member,
@@ -256,10 +331,74 @@ class ResolutionRuntimeEngine:
             states,
             evidence,
             content_checksum,
+            references,
         )
         self.content_store.stage(output.organization_id, content_checksum, body)
         self.content_store.seal(output.organization_id, content_checksum)
         return profile
+
+    def _mention_specs(
+        self, output: NormalizedArtifactV1, schema: EntitySchemaAssignmentV1
+    ) -> list[tuple[NormalizedArtifactV1, tuple[NormalizedFieldV1, ...], dict[str, Any]]]:
+        """One DOCUMENT_MENTION member per identifier found in element text.
+
+        A text block is a citation, not an entity: resolving whole lines made
+        unrelated blocks with identical boilerplate look like the same entity
+        and never connected a document to the customer/order it names.
+        """
+        specs: list[tuple[NormalizedArtifactV1, tuple[NormalizedFieldV1, ...], dict[str, Any]]] = []
+        mention_role = ResolutionFieldRole.MENTION_KEY.value
+        compiled = [(item, re.compile(item.pattern)) for item in schema.mention_extractors]
+        for element in output.elements:
+            by_path = {item.canonical_path: item for item in element.fields}
+            source_element = str(element.source_document_element_id or element.element_checksum)
+            source_citation = str(element.source_citation_locator_id or element.citation_locator_id)
+            for extractor, pattern in compiled:
+                text_field = by_path.get(extractor.source_path)
+                text = _render_value(text_field) if text_field is not None else None
+                if text_field is None or not text:
+                    continue
+                occurrences: dict[str, int] = {}
+                for match in pattern.finditer(text):
+                    normalized = _normalize_mention(match.group(0), extractor.normalization)
+                    ordinal = occurrences.get(normalized, 0)
+                    occurrences[normalized] = ordinal + 1
+                    key = f"{extractor.extractor_id}:{normalized}"
+                    evidence = digest(
+                        "document-mention-evidence",
+                        [
+                            text_field.field_checksum,
+                            extractor.extractor_id,
+                            match.start(),
+                            match.end(),
+                            normalized,
+                        ],
+                    )
+                    specs.append(
+                        (
+                            output,
+                            (),
+                            {
+                                "source_identity": digest(
+                                    "document-mention-source",
+                                    [source_element, extractor.extractor_id, normalized, ordinal],
+                                ),
+                                "document_element_id": source_element,
+                                "document_version_id": output.document_version_id,
+                                "citation_locator_id": source_citation,
+                                "document_reading_order": element.reading_order,
+                                "mention_type": extractor.extractor_id,
+                                "normalized_identifier_checksum": hashlib.sha256(
+                                    key.encode()
+                                ).hexdigest(),
+                                "derived": {
+                                    extractor.role.value: (normalized, evidence),
+                                    mention_role: (key, evidence),
+                                },
+                            },
+                        )
+                    )
+        return specs
 
     def _profiles(
         self, outputs: tuple[NormalizedRecordV1 | NormalizedArtifactV1, ...]
@@ -271,17 +410,25 @@ class ResolutionRuntimeEngine:
                 dict[str, Any],
             ]
         ] = []
+        self.out_of_scope = {}
         for output in outputs:
+            reason = self._out_of_scope_reason(output)
+            if reason is not None:
+                # Declared outside the entity model by the policy catalog (a
+                # transaction fact joined by an exact key): not a member.
+                self.out_of_scope[reason] = self.out_of_scope.get(reason, 0) + 1
+                continue
             if isinstance(output, NormalizedRecordV1):
                 if output.rejected:
                     continue
-                specs.append(
-                    (output, output.fields, {"source_identity": output.source_record_id})
-                )
+                specs.append((output, output.fields, {"source_identity": output.source_record_id}))
                 continue
             resolved = self._resolved(output)
             if resolved.schema.entity_type.value != "DOCUMENT_MENTION":
                 raise ValueError("L2-M05-DOCUMENT-SCHEMA-NOT-MENTION")
+            if resolved.schema.mention_extractors:
+                specs.extend(self._mention_specs(output, resolved.schema))
+                continue
             for element in output.elements:
                 source_element = str(element.source_document_element_id or element.element_checksum)
                 source_citation = str(
@@ -330,9 +477,7 @@ class ResolutionRuntimeEngine:
                 fields,
                 **arguments,
                 logical_member_id=logical_id,
-                prior_head=(
-                    head if isinstance((head := heads.get(logical_id)), dict) else None
-                ),
+                prior_head=(head if isinstance((head := heads.get(logical_id)), dict) else None),
             )
             for (output, fields, arguments), logical_id in zip(specs, logical_ids, strict=True)
         ]
@@ -350,9 +495,6 @@ class ResolutionRuntimeEngine:
             if profile.member.organization_id != organization_id:
                 raise ValueError("L2-M05-MIXED-ORGANIZATION-PAGE")
             if profile.member.predecessor_member_version_id:
-                self.block_index.supersede(
-                    organization_id, profile.member.predecessor_member_version_id
-                )
                 successors.append(
                     (
                         profile.member.predecessor_member_version_id,
@@ -384,6 +526,8 @@ class ResolutionRuntimeEngine:
                     {"member_version_id": profile.member.member_version_id},
                 )
             )
+        if successors:
+            self._supersede_many(organization_id, tuple(item[0] for item in successors))
         with self.uow_factory() as uow:
             if successors:
                 uow.store.upsert_many("member_successors", organization_id, successors)
@@ -403,9 +547,7 @@ class ResolutionRuntimeEngine:
         self, organization_id: str, member_ids: tuple[str, ...]
     ) -> dict[str, RuntimeProfile]:
         with self.uow_factory() as uow:
-            stored_profiles = uow.store.get_many(
-                "member_profiles", organization_id, member_ids
-            )
+            stored_profiles = uow.store.get_many("member_profiles", organization_id, member_ids)
         return {
             member_id: self._decode_profile(organization_id, stored)
             for member_id, stored in stored_profiles.items()
@@ -424,20 +566,93 @@ class ResolutionRuntimeEngine:
             states=dict(body["states"]),
             evidence=dict(body["evidence"]),
             content_checksum=str(stored["content_checksum"]),
+            references={
+                key: tuple(items) for key, items in dict(body.get("references", {})).items()
+            },
         )
+
+    # -- batched blocking-index access ------------------------------------
+    # One round trip per page instead of one per member and block: with the
+    # persistent (SQL) index a Mongo collection otherwise needs ~10^5 queries.
+
+    def _lookup_many(
+        self, organization_id: str, keys: Iterable[str], limit: int
+    ) -> dict[str, tuple[str, ...]]:
+        unique = tuple(dict.fromkeys(keys))
+        batch = getattr(self.block_index, "lookup_many", None)
+        if callable(batch):
+            return cast(dict[str, tuple[str, ...]], batch(organization_id, unique, limit))
+        return {key: self.block_index.lookup(organization_id, key, limit) for key in unique}
+
+    def _add_many(
+        self, organization_id: str, entries: list[tuple[str, str, str, str, str]]
+    ) -> None:
+        if not entries:
+            return
+        batch = getattr(self.block_index, "add_many", None)
+        if callable(batch):
+            batch(organization_id, entries)
+            return
+        for digest_key, member_id, block_code, block_version, evidence_root in entries:
+            self.block_index.add(
+                organization_id,
+                digest_key,
+                member_id,
+                block_code=block_code,
+                block_version=block_version,
+                evidence_root=evidence_root,
+            )
+
+    def _supersede_many(self, organization_id: str, member_ids: tuple[str, ...]) -> None:
+        batch = getattr(self.block_index, "supersede_many", None)
+        if callable(batch):
+            batch(organization_id, member_ids)
+            return
+        for member_id in member_ids:
+            self.block_index.supersede(organization_id, member_id)
 
     def _blocks(self, profile: RuntimeProfile, resolved: Any) -> tuple[tuple[str, str, str], ...]:
         organization_key = self.block_key_provider(profile.member.organization_id)
-        blocks: list[tuple[str, str, str]] = []
+        blocks: set[tuple[str, str, str]] = set()
         for binding in resolved.schema.field_bindings:
             if binding.block_code is None:
                 continue
-            value = profile.values.get(binding.role.value)
-            if not value:
-                continue
-            digest_key = keyed_block_digest(organization_key, binding.block_code, value)
-            blocks.append((binding.block_code, digest_key, profile.evidence[binding.role.value]))
+            for value in _role_values(profile, binding.role.value):
+                digest_key = keyed_block_digest(organization_key, binding.block_code, value)
+                blocks.add((binding.block_code, digest_key, profile.evidence[binding.role.value]))
         return tuple(sorted(blocks))
+
+    @staticmethod
+    def _trusted_roles(resolved: Any) -> tuple[str, ...]:
+        roles = {ResolutionFieldRole.TRUSTED_IDENTIFIER.value}
+        roles.update(item.role.value for item in resolved.schema.field_bindings if item.trusted)
+        return tuple(sorted(roles))
+
+    def _trusted_agreement(
+        self, left: RuntimeProfile, right: RuntimeProfile, resolved: Any
+    ) -> bool:
+        """Both members carry the same value for at least one trusted binding."""
+        return any(
+            left.values.get(role) is not None and left.values.get(role) == right.values.get(role)
+            for role in self._trusted_roles(resolved)
+        )
+
+    @staticmethod
+    def _deterministic_rule(
+        resolved: Any,
+        kind: CandidateKind,
+        *,
+        entity_type: Any = None,
+        relation_type: Any = None,
+    ) -> Any | None:
+        for rule in getattr(resolved.policy, "deterministic_rules", ()):
+            if rule.candidate_kind != kind:
+                continue
+            if kind == CandidateKind.SAME_ENTITY and entity_type in rule.entity_types:
+                return rule
+            if kind == CandidateKind.TYPED_RELATION and relation_type in rule.relation_types:
+                return rule
+        return None
 
     def _features(
         self, left: RuntimeProfile, right: RuntimeProfile, resolved: Any, candidate_id: str
@@ -555,23 +770,33 @@ class ResolutionRuntimeEngine:
                     ),
                 )
             )
-        role = ResolutionFieldRole.TRUSTED_IDENTIFIER.value
-        if (
-            left.values.get(role)
-            and right.values.get(role)
-            and left.values[role] != right.values[role]
-        ):
-            conflicts.append(
-                ConflictAssessmentV1(
-                    conflict_code="TRUSTED_IDENTIFIER_CONFLICT",
-                    severity=ConflictSeverity.FATAL,
-                    rule_version=resolved.policy.conflict_version,
-                    evidence_root=digest(
-                        "conflict-evidence",
-                        [left.evidence.get(role), right.evidence.get(role), "TRUSTED_ID"],
-                    ),
+        for role in self._trusted_roles(resolved):
+            if (
+                left.values.get(role)
+                and right.values.get(role)
+                and left.values[role] != right.values[role]
+            ):
+                conflicts.append(
+                    ConflictAssessmentV1(
+                        conflict_code="TRUSTED_IDENTIFIER_CONFLICT",
+                        severity=ConflictSeverity.FATAL,
+                        rule_version=resolved.policy.conflict_version,
+                        evidence_root=digest(
+                            "conflict-evidence",
+                            [left.evidence.get(role), right.evidence.get(role), "TRUSTED_ID"],
+                        ),
+                    )
                 )
-            )
+        # Conflicts a deterministic rule explicitly tolerates for members that
+        # agree on a trusted identifier stay recorded as evidence (NONE).
+        rule = self._deterministic_rule(
+            resolved, CandidateKind.SAME_ENTITY, entity_type=left.member.entity_type
+        )
+        tolerated: tuple[str, ...] = (
+            tuple(rule.tolerated_conflicts)
+            if rule is not None and self._trusted_agreement(left, right, resolved)
+            else ()
+        )
         for review_role in (
             ResolutionFieldRole.NAME,
             ResolutionFieldRole.ADDRESS,
@@ -584,10 +809,15 @@ class ResolutionRuntimeEngine:
                 and left.values[code] != right.values[code]
                 and left.source_trust_rank == right.source_trust_rank
             ):
+                conflict_code = f"{code}_TRUST_TIE_CONFLICT"
                 conflicts.append(
                     ConflictAssessmentV1(
-                        conflict_code=f"{code}_TRUST_TIE_CONFLICT",
-                        severity=ConflictSeverity.REVIEWABLE,
+                        conflict_code=conflict_code,
+                        severity=(
+                            ConflictSeverity.NONE
+                            if conflict_code in tolerated
+                            else ConflictSeverity.REVIEWABLE
+                        ),
                         rule_version=resolved.policy.conflict_version,
                         evidence_root=digest(
                             "conflict-evidence",
@@ -619,10 +849,24 @@ class ResolutionRuntimeEngine:
         )
         fatal = any(item.severity == ConflictSeverity.FATAL for item in conflicts)
         reviewable = any(item.severity == ConflictSeverity.REVIEWABLE for item in conflicts)
+        deterministic = self._deterministic_rule(
+            resolved, CandidateKind.SAME_ENTITY, entity_type=left.member.entity_type
+        )
+        trusted_match = deterministic is not None and self._trusted_agreement(left, right, resolved)
         reasons: tuple[str, ...]
         if fatal:
             zone = DecisionZone.NO_LINK
             reasons = ("FATAL_CONFLICT",)
+        elif trusted_match and not reviewable:
+            # Deterministic tier: the same authoritative identifier, no
+            # disagreement on any trusted identifier and nothing to review.
+            zone = DecisionZone.AUTO_LINK
+            reasons = (f"DETERMINISTIC_{cast(Any, deterministic).rule_id}",)
+        elif trusted_match:
+            # Same trusted identifier but e.g. a different name: a person
+            # must decide; the score must not silently drop it as NO_LINK.
+            zone = DecisionZone.NEEDS_REVIEW
+            reasons = ("TRUSTED_IDENTIFIER_MATCH", "REVIEWABLE_CONFLICT")
         elif vector.pre_conflict_score_bp < thresholds.review_bp:
             zone = DecisionZone.NO_LINK
             reasons = ("SCORE_BELOW_REVIEW",)
@@ -705,6 +949,35 @@ class ResolutionRuntimeEngine:
         )
         return decision, requirement
 
+    def _prefetch_entities(self, organization_id: str, member_ids: tuple[str, ...]) -> None:
+        """Warm the member->entity and entity->head caches for ``member_ids``."""
+        member_cache = getattr(self, "_current_entity_cache", None)
+        head_cache = getattr(self, "_entity_head_cache", None)
+        if not isinstance(member_cache, dict) or not isinstance(head_cache, dict):
+            return
+        unknown = tuple(dict.fromkeys(item for item in member_ids if item not in member_cache))
+        if unknown:
+            with self.uow_factory() as uow:
+                heads = uow.store.get_many("member_entity_heads", organization_id, unknown)
+            for member_id in unknown:
+                value = heads.get(member_id)
+                member_cache[member_id] = (
+                    str(value["entity_id"]) if isinstance(value, dict) else None
+                )
+        entity_ids = tuple(
+            dict.fromkeys(
+                entity_id
+                for member_id in member_ids
+                if (entity_id := member_cache.get(member_id)) is not None
+                and entity_id not in head_cache
+            )
+        )
+        if entity_ids:
+            with self.uow_factory() as uow:
+                entity_heads = uow.store.get_many("entity_heads", organization_id, entity_ids)
+            for entity_id in entity_ids:
+                head_cache[entity_id] = entity_heads.get(entity_id)
+
     def _current_entity(self, organization_id: str, member_id: str) -> str | None:
         cache = getattr(self, "_current_entity_cache", None)
         if isinstance(cache, dict) and member_id in cache:
@@ -761,7 +1034,7 @@ class ResolutionRuntimeEngine:
             ],
         )
         admission = BlockAdmissionV1(
-            block_code=f"EXACT_{rule.relation_type.value}_REFERENCE",
+            block_code=f"{rule.relation_type.value}_BY_{rule.source_role.value}",
             block_version=resolved.policy.blocking_version,
             priority=100,
             evidence_root=evidence_root,
@@ -815,18 +1088,20 @@ class ResolutionRuntimeEngine:
                 "feature-vector", [candidate_id, version, feature.model_dump(mode="json")]
             ),
         )
-        zone = (
-            DecisionZone.NEEDS_REVIEW
-            if rule.review_required or not resolved.auto_link_enabled
-            else DecisionZone.AUTO_LINK
+        deterministic = self._deterministic_rule(
+            resolved, CandidateKind.TYPED_RELATION, relation_type=rule.relation_type
         )
-        reasons = (
-            ("TYPED_RELATION_REVIEW_REQUIRED",)
-            if rule.review_required
-            else ("AUTO_LINK_NOT_PROMOTED",)
-            if not resolved.auto_link_enabled
-            else ("PROMOTED_TYPED_RELATION",)
-        )
+        reasons: tuple[str, ...]
+        if rule.review_required:
+            zone, reasons = DecisionZone.NEEDS_REVIEW, ("TYPED_RELATION_REVIEW_REQUIRED",)
+        elif deterministic is not None:
+            # An exact typed reference (order.customer_code == customer code)
+            # is the deterministic tier: no probabilistic promotion needed.
+            zone, reasons = DecisionZone.AUTO_LINK, (f"DETERMINISTIC_{deterministic.rule_id}",)
+        elif not resolved.auto_link_enabled:
+            zone, reasons = DecisionZone.NEEDS_REVIEW, ("AUTO_LINK_NOT_PROMOTED",)
+        else:
+            zone, reasons = DecisionZone.AUTO_LINK, ("PROMOTED_TYPED_RELATION",)
         conflict_root = digest("conflict-root", [])
         decision_id = digest(
             "decision-id", [candidate_id, version, resolved.policy.policy_checksum]
@@ -1139,9 +1414,7 @@ class ResolutionRuntimeEngine:
                     "member_entity_heads", organization_id, member_ids
                 )
             self._current_entity_cache = {
-                member_id: (
-                    str(value["entity_id"]) if isinstance(value, dict) else None
-                )
+                member_id: (str(value["entity_id"]) if isinstance(value, dict) else None)
                 for member_id in member_ids
                 for value in (member_heads.get(member_id),)
             }
@@ -1167,105 +1440,170 @@ class ResolutionRuntimeEngine:
             for entity_id in candidate_entity_ids:
                 self._entity_head_cache.setdefault(entity_id, None)
 
-        for profile in profiles:
-            resolved = self._resolved(
-                next(
-                    output
-                    for output in outputs
-                    if output.organization_id == profile.member.organization_id
-                    and output.output_checksum == profile.member.normalized_output_checksum
-                )
+        output_by_checksum = {
+            (output.organization_id, output.output_checksum): output for output in outputs
+        }
+        resolved_by_member = {
+            profile.member.member_version_id: self._resolved(
+                output_by_checksum[
+                    (profile.member.organization_id, profile.member.normalized_output_checksum)
+                ]
             )
-            policy_checksums.add(resolved.policy.policy_checksum)
-            block_hits: dict[str, list[BlockAdmissionV1]] = {}
-            for block_code, digest_key, evidence_root in self._blocks(profile, resolved):
-                for other_id in self.block_index.lookup(
-                    profile.member.organization_id,
-                    digest_key,
-                    resolved.policy.limits.max_candidates_per_member + 1,
-                ):
-                    if other_id == profile.member.member_version_id:
-                        continue
-                    block_hits.setdefault(other_id, []).append(
-                        BlockAdmissionV1(
-                            block_code=block_code,
-                            block_version=resolved.policy.blocking_version,
-                            priority=100 if block_code.startswith("EXACT") else 50,
-                            evidence_root=evidence_root,
+            for profile in profiles
+        }
+        purged_now: dict[str, int] = {}
+        # Pass 1 - blocking for the whole page against one index snapshot plus
+        # the members admitted earlier in this page (same order semantics as
+        # the former one-member-at-a-time lookup/add loop).
+        blocked: list[tuple[RuntimeProfile, Any, list[tuple[str, list[BlockAdmissionV1]]]]] = []
+        if profiles:
+            organization_id = profiles[0].member.organization_id
+            page_blocks = [
+                (
+                    profile,
+                    resolved_by_member[profile.member.member_version_id],
+                    self._blocks(profile, resolved_by_member[profile.member.member_version_id]),
+                )
+                for profile in profiles
+            ]
+            lookup_limit = (
+                max(
+                    resolved.policy.limits.max_candidates_per_member
+                    for _, resolved, _ in page_blocks
+                )
+                + 1
+            )
+            indexed = self._lookup_many(
+                organization_id,
+                (key for _, _, blocks in page_blocks for _, key, _ in blocks),
+                lookup_limit,
+            )
+            admitted_in_page: dict[str, list[str]] = {}
+            index_entries: list[tuple[str, str, str, str, str]] = []
+            for profile, resolved, blocks in page_blocks:
+                policy_checksums.add(resolved.policy.policy_checksum)
+                member_id = profile.member.member_version_id
+                max_candidates = resolved.policy.limits.max_candidates_per_member
+                block_hits: dict[str, list[BlockAdmissionV1]] = {}
+                for block_code, digest_key, evidence_root in blocks:
+                    sharing = sorted(
+                        set(indexed.get(digest_key, ())) | set(admitted_in_page.get(digest_key, ()))
+                    )[: max_candidates + 1]
+                    others = [other_id for other_id in sharing if other_id != member_id]
+                    admitted_in_page.setdefault(digest_key, []).append(member_id)
+                    index_entries.append(
+                        (
+                            digest_key,
+                            member_id,
+                            block_code,
+                            resolved.policy.blocking_version,
+                            evidence_root,
                         )
                     )
-                self.block_index.add(
-                    profile.member.organization_id,
-                    digest_key,
-                    profile.member.member_version_id,
-                    block_code=block_code,
-                    block_version=resolved.policy.blocking_version,
-                    evidence_root=evidence_root,
+                    # Block purging: a key shared by more members than one
+                    # member may be compared with (e.g. one of 24 synthetic
+                    # addresses shared by ~500 records) carries no
+                    # discriminating evidence.  It is still indexed but admits
+                    # no candidates, instead of failing the whole step.
+                    if len(others) > max_candidates:
+                        self.purged_blocks[block_code] = self.purged_blocks.get(block_code, 0) + 1
+                        purged_now[block_code] = purged_now.get(block_code, 0) + 1
+                        continue
+                    for other_id in others:
+                        block_hits.setdefault(other_id, []).append(
+                            BlockAdmissionV1(
+                                block_code=block_code,
+                                block_version=resolved.policy.blocking_version,
+                                priority=100 if block_code.startswith("EXACT") else 50,
+                                evidence_root=evidence_root,
+                            )
+                        )
+                ranked = sorted(
+                    block_hits.items(),
+                    key=lambda item: (-max(admission.priority for admission in item[1]), item[0]),
                 )
-            ranked = sorted(
-                block_hits.items(),
-                key=lambda item: (
-                    -max(admission.priority for admission in item[1]),
-                    item[0],
-                ),
-            )
-            if len(ranked) > resolved.policy.limits.max_candidates_per_member:
-                raise ValueError("L2-M05-CANDIDATE-LIMIT-EXCEEDED")
+                # Bounded candidate rank (as ``generate_candidates``): keep the
+                # strongest admissions rather than failing the unit.
+                blocked.append((profile, resolved, ranked[:max_candidates]))
+            self._add_many(organization_id, index_entries)
+
+            # Pass 2 - load every referenced earlier member in one read.
             missing_profile_ids = tuple(
-                other_id for other_id, _ in ranked if other_id not in profile_by_id
+                dict.fromkeys(
+                    other_id
+                    for _, _, ranked in blocked
+                    for other_id, _ in ranked
+                    if other_id not in profile_by_id
+                )
             )
             if missing_profile_ids:
-                profile_by_id.update(
-                    self._load_profiles(profile.member.organization_id, missing_profile_ids)
-                )
-            ranked_candidates: list[
-                tuple[int, RuntimeProfile, str, str, str, tuple[BlockAdmissionV1, ...]]
+                profile_by_id.update(self._load_profiles(organization_id, missing_profile_ids))
+
+            pending: list[
+                tuple[
+                    RuntimeProfile,
+                    Any,
+                    int,
+                    RuntimeProfile,
+                    str,
+                    str,
+                    str,
+                    tuple[BlockAdmissionV1, ...],
+                ]
             ] = []
-            for rank, (other_id, admissions) in enumerate(ranked):
-                other = profile_by_id.get(other_id)
-                if other is None:
-                    raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
-                profile_by_id[other_id] = other
-                if other.member.entity_type != profile.member.entity_type:
-                    continue
-                left, right = sorted(
-                    (profile.member.member_version_id, other.member.member_version_id)
-                )
-                candidate_id = digest(
-                    "candidate-id",
-                    [
-                        profile.member.organization_id,
-                        left,
-                        right,
-                        CandidateKind.SAME_ENTITY,
-                        None,
-                    ],
-                )
-                if candidate_id in seen_candidate_ids:
-                    continue
-                ranked_candidates.append(
-                    (rank, other, left, right, candidate_id, tuple(admissions))
-                )
-            with self.uow_factory() as uow:
-                candidate_heads = uow.store.get_many(
-                    "candidate_pair_heads",
-                    profile.member.organization_id,
-                    tuple(item[4] for item in ranked_candidates),
-                )
-            for rank, other, left, right, candidate_id, admissions in ranked_candidates:
-                seen_candidate_ids.add(candidate_id)
-                work_root = digest(
-                    "work-manifest",
-                    [
-                        input_root,
-                        tuple(item.member.member_version_id for item in profiles),
-                        resolved.policy.policy_checksum,
-                    ],
-                )
+            for profile, resolved, ranked in blocked:
+                for rank, (other_id, admissions) in enumerate(ranked):
+                    other = profile_by_id.get(other_id)
+                    if other is None:
+                        raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
+                    if other.member.entity_type != profile.member.entity_type:
+                        continue
+                    left, right = sorted(
+                        (profile.member.member_version_id, other.member.member_version_id)
+                    )
+                    candidate_id = digest(
+                        "candidate-id",
+                        [organization_id, left, right, CandidateKind.SAME_ENTITY, None],
+                    )
+                    if candidate_id in seen_candidate_ids:
+                        continue
+                    seen_candidate_ids.add(candidate_id)
+                    pending.append(
+                        (
+                            profile,
+                            resolved,
+                            rank,
+                            other,
+                            left,
+                            right,
+                            candidate_id,
+                            tuple(admissions),
+                        )
+                    )
+            candidate_heads: dict[str, Any] = {}
+            if pending:
+                with self.uow_factory() as uow:
+                    candidate_heads = uow.store.get_many(
+                        "candidate_pair_heads",
+                        organization_id,
+                        tuple(item[6] for item in pending),
+                    )
+            page_member_ids = tuple(item.member.member_version_id for item in profiles)
+            work_roots: dict[str, str] = {}
+
+            # Pass 3 - features, conflicts and decisions per candidate pair.
+            for profile, resolved, rank, other, left, right, candidate_id, admitted in pending:
+                policy_checksum = resolved.policy.policy_checksum
+                work_root = work_roots.get(policy_checksum)
+                if work_root is None:
+                    work_root = digest(
+                        "work-manifest", [input_root, page_member_ids, policy_checksum]
+                    )
+                    work_roots[policy_checksum] = work_root
                 candidate_head = candidate_heads.get(candidate_id)
                 same_candidate_input = (
                     isinstance(candidate_head, dict)
-                    and candidate_head.get("policy_checksum") == resolved.policy.policy_checksum
+                    and candidate_head.get("policy_checksum") == policy_checksum
                     and candidate_head.get("work_manifest_root") == work_root
                 )
                 candidate_version = (
@@ -1287,24 +1625,24 @@ class ResolutionRuntimeEngine:
                     candidate_version,
                     left,
                     right,
-                    [item.model_dump(mode="json") for item in admissions],
+                    [item.model_dump(mode="json") for item in admitted],
                     rank,
                     work_root,
-                    resolved.policy.policy_checksum,
+                    policy_checksum,
                     predecessor_candidate_id,
                 ]
                 candidate = EntityCandidateV1(
-                    organization_id=profile.member.organization_id,
+                    organization_id=organization_id,
                     candidate_id=candidate_id,
                     candidate_version=candidate_version,
                     candidate_kind=CandidateKind.SAME_ENTITY,
                     left_member_version_id=left,
                     right_member_version_id=right,
                     admitted_by=tuple(
-                        sorted(admissions, key=lambda item: (-item.priority, item.block_code))
+                        sorted(admitted, key=lambda item: (-item.priority, item.block_code))
                     ),
                     bounded_rank=rank,
-                    policy_checksum=resolved.policy.policy_checksum,
+                    policy_checksum=policy_checksum,
                     work_manifest_root=work_root,
                     predecessor_candidate_id=predecessor_candidate_id,
                     candidate_checksum=digest("candidate", material),
@@ -1433,6 +1771,18 @@ class ResolutionRuntimeEngine:
         for profile in profile_by_id.values():
             groups.setdefault(find(profile.member.member_version_id), []).append(profile)
         current_member_ids = {profile.member.member_version_id for profile in profiles}
+        if profiles:
+            # Earlier members auto-linked with this page join their existing
+            # entity: read their entity heads in one round trip, not per member.
+            self._prefetch_entities(
+                profiles[0].member.organization_id,
+                tuple(
+                    item.member.member_version_id
+                    for grouped_profiles in groups.values()
+                    if len(grouped_profiles) > 1
+                    for item in grouped_profiles
+                ),
+            )
 
         for grouped_profiles in groups.values():
             grouped = tuple(grouped_profiles)
@@ -1442,13 +1792,7 @@ class ResolutionRuntimeEngine:
             if not current_profiles:
                 continue
             profile = current_profiles[0]
-            resolved = self._resolved(
-                next(
-                    output
-                    for output in outputs
-                    if output.output_checksum == profile.member.normalized_output_checksum
-                )
-            )
+            resolved = resolved_by_member[profile.member.member_version_id]
             prior_snapshots_by_member: dict[str, str] = {}
             for item in current_profiles:
                 predecessor_id = item.member.predecessor_member_version_id
@@ -1605,20 +1949,14 @@ class ResolutionRuntimeEngine:
         if profiles and self._pending_snapshots:
             organization_id = profiles[0].member.organization_id
             with self.uow_factory() as uow:
-                uow.store.append_many(
-                    "snapshots", organization_id, self._pending_snapshots
-                )
-                uow.store.upsert_many(
-                    "entity_heads", organization_id, self._pending_entity_heads
-                )
+                uow.store.append_many("snapshots", organization_id, self._pending_snapshots)
+                uow.store.upsert_many("entity_heads", organization_id, self._pending_entity_heads)
                 uow.store.upsert_many(
                     "member_entity_heads",
                     organization_id,
                     self._pending_member_entity_heads,
                 )
-                uow.store.append_many(
-                    "memberships", organization_id, self._pending_memberships
-                )
+                uow.store.append_many("memberships", organization_id, self._pending_memberships)
                 uow.commit()
 
         entity_by_member = {
@@ -1628,18 +1966,20 @@ class ResolutionRuntimeEngine:
         }
         resolved_by_type: dict[str, Any] = {}
         for profile in profiles:
-            resolved_by_type[profile.member.entity_type.value] = self._resolved(
-                next(
-                    output
-                    for output in outputs
-                    if output.output_checksum == profile.member.normalized_output_checksum
-                )
-            )
-        relation_rules: dict[tuple[str, str, str, str, str], tuple[Any, Any]] = {}
+            resolved_by_type[profile.member.entity_type.value] = resolved_by_member[
+                profile.member.member_version_id
+            ]
+        relation_rules: dict[str, tuple[Any, Any]] = {}
         if profiles:
-            assignments = (
-                EntitySchemaAssignmentV1.model_validate(item)
-                for item in self.policy_catalog.list_assignments(profiles[0].member.organization_id)
+            organization_id = profiles[0].member.organization_id
+            current_assignments = getattr(self.policy_catalog, "list_current_assignments", None)
+            assignments: Iterable[EntitySchemaAssignmentV1] = (
+                current_assignments(organization_id)
+                if callable(current_assignments)
+                else (
+                    EntitySchemaAssignmentV1.model_validate(item)
+                    for item in self.policy_catalog.list_assignments(organization_id)
+                )
             )
             for assignment in assignments:
                 for rule in assignment.relation_rules:
@@ -1648,83 +1988,105 @@ class ResolutionRuntimeEngine:
                     )
                     if resolved is None:
                         continue
-                    key = (
-                        rule.relation_type.value,
-                        rule.source_type.value,
-                        rule.target_type.value,
-                        rule.source_role.value,
-                        rule.target_role.value,
-                    )
-                    relation_rules[key] = (rule, resolved)
+                    relation_rules[rule.model_dump_json()] = (rule, resolved)
 
         relation_candidates: list[EntityCandidateV1] = []
         relation_vectors: list[CandidateFeatureVectorV1] = []
         relation_decisions: list[EntityLinkDecisionV1] = []
         relation_requirements: list[EntityReviewRequirementV1] = []
+        linked: list[tuple[Any, Any, RuntimeProfile, RuntimeProfile, EntityLinkDecisionV1]] = []
 
         for rule, rule_policy in relation_rules.values():
             if CandidateKind.TYPED_RELATION not in rule_policy.record.allowed_candidate_kinds:
                 continue
             organization_id = profiles[0].member.organization_id
             organization_key = self.block_key_provider(organization_id)
-            block_code = f"RELATION_{rule.relation_type.value}"
-            matched_pairs: dict[tuple[str, str], tuple[RuntimeProfile, RuntimeProfile]] = {}
+            # Role-specific key space: one relation type can be reached through
+            # several references (code, phone, email...).
+            block_code = (
+                f"RELATION_{rule.relation_type.value}_{rule.source_role.value}"
+                f"_{rule.target_role.value}"
+            )
+            fallback = None if rule.fallback_for_role is None else rule.fallback_for_role.value
+            participants: list[tuple[RuntimeProfile, bool, str, tuple[str, ...]]] = []
             for profile in sorted(profiles, key=lambda item: item.member.member_version_id):
                 if profile.member.entity_type == rule.source_type:
-                    role = rule.source_role.value
-                    is_source = True
+                    role, is_source = rule.source_role.value, True
                 elif profile.member.entity_type == rule.target_type:
-                    role = rule.target_role.value
-                    is_source = False
+                    role, is_source = rule.target_role.value, False
                 else:
                     continue
-                value = profile.values.get(role)
-                if not value:
+                if fallback is not None and _role_values(profile, fallback):
+                    # Fallback rule: a member that carries the authoritative
+                    # reference is linked by that reference only.
                     continue
-                digest_key = keyed_block_digest(organization_key, block_code, value)
-                other_ids = self.block_index.lookup(
-                    organization_id,
-                    digest_key,
-                    rule_policy.policy.limits.max_candidates_per_member + 1,
-                )
-                missing_profile_ids = tuple(
+                values = _role_values(profile, role)
+                if values:
+                    participants.append((profile, is_source, role, values))
+            if not participants:
+                continue
+            keys = {
+                value: keyed_block_digest(organization_key, block_code, value)
+                for _, _, _, values in participants
+                for value in values
+            }
+            limit = rule_policy.policy.limits.max_candidates_per_member + 1
+            indexed = self._lookup_many(organization_id, keys.values(), limit)
+            missing_profile_ids = tuple(
+                dict.fromkeys(
                     other_id
-                    for other_id in other_ids
-                    if other_id != profile.member.member_version_id
-                    and other_id not in profile_by_id
+                    for members in indexed.values()
+                    for other_id in members
+                    if other_id not in profile_by_id
                 )
-                if missing_profile_ids:
-                    profile_by_id.update(
-                        self._load_profiles(organization_id, missing_profile_ids)
-                    )
-                for other_id in other_ids:
-                    if other_id == profile.member.member_version_id:
-                        continue
-                    other = profile_by_id.get(other_id)
-                    if other is None:
-                        raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
-                    source, target = (profile, other) if is_source else (other, profile)
-                    if (
-                        source.member.entity_type != rule.source_type
-                        or target.member.entity_type != rule.target_type
-                        or source.values.get(rule.source_role.value)
-                        != target.values.get(rule.target_role.value)
-                    ):
-                        continue
-                    matched_pairs[
+            )
+            if missing_profile_ids:
+                profile_by_id.update(self._load_profiles(organization_id, missing_profile_ids))
+            relation_admitted: dict[str, list[str]] = {}
+            relation_entries: list[tuple[str, str, str, str, str]] = []
+            matched_pairs: dict[tuple[str, str], tuple[RuntimeProfile, RuntimeProfile]] = {}
+            for profile, is_source, role, values in participants:
+                member_id = profile.member.member_version_id
+                for value in values:
+                    digest_key = keys[value]
+                    sharing = sorted(
+                        set(indexed.get(digest_key, ()))
+                        | set(relation_admitted.get(digest_key, ()))
+                    )[:limit]
+                    for other_id in sharing:
+                        if other_id == member_id:
+                            continue
+                        other = profile_by_id.get(other_id)
+                        if other is None:
+                            raise ValueError("L2-M05-MEMBER-PROFILE-NOT-FOUND")
+                        source, target = (profile, other) if is_source else (other, profile)
+                        if (
+                            source.member.entity_type != rule.source_type
+                            or target.member.entity_type != rule.target_type
+                            or (
+                                fallback is not None
+                                and (
+                                    _role_values(source, fallback) or _role_values(target, fallback)
+                                )
+                            )
+                            or not set(_role_values(source, rule.source_role.value))
+                            & set(_role_values(target, rule.target_role.value))
+                        ):
+                            continue
+                        matched_pairs[
+                            (source.member.member_version_id, target.member.member_version_id)
+                        ] = (source, target)
+                    relation_admitted.setdefault(digest_key, []).append(member_id)
+                    relation_entries.append(
                         (
-                            source.member.member_version_id,
-                            target.member.member_version_id,
+                            digest_key,
+                            member_id,
+                            block_code,
+                            rule_policy.policy.blocking_version,
+                            profile.evidence[role],
                         )
-                    ] = (source, target)
-                self.block_index.add(
-                    organization_id,
-                    digest_key,
-                    profile.member.member_version_id,
-                    block_code=block_code,
-                    block_version=rule_policy.policy.blocking_version,
-                    evidence_root=profile.evidence[role],
-                )
+                    )
+            self._add_many(organization_id, relation_entries)
             if len(matched_pairs) > rule_policy.policy.limits.max_pairs_per_unit:
                 raise ValueError("L2-M05-RELATION-PAIR-LIMIT-EXCEEDED")
             relation_pairs = tuple(matched_pairs[key] for key in sorted(matched_pairs))
@@ -1745,27 +2107,17 @@ class ResolutionRuntimeEngine:
                 )
                 for source, target in relation_pairs
             )
-            with self.uow_factory() as uow:
-                relation_heads = uow.store.get_many(
-                    "candidate_pair_heads", organization_id, relation_candidate_ids
-                )
-            for source, target in relation_pairs:
+            relation_heads: dict[str, Any] = {}
+            if relation_candidate_ids:
+                with self.uow_factory() as uow:
+                    relation_heads = uow.store.get_many(
+                        "candidate_pair_heads", organization_id, relation_candidate_ids
+                    )
+            for (source, target), relation_candidate_id in zip(
+                relation_pairs, relation_candidate_ids, strict=True
+            ):
                 if source.member.member_version_id == target.member.member_version_id:
                     continue
-                relation_candidate_id = digest(
-                    "candidate-id",
-                    [
-                        source.member.organization_id,
-                        *sorted(
-                            (
-                                source.member.member_version_id,
-                                target.member.member_version_id,
-                            )
-                        ),
-                        CandidateKind.TYPED_RELATION,
-                        rule.relation_type,
-                    ],
-                )
                 candidate, vector, decision, requirement = self._relation_candidate_decision(
                     source,
                     target,
@@ -1774,32 +2126,57 @@ class ResolutionRuntimeEngine:
                     input_root,
                     relation_heads.get(relation_candidate_id),
                 )
-                if candidate.candidate_id not in seen_candidate_ids:
-                    if len(candidates) >= rule_policy.policy.limits.max_pairs_per_unit:
-                        raise ValueError("L2-M05-PAIR-LIMIT-EXCEEDED")
-                    seen_candidate_ids.add(candidate.candidate_id)
-                    candidates.append(candidate)
-                    vectors.append(vector)
-                    decisions.append(decision)
-                    relation_candidates.append(candidate)
-                    relation_vectors.append(vector)
-                    relation_decisions.append(decision)
-                    if requirement is not None:
-                        requirements.append(requirement)
-                        relation_requirements.append(requirement)
-                if decision.decision_zone != DecisionZone.AUTO_LINK:
+                if candidate.candidate_id in seen_candidate_ids:
+                    # The same pair was already admitted through another
+                    # reference of the same relation type in this unit.
                     continue
-                source_ref = entity_by_member.get(source.member.member_version_id)
-                target_ref = entity_by_member.get(target.member.member_version_id)
-                if source_ref is None:
-                    source_ref = self._current_entity(
-                        source.member.organization_id, source.member.member_version_id
-                    )
-                if target_ref is None:
-                    target_ref = self._current_entity(
-                        target.member.organization_id, target.member.member_version_id
-                    )
+                if len(candidates) >= rule_policy.policy.limits.max_pairs_per_unit:
+                    raise ValueError("L2-M05-PAIR-LIMIT-EXCEEDED")
+                seen_candidate_ids.add(candidate.candidate_id)
+                candidates.append(candidate)
+                vectors.append(vector)
+                decisions.append(decision)
+                relation_candidates.append(candidate)
+                relation_vectors.append(vector)
+                relation_decisions.append(decision)
+                if requirement is not None:
+                    requirements.append(requirement)
+                    relation_requirements.append(requirement)
+                if decision.decision_zone == DecisionZone.AUTO_LINK:
+                    linked.append((rule, rule_policy, source, target, decision))
+
+        if linked:
+            organization_id = profiles[0].member.organization_id
+            self._prefetch_entities(
+                organization_id,
+                tuple(
+                    member.member.member_version_id
+                    for _, _, source, target, _ in linked
+                    for member in (source, target)
+                    if member.member.member_version_id not in entity_by_member
+                ),
+            )
+            proposed: dict[str, EntityRelationV1] = {}
+            for rule, rule_policy, source, target, decision in linked:
+                source_ref = entity_by_member.get(
+                    source.member.member_version_id
+                ) or self._current_entity(organization_id, source.member.member_version_id)
+                target_ref = entity_by_member.get(
+                    target.member.member_version_id
+                ) or self._current_entity(organization_id, target.member.member_version_id)
                 if source_ref is None or target_ref is None or source_ref == target_ref:
+                    continue
+                # One relation per (type, source entity, target entity): several
+                # members of one entity referencing the same order are the
+                # same fact, not several relations.
+                identity = [
+                    rule.relation_type,
+                    source_ref,
+                    target_ref,
+                    rule_policy.policy.policy_checksum,
+                ]
+                relation_id = digest("relation-id", identity)
+                if relation_id in proposed:
                     continue
                 evidence_root = digest(
                     "relation-evidence",
@@ -1809,24 +2186,27 @@ class ResolutionRuntimeEngine:
                         rule_policy.policy.policy_checksum,
                     ],
                 )
-                material = [
-                    rule.relation_type,
-                    source_ref,
-                    target_ref,
-                    evidence_root,
-                    rule_policy.policy.policy_checksum,
-                ]
-                relation = EntityRelationV1(
-                    organization_id=source.member.organization_id,
-                    relation_id=digest("relation-id", material),
+                proposed[relation_id] = EntityRelationV1(
+                    organization_id=organization_id,
+                    relation_id=relation_id,
                     relation_type=rule.relation_type,
                     source_ref=source_ref,
                     target_ref=target_ref,
                     decision_id=decision.decision_id,
                     evidence_root=evidence_root,
-                    relation_checksum=digest("relation", material),
+                    relation_checksum=digest("relation", [*identity, evidence_root]),
                 )
-                relations.append(relation)
+            existing_relations: dict[str, Any] = {}
+            if proposed:
+                with self.uow_factory() as uow:
+                    existing_relations = uow.store.get_many(
+                        "relations", organization_id, tuple(proposed)
+                    )
+            relations.extend(
+                relation
+                for relation_id, relation in proposed.items()
+                if relation_id not in existing_relations
+            )
 
         if relation_candidates:
             organization_id = relation_candidates[0].organization_id
@@ -1934,6 +2314,8 @@ class ResolutionRuntimeEngine:
             transitions=tuple(transitions),
             evaluations=evaluations,
             policy_checksums=tuple(sorted(policy_checksums)),
+            out_of_scope=dict(self.out_of_scope),
+            purged_blocks=purged_now,
         )
 
 

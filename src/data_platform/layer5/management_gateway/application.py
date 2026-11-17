@@ -167,13 +167,9 @@ class GatewayService:
     ) -> tuple[list[dict[str, Any]], str | None]:
         method = self._reader_method("list_sources", "sources")
         if cursor is not None or len(signature(method).parameters) > 4:
-            items, next_cursor = method(
-                organization_id, principal_id, roles, page_size, cursor
-            )
+            items, next_cursor = method(organization_id, principal_id, roles, page_size, cursor)
         else:
-            items, next_cursor = method(
-                organization_id, principal_id, roles, page_size
-            )
+            items, next_cursor = method(organization_id, principal_id, roles, page_size)
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], next_cursor
 
     def source(self, source_id: str, organization_id: str = "") -> dict[str, Any]:
@@ -205,9 +201,10 @@ class GatewayService:
             raise GatewayUnavailable(
                 "MANAGEMENT_CREDENTIAL_INVALID", "Credential context is required", 422
             )
-        if not str(body.get("technical_owner_id", "")).strip() or not str(
-            body.get("business_owner_id", "")
-        ).strip():
+        if (
+            not str(body.get("technical_owner_id", "")).strip()
+            or not str(body.get("business_owner_id", "")).strip()
+        ):
             raise GatewayUnavailable(
                 "MANAGEMENT_SOURCE_OWNER_REQUIRED",
                 "Technical owner and business owner are required",

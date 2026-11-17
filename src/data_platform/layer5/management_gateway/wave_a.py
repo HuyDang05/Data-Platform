@@ -74,9 +74,7 @@ class PersistentWaveAManager:
         )
         selected = values[start : start + page_size]
         next_cursor = (
-            str(selected[-1]["source_id"])
-            if selected and start + page_size < len(values)
-            else None
+            str(selected[-1]["source_id"]) if selected and start + page_size < len(values) else None
         )
         return [self._source_list_projection(source) for source in selected], next_cursor
 
@@ -270,9 +268,7 @@ class PersistentWaveAManager:
                 item
                 for item in self._state["candidates"].values()
                 if not organization_id
-                or self._state["sources"]
-                .get(str(item.get("source_id")), {})
-                .get("organization_id")
+                or self._state["sources"].get(str(item.get("source_id")), {}).get("organization_id")
                 == organization_id
             ),
             key=lambda item: item["created_at"],

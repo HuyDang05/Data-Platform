@@ -112,14 +112,13 @@ from data_platform.layer2.document_extraction.ports import (
 )
 from data_platform.layer2.entity_resolution.application import ReadResolutionPage
 from data_platform.layer2.entity_resolution.infrastructure import (
-    LocalBlockingIndex,
+    LocalContentStore as LocalResolutionContentStore,
+)
+from data_platform.layer2.entity_resolution.infrastructure import (
     ObjectResolutionContentStore,
     OrganizationBlockKeyProvider,
     SqlBlockingIndex,
     SqlResolutionPolicyCatalog,
-)
-from data_platform.layer2.entity_resolution.infrastructure import (
-    LocalContentStore as LocalResolutionContentStore,
 )
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
@@ -193,6 +192,9 @@ from data_platform.layer5.management_gateway.layer2_runtime import (
     CONSUME_MANIFEST_TASK,
     M01_QUEUE,
     Layer2ManagementFacade,
+)
+from data_platform.layer5.management_gateway.upstream_source_preview import (
+    UpstreamSourcePreview,
 )
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import Clock, SystemClock
@@ -395,9 +397,10 @@ def _build_layer2_runtime(
     normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(database.session_factory)
     resolution_uow_factory = SqlResolutionUnitOfWorkFactory(database.session_factory)
     resolution_policy_catalog = SqlResolutionPolicyCatalog(resolution_uow_factory)
-    resolution_block_index = (
-        SqlBlockingIndex(database.session_factory) if production_like else LocalBlockingIndex()
-    )
+    # The blocking index is organization-wide durable state: candidates across
+    # sources and steps (e.g. a PDF mention resolved before the Mongo customer
+    # it names) must survive worker restarts in development as well.
+    resolution_block_index = SqlBlockingIndex(database.session_factory)
     block_key_provider = (
         OrganizationBlockKeyProvider(master_key, key_version) if production_like else None
     )
@@ -1043,6 +1046,7 @@ def _build_layer2_runtime(
             if layer2.cleaning_normalization is not None
             else None
         ),
+        upstream_source=UpstreamSourcePreview(ingestion, document_artifacts),
         entity_batch_reader=(
             ReadResolutionPage(layer2.entity_resolution.uow_factory)
             if layer2.entity_resolution is not None

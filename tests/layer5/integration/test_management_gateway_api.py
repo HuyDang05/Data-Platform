@@ -42,13 +42,23 @@ def test_layer2_run_collection_contract_exposes_bounded_cursor_filters() -> None
 
     expected = {
         "/api/management/v1/layer2/runs/{run_id}/steps": {
-            "cursor", "page_size", "module", "state", "asset_id"
+            "cursor",
+            "page_size",
+            "module",
+            "state",
+            "asset_id",
         },
         "/api/management/v1/layer2/runs/{run_id}/assets": {
-            "cursor", "page_size", "state", "module"
+            "cursor",
+            "page_size",
+            "state",
+            "module",
         },
         "/api/management/v1/layer2/runs/{run_id}/outputs": {
-            "cursor", "page_size", "module", "asset_id"
+            "cursor",
+            "page_size",
+            "module",
+            "asset_id",
         },
     }
     for path, names in expected.items():
@@ -187,9 +197,7 @@ def test_wave_a_source_and_durable_run_routes(tmp_path: Path) -> None:
         "X-Principal-ID": "operator",
         "X-Roles": "PLATFORM_ADMIN",
     }
-    source_list_item = client.get(
-        "/api/management/v1/sources", headers=headers
-    ).json()["items"][0]
+    source_list_item = client.get("/api/management/v1/sources", headers=headers).json()["items"][0]
     assert "assets" not in source_list_item
     assert "activity" not in source_list_item
     assert "configuration" not in source_list_item

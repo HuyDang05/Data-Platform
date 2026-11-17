@@ -7,7 +7,7 @@ from threading import RLock
 from typing import Any, ClassVar
 
 from pydantic import TypeAdapter
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -135,6 +135,24 @@ class InMemoryResolutionStore:
             for (owner, _), value in sorted(self.collections[collection].items())
             if owner == organization_id
         )[:limit]
+
+    def list_raw_collection(self, collection: str, organization_id: str) -> tuple[Any, ...]:
+        """Every payload of a collection as plain JSON (read models, no validation)."""
+        source = (
+            {key: value for key, value in self.heads.items()}
+            if collection == "entity_heads"
+            else self.collections[collection]
+        )
+        return tuple(
+            value.model_dump(mode="json") if hasattr(value, "model_dump") else value
+            for (owner, _), value in sorted(source.items())
+            if owner == organization_id
+        )
+
+    def count_collection(self, collection: str, organization_id: str) -> int:
+        if collection == "entity_heads":
+            return sum(owner == organization_id for owner, _ in self.heads)
+        return sum(owner == organization_id for owner, _ in self.collections[collection])
 
     def compare_and_swap(
         self, organization_id: str, entity_id: str, expected: str | None, value: Any
@@ -361,6 +379,33 @@ class SqlResolutionStore:
             .limit(limit)
         ).all()
         return tuple(_decode(row.safe_payload) for row in rows)
+
+    def list_raw_collection(self, collection: str, organization_id: str) -> tuple[Any, ...]:
+        """Every payload of a collection as plain JSON, without contract validation.
+
+        Read models (operator explorers) need whole collections; validating
+        tens of thousands of immutable, already-validated payloads per load
+        only costs time.
+        """
+        table = self._table(collection)
+        rows = self._session.execute(
+            select(table.c.safe_payload)
+            .where(table.c.organization_id == organization_id)
+            .order_by(table.c.identity)
+            .execution_options(yield_per=2000)
+        )
+        return tuple(json.loads(row.safe_payload).get("body") for row in rows)
+
+    def count_collection(self, collection: str, organization_id: str) -> int:
+        """Exact row count without decoding payloads (operator progress views)."""
+        table = self._table(collection)
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(table)
+                .where(table.c.organization_id == organization_id)
+            ).scalar_one()
+        )
 
     def compare_and_swap(
         self, organization_id: str, entity_id: str, expected: str | None, value: Any

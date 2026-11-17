@@ -90,7 +90,9 @@ def build_snapshot(
                     (
                         "MANUAL"
                         if enabled and module == "L2-M05"
-                        else "CONDITIONAL" if enabled else "DISABLED"
+                        else "CONDITIONAL"
+                        if enabled
+                        else "DISABLED"
                     ),
                     policy.m07_input_profile if module == "L2-M07" else None,
                 )

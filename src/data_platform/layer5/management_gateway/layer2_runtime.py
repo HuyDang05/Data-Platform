@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -39,6 +39,7 @@ from data_platform.layer2.processing_workflow.public.v1 import (
 from data_platform.layer2.publication.composition import PublicationRuntime
 
 from .application import GatewayService, GatewayUnavailable
+from .entity_explorer import EntityExplorer, ExplorerAsset, ExplorerSources
 from .layer2_capabilities import REASON_MESSAGES_VI
 from .normalized_output_preview import (
     BatchSummary,
@@ -70,6 +71,7 @@ class Layer2ManagementFacade:
         normalized_page_reader: (
             Callable[[NormalizationBatchReadRequestV1], NormalizationBatchPageV1] | None
         ) = None,
+        upstream_source: Any | None = None,
         entity_batch_reader: Callable[[EntityResolutionBatchReadRequestV1], Any] | None = None,
         policy_registry: Any | None = None,
         resolution_policy_registry: Any | None = None,
@@ -95,11 +97,21 @@ class Layer2ManagementFacade:
         self._dispatch_run = dispatch_run
         self._normalization_resolver = normalization_resolver
         self._normalized_page_reader = normalized_page_reader
+        self._upstream_source = upstream_source
         self._normalized_summaries: dict[tuple[str, str, str], dict[str, Any]] = {}
         self._entity_batch_reader = entity_batch_reader
         self._policy_registry = policy_registry
         self._resolution_policy_registry = resolution_policy_registry
         self._resolution_runtime = resolution_runtime
+        self._m05_workloads: dict[str, int] = {}
+        self._m05_batch_summaries: dict[str, dict[str, Any]] = {}
+        self._explorer = (
+            EntityExplorer(resolution_runtime, self._explorer_sources)
+            if resolution_runtime is not None
+            else None
+        )
+        self._m05_asset_names: dict[str, dict[str, dict[str, str]]] = {}
+        self._m05_observations: dict[str, tuple[datetime, int, int]] = {}
         self._publication = publication_runtime
         self._environment_profile = environment_profile
         self._m07_reader = m07_reader
@@ -592,9 +604,7 @@ class Layer2ManagementFacade:
                 for artifact in step.output_artifacts:
                     if artifact.artifact_id != artifact_uuid:
                         continue
-                    context = self._asset_context(organization_id, snapshot).get(
-                        node.asset_id, {}
-                    )
+                    context = self._asset_context(organization_id, snapshot).get(node.asset_id, {})
                     asset = assets.get(node.asset_id)
                     return artifact, {
                         "run_id": str(run.run_id),
@@ -679,8 +689,13 @@ class Layer2ManagementFacade:
         *,
         cursor: str | None,
         limit: int,
+        include_source: bool = False,
     ) -> dict[str, Any]:
-        """Return a window of verbatim M04 outputs from one sealed batch."""
+        """Return a window of verbatim M04 outputs from one sealed batch.
+
+        With ``include_source`` every field/element also carries its pre-M04
+        value read from the upstream M02/M03 artifact.
+        """
         artifact, context = self._locate_normalization_artifact(
             organization_id, run_id, artifact_id
         )
@@ -697,14 +712,24 @@ class Layer2ManagementFacade:
             next_cursor = encode_preview_cursor(page_cursor, end, next_position)
         elif page.next_cursor is not None:
             next_cursor = encode_preview_cursor(page.next_cursor, 0, next_position)
+        items = [project_output(item, position + index) for index, item in enumerate(selected)]
+        source_error: str | None = None
+        if include_source:
+            if self._upstream_source is None:
+                source_error = "UPSTREAM_READER_UNAVAILABLE"
+            else:
+                try:
+                    self._upstream_source.enrich(organization_id, selected, items, position)
+                except Exception as error:  # upstream view must not hide M04 output
+                    source_error = type(error).__name__
         return {
             **context,
             **self._batch_header(reference),
             "position_start": position,
-            "items": [
-                project_output(item, position + index) for index, item in enumerate(selected)
-            ],
+            "items": items,
             "next_cursor": next_cursor,
+            "source_included": include_source and source_error is None,
+            "source_error": source_error,
         }
 
     def normalized_output_summary(
@@ -798,9 +823,7 @@ class Layer2ManagementFacade:
             "completion_label": "Ho\u00e0n th\u00e0nh ph\u1ea1m vi M01\u2013M05",
         }
 
-    def semantic_artifacts(
-        self, organization_id: str, *, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    def semantic_artifacts(self, organization_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         """Return the safe M06 collection projection.
 
         The production profile does not enable M06 until its owner runtime is
@@ -811,9 +834,7 @@ class Layer2ManagementFacade:
         del organization_id, limit
         return []
 
-    def chunk_artifacts(
-        self, organization_id: str, *, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    def chunk_artifacts(self, organization_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         """Return the safe M07 collection projection without raw vectors."""
         del organization_id, limit
         return []
@@ -862,8 +883,7 @@ class Layer2ManagementFacade:
                     continue
                 nodes = {node.node_key: node for node in snapshot.nodes}
                 steps = {
-                    step.node_key: step
-                    for step in uow.store.list_steps(organization_id, run_id)
+                    step.node_key: step for step in uow.store.list_steps(organization_id, run_id)
                 }
                 m04 = [steps[key] for key, node in nodes.items() if node.target_module == "L2-M04"]
                 m05 = [steps[key] for key, node in nodes.items() if node.target_module == "L2-M05"]
@@ -871,11 +891,24 @@ class Layer2ManagementFacade:
                     nodes[step.node_key].activation_mode != "MANUAL" for step in m05
                 )
                 failed = sum(
-                    step.state in {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"}
-                    for step in m04
+                    step.state in {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"} for step in m04
                 )
                 m04_succeeded = sum(step.state == "SUCCEEDED" for step in m04)
                 m05_started = sum(step.state != "PENDING" for step in m05)
+                m05_pending = sum(step.state == "PENDING" for step in m05)
+                m05_succeeded = sum(step.state == "SUCCEEDED" for step in m05)
+                # Dispatched but not finished: the gate is open and work is in
+                # flight.  A resumed attempt (Tiếp tục) instead carries the
+                # reused SUCCEEDED steps plus PENDING ones: it must be opened
+                # again, otherwise its remaining M05 work can never start.
+                m05_in_flight = (
+                    m05_started
+                    - m05_succeeded
+                    - sum(
+                        step.state in {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED", "SKIPPED"}
+                        for step in m05
+                    )
+                )
                 ready = (
                     bool(m04)
                     and bool(m05)
@@ -891,8 +924,10 @@ class Layer2ManagementFacade:
                     reason = "RUN_NOT_ACTIVE"
                 elif m04_succeeded != len(m04):
                     reason = "NORMALIZATION_INCOMPLETE"
-                elif m05_started:
+                elif m05_in_flight:
                     reason = "ENTITY_RESOLUTION_STARTED"
+                elif not m05_pending:
+                    reason = "ENTITY_RESOLUTION_COMPLETED"
                 else:
                     reason = None
                 items.append(
@@ -909,7 +944,10 @@ class Layer2ManagementFacade:
                         "m04_failed": failed,
                         "m05_total": len(m05),
                         "m05_started": m05_started,
-                        "ready": ready and not m05_started,
+                        "m05_succeeded": m05_succeeded,
+                        "m05_pending": m05_pending,
+                        "resumable": bool(m05_succeeded and m05_pending),
+                        "ready": ready and reason is None,
                         "blocking_reason": reason,
                     }
                 )
@@ -918,6 +956,419 @@ class Layer2ManagementFacade:
             "minimum_sources": 2,
             "ready_sources": sum(bool(item["ready"]) for item in items),
         }
+
+    _M05_ACTIVE_STATES = frozenset({"RUNNING"})
+    _M05_QUEUED_STATES = frozenset({"READY", "DISPATCHED", "RETRY_WAIT", "REWORK_REQUIRED"})
+    _M05_FAILED_STATES = frozenset({"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"})
+    _M05_TOTALS = (
+        ("members", "members"),
+        ("entities", "entity_heads"),
+        ("candidates", "candidates"),
+        ("decisions", "decisions"),
+        ("review_requirements", "review_requirements"),
+        ("relations", "relations"),
+    )
+
+    def _m05_workload(self, organization_id: str, artifacts: list[Any]) -> int | None:
+        """M04 normalized outputs one M05 step consumes (immutable, cached)."""
+        total = 0
+        for artifact in artifacts:
+            key = str(artifact.artifact_id)
+            if key not in self._m05_workloads:
+                try:
+                    self._m05_workloads[key] = self._normalization_reference(
+                        organization_id, artifact
+                    ).output_count
+                except GatewayUnavailable:
+                    return None
+            total += self._m05_workloads[key]
+        return total
+
+    def entity_resolution_progress(self, organization_id: str) -> dict[str, Any]:
+        """Live M05 progress of the started cohort: steps, M04 records and results.
+
+        Everything is read from durable state (M01 steps, M05 terminal effects
+        and row counts), so the view survives API restarts; only the rate used
+        for the time estimate is observed by this process.
+        """
+        projected, _ = self.runs(organization_id, limit=200)
+        latest = [item for item in projected if item.get("is_latest_attempt", True)]
+        effect_keys: dict[str, str] = {}
+        runs: list[dict[str, Any]] = []
+        with self._workflow.uow_factory() as uow:
+            for item in latest:
+                run = uow.store.get_run(organization_id, UUID(str(item["run_id"])))
+                if run is None:
+                    continue
+                snapshot = uow.store.get_snapshot(organization_id, run.snapshot_id)
+                if snapshot is None:
+                    continue
+                nodes = {node.node_key: node for node in snapshot.nodes}
+                steps = uow.store.list_steps(organization_id, run.run_id)
+                step_by_node = {step.node_key: step for step in steps}
+                m05 = [step for step in steps if nodes[step.node_key].target_module == "L2-M05"]
+                # A run joins the progress view once its M05 gate was opened at
+                # least once; its PENDING steps are then work that has not
+                # started yet (e.g. a resumed attempt), never "done".
+                if not any(step.state != "PENDING" for step in m05):
+                    continue
+                predecessors: dict[str, list[str]] = defaultdict(list)
+                for edge in snapshot.edges:
+                    predecessors[edge.successor].append(edge.predecessor)
+                # A workflow snapshot is immutable: resolve its asset names once.
+                assets = self._m05_asset_names.get(str(run.snapshot_id))
+                if assets is None:
+                    assets = self._asset_context(organization_id, snapshot)
+                    self._m05_asset_names[str(run.snapshot_id)] = assets
+                step_items: list[dict[str, Any]] = []
+                for step in m05:
+                    node = nodes[step.node_key]
+                    upstream = [
+                        artifact
+                        for predecessor in predecessors.get(step.node_key, [])
+                        if predecessor in step_by_node
+                        for artifact in step_by_node[predecessor].output_artifacts
+                        if artifact.artifact_kind == "NORMALIZATION_BATCH"
+                    ]
+                    if step.state == "SUCCEEDED" and step.semantic_effect_key:
+                        effect_keys[str(step.step_run_id)] = f"{step.semantic_effect_key}:terminal"
+                    step_items.append(
+                        {
+                            "step_run_id": str(step.step_run_id),
+                            "asset_id": node.asset_id,
+                            "asset_display_name": assets.get(node.asset_id, {}).get(
+                                "display_name", node.asset_id
+                            ),
+                            "state": step.state,
+                            "attempt": step.attempt,
+                            "workload_outputs": self._m05_workload(organization_id, upstream),
+                            "error_code": step.terminal_reason_code,
+                            "error_message": REASON_MESSAGES_VI.get(
+                                str(step.terminal_reason_code or ""), step.terminal_reason_code
+                            ),
+                        }
+                    )
+                runs.append(
+                    {
+                        "run_id": str(run.run_id),
+                        "source_id": item.get("source_id"),
+                        "source_display_name": item.get("source_display_name")
+                        or item.get("source_id"),
+                        "steps": step_items,
+                    }
+                )
+        effects: dict[str, Any] = {}
+        totals: dict[str, int | None] = {name: None for name, _ in self._M05_TOTALS}
+        if self._resolution_runtime is not None:
+            with self._resolution_runtime.uow_factory() as uow:
+                if effect_keys:
+                    effects = uow.store.get_many(
+                        "effects", organization_id, tuple(effect_keys.values())
+                    )
+                counter = getattr(uow.store, "count_collection", None)
+                if callable(counter):
+                    totals = {
+                        name: int(counter(collection, organization_id))
+                        for name, collection in self._M05_TOTALS
+                    }
+        out_of_scope: dict[str, int] = defaultdict(int)
+        purged: dict[str, int] = defaultdict(int)
+        overall = {
+            "steps": 0,
+            "succeeded": 0,
+            "running": 0,
+            "queued": 0,
+            "not_started": 0,
+            "failed": 0,
+        }
+        workload_total = workload_done = 0
+        for run_item in runs:
+            summary = {
+                "steps": 0,
+                "succeeded": 0,
+                "running": 0,
+                "queued": 0,
+                "not_started": 0,
+                "failed": 0,
+            }
+            run_total = run_done = members = 0
+            for step_item in run_item["steps"]:
+                effect = effects.get(effect_keys.get(step_item["step_run_id"], ""))
+                effect = effect if isinstance(effect, dict) else {}
+                step_item["members"] = effect.get("members")
+                step_item["out_of_scope"] = effect.get("out_of_scope") or {}
+                for reason, count in step_item["out_of_scope"].items():
+                    out_of_scope[str(reason)] += int(count)
+                for code, count in (effect.get("purged_blocks") or {}).items():
+                    purged[str(code)] += int(count)
+                members += int(effect.get("members") or 0)
+                state = step_item["state"]
+                summary["steps"] += 1
+                bucket = (
+                    "succeeded"
+                    if state == "SUCCEEDED"
+                    else "running"
+                    if state in self._M05_ACTIVE_STATES
+                    else "failed"
+                    if state in self._M05_FAILED_STATES
+                    else "not_started"
+                    if state == "PENDING"
+                    else "queued"
+                )
+                summary[bucket] += 1
+                workload = step_item["workload_outputs"]
+                if workload is None:
+                    continue
+                run_total += workload
+                if state == "SUCCEEDED":
+                    run_done += workload
+            run_item["summary"] = summary
+            run_item["workload_total"] = run_total
+            run_item["workload_done"] = run_done
+            run_item["members"] = members
+            run_item["percent"] = (
+                round(run_done * 100 / run_total, 1)
+                if run_total
+                else round(summary["succeeded"] * 100 / summary["steps"], 1)
+            )
+            run_item["running_steps"] = [
+                item for item in run_item["steps"] if item["state"] in self._M05_ACTIVE_STATES
+            ]
+            run_item["failed_steps"] = [
+                item for item in run_item["steps"] if item["state"] in self._M05_FAILED_STATES
+            ]
+            run_item["steps"].sort(
+                key=lambda item: (
+                    {"RUNNING": 0, "FAILED": 1, "QUARANTINED": 1}.get(item["state"], 2),
+                    str(item["asset_display_name"]).casefold(),
+                )
+            )
+            for key in overall:
+                overall[key] += summary[key]
+            workload_total += run_total
+            workload_done += run_done
+        if not runs:
+            state = "NOT_STARTED"
+        elif overall["failed"]:
+            pending = overall["running"] + overall["queued"]
+            state = "RUNNING_WITH_FAILURES" if pending else "FAILED"
+        elif overall["succeeded"] == overall["steps"]:
+            state = "SUCCEEDED"
+        elif not overall["running"] and not overall["queued"]:
+            # Remaining steps exist but nothing is dispatched: the M05 gate
+            # has to be opened (again) for them.
+            state = "WAITING_FOR_START"
+        else:
+            state = "RUNNING"
+        # Every source of the cohort must finish; one source's record volume
+        # (60k Mongo records vs 120 documents) must not hide the other's.
+        percent = (
+            round(sum(float(item["percent"]) for item in runs) / len(runs), 1) if runs else 0.0
+        )
+        # One solo M05 worker serves every source in dispatch order, so each
+        # source is estimated from its own observed rate and the cohort total
+        # is their sum.  A source that has not progressed yet (still queued
+        # behind another) has no rate: it is reported, never extrapolated
+        # from another source's very different records-per-step.
+        remaining_total = 0
+        unknown_sources: list[str] = []
+        for run_item in runs:
+            summary = run_item["summary"]
+            active = bool(summary["running"] or summary["queued"])
+            run_estimate = self._m05_estimate(
+                str(run_item["run_id"]),
+                int(run_item["workload_done"]),
+                int(run_item["workload_total"]),
+                int(summary["succeeded"]),
+                int(summary["steps"]),
+                "RUNNING" if active else "IDLE",
+            )
+            run_estimate["queued_behind_other_sources"] = bool(
+                active and not summary["running"] and run_estimate["remaining_seconds"] is None
+            )
+            run_item["estimate"] = run_estimate
+            if not active:
+                continue
+            if run_estimate["remaining_seconds"] is None:
+                unknown_sources.append(str(run_item["source_display_name"] or run_item["run_id"]))
+            else:
+                remaining_total += int(run_estimate["remaining_seconds"])
+        estimate = {
+            "remaining_seconds": remaining_total if remaining_total else None,
+            "partial": bool(unknown_sources),
+            "unknown_sources": unknown_sources,
+        }
+        return {
+            "state": state,
+            "percent": percent,
+            "steps": overall,
+            "workload_total": workload_total,
+            "workload_done": workload_done,
+            "totals": totals,
+            "out_of_scope": dict(out_of_scope),
+            "purged_blocks": dict(purged),
+            "estimate": estimate,
+            "runs": runs,
+        }
+
+    def _m05_estimate(
+        self,
+        cohort: str,
+        done: int,
+        total: int,
+        steps_done: int,
+        steps_total: int,
+        state: str,
+    ) -> dict[str, Any]:
+        """Remaining-time estimate from the rate this process has observed."""
+        now = datetime.now(UTC)
+        if state not in {"RUNNING", "RUNNING_WITH_FAILURES"}:
+            # Measure the rate only while work flows; a wait before (re)opening
+            # the gate must not dilute it.
+            self._m05_observations.pop(cohort, None)
+            return {"observed_seconds": 0, "remaining_seconds": None}
+        first = self._m05_observations.setdefault(cohort, (now, done, steps_done))
+        started, done_at_first, steps_at_first = first
+        elapsed = (now - started).total_seconds()
+        if elapsed < 30:
+            return {"observed_seconds": round(elapsed), "remaining_seconds": None}
+        rate = (done - done_at_first) / elapsed
+        step_rate = (steps_done - steps_at_first) / elapsed
+        remaining: float | None = None
+        if rate > 0 and total:
+            remaining = (total - done) / rate
+        elif step_rate > 0 and not total:
+            remaining = (steps_total - steps_done) / step_rate
+        return {
+            "observed_seconds": round(elapsed),
+            "remaining_seconds": None if remaining is None else round(remaining),
+            "records_per_minute": round(rate * 60, 1),
+            "steps_per_minute": round(step_rate * 60, 2),
+        }
+
+    def _explorer_sources(self, organization_id: str) -> ExplorerSources:
+        """Assets, M04 batches and scope decisions of the cohort M05 consumed."""
+        assets: dict[str, ExplorerAsset] = {}
+        projected, _ = self.runs(organization_id, limit=200)
+        with self._workflow.uow_factory() as uow:
+            for item in projected:
+                if not item.get("is_latest_attempt", True):
+                    continue
+                run = uow.store.get_run(organization_id, UUID(str(item["run_id"])))
+                snapshot = (
+                    None
+                    if run is None
+                    else uow.store.get_snapshot(organization_id, run.snapshot_id)
+                )
+                if run is None or snapshot is None:
+                    continue
+                nodes = {node.node_key: node for node in snapshot.nodes}
+                kinds = {asset.asset_id: asset.data_kind for asset in snapshot.assets}
+                context = self._m05_asset_names.get(str(run.snapshot_id))
+                if context is None:
+                    context = self._asset_context(organization_id, snapshot)
+                    self._m05_asset_names[str(run.snapshot_id)] = context
+                for step in uow.store.list_steps(organization_id, run.run_id):
+                    node = nodes.get(step.node_key)
+                    if node is None or node.target_module != "L2-M04" or node.asset_id in assets:
+                        continue
+                    artifact = next(
+                        (
+                            output
+                            for output in step.output_artifacts
+                            if output.artifact_kind == "NORMALIZATION_BATCH"
+                        ),
+                        None,
+                    )
+                    names = context.get(node.asset_id, {})
+                    assets[node.asset_id] = ExplorerAsset(
+                        asset_id=node.asset_id,
+                        display_name=names.get("display_name", node.asset_id),
+                        source_display_name=str(
+                            item.get("source_display_name")
+                            or names.get("source_display_name")
+                            or item.get("source_id")
+                        ),
+                        data_kind=kinds.get(node.asset_id),
+                        records=(
+                            None
+                            if artifact is None
+                            else self._m05_workload(organization_id, [artifact])
+                        ),
+                        artifact=artifact,
+                    )
+        out_of_scope: dict[str, int] = {}
+        by_asset: dict[str, dict[str, int]] = {}
+        with suppress(Exception):
+            progress = self.entity_resolution_progress(organization_id)
+            out_of_scope = dict(progress.get("out_of_scope", {}))
+            for run_item in progress.get("runs", []):
+                for step in run_item.get("steps", []):
+                    if step.get("out_of_scope"):
+                        by_asset[str(step["asset_id"])] = dict(step["out_of_scope"])
+
+        def read_outputs(artifact: ImmutableArtifactReferenceV1) -> Iterator[Any]:
+            reference = self._normalization_reference(organization_id, artifact)
+            cursor: str | None = None
+            while True:
+                page = self._read_normalized_page(organization_id, reference, cursor)
+                yield from page.outputs
+                cursor = page.next_cursor
+                if cursor is None:
+                    return
+
+        return ExplorerSources(
+            assets=assets,
+            read_outputs=read_outputs,
+            out_of_scope=out_of_scope,
+            out_of_scope_by_asset=by_asset,
+        )
+
+    def _require_explorer(self) -> EntityExplorer:
+        if self._explorer is None:
+            raise GatewayUnavailable(
+                "L2_M05_RUNTIME_UNAVAILABLE", "entity-resolution runtime unavailable", 503
+            )
+        return self._explorer
+
+    def entity_explorer_summary(self, organization_id: str) -> dict[str, Any]:
+        return self._require_explorer().summary(organization_id)
+
+    def entity_explorer_entities(
+        self,
+        organization_id: str,
+        *,
+        entity_type: str | None,
+        query: str | None,
+        facet: str | None,
+        offset: int,
+        limit: int,
+    ) -> dict[str, Any]:
+        return self._require_explorer().entities(
+            organization_id,
+            entity_type=entity_type,
+            query=query,
+            facet=facet,
+            offset=offset,
+            limit=limit,
+        )
+
+    def entity_explorer_entity(self, organization_id: str, entity_id: str) -> dict[str, Any]:
+        explorer = self._require_explorer()
+        found = explorer.entity(organization_id, entity_id)
+        if found is None:
+            status = explorer.status(organization_id)
+            if status["state"] != "READY":
+                raise GatewayUnavailable(
+                    "L2_M05_EXPLORER_BUILDING", "entity explorer is still loading", 503
+                )
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "entity was not found", 404)
+        return found
+
+    def entity_explorer_reviews(
+        self, organization_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        return self._require_explorer().reviews(organization_id, offset=offset, limit=limit)
 
     def start_entity_resolution(
         self,
@@ -1358,7 +1809,9 @@ class Layer2ManagementFacade:
             "restart_mode": (
                 "FROM_SCRATCH"
                 if action == "restart"
-                else "REUSE_COMMITTED" if action == "retry" else None
+                else "REUSE_COMMITTED"
+                if action == "retry"
+                else None
             ),
         }
 
@@ -1375,9 +1828,7 @@ class Layer2ManagementFacade:
                     raise KeyError(run_id)
                 lineage_run_ids = tuple(
                     str(item.run_id)
-                    for item in uow.store.list_lineage(
-                        organization_id, selected.root_run_id
-                    )
+                    for item in uow.store.list_lineage(organization_id, selected.root_run_id)
                 )
             root_run_id, deleted_attempts = self._workflow.delete_process(
                 organization_id, UUID(run_id)
@@ -1389,9 +1840,7 @@ class Layer2ManagementFacade:
         deleted_observations = 0
         if self._policy_registry is not None:
             deleted_observations = int(
-                self._policy_registry.delete_observations(
-                    organization_id, lineage_run_ids
-                )
+                self._policy_registry.delete_observations(organization_id, lineage_run_ids)
             )
         return {
             "root_run_id": str(root_run_id),
@@ -1404,128 +1853,30 @@ class Layer2ManagementFacade:
     def entities(
         self, organization_id: str, *, limit: int = 100, include_history: bool = False
     ) -> list[dict[str, Any]]:
-        runs, _ = self.runs(organization_id, limit=min(limit, 200))
-        results: list[dict[str, Any]] = []
-        for run in runs:
-            if not include_history and (
-                not run["is_latest_attempt"] or run["state"] != "SUCCEEDED"
-            ):
-                continue
-            for step in self.steps(organization_id, str(run["run_id"])):
-                if step["module_owner"] != "L2-M05":
-                    continue
-                for output in step["outputs"]:
-                    resolution = output.get("resolution")
-                    snapshots = (
-                        resolution.get("snapshots", []) if isinstance(resolution, dict) else []
-                    )
-                    if snapshots:
-                        for snapshot in snapshots:
-                            results.append(
-                                {
-                                    "projection_kind": "CANONICAL_ENTITY",
-                                    "entity_id": snapshot["entity_id"],
-                                    "entity_type": snapshot["entity_type"],
-                                    "entity_version": snapshot["snapshot_version"],
-                                    "snapshot_id": snapshot["snapshot_id"],
-                                    "linked_record_count": len(snapshot["member_version_ids"]),
-                                    "decision_zone": None,
-                                    "run_id": run["run_id"],
-                                    "manifest_id": run["manifest_id"],
-                                    "manifest_version": run["manifest_version"],
-                                    "source_id": run["source_id"],
-                                    "source_display_name": run["source_display_name"],
-                                    "asset_id": step["asset_id"],
-                                    "asset_display_name": step["asset_display_name"],
-                                    "batch_artifact_id": output["artifact_id"],
-                                    "is_current": bool(run["is_latest_attempt"]),
-                                    "history_status": (
-                                        "CURRENT" if run["is_latest_attempt"] else "HISTORICAL"
-                                    ),
-                                    "policy_checksum": snapshot["policy_checksum"],
-                                    "snapshot_checksum": snapshot["snapshot_checksum"],
-                                }
-                            )
-                    else:
-                        results.append(
-                            {
-                                "projection_kind": "M05_BATCH",
-                                "artifact_id": output["artifact_id"],
-                                "artifact_kind": output["artifact_kind"],
-                                "artifact_version": output["artifact_version"],
-                                "checksum": output["checksum_sha256"],
-                                "run_id": run["run_id"],
-                                "manifest_id": run["manifest_id"],
-                                "manifest_version": run["manifest_version"],
-                                "source_id": run["source_id"],
-                                "source_display_name": run["source_display_name"],
-                                "asset_id": step["asset_id"],
-                                "asset_display_name": step["asset_display_name"],
-                                "mode": "POLICY_GATED_ENTITY_RESOLUTION",
-                                "decision_summary": output.get("decision_summary"),
-                                "is_current": bool(run["is_latest_attempt"]),
-                                "history_status": (
-                                    "CURRENT" if run["is_latest_attempt"] else "HISTORICAL"
-                                ),
-                            }
-                        )
-        return results[:limit]
+        """Current canonical entities (read model over every M05 output)."""
+        del include_history  # snapshots are superseded in place; heads are current
+        page = self._require_explorer().entities(
+            organization_id, entity_type=None, query=None, facet=None, offset=0, limit=limit
+        )
+        return [
+            {
+                "projection_kind": "CANONICAL_ENTITY",
+                "entity_version": item["version"],
+                "linked_record_count": item["member_count"],
+                "history_status": "CURRENT",
+                **item,
+            }
+            for item in page["items"]
+        ]
 
     def entity(self, organization_id: str, entity_id: str) -> dict[str, Any]:
-        if self._resolution_runtime is not None:
-            with self._resolution_runtime.uow_factory() as uow:
-                snapshots = [
-                    self._safe_projection(item)
-                    for item in uow.store.list_collection("snapshots", organization_id, limit=500)
-                    if self._safe_projection(item).get("entity_id") == entity_id
-                ]
-                memberships = [
-                    self._safe_projection(item)
-                    for item in uow.store.list_collection("memberships", organization_id, limit=500)
-                    if self._safe_projection(item).get("entity_id") == entity_id
-                ]
-                relations = [
-                    self._safe_projection(item)
-                    for item in uow.store.list_collection("relations", organization_id, limit=500)
-                    if entity_id
-                    in {
-                        self._safe_projection(item).get("source_ref"),
-                        self._safe_projection(item).get("target_ref"),
-                    }
-                ]
-                transitions = [
-                    self._safe_projection(item)
-                    for item in uow.store.list_collection("transitions", organization_id, limit=500)
-                ]
-            if snapshots:
-                snapshots.sort(key=lambda item: int(item["snapshot_version"]))
-                current = snapshots[-1]
-                snapshot_ids = {str(item["snapshot_id"]) for item in snapshots}
-                relevant_transitions = [
-                    item
-                    for item in transitions
-                    if snapshot_ids.intersection(item.get("source_snapshot_ids", ()))
-                    or snapshot_ids.intersection(item.get("successor_snapshot_ids", ()))
-                ]
-                return {
-                    **current,
-                    "projection_kind": "CANONICAL_ENTITY",
-                    "snapshot_history": snapshots,
-                    "memberships": memberships,
-                    "relations": relations,
-                    "transitions": relevant_transitions,
-                }
-        for item in self.entities(organization_id, limit=200, include_history=True):
-            if item.get("entity_id") == entity_id or item.get("artifact_id") == entity_id:
-                return item
-        raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "entity result was not found", 404)
+        return {
+            "projection_kind": "CANONICAL_ENTITY",
+            **self.entity_explorer_entity(organization_id, entity_id),
+        }
 
     def entity_versions(self, organization_id: str, entity_id: str) -> list[dict[str, Any]]:
-        entity = self.entity(organization_id, entity_id)
-        history = entity.get("snapshot_history")
-        if isinstance(history, list):
-            return [cast(dict[str, Any], item) for item in history if isinstance(item, dict)]
-        return [entity]
+        return [self.entity(organization_id, entity_id)]
 
     @staticmethod
     def _pipeline_order(module_owner: str) -> int:
@@ -1633,48 +1984,75 @@ class Layer2ManagementFacade:
                 )
                 projected["item_count"] = reference.output_count
         if artifact.artifact_kind == "ENTITY_RESOLUTION_BATCH" and self._entity_batch_reader:
-            with suppress(Exception):
-                cursor: str | None = None
-                decisions: list[dict[str, Any]] = []
-                snapshots: list[dict[str, Any]] = []
-                zones: defaultdict[str, int] = defaultdict(int)
-                hard_conflicts = 0
-                while True:
-                    page = self._entity_batch_reader(
-                        EntityResolutionBatchReadRequestV1(
-                            organization_id=organization_id,
-                            consumer_module="L5-MANAGEMENT",
-                            batch_id=artifact.artifact_id,
-                            root_checksum=artifact.checksum_sha256,
-                            cursor=cursor,
-                            page_size=500,
-                        )
-                    )
-                    decisions.extend(item.model_dump(mode="json") for item in page.decisions)
-                    snapshots.extend(item.model_dump(mode="json") for item in page.snapshots)
-                    for decision in page.decisions:
-                        zones[str(decision.decision_zone)] += 1
-                        hard_conflicts += sum(
-                            str(item.severity) == "FATAL" for item in decision.conflicts
-                        )
-                    cursor = getattr(page, "next_cursor", None)
-                    if cursor is None:
-                        break
-                projected["item_count"] = len(snapshots)
-                projected["decision_summary"] = {
-                    "AUTO_LINK": zones["AUTO_LINK"],
-                    "NEEDS_REVIEW": zones["NEEDS_REVIEW"],
-                    "NO_LINK": zones["NO_LINK"],
-                    "hard_conflicts": hard_conflicts,
-                    "decision_count": len(decisions),
-                }
-                projected["resolution"] = {
-                    "mode": "CONSERVATIVE_SINGLETON",
-                    "auto_link_enabled": False,
-                    "snapshots": snapshots,
-                    "decisions": decisions,
-                }
+            # Sealed batches are immutable: summarize each once.  Steps and
+            # outputs are listed every few seconds; re-reading thousands of
+            # decisions and snapshots per poll made the run pages slow.
+            cached = self._m05_batch_summaries.get(str(artifact.artifact_id))
+            if cached is None:
+                with suppress(Exception):
+                    cached = self._summarize_m05_batch(organization_id, artifact)
+                    self._m05_batch_summaries[str(artifact.artifact_id)] = cached
+            if cached is not None:
+                projected["item_count"] = cached["snapshot_count"]
+                projected["decision_summary"] = cached["decision_summary"]
+                projected["resolution"] = cached["resolution"]
         return projected
+
+    def _summarize_m05_batch(
+        self, organization_id: str, artifact: ImmutableArtifactReferenceV1
+    ) -> dict[str, Any]:
+        reader = cast(
+            Callable[[EntityResolutionBatchReadRequestV1], Any], self._entity_batch_reader
+        )
+        cursor: str | None = None
+        zones: defaultdict[str, int] = defaultdict(int)
+        reasons: defaultdict[str, int] = defaultdict(int)
+        hard_conflicts = decisions = snapshots = relations = 0
+        while True:
+            page = reader(
+                EntityResolutionBatchReadRequestV1(
+                    organization_id=organization_id,
+                    consumer_module="L5-MANAGEMENT",
+                    batch_id=artifact.artifact_id,
+                    root_checksum=artifact.checksum_sha256,
+                    cursor=cursor,
+                    page_size=500,
+                )
+            )
+            snapshots += len(page.snapshots)
+            relations += len(page.relations)
+            for decision in page.decisions:
+                decisions += 1
+                zones[str(decision.decision_zone)] += 1
+                for code in decision.reason_codes:
+                    reasons[str(code)] += 1
+                hard_conflicts += sum(str(item.severity) == "FATAL" for item in decision.conflicts)
+            cursor = getattr(page, "next_cursor", None)
+            if cursor is None:
+                break
+        deterministic = sum(
+            count for code, count in reasons.items() if code.startswith("DETERMINISTIC_")
+        )
+        return {
+            "snapshot_count": snapshots,
+            "decision_summary": {
+                "AUTO_LINK": zones["AUTO_LINK"],
+                "NEEDS_REVIEW": zones["NEEDS_REVIEW"],
+                "NO_LINK": zones["NO_LINK"],
+                "hard_conflicts": hard_conflicts,
+                "decision_count": decisions,
+                "deterministic_links": deterministic,
+                "relation_count": relations,
+            },
+            "resolution": {
+                # Deterministic links on trusted identifiers / exact typed
+                # references; everything ambiguous goes to human review.
+                "mode": "DETERMINISTIC_THEN_REVIEW",
+                "auto_link_enabled": deterministic > 0,
+                "snapshot_count": snapshots,
+                "relation_count": relations,
+            },
+        }
 
     @staticmethod
     def _annotate_lineages(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1845,9 +2223,7 @@ class Layer2ManagementFacade:
                 source = self._source_projection(organization_id, source_id)
             else:
                 if source_id not in source_cache:
-                    source_cache[source_id] = self._source_projection(
-                        organization_id, source_id
-                    )
+                    source_cache[source_id] = self._source_projection(organization_id, source_id)
                 source = source_cache[source_id]
             return {
                 "run_id": str(run.run_id),
@@ -1905,9 +2281,7 @@ class Layer2ManagementFacade:
                 "entity_outputs": entities,
                 "completed_assets": completed_assets,
                 "failed_assets": failed_assets,
-                "in_progress_assets": max(
-                    0, len(final_states) - completed_assets - failed_assets
-                ),
+                "in_progress_assets": max(0, len(final_states) - completed_assets - failed_assets),
                 "module_progress": module_progress,
                 "needs_review": 0,
             }

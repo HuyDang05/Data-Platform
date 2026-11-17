@@ -337,6 +337,56 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         return service.entity_resolution_readiness(organization_id)
 
+    @router.get("/layer2/entity-resolution/explorer/summary")
+    def entity_explorer_summary(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.entity_explorer_summary(organization_id)
+
+    @router.get("/layer2/entity-resolution/explorer/entities")
+    def entity_explorer_entities(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        entity_type: str | None = Query(default=None, max_length=64),
+        q: str | None = Query(default=None, max_length=200),
+        facet: str | None = Query(default=None, max_length=32),
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=25, ge=1, le=100),
+    ) -> dict[str, Any]:
+        return service.entity_explorer_entities(
+            organization_id,
+            entity_type=entity_type,
+            query=q,
+            facet=facet,
+            offset=offset,
+            limit=limit,
+        )
+
+    @router.get("/layer2/entity-resolution/explorer/entities/{entity_id}")
+    def entity_explorer_entity(
+        entity_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.entity_explorer_entity(organization_id, entity_id)
+
+    @router.get("/layer2/entity-resolution/explorer/reviews")
+    def entity_explorer_reviews(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> dict[str, Any]:
+        return service.entity_explorer_reviews(organization_id, offset=offset, limit=limit)
+
+    @router.get("/layer2/entity-resolution/progress")
+    def entity_resolution_progress(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.entity_resolution_progress(organization_id)
+
     @router.post("/layer2/entity-resolution/actions/start", status_code=202)
     def start_entity_resolution(
         service: Layer2Service,
@@ -348,9 +398,7 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         _actor(principal_id, roles, frozenset({"OPERATOR"}))
         if not idempotency_key.strip():
-            raise GatewayUnavailable(
-                "IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422
-            )
+            raise GatewayUnavailable("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422)
         raw_run_ids = payload.get("run_ids")
         if not isinstance(raw_run_ids, list) or not all(
             isinstance(item, str) for item in raw_run_ids
@@ -571,9 +619,15 @@ def create_management_router() -> APIRouter:
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         cursor: str | None = Query(default=None, max_length=4096),
         page_size: int = Query(default=25, ge=1, le=PREVIEW_MAX_PAGE_SIZE),
+        include_source: bool = Query(default=False),
     ) -> dict[str, Any]:
         return service.normalized_output_page(
-            organization_id, run_id, artifact_id, cursor=cursor, limit=page_size
+            organization_id,
+            run_id,
+            artifact_id,
+            cursor=cursor,
+            limit=page_size,
+            include_source=include_source,
         )
 
     @router.get("/layer2/runs/{run_id}/outputs/{artifact_id}/normalized-summary")

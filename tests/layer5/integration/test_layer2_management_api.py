@@ -90,6 +90,15 @@ class Layer2Stub:
             "organization_id": organization_id,
         }
 
+    def entity_resolution_progress(self, organization_id: str) -> dict[str, Any]:
+        return {
+            "organization_id": organization_id,
+            "state": "RUNNING",
+            "percent": 50.0,
+            "steps": {"steps": 2, "succeeded": 1, "running": 1, "queued": 0, "failed": 0},
+            "runs": [],
+        }
+
     def start_entity_resolution(
         self, organization_id: str, run_ids: tuple[str, ...]
     ) -> dict[str, Any]:
@@ -127,9 +136,7 @@ class Layer2Stub:
     def overview(self, organization_id: str) -> dict[str, Any]:
         return {"organization_id": organization_id, "runtime": {"L2-M01": "AVAILABLE"}}
 
-    def semantic_artifacts(
-        self, organization_id: str, *, limit: int
-    ) -> list[dict[str, Any]]:
+    def semantic_artifacts(self, organization_id: str, *, limit: int) -> list[dict[str, Any]]:
         return [{"organization_id": organization_id, "semantic_id": "semantic-1"}][:limit]
 
     def chunk_artifacts(self, organization_id: str, *, limit: int) -> list[dict[str, Any]]:
@@ -148,9 +155,7 @@ class Layer2Stub:
     ) -> dict[str, Any]:
         return {"run_id": run_id, "action": action, "actor_id": actor_id}
 
-    def delete_process(
-        self, organization_id: str, run_id: str, actor_id: str
-    ) -> dict[str, Any]:
+    def delete_process(self, organization_id: str, run_id: str, actor_id: str) -> dict[str, Any]:
         return {
             "root_run_id": run_id,
             "deleted_attempts": 3,
@@ -473,3 +478,16 @@ def test_entity_resolution_api_is_tenant_scoped_and_evaluation_requires_operator
     assert denied.status_code == 403
     assert accepted.status_code == 201
     assert accepted.json()["promotion_decision"] == "REVIEW_ONLY"
+
+
+def test_entity_resolution_progress_is_readable_by_viewers() -> None:
+    response = _client().get(
+        "/api/management/v1/layer2/entity-resolution/progress",
+        headers={"X-Organization-ID": "org-a"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["organization_id"] == "org-a"
+    assert body["state"] == "RUNNING"
+    assert body["steps"]["succeeded"] == 1

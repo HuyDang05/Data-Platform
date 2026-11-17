@@ -1,5 +1,6 @@
 """Runtime policy, schema-assignment and promotion contracts for L2-M05."""
 
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
@@ -56,6 +57,40 @@ class RelationRuleV1(StrictContract):
     source_role: ResolutionFieldRole
     target_role: ResolutionFieldRole
     review_required: bool = True
+    # Fallback rule: members that already carry a value for this role take no
+    # part (e.g. match a guest order to a customer by phone only when the order
+    # has no customer code).  Omitted when unset to keep stored checksums.
+    fallback_for_role: ResolutionFieldRole | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+class MentionExtractorV1(StrictContract):
+    """Policy-bound, deterministic identifier mention extraction from document text.
+
+    A document element is a span of free text, not an entity.  Each match of
+    ``pattern`` in the element field at ``source_path`` becomes one
+    DOCUMENT_MENTION member whose ``role`` (and the schema MENTION_KEY) carries
+    the normalized identifier, with the element citation as evidence.
+    """
+
+    extractor_id: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    role: ResolutionFieldRole
+    source_path: str = Field(default="/text", min_length=1, max_length=512)
+    pattern: str = Field(min_length=1, max_length=256)
+    normalization: Literal["AS_IS", "UPPER", "LOWER", "PHONE_E164"] = "AS_IS"
+
+    @model_validator(mode="after")
+    def pattern_compiles(self) -> "MentionExtractorV1":
+        try:
+            compiled = re.compile(self.pattern)
+        except re.error as error:
+            raise ValueError("mention extractor pattern does not compile") from error
+        if compiled.groups:
+            raise ValueError("mention extractor patterns must not define capture groups")
+        if compiled.match(""):
+            raise ValueError("mention extractor pattern must not match empty text")
+        return self
 
 
 class EntitySchemaAssignmentV1(StrictContract):
@@ -77,6 +112,9 @@ class EntitySchemaAssignmentV1(StrictContract):
     source_trust_rank: int = Field(default=0, ge=0, le=10_000)
     field_bindings: tuple[ResolutionFieldBindingV1, ...] = Field(min_length=1)
     relation_rules: tuple[RelationRuleV1, ...] = ()
+    mention_extractors: tuple[MentionExtractorV1, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
     assignment_checksum: Sha256
 
     @model_validator(mode="after")
@@ -87,6 +125,17 @@ class EntitySchemaAssignmentV1(StrictContract):
             raise ValueError("schema field bindings must have unique roles and paths")
         if (self.resolution_policy_id is None) != (self.resolution_policy_version is None):
             raise ValueError("resolution policy identity and version must be assigned together")
+        if self.mention_extractors:
+            if self.entity_type != EntityType.DOCUMENT_MENTION:
+                raise ValueError("only document-mention schemas may extract mentions")
+            bound = set(roles)
+            if ResolutionFieldRole.MENTION_KEY not in bound:
+                raise ValueError("mention extraction requires a MENTION_KEY binding")
+            if any(item.role not in bound for item in self.mention_extractors):
+                raise ValueError("every extracted mention role must be bound by the schema")
+            identifiers = [item.extractor_id for item in self.mention_extractors]
+            if len(identifiers) != len(set(identifiers)):
+                raise ValueError("mention extractor identities must be unique")
         return self
 
 
@@ -133,6 +182,7 @@ class SegmentPromotionV1(StrictContract):
 
 __all__ = [
     "EntitySchemaAssignmentV1",
+    "MentionExtractorV1",
     "RelationRuleV1",
     "ResolutionFieldBindingV1",
     "ResolutionFieldRole",

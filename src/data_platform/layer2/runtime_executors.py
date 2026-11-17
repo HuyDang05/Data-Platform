@@ -7,11 +7,12 @@ short-circuit module persistence or pass document/record bodies through M01 mess
 from __future__ import annotations
 
 import hashlib
+import itertools
 import math
 import pickle
 import tempfile
-from collections.abc import Callable, Iterator
-from dataclasses import asdict, replace
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -53,6 +54,7 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
     OutputKind,
     PolicyBindingV1,
     RawEvidenceReferenceV1,
+    ReviewReasonV1,
     SourceBindingV1,
     ValidationObservationV1,
 )
@@ -169,6 +171,107 @@ def _bson_pointer(root: BsonValueV1, pointer: str, *, max_depth: int) -> BsonVal
         else:
             return None
     return current
+
+
+#: Duplicate-group roles.  The first copy in source order of an exact duplicate
+#: is the primary (kept complete); later identical copies are replays; members
+#: whose content differs under the same duplicate key are conflicts.
+DUPLICATE_PRIMARY = "DUPLICATE_PRIMARY"
+DUPLICATE_REPLAY = "DUPLICATE_REPLAY"
+DUPLICATE_KEY_CONFLICT = "DUPLICATE_KEY_CONFLICT"
+
+
+@dataclass(frozen=True, slots=True)
+class _DuplicateRole:
+    code: str
+    related_record_id: str | None
+    related_business_id: str | None
+
+
+def _review_reasons(
+    observations: Sequence[ValidationObservationV1], rules: Sequence[Any]
+) -> tuple[ReviewReasonV1, ...]:
+    """Turn the observations that force review into specific, sorted reasons."""
+    canonical_by_source = {rule.source_paths[0]: rule.canonical_path for rule in rules}
+    unique: dict[tuple[str, str, str], ReviewReasonV1] = {}
+    for item in observations:
+        reason = ReviewReasonV1(
+            code=item.code.value,
+            canonical_path=canonical_by_source.get(item.source_path),
+            source_path=item.source_path,
+            expected_type=item.expected_type,
+        )
+        unique[(reason.code, reason.canonical_path or "", reason.source_path or "")] = reason
+    return tuple(unique[key] for key in sorted(unique))
+
+
+def _duplicate_content_fingerprint(output: NormalizedRecordV1) -> str:
+    """Checksum of every normalized field except the per-copy source identity."""
+    return normalization_checksum(
+        "L2-M04-DUPLICATE-CONTENT-V1",
+        [
+            [
+                item.canonical_path,
+                item.state.value,
+                None if item.value is None else item.value.model_dump(mode="json"),
+            ]
+            for item in output.fields
+            if item.canonical_path != "/source_id"
+        ],
+    )
+
+
+def _business_identifier(output: NormalizedRecordV1) -> str | None:
+    return next(
+        (
+            str(item.value.value)
+            for item in output.fields
+            if item.canonical_path == "/source_id"
+            and item.value is not None
+            and item.value.value is not None
+        ),
+        None,
+    )
+
+
+def _classify_duplicate_members(
+    groups: Sequence[Any], profiles: dict[str, tuple[int, str, str | None]]
+) -> dict[str, _DuplicateRole]:
+    """Assign primary / replay / conflict roles to duplicate-group members."""
+    severity = {DUPLICATE_PRIMARY: 0, DUPLICATE_REPLAY: 1, DUPLICATE_KEY_CONFLICT: 2}
+    roles: dict[str, _DuplicateRole] = {}
+    for group in groups:
+        members = sorted(
+            (member for member in group.member_ids if member in profiles),
+            key=lambda member: (profiles[member][0], member),
+        )
+        if len(members) < 2:
+            continue
+        primary = members[0]
+        _, primary_content, primary_business = profiles[primary]
+        identical = all(profiles[member][1] == primary_content for member in members)
+        for member in members:
+            if not identical:
+                role = _DuplicateRole(
+                    DUPLICATE_KEY_CONFLICT,
+                    None if member == primary else primary,
+                    None if member == primary else primary_business,
+                )
+            elif member == primary:
+                role = _DuplicateRole(DUPLICATE_PRIMARY, None, None)
+            else:
+                role = _DuplicateRole(DUPLICATE_REPLAY, primary, primary_business)
+            current = roles.get(member)
+            if current is None or severity[role.code] > severity[current.code]:
+                roles[member] = role
+    return roles
+
+
+def _collection_name(provider_asset_id: str | None) -> str | None:
+    """Return the collection of a ``database.collection`` provider asset id."""
+    if not provider_asset_id:
+        return None
+    return provider_asset_id.split(".", 1)[-1]
 
 
 def _bson_leaf_paths(
@@ -966,6 +1069,17 @@ class MongoNormalizationExecutor:
 
         organization_id = command.context.organization_id
         reference, envelope_pages = self._iter_envelope_pages(command, artifact)
+        # The mapping policy is selected per provider asset (Mongo collection),
+        # whose name is carried by the envelopes, so peek at the first page.
+        first_page = next(envelope_pages, ())
+        envelope_pages = itertools.chain((first_page,), envelope_pages)
+        asset_name = next(
+            (
+                _collection_name(getattr(envelope.provider, "provider_asset_id", None))
+                for envelope in first_page
+            ),
+            None,
+        )
         source = SourceBindingV1(
             source_id=reference.source_id,
             config_version_id=reference.config_version_id,
@@ -992,6 +1106,7 @@ class MongoNormalizationExecutor:
             str(reference.source_id),
             reference.asset_id,
             artifact.artifact_kind,
+            asset_name=asset_name,
         )
         policy_data = {
             "normalization_policy_id": assignment.normalization.policy_id,
@@ -1024,6 +1139,8 @@ class MongoNormalizationExecutor:
         lineage_by_record: dict[str, str] = {}
         duplicate_candidates: list[DuplicateCandidate] = []
         duplicate_key_by_member: dict[str, str] = {}
+        # member -> (source position, content fingerprint, business identifier)
+        duplicate_profile_by_member: dict[str, tuple[int, str, str | None]] = {}
         record_count = 0
 
         with tempfile.TemporaryFile() as normalized_spill:
@@ -1117,6 +1234,11 @@ class MongoNormalizationExecutor:
                                 )
                             )
                             duplicate_key_by_member[output.source_record_id] = key_checksum
+                            duplicate_profile_by_member[output.source_record_id] = (
+                                record_count + len(outputs) - 1,
+                                _duplicate_content_fingerprint(output),
+                                _business_identifier(output),
+                            )
                             if len(duplicate_candidates) > limits.max_duplicate_candidates:
                                 raise ValueError("L2-M04-DUPLICATE-CANDIDATE-LIMIT")
                 # Limits bound one committed evidence slice, which is the unit
@@ -1170,6 +1292,10 @@ class MongoNormalizationExecutor:
                 for member_id in group.member_ids:
                     if member_id in duplicate_key_by_member:
                         groups_by_member.setdefault(member_id, []).append(group.group_id)
+            duplicate_roles = _classify_duplicate_members(
+                duplicate_groups, duplicate_profile_by_member
+            )
+            duplicate_profile_by_member.clear()
             duplicate_candidates.clear()
 
             # Pass 2: apply collection-wide duplicate evidence, cut units with
@@ -1229,20 +1355,33 @@ class MongoNormalizationExecutor:
                     for output in slice_outputs:
                         group_ids = tuple(groups_by_member.get(output.source_record_id, ()))
                         if group_ids:
+                            role = duplicate_roles.get(
+                                output.source_record_id,
+                                _DuplicateRole(DUPLICATE_KEY_CONFLICT, None, None),
+                            )
+                            is_primary = role.code == DUPLICATE_PRIMARY
                             material = {
                                 "record": output.source_record_id,
                                 "groups": group_ids,
                                 "key": duplicate_key_by_member[output.source_record_id],
+                                "role": role.code,
                             }
+                            # The first copy (in source order) of an exact
+                            # duplicate stays complete; the evidence is kept
+                            # as an informational observation for audit.
                             observation = ValidationObservationV1(
                                 observation_id=normalization_checksum(
                                     "L2-M04-DUPLICATE-OBSERVATION-ID-V1", material
                                 ),
                                 code=ObservationCode.DUPLICATE_CANDIDATE,
-                                severity=ObservationSeverity.WARNING,
-                                review_required=True,
+                                severity=(
+                                    ObservationSeverity.INFO
+                                    if is_primary
+                                    else ObservationSeverity.WARNING
+                                ),
+                                review_required=not is_primary,
                                 source_path="/",
-                                observed_type="DUPLICATE_KEY_MATCH",
+                                observed_type=role.code,
                                 affected_count=sum(group_sizes[group_id] for group_id in group_ids),
                                 evidence_checksum=duplicate_key_by_member[output.source_record_id],
                                 observation_checksum=normalization_checksum(
@@ -1254,25 +1393,44 @@ class MongoNormalizationExecutor:
                                 "L2-M04-OBSERVATIONS-V1",
                                 [output.observation_root, observation.observation_checksum],
                             )
+                            reasons = output.review_reasons + (
+                                ()
+                                if is_primary
+                                else (
+                                    ReviewReasonV1(
+                                        code=role.code,
+                                        canonical_path="/",
+                                        related_source_record_id=role.related_record_id,
+                                        related_source_id=role.related_business_id,
+                                    ),
+                                )
+                            )
+                            checksum_material: dict[str, Any] = {
+                                "output_id": output.output_id,
+                                "output_version": output.output_version,
+                                "predecessor_output_id": (output.predecessor_output_id),
+                                "input": binding.input_binding_digest,
+                                "policy": policy.binding_digest,
+                                "fields": [item.field_checksum for item in output.fields],
+                                "observations": new_observation_root,
+                                "duplicate_groups": group_ids,
+                            }
+                            if reasons:
+                                checksum_material["review_reasons"] = [
+                                    item.model_dump(mode="json") for item in reasons
+                                ]
                             output = output.model_copy(
                                 update={
                                     "duplicate_group_ids": group_ids,
                                     "observation_root": new_observation_root,
-                                    "completeness": Completeness.REVIEW_REQUIRED,
+                                    "completeness": (
+                                        Completeness.REVIEW_REQUIRED
+                                        if reasons
+                                        else Completeness.COMPLETE
+                                    ),
+                                    "review_reasons": reasons,
                                     "output_checksum": normalization_checksum(
-                                        "L2-M04-OUTPUT-V1",
-                                        {
-                                            "output_id": output.output_id,
-                                            "output_version": output.output_version,
-                                            "predecessor_output_id": (output.predecessor_output_id),
-                                            "input": binding.input_binding_digest,
-                                            "policy": policy.binding_digest,
-                                            "fields": [
-                                                item.field_checksum for item in output.fields
-                                            ],
-                                            "observations": new_observation_root,
-                                            "duplicate_groups": group_ids,
-                                        },
+                                        "L2-M04-OUTPUT-V1", checksum_material
                                     ),
                                 }
                             )
@@ -1589,7 +1747,8 @@ class MongoNormalizationExecutor:
             },
         )
         output_version, predecessor_output_id = version
-        material = {
+        reasons = _review_reasons(observations, assignment.mapping.rules)
+        material: dict[str, Any] = {
             "output_id": output_id,
             "output_version": output_version,
             "predecessor_output_id": predecessor_output_id,
@@ -1597,6 +1756,8 @@ class MongoNormalizationExecutor:
             "policy": policy.binding_digest,
             "fields": [item.field_checksum for item in fields],
         }
+        if reasons:
+            material["review_reasons"] = [item.model_dump(mode="json") for item in reasons]
         output = NormalizedRecordV1(
             organization_id=command.context.organization_id,
             run_id=command.context.run_id,
@@ -1606,6 +1767,7 @@ class MongoNormalizationExecutor:
             input_binding=binding,
             policy_binding=policy,
             completeness=(Completeness.REVIEW_REQUIRED if observations else Completeness.COMPLETE),
+            review_reasons=reasons,
             fields=fields,
             lineage_root=lineage_root,
             observation_root=observation_root,
@@ -1815,6 +1977,7 @@ class MongoNormalizationExecutor:
             output_version, predecessor_output_id = version_uow.store.resolve_output_version(
                 command.context.organization_id, output_lineage_key, policy.binding_digest
             )
+        document_reasons = _review_reasons(aggregate_observations, (document_rule,))
         output = NormalizedArtifactV1(
             organization_id=command.context.organization_id,
             run_id=command.context.run_id,
@@ -1838,8 +2001,18 @@ class MongoNormalizationExecutor:
                     "output_version": output_version,
                     "predecessor_output_id": predecessor_output_id,
                     "elements": [item.element_checksum for item in normalized_elements],
+                    **(
+                        {
+                            "review_reasons": [
+                                item.model_dump(mode="json") for item in document_reasons
+                            ]
+                        }
+                        if document_reasons
+                        else {}
+                    ),
                 },
             ),
+            review_reasons=document_reasons,
             document_version_id=document.document_version_id,
             elements=tuple(normalized_elements),
         )
@@ -1986,6 +2159,9 @@ class EntityResolutionExecutor:
         evaluations: dict[str, Any] = {}
         policy_checksums: set[str] = set()
         normalized_output_count = 0
+        member_count = 0
+        out_of_scope: dict[str, int] = {}
+        purged_blocks: dict[str, int] = {}
         cursor: str | None = None
         while True:
             page = self.normalization.read_normalized_page(
@@ -2017,6 +2193,11 @@ class EntityResolutionExecutor:
                     {item.evaluation_checksum: item for item in page_result.evaluations}
                 )
                 policy_checksums.update(page_result.policy_checksums)
+                member_count += len(page_result.members)
+                for reason, count in page_result.out_of_scope.items():
+                    out_of_scope[reason] = out_of_scope.get(reason, 0) + count
+                for code, count in page_result.purged_blocks.items():
+                    purged_blocks[code] = purged_blocks.get(code, 0) + count
             if self.heartbeat is not None:
                 self.heartbeat(command)
             cursor = page.next_cursor
@@ -2104,6 +2285,12 @@ class EntityResolutionExecutor:
                     "root": batch.root_checksum,
                     "intake": result.reference_id,
                     "policy_checksums": runtime_result.policy_checksums,
+                    # Safe counters for operators: why a step produced no
+                    # entities (outside the entity model) and what was purged.
+                    "normalized_outputs": normalized_output_count,
+                    "members": member_count,
+                    "out_of_scope": out_of_scope,
+                    "purged_blocks": purged_blocks,
                 },
             )
             uow.commit()

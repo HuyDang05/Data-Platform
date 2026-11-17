@@ -136,7 +136,12 @@ def build_processing_workflow_composition(
         delete_process=DeleteProcess(selected_uow_factory),
         dispatch_ready_steps=ready_dispatcher,
         recover_leases=RecoverLeases(selected_uow_factory),
-        start_entity_resolution=StartEntityResolution(selected_uow_factory, ready_dispatcher),
+        start_entity_resolution=StartEntityResolution(
+            selected_uow_factory,
+            ready_dispatcher,
+            runtime_clock,
+            selected_policy.deadline,
+        ),
         read_runs=ReadRuns(selected_uow_factory),
         store=backing_store,
         uow_factory=selected_uow_factory,

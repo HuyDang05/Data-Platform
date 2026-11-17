@@ -121,6 +121,7 @@ def project_output(output: NormalizedOutputV1, position: int) -> dict[str, Any]:
         "field_count": len(output.fields),
         "state_counts": dict(sorted(states.items())),
         "fields": [project_field(item) for item in output.fields],
+        "review_reasons": [item.model_dump(mode="json") for item in output.review_reasons],
         "raw": output.model_dump(mode="json"),
     }
     if isinstance(output, NormalizedRecordV1):
@@ -160,6 +161,22 @@ def project_output(output: NormalizedOutputV1, position: int) -> dict[str, Any]:
     return projected
 
 
+def _source_identifier(output: NormalizedOutputV1) -> str | None:
+    """Business identifier (``/source_id``) of a record, for example lists."""
+    if not isinstance(output, NormalizedRecordV1):
+        return None
+    return next(
+        (
+            str(item.value.value)
+            for item in output.fields
+            if item.canonical_path == "/source_id"
+            and item.value is not None
+            and item.value.value is not None
+        ),
+        None,
+    )
+
+
 class BatchSummary:
     """Whole-batch field-state statistics accumulated page by page."""
 
@@ -169,6 +186,9 @@ class BatchSummary:
         self.rejected = 0
         self.rejection_codes: Counter[str] = Counter()
         self.duplicate_flagged = 0
+        self.duplicate_primary = 0
+        self.review_reasons: Counter[tuple[str, str, str]] = Counter()
+        self.review_examples: dict[tuple[str, str, str], list[str]] = {}
         self.element_kinds: Counter[str] = Counter()
         self.element_count = 0
         self.text_characters = 0
@@ -191,10 +211,25 @@ class BatchSummary:
     def add(self, output: NormalizedOutputV1) -> None:
         self.output_count += 1
         self.completeness[str(output.completeness)] += 1
+        for reason in output.review_reasons:
+            key = (
+                reason.code,
+                reason.canonical_path or reason.source_path or "",
+                reason.expected_type or "",
+            )
+            self.review_reasons[key] += 1
+            examples = self.review_examples.setdefault(key, [])
+            identifier = _source_identifier(output)
+            if identifier is not None and len(examples) < 5:
+                examples.append(identifier)
         if isinstance(output, NormalizedRecordV1):
             self.rejected += int(output.rejected)
             self.rejection_codes.update(output.rejection_codes)
             self.duplicate_flagged += int(bool(output.duplicate_group_ids))
+            self.duplicate_primary += int(
+                bool(output.duplicate_group_ids)
+                and not any(item.code.startswith("DUPLICATE_") for item in output.review_reasons)
+            )
             for field in output.fields:
                 self._field(field)
         elif isinstance(output, NormalizedArtifactV1):
@@ -234,6 +269,19 @@ class BatchSummary:
             "rejected": self.rejected,
             "rejection_codes": dict(sorted(self.rejection_codes.items())),
             "duplicate_flagged": self.duplicate_flagged,
+            "duplicate_primary": self.duplicate_primary,
+            "review_reasons": [
+                {
+                    "code": code,
+                    "path": path or None,
+                    "expected_type": expected or None,
+                    "count": count,
+                    "examples": self.review_examples.get((code, path, expected), []),
+                }
+                for (code, path, expected), count in sorted(
+                    self.review_reasons.items(), key=lambda item: (-item[1], item[0])
+                )
+            ],
             "element_count": self.element_count,
             "element_kinds": dict(sorted(self.element_kinds.items())),
             "text_characters": self.text_characters,
