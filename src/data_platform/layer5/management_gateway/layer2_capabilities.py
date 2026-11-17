@@ -10,6 +10,42 @@ from data_platform.layer2.document_extraction.public.v1 import (
 )
 
 REASON_MESSAGES_VI = {
+    "L2-M05-REVIEW-NOT-FOUND": "Không tìm thấy yêu cầu duyệt này (có thể dữ liệu M05 đã thay đổi).",
+    "L2-M05-REVIEW-ALREADY-DECIDED": (
+        "Cặp này đã được quyết định trước đó với lựa chọn khác; quyết định là bất biến."
+    ),
+    "L2-M05-REVIEW-STALE": (
+        "M05 đã đánh giá lại cặp này ở một lần chạy sau; hãy tải lại danh sách cần duyệt."
+    ),
+    "L2-M05-REVIEW-MERGE-NOT-SUPPORTED": (
+        "Duyệt gộp hai thực thể cần quy trình merge có kiểm soát; hiện chỉ hỗ trợ từ chối."
+    ),
+    "L2-M05-REVIEW-RELATION-RULE-NOT-FOUND": (
+        "Không còn quy tắc quan hệ tương ứng trong schema M05."
+    ),
+    "L2-M05-REVIEW-ENTITY-NOT-FOUND": "Một phía của cặp chưa thuộc thực thể nào.",
+    "L2-M05-REVIEW-MEMBER-NOT-FOUND": "Không tìm thấy hồ sơ thành viên của cặp cần duyệt.",
+    "L2-M05-REVIEW-CANDIDATE-UNKNOWN": "Không xác định được loại cặp ứng viên.",
+    "L2-M05-REVIEW-SELF-RELATION": "Hai phía đã thuộc cùng một thực thể; không tạo quan hệ.",
+    "L2-M05-REVIEW-ACTION-INVALID": "Hành động phải là APPROVE hoặc REJECT.",
+    "L2-M06-RUNS-REQUIRED": "Hãy chọn ít nhất một tiến trình để chạy M06.",
+    "L2-M06-RUN-NOT-FOUND": "Không tìm thấy tiến trình.",
+    "L2-M06-SNAPSHOT-NOT-FOUND": "Không tìm thấy snapshot của tiến trình.",
+    "L2-M06-WORK-NOT-CONFIGURED": "Tiến trình này không có bước M05/M06.",
+    "L2-M06-ENTITY-RESOLUTION-INCOMPLETE": (
+        "M05 của nguồn này chưa hoàn tất; M06 cần toàn bộ đồ thị thực thể trước khi chạy."
+    ),
+    "L2-M06-RUN-NOT-ELIGIBLE": "Tiến trình đang chạy theo chính sách không có cổng M06.",
+    "L2-M06-RUN-NOT-ACTIVE": "Tiến trình không còn hoạt động.",
+    "L2-M06-INVALID-RUN-ID": "Mã tiến trình không hợp lệ.",
+    "L2-M06-NOT-CONFIGURED": "Runtime M06 chưa được cấu hình.",
+    "L2-M06-CONFIGURATION-NOT-APPROVED": (
+        "Context, policy hoặc schema của M06 chưa ở trạng thái APPROVED."
+    ),
+    "L2-M06-NORMALIZATION-INPUT-MISSING": "Bước M06 thiếu batch M04 đầu vào.",
+    "L2-M06-EXECUTION-FAILED": "Bước M06 lỗi khi thực thi; xem log worker downstream.",
+    "L2-M06-CONTRACT-FAILED": "Dữ liệu không thỏa hợp đồng M06; xem log worker downstream.",
+    "L2-M06-PERSISTENCE-FAILED": "Không ghi được kết quả M06 vào cơ sở dữ liệu.",
     "L2-M02-ID-TYPE-MISMATCH": (
         "Kiểu _id thực tế của collection đã thay đổi so với manifest. "
         "Hãy chạy discovery và publish manifest mới; không cần sửa dữ liệu MongoDB."

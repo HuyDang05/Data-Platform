@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from hashlib import sha256
 from uuid import UUID
@@ -89,7 +89,11 @@ def build_snapshot(
                     operation,
                     (
                         "MANUAL"
-                        if enabled and module == "L2-M05"
+                        if enabled
+                        and (
+                            module == "L2-M05"
+                            or (module == "L2-M06" and policy.m06_activation == "MANUAL")
+                        )
                         else "CONDITIONAL"
                         if enabled
                         else "DISABLED"
@@ -111,6 +115,10 @@ def build_snapshot(
                     semantic_enabled=policy.enable_m06,
                 )
             edges.append(SnapshotEdge(predecessor, key))
+            if module == "L2-M06" and enabled and predecessor == entity_key:
+                # M06 reads the asset's M04 outputs *and* its M05 graph view;
+                # both sealed batches must be exact command inputs.
+                edges.append(SnapshotEdge(normalize, key))
     if policy.enable_m08:
         gate = "run:quality"
         nodes.append(SnapshotNode(gate, "", "L2-M08", "VALIDATE_QUALITY", "GATE"))
@@ -134,6 +142,11 @@ def build_snapshot(
         "semantic_dependency_profile": policy.semantic_dependency_profile,
         "m07_input_profile": policy.m07_input_profile,
         "completion_mode": policy.completion_mode,
+        **(
+            {"m06_activation": policy.m06_activation}
+            if policy.m06_activation != "CONDITIONAL"
+            else {}
+        ),
         "generation": 0,
         "reference_id": str(read_reference.reference_id),
         "reference_expires_at": read_reference.expires_at.isoformat(),
@@ -172,6 +185,77 @@ def build_snapshot(
     )
 
 
+def snapshot_checksum(snapshot: WorkflowSnapshot, *, extra: dict[str, object] | None = None) -> str:
+    """Checksum of an already built snapshot (used when deriving a successor)."""
+    material = {
+        "policy_id": snapshot.policy_id,
+        "policy_version": snapshot.policy_version,
+        "policy_checksum": snapshot.policy_checksum,
+        "deadline_at": snapshot.deadline_at.isoformat(),
+        "max_attempts_per_step": snapshot.max_attempts_per_step,
+        "max_total_attempts": snapshot.max_total_attempts,
+        "completion_mode": snapshot.completion_mode,
+        "generation": snapshot.generation,
+        "reference_id": str(snapshot.read_reference.reference_id),
+        "assets": [asset.asset_id for asset in snapshot.assets],
+        "nodes": [asdict(node) for node in snapshot.nodes],
+        "edges": [asdict(edge) for edge in snapshot.edges],
+        **(extra or {}),
+    }
+    return sha256(
+        json.dumps(material, sort_keys=True, separators=(",", ":"), default=str).encode()
+    ).hexdigest()
+
+
+def extend_snapshot_with_semantics(
+    snapshot: WorkflowSnapshot,
+    *,
+    snapshot_id: UUID,
+    policy: WorkflowPolicy,
+    deadline_at: datetime,
+) -> WorkflowSnapshot:
+    """Successor snapshot that adds the manual M06 gate to a completed M05 cohort.
+
+    Every reader/normalize/entities node, and therefore every committed step
+    effect, is unchanged; only the per-asset ``:semantics`` nodes become MANUAL
+    and depend on both the M04 batch and the M05 batch of their asset.
+    """
+    if not policy.enable_m06 or policy.semantic_dependency_profile != "M04_AND_M05":
+        raise ValueError("semantic extension requires an M04_AND_M05 M06 policy")
+    nodes = tuple(
+        replace(node, activation_mode="MANUAL")
+        if node.target_module == "L2-M06" and node.node_key.endswith(":semantics")
+        else node
+        for node in snapshot.nodes
+    )
+    edges = list(snapshot.edges)
+    existing = {(edge.predecessor, edge.successor) for edge in edges}
+    for node in nodes:
+        if node.target_module != "L2-M06":
+            continue
+        for predecessor in (f"{node.asset_id}:normalize", f"{node.asset_id}:entities"):
+            if (predecessor, node.node_key) not in existing:
+                edges.append(SnapshotEdge(predecessor, node.node_key))
+                existing.add((predecessor, node.node_key))
+    successor = replace(
+        snapshot,
+        snapshot_id=snapshot_id,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
+        policy_checksum=policy.checksum,
+        deadline_at=deadline_at,
+        nodes=nodes,
+        edges=tuple(edges),
+        checksum="0" * 64,
+    )
+    return replace(
+        successor,
+        checksum=snapshot_checksum(
+            successor, extra={"extends_snapshot": str(snapshot.snapshot_id)}
+        ),
+    )
+
+
 def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enabled: bool) -> str:
     """Resolve the exact M07 dependency without silently falling back."""
     if input_profile in {"DOCUMENT_TEXT", "RECORD_TEXT"}:
@@ -188,5 +272,7 @@ __all__ = [
     "SnapshotNode",
     "WorkflowSnapshot",
     "build_snapshot",
+    "extend_snapshot_with_semantics",
     "select_m07_predecessor",
+    "snapshot_checksum",
 ]

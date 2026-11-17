@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -22,8 +23,10 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
 )
 from data_platform.layer2.contracts.v1 import ImmutableArtifactReferenceV1
 from data_platform.layer2.entity_resolution.public.v1 import (
+    DecideEntityReviewRequestV1,
     EntityResolutionBatchReadRequestV1,
     EntityResolutionPolicyV1,
+    EntityReviewAction,
     EntitySchemaAssignmentV1,
     GoldFixtureVersionV1,
     ResolutionPolicyRecordV1,
@@ -79,6 +82,9 @@ class Layer2ManagementFacade:
         publication_runtime: PublicationRuntime | None = None,
         environment_profile: str = "development",
         m07_reader: Any | None = None,
+        semantic_runtime: Any | None = None,
+        semantic_registry: Any | None = None,
+        explorer_cache_root: Path | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -106,10 +112,15 @@ class Layer2ManagementFacade:
         self._m05_workloads: dict[str, int] = {}
         self._m05_batch_summaries: dict[str, dict[str, Any]] = {}
         self._explorer = (
-            EntityExplorer(resolution_runtime, self._explorer_sources)
+            EntityExplorer(
+                resolution_runtime, self._explorer_sources, cache_root=explorer_cache_root
+            )
             if resolution_runtime is not None
             else None
         )
+        self._semantic_runtime = semantic_runtime
+        self._semantic_registry = semantic_registry
+        self._semantic_heads: dict[str, tuple[int, list[dict[str, Any]]]] = {}
         self._m05_asset_names: dict[str, dict[str, dict[str, str]]] = {}
         self._m05_observations: dict[str, tuple[datetime, int, int]] = {}
         self._publication = publication_runtime
@@ -1366,9 +1377,580 @@ class Layer2ManagementFacade:
         return found
 
     def entity_explorer_reviews(
-        self, organization_id: str, *, offset: int, limit: int
+        self,
+        organization_id: str,
+        *,
+        offset: int,
+        limit: int,
+        review_status: str | None = None,
     ) -> dict[str, Any]:
-        return self._require_explorer().reviews(organization_id, offset=offset, limit=limit)
+        return self._require_explorer().reviews(
+            organization_id, offset=offset, limit=limit, review_status=review_status
+        )
+
+    def decide_entity_review(
+        self,
+        organization_id: str,
+        review_requirement_id: str,
+        *,
+        action: str,
+        actor_id: str,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Approve or reject one review group (every requirement of the entity pair)."""
+        runtime = self._resolution_runtime
+        decide = getattr(runtime, "decide_review", None)
+        if runtime is None or decide is None:
+            raise GatewayUnavailable(
+                "L2_M05_RUNTIME_UNAVAILABLE", "entity-resolution runtime unavailable", 503
+            )
+        try:
+            selected = EntityReviewAction(action)
+        except ValueError as exc:
+            raise GatewayUnavailable(
+                "L2-M05-REVIEW-ACTION-INVALID", "action must be APPROVE or REJECT", 422
+            ) from exc
+        explorer = self._explorer
+        group = (
+            None
+            if explorer is None
+            else explorer.review_group(organization_id, review_requirement_id)
+        )
+        requirement_ids = (
+            list(group.get("requirement_ids") or [review_requirement_id])
+            if group is not None
+            else [review_requirement_id]
+        )
+        if review_requirement_id not in requirement_ids:
+            requirement_ids.insert(0, review_requirement_id)
+        decisions: list[dict[str, Any]] = []
+        created = 0
+        for requirement_id in requirement_ids:
+            try:
+                outcome = decide(
+                    DecideEntityReviewRequestV1(
+                        organization_id=organization_id,
+                        review_requirement_id=requirement_id,
+                        action=selected,
+                        actor_id=actor_id[:128],
+                        note=(note or None) if note is None else note.strip()[:500] or None,
+                    )
+                )
+            except ValueError as exc:
+                code = str(getattr(exc, "code", "") or "L2-M05-REVIEW-INVALID")
+                status = (
+                    404
+                    if code == "L2-M05-REVIEW-NOT-FOUND"
+                    else 409
+                    if code
+                    in {
+                        "L2-M05-REVIEW-ALREADY-DECIDED",
+                        "L2-M05-REVIEW-STALE",
+                        "L2-M05-REVIEW-MERGE-NOT-SUPPORTED",
+                    }
+                    else 422
+                )
+                raise GatewayUnavailable(code, REASON_MESSAGES_VI.get(code, code), status) from exc
+            created += int(outcome.created)
+            decisions.append(outcome.decision.model_dump(mode="json"))
+        relation_ids = tuple(item["relation_id"] for item in decisions if item.get("relation_id"))
+        relations: list[dict[str, Any]] = []
+        if relation_ids:
+            with runtime.uow_factory() as uow:
+                found = uow.store.get_many("relations", organization_id, relation_ids)
+            relations = [
+                value.model_dump(mode="json") if hasattr(value, "model_dump") else dict(value)
+                for value in found.values()
+            ]
+        review = (
+            None
+            if explorer is None
+            else explorer.apply_review_decisions(organization_id, decisions, relations)
+        )
+        return {
+            "action": selected.value,
+            "requirements": len(decisions),
+            "created": created,
+            "relations_created": len(relations),
+            "decisions": decisions,
+            "review": review,
+        }
+
+    # -- L2-M06 semantic enrichment ------------------------------------------
+    def _require_semantic(self) -> Any:
+        if self._semantic_runtime is None:
+            raise GatewayUnavailable(
+                "L2-M06-NOT-CONFIGURED", "semantic enrichment runtime is not configured", 503
+            )
+        return self._semantic_runtime
+
+    def _m06_runs(self, organization_id: str) -> list[dict[str, Any]]:
+        """Latest attempts with their M05/M06 step states (shared by M06 views)."""
+        projected, _ = self.runs(organization_id, limit=200)
+        latest = [item for item in projected if item.get("is_latest_attempt", True)]
+        result: list[dict[str, Any]] = []
+        with self._workflow.uow_factory() as uow:
+            for item in latest:
+                run = uow.store.get_run(organization_id, UUID(str(item["run_id"])))
+                if run is None:
+                    continue
+                snapshot = uow.store.get_snapshot(organization_id, run.snapshot_id)
+                if snapshot is None:
+                    continue
+                nodes = {node.node_key: node for node in snapshot.nodes}
+                steps = uow.store.list_steps(organization_id, run.run_id)
+                assets = self._m05_asset_names.get(str(run.snapshot_id))
+                if assets is None:
+                    assets = self._asset_context(organization_id, snapshot)
+                    self._m05_asset_names[str(run.snapshot_id)] = assets
+                result.append(
+                    {
+                        "run": run,
+                        "item": item,
+                        "policy_id": snapshot.policy_id,
+                        "nodes": nodes,
+                        "m05": [s for s in steps if nodes[s.node_key].target_module == "L2-M05"],
+                        "m06": [s for s in steps if nodes[s.node_key].target_module == "L2-M06"],
+                        "assets": assets,
+                    }
+                )
+        return result
+
+    def semantic_enrichment_readiness(self, organization_id: str) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        for entry in self._m06_runs(organization_id):
+            run, nodes, m05, m06 = entry["run"], entry["nodes"], entry["m05"], entry["m06"]
+            activation = {nodes[step.node_key].activation_mode for step in m06}
+            m05_succeeded = sum(step.state == "SUCCEEDED" for step in m05)
+            m06_pending = sum(step.state == "PENDING" for step in m06)
+            m06_succeeded = sum(step.state == "SUCCEEDED" for step in m06)
+            m06_active = sum(
+                step.state in {"READY", "DISPATCHED", "RUNNING", "RETRY_WAIT"} for step in m06
+            )
+            mode = (
+                "OPEN_GATE"
+                if activation == {"MANUAL"} and run.state == "RUNNING"
+                else "EXTEND_RUN"
+                if "DISABLED" in activation
+                and run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}
+                else None
+            )
+            if not m05:
+                reason = "ENTITY_RESOLUTION_NOT_CONFIGURED"
+            elif m05_succeeded != len(m05):
+                reason = "ENTITY_RESOLUTION_INCOMPLETE"
+            elif m06_active:
+                reason = "SEMANTIC_ENRICHMENT_STARTED"
+            elif m06 and m06_succeeded == len(m06):
+                reason = "SEMANTIC_ENRICHMENT_COMPLETED"
+            elif mode is None:
+                reason = "RUN_NOT_ELIGIBLE"
+            else:
+                reason = None
+            items.append(
+                {
+                    "run_id": str(run.run_id),
+                    "source_id": entry["item"].get("source_id"),
+                    "source_display_name": entry["item"].get("source_display_name")
+                    or entry["item"].get("source_id"),
+                    "run_state": run.state,
+                    "policy_id": entry["policy_id"],
+                    "m05_total": len(m05),
+                    "m05_succeeded": m05_succeeded,
+                    "m06_total": len(m06),
+                    "m06_pending": m06_pending,
+                    "m06_succeeded": m06_succeeded,
+                    "start_mode": mode,
+                    "ready": reason is None,
+                    "blocking_reason": reason,
+                }
+            )
+        registry = self._semantic_registry
+        bindings: list[dict[str, Any]] = []
+        if registry is not None:
+            with suppress(Exception):
+                bindings = registry.list_bindings(organization_id)
+        return {
+            "available": self._semantic_runtime is not None
+            and getattr(self._workflow, "start_semantic_enrichment", None) is not None,
+            "mode": "RULE_ONLY",
+            "items": items,
+            "ready_sources": sum(bool(item["ready"]) for item in items),
+            "bindings": bindings,
+        }
+
+    def start_semantic_enrichment(
+        self, organization_id: str, run_ids: tuple[str, ...]
+    ) -> dict[str, Any]:
+        self._require_semantic()
+        start = getattr(self._workflow, "start_semantic_enrichment", None)
+        if start is None:
+            raise GatewayUnavailable(
+                "L2-M06-NOT-CONFIGURED", "semantic enrichment gate is not composed", 503
+            )
+        try:
+            outcome = start(organization_id, tuple(UUID(item) for item in run_ids))
+        except (ValueError, WorkflowError) as exc:
+            code = exc.code if isinstance(exc, WorkflowError) else "L2-M06-INVALID-RUN-ID"
+            raise GatewayUnavailable(code, REASON_MESSAGES_VI.get(code, code), 422) from exc
+        if self._dispatch_run is not None:
+            for run_id in outcome.run_ids:
+                self._dispatch_run(organization_id, run_id)
+        return {
+            "cohort_id": outcome.cohort_id,
+            "run_ids": [str(item) for item in outcome.run_ids],
+            "extended": [
+                {"from_run_id": str(old), "run_id": str(new)} for old, new in outcome.extended
+            ],
+            "dispatched_steps": outcome.dispatched_steps,
+            "outcome": outcome.outcome,
+        }
+
+    def semantic_enrichment_progress(self, organization_id: str) -> dict[str, Any]:
+        runtime = self._require_semantic()
+        runs: list[dict[str, Any]] = []
+        effect_keys: dict[str, str] = {}
+        for entry in self._m06_runs(organization_id):
+            m06, nodes = entry["m06"], entry["nodes"]
+            if not m06 or all(nodes[step.node_key].activation_mode == "DISABLED" for step in m06):
+                continue
+            if all(step.state == "PENDING" for step in m06):
+                continue
+            step_items = []
+            for step in m06:
+                node = nodes[step.node_key]
+                if step.state == "SUCCEEDED" and step.semantic_effect_key:
+                    effect_keys[str(step.step_run_id)] = step.semantic_effect_key
+                step_items.append(
+                    {
+                        "step_run_id": str(step.step_run_id),
+                        "asset_id": node.asset_id,
+                        "asset_display_name": entry["assets"]
+                        .get(node.asset_id, {})
+                        .get("display_name", node.asset_id),
+                        "state": step.state,
+                        "attempt": step.attempt,
+                        "error_code": step.terminal_reason_code,
+                        "error_message": REASON_MESSAGES_VI.get(
+                            str(step.terminal_reason_code or ""), step.terminal_reason_code
+                        ),
+                    }
+                )
+            runs.append(
+                {
+                    "run_id": str(entry["run"].run_id),
+                    "source_display_name": entry["item"].get("source_display_name")
+                    or entry["item"].get("source_id"),
+                    "steps": step_items,
+                }
+            )
+        effects: dict[str, Any] = {}
+        if effect_keys:
+            with runtime.uow_factory() as uow:
+                effects = uow.store.get_many(
+                    "effects", organization_id, tuple(effect_keys.values())
+                )
+        overall: Counter[str] = Counter()
+        artifacts: Counter[str] = Counter()
+        dispositions: Counter[str] = Counter()
+        for run_item in runs:
+            summary: Counter[str] = Counter()
+            for step_item in run_item["steps"]:
+                effect = effects.get(effect_keys.get(step_item["step_run_id"], ""))
+                result = (effect or {}).get("summary", {}) if isinstance(effect, dict) else {}
+                step_item["artifacts"] = result.get("artifacts")
+                step_item["by_kind"] = result.get("by_kind", {})
+                step_item["by_disposition"] = result.get("by_disposition", {})
+                for key, value in (result.get("by_kind") or {}).items():
+                    artifacts[str(key)] += int(value)
+                for key, value in (result.get("by_disposition") or {}).items():
+                    dispositions[str(key)] += int(value)
+                state = step_item["state"]
+                bucket = (
+                    "succeeded"
+                    if state == "SUCCEEDED"
+                    else "running"
+                    if state == "RUNNING"
+                    else "failed"
+                    if state in self._M05_FAILED_STATES
+                    else "not_started"
+                    if state == "PENDING"
+                    else "queued"
+                )
+                summary[bucket] += 1
+                summary["steps"] += 1
+            run_item["summary"] = dict(summary)
+            run_item["percent"] = (
+                round(summary["succeeded"] * 100 / summary["steps"], 1) if summary["steps"] else 0.0
+            )
+            run_item["steps"].sort(
+                key=lambda item: (
+                    {"RUNNING": 0, "FAILED": 1}.get(item["state"], 2),
+                    str(item["asset_display_name"]).casefold(),
+                )
+            )
+            overall.update(summary)
+        if not runs:
+            state = "NOT_STARTED"
+        elif overall["failed"]:
+            state = "RUNNING_WITH_FAILURES" if overall["running"] + overall["queued"] else "FAILED"
+        elif overall["succeeded"] == overall["steps"]:
+            state = "SUCCEEDED"
+        elif not overall["running"] and not overall["queued"]:
+            state = "WAITING_FOR_START"
+        else:
+            state = "RUNNING"
+        return {
+            "state": state,
+            "percent": round(overall["succeeded"] * 100 / overall["steps"], 1)
+            if overall["steps"]
+            else 0.0,
+            "steps": {
+                key: int(overall[key])
+                for key in ("steps", "succeeded", "running", "queued", "not_started", "failed")
+            },
+            "artifacts_by_kind": dict(artifacts),
+            "artifacts_by_disposition": dict(dispositions),
+            "runs": runs,
+        }
+
+    def _semantic_head_rows(self, organization_id: str) -> list[dict[str, Any]]:
+        runtime = self._require_semantic()
+        with runtime.uow_factory() as uow:
+            count = int(uow.store.count_collection("artifact_heads", organization_id))
+            cached = self._semantic_heads.get(organization_id)
+            if cached is not None and cached[0] == count:
+                return cached[1]
+            rows = [
+                dict(item)
+                for item in uow.store.list_raw_collection("artifact_heads", organization_id)
+                if isinstance(item, dict)
+            ]
+        rows.sort(key=lambda item: (str(item.get("kind")), str(item.get("semantic_key"))))
+        self._semantic_heads[organization_id] = (count, rows)
+        return rows
+
+    def semantic_enrichment_summary(self, organization_id: str) -> dict[str, Any]:
+        rows = self._semantic_head_rows(organization_id)
+        by_key: Counter[str] = Counter()
+        for row in rows:
+            key = str(row.get("semantic_key") or "")
+            parts = key.split(".")
+            family = ".".join(parts[:2]) if key.startswith(("document.", "relation.")) else key
+            by_key[family] += 1
+        policy: dict[str, Any] | None = None
+        registry = self._semantic_registry
+        if registry is not None:
+            with suppress(Exception):
+                binding = registry.current("policy", organization_id)
+                if binding is not None:
+                    document = registry.document("policy", organization_id, binding.checksum)
+                    policy = {
+                        "object_id": binding.object_id,
+                        "version": binding.version,
+                        "checksum": binding.checksum,
+                        "rule_pack": document.get("rule_pack"),
+                        "topics": [item["code"] for item in document.get("topics", ())],
+                        "claims": [item["predicate"] for item in document.get("claims", ())],
+                        "document_types": [
+                            item["code"] for item in document.get("document_types", ())
+                        ],
+                        "first_response_sla": document.get("first_response_sla", {}).get(
+                            "threshold_minutes"
+                        ),
+                    }
+        return {
+            "artifacts": len(rows),
+            "by_kind": dict(Counter(str(row.get("kind")) for row in rows)),
+            "by_disposition": dict(Counter(str(row.get("disposition")) for row in rows)),
+            "by_kind_disposition": dict(
+                Counter(f"{row.get('kind')}:{row.get('disposition')}" for row in rows)
+            ),
+            "by_semantic_key": dict(by_key.most_common()),
+            "policy": policy,
+        }
+
+    def semantic_enrichment_artifacts(
+        self,
+        organization_id: str,
+        *,
+        kind: str | None = None,
+        disposition: str | None = None,
+        key_prefix: str | None = None,
+        subject_id: str | None = None,
+        offset: int = 0,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        runtime = self._require_semantic()
+        rows = self._semantic_head_rows(organization_id)
+        selected = [
+            row
+            for row in rows
+            if (kind is None or row.get("kind") == kind)
+            and (disposition is None or row.get("disposition") == disposition)
+            and (key_prefix is None or str(row.get("semantic_key", "")).startswith(key_prefix))
+        ]
+        if subject_id is not None:
+            # Subject filtering needs the artifact body; bounded by the filtered set.
+            with runtime.uow_factory() as uow:
+                bodies = uow.store.get_many(
+                    "artifacts", organization_id, tuple(str(row["artifact_id"]) for row in selected)
+                )
+            selected = [
+                row
+                for row in selected
+                if self._semantic_subject_id(bodies.get(str(row["artifact_id"]))) == subject_id
+                or self._semantic_object_id(bodies.get(str(row["artifact_id"]))) == subject_id
+            ]
+        window = selected[offset : offset + limit]
+        with runtime.uow_factory() as uow:
+            bodies = uow.store.get_many(
+                "artifacts", organization_id, tuple(str(row["artifact_id"]) for row in window)
+            )
+            payload_ids: list[str] = []
+            for value in bodies.values():
+                artifact = self._semantic_body(value).get("artifact", {})
+                payload = artifact.get("payload") or {}
+                if payload.get("payload_checksum"):
+                    payload_ids.append(str(payload["payload_checksum"]))
+            payloads = (
+                uow.store.get_many("payloads", organization_id, tuple(payload_ids))
+                if payload_ids
+                else {}
+            )
+        items = [
+            self._semantic_projection(
+                organization_id, self._semantic_body(bodies.get(str(row["artifact_id"]))), payloads
+            )
+            for row in window
+            if bodies.get(str(row["artifact_id"])) is not None
+        ]
+        return {
+            "items": items,
+            "total": len(selected),
+            "next_offset": offset + limit if offset + limit < len(selected) else None,
+        }
+
+    @staticmethod
+    def _semantic_body(value: Any) -> dict[str, Any]:
+        if value is None:
+            return {}
+        if hasattr(value, "model_dump"):
+            return dict(value.model_dump(mode="json"))
+        return dict(value)
+
+    def _semantic_subject_id(self, value: Any) -> str | None:
+        artifact = self._semantic_body(value).get("artifact", {})
+        found = (artifact.get("subject") or {}).get("reference", {}).get("object_id")
+        return None if found is None else str(found)
+
+    def _semantic_object_id(self, value: Any) -> str | None:
+        artifact = self._semantic_body(value).get("artifact", {})
+        found = ((artifact.get("object_subject") or {}).get("reference") or {}).get("object_id")
+        return None if found is None else str(found)
+
+    def _semantic_label(self, organization_id: str, reference: dict[str, Any]) -> str | None:
+        explorer = self._explorer
+        if explorer is None or not reference:
+            return None
+        index = explorer._indexes.get(organization_id)
+        if index is None:
+            return None
+        object_id = str(reference.get("object_id"))
+        if reference.get("owner") == "L2-M05" and reference.get("kind") == "ENTITY_SNAPSHOT":
+            entity = index.entities.get(object_id)
+            return None if entity is None else entity.title
+        if reference.get("owner") == "L2-M05" and reference.get("kind") == "ENTITY_MEMBER":
+            member = index.members.get(object_id)
+            if member is None:
+                return None
+            return next(iter(member.values.values()), None)
+        if reference.get("owner") == "L2-M04":
+            checksum = reference.get("checksum")
+            for member in index.members.values():
+                if member.output_checksum == checksum and member.asset_id in index.assets:
+                    return index.assets[str(member.asset_id)].display_name
+        if reference.get("kind") == "POLICY_REFERENCE":
+            return object_id
+        return None
+
+    def _semantic_projection(
+        self, organization_id: str, body: dict[str, Any], payloads: dict[str, Any]
+    ) -> dict[str, Any]:
+        artifact = body.get("artifact", {})
+        reference = body.get("reference", {})
+        payload = artifact.get("payload") or {}
+        stored = payloads.get(str(payload.get("payload_checksum") or ""))
+        subject = (artifact.get("subject") or {}).get("reference", {})
+        object_subject = (artifact.get("object_subject") or {}).get("reference") or {}
+        linked = artifact.get("linked_entity") or {}
+        confidence = artifact.get("confidence") or {}
+        disposition = artifact.get("disposition") or {}
+        return {
+            "artifact_id": artifact.get("artifact_id"),
+            "logical_id": artifact.get("logical_id"),
+            "version": artifact.get("version"),
+            "kind": artifact.get("artifact_kind"),
+            "semantic_key": artifact.get("semantic_key"),
+            "disposition": reference.get("disposition") or disposition.get("state"),
+            "reason_codes": disposition.get("reason_codes", []),
+            "score_bp": confidence.get("decision_score_bp"),
+            "calibration_state": confidence.get("calibration_state"),
+            "subject": {
+                "kind": (artifact.get("subject") or {}).get("kind"),
+                "owner": subject.get("owner"),
+                "object_kind": subject.get("kind"),
+                "object_id": subject.get("object_id"),
+                "label": self._semantic_label(organization_id, subject),
+            },
+            "object": (
+                {
+                    "owner": object_subject.get("owner"),
+                    "object_kind": object_subject.get("kind"),
+                    "object_id": object_subject.get("object_id"),
+                    "label": self._semantic_label(organization_id, object_subject),
+                }
+                if object_subject
+                else None
+            ),
+            "linked_entity": (
+                {
+                    "object_id": linked.get("object_id"),
+                    "label": self._semantic_label(organization_id, linked),
+                }
+                if linked
+                else None
+            ),
+            "value": (stored or {}).get("value") if isinstance(stored, dict) else None,
+            "details": {
+                key: artifact.get(key)
+                for key in (
+                    "metadata_type",
+                    "value_state",
+                    "datatype",
+                    "derivation_formula",
+                    "mention_type",
+                    "link_state",
+                    "predicate",
+                    "polarity",
+                    "modality",
+                    "relation_type",
+                    "conclusion_code",
+                )
+                if artifact.get(key) is not None
+            },
+            "evidence": [
+                {
+                    "owner": (item.get("evidence") or {}).get("owner"),
+                    "kind": (item.get("evidence") or {}).get("kind"),
+                    "object_id": (item.get("evidence") or {}).get("object_id"),
+                    "support_role": item.get("support_role"),
+                }
+                for item in artifact.get("evidence", [])[:8]
+            ],
+            "evidence_count": len(artifact.get("evidence", [])),
+            "created_at": artifact.get("created_at"),
+        }
 
     def start_entity_resolution(
         self,

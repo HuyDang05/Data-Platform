@@ -217,8 +217,7 @@ class SqlPolicyRegistry:
                 statement = statement.where(column == value)
         if cursor is not None:
             statement = statement.where(
-                VALIDATION_OBSERVATIONS.c.identity
-                > self._decode_observation_cursor(cursor)
+                VALIDATION_OBSERVATIONS.c.identity > self._decode_observation_cursor(cursor)
             )
         with self._sessions() as session:
             rows = (
@@ -256,9 +255,7 @@ class SqlPolicyRegistry:
             for row in rows
         ]
         next_cursor = (
-            self._observation_cursor(str(rows[-1]["identity"]))
-            if has_more and rows
-            else None
+            self._observation_cursor(str(rows[-1]["identity"])) if has_more and rows else None
         )
         return items, next_cursor
 

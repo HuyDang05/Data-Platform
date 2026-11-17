@@ -8,6 +8,7 @@ from .commands import (
     DispatchReadySteps,
     RecoverLeases,
     StartEntityResolution,
+    StartSemanticEnrichment,
 )
 from .queries import ReadRuns
 
@@ -20,4 +21,5 @@ __all__ = [
     "ReadRuns",
     "RecoverLeases",
     "StartEntityResolution",
+    "StartSemanticEnrichment",
 ]

@@ -4,7 +4,7 @@ import {Card, Col, Empty, Input, Pagination, Row, Segmented, Select, Space, Tabl
 import type {ColumnsType} from 'antd/es/table';
 import {useState, type ReactNode} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
-import {getEntityExplorerEntities, getEntityExplorerReviews, getEntityExplorerSummary, type EntityCard, type ExplorerSummary} from '../../../api/management';
+import {getEntityExplorerEntities, getEntityExplorerReviews, getEntityExplorerSummary, type EntityCard, type ExplorerSummary, type ReviewStatus} from '../../../api/management';
 import {outOfScopeLabels} from '../EntityResolutionProgress';
 import {BuildingNotice, EntityLink, EntityTypeTag, ReviewPair, fmt} from './components';
 import {entityTypeMeta, relationLabel, relationTypeLabel} from './labels';
@@ -64,7 +64,7 @@ function Insights({summary}: {summary: ExplorerSummary}) {
     <Col xs={24} md={12} xl={6}><Insight tone="blue" title="Gộp hồ sơ trùng" value={<>{fmt(customers)} <ArrowRightOutlined /> {fmt(customerEntities)}</>} detail={<>hồ sơ khách hàng thành khách hàng duy nhất · {merged.map(([size, count]) => `${fmt(count)} người có ${size} hồ sơ`).join(', ')}</>} /></Col>
     <Col xs={24} md={12} xl={6}><Insight tone="purple" title="Nối PDF với dữ liệu MongoDB" value={fmt(summary.cross_source?.entities_mentioned_in_documents)} detail={<>khách hàng trong MongoDB được nhắc đích danh trong {fmt(summary.cross_source?.documents_linked_to_records)} tài liệu PDF</>} /></Col>
     <Col xs={24} md={12} xl={6}><Insight tone="red" title="Chặn gộp nhầm" value={fmt(summary.decisions_by_zone?.NO_LINK)} detail="cặp hồ sơ trùng tên hoặc trùng SĐT nhưng khác mã khách hàng nên được giữ tách riêng" /></Col>
-    <Col xs={24} md={12} xl={6}><Insight tone="orange" title="Chờ người duyệt" value={fmt(summary.reviews)} detail={<>cặp đơn khách vãng lai ↔ khách hàng chỉ khớp qua SĐT hoặc email ({fmt(summary.review_requirements)} yêu cầu duyệt gốc)</>} /></Col>
+    <Col xs={24} md={12} xl={6}><Insight tone="orange" title="Chờ người duyệt" value={fmt(summary.reviews_pending ?? summary.reviews)} detail={<>cặp đơn khách vãng lai ↔ khách hàng chỉ khớp qua SĐT hoặc email ({fmt(summary.review_requirements)} yêu cầu duyệt gốc · đã duyệt {fmt(summary.reviews_approved ?? 0)}, đã từ chối {fmt(summary.reviews_rejected ?? 0)})</>} /></Col>
   </Row>;
 }
 
@@ -129,17 +129,34 @@ function EntityBrowser() {
   </Space>;
 }
 
+const reviewFilters: {value: ReviewStatus | ''; label: string}[] = [
+  {value: 'PENDING', label: 'Chờ duyệt'},
+  {value: 'APPROVED', label: 'Đã duyệt'},
+  {value: 'REJECTED', label: 'Đã từ chối'},
+  {value: '', label: 'Tất cả'},
+];
+
 function ReviewQueue() {
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<ReviewStatus | ''>('PENDING');
   const pageSize = 5;
-  const query = useQuery({queryKey: ['layer2', 'm05-explorer', 'reviews', page], queryFn: () => getEntityExplorerReviews((page - 1) * pageSize, pageSize)});
+  const query = useQuery({
+    queryKey: ['layer2', 'm05-explorer', 'reviews', status, page],
+    queryFn: () => getEntityExplorerReviews((page - 1) * pageSize, pageSize, status || undefined),
+  });
+  const counts = query.data?.counts ?? {};
   return <Space orientation="vertical" style={{width: '100%'}}>
     <Typography.Paragraph type="secondary">
-      Những cặp dưới đây không được tự động liên kết vì chỉ trùng thông tin liên hệ (SĐT/email có thể dùng chung hoặc tái sử dụng). Hệ thống giữ nguyên và đưa ra để người vận hành quyết định.
+      Những cặp dưới đây không được tự động liên kết vì chỉ trùng thông tin liên hệ (SĐT/email có thể dùng chung hoặc tái sử dụng). Người vận hành quyết định: <strong>Duyệt</strong> thì M05 tạo quan hệ; <strong>Từ chối</strong> thì hai bên được ghi nhận là không liên quan. Quyết định được lưu bền và các lần chạy M05 sau sẽ tôn trọng nó.
     </Typography.Paragraph>
+    <Segmented
+      value={status}
+      onChange={value => { setStatus(value as ReviewStatus | ''); setPage(1); }}
+      options={reviewFilters.map(item => ({value: item.value, label: item.value ? `${item.label} (${fmt(counts[item.value] ?? 0)})` : item.label}))}
+    />
     {(query.data?.items ?? []).map(item => <ReviewPair key={item.review_requirement_id} review={item} />)}
-    {query.data && !query.data.items.length && <Empty description="Không có cặp nào cần duyệt" />}
-    <Pagination current={page} pageSize={pageSize} total={query.data?.total ?? 0} showSizeChanger={false} showTotal={total => `${fmt(total)} cặp cần duyệt`} onChange={setPage} />
+    {query.data && !query.data.items.length && <Empty description={status === 'PENDING' ? 'Không còn cặp nào chờ duyệt' : 'Không có cặp nào'} />}
+    <Pagination current={page} pageSize={pageSize} total={query.data?.total ?? 0} showSizeChanger={false} showTotal={total => `${fmt(total)} cặp`} onChange={setPage} />
   </Space>;
 }
 
@@ -180,7 +197,7 @@ export function M05ResultsPage() {
       <Card>
         <Tabs items={[
           {key: 'entities', label: <Space><TeamOutlined />Thực thể ({fmt(sum(summary.entities_by_type))})</Space>, children: <EntityBrowser />},
-          {key: 'reviews', label: <Space><AuditOutlined />Cần người duyệt ({fmt(summary.reviews)})</Space>, children: <ReviewQueue />},
+          {key: 'reviews', label: <Space><AuditOutlined />Cần người duyệt ({fmt(summary.reviews_pending ?? summary.reviews)})</Space>, children: <ReviewQueue />},
           {key: 'out-of-scope', label: <Space><FilePdfOutlined />Ngoài phạm vi ER</Space>, children: <OutOfScope summary={summary} />},
         ]} />
       </Card>

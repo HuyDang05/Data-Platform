@@ -49,6 +49,11 @@ from .reader import (
     EntityResolutionBatchReferenceV1,
 )
 from .registry import SUPPORTED_CONTRACTS, supports
+from .review_decisions import (
+    DecideEntityReviewRequestV1,
+    EntityReviewAction,
+    EntityReviewDecisionV1,
+)
 from .runtime import (
     EntitySchemaAssignmentV1,
     MentionExtractorV1,
@@ -71,6 +76,7 @@ __all__ = [
     "CanonicalEntitySnapshotV1",
     "ConflictAssessmentV1",
     "ConflictSeverity",
+    "DecideEntityReviewRequestV1",
     "DecisionZone",
     "DeterministicLinkRuleV1",
     "EntityCandidateV1",
@@ -86,6 +92,8 @@ __all__ = [
     "EntityResolutionEvaluationV1",
     "EntityResolutionInputBindingV1",
     "EntityResolutionPolicyV1",
+    "EntityReviewAction",
+    "EntityReviewDecisionV1",
     "EntityReviewRequirementV1",
     "EntitySchemaAssignmentV1",
     "EntityTransitionV1",

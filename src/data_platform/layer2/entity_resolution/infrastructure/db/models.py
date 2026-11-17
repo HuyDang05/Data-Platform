@@ -62,6 +62,9 @@ for _name in (
     "member_entity_heads",
     "review_requirements",
     "gold_fixtures",
+    # l2w5_0001: durable operator review decisions and scope declarations.
+    "review_decisions",
+    "scope_declarations",
 ):
     globals()[_name.upper()] = _safe_table(f"m05_{_name}", payload=True)
 

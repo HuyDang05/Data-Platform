@@ -213,6 +213,7 @@ def test_real_composition_root_registers_extended_workers_only_when_all_ready(
 def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """M07 without M06/M08 stays not-ready; it never activates the full policy."""
     monkeypatch.setattr(
         "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
@@ -235,17 +236,47 @@ def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready
         build=_build(),
         layer2_extended_modules=(
             Layer2ExtendedModuleBinding(
-                "L2-M06",
+                "L2-M07",
                 object(),
                 unused_executor,
-                ModuleReadiness("READY", "M06 test adapters are composed"),
+                ModuleReadiness("READY", "M07 test adapters are composed"),
             ),
         ),
     )
     try:
         assert runtime.layer2 is not None and runtime.layer2.module_readiness is not None
-        assert runtime.layer2.module_readiness["L2-M06"].state == "REGISTERED_NOT_READY"
+        assert runtime.layer2.module_readiness["L2-M07"].state == "REGISTERED_NOT_READY"
         assert runtime.layer2.business_runtime_mounted is False
+    finally:
+        runtime.database.close()
+
+
+@pytest.mark.unit
+def test_m06_alone_activates_the_manual_m01_m06_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RULE_ONLY M06 is composed by default and may run without M07/M08."""
+    monkeypatch.setattr(
+        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        lambda *_args, **_kwargs: None,
+    )
+    values = _settings(tmp_path).model_dump()
+    values.update({"enable_layer2_runtime": True, "layer2_content_root": tmp_path / "layer2"})
+    settings = EnvironmentConfiguration(_env_file=None, **values)
+
+    runtime = build_runtime(
+        settings=settings,
+        clock=FixedClock(datetime(2026, 9, 10, tzinfo=UTC)),
+        build=_build(),
+    )
+    try:
+        assert runtime.layer2 is not None and runtime.layer2.module_readiness is not None
+        readiness = runtime.layer2.module_readiness
+        assert readiness["L2-M06"].state == "READY"
+        assert readiness["L2-M07"].state == "NOT_CONFIGURED"
+        assert runtime.layer2.business_runtime_mounted is True
+        workflow = runtime.layer2.processing_workflow
+        assert workflow is not None and workflow.start_semantic_enrichment is not None
     finally:
         runtime.database.close()
 
@@ -269,7 +300,7 @@ def test_profile_advertises_all_independent_migration_heads(tmp_path: Path) -> N
     config = ProfileConfig.for_profile("test", run_id="headset", project_root=tmp_path)
 
     assert config.compose_environment()["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
-        "f000_0001,l1m03_0002,l2c_0002"
+        "f000_0001,l1m03_0002,l2w5_0001"
     )
 
 

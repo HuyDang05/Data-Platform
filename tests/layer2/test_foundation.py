@@ -199,4 +199,5 @@ def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> 
         "l2w2_0001_normalization_policies.py",
         "l2w3_0001_entity_resolution_runtime.py",
         "l2w4_0001_durable_publication.py",
+        "l2w5_0001_review_scope_semantics.py",
     ]

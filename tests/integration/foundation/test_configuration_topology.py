@@ -29,7 +29,7 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
     )
     environment = compose_environment(config)
     assert environment["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
-        "f000_0001,l1m03_0002,l2c_0002"
+        "f000_0001,l1m03_0002,l2w5_0001"
     )
     assert environment["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "true"
     completed = subprocess.run(  # noqa: S603
@@ -57,5 +57,5 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
         "DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME: "
         '"${DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME:-false}"' in compose
     )
-    assert "SUPPORTED_MIGRATION_HEADS=f000_0001,l1m03_0002,l2c_0002" in dockerfile
+    assert "SUPPORTED_MIGRATION_HEADS=f000_0001,l1m03_0002,l2w5_0001" in dockerfile
     assert "chown -R app:app /var/lib/data-platform" in dockerfile

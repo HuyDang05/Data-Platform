@@ -211,9 +211,7 @@ class Layer1ManagementFacade:
     ) -> tuple[list[dict[str, Any]], str | None]:
         context = self._context(organization_id, principal_id, roles)
         page = self._list.execute(
-            SourceFilter(
-                organization_id=organization_id, page_size=page_size, cursor=cursor
-            ),
+            SourceFilter(organization_id=organization_id, page_size=page_size, cursor=cursor),
             context,
         )
         source_ids = tuple(item.source_id for item in page.items)
@@ -238,13 +236,9 @@ class Layer1ManagementFacade:
                     .order_by(DiscoveryRunRow.queued_at.desc())
                 )
                 for validation_row in validations:
-                    validation_by_source.setdefault(
-                        validation_row.source_id, validation_row
-                    )
+                    validation_by_source.setdefault(validation_row.source_id, validation_row)
                 for discovery_row in discoveries:
-                    discovery_by_source.setdefault(
-                        discovery_row.source_id, discovery_row
-                    )
+                    discovery_by_source.setdefault(discovery_row.source_id, discovery_row)
 
         items: list[dict[str, Any]] = []
         for item in page.items:
@@ -393,9 +387,7 @@ class Layer1ManagementFacade:
             raise ValueError("technical and business owners are required")
         register = RegisterSource(
             self._uow_factory,
-            _RequestOwnerDirectory(
-                organization_id, frozenset({owner_id, business_owner_id})
-            ),
+            _RequestOwnerDirectory(organization_id, frozenset({owner_id, business_owner_id})),
             self._vault,
             SystemUuid7Generator(),
             self._descriptors,
@@ -1722,9 +1714,7 @@ class Layer1ManagementFacade:
                 if row.state == "APPROVED"
                 else "READY_FOR_REVIEW"
             ),
-            "publication_blockers": (
-                [] if business_owner_ready else ["BUSINESS_OWNER_REQUIRED"]
-            ),
+            "publication_blockers": ([] if business_owner_ready else ["BUSINESS_OWNER_REQUIRED"]),
         }
 
     @staticmethod

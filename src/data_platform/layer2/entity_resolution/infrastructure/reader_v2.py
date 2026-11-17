@@ -32,7 +32,7 @@ class InMemoryResolutionReaderV2Store:
         )
         for kind, values, identity in (
             ("MEMBER", value.members, "member_version_id"),
-            ("ENTITY_SNAPSHOT", value.snapshots, "entity_snapshot_id"),
+            ("ENTITY_SNAPSHOT", value.snapshots, "entity_id"),
             ("RELATION", value.relations, "relation_id"),
         ):
             for item in values:

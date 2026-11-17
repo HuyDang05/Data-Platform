@@ -52,6 +52,9 @@ for _name in (
     "status_outbox",
     "review_outbox",
     "batch_outbox",
+    # l2w5_0001: approved registry bindings and small derived values.
+    "registry",
+    "payloads",
 ):
     globals()[_name.upper()] = _safe_table(_name)
 

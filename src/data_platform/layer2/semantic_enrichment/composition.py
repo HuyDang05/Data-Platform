@@ -1,9 +1,15 @@
 """Explicit, profile-aware M06 composition without global auto-mount."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
 
 from data_platform.layer2.semantic_enrichment.application.commands.consume_step import (
     ConsumeSemanticStep,
+)
+from data_platform.layer2.semantic_enrichment.application.commands.execute_step import (
+    ExecuteSemanticStep,
 )
 from data_platform.layer2.semantic_enrichment.application.queries.read_semantics import (
     ReadSemantics,
@@ -28,6 +34,8 @@ class SemanticEnrichmentRuntime:
     reader: SemanticBatchReader
     capabilities: SemanticCapabilityRegistry
     model_enabled: bool
+    #: End-to-end RULE_ONLY step execution (requires the M05 V2 reader).
+    execute: ExecuteSemanticStep | None = None
 
 
 def build_semantic_enrichment_runtime(
@@ -37,7 +45,11 @@ def build_semantic_enrichment_runtime(
     registry: PolicyRegistryPort,
     entities: EntityReaderPort | None = None,
     model_enabled: bool = False,
+    clock: Callable[[], datetime] | None = None,
 ) -> SemanticEnrichmentRuntime:
+    execute = None
+    if entities is not None and callable(getattr(registry, "document", None)):
+        execute = ExecuteSemanticStep(uow_factory, normalization, entities, registry, clock=clock)
     return SemanticEnrichmentRuntime(
         uow_factory,
         normalization,
@@ -47,7 +59,17 @@ def build_semantic_enrichment_runtime(
         SemanticBatchReader(ReadSemantics(uow_factory)),
         SemanticCapabilityRegistry(registry),
         model_enabled,
+        execute,
     )
 
 
-__all__ = ["SemanticEnrichmentRuntime", "build_semantic_enrichment_runtime"]
+def semantic_registry_of(runtime: Any) -> Any:
+    """The registry object (documents and current bindings) of a composed runtime."""
+    return runtime.registry
+
+
+__all__ = [
+    "SemanticEnrichmentRuntime",
+    "build_semantic_enrichment_runtime",
+    "semantic_registry_of",
+]

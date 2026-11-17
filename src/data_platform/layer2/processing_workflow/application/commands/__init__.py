@@ -5,6 +5,10 @@ from .delete_process import DeleteProcess
 from .dispatch_ready_steps import DispatchReadySteps
 from .recover_leases import RecoverLeases
 from .start_entity_resolution import EntityResolutionStartOutcome, StartEntityResolution
+from .start_semantic_enrichment import (
+    SemanticEnrichmentStartOutcome,
+    StartSemanticEnrichment,
+)
 
 __all__ = [
     "ApplyStepStatus",
@@ -14,5 +18,7 @@ __all__ = [
     "DispatchReadySteps",
     "EntityResolutionStartOutcome",
     "RecoverLeases",
+    "SemanticEnrichmentStartOutcome",
     "StartEntityResolution",
+    "StartSemanticEnrichment",
 ]

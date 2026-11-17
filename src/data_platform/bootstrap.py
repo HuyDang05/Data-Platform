@@ -66,6 +66,7 @@ from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     SqlPolicyRegistry,
 )
 from data_platform.layer2.cleaning_normalization.infrastructure.policy_catalog import (
+    StaticPolicyCatalog,
     build_development_policy_catalog,
 )
 from data_platform.layer2.composition import (
@@ -111,6 +112,9 @@ from data_platform.layer2.document_extraction.ports import (
     UnitOfWorkFactory as ExtractionUnitOfWorkFactory,
 )
 from data_platform.layer2.entity_resolution.application import ReadResolutionPage
+from data_platform.layer2.entity_resolution.application.queries.read_resolution_v2 import (
+    ReadResolutionV2,
+)
 from data_platform.layer2.entity_resolution.infrastructure import (
     LocalContentStore as LocalResolutionContentStore,
 )
@@ -122,6 +126,9 @@ from data_platform.layer2.entity_resolution.infrastructure import (
 )
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     SqlResolutionUnitOfWorkFactory,
+)
+from data_platform.layer2.entity_resolution.infrastructure.reader_v2_durable import (
+    DurableResolutionReaderV2Store,
 )
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
 from data_platform.layer2.processing_workflow.domain.errors import ConflictError
@@ -172,9 +179,24 @@ from data_platform.layer2.runtime_executors import (
     DocumentExtractionExecutor,
     EntityResolutionExecutor,
     MongoNormalizationExecutor,
+    SemanticEnrichmentStepExecutor,
 )
 from data_platform.layer2.runtime_executors import (
     failure_status as downstream_failure_status,
+)
+from data_platform.layer2.semantic_enrichment.composition import (
+    build_semantic_enrichment_runtime,
+)
+from data_platform.layer2.semantic_enrichment.infrastructure.db.unit_of_work import (
+    SqlSemanticUnitOfWorkFactory,
+)
+from data_platform.layer2.semantic_enrichment.infrastructure.policy_registry import (
+    SqlSemanticPolicyRegistry,
+    seed_development_semantic_registry,
+)
+from data_platform.layer2.semantic_enrichment.infrastructure.upstream import (
+    EntityPublicAdapter,
+    NormalizationV1Bridge,
 )
 from data_platform.layer2.worker_registry import (
     configured_step_worker_routes,
@@ -203,7 +225,7 @@ from data_platform.shared.observability.logging import configure_logging
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2c_0002"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w5_0001"})
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -404,6 +426,56 @@ def _build_layer2_runtime(
     block_key_provider = (
         OrganizationBlockKeyProvider(master_key, key_version) if production_like else None
     )
+    # L2-M06 RULE_ONLY needs no external provider: compose it from M04 (late
+    # bound, composed below), the durable M05 V2 graph reader and the
+    # persistent M06 registry.  Model-backed modes stay blocked until an
+    # operator pins a model profile.
+    semantic_holder: dict[str, Any] = {}
+    semantic_registry: SqlSemanticPolicyRegistry | None = None
+    semantic_runtime: Any = None
+    if not production_like and not any(item.module == "L2-M06" for item in extended_modules):
+        semantic_uow = SqlSemanticUnitOfWorkFactory(database.session_factory)
+        semantic_registry = SqlSemanticPolicyRegistry(semantic_uow)
+        semantic_runtime = build_semantic_enrichment_runtime(
+            uow_factory=semantic_uow,
+            normalization=NormalizationV1Bridge(
+                lambda request: semantic_holder["m04"].resolve_normalization_batch_reference(
+                    request
+                ),
+                lambda request: semantic_holder["m04"].read_normalized_page(request),
+            ),
+            registry=semantic_registry,
+            entities=EntityPublicAdapter(
+                ReadResolutionV2(DurableResolutionReaderV2Store(resolution_uow_factory))
+            ),
+        )
+        seeded_semantic_organizations: set[str] = set()
+        registry_for_seed = semantic_registry
+
+        def ensure_semantic_registry(organization_id: str) -> None:
+            if organization_id not in seeded_semantic_organizations:
+                seed_development_semantic_registry(registry_for_seed, organization_id)
+                seeded_semantic_organizations.add(organization_id)
+
+        semantic_executor = SemanticEnrichmentStepExecutor(
+            semantic_runtime,
+            semantic_registry,
+            ensure_registry=ensure_semantic_registry,
+            heartbeat=lambda command: heartbeat_step(command, "L2-M06"),
+        )
+        extended_modules = (
+            *extended_modules,
+            Layer2ExtendedModuleBinding(
+                "L2-M06",
+                semantic_runtime,
+                semantic_executor,
+                ModuleReadiness(
+                    "READY",
+                    "RULE_ONLY semantic enrichment over the M04 batch and M05 graph",
+                    None,
+                ),
+            ),
+        )
     extended_by_module = {binding.module: binding for binding in extended_modules}
     if len(extended_by_module) != len(extended_modules):
         raise ValueError("duplicate Layer 2 extended module binding")
@@ -423,7 +495,9 @@ def _build_layer2_runtime(
         if binding.readiness.ready and binding.runtime is None:
             raise ValueError(f"{module} cannot be READY without its public runtime")
     all_extended_ready = all(item.ready for item in extended_readiness.values())
+    semantic_ready = extended_readiness["L2-M06"].ready
     if not all_extended_ready:
+        # M06 can run on its own (M01-M06 policy); M07/M08 need the full set.
         extended_readiness = {
             module: (
                 ModuleReadiness(
@@ -432,12 +506,33 @@ def _build_layer2_runtime(
                     "set is incomplete",
                     "configure every M06, M07 and M08 binding before activating the full policy",
                 )
-                if readiness.ready
+                if readiness.ready and module != "L2-M06"
                 else readiness
             )
             for module, readiness in extended_readiness.items()
         }
     workflow_policy = None
+    if semantic_ready and not all_extended_ready:
+        semantic_material = (
+            "thesis-m01-m06-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            "INTERMEDIATE_ONLY|RULE_ONLY"
+        )
+        workflow_policy = WorkflowPolicy(
+            "thesis-m01-m06-v1",
+            "1.0",
+            hashlib.sha256(semantic_material.encode()).hexdigest(),
+            timedelta(hours=12),
+            timedelta(minutes=15),
+            3,
+            7000,
+            enable_m05=True,
+            enable_m06=True,
+            enable_m07=False,
+            enable_m08=False,
+            semantic_dependency_profile="M04_AND_M05",
+            completion_mode="INTERMEDIATE_ONLY",
+            m06_activation="MANUAL",
+        )
     if all_extended_ready:
         policy_material = (
             "thesis-m01-m08-v2|2.0|deadline=14400|lease=14400|"
@@ -475,7 +570,7 @@ def _build_layer2_runtime(
             enable_entity_resolution=True,
             entity_resolution_checkpoint_approved=True,
             enable_durable_publication=True,
-            enable_semantic_enrichment=all_extended_ready,
+            enable_semantic_enrichment=semantic_ready,
             enable_chunking_embedding=all_extended_ready,
             enable_quality_review=all_extended_ready,
         ),
@@ -517,8 +612,9 @@ def _build_layer2_runtime(
     if ingestion is None:  # pragma: no cover - gate configuration above is closed
         raise ValueError("M02 composition is required")
 
+    semantic_holder["m04"] = layer2.cleaning_normalization
     configured_routes = configured_step_worker_routes(
-        {module: all_extended_ready for module in extended_readiness}
+        {module: readiness.ready for module, readiness in extended_readiness.items()}
     )
     task_by_module: dict[str, tuple[str, str]] = {
         "L2-M02": (M02_PROCESS_TASK, LAYER2_QUEUES[1]),
@@ -809,17 +905,28 @@ def _build_layer2_runtime(
     # Development has a conservative checked-in policy set so a fresh local
     # environment can execute M04 end to end. Production-like profiles keep
     # requiring explicitly created and activated SQL policies.
+    # Runs of the M01-M05 policy (replays) and runs of the active policy must
+    # both resolve their M04 assignments.
+    m04_workflow_policies = dict.fromkeys(
+        (
+            ("thesis-m01-m05-v1", "1.0"),
+            *(
+                ((workflow_policy.policy_id, workflow_policy.version),)
+                if workflow_policy is not None
+                else ()
+            ),
+        )
+    )
     m04_policy_catalog = (
         policy_registry
         if production_like
-        else build_development_policy_catalog(
-            "*",
-            workflow_policy_id=(
-                workflow_policy.policy_id if workflow_policy is not None else "thesis-m01-m05-v1"
-            ),
-            workflow_policy_version=(
-                workflow_policy.version if workflow_policy is not None else "1.0"
-            ),
+        else StaticPolicyCatalog.combine(
+            *(
+                build_development_policy_catalog(
+                    "*", workflow_policy_id=policy_id, workflow_policy_version=version
+                )
+                for policy_id, version in m04_workflow_policies
+            )
         )
     )
     m04_executor = MongoNormalizationExecutor(
@@ -910,7 +1017,7 @@ def _build_layer2_runtime(
 
     extended_handlers: dict[str, Callable[[str], object]] = {}
     for module, binding in extended_by_module.items():
-        if not all_extended_ready or not binding.readiness.ready:
+        if not extended_readiness[module].ready:
             continue
 
         def process_extended_step(
@@ -1055,6 +1162,9 @@ def _build_layer2_runtime(
         policy_registry=policy_registry,
         resolution_policy_registry=resolution_policy_catalog,
         resolution_runtime=layer2.entity_resolution,
+        semantic_runtime=semantic_runtime,
+        semantic_registry=semantic_registry,
+        explorer_cache_root=None if production_like else cast(Path, root) / "l5-entity-explorer",
         publication_runtime=publication_runtime,
         environment_profile=settings.profile,
         runtime_status={

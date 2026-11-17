@@ -220,6 +220,12 @@ class InMemoryWorkflowStore:
             raise ConflictError()
         self.runs[(run.organization_id, run.run_id)] = run
 
+    def add_snapshot(self, organization_id: str, snapshot: WorkflowSnapshot) -> None:
+        key = (organization_id, snapshot.snapshot_id)
+        if key in self.snapshots:
+            raise ConflictError("L2-M01-SNAPSHOT-ID-CONFLICT")
+        self.snapshots[key] = snapshot
+
     def add_replay(self, run: ProcessingRun, steps: tuple[StepRun, ...]) -> None:
         key = (run.organization_id, run.run_id)
         if key in self.runs:
@@ -653,6 +659,11 @@ class SqlWorkflowStore:
         row.deadline_at = run.deadline_at
         row.updated_at = datetime.now(UTC)
         row.domain_payload = _dump(_RUN, run)
+
+    def add_snapshot(self, organization_id: str, snapshot: WorkflowSnapshot) -> None:
+        self._add_snapshot(organization_id, snapshot, datetime.now(UTC))
+        # Snapshot assets/nodes reference the snapshot row; flush it first.
+        self._session.flush()
 
     def add_replay(self, run: ProcessingRun, steps: tuple[StepRun, ...]) -> None:
         now = datetime.now(UTC)

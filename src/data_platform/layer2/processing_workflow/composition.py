@@ -18,6 +18,7 @@ from data_platform.layer2.processing_workflow.application import (
     ReadRuns,
     RecoverLeases,
     StartEntityResolution,
+    StartSemanticEnrichment,
 )
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
 from data_platform.layer2.processing_workflow.infrastructure.db import (
@@ -65,6 +66,8 @@ class ProcessingWorkflowComposition:
     read_runs: ReadRuns
     store: Any
     uow_factory: UnitOfWorkFactory
+    #: Manual M06 gate; present only when an M06-enabled policy is composed.
+    start_semantic_enrichment: StartSemanticEnrichment | None = None
 
 
 def build_processing_workflow_composition(
@@ -76,6 +79,7 @@ def build_processing_workflow_composition(
     clock: Clock | None = None,
     ids: IdGenerator | None = None,
     dispatch_queue_lease: timedelta | None = DEFAULT_DISPATCH_QUEUE_LEASE,
+    semantic_policy: WorkflowPolicy | None = None,
 ) -> ProcessingWorkflowComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -145,6 +149,17 @@ def build_processing_workflow_composition(
         read_runs=ReadRuns(selected_uow_factory),
         store=backing_store,
         uow_factory=selected_uow_factory,
+        start_semantic_enrichment=(
+            StartSemanticEnrichment(
+                selected_uow_factory,
+                ready_dispatcher,
+                runtime_clock,
+                runtime_ids,
+                semantic_policy,
+            )
+            if semantic_policy is not None
+            else None
+        ),
     )
 
 

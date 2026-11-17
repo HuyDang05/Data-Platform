@@ -377,8 +377,98 @@ def create_management_router() -> APIRouter:
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=20, ge=1, le=100),
+        status: str | None = Query(default=None, pattern="^(PENDING|APPROVED|REJECTED|MIXED)$"),
     ) -> dict[str, Any]:
-        return service.entity_explorer_reviews(organization_id, offset=offset, limit=limit)
+        return service.entity_explorer_reviews(
+            organization_id, offset=offset, limit=limit, review_status=status
+        )
+
+    @router.post("/layer2/entity-resolution/reviews/{review_requirement_id}/decision")
+    def decide_entity_review(
+        review_requirement_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR", "REVIEWER"}))
+        action = payload.get("action")
+        note = payload.get("note")
+        if not isinstance(action, str) or (note is not None and not isinstance(note, str)):
+            raise GatewayUnavailable(
+                "L2-M05-REVIEW-ACTION-INVALID", "action must be APPROVE or REJECT", 422
+            )
+        return service.decide_entity_review(
+            organization_id,
+            review_requirement_id,
+            action=action.upper(),
+            actor_id=principal_id,
+            note=note,
+        )
+
+    @router.get("/layer2/semantic-enrichment/readiness")
+    def semantic_enrichment_readiness(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.semantic_enrichment_readiness(organization_id)
+
+    @router.get("/layer2/semantic-enrichment/progress")
+    def semantic_enrichment_progress(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.semantic_enrichment_progress(organization_id)
+
+    @router.get("/layer2/semantic-enrichment/summary")
+    def semantic_enrichment_summary(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.semantic_enrichment_summary(organization_id)
+
+    @router.get("/layer2/semantic-enrichment/artifacts")
+    def semantic_enrichment_artifacts(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        kind: str | None = Query(default=None, max_length=64),
+        disposition: str | None = Query(default=None, max_length=32),
+        key: str | None = Query(default=None, max_length=256),
+        subject: str | None = Query(default=None, max_length=128),
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=25, ge=1, le=100),
+    ) -> dict[str, Any]:
+        return service.semantic_enrichment_artifacts(
+            organization_id,
+            kind=kind,
+            disposition=disposition,
+            key_prefix=key,
+            subject_id=subject,
+            offset=offset,
+            limit=limit,
+        )
+
+    @router.post("/layer2/semantic-enrichment/actions/start", status_code=202)
+    def start_semantic_enrichment(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+        payload: Annotated[dict[str, Any], Body()],
+    ) -> dict[str, Any]:
+        _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip():
+            raise GatewayUnavailable("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required", 422)
+        raw_run_ids = payload.get("run_ids")
+        if not isinstance(raw_run_ids, list) or not all(
+            isinstance(item, str) for item in raw_run_ids
+        ):
+            raise GatewayUnavailable(
+                "L2-M06-RUNS-REQUIRED", "run_ids must be a list of strings", 422
+            )
+        return service.start_semantic_enrichment(organization_id, tuple(raw_run_ids))
 
     @router.get("/layer2/entity-resolution/progress")
     def entity_resolution_progress(

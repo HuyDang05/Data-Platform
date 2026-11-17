@@ -401,9 +401,7 @@ class SourceRegistryQueryFacade:
     ) -> tuple[list[dict[str, Any]], str | None]:
         context = AccessContext(organization_id, principal_id, roles, uuid4(), uuid4())
         page = self._list.execute(
-            SourceFilter(
-                organization_id=organization_id, page_size=page_size, cursor=cursor
-            ),
+            SourceFilter(organization_id=organization_id, page_size=page_size, cursor=cursor),
             context,
         )
         return [asdict(item) for item in page.items], page.next_cursor

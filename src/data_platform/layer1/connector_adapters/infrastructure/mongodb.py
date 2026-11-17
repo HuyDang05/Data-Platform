@@ -65,10 +65,7 @@ class PyMongoMetadataClient:
             return []
         bounded = max(1, min(limit, 32))
         cursor = (
-            self._client[database][collection]
-            .find({}, {"_id": 1})
-            .sort("_id", 1)
-            .limit(bounded)
+            self._client[database][collection].find({}, {"_id": 1}).sort("_id", 1).limit(bounded)
         )
         return [document["_id"] for document in cursor if "_id" in document]
 

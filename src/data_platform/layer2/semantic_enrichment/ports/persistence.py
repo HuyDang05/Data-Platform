@@ -1,5 +1,6 @@
 """M06 persistence and transaction protocols."""
 
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from data_platform.layer2.semantic_enrichment.domain.artifacts import SemanticArtifact
@@ -20,6 +21,16 @@ class SemanticStore(Protocol):
         expected_artifact_id: str,
         artifact: SemanticArtifact,
     ) -> None: ...
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]: ...
+    def append_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None: ...
+    def upsert_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None: ...
+    def count_collection(self, collection: str, organization_id: str) -> int: ...
     def get_session(self, organization_id: str, session_id: str) -> SemanticSession | None: ...
     def list_work(self, organization_id: str, session_id: str) -> tuple[WorkUnit, ...]: ...
 

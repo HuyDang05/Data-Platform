@@ -1,7 +1,7 @@
 """Frozen context, policy, schema and model-profile registries."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,4 +37,11 @@ class PolicyRegistryPort(Protocol):
     def resolve_profile(self, organization_id: str, checksum: str) -> ModelProfile: ...
 
 
-__all__ = ["ModelProfile", "PolicyRegistryPort", "RegistryBinding"]
+class RegistryDocumentPort(Protocol):
+    """Approved registry documents (the rules a pinned checksum stands for)."""
+
+    def document(self, kind: str, organization_id: str, checksum: str) -> dict[str, Any]: ...
+    def current(self, kind: str, organization_id: str) -> RegistryBinding | None: ...
+
+
+__all__ = ["ModelProfile", "PolicyRegistryPort", "RegistryBinding", "RegistryDocumentPort"]

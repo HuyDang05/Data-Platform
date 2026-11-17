@@ -3,6 +3,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from data_platform.layer2.entity_resolution.application.commands.decide_review import (
+    DecideEntityReview,
+)
+from data_platform.layer2.entity_resolution.application.queries.read_resolution_v2 import (
+    ReadResolutionV2,
+)
 from data_platform.layer2.entity_resolution.application.runtime_engine import (
     ResolutionRuntimeEngine,
 )
@@ -17,6 +23,9 @@ from data_platform.layer2.entity_resolution.infrastructure.db.repositories impor
 )
 from data_platform.layer2.entity_resolution.infrastructure.db.unit_of_work import (
     InMemoryResolutionUnitOfWorkFactory,
+)
+from data_platform.layer2.entity_resolution.infrastructure.reader_v2_durable import (
+    DurableResolutionReaderV2Store,
 )
 from data_platform.layer2.entity_resolution.ports import (
     BlockingIndex,
@@ -38,6 +47,10 @@ class EntityResolutionRuntime:
     auto_link_enabled: bool
     assist_enabled: bool
     runtime_mounted: bool = True
+    #: Exact V2 graph reader for M06/M08 over the durable M05 collections.
+    reader_v2: ReadResolutionV2 | None = None
+    #: Operator approve/reject of M05 review requirements.
+    decide_review: DecideEntityReview | None = None
 
 
 def build_entity_resolution_runtime(
@@ -93,6 +106,7 @@ def build_entity_resolution_runtime(
         uow_factory=selected_uow,
         block_key_provider=block_key_provider,
     )
+    list_assignments = getattr(selected_catalog, "list_current_assignments", None)
     return EntityResolutionRuntime(
         selected_uow,
         selected_catalog,
@@ -102,4 +116,9 @@ def build_entity_resolution_runtime(
         engine,
         False,
         assist_enabled,
+        reader_v2=ReadResolutionV2(DurableResolutionReaderV2Store(selected_uow)),
+        decide_review=DecideEntityReview(
+            selected_uow,
+            list_assignments if callable(list_assignments) else (lambda _organization: ()),
+        ),
     )

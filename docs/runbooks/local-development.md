@@ -14,7 +14,7 @@ uv run python scripts/dev.py verify
 ```
 
 `doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
-`l1m03_0002`, and Layer 2 head `l2c_0002`. `quality` and `verify` run the same complete
+`l1m03_0002`, and Layer 2 head `l2w5_0001`. `quality` and `verify` run the same complete
 deterministic repository gate; neither
 performs live provider acceptance.
 

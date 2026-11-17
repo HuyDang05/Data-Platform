@@ -177,6 +177,12 @@ def build_layer2_foundation_composition(
             ),
             uow_factory=workflow_uow,
             policy=cast(Any, workflow_policy),
+            semantic_policy=(
+                cast(Any, workflow_policy)
+                if getattr(workflow_policy, "enable_m06", False)
+                and getattr(workflow_policy, "m06_activation", None) == "MANUAL"
+                else None
+            ),
         )
     database_api_mcp_ingestion = None
     if gate.enable_database_api_mcp_ingestion:
@@ -267,21 +273,14 @@ def build_layer2_foundation_composition(
         quality_review_runtime,
     )
     extended_supplied = any(component is not None for component in extended_components)
-    extended_mounted = not extended_supplied or (
-        all(
-            (
-                gate.enable_semantic_enrichment,
-                gate.enable_chunking_embedding,
-                gate.enable_quality_review,
-            )
-        )
-        and all(
-            component is not None
-            for component in (
-                semantic_enrichment_runtime,
-                chunking_embedding_runtime,
-                quality_review_runtime,
-            )
+    # Each supplied extended module must be enabled; M06 may run alone (the
+    # M01-M06 policy) while M07/M08 are still being configured.
+    extended_mounted = not extended_supplied or all(
+        enabled == (component is not None)
+        for enabled, component in (
+            (gate.enable_semantic_enrichment, semantic_enrichment_runtime),
+            (gate.enable_chunking_embedding, chunking_embedding_runtime),
+            (gate.enable_quality_review, quality_review_runtime),
         )
     )
     mounted = base_mounted and extended_mounted

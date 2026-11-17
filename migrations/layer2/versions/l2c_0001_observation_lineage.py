@@ -20,10 +20,7 @@ TABLE = "m04_validation_observations"
 
 def upgrade() -> None:
     bind = op.get_bind()
-    columns = {
-        str(column["name"])
-        for column in sa.inspect(bind).get_columns(TABLE, schema=SCHEMA)
-    }
+    columns = {str(column["name"]) for column in sa.inspect(bind).get_columns(TABLE, schema=SCHEMA)}
     for name, length in (
         ("run_id", 36),
         ("source_id", 128),
@@ -41,10 +38,7 @@ def upgrade() -> None:
     # Keeping them would mix deleted runs into the next execution and make cleanup impossible.
     op.execute(sa.text("DELETE FROM layer2_processing.m04_validation_observations"))
 
-    indexes = {
-        str(index["name"])
-        for index in sa.inspect(bind).get_indexes(TABLE, schema=SCHEMA)
-    }
+    indexes = {str(index["name"]) for index in sa.inspect(bind).get_indexes(TABLE, schema=SCHEMA)}
     for name in ("run_id", "source_id", "asset_id", "severity"):
         op.alter_column(TABLE, name, nullable=False, schema=SCHEMA)
         index_name = f"ix_{TABLE}_{name}"

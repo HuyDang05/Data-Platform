@@ -81,6 +81,14 @@ class InMemoryPolicyCatalog:
             self.out_of_scope.get(("*", mapping_policy_id))
         )
 
+    def list_out_of_scope(self, organization_id: str) -> list[dict[str, str]]:
+        """Declarations visible to an organization (its own and the shared ``*``)."""
+        return [
+            {"organization_id": owner, "mapping_policy_id": policy_id, "reason_code": reason}
+            for (owner, policy_id), reason in sorted(self.out_of_scope.items())
+            if owner in {organization_id, "*"}
+        ]
+
     def list_current_assignments(self, organization_id: str) -> list[EntitySchemaAssignmentV1]:
         """Assignments that ``resolve_runtime`` can still select (newest per scope).
 
@@ -529,6 +537,14 @@ class SqlResolutionPolicyCatalog(InMemoryPolicyCatalog):
             promotions = uow.store.list_collection("segment_promotions", organization_id, limit=500)
             evaluations = uow.store.list_collection("evaluations", organization_id, limit=500)
             fixtures = uow.store.list_collection("gold_fixtures", organization_id, limit=500)
+            scope_rows = uow.store.list_collection(
+                "scope_declarations", organization_id, limit=5_000
+            )
+        for row in scope_rows:
+            if isinstance(row, dict) and row.get("mapping_policy_id"):
+                self.out_of_scope[(organization_id, str(row["mapping_policy_id"]))] = str(
+                    row["reason_code"]
+                )
         for row in policy_rows:
             if isinstance(row, dict):
                 record = ResolutionPolicyRecordV1.model_validate(row["record"])
@@ -596,6 +612,33 @@ class SqlResolutionPolicyCatalog(InMemoryPolicyCatalog):
                 value, sort_keys=True
             ):
                 raise
+
+    def register_out_of_scope(
+        self, organization_id: str, mapping_policy_id: str, reason_code: str
+    ) -> None:
+        """Persist the declaration so every process (API, workers) sees the same scope."""
+        self._refresh(organization_id)
+        super().register_out_of_scope(organization_id, mapping_policy_id, reason_code)
+        self._append_once(
+            "scope_declarations",
+            organization_id,
+            mapping_policy_id,
+            {
+                "organization_id": organization_id,
+                "mapping_policy_id": mapping_policy_id,
+                "reason_code": reason_code,
+            },
+        )
+
+    def out_of_scope_reason(self, organization_id: str, mapping_policy_id: str) -> str | None:
+        self._refresh(organization_id)
+        self._refresh("*")
+        return super().out_of_scope_reason(organization_id, mapping_policy_id)
+
+    def list_out_of_scope(self, organization_id: str) -> list[dict[str, str]]:
+        self._refresh(organization_id)
+        self._refresh("*")
+        return super().list_out_of_scope(organization_id)
 
     def register_schema_assignment(
         self, organization_id: str, assignment: EntitySchemaAssignmentV1

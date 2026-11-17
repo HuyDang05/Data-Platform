@@ -39,6 +39,16 @@ class StaticPolicyCatalog:
         self._assignments = dict(assignments)
         self._named = dict(named_assignments or {})
 
+    @classmethod
+    def combine(cls, *catalogs: "StaticPolicyCatalog") -> "StaticPolicyCatalog":
+        """One catalog serving several workflow policies (e.g. old runs and new ones)."""
+        assignments: dict[AssignmentKey, PolicyAssignment] = {}
+        named: dict[NamedAssignmentKey, PolicyAssignment] = {}
+        for catalog in catalogs:
+            assignments.update(catalog._assignments)
+            named.update(catalog._named)
+        return cls(assignments, named)
+
     def resolve(
         self,
         organization_id: str,

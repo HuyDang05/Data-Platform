@@ -2,12 +2,15 @@
 
 import json
 from collections import defaultdict
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from hashlib import sha256
 from threading import RLock
 from typing import Any, ClassVar
 
 from pydantic import TypeAdapter
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -88,6 +91,34 @@ class InMemorySemanticStore:
             for (owner, _), value in sorted(self.collections[collection].items())
             if owner == organization_id
         )[:limit]
+
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        found = self.collections[collection]
+        return {
+            object_id: found[(organization_id, object_id)]
+            for object_id in object_ids
+            if (organization_id, object_id) in found
+        }
+
+    def append_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None:
+        for object_id, value in values:
+            self.append(collection, organization_id, object_id, value)
+
+    def upsert_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None:
+        for object_id, value in values:
+            self.upsert(collection, organization_id, object_id, value)
+
+    def count_collection(self, collection: str, organization_id: str) -> int:
+        return sum(1 for owner, _ in self.collections[collection] if owner == organization_id)
+
+    def list_raw_collection(self, collection: str, organization_id: str) -> tuple[Any, ...]:
+        return self.list_collection(collection, organization_id, limit=10_000_000)
 
     def compare_and_swap_head(
         self,
@@ -178,6 +209,101 @@ class SqlSemanticStore:
             .limit(limit)
         ).scalars()
         return tuple(_decode(item) for item in rows)
+
+    def get_many(
+        self, collection: str, organization_id: str, object_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        table = self._table(collection)
+        found: dict[str, Any] = {}
+        unique = tuple(dict.fromkeys(object_ids))
+        for start in range(0, len(unique), 5_000):
+            rows = self._session.execute(
+                select(table.c.identity, table.c.safe_payload).where(
+                    table.c.organization_id == organization_id,
+                    table.c.identity.in_(unique[start : start + 5_000]),
+                )
+            ).all()
+            found.update({str(row.identity): _decode(row.safe_payload) for row in rows})
+        return found
+
+    def append_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None:
+        """Insert immutable rows in bulk; identical existing rows are accepted."""
+        table = self._table(collection)
+        rows: dict[str, dict[str, object]] = {}
+        now = datetime.now(UTC)
+        for object_id, value in values:
+            row = {**_values(organization_id, object_id, value), "created_at": now}
+            prior = rows.get(object_id)
+            if prior is not None and prior["checksum"] != row["checksum"]:
+                raise ValueError("append-only identity collision")
+            rows[object_id] = row
+        pending = tuple(rows.values())
+        for start in range(0, len(pending), 2_000):
+            chunk = pending[start : start + 2_000]
+            existing: dict[str, str] = {
+                str(found[0]): str(found[1])
+                for found in self._session.execute(
+                    select(table.c.identity, table.c.checksum).where(
+                        table.c.organization_id == organization_id,
+                        table.c.identity.in_(tuple(str(row["identity"]) for row in chunk)),
+                    )
+                ).all()
+            }
+            new_rows = []
+            for row in chunk:
+                checksum = existing.get(str(row["identity"]))
+                if checksum is None:
+                    new_rows.append(row)
+                elif checksum != row["checksum"]:
+                    raise ValueError("append-only identity collision")
+            if new_rows:
+                self._session.execute(insert(table), new_rows)
+
+    def upsert_many(
+        self, collection: str, organization_id: str, values: Sequence[tuple[str, Any]]
+    ) -> None:
+        table = self._table(collection)
+        now = datetime.now(UTC)
+        rows = {
+            object_id: {**_values(organization_id, object_id, value), "created_at": now}
+            for object_id, value in values
+        }
+        pending = tuple(rows.values())
+        for start in range(0, len(pending), 2_000):
+            statement = pg_insert(table).values(pending[start : start + 2_000])
+            self._session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[table.c.organization_id, table.c.identity],
+                    set_={
+                        "safe_payload": statement.excluded.safe_payload,
+                        "checksum": statement.excluded.checksum,
+                        "state": statement.excluded.state,
+                        "revision": table.c.revision + 1,
+                    },
+                )
+            )
+
+    def count_collection(self, collection: str, organization_id: str) -> int:
+        table = self._table(collection)
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(table)
+                .where(table.c.organization_id == organization_id)
+            ).scalar_one()
+        )
+
+    def list_raw_collection(self, collection: str, organization_id: str) -> tuple[Any, ...]:
+        table = self._table(collection)
+        rows = self._session.execute(
+            select(table.c.safe_payload)
+            .where(table.c.organization_id == organization_id)
+            .order_by(table.c.identity)
+            .execution_options(yield_per=2000)
+        )
+        return tuple(json.loads(row.safe_payload).get("body") for row in rows)
 
     def compare_and_swap_head(
         self,

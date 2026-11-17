@@ -10,13 +10,17 @@ text the members came from, and serves that joined view from memory.
 
 from __future__ import annotations
 
+import gzip
 import json
+import os
+import re
 import threading
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from data_platform.layer5.management_gateway.normalized_output_preview import display_value
@@ -43,6 +47,8 @@ _SUBTITLE_ROLES: dict[str, tuple[str, ...]] = {
 }
 _LIST_LIMIT = 200
 _STALE_CHECK_SECONDS = 60
+_SNAPSHOT_FORMAT = "L5-ENTITY-EXPLORER-SNAPSHOT-V1"
+_SIGNATURE_COLLECTIONS = ("members", "entity_heads", "relations", "decisions", "review_decisions")
 
 
 @dataclass(slots=True)
@@ -146,12 +152,18 @@ class EntityExplorer:
         self,
         resolution_runtime: Any,
         sources: Callable[[str], ExplorerSources],
+        *,
+        cache_root: Path | None = None,
     ) -> None:
         self._runtime = resolution_runtime
         self._sources = sources
         self._indexes: dict[str, _Index] = {}
         self._builds: dict[str, _Build] = defaultdict(_Build)
         self._lock = threading.Lock()
+        #: Durable read-model snapshots: an API restart serves the last index
+        #: immediately instead of rebuilding it for minutes.
+        self._cache_root = cache_root
+        self._restored: set[str] = set()
 
     # -- lifecycle ------------------------------------------------------
     def _signature(self, organization_id: str) -> tuple[int, ...]:
@@ -159,10 +171,87 @@ class EntityExplorer:
             counter = getattr(uow.store, "count_collection", None)
             if not callable(counter):
                 return (0,)
-            return tuple(
-                int(counter(name, organization_id))
-                for name in ("members", "entity_heads", "relations", "decisions")
-            )
+            values: list[int] = []
+            for name in _SIGNATURE_COLLECTIONS:
+                try:
+                    values.append(int(counter(name, organization_id)))
+                except Exception:  # a collection created by a later migration
+                    values.append(-1)
+            return tuple(values)
+
+    # -- durable snapshot -------------------------------------------------
+    def _snapshot_path(self, organization_id: str) -> Path | None:
+        if self._cache_root is None:
+            return None
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", organization_id) or "_"
+        return self._cache_root / f"{safe}.json.gz"
+
+    def _save(self, organization_id: str, index: _Index) -> None:
+        path = self._snapshot_path(organization_id)
+        if path is None:
+            return
+        body = {
+            "format": _SNAPSHOT_FORMAT,
+            "built_at": index.built_at.isoformat(),
+            "signature": list(index.signature),
+            "members": {key: asdict(value) for key, value in index.members.items()},
+            "entities": {key: asdict(value) for key, value in index.entities.items()},
+            "entity_of": index.entity_of,
+            "relations": index.relations,
+            "linking": index.linking,
+            "near_misses": index.near_misses,
+            "reviews": index.reviews,
+            "review_entities": sorted(index.review_entities),
+            "records": index.records,
+            "elements": index.elements,
+            "assets": {
+                key: {**asdict(value), "artifact": None} for key, value in index.assets.items()
+            },
+            "summary": index.summary,
+            "order": index.order,
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(f".{os.getpid()}.tmp")
+        with gzip.open(temporary, "wt", encoding="utf-8") as handle:
+            json.dump(body, handle, ensure_ascii=False, separators=(",", ":"), default=str)
+        os.replace(temporary, path)
+
+    def _restore(self, organization_id: str) -> _Index | None:
+        path = self._snapshot_path(organization_id)
+        if path is None or not path.is_file():
+            return None
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            body = json.load(handle)
+        if body.get("format") != _SNAPSHOT_FORMAT:
+            return None
+        return _Index(
+            built_at=datetime.fromisoformat(str(body["built_at"])),
+            signature=tuple(int(item) for item in body["signature"]),
+            members={key: _Member(**value) for key, value in body["members"].items()},
+            entities={key: _Entity(**value) for key, value in body["entities"].items()},
+            entity_of=dict(body["entity_of"]),
+            relations=dict(body["relations"]),
+            linking=dict(body["linking"]),
+            near_misses=dict(body["near_misses"]),
+            reviews=list(body["reviews"]),
+            review_entities=set(body["review_entities"]),
+            records=dict(body["records"]),
+            elements=dict(body["elements"]),
+            assets={key: ExplorerAsset(**value) for key, value in body["assets"].items()},
+            summary=dict(body["summary"]),
+            order=list(body["order"]),
+        )
+
+    def _save_in_background(self, organization_id: str, index: _Index) -> None:
+        if self._cache_root is None:
+            return
+
+        def save() -> None:
+            # A failed cache write only costs a rebuild after the next restart.
+            with suppress_errors():
+                self._save(organization_id, index)
+
+        threading.Thread(target=save, daemon=True).start()
 
     def status(self, organization_id: str) -> dict[str, Any]:
         """Start (or refresh) the build when needed and report its state."""
@@ -170,6 +259,14 @@ class EntityExplorer:
             build = self._builds[organization_id]
             index = self._indexes.get(organization_id)
             now = time.monotonic()
+            if index is None and organization_id not in self._restored:
+                self._restored.add(organization_id)
+                try:
+                    index = self._restore(organization_id)
+                except Exception:  # an unreadable snapshot is rebuilt from durable state
+                    index = None
+                if index is not None:
+                    self._indexes[organization_id] = index
             stale = False
             if build.state != "BUILDING" and now - build.last_check > _STALE_CHECK_SECONDS:
                 build.last_check = now
@@ -214,6 +311,7 @@ class EntityExplorer:
         with self._lock:
             self._indexes[organization_id] = index
             build.state, build.stage, build.done = "READY", "Hoàn tất", build.total
+        self._save_in_background(organization_id, index)
 
     # -- loading ----------------------------------------------------------
     def _load(self, organization_id: str) -> _Index:
@@ -249,6 +347,11 @@ class EntityExplorer:
             decisions = _raw(uow.store, "decisions", organization_id)
             candidates = _raw(uow.store, "candidates", organization_id)
             requirements = _raw(uow.store, "review_requirements", organization_id)
+        try:
+            with self._runtime.uow_factory() as uow:
+                review_decisions = _raw(uow.store, "review_decisions", organization_id)
+        except Exception:  # durable review decisions arrive with migration l2w5_0001
+            review_decisions = ()
         self._progress(organization_id, "Đọc nguồn dữ liệu của cohort", 4)
         sources = self._sources(organization_id)
         self._progress(organization_id, "Đọc bản ghi M04 và văn bản PDF", 5)
@@ -265,6 +368,7 @@ class EntityExplorer:
             records,
             elements,
             sources,
+            review_decisions,
         )
 
     @staticmethod
@@ -331,7 +435,9 @@ class EntityExplorer:
         records: dict[str, dict[str, Any]],
         elements: dict[str, dict[str, Any]],
         sources: ExplorerSources,
+        review_decisions: tuple[Any, ...] = (),
     ) -> _Index:
+        decided = {str(item["candidate_id"]): item for item in review_decisions}
         entities: dict[str, _Entity] = {}
         entity_of: dict[str, str] = {}
         for head in heads:
@@ -422,15 +528,14 @@ class EntityExplorer:
                         )
 
         reviews: list[dict[str, Any]] = []
-        review_entities: set[str] = set()
         review_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
         for requirement in requirement_rows:
             ordered = [str(item) for item in requirement.get("ordered_member_version_ids", [])]
             if len(ordered) != 2 or any(item not in members for item in ordered):
                 continue
-            candidate = candidates.get(str(requirement["candidate_id"]), {})
+            candidate_id = str(requirement["candidate_id"])
+            candidate = candidates.get(candidate_id, {})
             sides = [entity_of.get(item) for item in ordered]
-            review_entities.update(item for item in sides if item)
             # One decision per entity pair: a customer with several channel
             # profiles yields one requirement per profile for the same pair.
             group_key = (
@@ -438,12 +543,9 @@ class EntityExplorer:
                 candidate.get("candidate_kind"),
                 candidate.get("relation_type"),
             )
-            if group_key in review_groups:
-                review_groups[group_key]["requirement_count"] += 1
-                continue
-            review_groups[group_key] = {"requirement_count": 1}
-            reviews.append(
-                {
+            group = review_groups.get(group_key)
+            if group is None:
+                group = {
                     "review_requirement_id": requirement["review_requirement_id"],
                     "candidate_kind": candidate.get("candidate_kind"),
                     "relation_type": candidate.get("relation_type"),
@@ -451,11 +553,28 @@ class EntityExplorer:
                     "members": ordered,
                     "entities": sides,
                     "matched": self._matched(members[ordered[0]], members[ordered[1]]),
-                    "requirement_count": review_groups[group_key],
+                    "requirement_count": 0,
+                    "requirement_ids": [],
+                    "candidate_ids": [],
+                    "decisions": {},
                 }
-            )
+                review_groups[group_key] = group
+                reviews.append(group)
+            group["requirement_count"] += 1
+            group["requirement_ids"].append(str(requirement["review_requirement_id"]))
+            group["candidate_ids"].append(candidate_id)
+            if candidate_id in decided:
+                group["decisions"][candidate_id] = self._decision_view(decided[candidate_id])
         for item in reviews:
-            item["requirement_count"] = item["requirement_count"]["requirement_count"]
+            self._refresh_review_status(item)
+        review_entities = {
+            str(entity)
+            for item in reviews
+            if item["status"] == "PENDING"
+            for entity in item["entities"]
+            if entity
+        }
+        reviews.sort(key=lambda item: item["status"] != "PENDING")
 
         summary = self._summary(
             members, entities, relations, relation_counts, zones, reasons, reviews, sources
@@ -608,6 +727,9 @@ class EntityExplorer:
             "decisions_by_zone": dict(zones),
             "decision_reasons": dict(reasons),
             "reviews": len(reviews),
+            "reviews_pending": sum(item.get("status") == "PENDING" for item in reviews),
+            "reviews_approved": sum(item.get("status") == "APPROVED" for item in reviews),
+            "reviews_rejected": sum(item.get("status") == "REJECTED" for item in reviews),
             "review_requirements": sum(int(item["requirement_count"]) for item in reviews),
             "out_of_scope": dict(sources.out_of_scope),
             "out_of_scope_by_asset": {
@@ -816,18 +938,143 @@ class EntityExplorer:
             ],
         }
 
-    def reviews(self, organization_id: str, *, offset: int = 0, limit: int = 20) -> dict[str, Any]:
+    def reviews(
+        self,
+        organization_id: str,
+        *,
+        offset: int = 0,
+        limit: int = 20,
+        review_status: str | None = None,
+    ) -> dict[str, Any]:
         status = self.status(organization_id)
         index = self._indexes.get(organization_id)
         if index is None:
             return {"status": status, "items": [], "total": 0, "next_offset": None}
-        window = index.reviews[offset : offset + limit]
+        selected = [
+            item
+            for item in index.reviews
+            if review_status is None or item.get("status", "PENDING") == review_status
+        ]
+        window = selected[offset : offset + limit]
         return {
             "status": status,
             "items": [self._review(index, item) for item in window],
-            "total": len(index.reviews),
-            "next_offset": offset + limit if offset + limit < len(index.reviews) else None,
+            "total": len(selected),
+            "counts": dict(Counter(item.get("status", "PENDING") for item in index.reviews)),
+            "next_offset": offset + limit if offset + limit < len(selected) else None,
         }
+
+    @staticmethod
+    def _decision_view(decision: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "action": decision.get("action"),
+            "actor_id": decision.get("actor_id"),
+            "note": decision.get("note"),
+            "decided_at": decision.get("decided_at"),
+            "relation_id": decision.get("relation_id"),
+        }
+
+    @staticmethod
+    def _refresh_review_status(item: dict[str, Any]) -> None:
+        decisions = item.get("decisions", {})
+        candidate_ids = item.get("candidate_ids", [])
+        actions = {decisions[key]["action"] for key in candidate_ids if key in decisions}
+        if not actions or len(decisions) < len(candidate_ids):
+            item["status"] = "PENDING"
+        elif actions == {"APPROVE"}:
+            item["status"] = "APPROVED"
+        elif actions == {"REJECT"}:
+            item["status"] = "REJECTED"
+        else:
+            item["status"] = "MIXED"
+        latest = max(
+            (value for value in decisions.values()),
+            key=lambda value: str(value.get("decided_at") or ""),
+            default=None,
+        )
+        item["decision"] = latest
+
+    def review_group(
+        self, organization_id: str, review_requirement_id: str
+    ) -> dict[str, Any] | None:
+        """The review group (one entity pair) a requirement belongs to."""
+        index = self._indexes.get(organization_id)
+        if index is None:
+            return None
+        return next(
+            (
+                item
+                for item in index.reviews
+                if review_requirement_id in item.get("requirement_ids", [])
+                or item.get("review_requirement_id") == review_requirement_id
+            ),
+            None,
+        )
+
+    def apply_review_decisions(
+        self,
+        organization_id: str,
+        decisions: list[dict[str, Any]],
+        relations: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Patch the served index after operator decisions (no multi-minute rebuild)."""
+        with self._lock:
+            index = self._indexes.get(organization_id)
+            if index is None:
+                return None
+            by_candidate = {str(item["candidate_id"]): item for item in decisions}
+            touched: dict[str, Any] | None = None
+            for item in index.reviews:
+                hits = [key for key in item.get("candidate_ids", []) if key in by_candidate]
+                if not hits:
+                    continue
+                for key in hits:
+                    item.setdefault("decisions", {})[key] = self._decision_view(by_candidate[key])
+                self._refresh_review_status(item)
+                touched = item
+            for row in relations:
+                source, target = str(row["source_ref"]), str(row["target_ref"])
+                if source not in index.entities or target not in index.entities:
+                    continue
+                kind = str(row["relation_type"])
+                known = any(
+                    entry["type"] == kind and entry["other"] == target
+                    for entry in index.relations.get(source, [])
+                )
+                if known:
+                    continue
+                index.relations.setdefault(source, []).append(
+                    {"type": kind, "direction": "OUT", "other": target}
+                )
+                index.relations.setdefault(target, []).append(
+                    {"type": kind, "direction": "IN", "other": source}
+                )
+                by_type = index.summary.setdefault("relations_by_type", {})
+                by_type[kind] = int(by_type.get(kind, 0)) + 1
+            index.review_entities = {
+                str(entity)
+                for item in index.reviews
+                if item.get("status") == "PENDING"
+                for entity in item["entities"]
+                if entity
+            }
+            statuses = Counter(item.get("status", "PENDING") for item in index.reviews)
+            index.summary["reviews_pending"] = statuses.get("PENDING", 0)
+            index.summary["reviews_approved"] = statuses.get("APPROVED", 0)
+            index.summary["reviews_rejected"] = statuses.get("REJECTED", 0)
+            # Keep serving on a transient error; the periodic check rebuilds.
+            with suppress_errors():
+                index.signature = self._signature(organization_id)
+        self._save_in_background(organization_id, index)
+        return None if touched is None else self._review(index, touched)
+
+
+class suppress_errors:
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+        return exc_type is not None and issubclass(exc_type, Exception)  # type: ignore[arg-type]
 
 
 __all__ = ["EntityExplorer", "ExplorerAsset", "ExplorerSources"]

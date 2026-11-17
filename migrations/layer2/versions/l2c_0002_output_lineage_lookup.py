@@ -20,10 +20,7 @@ TABLE = "m04_outputs"
 
 def upgrade() -> None:
     bind = op.get_bind()
-    columns = {
-        str(column["name"])
-        for column in sa.inspect(bind).get_columns(TABLE, schema=SCHEMA)
-    }
+    columns = {str(column["name"]) for column in sa.inspect(bind).get_columns(TABLE, schema=SCHEMA)}
     definitions = (
         ("lineage_key", sa.String(length=64)),
         ("policy_binding_digest", sa.String(length=64)),
@@ -68,17 +65,12 @@ def upgrade() -> None:
         )
     ).scalar_one()
     if int(missing) != 0:
-        raise RuntimeError(
-            "M04 output lineage backfill is incomplete; no rows were deleted"
-        )
+        raise RuntimeError("M04 output lineage backfill is incomplete; no rows were deleted")
 
     for name, _column_type in definitions:
         op.alter_column(TABLE, name, nullable=False, schema=SCHEMA)
 
-    indexes = {
-        str(index["name"])
-        for index in sa.inspect(bind).get_indexes(TABLE, schema=SCHEMA)
-    }
+    indexes = {str(index["name"]) for index in sa.inspect(bind).get_indexes(TABLE, schema=SCHEMA)}
     requested = (
         ("ix_m04_outputs_lineage_lookup", ["organization_id", "lineage_key"]),
         (

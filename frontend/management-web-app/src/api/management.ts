@@ -238,9 +238,12 @@ export type LinkDecision = {
   matched: MatchedValue[]; blocks: string[]; members?: string[]; member?: string; other_member?: string; other?: string;
   other_card?: EntityCard;
 };
+export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'MIXED';
+export type ReviewDecisionView = {action: 'APPROVE' | 'REJECT'; actor_id: string | null; note: string | null; decided_at: string | null; relation_id: string | null};
 export type ExplorerReview = {
   review_requirement_id: string; candidate_kind: string | null; relation_type: string | null; reason_codes: string[];
   members: string[]; entities: (string | null)[]; matched: MatchedValue[]; requirement_count?: number;
+  requirement_ids?: string[]; status?: ReviewStatus; decision?: ReviewDecisionView | null;
   sides: {member: ExplorerMember; entity: EntityCard | null}[];
 };
 export type EntityDetail = EntityCard & {
@@ -254,11 +257,11 @@ export type ExplorerSummary = {
   members_by_type?: Record<string, number>; entities_by_type?: Record<string, number>;
   size_distribution?: Record<string, Record<string, number>>; merged_entities_by_type?: Record<string, number>;
   relations_by_type?: Record<string, number>; decisions_by_zone?: Record<string, number>; decision_reasons?: Record<string, number>;
-  reviews?: number; review_requirements?: number; out_of_scope?: Record<string, number>; out_of_scope_by_asset?: Record<string, Record<string, number>>;
+  reviews?: number; reviews_pending?: number; reviews_approved?: number; reviews_rejected?: number; review_requirements?: number; out_of_scope?: Record<string, number>; out_of_scope_by_asset?: Record<string, Record<string, number>>;
   cross_source?: {entities_mentioned_in_documents: number; documents_linked_to_records: number};
   showcase?: EntityCard[];
 };
-export type ExplorerPage<T> = {status: ExplorerStatus; items: T[]; total: number; next_offset: number | null};
+export type ExplorerPage<T> = {status: ExplorerStatus; items: T[]; total: number; next_offset: number | null; counts?: Record<string, number>};
 const explorerBase = '/api/management/v1/layer2/entity-resolution/explorer';
 export async function getEntityExplorerSummary() { return layer2Request(`${explorerBase}/summary`) as Promise<ExplorerSummary>; }
 export async function getEntityExplorerEntities(params: {entityType?: string; q?: string; facet?: string; offset?: number; limit?: number}) {
@@ -271,7 +274,68 @@ export async function getEntityExplorerEntities(params: {entityType?: string; q?
   return layer2Request(`${explorerBase}/entities?${query.toString()}`) as Promise<ExplorerPage<EntityCard>>;
 }
 export async function getEntityExplorerEntity(entityId: string) { return layer2Request(`${explorerBase}/entities/${encodeURIComponent(entityId)}`) as Promise<EntityDetail>; }
-export async function getEntityExplorerReviews(offset = 0, limit = 10) { return layer2Request(`${explorerBase}/reviews?offset=${offset}&limit=${limit}`) as Promise<ExplorerPage<ExplorerReview>>; }
+export async function getEntityExplorerReviews(offset = 0, limit = 10, status?: ReviewStatus) {
+  const query = new URLSearchParams({offset: String(offset), limit: String(limit)});
+  if (status) query.set('status', status);
+  return layer2Request(`${explorerBase}/reviews?${query.toString()}`) as Promise<ExplorerPage<ExplorerReview>>;
+}
+export type ReviewDecisionResult = {action: string; requirements: number; created: number; relations_created: number; review: ExplorerReview | null};
+export async function decideEntityReview(reviewRequirementId: string, action: 'APPROVE' | 'REJECT', note?: string) {
+  return layer2Request(`/api/management/v1/layer2/entity-resolution/reviews/${encodeURIComponent(reviewRequirementId)}/decision`, {method: 'POST', body: JSON.stringify({action, note: note?.trim() || null})}) as Promise<ReviewDecisionResult>;
+}
+
+// --- L2-M06 semantic enrichment -------------------------------------------
+const semanticBase = '/api/management/v1/layer2/semantic-enrichment';
+export type SemanticReadinessItem = {
+  run_id: string; source_id: string | null; source_display_name: string | null; run_state: string; policy_id: string;
+  m05_total: number; m05_succeeded: number; m06_total: number; m06_pending: number; m06_succeeded: number;
+  start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | null; ready: boolean; blocking_reason: string | null;
+};
+export type SemanticReadiness = {
+  available: boolean; mode: string; items: SemanticReadinessItem[]; ready_sources: number;
+  bindings: {kind: string; object_id: string; version: number; checksum: string; state: string; current: boolean}[];
+};
+export type SemanticProgressStep = {
+  step_run_id: string; asset_id: string; asset_display_name: string; state: string; attempt: number;
+  error_code: string | null; error_message: string | null; artifacts?: number | null;
+  by_kind?: Record<string, number>; by_disposition?: Record<string, number>;
+};
+export type SemanticProgress = {
+  state: 'NOT_STARTED' | 'WAITING_FOR_START' | 'RUNNING' | 'RUNNING_WITH_FAILURES' | 'SUCCEEDED' | 'FAILED';
+  percent: number; steps: EntityResolutionStepCounts;
+  artifacts_by_kind: Record<string, number>; artifacts_by_disposition: Record<string, number>;
+  runs: {run_id: string; source_display_name: string | null; percent: number; summary: Record<string, number>; steps: SemanticProgressStep[]}[];
+};
+export type SemanticSummary = {
+  artifacts: number; by_kind: Record<string, number>; by_disposition: Record<string, number>;
+  by_kind_disposition: Record<string, number>; by_semantic_key: Record<string, number>;
+  policy: {object_id: string; version: number; checksum: string; rule_pack: string | null; topics: string[]; claims: string[]; document_types: string[]; first_response_sla: Record<string, number> | null} | null;
+};
+export type SemanticReference = {owner?: string | null; object_kind?: string | null; object_id: string | null; label: string | null; kind?: string | null};
+export type M06ArtifactItem = {
+  artifact_id: string; logical_id: string; version: number; kind: string; semantic_key: string; disposition: string;
+  reason_codes: string[]; score_bp: number | null; calibration_state: string | null;
+  subject: SemanticReference; object: SemanticReference | null; linked_entity: SemanticReference | null;
+  value: unknown; details: Record<string, string>;
+  evidence: {owner: string | null; kind: string | null; object_id: string | null; support_role: string | null}[];
+  evidence_count: number; created_at: string | null;
+};
+export async function getSemanticReadiness() { return layer2Request(`${semanticBase}/readiness`) as Promise<SemanticReadiness>; }
+export async function getSemanticProgress() { return layer2Request(`${semanticBase}/progress`) as Promise<SemanticProgress>; }
+export async function getSemanticSummary() { return layer2Request(`${semanticBase}/summary`) as Promise<SemanticSummary>; }
+export async function getM06Artifacts(params: {kind?: string; disposition?: string; key?: string; subject?: string; offset?: number; limit?: number}) {
+  const query = new URLSearchParams();
+  if (params.kind) query.set('kind', params.kind);
+  if (params.disposition) query.set('disposition', params.disposition);
+  if (params.key) query.set('key', params.key);
+  if (params.subject) query.set('subject', params.subject);
+  query.set('offset', String(params.offset ?? 0));
+  query.set('limit', String(params.limit ?? 25));
+  return layer2Request(`${semanticBase}/artifacts?${query.toString()}`) as Promise<{items: M06ArtifactItem[]; total: number; next_offset: number | null}>;
+}
+export async function startSemanticEnrichment(runIds: string[]) {
+  return layer2Request(`${semanticBase}/actions/start`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})}) as Promise<{run_ids: string[]; extended: {from_run_id: string; run_id: string}[]; dispatched_steps: number; outcome: string}>;
+}
 export async function startEntityResolution(runIds: string[]) {
   return layer2Request('/api/management/v1/layer2/entity-resolution/actions/start', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})});
 }

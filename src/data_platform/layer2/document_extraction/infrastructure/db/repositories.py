@@ -217,9 +217,7 @@ class SqlExtractionStore:
         self, organization_id: str, session_id: UUID, checkpoint: ExtractionCheckpoint
     ) -> None:
         checksum = hashlib.sha256(canonical_json(asdict(checkpoint))).hexdigest()
-        existing = self._session.get(
-            CheckpointRow, (organization_id, checkpoint.reference_id)
-        )
+        existing = self._session.get(CheckpointRow, (organization_id, checkpoint.reference_id))
         if existing is not None:
             if existing.checksum != checksum:
                 raise ValueError("M03 checkpoint identity collision")
@@ -357,9 +355,7 @@ class SqlExtractionStore:
         payload = json.loads(status_payload)
         status_id = UUID(payload["status_id"])
         payload_digest = hashlib.sha256(status_payload).hexdigest()
-        existing_status = self._session.get(
-            StatusOutboxRow, (session.organization_id, status_id)
-        )
+        existing_status = self._session.get(StatusOutboxRow, (session.organization_id, status_id))
         if existing_status is None:
             self._session.add(
                 StatusOutboxRow(

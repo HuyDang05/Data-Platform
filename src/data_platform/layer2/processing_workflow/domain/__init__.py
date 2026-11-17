@@ -11,7 +11,12 @@ from .errors import (
 from .identifiers import command_idempotency_key, semantic_effect_key, semantic_intake_key
 from .policy import WorkflowPolicy
 from .runs import TERMINAL_RUN_STATES, ProcessingRun
-from .snapshots import WorkflowSnapshot, build_snapshot
+from .snapshots import (
+    WorkflowSnapshot,
+    build_snapshot,
+    extend_snapshot_with_semantics,
+    snapshot_checksum,
+)
 from .steps import TERMINAL_STEP_STATES, StepRun
 
 __all__ = [
@@ -29,6 +34,8 @@ __all__ = [
     "WorkflowSnapshot",
     "build_snapshot",
     "command_idempotency_key",
+    "extend_snapshot_with_semantics",
     "semantic_effect_key",
     "semantic_intake_key",
+    "snapshot_checksum",
 ]

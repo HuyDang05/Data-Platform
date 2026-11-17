@@ -989,6 +989,23 @@ class ResolutionRuntimeEngine:
             cache[member_id] = entity_id
         return entity_id
 
+    @staticmethod
+    def _human_decisions(
+        store: Any, organization_id: str, candidate_ids: tuple[str, ...]
+    ) -> dict[str, Any]:
+        """Durable operator review decisions keyed by candidate id."""
+        reader = getattr(store, "get_many", None)
+        if not callable(reader):
+            return {}
+        try:
+            found = reader("review_decisions", organization_id, candidate_ids)
+        except ValueError:  # a store without the review-decision collection
+            return {}
+        return {
+            key: (value.model_dump(mode="json") if hasattr(value, "model_dump") else value)
+            for key, value in found.items()
+        }
+
     def _relation_candidate_decision(
         self,
         source: RuntimeProfile,
@@ -997,6 +1014,7 @@ class ResolutionRuntimeEngine:
         resolved: Any,
         input_root: str,
         head: Any | None,
+        human: Any | None = None,
     ) -> tuple[
         EntityCandidateV1,
         CandidateFeatureVectorV1,
@@ -1092,7 +1110,19 @@ class ResolutionRuntimeEngine:
             resolved, CandidateKind.TYPED_RELATION, relation_type=rule.relation_type
         )
         reasons: tuple[str, ...]
-        if rule.review_required:
+        review_outcome_checksum: str | None = None
+        if (
+            isinstance(human, dict)
+            and human.get("candidate_checksum") == candidate.candidate_checksum
+            and human.get("action") in {"APPROVE", "REJECT"}
+        ):
+            # An operator already closed this exact candidate version: honour
+            # the durable decision instead of re-opening the same review.
+            approved = human["action"] == "APPROVE"
+            zone = DecisionZone.AUTO_LINK if approved else DecisionZone.NO_LINK
+            reasons = ("HUMAN_REVIEW_APPROVED" if approved else "HUMAN_REVIEW_REJECTED",)
+            review_outcome_checksum = str(human["record_checksum"])
+        elif rule.review_required:
             zone, reasons = DecisionZone.NEEDS_REVIEW, ("TYPED_RELATION_REVIEW_REQUIRED",)
         elif deterministic is not None:
             # An exact typed reference (order.customer_code == customer code)
@@ -1119,6 +1149,7 @@ class ResolutionRuntimeEngine:
             minimum_evidence_satisfied=True,
             decision_zone=zone,
             policy_checksum=resolved.policy.policy_checksum,
+            review_outcome_checksum=review_outcome_checksum,
             reason_codes=reasons,
             evidence_root=evidence_root,
             decision_checksum=digest("decision", [decision_id, zone, evidence_root, reasons]),
@@ -2108,10 +2139,14 @@ class ResolutionRuntimeEngine:
                 for source, target in relation_pairs
             )
             relation_heads: dict[str, Any] = {}
+            human_decisions: dict[str, Any] = {}
             if relation_candidate_ids:
                 with self.uow_factory() as uow:
                     relation_heads = uow.store.get_many(
                         "candidate_pair_heads", organization_id, relation_candidate_ids
+                    )
+                    human_decisions = self._human_decisions(
+                        uow.store, organization_id, relation_candidate_ids
                     )
             for (source, target), relation_candidate_id in zip(
                 relation_pairs, relation_candidate_ids, strict=True
@@ -2125,6 +2160,7 @@ class ResolutionRuntimeEngine:
                     rule_policy,
                     input_root,
                     relation_heads.get(relation_candidate_id),
+                    human_decisions.get(relation_candidate_id),
                 )
                 if candidate.candidate_id in seen_candidate_ids:
                     # The same pair was already admitted through another
