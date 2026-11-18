@@ -8,9 +8,14 @@ Two run shapes are accepted:
 
 * a RUNNING run whose snapshot already has MANUAL ``:semantics`` nodes - the
   gate is simply opened;
-* a terminal run of an M01-M05 policy (``:semantics`` DISABLED) - a REPLAY run
+* a terminal run (M01-M05: ``:semantics`` DISABLED, or an M01-M06 run whose
+  M06 is re-run) - a REPLAY run
   is created on a successor snapshot that only adds the M06 nodes.  Every
   committed M02-M05 step effect is reused, so nothing upstream is recomputed.
+
+``refresh_entity_resolution`` re-runs M05 as well (M02-M04 are still reused):
+used after an M05 policy change such as new identifier aliases.  Only the M05
+steps are dispatched; the M06 gate is opened by a later start once M05 is done.
 """
 
 from __future__ import annotations
@@ -28,6 +33,9 @@ from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
 from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, UnitOfWorkFactory
 
 from .dispatch_ready_steps import DispatchReadySteps
+
+#: Fresh effect keys for recomputed steps (never reuse a committed receipt).
+_EFFECT_PREFIX = {"L2-M05": "refresh", "L2-M06": "semantics"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,8 +65,13 @@ class StartSemanticEnrichment:
         self._policy = policy
 
     def __call__(
-        self, organization_id: str, run_ids: tuple[UUID, ...]
+        self,
+        organization_id: str,
+        run_ids: tuple[UUID, ...],
+        *,
+        refresh_entity_resolution: bool = False,
     ) -> SemanticEnrichmentStartOutcome:
+        recomputed = frozenset({"L2-M06", "L2-M05"} if refresh_entity_resolution else {"L2-M06"})
         selected = tuple(sorted(set(run_ids), key=str))
         if not selected:
             raise WorkflowError("L2-M06-RUNS-REQUIRED", "NON_RETRYABLE")
@@ -72,6 +85,8 @@ class StartSemanticEnrichment:
                 run = store.get_run(organization_id, run_id)
                 if run is None:
                     raise WorkflowError("L2-M06-RUN-NOT-FOUND", "NON_RETRYABLE")
+                if refresh_entity_resolution and run.state not in TERMINAL_RUN_STATES:
+                    raise WorkflowError("L2-M05-REFRESH-REQUIRES-FINISHED-RUN", "NON_RETRYABLE")
                 snapshot = store.get_snapshot(organization_id, run.snapshot_id)
                 if snapshot is None:
                     raise WorkflowError("L2-M06-SNAPSHOT-NOT-FOUND", "NON_RETRYABLE")
@@ -103,7 +118,6 @@ class StartSemanticEnrichment:
                         item
                         for item in store.list_lineage(organization_id, run.root_run_id)
                         if item.replay_of_run_id == run.run_id
-                        and item.snapshot_id != run.snapshot_id
                         and item.state not in TERMINAL_RUN_STATES
                     ),
                     None,
@@ -112,15 +126,19 @@ class StartSemanticEnrichment:
                     targets.append(prior.run_id)
                     extended.append((run.run_id, prior.run_id))
                     continue
-                if manual:
-                    raise WorkflowError("L2-M06-RUN-NOT-ACTIVE", "NON_RETRYABLE")
                 already_started = False
                 now = self._clock.now()
-                successor = extend_snapshot_with_semantics(
-                    snapshot,
-                    snapshot_id=self._ids.new(),
-                    policy=self._policy,
-                    deadline_at=now + deadline,
+                # A finished M01-M06 run is re-run for M06 only (e.g. to add model
+                # readings skipped by a daily quota); an M01-M05 run is extended.
+                successor = (
+                    snapshot
+                    if manual
+                    else extend_snapshot_with_semantics(
+                        snapshot,
+                        snapshot_id=self._ids.new(),
+                        policy=self._policy,
+                        deadline_at=now + deadline,
+                    )
                 )
                 replayed = run.replay(
                     self._ids.new(), expected_revision=run.revision, deadline_at=now + deadline
@@ -138,7 +156,7 @@ class StartSemanticEnrichment:
                     reuse = (
                         step.state == "SUCCEEDED"
                         and receipt is not None
-                        and node.target_module != "L2-M06"
+                        and node.target_module not in recomputed
                     )
                     replay_steps.append(
                         replace(
@@ -149,7 +167,8 @@ class StartSemanticEnrichment:
                                 step.semantic_effect_key
                                 if reuse
                                 else sha256(
-                                    f"semantics:{step.semantic_effect_key}:{replayed.run_id}".encode()
+                                    f"{_EFFECT_PREFIX.get(node.target_module, 'semantics')}:"
+                                    f"{step.semantic_effect_key}:{replayed.run_id}".encode()
                                 ).hexdigest()
                             ),
                             state="SUCCEEDED" if reuse else "PENDING",
@@ -162,7 +181,8 @@ class StartSemanticEnrichment:
                             output_artifacts=step.output_artifacts if reuse else (),
                         )
                     )
-                store.add_snapshot(organization_id, successor)
+                if successor is not snapshot:
+                    store.add_snapshot(organization_id, successor)
                 store.add_replay(replayed, tuple(replay_steps))
                 targets.append(replayed.run_id)
                 extended.append((run.run_id, replayed.run_id))
@@ -173,8 +193,12 @@ class StartSemanticEnrichment:
             dispatched += self._dispatcher(
                 organization_id,
                 run_id,
-                worker="m06-cohort-dispatch",
-                allowed_manual_modules=frozenset({"L2-M06"}),
+                worker="m05-refresh-dispatch"
+                if refresh_entity_resolution
+                else "m06-cohort-dispatch",
+                allowed_manual_modules=frozenset(
+                    {"L2-M05"} if refresh_entity_resolution else {"L2-M06"}
+                ),
             )
         material = f"{organization_id}:{','.join(str(item) for item in selected)}"
         return SemanticEnrichmentStartOutcome(

@@ -354,3 +354,55 @@ def test_up_builds_application_image_before_running_migrations(tmp_path: Path) -
         compose_command(config, "run", "--rm", "api", "migrate"),
         compose_command(config, "up", "--detach", "api", "worker"),
     ]
+
+
+@pytest.mark.unit
+def test_m06_model_key_is_optional_and_must_live_in_the_secret_root(tmp_path: Path) -> None:
+    base = _settings(tmp_path)
+    assert base.m06_model_status() == "DISABLED"
+    values = base.model_dump()
+
+    missing = EnvironmentConfiguration(
+        _env_file=None,
+        **{**values, "m06_model_provider": "gemini", "m06_model_api_key_file": None},
+    )
+    assert missing.m06_model_status() == "KEY_MISSING"
+
+    outside = tmp_path / "outside-key"
+    outside.write_text("leaked", encoding="utf-8")
+    escaped = EnvironmentConfiguration(
+        _env_file=None,
+        **{**values, "m06_model_provider": "gemini", "m06_model_api_key_file": outside},
+    )
+    assert escaped.m06_model_status() == "KEY_MISSING"
+
+    key = base.secret_root / "gemini-api-key"
+    key.write_text("  test-key\n", encoding="utf-8")
+    configured = EnvironmentConfiguration(
+        _env_file=None,
+        **{**values, "m06_model_provider": "gemini", "m06_model_api_key_file": key},
+    )
+    assert configured.m06_model_status() == "CONFIGURED"
+    secret = configured.m06_model_api_key()
+    assert secret is not None and secret.get_secret_value() == "test-key"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "\ufefftest-key\r\n".encode(),
+        "test-key\r\n".encode("utf-16"),
+        b'"test-key"\n',
+    ],
+    ids=["utf8-bom", "utf16-powershell", "quoted"],
+)
+def test_m06_model_key_file_tolerates_windows_encodings(tmp_path: Path, raw: bytes) -> None:
+    base = _settings(tmp_path)
+    key = base.secret_root / "gemini-api-key"
+    key.write_bytes(raw)
+    configured = EnvironmentConfiguration(
+        _env_file=None,
+        **{**base.model_dump(), "m06_model_provider": "gemini", "m06_model_api_key_file": key},
+    )
+    secret = configured.m06_model_api_key()
+    assert secret is not None and secret.get_secret_value() == "test-key"

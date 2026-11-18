@@ -449,6 +449,30 @@ def create_management_router() -> APIRouter:
             limit=limit,
         )
 
+    @router.get("/layer2/semantic-enrichment/profiles/search")
+    def semantic_profile_search(
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        q: str = Query(min_length=1, max_length=200),
+    ) -> dict[str, Any]:
+        return service.semantic_profile_search(organization_id, q)
+
+    @router.get("/layer2/semantic-enrichment/profiles/entities/{entity_id}")
+    def semantic_entity_profile(
+        entity_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.semantic_entity_profile(organization_id, entity_id)
+
+    @router.get("/layer2/semantic-enrichment/profiles/documents/{asset_id}")
+    def semantic_document_profile(
+        asset_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.semantic_document_profile(organization_id, asset_id)
+
     @router.post("/layer2/semantic-enrichment/actions/start", status_code=202)
     def start_semantic_enrichment(
         service: Layer2Service,
@@ -468,7 +492,14 @@ def create_management_router() -> APIRouter:
             raise GatewayUnavailable(
                 "L2-M06-RUNS-REQUIRED", "run_ids must be a list of strings", 422
             )
-        return service.start_semantic_enrichment(organization_id, tuple(raw_run_ids))
+        refresh = payload.get("refresh_entity_resolution", False)
+        if not isinstance(refresh, bool):
+            raise GatewayUnavailable(
+                "L2-M06-INVALID-REQUEST", "refresh_entity_resolution must be a boolean", 422
+            )
+        return service.start_semantic_enrichment(
+            organization_id, tuple(raw_run_ids), refresh_entity_resolution=refresh
+        )
 
     @router.get("/layer2/entity-resolution/progress")
     def entity_resolution_progress(

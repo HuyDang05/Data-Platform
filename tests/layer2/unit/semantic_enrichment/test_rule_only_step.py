@@ -269,7 +269,7 @@ def test_document_step_separates_exact_facts_from_heuristics(world: _World) -> N
     assert status.output_artifacts[0].artifact_kind == "SEMANTIC_BATCH"
     artifacts = world.artifacts()
     (doc_type,) = _by_key(artifacts, "document.type")
-    assert world.payload(doc_type) == {"value": "CASE_NOTE"}
+    assert world.payload(doc_type) == {"value": "CASE_NOTE", "processors": ["RULE"]}
     assert doc_type["disposition"]["state"] == "ACCEPTED"
     (topic,) = _by_key(artifacts, "document.topic.")
     assert world.payload(topic)["value"] == "SIZE_EXCHANGE"
@@ -283,11 +283,20 @@ def test_document_step_separates_exact_facts_from_heuristics(world: _World) -> N
     assert policy["object_subject"]["reference"]["object_id"] == "QH-RET-2026-v1"
     assert policy["disposition"]["state"] == "ACCEPTED"
     mentions = _by_key(artifacts, "document.mention.")
-    assert Counter(item["link_state"] for item in mentions) == {"LINKED": 1, "UNLINKED": 2}
-    linked = next(item for item in mentions if item["link_state"] == "LINKED")
-    assert linked["mention_type"] == "CUSTOMER_REFERENCE"
-    assert linked["linked_entity"]["owner"] == "L2-M05"
-    assert [item["relation_type"] for item in _by_key(artifacts, "relation.")] == ["MENTIONS"]
+    # QH-ORD-2026-000009 reaches QH-ORD-0000009 through the M05 identifier alias;
+    # QH-TKT-2026-000009 has no ticket of record and stays unlinked.
+    assert Counter(item["link_state"] for item in mentions) == {"LINKED": 2, "UNLINKED": 1}
+    linked = sorted(item["mention_type"] for item in mentions if item["link_state"] == "LINKED")
+    assert linked == ["CUSTOMER_REFERENCE", "ORDER_REFERENCE"]
+    assert all(
+        item["linked_entity"]["owner"] == "L2-M05"
+        for item in mentions
+        if item["link_state"] == "LINKED"
+    )
+    assert [item["relation_type"] for item in _by_key(artifacts, "relation.")] == [
+        "MENTIONS",
+        "MENTIONS",
+    ]
 
 
 def test_ticket_step_derives_sla_under_the_pinned_policy(world: _World) -> None:
@@ -406,7 +415,12 @@ def test_v2_reader_pages_are_graph_closed_and_lookup_is_exact(world: _World) -> 
     types = Counter(item.entity_type.value for item in page.snapshots)
     # Two orders of the batch, plus the customer and ticket around them.
     assert types["ORDER"] == 2 and types["CUSTOMER"] >= 1 and types["TICKET_COMPLAINT"] == 1
-    assert {item.relation_type.value for item in page.relations} == {"PLACED", "CONCERNS_ORDER"}
+    # The PDF mention of QH-ORD-2026-000009 (alias of QH-ORD-0000009) touches an order.
+    assert {item.relation_type.value for item in page.relations} == {
+        "PLACED",
+        "CONCERNS_ORDER",
+        "MENTIONS",
+    }
     assert reference.snapshot_count == len(page.snapshots)
     assert all(item.normalized_output.owner == "L2-M04" for item in page.members)
 
@@ -416,3 +430,14 @@ def test_unapproved_configuration_blocks_the_step(world: _World) -> None:
     executor = SemanticEnrichmentStepExecutor(world.semantic, empty)
     with pytest.raises(ValueError, match="L2-M06-CONFIGURATION-NOT-APPROVED"):
         executor(_command("document", world.inputs["document"], "blocked"))
+
+
+def test_heads_index_subject_and_object_for_profile_reads(world: _World) -> None:
+    world.run("tickets")
+
+    with world.semantic.uow_factory() as uow:
+        heads = list(uow.store.list_collection("artifact_heads", ORG, limit=100_000))
+    rows = [row.model_dump() if hasattr(row, "model_dump") else dict(row) for row in heads]
+    assert rows and all(row.get("subject_id") and row.get("source_batch_id") for row in rows)
+    relations = [row for row in rows if str(row["semantic_key"]).startswith("relation.")]
+    assert relations and all(row.get("object_id") for row in relations)

@@ -22,9 +22,7 @@ def test_module_composition_requires_explicit_checkpoint_approval() -> None:
 
 
 def test_default_lease_covers_work_waiting_in_a_serial_worker_queue() -> None:
-    composition = build_processing_workflow_composition(
-        ProcessingWorkflowGate(True, True, True)
-    )
+    composition = build_processing_workflow_composition(ProcessingWorkflowGate(True, True, True))
 
     # Queued commands are only presumed lost after the broker redelivery window;
     # the 15-minute execution lease starts when a worker reports RUNNING.

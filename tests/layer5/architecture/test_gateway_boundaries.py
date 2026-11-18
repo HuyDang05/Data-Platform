@@ -8,7 +8,7 @@ def test_gateway_does_not_import_module_infrastructure_or_orm() -> None:
     gateway = ROOT / "src/data_platform/layer5/management_gateway"
     forbidden = (".infrastructure", "sqlalchemy")
     for path in gateway.glob("*.py"):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         imports = [
             node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
         ] + [

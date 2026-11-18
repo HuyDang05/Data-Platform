@@ -23,9 +23,7 @@ def test_capability_matrices_are_safe_and_visible_to_layer5() -> None:
     assert projection["status_schema_version"] == "2.0"
     statuses = projection["module_statuses"]
     assert set(statuses) == {f"L2-M{number:02d}" for number in range(1, 9)}
-    assert {status["implementation_status"] for status in statuses.values()} == {
-        "IMPLEMENTED"
-    }
+    assert {status["implementation_status"] for status in statuses.values()} == {"IMPLEMENTED"}
     assert statuses["L2-M08"]["runtime_status"] == "NOT_CONFIGURED"
     assert statuses["L2-M08"]["production_status"] == "PENDING_LIVE_EVIDENCE"
     assert projection["reason_messages_vi"]["L2-M03-OCR-NOT-AVAILABLE"]

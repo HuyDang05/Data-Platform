@@ -37,6 +37,10 @@ REASON_MESSAGES_VI = {
     ),
     "L2-M06-RUN-NOT-ELIGIBLE": "Tiến trình đang chạy theo chính sách không có cổng M06.",
     "L2-M06-RUN-NOT-ACTIVE": "Tiến trình không còn hoạt động.",
+    "L2-M05-REFRESH-REQUIRES-FINISHED-RUN": (
+        "Chỉ chạy lại M05 được khi tiến trình đã kết thúc (không còn bước đang chạy)."
+    ),
+    "L2-M06-INVALID-REQUEST": "Yêu cầu không hợp lệ.",
     "L2-M06-INVALID-RUN-ID": "Mã tiến trình không hợp lệ.",
     "L2-M06-NOT-CONFIGURED": "Runtime M06 chưa được cấu hình.",
     "L2-M06-CONFIGURATION-NOT-APPROVED": (

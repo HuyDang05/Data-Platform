@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -40,6 +40,29 @@ from data_platform.layer2.semantic_enrichment.public.v1 import SemanticArtifactK
 
 DETERMINISTIC = "DETERMINISTIC"
 HEURISTIC = "HEURISTIC"
+#: Rule and model independently found the same fact with verified evidence.
+CORROBORATED = "CORROBORATED"
+#: Only the model found it (evidence verified); a human confirms.
+MODEL_ONLY = "MODEL_ONLY"
+#: The rule fired but the model, having read the document, did not confirm it.
+CONFLICT = "CONFLICT"
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentQuestion:
+    """What the model is asked about one document (only when rules need help)."""
+
+    organization_id: str
+    document_key: str
+    lines: tuple[str, ...]
+    rule_document_type: str | None
+    rule_topics: tuple[str, ...]
+    rule_claims: tuple[str, ...]
+
+
+#: Returns the validated model answer, or ``None`` when no model answer exists
+#: (not needed, budget exhausted, provider unavailable) - rules then decide alone.
+DocumentAssist = Callable[[DocumentQuestion], dict[str, Any] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,6 +303,16 @@ class RuleEngine:
         self._projected = frozenset(
             str(item) for item in policy.get("relation_projection", {}).get("relation_types", ())
         )
+        self._claim_meta = {
+            str(item["predicate"]): (str(item["polarity"]), str(item["modality"]))
+            for item in policy.get("claims", ())
+        }
+        assist_policy = dict(policy.get("model_assist", {}))
+        self._assist_enabled = bool(assist_policy.get("enabled", False))
+        self._call_when = frozenset(
+            str(item) for item in assist_policy.get("call_when", ("UNCLASSIFIED",))
+        )
+        self._assist: DocumentAssist | None = None
 
     # -- validation -----------------------------------------------------
     def key_allowed(self, semantic_key: str) -> bool:
@@ -300,7 +333,9 @@ class RuleEngine:
         outputs: Iterable[NormalizedRecordV1 | NormalizedArtifactV1],
         graph: GraphView,
         policy_ref: ExactRefV1,
+        assist: DocumentAssist | None = None,
     ) -> list[ArtifactDraft]:
+        self._assist = assist if self._assist_enabled else None
         outputs = tuple(outputs)
         output_ids = {item.output_checksum for item in outputs}
         members_by_output = graph.by_output()
@@ -494,6 +529,19 @@ class RuleEngine:
         return drafts
 
     # -- document rules -------------------------------------------------
+    @staticmethod
+    def _adjudicate(
+        rule_hit: bool, model_item: dict[str, Any] | None, answer: dict[str, Any] | None
+    ) -> tuple[str, str, list[str]]:
+        """Combine an independent rule signal with the model's verified reading."""
+        if rule_hit and model_item is not None:
+            return CORROBORATED, "RULE_MODEL_AGREEMENT", ["RULE", "MODEL"]
+        if rule_hit and answer is not None:
+            return CONFLICT, "RULE_MODEL_DISAGREEMENT", ["RULE"]
+        if rule_hit:
+            return HEURISTIC, "KEYWORD_RULE", ["RULE"]
+        return MODEL_ONLY, "MODEL_FINDING", ["MODEL"]
+
     def _heuristic_hits(
         self, document: _Document, patterns: tuple[re.Pattern[str], ...]
     ) -> list[re.Match[str]]:
@@ -519,9 +567,56 @@ class RuleEngine:
         doc_type = next(
             (code for code, pattern in self._doc_types if pattern.search(opening)), None
         )
+        topic_hits: dict[str, list[re.Match[str]]] = {}
+        for code, patterns in self._topics:
+            hits = self._heuristic_hits(document, patterns)
+            if hits:
+                topic_hits[code] = hits
+        claim_hits: dict[str, list[re.Match[str]]] = {}
+        for predicate, _polarity, _modality, patterns in self._claims:
+            hits = self._heuristic_hits(document, patterns)
+            if hits:
+                claim_hits[predicate] = hits
+
+        # The model is asked only when the document needs reading, never for
+        # facts the rules settle exactly (identifiers, graph links, SLA math).
+        reasons = set()
+        if doc_type is None:
+            reasons.add("UNCLASSIFIED")
+        if topic_hits or claim_hits:
+            reasons.add("HEURISTIC_SIGNALS")
+        answer: dict[str, Any] | None = None
+        if self._assist is not None and reasons & self._call_when:
+            answer = self._assist(
+                DocumentQuestion(
+                    organization_id=organization_id,
+                    document_key=output.output_checksum,
+                    lines=tuple(_element_text(item) for item in document.elements),
+                    rule_document_type=doc_type,
+                    rule_topics=tuple(sorted(topic_hits)),
+                    rule_claims=tuple(sorted(claim_hits)),
+                )
+            )
+
+        def line_ref(line: int) -> tuple[ExactRefV1, str]:
+            element = document.elements[min(max(line, 1), len(document.elements)) - 1]
+            return (element_ref(output, element), "PRIMARY")
+
+        # -- document type ----------------------------------------------------
         opening_evidence = tuple(
             (element_ref(output, item), "PRIMARY") for item in document.elements[:opening_count]
         ) or ((doc_ref, "PRIMARY"),)
+        model_type = (answer or {}).get("document_type") or {}
+        type_value = doc_type or "UNCLASSIFIED"
+        type_tier, type_rule, type_evidence = HEURISTIC, "DOCUMENT_TYPE_UNMATCHED", opening_evidence
+        processors = ["RULE"]
+        if doc_type is not None:
+            type_tier, type_rule = DETERMINISTIC, "DOCUMENT_TYPE_OPENING_PATTERN"
+        elif model_type.get("code") and model_type["code"] != "UNCLASSIFIED":
+            type_value = str(model_type["code"])
+            type_tier, type_rule = MODEL_ONLY, "DOCUMENT_TYPE_MODEL"
+            type_evidence = (line_ref(int(model_type.get("line") or 1)),)
+            processors = ["MODEL"]
         drafts.append(
             ArtifactDraft(
                 kind=SemanticArtifactKind.SEMANTIC_METADATA,
@@ -530,24 +625,30 @@ class RuleEngine:
                 ),
                 semantic_key="document.type",
                 subject=subject,
-                evidence=opening_evidence,
-                tier=DETERMINISTIC if doc_type else HEURISTIC,
-                rule_id="DOCUMENT_TYPE_OPENING_PATTERN" if doc_type else "DOCUMENT_TYPE_UNMATCHED",
-                taxonomy_code=doc_type or "UNCLASSIFIED",
-                payload_value={"value": doc_type or "UNCLASSIFIED"},
+                evidence=type_evidence,
+                tier=type_tier,
+                rule_id=type_rule,
+                taxonomy_code=type_value,
+                payload_value={"value": type_value, "processors": processors},
                 extra={"metadata_type": "DOCUMENT_TYPE"},
             )
         )
 
-        topics = 0
-        for code, patterns in self._topics:
-            hits = self._heuristic_hits(document, patterns)
-            if not hits:
-                continue
-            topics += 1
-            if topics > int(self._policy.get("max_topics_per_document", 5)):
-                break
-            elements = list(dict.fromkeys(document.element_at(hit.start()) for hit in hits[:3]))
+        # -- topics -------------------------------------------------------------
+        model_topics = {str(item["code"]): item for item in (answer or {}).get("topics", ())}
+        limit = int(self._policy.get("max_topics_per_document", 5))
+        topic_codes = [
+            code for code, _ in self._topics if code in topic_hits or code in model_topics
+        ]
+        for code in topic_codes[:limit]:
+            hits = topic_hits.get(code, [])
+            found = model_topics.get(code)
+            tier, rule_id, processors = self._adjudicate(bool(hits), found, answer)
+            if hits:
+                elements = list(dict.fromkeys(document.element_at(hit.start()) for hit in hits[:3]))
+                evidence = tuple((element_ref(output, item), "PRIMARY") for item in elements)
+            else:
+                evidence = (line_ref(int(found["line"])),) if found else ()
             semantic_key = f"document.topic.{code.lower()}"
             drafts.append(
                 ArtifactDraft(
@@ -557,20 +658,34 @@ class RuleEngine:
                     ),
                     semantic_key=semantic_key,
                     subject=subject,
-                    evidence=tuple((element_ref(output, item), "PRIMARY") for item in elements),
-                    tier=HEURISTIC,
-                    rule_id="CASE_TOPIC_KEYWORD",
+                    evidence=evidence,
+                    tier=tier,
+                    rule_id=rule_id,
                     taxonomy_code=code,
-                    payload_value={"value": code, "match_count": len(hits)},
+                    payload_value={
+                        "value": code,
+                        "match_count": len(hits),
+                        "processors": processors,
+                        **({"model_quote": found["quote"]} if found else {}),
+                    },
                     extra={"metadata_type": "CASE_TOPIC"},
                 )
             )
 
-        for predicate, polarity, modality, patterns in self._claims:
-            hits = self._heuristic_hits(document, patterns)
-            if not hits:
+        # -- claims -------------------------------------------------------------
+        model_claims = {str(item["predicate"]): item for item in (answer or {}).get("claims", ())}
+        for predicate, polarity, modality, _patterns in self._claims:
+            hits = claim_hits.get(predicate, [])
+            found = model_claims.get(predicate)
+            if not hits and not found:
                 continue
-            element = document.element_at(hits[0].start())
+            tier, rule_id, processors = self._adjudicate(bool(hits), found, answer)
+            if hits:
+                evidence = ((element_ref(output, document.element_at(hits[0].start())), "PRIMARY"),)
+                quote = hits[0].group(0)
+            else:
+                evidence = (line_ref(int(found["line"])),) if found else ()
+                quote = str(found["quote"]) if found else ""
             semantic_key = f"document.claim.{predicate.lower()}"
             drafts.append(
                 ArtifactDraft(
@@ -580,11 +695,43 @@ class RuleEngine:
                     ),
                     semantic_key=semantic_key,
                     subject=subject,
-                    evidence=((element_ref(output, element), "PRIMARY"),),
-                    tier=HEURISTIC,
-                    rule_id="CASE_STATE_PHRASE",
-                    payload_value={"match_count": len(hits), "quote": hits[0].group(0)},
-                    extra={"predicate": predicate, "polarity": polarity, "modality": modality},
+                    evidence=evidence,
+                    tier=tier,
+                    rule_id=rule_id,
+                    payload_value={
+                        "match_count": len(hits),
+                        "quote": quote,
+                        "processors": processors,
+                        **({"model_quote": found["quote"]} if found else {}),
+                    },
+                    extra={
+                        "predicate": predicate,
+                        "polarity": (found or {}).get("polarity", polarity)
+                        if not hits
+                        else polarity,
+                        "modality": (found or {}).get("modality", modality)
+                        if not hits
+                        else modality,
+                    },
+                )
+            )
+
+        # -- summary (model only, descriptive) ---------------------------------
+        summary = (answer or {}).get("summary")
+        if isinstance(summary, str) and summary.strip():
+            drafts.append(
+                ArtifactDraft(
+                    kind=SemanticArtifactKind.SEMANTIC_METADATA,
+                    logical_id=_logical(
+                        organization_id, "SEMANTIC_METADATA", output.output_id, "document.summary"
+                    ),
+                    semantic_key="document.summary",
+                    subject=subject,
+                    evidence=((doc_ref, "CONTEXT"),),
+                    tier=MODEL_ONLY,
+                    rule_id="DOCUMENT_SUMMARY_MODEL",
+                    payload_value={"value": summary.strip()[:600], "processors": ["MODEL"]},
+                    extra={"metadata_type": "DOCUMENT_SUMMARY"},
                 )
             )
 
@@ -644,9 +791,11 @@ class RuleEngine:
                 None,
             )
             semantic_key = f"document.mention.{member.member_version_id[:16]}"
-            evidence: tuple[tuple[ExactRefV1, str], ...] = ((member_ref(member), "PRIMARY"),)
+            mention_evidence: tuple[tuple[ExactRefV1, str], ...] = (
+                (member_ref(member), "PRIMARY"),
+            )
             if links:
-                evidence += ((relation_ref(links[0]), "CORROBORATING"),)
+                mention_evidence += ((relation_ref(links[0]), "CORROBORATING"),)
             drafts.append(
                 ArtifactDraft(
                     kind=SemanticArtifactKind.ENTITY_MENTION,
@@ -658,7 +807,7 @@ class RuleEngine:
                     ),
                     semantic_key=semantic_key,
                     subject=_subject("DOCUMENT_MENTION", member_ref(member)),
-                    evidence=evidence,
+                    evidence=mention_evidence,
                     tier=DETERMINISTIC,
                     rule_id="PROJECT_M05_MENTION",
                     extra={
@@ -677,9 +826,14 @@ class RuleEngine:
 
 
 __all__ = [
+    "CONFLICT",
+    "CORROBORATED",
     "DETERMINISTIC",
     "HEURISTIC",
+    "MODEL_ONLY",
     "ArtifactDraft",
+    "DocumentAssist",
+    "DocumentQuestion",
     "GraphView",
     "RuleEngine",
     "element_ref",

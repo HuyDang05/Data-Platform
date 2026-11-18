@@ -361,3 +361,44 @@ def test_document_mentions_are_extracted_corefer_and_link_to_the_named_customer(
         item.decision_zone != DecisionZone.AUTO_LINK or item.reason_codes[0].startswith("DET")
         for item in first.decisions
     )
+
+
+def test_year_form_document_codes_link_to_system_keys_through_policy_aliases() -> None:
+    engine = runtime().engine
+    order = engine.execute(
+        (record("orders", order_id="QH-ORD-0000097", customer_code="QH-CUST-000097"),),
+        "f" * 64,
+    )
+    ticket = engine.execute(
+        (record("tickets", ticket_id="QH-TKT-0000097", customer_code="QH-CUST-000097"),),
+        "f" * 64,
+    )
+    order_entity = order.snapshots[0].entity_id
+    ticket_entity = ticket.snapshots[0].entity_id
+
+    result = engine.execute(
+        (document("Phản ánh liên quan QH-ORD-2026-000097 và hồ sơ QH-TKT-2026-000097."),),
+        "f" * 64,
+    )
+
+    mentions = {
+        item.target_ref for item in result.relations if item.relation_type.value == "MENTIONS"
+    }
+    assert mentions == {order_entity, ticket_entity}
+    # The surface form stays the mention value; the alias is only a lookup key.
+    order_mention = next(item for item in result.members if item.mention_type == "ORDER_NUMBER")
+    assert order_mention.entity_type == EntityType.DOCUMENT_MENTION
+
+
+def test_an_alias_without_a_matching_system_key_links_nothing() -> None:
+    engine = runtime().engine
+    engine.execute(
+        (record("orders", order_id="QH-ORD-0000098", customer_code="QH-CUST-000098"),),
+        "f" * 64,
+    )
+
+    result = engine.execute(
+        (document("Đơn QH-ORD-2026-000097 không có trong hệ thống."),), "f" * 64
+    )
+
+    assert not [item for item in result.relations if item.relation_type.value == "MENTIONS"]

@@ -226,9 +226,7 @@ def test_delete_process_removes_entire_lineage_and_allows_manifest_republish(
     replay = workflow_composition.control_run(restart)
     original_effects = {
         step.semantic_effect_key
-        for step in workflow_composition.store.list_steps(
-            original.organization_id, original.run_id
-        )
+        for step in workflow_composition.store.list_steps(original.organization_id, original.run_id)
     }
 
     root_run_id, deleted_attempts = workflow_composition.delete_process(
@@ -238,9 +236,9 @@ def test_delete_process_removes_entire_lineage_and_allows_manifest_republish(
     assert root_run_id == original.root_run_id
     assert deleted_attempts == 2
     assert workflow_composition.store.list_lineage(original.organization_id, root_run_id) == ()
-    assert workflow_composition.store.get_run(
-        original.organization_id, replay.outcome_run_id
-    ) is None
+    assert (
+        workflow_composition.store.get_run(original.organization_id, replay.outcome_run_id) is None
+    )
     republished = workflow_composition.consume_manifest(manifest_event)
     assert republished.processing_run_id not in {original.run_id, replay.outcome_run_id}
     republished_effects = {

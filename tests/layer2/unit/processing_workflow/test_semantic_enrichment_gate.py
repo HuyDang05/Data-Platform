@@ -158,3 +158,79 @@ def test_m06_refuses_to_start_before_the_m05_graph_is_complete(
         _gate(workflow_composition, manifest_event)(organization_id, (run_id,))
 
     assert blocked.value.code == "L2-M06-ENTITY-RESOLUTION-INCOMPLETE"
+
+
+def test_a_finished_m06_run_can_rerun_m06_only(workflow_composition, manifest_event) -> None:
+    organization_id = manifest_event.organization_id
+    run_id = workflow_composition.consume_manifest(manifest_event).processing_run_id
+    _complete_m05(workflow_composition, organization_id, run_id)
+    gate = _gate(workflow_composition, manifest_event)
+    ((_, extended_id),) = gate(organization_id, (run_id,)).extended
+    store = workflow_composition.store
+    # M06 finished and the extended run succeeded.
+    for step in store.list_steps(organization_id, extended_id):
+        if step.node_key.endswith(":semantics"):
+            store.steps[(organization_id, step.step_run_id)] = replace(
+                step, state="SUCCEEDED", revision=step.revision + 1
+            )
+            store.link_effect(organization_id, step.semantic_effect_key, "r" * 64)
+    extended = store.get_run(organization_id, extended_id)
+    store.runs[(organization_id, extended_id)] = replace(
+        extended, state="SUCCEEDED", revision=extended.revision + 1
+    )
+
+    outcome = gate(organization_id, (extended_id,))
+
+    ((_, rerun_id),) = outcome.extended
+    rerun = store.get_run(organization_id, rerun_id)
+    assert rerun.snapshot_id == extended.snapshot_id
+    steps = {
+        item.node_key.rsplit(":", 1)[-1]: item
+        for item in store.list_steps(organization_id, rerun_id)
+    }
+    assert steps["entities"].state == "SUCCEEDED"
+    assert steps["semantics"].state == "DISPATCHED"
+
+
+def test_refresh_reruns_m05_and_keeps_m02_m04(workflow_composition, manifest_event) -> None:
+    organization_id = manifest_event.organization_id
+    run_id = workflow_composition.consume_manifest(manifest_event).processing_run_id
+    _complete_m05(workflow_composition, organization_id, run_id)
+    gate = _gate(workflow_composition, manifest_event)
+    store = workflow_composition.store
+    original = {
+        item.node_key.rsplit(":", 1)[-1]: item for item in store.list_steps(organization_id, run_id)
+    }
+
+    outcome = gate(organization_id, (run_id,), refresh_entity_resolution=True)
+
+    ((_, refreshed_id),) = outcome.extended
+    steps = {
+        item.node_key.rsplit(":", 1)[-1]: item
+        for item in store.list_steps(organization_id, refreshed_id)
+    }
+    for suffix in ("read", "normalize"):
+        assert steps[suffix].state == "SUCCEEDED"
+        assert steps[suffix].semantic_effect_key == original[suffix].semantic_effect_key
+    assert steps["entities"].state == "DISPATCHED"
+    assert steps["entities"].semantic_effect_key != original["entities"].semantic_effect_key
+    # M06 waits behind its own manual gate until M05 has finished again.
+    assert steps["semantics"].state == "PENDING"
+    command = ProcessingStepCommandV1.model_validate_json(
+        store.list_deliveries(organization_id, refreshed_id)[-1].payload
+    )
+    assert command.target_module == "L2-M05"
+
+
+def test_refresh_is_refused_while_the_run_is_still_running(
+    workflow_composition, manifest_event
+) -> None:
+    organization_id = manifest_event.organization_id
+    run_id = workflow_composition.consume_manifest(manifest_event).processing_run_id
+
+    with pytest.raises(WorkflowError) as refused:
+        _gate(workflow_composition, manifest_event)(
+            organization_id, (run_id,), refresh_entity_resolution=True
+        )
+
+    assert refused.value.code == "L2-M05-REFRESH-REQUIRES-FINISHED-RUN"

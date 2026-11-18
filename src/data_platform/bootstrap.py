@@ -184,11 +184,19 @@ from data_platform.layer2.runtime_executors import (
 from data_platform.layer2.runtime_executors import (
     failure_status as downstream_failure_status,
 )
+from data_platform.layer2.semantic_enrichment.application.model_assist import (
+    AssistLimits,
+    ModelAssist,
+)
 from data_platform.layer2.semantic_enrichment.composition import (
     build_semantic_enrichment_runtime,
 )
 from data_platform.layer2.semantic_enrichment.infrastructure.db.unit_of_work import (
     SqlSemanticUnitOfWorkFactory,
+)
+from data_platform.layer2.semantic_enrichment.infrastructure.model.gemini import (
+    GeminiDocumentReader,
+    prompt_digest,
 )
 from data_platform.layer2.semantic_enrichment.infrastructure.policy_registry import (
     SqlSemanticPolicyRegistry,
@@ -198,6 +206,7 @@ from data_platform.layer2.semantic_enrichment.infrastructure.upstream import (
     EntityPublicAdapter,
     NormalizationV1Bridge,
 )
+from data_platform.layer2.semantic_enrichment.ports.policies import ModelProfile
 from data_platform.layer2.worker_registry import (
     configured_step_worker_routes,
     register_layer2_step_workers,
@@ -433,9 +442,74 @@ def _build_layer2_runtime(
     semantic_holder: dict[str, Any] = {}
     semantic_registry: SqlSemanticPolicyRegistry | None = None
     semantic_runtime: Any = None
+    semantic_model: dict[str, Any] = {
+        "status": settings.m06_model_status(),
+        "provider": settings.m06_model_provider,
+        "model": settings.m06_model_name,
+        "mode": "RULE_ONLY",
+    }
     if not production_like and not any(item.module == "L2-M06" for item in extended_modules):
         semantic_uow = SqlSemanticUnitOfWorkFactory(database.session_factory)
         semantic_registry = SqlSemanticPolicyRegistry(semantic_uow)
+        semantic_assist: ModelAssist | None = None
+        semantic_mode = "RULE_ONLY"
+        semantic_profile = None
+        if semantic_model["status"] == "CONFIGURED":
+
+            def read_m06_key() -> str:
+                key = settings.m06_model_api_key()
+                if key is None:  # removed after startup: fail the call, not the worker
+                    raise RuntimeError("M06 model key is no longer available")
+                return key.get_secret_value()
+
+            reader = GeminiDocumentReader(
+                api_key=read_m06_key,
+                model=settings.m06_model_name,
+                endpoint=settings.m06_model_endpoint,
+                timeout_seconds=settings.m06_model_timeout_seconds,
+                thinking_level=settings.m06_model_thinking_level,
+            )
+            semantic_assist = ModelAssist(
+                reader,
+                semantic_uow,
+                limits=AssistLimits(
+                    requests_per_minute=settings.m06_model_requests_per_minute,
+                    daily_request_limit=settings.m06_model_daily_request_limit,
+                    max_calls_per_step=settings.m06_model_max_calls_per_step,
+                ),
+            )
+            semantic_mode = "SINGLE_AGENT"
+            semantic_model.update(
+                {
+                    "mode": semantic_mode,
+                    "profile_digest": reader.profile_digest,
+                    "requests_per_minute": settings.m06_model_requests_per_minute,
+                    "daily_request_limit": settings.m06_model_daily_request_limit,
+                    "max_calls_per_step": settings.m06_model_max_calls_per_step,
+                }
+            )
+            profile_digest_value = reader.profile_digest
+            model_name_value = settings.m06_model_name
+            endpoint_value = settings.m06_model_endpoint
+            timeout_value = int(settings.m06_model_timeout_seconds)
+
+            def semantic_profile(organization_id: str) -> tuple[str, ModelProfile]:
+                return profile_digest_value, ModelProfile(
+                    organization_id=organization_id,
+                    profile_id=f"gemini:{model_name_value}",
+                    provider="gemini",
+                    endpoint=endpoint_value,
+                    secret_ref="settings:m06_model_api_key_file",  # noqa: S106 - a reference, not a value
+                    model_digest=hashlib.sha256(model_name_value.encode()).hexdigest(),
+                    tokenizer_digest=hashlib.sha256(
+                        f"tokenizer:{model_name_value}".encode()
+                    ).hexdigest(),
+                    prompt_digest=prompt_digest(),
+                    timeout_seconds=timeout_value,
+                    cost_ceiling_microunits=0,
+                    allow_external=True,
+                )
+
         semantic_runtime = build_semantic_enrichment_runtime(
             uow_factory=semantic_uow,
             normalization=NormalizationV1Bridge(
@@ -448,6 +522,7 @@ def _build_layer2_runtime(
             entities=EntityPublicAdapter(
                 ReadResolutionV2(DurableResolutionReaderV2Store(resolution_uow_factory))
             ),
+            assist=semantic_assist,
         )
         seeded_semantic_organizations: set[str] = set()
         registry_for_seed = semantic_registry
@@ -462,6 +537,8 @@ def _build_layer2_runtime(
             semantic_registry,
             ensure_registry=ensure_semantic_registry,
             heartbeat=lambda command: heartbeat_step(command, "L2-M06"),
+            mode=semantic_mode,
+            model_profile=semantic_profile,
         )
         extended_modules = (
             *extended_modules,
@@ -1164,6 +1241,7 @@ def _build_layer2_runtime(
         resolution_runtime=layer2.entity_resolution,
         semantic_runtime=semantic_runtime,
         semantic_registry=semantic_registry,
+        semantic_model=semantic_model,
         explorer_cache_root=None if production_like else cast(Path, root) / "l5-entity-explorer",
         publication_runtime=publication_runtime,
         environment_profile=settings.profile,

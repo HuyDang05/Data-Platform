@@ -1,4 +1,4 @@
-"""Execute one M06 workflow step end to end (RULE_ONLY).
+"""Execute one M06 workflow step end to end (RULE_ONLY or model-assisted).
 
 resolve exact inputs -> read the asset's M04 outputs and the M05 graph view ->
 evaluate the approved rule pack -> version artifacts against their logical
@@ -62,9 +62,26 @@ from data_platform.layer2.semantic_enrichment.public.v1 import (
     SemanticSubjectRefV1,
 )
 
-from ..rule_engine import DETERMINISTIC, ArtifactDraft, GraphView, RuleEngine
+from ..model_assist import ModelAssist, model_catalog
+from ..rule_engine import (
+    CONFLICT,
+    CORROBORATED,
+    DETERMINISTIC,
+    MODEL_ONLY,
+    ArtifactDraft,
+    GraphView,
+    RuleEngine,
+)
 from .resolve_input import ResolveInput
 from .seal_batch import SealBatch
+
+_MODEL_TIERS = frozenset({CORROBORATED, MODEL_ONLY, CONFLICT})
+_REVIEW_REASON = {
+    "HEURISTIC": "HEURISTIC_RULE_REQUIRES_REVIEW",
+    MODEL_ONLY: "MODEL_ONLY_REQUIRES_REVIEW",
+    CONFLICT: "RULE_MODEL_CONFLICT_REQUIRES_REVIEW",
+    CORROBORATED: "AGREEMENT_NOT_ACCEPTED_BY_POLICY",
+}
 
 _MODELS: dict[SemanticArtifactKind, Any] = {
     SemanticArtifactKind.SEMANTIC_METADATA: SemanticMetadataV1,
@@ -111,6 +128,20 @@ def artifact_exact_ref(organization_id: str, head: dict[str, Any]) -> ExactRefV1
     )
 
 
+def _object_id(extra: dict[str, Any] | None) -> str | None:
+    """The other endpoint of a relationship claim / linked mention, when present."""
+    if not extra:
+        return None
+    for key in ("object_subject", "linked_entity"):
+        found = extra.get(key)
+        reference = found.get("reference", found) if isinstance(found, dict) else found
+        if isinstance(reference, dict) and reference.get("object_id"):
+            return str(reference["object_id"])
+        if reference is not None and getattr(reference, "object_id", None):
+            return str(reference.object_id)
+    return None
+
+
 class ExecuteSemanticStep:
     def __init__(
         self,
@@ -122,6 +153,7 @@ class ExecuteSemanticStep:
         clock: Callable[[], datetime] | None = None,
         heartbeat: Callable[[], None] | None = None,
         payload_key_ref: str = "l2-m06-payload-store-v1",
+        assist: ModelAssist | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._normalization = normalization
@@ -131,6 +163,11 @@ class ExecuteSemanticStep:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._heartbeat = heartbeat or (lambda: None)
         self._payload_key_ref = payload_key_ref
+        self._assist = assist
+
+    @property
+    def model_assist(self) -> ModelAssist | None:
+        return self._assist
 
     # -- persistence helpers ------------------------------------------------
     def _existing(self, organization_id: str, effect_key: str) -> SemanticStepResult | None:
@@ -166,7 +203,8 @@ class ExecuteSemanticStep:
         existing = self._existing(organization_id, command.effect_key)
         if existing is not None:
             return existing
-        if command.mode != SemanticExecutionMode.RULE_ONLY:
+        model_mode = command.mode != SemanticExecutionMode.RULE_ONLY
+        if model_mode and self._assist is None:
             # Model-backed modes need a pinned, reachable provider profile.
             raise SemanticDomainError(SemanticErrorCode.BLOCKED_CONFIGURATION)
         resolved = self._resolve(bundle, command.mode)
@@ -183,6 +221,11 @@ class ExecuteSemanticStep:
             schema_root=resolved.schema.checksum,
             profile_digest=None,
         )
+        assist = self._assist if model_mode else None
+        model_binding = binding
+        if assist is not None:
+            assist.begin_step(model_catalog(policy_document), self._heartbeat)
+            model_binding = binding.model_copy(update={"profile_digest": assist.profile_digest})
         policy_ref = ExactRefV1(
             owner="L2-M06",
             kind="POLICY_BUNDLE",
@@ -241,11 +284,15 @@ class ExecuteSemanticStep:
                     break
         self._heartbeat()
 
-        drafts = engine.run(organization_id, outputs, graph, policy_ref)
+        drafts = engine.run(organization_id, outputs, graph, policy_ref, assist=assist)
         created_at = self._clock()
         refs, artifacts, heads, payloads = self._finalize(
-            organization_id, drafts, engine, binding, created_at
+            organization_id, drafts, engine, binding, created_at, model_binding
         )
+        for _, head in heads:
+            # The M04 batch (one per source asset) this step read: lets readers
+            # place a document-level artifact on its file without the body.
+            head["source_batch_id"] = str(normalization.batch_id)
         self._heartbeat()
 
         batch_uuid = semantic_batch_uuid(command.effect_key)
@@ -264,7 +311,7 @@ class ExecuteSemanticStep:
             context_root=binding.context_root,
             policy_root=binding.policy_root,
             schema_root=binding.schema_root,
-            profile_digest=None,
+            profile_digest=model_binding.profile_digest,
             pages=tuple(tuple(page.items) for page in pages_all),
             sealed_at=created_at,
         )
@@ -279,6 +326,10 @@ class ExecuteSemanticStep:
             "by_disposition": dict(Counter(item.disposition for item in ordered)),
             "by_kind_disposition": dict(
                 Counter(f"{item.artifact_kind.value}:{item.disposition}" for item in ordered)
+            ),
+            "by_tier": dict(Counter(draft.tier for draft in drafts)),
+            "model": (
+                None if assist is None else {"model": assist.model_name, **assist.stats.as_dict()}
             ),
         }
         chunks = [artifacts[start : start + 2_000] for start in range(0, len(artifacts), 2_000)]
@@ -318,6 +369,31 @@ class ExecuteSemanticStep:
 
     # -- artifacts ----------------------------------------------------------
     def _confidence(self, engine: RuleEngine, tier: str) -> tuple[ConfidenceBreakdownV1, int]:
+        if tier in _MODEL_TIERS:
+            weights = engine._policy.get("model_scores", {}).get(tier, {})
+            processor = int(weights.get("processor_bp", 8_000))
+            evidence = int(weights.get("evidence_bp", 10_000))
+            source = int(weights.get("source_bp", 9_000))
+            consistency = int(weights.get("consistency_bp", 8_000))
+            raw = (40 * processor + 30 * evidence + 15 * source + 15 * consistency) // 100
+            agreed = tier == CORROBORATED and bool(
+                engine._policy.get("model_assist", {}).get("accept_on_rule_model_agreement")
+            )
+            # Agreement of two independent processors on verbatim evidence is the
+            # policy's calibration rule; anything else stays capped below acceptance.
+            decision = raw if agreed else min(raw, 8_999)
+            return (
+                ConfidenceBreakdownV1(
+                    processor_bp=processor,
+                    evidence_bp=evidence,
+                    source_bp=source,
+                    consistency_bp=consistency,
+                    raw_score_bp=raw,
+                    decision_score_bp=decision,
+                    calibration_state="CALIBRATED" if agreed else "UNCALIBRATED",
+                ),
+                decision,
+            )
         if tier == DETERMINISTIC:
             return (
                 ConfidenceBreakdownV1(
@@ -358,6 +434,7 @@ class ExecuteSemanticStep:
         engine: RuleEngine,
         binding: SemanticPolicyBindingV1,
         created_at: datetime,
+        model_binding: SemanticPolicyBindingV1 | None = None,
     ) -> tuple[
         list[ExactSemanticArtifactRefV1],
         list[tuple[str, SemanticArtifactReadResponseV1]],
@@ -394,11 +471,18 @@ class ExecuteSemanticStep:
             state: Literal["ACCEPTED", "REVIEW_REQUIRED", "REJECTED"]
             if reasons:
                 state = "REJECTED"
-            elif draft.tier == DETERMINISTIC:
+            elif draft.tier == DETERMINISTIC or (
+                draft.tier == CORROBORATED and confidence.calibration_state == "CALIBRATED"
+            ):
                 state = "ACCEPTED"
             else:
                 state = "REVIEW_REQUIRED"
-                reasons.append("HEURISTIC_RULE_REQUIRES_REVIEW")
+                reasons.append(_REVIEW_REASON.get(draft.tier, "HEURISTIC_RULE_REQUIRES_REVIEW"))
+            draft_binding = (
+                model_binding
+                if model_binding is not None and draft.tier in _MODEL_TIERS
+                else binding
+            )
             disposition = ReviewDispositionV1(
                 state=state,
                 reason_codes=tuple(dict.fromkeys([*reasons, draft.rule_id])),
@@ -439,7 +523,7 @@ class ExecuteSemanticStep:
                     "evidence": _json(evidence_bindings),
                     "confidence": _json(confidence),
                     "disposition": _json(disposition),
-                    "binding": _json(binding),
+                    "binding": _json(draft_binding),
                     "payload": None if payload is None else payload.payload_checksum,
                     "extra": _json(extra),
                 },
@@ -480,7 +564,7 @@ class ExecuteSemanticStep:
                     "support_coverage_bp": 10_000 if evidence_bindings else 0,
                     "confidence": confidence,
                     "disposition": disposition,
-                    "binding": binding,
+                    "binding": draft_binding,
                     "artifact_checksum": checksum,
                     "created_at": created_at,
                     **extra,
@@ -508,8 +592,12 @@ class ExecuteSemanticStep:
                 "content": content,
                 "kind": draft.kind.value,
                 "semantic_key": draft.semantic_key,
+                "tier": draft.tier,
                 "disposition": state,
                 "reference": reference.model_dump(mode="json"),
+                # Index columns for "everything about X" reads (profiles).
+                "subject_id": subject.reference.object_id,
+                "object_id": _object_id(draft.extra),
             }
             heads.append((draft.logical_id, head_value))
             final_refs[draft.logical_id] = artifact_exact_ref(organization_id, head_value)

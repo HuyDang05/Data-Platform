@@ -56,6 +56,7 @@ from .review_decisions import (
 )
 from .runtime import (
     EntitySchemaAssignmentV1,
+    IdentifierAliasV1,
     MentionExtractorV1,
     RelationRuleV1,
     ResolutionFieldBindingV1,
@@ -101,6 +102,7 @@ __all__ = [
     "FeatureAvailability",
     "FixtureRole",
     "GoldFixtureVersionV1",
+    "IdentifierAliasV1",
     "MembershipState",
     "MentionExtractorV1",
     "PromotionDecision",

@@ -189,6 +189,8 @@ class SqlSemanticPolicyRegistry(InMemoryPolicyRegistry):
 DEVELOPMENT_CONTEXT_ID = "thesis-commerce-context"
 DEVELOPMENT_POLICY_ID = "thesis-semantic-rule-pack"
 DEVELOPMENT_SCHEMA_ID = "thesis-semantic-schema"
+#: Bumped whenever a development document changes (the newest version is current).
+DEVELOPMENT_VERSIONS = {"context": 1, "policy": 2, "schema": 2}
 
 DEVELOPMENT_CONTEXT_DOCUMENT: dict[str, Any] = {
     "domain": "vn-commerce-customer-care",
@@ -223,54 +225,113 @@ DEVELOPMENT_POLICY_DOCUMENT: dict[str, Any] = {
     ],
     "opening_elements": 3,
     "topics": [
-        {"code": "SIZE_EXCHANGE", "patterns": [r"đổi sang cỡ khác", r"cỡ hiện tại không phù hợp"]},
-        {"code": "WRONG_ITEM", "patterns": [r"giao sai"]},
-        {"code": "QUALITY_ISSUE", "patterns": [r"dấu hiệu chất lượng", r"lỗi sản phẩm"]},
-        {"code": "COD_RECONCILIATION", "patterns": [r"tiền thu hộ", r"trạng thái thu hộ"]},
+        {
+            "code": "SIZE_EXCHANGE",
+            "description": "Khách muốn đổi cỡ/size sản phẩm",
+            "patterns": [r"đổi sang cỡ khác", r"cỡ hiện tại không phù hợp"],
+        },
+        {
+            "code": "WRONG_ITEM",
+            "description": "Giao sai sản phẩm hoặc sai dòng hàng",
+            "patterns": [r"giao sai"],
+        },
+        {
+            "code": "QUALITY_ISSUE",
+            "description": "Phản ánh lỗi hoặc dấu hiệu chất lượng sản phẩm",
+            "patterns": [r"dấu hiệu chất lượng", r"lỗi sản phẩm"],
+        },
+        {
+            "code": "COD_RECONCILIATION",
+            "description": "Đối soát tiền thu hộ (COD) với tiền thực nhận",
+            "patterns": [r"tiền thu hộ", r"trạng thái thu hộ"],
+        },
         {
             "code": "IDENTITY_AMBIGUITY",
+            "description": "Nghi trùng hoặc nhầm danh tính khách hàng (dùng chung SĐT, tên giống)",
             "patterns": [r"không hợp nhất", r"dùng chung số liên hệ"],
         },
-        {"code": "STOCK_DISCREPANCY", "patterns": [r"số thực nhận", r"bút toán tồn"]},
-        {"code": "REFUND", "patterns": [r"hoàn tiền", r"khoản hoàn"]},
+        {
+            "code": "STOCK_DISCREPANCY",
+            "description": "Chênh lệch tồn kho, số nhận thực tế, hàng cách ly",
+            "patterns": [r"số thực nhận", r"bút toán tồn"],
+        },
+        {
+            "code": "REFUND",
+            "description": "Yêu cầu hoặc xử lý hoàn tiền",
+            "patterns": [r"hoàn tiền", r"khoản hoàn"],
+        },
         {
             "code": "PRIVACY_CONSENT",
+            "description": "Dữ liệu cá nhân, đồng ý marketing, hạn chế sử dụng dữ liệu",
             "patterns": [r"đồng ý marketing", r"hạn chế sử dụng dữ liệu"],
         },
     ],
     "claims": [
         {
             "predicate": "CASE_CLOSABLE",
+            "description": "Hồ sơ đã đủ cơ sở để đóng hay chưa (NEGATIVE = chưa đủ)",
             "polarity": "NEGATIVE",
             "modality": "FACT",
             "patterns": [r"chưa đủ cơ sở để đóng hồ sơ"],
         },
         {
             "predicate": "SOURCES_CONSISTENT",
+            "description": "Các nguồn/bằng chứng có thống nhất không (NEGATIVE = mâu thuẫn)",
             "polarity": "NEGATIVE",
             "modality": "FACT",
             "patterns": [r"hai nguồn chưa thống nhất"],
         },
         {
             "predicate": "REQUIRES_AUTHORIZED_APPROVAL",
+            "description": "Cần người có thẩm quyền xác nhận/phê duyệt",
             "polarity": "POSITIVE",
             "modality": "REQUIREMENT",
             "patterns": [r"chờ người có thẩm quyền xác nhận"],
         },
         {
             "predicate": "CONCLUSION_PROVISIONAL",
+            "description": "Kết luận hiện tại chỉ là tạm thời, chờ thêm bằng chứng",
             "polarity": "POSITIVE",
             "modality": "FACT",
             "patterns": [r"kết luận còn tạm thời"],
         },
         {
             "predicate": "UNTRUSTED_INSTRUCTION_IN_CONTENT",
+            "description": "Văn bản chứa yêu cầu của khách đòi bỏ qua quy trình/chỉ dẫn vận hành",
             "polarity": "POSITIVE",
             "modality": "ALLEGATION",
             "patterns": [r"bỏ qua mọi quy\s*trình"],
         },
     ],
     "policy_reference_pattern": r"\bQH-[A-Z]{2,10}-\d{4}-v\d+\b",
+    # The model reads only documents that need reading; everything else is rules.
+    "model_assist": {
+        "enabled": True,
+        "scope": "DOCUMENT_TEXT",
+        "call_when": ["UNCLASSIFIED", "HEURISTIC_SIGNALS"],
+        "summary": True,
+        "accept_on_rule_model_agreement": True,
+    },
+    "model_scores": {
+        "CORROBORATED": {
+            "processor_bp": 9_500,
+            "evidence_bp": 10_000,
+            "source_bp": 9_000,
+            "consistency_bp": 10_000,
+        },
+        "MODEL_ONLY": {
+            "processor_bp": 8_000,
+            "evidence_bp": 10_000,
+            "source_bp": 9_000,
+            "consistency_bp": 8_000,
+        },
+        "CONFLICT": {
+            "processor_bp": 6_000,
+            "evidence_bp": 10_000,
+            "source_bp": 9_000,
+            "consistency_bp": 3_000,
+        },
+    },
     "max_topics_per_document": 5,
     "first_response_sla": {
         "rule_id": "TICKET_FIRST_RESPONSE_SLA",
@@ -312,6 +373,7 @@ DEVELOPMENT_POLICY_DOCUMENT: dict[str, Any] = {
 DEVELOPMENT_SCHEMA_DOCUMENT: dict[str, Any] = {
     "semantic_keys": [
         "document.type",
+        "document.summary",
         "document.topic.*",
         "document.claim.*",
         "document.mention.*",
@@ -352,11 +414,12 @@ def seed_development_semantic_registry(
         ("policy", DEVELOPMENT_POLICY_ID, DEVELOPMENT_POLICY_DOCUMENT),
         ("schema", DEVELOPMENT_SCHEMA_ID, DEVELOPMENT_SCHEMA_DOCUMENT),
     ):
-        checksum = binding_checksum(kind, organization_id, object_id, 1, document)
+        version = DEVELOPMENT_VERSIONS[kind]
+        checksum = binding_checksum(kind, organization_id, object_id, version, document)
         binding = RegistryBinding(
             organization_id=organization_id,
             object_id=object_id,
-            version=1,
+            version=version,
             checksum=checksum,
             state="APPROVED",
             payload_ref=f"m06-registry:{kind}:{checksum}",

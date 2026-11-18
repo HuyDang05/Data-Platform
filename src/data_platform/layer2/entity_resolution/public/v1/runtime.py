@@ -65,6 +65,57 @@ class RelationRuleV1(StrictContract):
     )
 
 
+_ALIAS_FIELD = re.compile(r"\{([a-z][a-z0-9_]{0,31})\}")
+
+
+class IdentifierAliasV1(StrictContract):
+    """Deterministic rewrite of one identifier spelling into its system form.
+
+    ``pattern`` must fully match the normalized mention and name every group
+    the ``template`` uses; ``zero_pad`` left-pads a digit group to a width
+    (``{"sequence": 7}`` turns ``000097`` into ``0000097``).
+    """
+
+    alias_id: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    pattern: str = Field(min_length=1, max_length=256)
+    template: str = Field(min_length=1, max_length=128)
+    zero_pad: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def template_is_bound(self) -> "IdentifierAliasV1":
+        try:
+            compiled = re.compile(self.pattern)
+        except re.error as error:
+            raise ValueError("identifier alias pattern does not compile") from error
+        names = set(compiled.groupindex)
+        used = set(_ALIAS_FIELD.findall(self.template))
+        if not used or not used <= names:
+            raise ValueError("identifier alias template must use named groups of its pattern")
+        if not set(self.zero_pad) <= used or any(
+            not 1 <= width <= 32 for width in self.zero_pad.values()
+        ):
+            raise ValueError("identifier alias padding must target template groups (1-32)")
+        if _ALIAS_FIELD.sub("", self.template).count("{") or "}" in _ALIAS_FIELD.sub(
+            "", self.template
+        ):
+            raise ValueError("identifier alias template has an unbound placeholder")
+        return self
+
+    def apply(self, value: str) -> str | None:
+        """The system spelling of ``value``, or ``None`` when it does not apply."""
+        match = re.fullmatch(self.pattern, value)
+        if match is None:
+            return None
+        groups = {name: match.group(name) or "" for name in match.re.groupindex}
+        for name, width in self.zero_pad.items():
+            digits = groups.get(name, "")
+            if not digits.isdigit():
+                return None
+            groups[name] = str(int(digits)).rjust(width, "0")
+        alias = _ALIAS_FIELD.sub(lambda item: groups[item.group(1)], self.template)
+        return None if alias == value else alias
+
+
 class MentionExtractorV1(StrictContract):
     """Policy-bound, deterministic identifier mention extraction from document text.
 
@@ -79,6 +130,14 @@ class MentionExtractorV1(StrictContract):
     source_path: str = Field(default="/text", min_length=1, max_length=512)
     pattern: str = Field(min_length=1, max_length=256)
     normalization: Literal["AS_IS", "UPPER", "LOWER", "PHONE_E164"] = "AS_IS"
+    # Policy-declared alternative spellings of the same identifier (e.g. a
+    # document writes QH-ORD-2026-000097 for the system key QH-ORD-0000097).
+    # The surface form stays the mention value and evidence; aliases are only
+    # extra lookup keys for relation matching.  Omitted when empty so stored
+    # assignment checksums of earlier policies do not change.
+    aliases: tuple["IdentifierAliasV1", ...] = Field(
+        default=(), max_length=8, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def pattern_compiles(self) -> "MentionExtractorV1":

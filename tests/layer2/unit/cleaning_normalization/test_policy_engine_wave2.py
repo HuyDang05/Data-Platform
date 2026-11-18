@@ -116,9 +116,7 @@ def test_development_catalog_can_bind_the_active_workflow_policy() -> None:
 
 
 def test_development_catalog_wildcard_policy_is_safe_for_local_tenants() -> None:
-    catalog = build_development_policy_catalog(
-        "*", workflow_policy_id="thesis-m01-m05-v1"
-    )
+    catalog = build_development_policy_catalog("*", workflow_policy_id="thesis-m01-m05-v1")
 
     assignment = catalog.resolve(
         "thesis-org",

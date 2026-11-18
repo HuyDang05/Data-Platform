@@ -42,4 +42,3 @@ def test_current_entry_points_do_not_repeat_superseded_skeleton_claims() -> None
         contents = path.read_text(encoding="utf-8")
         for stale_claim in forbidden:
             assert stale_claim not in contents, f"{path}: stale claim: {stale_claim}"
-

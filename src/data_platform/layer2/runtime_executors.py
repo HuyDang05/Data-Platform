@@ -2344,14 +2344,19 @@ class SemanticEnrichmentStepExecutor:
         ensure_registry: Callable[[str], None] | None = None,
         heartbeat: Callable[[ProcessingStepCommandV1], None] | None = None,
         mode: str = "RULE_ONLY",
+        model_profile: Callable[[str], tuple[str, Any]] | None = None,
     ) -> None:
         if getattr(runtime, "execute", None) is None:
             raise ValueError("L2-M06-EXECUTION-NOT-COMPOSED")
+        if mode != "RULE_ONLY" and model_profile is None:
+            raise ValueError("L2-M06-MODEL-PROFILE-REQUIRED")
         self.runtime = runtime
         self.registry = registry
         self.ensure_registry = ensure_registry
         self.heartbeat = heartbeat
         self.mode = mode
+        #: organization -> (profile checksum, ModelProfile) pinned for the step.
+        self.model_profile = model_profile
 
     def __call__(self, command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
         from data_platform.layer2.processing_workflow.public.v2.references import (
@@ -2422,6 +2427,24 @@ class SemanticEnrichmentStepExecutor:
                         schema_name=f"data-platform.l2.m06.{kind}",
                         schema_version="1.0",
                         checksum=binding.checksum,
+                    ),
+                )
+            )
+        if self.mode != "RULE_ONLY" and self.model_profile is not None:
+            profile_checksum, profile = self.model_profile(organization_id)
+            self.registry.register_profile(profile_checksum, profile)
+            inputs.append(
+                RoleBoundRefV1(
+                    role=InputRole.MODEL_PROFILE,
+                    reference=ExactRefV1(
+                        owner="L2-M06",
+                        kind="MODEL_PROFILE",
+                        organization_id=organization_id,
+                        object_id=str(profile.profile_id)[:128],
+                        version=1,
+                        schema_name="data-platform.l2.m06.model-profile",
+                        schema_version="1.0",
+                        checksum=profile_checksum,
                     ),
                 )
             )

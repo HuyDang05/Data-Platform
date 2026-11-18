@@ -41,6 +41,7 @@ from data_platform.layer2.processing_workflow.public.v1 import (
 )
 from data_platform.layer2.publication.composition import PublicationRuntime
 
+from . import semantic_profiles
 from .application import GatewayService, GatewayUnavailable
 from .entity_explorer import EntityExplorer, ExplorerAsset, ExplorerSources
 from .layer2_capabilities import REASON_MESSAGES_VI
@@ -84,6 +85,7 @@ class Layer2ManagementFacade:
         m07_reader: Any | None = None,
         semantic_runtime: Any | None = None,
         semantic_registry: Any | None = None,
+        semantic_model: dict[str, Any] | None = None,
         explorer_cache_root: Path | None = None,
     ) -> None:
         self._workflow = workflow
@@ -120,8 +122,11 @@ class Layer2ManagementFacade:
         )
         self._semantic_runtime = semantic_runtime
         self._semantic_registry = semantic_registry
+        self._semantic_model = dict(semantic_model or {"status": "DISABLED", "mode": "RULE_ONLY"})
         self._semantic_heads: dict[str, tuple[int, list[dict[str, Any]]]] = {}
         self._m05_asset_names: dict[str, dict[str, dict[str, str]]] = {}
+        self._semantic_index: dict[str, semantic_profiles.HeadIndex] = {}
+        self._semantic_files: dict[str, tuple[tuple[str, ...], dict[str, str], dict[str, str]]] = {}
         self._m05_observations: dict[str, tuple[datetime, int, int]] = {}
         self._publication = publication_runtime
         self._environment_profile = environment_profile
@@ -1533,6 +1538,9 @@ class Layer2ManagementFacade:
                 else "EXTEND_RUN"
                 if "DISABLED" in activation
                 and run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}
+                else "RERUN_M06"
+                if activation == {"MANUAL"}
+                and run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"}
                 else None
             )
             if not m05:
@@ -1541,7 +1549,7 @@ class Layer2ManagementFacade:
                 reason = "ENTITY_RESOLUTION_INCOMPLETE"
             elif m06_active:
                 reason = "SEMANTIC_ENRICHMENT_STARTED"
-            elif m06 and m06_succeeded == len(m06):
+            elif m06 and m06_succeeded == len(m06) and mode != "RERUN_M06":
                 reason = "SEMANTIC_ENRICHMENT_COMPLETED"
             elif mode is None:
                 reason = "RUN_NOT_ELIGIBLE"
@@ -1563,6 +1571,13 @@ class Layer2ManagementFacade:
                     "start_mode": mode,
                     "ready": reason is None,
                     "blocking_reason": reason,
+                    # Re-run M05 (+ M06 afterwards) on a finished run, e.g. after
+                    # an M05 policy change such as identifier aliases.
+                    "can_refresh_m05": bool(m05)
+                    and bool(m06)
+                    and m05_succeeded == len(m05)
+                    and not m06_active
+                    and run.state in {"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"},
                 }
             )
         registry = self._semantic_registry
@@ -1573,14 +1588,19 @@ class Layer2ManagementFacade:
         return {
             "available": self._semantic_runtime is not None
             and getattr(self._workflow, "start_semantic_enrichment", None) is not None,
-            "mode": "RULE_ONLY",
+            "mode": self._semantic_model.get("mode", "RULE_ONLY"),
+            "model": self._semantic_model,
             "items": items,
             "ready_sources": sum(bool(item["ready"]) for item in items),
             "bindings": bindings,
         }
 
     def start_semantic_enrichment(
-        self, organization_id: str, run_ids: tuple[str, ...]
+        self,
+        organization_id: str,
+        run_ids: tuple[str, ...],
+        *,
+        refresh_entity_resolution: bool = False,
     ) -> dict[str, Any]:
         self._require_semantic()
         start = getattr(self._workflow, "start_semantic_enrichment", None)
@@ -1589,7 +1609,12 @@ class Layer2ManagementFacade:
                 "L2-M06-NOT-CONFIGURED", "semantic enrichment gate is not composed", 503
             )
         try:
-            outcome = start(organization_id, tuple(UUID(item) for item in run_ids))
+            identifiers = tuple(UUID(item) for item in run_ids)
+            outcome = (
+                start(organization_id, identifiers, refresh_entity_resolution=True)
+                if refresh_entity_resolution
+                else start(organization_id, identifiers)
+            )
         except (ValueError, WorkflowError) as exc:
             code = exc.code if isinstance(exc, WorkflowError) else "L2-M06-INVALID-RUN-ID"
             raise GatewayUnavailable(code, REASON_MESSAGES_VI.get(code, code), 422) from exc
@@ -1653,6 +1678,8 @@ class Layer2ManagementFacade:
         overall: Counter[str] = Counter()
         artifacts: Counter[str] = Counter()
         dispositions: Counter[str] = Counter()
+        tiers: Counter[str] = Counter()
+        model_usage: Counter[str] = Counter()
         for run_item in runs:
             summary: Counter[str] = Counter()
             for step_item in run_item["steps"]:
@@ -1665,6 +1692,22 @@ class Layer2ManagementFacade:
                     artifacts[str(key)] += int(value)
                 for key, value in (result.get("by_disposition") or {}).items():
                     dispositions[str(key)] += int(value)
+                for key, value in (result.get("by_tier") or {}).items():
+                    tiers[str(key)] += int(value)
+                model = result.get("model") or {}
+                step_item["model"] = model or None
+                for key in (
+                    "asked",
+                    "calls",
+                    "cache_hits",
+                    "skipped_budget",
+                    "skipped_circuit",
+                    "failures",
+                    "rejected_items",
+                    "input_tokens",
+                    "output_tokens",
+                ):
+                    model_usage[key] += int(model.get(key, 0) or 0)
                 state = step_item["state"]
                 bucket = (
                     "succeeded"
@@ -1711,6 +1754,8 @@ class Layer2ManagementFacade:
             },
             "artifacts_by_kind": dict(artifacts),
             "artifacts_by_disposition": dict(dispositions),
+            "artifacts_by_tier": dict(tiers),
+            "model": {**self._semantic_model, "usage": dict(model_usage)},
             "runs": runs,
         }
 
@@ -1767,6 +1812,8 @@ class Layer2ManagementFacade:
                 Counter(f"{row.get('kind')}:{row.get('disposition')}" for row in rows)
             ),
             "by_semantic_key": dict(by_key.most_common()),
+            "by_tier": dict(Counter(str(row.get("tier") or "UNKNOWN") for row in rows)),
+            "model": self._semantic_model,
             "policy": policy,
         }
 
@@ -1803,10 +1850,21 @@ class Layer2ManagementFacade:
                 or self._semantic_object_id(bodies.get(str(row["artifact_id"]))) == subject_id
             ]
         window = selected[offset : offset + limit]
+        items = self._semantic_load(organization_id, [str(row["artifact_id"]) for row in window])
+        return {
+            "items": items,
+            "total": len(selected),
+            "next_offset": offset + limit if offset + limit < len(selected) else None,
+        }
+
+    def _semantic_load(self, organization_id: str, artifact_ids: list[str]) -> list[dict[str, Any]]:
+        """Artifact projections (body + payload) in the order asked, one round trip each."""
+        unique = list(dict.fromkeys(artifact_ids))
+        if not unique:
+            return []
+        runtime = self._require_semantic()
         with runtime.uow_factory() as uow:
-            bodies = uow.store.get_many(
-                "artifacts", organization_id, tuple(str(row["artifact_id"]) for row in window)
-            )
+            bodies = uow.store.get_many("artifacts", organization_id, tuple(unique))
             payload_ids: list[str] = []
             for value in bodies.values():
                 artifact = self._semantic_body(value).get("artifact", {})
@@ -1818,18 +1876,134 @@ class Layer2ManagementFacade:
                 if payload_ids
                 else {}
             )
-        items = [
-            self._semantic_projection(
-                organization_id, self._semantic_body(bodies.get(str(row["artifact_id"]))), payloads
-            )
-            for row in window
-            if bodies.get(str(row["artifact_id"])) is not None
+        return [
+            self._semantic_projection(organization_id, self._semantic_body(bodies[item]), payloads)
+            for item in unique
+            if bodies.get(item) is not None
         ]
+
+    # -- enriched profiles -------------------------------------------------
+    def _semantic_file_map(self, organization_id: str) -> tuple[dict[str, str], dict[str, str]]:
+        """(M04 batch id -> asset id, asset id -> file name) over the latest runs."""
+        entries = self._m06_runs(organization_id)
+        key = tuple(sorted(str(entry["run"].run_id) for entry in entries))
+        cached = self._semantic_files.get(organization_id)
+        if cached is not None and cached[0] == key:
+            return cached[1], cached[2]
+        batches: dict[str, str] = {}
+        names: dict[str, str] = {}
+        with self._workflow.uow_factory() as uow:
+            for entry in entries:
+                nodes = entry["nodes"]
+                for step in uow.store.list_steps(organization_id, entry["run"].run_id):
+                    node = nodes.get(step.node_key)
+                    if node is None or node.target_module != "L2-M04":
+                        continue
+                    for artifact in step.output_artifacts:
+                        batches[str(artifact.artifact_id)] = str(node.asset_id)
+                for asset_id, asset in entry["assets"].items():
+                    name = str(asset.get("display_name") or asset_id)
+                    if name.lower().endswith(".pdf"):
+                        names[str(asset_id)] = name
+        self._semantic_files[organization_id] = (key, batches, names)
+        return batches, names
+
+    def _semantic_head_index(self, organization_id: str) -> semantic_profiles.HeadIndex:
+        rows = self._semantic_head_rows(organization_id)
+        batches, _ = self._semantic_file_map(organization_id)
+        cached = self._semantic_index.get(organization_id)
+        if cached is not None and cached.count == len(rows):
+            return cached
+        missing = [row for row in rows if "subject_id" not in row]
+        if missing:
+            # Heads written before the index columns existed: read the bodies once.
+            index = self._explorer_index(organization_id)
+            assets_by_checksum = (
+                {}
+                if index is None
+                else {
+                    member.output_checksum: str(member.asset_id)
+                    for member in index.members.values()
+                    if member.asset_id is not None
+                }
+            )
+            runtime = self._require_semantic()
+            batches = dict(batches)
+            for start in range(0, len(missing), 2_000):
+                chunk = missing[start : start + 2_000]
+                with runtime.uow_factory() as uow:
+                    bodies = uow.store.get_many(
+                        "artifacts",
+                        organization_id,
+                        tuple(str(row["artifact_id"]) for row in chunk),
+                    )
+                for row in chunk:
+                    body = bodies.get(str(row["artifact_id"]))
+                    artifact = self._semantic_body(body).get("artifact", {})
+                    subject = (artifact.get("subject") or {}).get("reference", {})
+                    row["subject_id"] = subject.get("object_id")
+                    row["object_id"] = self._semantic_object_id(body) or (
+                        artifact.get("linked_entity") or {}
+                    ).get("object_id")
+                    asset = assets_by_checksum.get(str(subject.get("checksum")))
+                    if asset is not None and "source_batch_id" not in row:
+                        row["source_batch_id"] = f"asset:{asset}"
+                        batches[f"asset:{asset}"] = asset
+        built = semantic_profiles.build_head_index(rows, batches, len(rows))
+        self._semantic_index[organization_id] = built
+        return built
+
+    def _explorer_index(self, organization_id: str) -> Any:
+        explorer = self._explorer
+        if explorer is None:
+            return None
+        return explorer._index(organization_id)
+
+    def semantic_profile_search(self, organization_id: str, query: str) -> dict[str, Any]:
+        self._require_semantic()
+        _, names = self._semantic_file_map(organization_id)
+        index = self._explorer_index(organization_id)
         return {
-            "items": items,
-            "total": len(selected),
-            "next_offset": offset + limit if offset + limit < len(selected) else None,
+            "items": semantic_profiles.search(index, names, query),
+            "explorer_ready": index is not None,
         }
+
+    def semantic_entity_profile(self, organization_id: str, entity_id: str) -> dict[str, Any]:
+        self._require_semantic()
+        index = self._explorer_index(organization_id)
+        if index is None:
+            raise GatewayUnavailable(
+                "L2-M05-EXPLORER-NOT-READY",
+                "Chỉ mục thực thể M05 đang được dựng, hãy thử lại sau ít phút.",
+                409,
+            )
+        heads = self._semantic_head_index(organization_id)
+        _, names = self._semantic_file_map(organization_id)
+        profile = semantic_profiles.entity_profile(
+            index,
+            entity_id,
+            heads,
+            lambda ids: self._semantic_load(organization_id, ids),
+            names,
+        )
+        if profile is None:
+            raise GatewayUnavailable("L2-M06-PROFILE-NOT-FOUND", "Không tìm thấy thực thể.", 404)
+        return profile
+
+    def semantic_document_profile(self, organization_id: str, asset_id: str) -> dict[str, Any]:
+        self._require_semantic()
+        heads = self._semantic_head_index(organization_id)
+        _, names = self._semantic_file_map(organization_id)
+        profile = semantic_profiles.document_profile(
+            self._explorer_index(organization_id),
+            asset_id,
+            heads,
+            lambda ids: self._semantic_load(organization_id, ids),
+            names,
+        )
+        if profile is None:
+            raise GatewayUnavailable("L2-M06-PROFILE-NOT-FOUND", "Không tìm thấy tài liệu.", 404)
+        return profile
 
     @staticmethod
     def _semantic_body(value: Any) -> dict[str, Any]:
@@ -1922,6 +2096,11 @@ class Layer2ManagementFacade:
                 else None
             ),
             "value": (stored or {}).get("value") if isinstance(stored, dict) else None,
+            "processors": (
+                ((stored or {}).get("value") or {}).get("processors")
+                if isinstance(stored, dict) and isinstance(stored.get("value"), dict)
+                else None
+            ),
             "details": {
                 key: artifact.get(key)
                 for key in (

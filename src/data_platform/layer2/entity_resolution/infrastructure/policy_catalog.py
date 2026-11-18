@@ -21,6 +21,7 @@ from data_platform.layer2.entity_resolution.public.v1 import (
     EntityType,
     FixtureRole,
     GoldFixtureVersionV1,
+    IdentifierAliasV1,
     MentionExtractorV1,
     PromotionDecision,
     RelationRuleV1,
@@ -789,7 +790,7 @@ COMMERCE_RESOLUTION_SCHEMA_VERSION = "1.1"
 #: Schema 1.2 types every commerce collection by what it is in the entity
 #: model instead of treating every collection as CUSTOMER.
 TYPED_COMMERCE_SCHEMA_VERSION = "1.2"
-DOCUMENT_MENTION_SCHEMA_VERSION = "1.1"
+DOCUMENT_MENTION_SCHEMA_VERSION = "1.2"
 DEVELOPMENT_RESOLUTION_POLICY_ID = "development-m05-resolution"
 DEVELOPMENT_RESOLUTION_POLICY_VERSION = "1.1"
 
@@ -1055,6 +1056,21 @@ def _typed_commerce_schemas() -> dict[str, _SchemaSpec]:
     }
 
 
+def _year_sequence_alias(prefix: str) -> IdentifierAliasV1:
+    """Documents write ``PREFIX-YYYY-NNNNNN``; the systems of record key ``PREFIX-NNNNNNN``.
+
+    Verified on the thesis corpus: every year-form order/ticket that appears
+    next to a customer code resolves, after this rewrite, to an order/ticket
+    of exactly that customer (186/186, no contradiction).
+    """
+    return IdentifierAliasV1(
+        alias_id="YEAR_SEQUENCE_TO_SYSTEM_KEY",
+        pattern=rf"{prefix}-(?P<year>\d{{4}})-(?P<sequence>\d{{6}})",
+        template=prefix + "-{sequence}",
+        zero_pad={"sequence": 7},
+    )
+
+
 def _document_mention_schema() -> tuple[
     tuple[ResolutionFieldBindingV1, ...],
     tuple[RelationRuleV1, ...],
@@ -1125,12 +1141,14 @@ def _document_mention_schema() -> tuple[
             role=role.ORDER_REFERENCE,
             pattern=boundary + r"QH-ORD-(?:\d{4}-\d{6}|\d{7})(?![0-9])",
             normalization="UPPER",
+            aliases=(_year_sequence_alias("QH-ORD"),),
         ),
         MentionExtractorV1(
             extractor_id="TICKET_NUMBER",
             role=role.TICKET_NUMBER,
             pattern=boundary + r"QH-TKT-(?:\d{4}-\d{6}|\d{7})(?![0-9])",
             normalization="UPPER",
+            aliases=(_year_sequence_alias("QH-TKT"),),
         ),
         MentionExtractorV1(
             extractor_id="EMAIL",

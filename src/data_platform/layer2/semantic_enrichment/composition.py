@@ -11,6 +11,7 @@ from data_platform.layer2.semantic_enrichment.application.commands.consume_step 
 from data_platform.layer2.semantic_enrichment.application.commands.execute_step import (
     ExecuteSemanticStep,
 )
+from data_platform.layer2.semantic_enrichment.application.model_assist import ModelAssist
 from data_platform.layer2.semantic_enrichment.application.queries.read_semantics import (
     ReadSemantics,
 )
@@ -46,10 +47,14 @@ def build_semantic_enrichment_runtime(
     entities: EntityReaderPort | None = None,
     model_enabled: bool = False,
     clock: Callable[[], datetime] | None = None,
+    assist: ModelAssist | None = None,
 ) -> SemanticEnrichmentRuntime:
     execute = None
     if entities is not None and callable(getattr(registry, "document", None)):
-        execute = ExecuteSemanticStep(uow_factory, normalization, entities, registry, clock=clock)
+        execute = ExecuteSemanticStep(
+            uow_factory, normalization, entities, registry, clock=clock, assist=assist
+        )
+    model_enabled = model_enabled or assist is not None
     return SemanticEnrichmentRuntime(
         uow_factory,
         normalization,

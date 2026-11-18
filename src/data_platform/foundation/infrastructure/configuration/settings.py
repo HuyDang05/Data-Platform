@@ -16,6 +16,19 @@ _IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 _DATABASE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 
 
+def _decode_key_file(raw: bytes) -> str:
+    """Decode a one-line API key file written by any common Windows editor or shell.
+
+    PowerShell 5.1 ``>`` writes UTF-16 with a BOM, Notepad and ``Out-File`` may add a
+    UTF-8 BOM, and people often paste the key in quotes; none of that is part of the key.
+    """
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16")
+    else:
+        text = raw.decode("utf-8-sig", errors="replace")
+    return text.replace("﻿", "").strip().strip("\"'").strip()
+
+
 class DatabaseIdentity(BaseModel):
     """Credential-free canonical identity of the foundation PostgreSQL database."""
 
@@ -121,6 +134,18 @@ class EnvironmentConfiguration(BaseSettings):
     enable_layer2_production_index: bool = False
     enable_layer2_recovery_worker: bool = False
     enable_layer2_observability: bool = False
+    # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
+    m06_model_provider: Literal["none", "gemini"] = "none"
+    m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
+    m06_model_endpoint: str = Field(
+        default="https://generativelanguage.googleapis.com/v1beta", pattern=r"^https://"
+    )
+    m06_model_api_key_file: Path | None = None
+    m06_model_thinking_level: Literal["NONE", "MINIMAL", "LOW", "MEDIUM", "HIGH"] = "LOW"
+    m06_model_requests_per_minute: int = Field(default=5, ge=1, le=1000)
+    m06_model_daily_request_limit: int = Field(default=200, ge=1, le=100_000)
+    m06_model_max_calls_per_step: int = Field(default=20, ge=1, le=1000)
+    m06_model_timeout_seconds: float = Field(default=60.0, gt=0, le=120)
     management_roles: frozenset[
         Literal["REVIEWER", "OPERATOR", "DATA_STEWARD", "SECURITY_ADMIN"]
     ] = frozenset({"REVIEWER", "OPERATOR"})
@@ -324,6 +349,21 @@ class EnvironmentConfiguration(BaseSettings):
         if self.layer2_encryption_master_key_file is None:
             raise ValueError("Layer 2 encryption master key is not configured")
         return self._read_secret(self.layer2_encryption_master_key_file)
+
+    def m06_model_status(self) -> Literal["DISABLED", "KEY_MISSING", "CONFIGURED"]:
+        """Whether M06 can use its model; never fails startup over an optional key."""
+        if self.m06_model_provider == "none":
+            return "DISABLED"
+        return "CONFIGURED" if self.m06_model_api_key() is not None else "KEY_MISSING"
+
+    def m06_model_api_key(self) -> SecretStr | None:
+        if self.m06_model_provider == "none" or self.m06_model_api_key_file is None:
+            return None
+        path = self.m06_model_api_key_file.resolve()
+        if not path.is_relative_to(self.secret_root.resolve()) or not path.is_file():
+            return None
+        value = _decode_key_file(path.read_bytes())
+        return SecretStr(value) if value else None
 
     def broker_connection_url(self) -> SecretStr:
         """Resolve one runtime broker URL without exposing managed credentials in settings."""

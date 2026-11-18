@@ -228,6 +228,7 @@ class ResolutionRuntimeEngine:
         logical_member_id: str | None = None,
         prior_head: dict[str, Any] | None = None,
         derived: dict[str, tuple[str, str]] | None = None,
+        derived_references: dict[str, tuple[str, ...]] | None = None,
     ) -> RuntimeProfile:
         """Build one member profile.
 
@@ -246,6 +247,9 @@ class ResolutionRuntimeEngine:
             if derived is not None and role in derived:
                 values[role], evidence[role] = derived[role]
                 states[role] = FieldState.VALID.value
+                if derived_references and derived_references.get(role):
+                    # Surface form first, then policy aliases: all are lookup keys.
+                    references[role] = derived_references[role]
                 continue
             bound = by_path.get(binding.canonical_path)
             states[role] = FeatureAvailability.MISSING.value if bound is None else bound.state.value
@@ -361,6 +365,13 @@ class ResolutionRuntimeEngine:
                 occurrences: dict[str, int] = {}
                 for match in pattern.finditer(text):
                     normalized = _normalize_mention(match.group(0), extractor.normalization)
+                    aliases = tuple(
+                        dict.fromkeys(
+                            alias
+                            for rule in extractor.aliases
+                            if (alias := rule.apply(normalized)) is not None
+                        )
+                    )
                     ordinal = occurrences.get(normalized, 0)
                     occurrences[normalized] = ordinal + 1
                     key = f"{extractor.extractor_id}:{normalized}"
@@ -395,6 +406,15 @@ class ResolutionRuntimeEngine:
                                     extractor.role.value: (normalized, evidence),
                                     mention_role: (key, evidence),
                                 },
+                                **(
+                                    {
+                                        "derived_references": {
+                                            extractor.role.value: (normalized, *aliases)
+                                        }
+                                    }
+                                    if aliases
+                                    else {}
+                                ),
                             },
                         )
                     )
