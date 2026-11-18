@@ -6,29 +6,28 @@ import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {
   getM06Artifacts, getSemanticProgress, getSemanticReadiness, getSemanticSummary, startSemanticEnrichment,
-  type M06ArtifactItem, type SemanticProgress, type SemanticReadinessItem, type SemanticSummary,
+  type M06ArtifactItem, type SemanticModelInfo, type SemanticProgress, type SemanticReadinessItem, type SemanticSummary,
 } from '../../../api/management';
 import {fmt} from '../m05/components';
+import {ProfileDrawer, ProfileSearchCard, type ProfileTarget} from './ProfilePanel';
+import {artifactKindMeta, dispositionMeta, processorLabel, referenceLabel, renderValue} from './shared';
 
-export const artifactKindMeta: Record<string, {label: string; color: string; help: string}> = {
-  SEMANTIC_METADATA: {label: 'Siêu dữ liệu', color: 'blue', help: 'Loại tài liệu, chủ đề hồ sơ'},
-  ENRICHMENT_VALUE: {label: 'Giá trị làm giàu', color: 'cyan', help: 'Số đơn, số ticket, phút phản hồi…'},
-  ENTITY_MENTION: {label: 'Nhắc thực thể', color: 'purple', help: 'Mã/SĐT/email trong PDF và liên kết M05'},
-  SEMANTIC_CLAIM: {label: 'Nhận định', color: 'magenta', help: 'Câu khẳng định rút từ văn bản'},
-  RELATIONSHIP_CLAIM: {label: 'Quan hệ', color: 'geekblue', help: 'Quan hệ M05 và tham chiếu chính sách'},
-  DERIVED_ASSESSMENT: {label: 'Đánh giá suy diễn', color: 'gold', help: 'Đúng/vi phạm SLA theo chính sách'},
-};
+export {artifactKindMeta, dispositionMeta, tierMeta} from './shared';
 
-export const dispositionMeta: Record<string, {label: string; color: string}> = {
-  ACCEPTED: {label: 'Chấp nhận tự động', color: 'green'},
-  REVIEW_REQUIRED: {label: 'Cần người duyệt', color: 'orange'},
-  REJECTED: {label: 'Bị loại', color: 'red'},
-  SUPERSEDED: {label: 'Đã thay thế', color: 'default'},
-};
+function ModelBanner({model}: {model?: SemanticModelInfo}) {
+  if (!model || model.status === 'DISABLED') {
+    return <Alert type="info" showIcon title="M06 đang chạy RULE_ONLY (chưa cấu hình model)" description="Mọi kết quả đến từ luật. Cấu hình Gemini để model đọc các tài liệu PDF cần đọc hiểu." style={{marginBottom: 12}} />;
+  }
+  if (model.status === 'KEY_MISSING') {
+    return <Alert type="warning" showIcon title={`Đã chọn ${model.model ?? 'model'} nhưng chưa đọc được API key`} description="Kiểm tra DATA_PLATFORM_M06_MODEL_API_KEY_FILE (file phải nằm trong DATA_PLATFORM_SECRET_ROOT) rồi khởi động lại. Trong lúc đó M06 chạy RULE_ONLY." style={{marginBottom: 12}} />;
+  }
+  return <Alert type="success" showIcon title={`Model ${model.model} đã sẵn sàng (${model.mode})`} description={`Model chỉ được gọi cho tài liệu PDF cần đọc hiểu; giới hạn ${model.requests_per_minute ?? '—'} lời gọi/phút, ${model.daily_request_limit ?? '—'} lời gọi/ngày. Câu trả lời được lưu cache nên chạy lại không tốn quota.`} style={{marginBottom: 12}} />;
+}
 
 const startModeLabel: Record<string, string> = {
   OPEN_GATE: 'Mở cổng M06 của run hiện tại',
   EXTEND_RUN: 'Mở rộng run đã xong (tái dùng M02–M05)',
+  RERUN_M06: 'Chạy lại M06 (tài liệu đã đọc dùng cache, bổ sung phần thiếu)',
 };
 
 const blockingLabel: Record<string, string> = {
@@ -61,9 +60,20 @@ function StartCard() {
       void cache.invalidateQueries({queryKey: ['layer2']});
     },
   });
+  const refresh = useMutation({
+    mutationFn: () => startSemanticEnrichment(selected, {refreshEntityResolution: true}),
+    onSuccess: result => {
+      setSelected([]);
+      void message.success(`Đang chạy lại M05: ${result.dispatched_steps} bước. Khi M05 xong, bấm “Bắt đầu Semantic Enrichment” để chạy M06.`);
+      void cache.invalidateQueries({queryKey: ['layer2']});
+    },
+  });
   const rows = query.data?.items ?? [];
+  const chosen = rows.filter(row => selected.includes(row.run_id));
+  const canStart = chosen.length > 0 && chosen.every(row => row.ready);
+  const canRefresh = chosen.length > 0 && chosen.every(row => row.can_refresh_m05);
   const columns: ColumnsType<SemanticReadinessItem> = [
-    {title: 'Chọn', width: 72, render: (_, row) => <Checkbox aria-label={`Chọn ${row.source_display_name ?? row.run_id}`} disabled={!row.ready} checked={selected.includes(row.run_id)} onChange={event => setSelected(current => event.target.checked ? [...current, row.run_id] : current.filter(item => item !== row.run_id))} />},
+    {title: 'Chọn', width: 72, render: (_, row) => <Checkbox aria-label={`Chọn ${row.source_display_name ?? row.run_id}`} disabled={!row.ready && !row.can_refresh_m05} checked={selected.includes(row.run_id)} onChange={event => setSelected(current => event.target.checked ? [...current, row.run_id] : current.filter(item => item !== row.run_id))} />},
     {title: 'Nguồn', render: (_, row) => <Space orientation="vertical" size={0}><Typography.Text strong>{row.source_display_name ?? row.source_id ?? '—'}</Typography.Text><Typography.Text type="secondary">{row.policy_id}</Typography.Text></Space>},
     {title: 'M05', render: (_, row) => <Progress size="small" aria-label={`Tiến độ M05 của ${row.source_display_name ?? row.run_id}`} percent={row.m05_total ? Math.round(row.m05_succeeded * 100 / row.m05_total) : 0} format={() => `${row.m05_succeeded}/${row.m05_total}`} />},
     {title: 'M06', render: (_, row) => row.m06_total ? `${fmt(row.m06_succeeded)}/${fmt(row.m06_total)}` : '—'},
@@ -72,14 +82,22 @@ function StartCard() {
       : <Tag color={row.blocking_reason === 'SEMANTIC_ENRICHMENT_COMPLETED' ? 'success' : 'default'}>{blockingLabel[row.blocking_reason ?? ''] ?? row.blocking_reason}</Tag>},
   ];
   return <Card title={<Space><PlayCircleOutlined />Khởi chạy Semantic Enrichment</Space>} extra={<Tag color="blue">{query.data?.mode ?? 'RULE_ONLY'}</Tag>}>
+    <ModelBanner model={query.data?.model} />
     <Typography.Paragraph>
       M06 đọc toàn bộ đồ thị M05 (khách hàng, đơn, ticket, mention PDF và quan hệ giữa chúng) cùng bản ghi M04, rồi rút ra siêu dữ liệu, giá trị làm giàu, nhận định và đánh giá. Vì cần đồ thị trọn vẹn, M06 chỉ mở khi M05 của nguồn đã xong. Với run M01–M05 đã hoàn tất, hệ thống tạo một lần chạy mở rộng tái dùng mọi kết quả M02–M05 đã commit — không phải chạy lại từ đầu.
     </Typography.Paragraph>
     {query.data && !query.data.available && <Alert type="warning" showIcon title="Runtime M06 chưa được cấu hình" description="Khởi động lại API và worker sau khi cập nhật mã để nạp M06." style={{marginBottom: 12}} />}
     {query.error && <Alert type="error" showIcon title="Không đọc được trạng thái M06" description={(query.error as Error).message} style={{marginBottom: 12}} />}
     <Table<SemanticReadinessItem> rowKey="run_id" size="small" loading={query.isLoading} dataSource={rows} columns={columns} pagination={false} locale={{emptyText: 'Chưa có run nào'}} />
-    <Button type="primary" loading={launch.isPending} disabled={!selected.length} onClick={() => launch.mutate()} style={{marginTop: 16}}>Bắt đầu Semantic Enrichment ({selected.length} nguồn)</Button>
+    <Space wrap style={{marginTop: 16}}>
+      <Button type="primary" loading={launch.isPending} disabled={!canStart} onClick={() => launch.mutate()}>Bắt đầu Semantic Enrichment ({selected.length} nguồn)</Button>
+      <Button loading={refresh.isPending} disabled={!canRefresh} onClick={() => refresh.mutate()}>Chạy lại M05 + M06 (áp dụng luật M05 mới)</Button>
+    </Space>
+    <Typography.Paragraph type="secondary" style={{marginTop: 8, marginBottom: 0}}>
+      “Chạy lại M05 + M06” dùng khi luật nối thực thể của M05 thay đổi (ví dụ bí danh mã QH-ORD-2026-000097 ↔ QH-ORD-0000097): M02–M04 được tái dùng, M05 chạy lại cho nguồn đã chọn, sau đó mở M06 như bình thường. Model không bị gọi lại cho tài liệu đã đọc (dùng cache).
+    </Typography.Paragraph>
     {launch.error && <Alert type="error" showIcon title="Không thể bắt đầu M06" description={(launch.error as Error).message} style={{marginTop: 12}} />}
+    {refresh.error && <Alert type="error" showIcon title="Không thể chạy lại M05" description={(refresh.error as Error).message} style={{marginTop: 12}} />}
   </Card>;
 }
 
@@ -91,6 +109,9 @@ function ProgressCard({progress}: {progress: SemanticProgress}) {
     <Space wrap style={{marginTop: 8}}>
       {progress.runs.map(run => <Tag key={run.run_id}>{run.source_display_name}: {run.percent}%</Tag>)}
       {progress.steps.failed > 0 && <Tag color="red">{fmt(progress.steps.failed)} bước lỗi</Tag>}
+      {progress.model?.usage && progress.model.status === 'CONFIGURED' && <Tag color="purple">
+        {progress.model.model}: {fmt(progress.model.usage.calls ?? 0)} lời gọi · {fmt(progress.model.usage.cache_hits ?? 0)} dùng cache · {fmt((progress.model.usage.skipped_budget ?? 0) + (progress.model.usage.skipped_circuit ?? 0))} bỏ qua (quota) · {fmt(progress.model.usage.failures ?? 0)} lỗi · {fmt((progress.model.usage.input_tokens ?? 0) + (progress.model.usage.output_tokens ?? 0))} token
+      </Tag>}
     </Space>
     {active.length > 0 && <Table size="small" style={{marginTop: 12}} rowKey="step_run_id" pagination={{pageSize: 8}} dataSource={active} columns={[
       {title: 'Nguồn', dataIndex: 'run'},
@@ -133,37 +154,20 @@ function SummaryCards({summary}: {summary: SemanticSummary}) {
   </>;
 }
 
-function referenceLabel(reference: {label: string | null; object_id: string | null} | null) {
-  if (!reference) return '—';
-  return reference.label ?? (reference.object_id ? `${reference.object_id.slice(0, 12)}…` : '—');
-}
-
-function renderValue(row: M06ArtifactItem) {
-  if (row.kind === 'RELATIONSHIP_CLAIM') return <Typography.Text>{row.details.relation_type} → {referenceLabel(row.object)}</Typography.Text>;
-  if (row.kind === 'ENTITY_MENTION') return <Typography.Text>{row.details.mention_type} · {row.details.link_state === 'LINKED' ? <Tag color="green">Nối tới {referenceLabel(row.linked_entity)}</Tag> : <Tag>Chưa nối</Tag>}</Typography.Text>;
-  if (row.kind === 'SEMANTIC_CLAIM') {
-    const quote = row.value && typeof row.value === 'object' ? (row.value as {quote?: string}).quote : undefined;
-    return <Space orientation="vertical" size={0}><Typography.Text>{row.details.predicate} = {row.details.polarity} ({row.details.modality})</Typography.Text>{quote && <Typography.Text type="secondary">“{quote}”</Typography.Text>}</Space>;
-  }
-  if (row.kind === 'DERIVED_ASSESSMENT') {
-    const value = (row.value ?? {}) as {minutes?: number | null; priority?: string; threshold_minutes?: number | null};
-    return <Typography.Text><Tag color={row.details.conclusion_code === 'BREACHED' ? 'red' : row.details.conclusion_code === 'WITHIN_SLA' ? 'green' : 'default'}>{row.details.conclusion_code}</Tag>{value.minutes ?? '—'} phút / ngưỡng {value.threshold_minutes ?? '—'} ({value.priority ?? '—'})</Typography.Text>;
-  }
-  if (row.value && typeof row.value === 'object' && 'value' in (row.value as object)) return <Typography.Text strong>{String((row.value as {value: unknown}).value)}</Typography.Text>;
-  if (row.value !== null && row.value !== undefined) return <Typography.Text strong>{String(row.value)}</Typography.Text>;
-  return <Typography.Text type="secondary">{row.details.value_state ?? '—'}</Typography.Text>;
-}
-
-function subjectCell(row: M06ArtifactItem) {
+function subjectCell(row: M06ArtifactItem, onOpen: (target: ProfileTarget) => void) {
   const subject = row.subject;
   const label = referenceLabel(subject);
   if (subject.owner === 'L2-M05' && subject.object_kind === 'ENTITY_SNAPSHOT' && subject.object_id) {
-    return <Link to={`/layer2/entities/${encodeURIComponent(subject.object_id)}`}>{label}</Link>;
+    const id = subject.object_id;
+    return <Space size={4} wrap>
+      <Button type="link" style={{padding: 0}} onClick={() => onOpen({kind: 'ENTITY', id})}>{label}</Button>
+      <Link to={`/layer2/entities/${encodeURIComponent(id)}`}>(M05)</Link>
+    </Space>;
   }
   return <Typography.Text>{label}</Typography.Text>;
 }
 
-function ArtifactBrowser({summary}: {summary: SemanticSummary}) {
+function ArtifactBrowser({summary, onOpen}: {summary: SemanticSummary; onOpen: (target: ProfileTarget) => void}) {
   const [kind, setKind] = useState('');
   const [disposition, setDisposition] = useState('');
   const [key, setKey] = useState('');
@@ -176,9 +180,10 @@ function ArtifactBrowser({summary}: {summary: SemanticSummary}) {
   const columns: ColumnsType<M06ArtifactItem> = [
     {title: 'Loại', width: 150, render: (_, row) => <Tag color={artifactKindMeta[row.kind]?.color}>{artifactKindMeta[row.kind]?.label ?? row.kind}</Tag>},
     {title: 'Khóa ngữ nghĩa', dataIndex: 'semantic_key', render: (value: string, row) => <Space orientation="vertical" size={0}><Typography.Text code>{value}</Typography.Text>{row.version > 1 && <Typography.Text type="secondary">phiên bản {row.version}</Typography.Text>}</Space>},
-    {title: 'Đối tượng', render: (_, row) => subjectCell(row)},
+    {title: 'Đối tượng', render: (_, row) => subjectCell(row, onOpen)},
     {title: 'Giá trị / nội dung', render: (_, row) => renderValue(row)},
-    {title: 'Kết luận máy', width: 190, render: (_, row) => <Space orientation="vertical" size={0}><Tag color={dispositionMeta[row.disposition]?.color}>{dispositionMeta[row.disposition]?.label ?? row.disposition}</Tag><Typography.Text type="secondary">điểm {fmt(row.score_bp)} · {row.calibration_state === 'CALIBRATED' ? 'luật tất định' : 'heuristic'}</Typography.Text></Space>},
+    {title: 'Nguồn', width: 120, render: (_, row) => processorLabel(row.processors)},
+    {title: 'Kết luận máy', width: 190, render: (_, row) => <Space orientation="vertical" size={0}><Tag color={dispositionMeta[row.disposition]?.color}>{dispositionMeta[row.disposition]?.label ?? row.disposition}</Tag><Typography.Text type="secondary">điểm {fmt(row.score_bp)} · {row.calibration_state === 'CALIBRATED' ? 'đủ tin cậy' : 'chưa đủ tin cậy'}</Typography.Text></Space>},
   ];
   const keyOptions = [{value: '', label: 'Mọi khóa'}, ...Object.keys(summary.by_semantic_key).map(item => ({value: item, label: `${item} (${fmt(summary.by_semantic_key[item])})`}))];
   return <Space orientation="vertical" style={{width: '100%'}}>
@@ -207,20 +212,23 @@ export function M06ResultsPage() {
     refetchInterval: data => (['RUNNING', 'RUNNING_WITH_FAILURES'].includes(data.state.data?.state ?? '') ? 5_000 : 30_000),
   });
   const summary = useQuery({queryKey: ['layer2', 'm06', 'summary'], queryFn: getSemanticSummary, refetchInterval: 30_000});
+  const [profile, setProfile] = useState<ProfileTarget | null>(null);
   return <div className="page-stack layer2-page">
     <div className="page-heading"><div>
       <Typography.Text className="eyebrow">LAYER 2 · M06 · SEMANTIC ENRICHMENT</Typography.Text>
       <Typography.Title level={1}>Làm giàu ngữ nghĩa</Typography.Title>
       <Typography.Paragraph>M05 trả lời “ai là ai, cái gì nối với cái gì”. M06 đọc nội dung để trả lời “nói về chuyện gì, khẳng định điều gì, có đúng chính sách không”, và gắn mọi kết quả vào các nút của đồ thị M05 kèm bằng chứng truy vết được.</Typography.Paragraph>
-    </div><Space><ExperimentOutlined /><Typography.Text type="secondary">Chế độ RULE_ONLY · chưa dùng LLM</Typography.Text></Space></div>
+    </div><Space><ExperimentOutlined /><Typography.Text type="secondary">{summary.data?.model?.status === 'CONFIGURED' ? `Luật + ${summary.data.model.model} (chỉ cho PDF cần đọc hiểu)` : 'Chế độ RULE_ONLY'}</Typography.Text></Space></div>
     <StartCard />
     {progress.data && progress.data.state !== 'NOT_STARTED' && <ProgressCard progress={progress.data} />}
     {summary.error && <Alert type="info" showIcon title="Chưa có kết quả M06" description={(summary.error as Error).message} />}
     {summary.data && <>
+      <ProfileSearchCard onOpen={setProfile} />
       <SummaryCards summary={summary.data} />
       <Card title={<Space><FileTextOutlined />Artifact ngữ nghĩa</Space>}>
-        <ArtifactBrowser summary={summary.data} />
+        <ArtifactBrowser summary={summary.data} onOpen={setProfile} />
       </Card>
     </>}
+    <ProfileDrawer target={profile} onClose={() => setProfile(null)} onOpen={setProfile} />
   </div>;
 }

@@ -289,10 +289,16 @@ const semanticBase = '/api/management/v1/layer2/semantic-enrichment';
 export type SemanticReadinessItem = {
   run_id: string; source_id: string | null; source_display_name: string | null; run_state: string; policy_id: string;
   m05_total: number; m05_succeeded: number; m06_total: number; m06_pending: number; m06_succeeded: number;
-  start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | null; ready: boolean; blocking_reason: string | null;
+  start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | 'RERUN_M06' | null; ready: boolean; blocking_reason: string | null;
+  can_refresh_m05?: boolean;
+};
+export type SemanticModelInfo = {
+  status: 'DISABLED' | 'KEY_MISSING' | 'CONFIGURED'; provider?: string; model?: string; mode: string;
+  requests_per_minute?: number; daily_request_limit?: number; max_calls_per_step?: number;
+  usage?: Record<string, number>;
 };
 export type SemanticReadiness = {
-  available: boolean; mode: string; items: SemanticReadinessItem[]; ready_sources: number;
+  available: boolean; mode: string; model?: SemanticModelInfo; items: SemanticReadinessItem[]; ready_sources: number;
   bindings: {kind: string; object_id: string; version: number; checksum: string; state: string; current: boolean}[];
 };
 export type SemanticProgressStep = {
@@ -304,11 +310,13 @@ export type SemanticProgress = {
   state: 'NOT_STARTED' | 'WAITING_FOR_START' | 'RUNNING' | 'RUNNING_WITH_FAILURES' | 'SUCCEEDED' | 'FAILED';
   percent: number; steps: EntityResolutionStepCounts;
   artifacts_by_kind: Record<string, number>; artifacts_by_disposition: Record<string, number>;
+  artifacts_by_tier?: Record<string, number>; model?: SemanticModelInfo;
   runs: {run_id: string; source_display_name: string | null; percent: number; summary: Record<string, number>; steps: SemanticProgressStep[]}[];
 };
 export type SemanticSummary = {
   artifacts: number; by_kind: Record<string, number>; by_disposition: Record<string, number>;
   by_kind_disposition: Record<string, number>; by_semantic_key: Record<string, number>;
+  by_tier?: Record<string, number>; model?: SemanticModelInfo;
   policy: {object_id: string; version: number; checksum: string; rule_pack: string | null; topics: string[]; claims: string[]; document_types: string[]; first_response_sla: Record<string, number> | null} | null;
 };
 export type SemanticReference = {owner?: string | null; object_kind?: string | null; object_id: string | null; label: string | null; kind?: string | null};
@@ -316,7 +324,7 @@ export type M06ArtifactItem = {
   artifact_id: string; logical_id: string; version: number; kind: string; semantic_key: string; disposition: string;
   reason_codes: string[]; score_bp: number | null; calibration_state: string | null;
   subject: SemanticReference; object: SemanticReference | null; linked_entity: SemanticReference | null;
-  value: unknown; details: Record<string, string>;
+  value: unknown; processors?: string[] | null; details: Record<string, string>;
   evidence: {owner: string | null; kind: string | null; object_id: string | null; support_role: string | null}[];
   evidence_count: number; created_at: string | null;
 };
@@ -333,8 +341,36 @@ export async function getM06Artifacts(params: {kind?: string; disposition?: stri
   query.set('limit', String(params.limit ?? 25));
   return layer2Request(`${semanticBase}/artifacts?${query.toString()}`) as Promise<{items: M06ArtifactItem[]; total: number; next_offset: number | null}>;
 }
-export async function startSemanticEnrichment(runIds: string[]) {
-  return layer2Request(`${semanticBase}/actions/start`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})}) as Promise<{run_ids: string[]; extended: {from_run_id: string; run_id: string}[]; dispatched_steps: number; outcome: string}>;
+export async function startSemanticEnrichment(runIds: string[], options: {refreshEntityResolution?: boolean} = {}) {
+  const body = options.refreshEntityResolution ? {run_ids: runIds, refresh_entity_resolution: true} : {run_ids: runIds};
+  return layer2Request(`${semanticBase}/actions/start`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)}) as Promise<{run_ids: string[]; extended: {from_run_id: string; run_id: string}[]; dispatched_steps: number; outcome: string}>;
+}
+
+// Enriched profiles: one entity or one document with everything M05/M06 know about it.
+export type ProfileEntityCard = {entity_id: string; entity_type: string; title: string; subtitle: string | null; sources: string[]; golden?: {role: string; value: string | null}[]};
+export type ProfileMention = {
+  asset_id: string; identifier: string | null; aliases: string[]; line: number | null; text: string | null;
+  via_entity?: ProfileEntityCard; direct?: boolean; linked?: ProfileEntityCard[];
+};
+export type ProfileDocument = {
+  asset_id: string; document_name: string; document_type: M06ArtifactItem | null; topics: M06ArtifactItem[]; claims: M06ArtifactItem[];
+  summary: M06ArtifactItem | null; artifacts: number; accepted: number; review_required: number; mentions?: ProfileMention[];
+};
+export type EntityProfile = {
+  kind: 'ENTITY'; entity: ProfileEntityCard; facts: M06ArtifactItem[];
+  related: {relation_type: string; direction: string; entity: ProfileEntityCard; relation_artifact: M06ArtifactItem | null; facts: M06ArtifactItem[]}[];
+  documents: ProfileDocument[];
+};
+export type DocumentProfile = {kind: 'DOCUMENT'; document: ProfileDocument; mentions: ProfileMention[]};
+export type ProfileHit = {kind: 'ENTITY' | 'DOCUMENT'; id: string; title: string; subtitle: string | null; entity_type?: string};
+export async function searchSemanticProfiles(q: string) {
+  return layer2Request(`${semanticBase}/profiles/search?q=${encodeURIComponent(q)}`) as Promise<{items: ProfileHit[]; explorer_ready: boolean}>;
+}
+export async function getEntityProfile(entityId: string) {
+  return layer2Request(`${semanticBase}/profiles/entities/${encodeURIComponent(entityId)}`) as Promise<EntityProfile>;
+}
+export async function getDocumentProfile(assetId: string) {
+  return layer2Request(`${semanticBase}/profiles/documents/${encodeURIComponent(assetId)}`) as Promise<DocumentProfile>;
 }
 export async function startEntityResolution(runIds: string[]) {
   return layer2Request('/api/management/v1/layer2/entity-resolution/actions/start', {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})});
