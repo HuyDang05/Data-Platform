@@ -50,6 +50,27 @@ REASON_MESSAGES_VI = {
     "L2-M06-EXECUTION-FAILED": "Bước M06 lỗi khi thực thi; xem log worker downstream.",
     "L2-M06-CONTRACT-FAILED": "Dữ liệu không thỏa hợp đồng M06; xem log worker downstream.",
     "L2-M06-PERSISTENCE-FAILED": "Không ghi được kết quả M06 vào cơ sở dữ liệu.",
+    "L2-M07-RUNS-REQUIRED": "Hãy chọn ít nhất một tiến trình để chạy M07.",
+    "L2-M07-RUN-NOT-FOUND": "Không tìm thấy tiến trình.",
+    "L2-M07-SNAPSHOT-NOT-FOUND": "Không tìm thấy snapshot của tiến trình.",
+    "L2-M07-NO-DOCUMENTS": (
+        "Tiến trình này không có tài liệu; bước 1 của M07 chỉ chia đoạn tài liệu (PDF)."
+    ),
+    "L2-M07-WORK-NOT-CONFIGURED": "Tiến trình này không có bước M06/M07 cho tài liệu.",
+    "L2-M07-SEMANTICS-INCOMPLETE": (
+        "M06 của các tài liệu chưa hoàn tất; M07 cần kết quả M06 đã chấp nhận trước khi chạy."
+    ),
+    "L2-M07-RUN-NOT-ELIGIBLE": "Tiến trình đang chạy theo chính sách không có cổng M07.",
+    "L2-M07-INVALID-RUN-ID": "Mã tiến trình không hợp lệ.",
+    "L2-M07-NOT-CONFIGURED": "Runtime M07 chưa được cấu hình.",
+    "L2-M07-NORMALIZATION-INPUT-MISSING": "Bước M07 thiếu batch M04 đầu vào.",
+    "L2-M07-SEMANTIC-INPUT-MISSING": "Bước M07 (SEMANTIC_TEXT) thiếu batch M06 đầu vào.",
+    "L2-M07-EXECUTION-FAILED": "Bước M07 lỗi khi thực thi; xem log worker downstream.",
+    "L2-M07-CONTRACT-FAILED": "Dữ liệu không thỏa hợp đồng M07; xem log worker downstream.",
+    "L2-M07-PERSISTENCE-FAILED": "Không ghi được kết quả M07 vào cơ sở dữ liệu.",
+    "L2-M07-UPSTREAM-UNAVAILABLE": "Không đọc được dữ liệu M04/M06 cho bước M07.",
+    "L2-M07-CHUNK-NOT-FOUND": "Không tìm thấy đoạn này.",
+    "L2-M07-INVALID-REQUEST": "Yêu cầu không hợp lệ.",
     "L2-M02-ID-TYPE-MISMATCH": (
         "Kiểu _id thực tế của collection đã thay đổi so với manifest. "
         "Hãy chạy discovery và publish manifest mới; không cần sửa dữ liệu MongoDB."

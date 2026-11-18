@@ -7,6 +7,7 @@ from .commands import (
     DeleteProcess,
     DispatchReadySteps,
     RecoverLeases,
+    StartChunkingEmbedding,
     StartEntityResolution,
     StartSemanticEnrichment,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "DispatchReadySteps",
     "ReadRuns",
     "RecoverLeases",
+    "StartChunkingEmbedding",
     "StartEntityResolution",
     "StartSemanticEnrichment",
 ]

@@ -213,7 +213,7 @@ def test_real_composition_root_registers_extended_workers_only_when_all_ready(
 def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """M07 without M06/M08 stays not-ready; it never activates the full policy."""
+    """An injected M07 runs with the default M06 (M01-M07), never the full M08 policy."""
     monkeypatch.setattr(
         "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
@@ -245,17 +245,21 @@ def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready
     )
     try:
         assert runtime.layer2 is not None and runtime.layer2.module_readiness is not None
-        assert runtime.layer2.module_readiness["L2-M07"].state == "REGISTERED_NOT_READY"
-        assert runtime.layer2.business_runtime_mounted is False
+        readiness = runtime.layer2.module_readiness
+        assert readiness["L2-M06"].state == "READY"
+        assert readiness["L2-M07"].state == "READY"
+        assert readiness["L2-M08"].state == "NOT_CONFIGURED"
+        workflow = runtime.layer2.processing_workflow
+        assert workflow is not None and workflow.start_chunking_embedding is not None
     finally:
         runtime.database.close()
 
 
 @pytest.mark.unit
-def test_m06_alone_activates_the_manual_m01_m06_policy(
+def test_default_m06_and_m07_activate_the_manual_m01_m07_policy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RULE_ONLY M06 is composed by default and may run without M07/M08."""
+    """RULE_ONLY M06 and LEXICAL M07 are composed by default and run without M08."""
     monkeypatch.setattr(
         "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
@@ -273,10 +277,14 @@ def test_m06_alone_activates_the_manual_m01_m06_policy(
         assert runtime.layer2 is not None and runtime.layer2.module_readiness is not None
         readiness = runtime.layer2.module_readiness
         assert readiness["L2-M06"].state == "READY"
-        assert readiness["L2-M07"].state == "NOT_CONFIGURED"
+        assert readiness["L2-M07"].state == "READY"
+        assert readiness["L2-M08"].state == "NOT_CONFIGURED"
         assert runtime.layer2.business_runtime_mounted is True
         workflow = runtime.layer2.processing_workflow
         assert workflow is not None and workflow.start_semantic_enrichment is not None
+        assert workflow.start_chunking_embedding is not None
+        assert "layer2.m07.plan_chunk_set" in runtime.celery.tasks
+        assert runtime.layer2.chunking_embedding is not None
     finally:
         runtime.database.close()
 

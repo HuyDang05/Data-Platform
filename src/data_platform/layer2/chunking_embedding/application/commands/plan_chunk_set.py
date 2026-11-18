@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...domain.errors import M07DomainError, M07ErrorCode
+from ...domain.policies import satisfies_real_gate
 from ...ports.embedding import ProviderCapability
 from ..models import CommandResult, PlanChunkSetCommand
 
@@ -29,7 +30,7 @@ def plan_chunk_set(
             "BLOCKED",
             blocker=capability.blocker or M07ErrorCode.CAPABILITY_UNAVAILABLE.value,
         )
-    if require_real and capability.execution_kind != "REAL_MODEL":
+    if require_real and not satisfies_real_gate(capability.execution_kind):
         return CommandResult(command.command_id, "BLOCKED", blocker="TEST_FAKE_NOT_REAL")
     return CommandResult(command.command_id, "PLANNED")
 

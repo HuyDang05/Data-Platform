@@ -403,3 +403,95 @@ export async function getM04OutputPage(runId: string, artifactId: string, cursor
 }
 export async function getM04OutputSummary(runId: string, artifactId: string) { return m04SummarySchema.parse(await layer2Request(`/api/management/v1/layer2/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(artifactId)}/normalized-summary`)); }
 export async function getM04Observations(runId: string, assetId: string) { return normalizationObservationPageSchema.parse(await layer2Request(`/api/management/v1/layer2/normalization/observations?run_id=${encodeURIComponent(runId)}&asset_id=${encodeURIComponent(assetId)}&page_size=200`)); }
+
+// --- L2-M07 chunking & embedding -------------------------------------------
+const chunkingBase = '/api/management/v1/layer2/chunking-embedding';
+export type ChunkingReadinessItem = {
+  run_id: string; source_id: string | null; source_display_name: string | null; run_state: string; policy_id: string;
+  documents: number; m06_total: number; m06_succeeded: number; m07_total: number; m07_succeeded: number;
+  start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | 'RERUN_M07' | null; ready: boolean; blocking_reason: string | null;
+};
+export type ChunkingProfiles = {
+  lexical: {execution_kind: string; tokenizer: string | null; ready: boolean};
+  dense: {execution_kind: string; profile_id: string; fingerprint: string; dimension: number; ready: boolean} | null;
+};
+export type ChunkingPolicy = {
+  policy_id: string; version: number; checksum: string; input_mode: string; asset_scope: string;
+  chunk: {min_tokens: number; target_tokens: number; hard_max_tokens: number; overlap_tokens: number; max_header_tokens?: number} | null;
+  tokenizer: string | null; analyzer_root: string; synonym_groups: number; masking: string[];
+};
+export type ChunkingReadiness = {
+  available: boolean; policy: ChunkingPolicy | null; profiles: ChunkingProfiles | null;
+  items: ChunkingReadinessItem[]; ready_sources: number;
+};
+export type EmbeddingSet = {
+  embedding_set_id: string; execution_kind: string; profile_id: string; profile_fingerprint: string;
+  representation: 'SPARSE_BM25' | 'DENSE_FLOAT32_L2'; dimension: number; chunk_set_ids: string[];
+  vector_count: number; collection_root: string; sealed_at: string; terms?: number | null;
+};
+export type ChunkingProgressStep = {
+  step_run_id: string; asset_id: string; asset_display_name: string; state: string; attempt: number;
+  error_code: string | null; error_message: string | null; chunks?: number | null; excluded?: number | null;
+  tokens?: number | null; chunk_set_id?: string | null;
+};
+export type ChunkingProgress = {
+  state: 'NOT_STARTED' | 'WAITING_FOR_START' | 'RUNNING' | 'RUNNING_WITH_FAILURES' | 'SUCCEEDED' | 'FAILED';
+  percent: number; steps: EntityResolutionStepCounts; totals: Record<string, number>;
+  embedding_sets: Record<string, EmbeddingSet>;
+  runs: {run_id: string; source_display_name: string | null; percent: number; summary: Record<string, number>; steps: ChunkingProgressStep[]}[];
+};
+export type ChunkLabels = {document_type?: string | null; topics?: string[]; claims?: string[]; policies?: string[]; mentions?: Record<string, number>};
+export type ChunkingSummary = {
+  documents: number; chunks: number; excluded: number; tokens: number; under_min: number; masked: number;
+  with_context: number; chunks_per_document: Record<string, number>;
+  stored: Record<string, number>; embedding_sets: Record<string, EmbeddingSet>; profiles: ChunkingProfiles;
+};
+export type ChunkedDocument = {
+  asset_id: string | null; display_name: string; chunk_set_id: string; chunks: number; excluded: number; tokens: number;
+  under_min: number; masked: number; elements: number; header_dependencies: number; input_mode: string | null;
+  labels: ChunkLabels;
+};
+export type ChunkLine = {element_id: string; line_number: number; role: 'PRIMARY' | 'OVERLAP' | 'DEPENDENCY_CONTEXT'; text: string; masked: number};
+export type ChunkItem = {
+  chunk_id: string; chunk_set_id: string; ordinal: number; input_mode: string; token_count: number; context_token_count: number;
+  under_min_reason: string | null; oversized: boolean; content_state: string; section_path: string[];
+  labels: ChunkLabels | null; line_range: [number, number] | null; text: string; header: string;
+  stats?: {token_count: number; primary_tokens: number; context_tokens: number; header_tokens: number; masked: number; citation_coverage_bp: number; source_coverage_bp: number};
+  lines?: ChunkLine[]; citation_coverage_bp?: number;
+  citation_segments?: {start: number; end: number; kind: string; element_id: string | null}[];
+};
+export type ChunkSetDetail = {
+  chunk_set_id: string; display_name: string | null; asset_id: string | null; input_mode: string | null; labels: ChunkLabels | null;
+  summary: Record<string, unknown> | null; manifest: Record<string, unknown>;
+  chunks: ChunkItem[]; exclusions: {line_number: number; reason_code: string; element_id: string; character_count: number}[];
+};
+export type ChunkSearchMode = 'LEXICAL' | 'DENSE' | 'HYBRID';
+export type ChunkSearchHit = {
+  rank: number; chunk_id: string; chunk_set_id: string; score: number; lexical_score: number | null; dense_score: number | null;
+  matched_terms: string[]; display_name: string | null; asset_id: string | null; line_range: [number, number] | null;
+  labels: ChunkLabels | null; text: string | null; token_count: number | null;
+};
+export type ChunkSearchResult = {
+  query: string; mode: ChunkSearchMode; available_modes: ChunkSearchMode[]; reason: string | null; reason_message: string | null;
+  unknown_terms: string[]; hits: ChunkSearchHit[];
+};
+export async function getChunkingReadiness() { return layer2Request(`${chunkingBase}/readiness`) as Promise<ChunkingReadiness>; }
+export async function getChunkingProgress() { return layer2Request(`${chunkingBase}/progress`) as Promise<ChunkingProgress>; }
+export async function getChunkingSummary() { return layer2Request(`${chunkingBase}/summary`) as Promise<ChunkingSummary>; }
+export async function getChunkedDocuments(params: {q?: string; offset?: number; limit?: number}) {
+  const query = new URLSearchParams({offset: String(params.offset ?? 0), limit: String(params.limit ?? 25)});
+  if (params.q) query.set('q', params.q);
+  return layer2Request(`${chunkingBase}/documents?${query.toString()}`) as Promise<{items: ChunkedDocument[]; total: number; next_offset: number | null}>;
+}
+export async function getChunkSet(chunkSetId: string) { return layer2Request(`${chunkingBase}/chunk-sets/${encodeURIComponent(chunkSetId)}`) as Promise<ChunkSetDetail>; }
+export async function getChunk(chunkId: string) { return layer2Request(`${chunkingBase}/chunks/${encodeURIComponent(chunkId)}`) as Promise<ChunkItem & {display_name: string | null}>; }
+export async function searchChunks(q: string, mode: ChunkSearchMode, limit = 10) {
+  const query = new URLSearchParams({q, mode, limit: String(limit)});
+  return layer2Request(`${chunkingBase}/search?${query.toString()}`) as Promise<ChunkSearchResult>;
+}
+export async function startChunkingEmbedding(runIds: string[]) {
+  return layer2Request(`${chunkingBase}/actions/start`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})}) as Promise<{run_ids: string[]; extended: {from_run_id: string; run_id: string}[]; dispatched_steps: number; outcome: string}>;
+}
+export async function buildChunkingIndex() {
+  return layer2Request(`${chunkingBase}/actions/build-index`, {method: 'POST'}) as Promise<{documents: number; chunk_sets: number; chunks: number; stale_chunk_sets: number; lexical: EmbeddingSet | null; dense: EmbeddingSet | null; dense_configured: boolean}>;
+}

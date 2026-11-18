@@ -61,6 +61,12 @@ from data_platform.foundation.workers.smoke_task import SmokeTaskHandler, regist
 from data_platform.layer1.composition import Layer1Composition, build_layer1_composition
 from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, PublishedAssetV1
 from data_platform.layer1.validation_discovery.infrastructure.db.models import OutboxEventRow
+from data_platform.layer2.chunking_embedding.composition import (
+    build_chunking_embedding_runtime,
+)
+from data_platform.layer2.chunking_embedding.infrastructure.db.store import (
+    SqlM07StoreUnitOfWorkFactory,
+)
 from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     SqlNormalizationUnitOfWorkFactory,
     SqlPolicyRegistry,
@@ -176,6 +182,7 @@ from data_platform.layer2.quality_review.infrastructure.db.unit_of_work import (
 )
 from data_platform.layer2.quality_review.ports.persistence import UnitOfWork as M08UnitOfWork
 from data_platform.layer2.runtime_executors import (
+    ChunkingEmbeddingStepExecutor,
     DocumentExtractionExecutor,
     EntityResolutionExecutor,
     MongoNormalizationExecutor,
@@ -553,6 +560,44 @@ def _build_layer2_runtime(
                 ),
             ),
         )
+    # L2-M07 (SEMANTIC_TEXT chunks + deterministic LEXICAL profile) needs no
+    # external model: compose it from the M04 chunking view (late bound) and
+    # the M06 public batch reader.  A dense profile is composed only once an
+    # operator pins a local model.
+    chunking_runtime: Any = None
+    if (
+        not production_like
+        and semantic_runtime is not None
+        and not any(item.module == "L2-M07" for item in extended_modules)
+    ):
+
+        def read_chunking_page(request: Any) -> Any:
+            reader = getattr(semantic_holder["m04"], "read_chunking_input", None)
+            if reader is None:  # pragma: no cover - M04 composition owns this reader
+                raise RuntimeError("L2-M07-UPSTREAM-UNAVAILABLE")
+            return reader(request)
+
+        chunking_runtime = build_chunking_embedding_runtime(
+            uow_factory=SqlM07StoreUnitOfWorkFactory(database.session_factory),
+            read_chunking_page=read_chunking_page,
+            semantic_reader=semantic_runtime.reader,
+        )
+        extended_modules = (
+            *extended_modules,
+            Layer2ExtendedModuleBinding(
+                "L2-M07",
+                chunking_runtime,
+                ChunkingEmbeddingStepExecutor(
+                    chunking_runtime,
+                    heartbeat=lambda command: heartbeat_step(command, "L2-M07"),
+                ),
+                ModuleReadiness(
+                    "READY",
+                    "SEMANTIC_TEXT chunks over M04 text + accepted M06 context; LEXICAL profile",
+                    None,
+                ),
+            ),
+        )
     extended_by_module = {binding.module: binding for binding in extended_modules}
     if len(extended_by_module) != len(extended_modules):
         raise ValueError("duplicate Layer 2 extended module binding")
@@ -573,8 +618,13 @@ def _build_layer2_runtime(
             raise ValueError(f"{module} cannot be READY without its public runtime")
     all_extended_ready = all(item.ready for item in extended_readiness.values())
     semantic_ready = extended_readiness["L2-M06"].ready
+    # M07 needs accepted M06 results, not M08: it may run in the intermediate
+    # M01-M07 policy while M08 is still being configured.
+    chunking_ready = semantic_ready and extended_readiness["L2-M07"].ready
     if not all_extended_ready:
-        # M06 can run on its own (M01-M06 policy); M07/M08 need the full set.
+        # M06 (M01-M06 policy) and M06+M07 (M01-M07 policy) can run on their
+        # own; M08 needs the full set.
+        standalone = {"L2-M06", *(("L2-M07",) if chunking_ready else ())}
         extended_readiness = {
             module: (
                 ModuleReadiness(
@@ -583,13 +633,37 @@ def _build_layer2_runtime(
                     "set is incomplete",
                     "configure every M06, M07 and M08 binding before activating the full policy",
                 )
-                if readiness.ready and module != "L2-M06"
+                if readiness.ready and module not in standalone
                 else readiness
             )
             for module, readiness in extended_readiness.items()
         }
     workflow_policy = None
-    if semantic_ready and not all_extended_ready:
+    if chunking_ready and not all_extended_ready:
+        chunking_material = (
+            "thesis-m01-m07-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            "MANUAL_M07|SEMANTIC_TEXT|DOCUMENTS_ONLY|INTERMEDIATE_ONLY"
+        )
+        workflow_policy = WorkflowPolicy(
+            "thesis-m01-m07-v1",
+            "1.0",
+            hashlib.sha256(chunking_material.encode()).hexdigest(),
+            timedelta(hours=12),
+            timedelta(minutes=15),
+            3,
+            7000,
+            enable_m05=True,
+            enable_m06=True,
+            enable_m07=True,
+            enable_m08=False,
+            semantic_dependency_profile="M04_AND_M05",
+            m07_input_profile="SEMANTIC_TEXT",
+            completion_mode="INTERMEDIATE_ONLY",
+            m06_activation="MANUAL",
+            m07_activation="MANUAL",
+            m07_asset_scope="DOCUMENTS_ONLY",
+        )
+    elif semantic_ready and not all_extended_ready:
         semantic_material = (
             "thesis-m01-m06-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
             "INTERMEDIATE_ONLY|RULE_ONLY"
@@ -648,7 +722,7 @@ def _build_layer2_runtime(
             entity_resolution_checkpoint_approved=True,
             enable_durable_publication=True,
             enable_semantic_enrichment=semantic_ready,
-            enable_chunking_embedding=all_extended_ready,
+            enable_chunking_embedding=all_extended_ready or chunking_ready,
             enable_quality_review=all_extended_ready,
         ),
         workflow_uow=workflow_uow,
@@ -674,7 +748,9 @@ def _build_layer2_runtime(
             extended_by_module["L2-M06"].runtime if "L2-M06" in extended_by_module else None
         ),
         chunking_embedding_runtime=(
-            extended_by_module["L2-M07"].runtime if "L2-M07" in extended_by_module else None
+            extended_by_module["L2-M07"].runtime
+            if "L2-M07" in extended_by_module and (all_extended_ready or chunking_ready)
+            else None
         ),
         quality_review_runtime=(
             extended_by_module["L2-M08"].runtime if "L2-M08" in extended_by_module else None
@@ -987,6 +1063,7 @@ def _build_layer2_runtime(
     m04_workflow_policies = dict.fromkeys(
         (
             ("thesis-m01-m05-v1", "1.0"),
+            ("thesis-m01-m06-v1", "1.0"),
             *(
                 ((workflow_policy.policy_id, workflow_policy.version),)
                 if workflow_policy is not None
@@ -1092,6 +1169,42 @@ def _build_layer2_runtime(
     def process_m05_step(payload: str) -> dict[str, object]:
         return execute_downstream(payload, "L2-M05", m05_executor)
 
+    def seal_embedding_sets_when_cohort_done(payload: str) -> None:
+        """After the last M07 step of a run, seal the corpus-level embedding sets.
+
+        BM25 statistics are corpus-wide, so the LEXICAL profile is pinned once
+        every document of the cohort has its chunk set.  A failure here never
+        fails the (already sealed) step; the operator can rebuild from Layer 5.
+        """
+        if chunking_runtime is None:
+            return
+        command = ProcessingStepCommandV1.model_validate_json(payload)
+        organization_id = command.context.organization_id
+        try:
+            with workflow.uow_factory() as uow:
+                run = uow.store.get_run(organization_id, command.context.run_id)
+                snapshot = (
+                    None
+                    if run is None
+                    else uow.store.get_snapshot(organization_id, run.snapshot_id)
+                )
+                steps = () if run is None else uow.store.list_steps(organization_id, run.run_id)
+            if snapshot is None:
+                return
+            nodes = {node.node_key: node for node in snapshot.nodes}
+            m07 = [
+                step
+                for step in steps
+                if nodes[step.node_key].target_module == "L2-M07"
+                and nodes[step.node_key].activation_mode != "DISABLED"
+            ]
+            if m07 and all(step.state == "SUCCEEDED" for step in m07):
+                chunking_runtime.build_embedding_sets(organization_id)
+        except Exception:
+            logger.exception(
+                "L2-M07 embedding set sealing failed: run_id=%s", command.context.run_id
+            )
+
     extended_handlers: dict[str, Callable[[str], object]] = {}
     for module, binding in extended_by_module.items():
         if not extended_readiness[module].ready:
@@ -1102,7 +1215,10 @@ def _build_layer2_runtime(
             owner: str = module,
             execute: Callable[[ProcessingStepCommandV1], ProcessingStepStatusV1] = binding.execute,
         ) -> dict[str, object]:
-            return execute_downstream(payload, owner, execute)
+            outcome = execute_downstream(payload, owner, execute)
+            if owner == "L2-M07" and outcome.get("state") == "SUCCEEDED":
+                seal_embedding_sets_when_cohort_done(payload)
+            return outcome
 
         extended_handlers[module] = process_extended_step
 
@@ -1242,6 +1358,7 @@ def _build_layer2_runtime(
         semantic_runtime=semantic_runtime,
         semantic_registry=semantic_registry,
         semantic_model=semantic_model,
+        chunking_runtime=(chunking_runtime if (all_extended_ready or chunking_ready) else None),
         explorer_cache_root=None if production_like else cast(Path, root) / "l5-entity-explorer",
         publication_runtime=publication_runtime,
         environment_profile=settings.profile,

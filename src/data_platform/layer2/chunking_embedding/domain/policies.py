@@ -10,6 +10,17 @@ class ExecutionKind(StrEnum):
     REAL_MODEL = "REAL_MODEL"
     DEVELOPMENT_LOCAL = "DEVELOPMENT_LOCAL"
     TEST_FAKE = "TEST_FAKE"
+    #: Deterministic, model-free term weighting (BM25 over a pinned vocabulary).
+    LEXICAL = "LEXICAL"
+
+
+#: Kinds that may satisfy a strict "real result" gate: a pinned real model, or
+#: a deterministic code-only profile whose output is fully reproducible.
+PRODUCTION_EXECUTION_KINDS = frozenset({ExecutionKind.REAL_MODEL, ExecutionKind.LEXICAL})
+
+
+def satisfies_real_gate(execution_kind: str) -> bool:
+    return execution_kind in {item.value for item in PRODUCTION_EXECUTION_KINDS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,8 +72,14 @@ class EmbeddingProfile:
             raise ValueError("real model profile requires immutable revision or digest")
 
     def require_real(self) -> None:
-        if self.execution_kind != ExecutionKind.REAL_MODEL:
-            raise ValueError("only REAL_MODEL can satisfy a production real-model gate")
+        if not satisfies_real_gate(self.execution_kind):
+            raise ValueError("only REAL_MODEL or LEXICAL can satisfy a production gate")
 
 
-__all__ = ["ChunkPolicy", "EmbeddingProfile", "ExecutionKind"]
+__all__ = [
+    "PRODUCTION_EXECUTION_KINDS",
+    "ChunkPolicy",
+    "EmbeddingProfile",
+    "ExecutionKind",
+    "satisfies_real_gate",
+]

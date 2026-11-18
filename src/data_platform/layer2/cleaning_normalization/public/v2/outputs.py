@@ -1,6 +1,7 @@
 """Exact sealed normalization batch contracts for downstream consumers."""
 
 from enum import StrEnum
+from hashlib import sha256
 from typing import Literal, Self
 from uuid import UUID
 
@@ -49,12 +50,23 @@ class NormalizedChunkingElementV2(StrictContract):
     source_granularity: ChunkingSourceGranularity
     access_policy_ref: ExactRefV1
     sensitivity: Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+    #: The exact normalized text the reference names, delivered inline to the
+    #: authorized M07 consumer.  When present it must hash to the checksum.
+    normalized_text: str | None = Field(default=None, max_length=200_000)
+    #: Stable Layer 1 asset identity of the source document (all versions).
+    source_asset_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode="after")
     def exact_tenant(self) -> Self:
         refs = (self.normalized_output_ref, self.evidence_ref, self.access_policy_ref)
         if any(ref.organization_id != self.organization_id for ref in refs):
             raise ValueError("chunking element references must belong to the same organization")
+        if (
+            self.normalized_text is not None
+            and sha256(self.normalized_text.encode("utf-8")).hexdigest()
+            != self.normalized_text_checksum
+        ):
+            raise ValueError("normalized text does not match its checksum")
         return self
 
 

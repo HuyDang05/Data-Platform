@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..domain.policies import EmbeddingProfile
+from ..domain.policies import EmbeddingProfile, satisfies_real_gate
 from ..ports.embedding import EmbeddingProviderPort, ProviderCapability
 
 
@@ -26,7 +26,7 @@ class ProfileRegistry:
         if registration is None:
             return ProviderCapability(False, "MISSING", None, "L2-EMBEDDING-PROFILE-MISSING")
         capability = registration.provider.capability()
-        if require_real and capability.execution_kind != "REAL_MODEL":
+        if require_real and not satisfies_real_gate(capability.execution_kind):
             return ProviderCapability(
                 False,
                 capability.execution_kind,

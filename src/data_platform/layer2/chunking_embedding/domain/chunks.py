@@ -93,7 +93,8 @@ def is_low_value(text: str, *, token_count: int, important: bool = False) -> str
         return None
     if not stripped:
         return "EMPTY"
-    if token_count <= 2 and all(not character.isalnum() for character in stripped):
+    # Separator rules ("-----", "*****") carry no content whatever their length.
+    if all(not character.isalnum() for character in stripped):
         return "PUNCTUATION_ONLY"
     return None
 

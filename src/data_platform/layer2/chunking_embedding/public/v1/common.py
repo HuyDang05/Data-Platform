@@ -48,6 +48,7 @@ class ExecutionKind(StrEnum):
     REAL_MODEL = "REAL_MODEL"
     DEVELOPMENT_LOCAL = "DEVELOPMENT_LOCAL"
     TEST_FAKE = "TEST_FAKE"
+    LEXICAL = "LEXICAL"
 
 
 class ProtectedPayloadRefV1(StrictContract):

@@ -4,6 +4,7 @@ from .control_run import ControlRun
 from .delete_process import DeleteProcess
 from .dispatch_ready_steps import DispatchReadySteps
 from .recover_leases import RecoverLeases
+from .start_chunking_embedding import ChunkingEmbeddingStartOutcome, StartChunkingEmbedding
 from .start_entity_resolution import EntityResolutionStartOutcome, StartEntityResolution
 from .start_semantic_enrichment import (
     SemanticEnrichmentStartOutcome,
@@ -12,6 +13,7 @@ from .start_semantic_enrichment import (
 
 __all__ = [
     "ApplyStepStatus",
+    "ChunkingEmbeddingStartOutcome",
     "ConsumeManifest",
     "ControlRun",
     "DeleteProcess",
@@ -19,6 +21,7 @@ __all__ = [
     "EntityResolutionStartOutcome",
     "RecoverLeases",
     "SemanticEnrichmentStartOutcome",
+    "StartChunkingEmbedding",
     "StartEntityResolution",
     "StartSemanticEnrichment",
 ]

@@ -43,6 +43,7 @@ from data_platform.layer2.publication.composition import PublicationRuntime
 
 from . import semantic_profiles
 from .application import GatewayService, GatewayUnavailable
+from .chunking_view import ChunkingEmbeddingViews
 from .entity_explorer import EntityExplorer, ExplorerAsset, ExplorerSources
 from .layer2_capabilities import REASON_MESSAGES_VI
 from .normalized_output_preview import (
@@ -59,7 +60,7 @@ NORMALIZED_SUMMARY_CACHE_SIZE = 64
 CONSUME_MANIFEST_TASK = "layer2.m01.consume_manifest"
 
 
-class Layer2ManagementFacade:
+class Layer2ManagementFacade(ChunkingEmbeddingViews):
     """Safe management projection; document/record bodies never cross this boundary."""
 
     def __init__(
@@ -87,6 +88,7 @@ class Layer2ManagementFacade:
         semantic_registry: Any | None = None,
         semantic_model: dict[str, Any] | None = None,
         explorer_cache_root: Path | None = None,
+        chunking_runtime: Any | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -131,6 +133,7 @@ class Layer2ManagementFacade:
         self._publication = publication_runtime
         self._environment_profile = environment_profile
         self._m07_reader = m07_reader
+        self._chunking = chunking_runtime
 
     def m07_chunk_metadata(self, request: Any) -> dict[str, Any]:
         if self._m07_reader is None:
@@ -1516,6 +1519,7 @@ class Layer2ManagementFacade:
                         "nodes": nodes,
                         "m05": [s for s in steps if nodes[s.node_key].target_module == "L2-M05"],
                         "m06": [s for s in steps if nodes[s.node_key].target_module == "L2-M06"],
+                        "m07": [s for s in steps if nodes[s.node_key].target_module == "L2-M07"],
                         "assets": assets,
                     }
                 )

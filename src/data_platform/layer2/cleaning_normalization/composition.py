@@ -17,6 +17,9 @@ from data_platform.layer2.cleaning_normalization.application import (
     ResolveNormalizationBatchReference,
     SealBatch,
 )
+from data_platform.layer2.cleaning_normalization.application.queries.read_chunking_input_v2 import (
+    ReadChunkingInput,
+)
 from data_platform.layer2.cleaning_normalization.infrastructure.content import (
     build_local_content_store,
 )
@@ -59,6 +62,8 @@ class CleaningNormalizationComposition:
     store: object | None
     content: NormalizationContentStore
     runtime_mounted: bool = False
+    #: Ordered M07 chunking view (documents) over the sealed batch pages.
+    read_chunking_input: ReadChunkingInput | None = None
 
 
 def build_cleaning_normalization_composition(
@@ -92,6 +97,7 @@ def build_cleaning_normalization_composition(
         store=getattr(factory, "store", None),
         content=selected_content,
         runtime_mounted=True,
+        read_chunking_input=ReadChunkingInput(factory),
     )
 
 

@@ -1,34 +1,58 @@
 # L2-M07 Chunking & Embedding
 
 M07 deterministically converts exact M04 normalized content—or an explicitly enabled accepted M06
-semantic batch—into immutable chunks, citation maps and embedding descriptors. It stages encrypted
-chunk/vector payloads through an artifact port. It does not own a vector index, retrieval/search,
-M08 review decisions or final publication.
+semantic batch—into immutable chunks, citation maps and embedding sets. It does not own M08 review
+decisions or final publication. Its search query is an evaluation/demonstration read over the sealed
+embedding sets of a small corpus, not a vector index.
 
-## Implemented local boundary
+## End-to-end step (2026-11-18)
 
-- Framework-free domain: Unicode code-point spans, structure/dependency packing, safe splitting,
-  overlap, rendering/masking, citation coverage, incremental reuse, vector integrity and state
-  machines.
-- Application/ports: exact preflight, authorization, bounded plan/build/embed/reconcile/stage/seal,
-  recovery/review and authorized lineage/artifact reads.
-- Adapters: deterministic `TEST_FAKE`, pinned-local and optional allowlisted external interfaces,
-  scoped cache, canonical `FLOAT32_LE` shards, encrypted artifact wrapper, owned `m07_*` metadata,
-  safe messages/audit and explicit worker/composition gates.
-- Public/L5: strict V1 contracts and metadata-only authorized projections; no vector body route.
+`ExecuteChunkStep` (`application/commands/execute_chunk_step.py`), driven by the M01 adapter
+`ChunkingEmbeddingStepExecutor` (`layer2/runtime_executors.py`):
 
-## Readiness semantics
+1. Idempotency: a recorded effect key returns the recorded chunk set (nothing is re-read).
+2. Exact inputs: the M04 batch (`ChunkingInputReadRequestV2`, ordered elements with text, role,
+   heading path and the evidence identity M06 cites), and for `SEMANTIC_TEXT` the M06 batch read
+   through the `ACCEPTED_ONLY` view; artifact bodies and payloads are read in bulk.
+3. `SEMANTIC_TEXT` header (`application/semantic_text.py`): a template over **accepted** M06 results
+   only (document type, topics, claims, policies, mentioned entities). It is cited as
+   `GENERATED_LABEL`, counts toward the token budget (≤ `max_header_tokens`) and records the exact
+   M06 artifacts it came from as `semantic_dependency_refs`.
+4. Chunking (`application/chunk_builder.py`): one unit per source line, oversize lines split at safe
+   boundaries, low-value lines excluded with a reason, bounded packing (200/500/700 with the header
+   reserved), same-document overlap, masking (e-mail, phone) and a code-point citation map back to
+   every source line.
+5. Lexical analysis per chunk; dense vectors (profile B) only when a pinned encoder is composed.
+6. Persist chunks, exclusions, links; seal the chunk set (content-addressed by its pinned inputs, so a
+   re-run over identical inputs reproduces the identical set); move the per-document "current"
+   pointer; record the effect.
 
-`TEST_FAKE` is deterministic fixture infrastructure only. It may prove preprocessing, item binding,
-partial retry and vector serialization, but it cannot report real-model or final readiness. A real
-profile requires an immutable model revision/digest, exact tokenizer fingerprint, dimension and
-runtime configuration. Missing configuration is visibly blocked; there is no implicit external or
-fake fallback.
+Corpus level (`BuildEmbeddingSets`): after the last M07 step of a run, the LEXICAL profile pins the
+vocabulary, document frequencies, document count and mean length of the *current* chunk corpus
+under one fingerprint; the same corpus always gives the same embedding set and byte-identical sparse
+vectors. A dense set is assembled from the per-chunk-set dense shards.
 
-`READY` and `COMMITTED` are intermediate M07 states. M08 remains the only final quality/publication
-authority. The 2026-11-06 local suite passes contract/domain/security/recovery/resource checks; the
-real-model smoke is explicitly skipped until `M07_REAL_EMBEDDING_PROFILE` is supplied, and live
-PostgreSQL/object storage/broker/M08/Layer 3 gates remain open.
+## Profiles
 
-See `specs/012-l2-m07-chunking-embedding/` and
-`integration/layer2/evidence/l2-m07-chunking-embedding-2026-11-06.md`.
+| Kind | Meaning | Real gate |
+|---|---|---|
+| `LEXICAL` | Deterministic BM25 over a pinned vocabulary + versioned business synonyms and identifier aliases (`domain/lexical.py`) | passes (model-free, reproducible) |
+| `REAL_MODEL` | Pinned model: immutable revision, weight checksums, tokenizer fingerprint, dimension | passes |
+| `DEVELOPMENT_LOCAL` | Local model not yet pinned by checksum | blocked |
+| `TEST_FAKE` | Fixture only | blocked |
+
+The chunk/token boundaries use a model-neutral Unicode word tokenizer, so one chunk set is embedded by
+several profiles (A lexical, B dense, C = hybrid by reciprocal rank fusion) and the comparison is fair.
+
+## Workflow
+
+Policy `thesis-m01-m07-v1` (bootstrap, while M08 is not composed): M06 and M07 behind manual gates,
+`SEMANTIC_TEXT`, `DOCUMENTS_ONLY` (non-document assets get a DISABLED `:embedding` node). A finished
+M01-M06 run is extended by `StartChunkingEmbedding` (REPLAY reusing every M02-M06 effect). Re-running
+M06 invalidates the run's manual M07 steps so stale chunks are never kept.
+
+Layer 5: `/api/management/v1/layer2/chunking-embedding/{readiness,progress,summary,documents,
+chunk-sets/{id},chunks/{id},search,actions/start,actions/build-index}` and the page
+"Layer 2 / Kết quả M07". Vectors and lexical term tables never cross the gateway.
+
+See `specs/012-l2-m07-chunking-embedding/`.

@@ -14,6 +14,8 @@ from .runs import TERMINAL_RUN_STATES, ProcessingRun
 from .snapshots import (
     WorkflowSnapshot,
     build_snapshot,
+    document_asset_ids,
+    extend_snapshot_with_embedding,
     extend_snapshot_with_semantics,
     snapshot_checksum,
 )
@@ -34,6 +36,8 @@ __all__ = [
     "WorkflowSnapshot",
     "build_snapshot",
     "command_idempotency_key",
+    "document_asset_ids",
+    "extend_snapshot_with_embedding",
     "extend_snapshot_with_semantics",
     "semantic_effect_key",
     "semantic_intake_key",

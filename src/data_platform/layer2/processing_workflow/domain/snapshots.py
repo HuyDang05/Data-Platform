@@ -13,6 +13,9 @@ from data_platform.layer1.contracts.v1 import ConnectorReadReferenceV1, Publishe
 from .policy import WorkflowPolicy
 from .routing import resolve_asset_route
 
+#: Assets read by the document extraction module are documents (PDF, DOCX, text).
+DOCUMENT_READER_MODULE = "L2-M03"
+
 
 @dataclass(frozen=True, slots=True)
 class SnapshotNode:
@@ -75,10 +78,16 @@ def build_snapshot(
         )
         edges.append(SnapshotEdge(reader, normalize))
         entity_key = f"{asset.asset_id}:entities"
+        is_document = reader_module == DOCUMENT_READER_MODULE
         for enabled, suffix, module, operation in (
             (policy.enable_m05, "entities", "L2-M05", "RESOLVE_ENTITIES"),
             (policy.enable_m06, "semantics", "L2-M06", "EXTRACT_SEMANTICS"),
-            (policy.enable_m07, "embedding", "L2-M07", "CHUNK_AND_EMBED"),
+            (
+                policy.enable_m07 and (policy.m07_asset_scope == "ALL" or is_document),
+                "embedding",
+                "L2-M07",
+                "CHUNK_AND_EMBED",
+            ),
         ):
             key = f"{asset.asset_id}:{suffix}"
             nodes.append(
@@ -93,6 +102,7 @@ def build_snapshot(
                         and (
                             module == "L2-M05"
                             or (module == "L2-M06" and policy.m06_activation == "MANUAL")
+                            or (module == "L2-M07" and policy.m07_activation == "MANUAL")
                         )
                         else "CONDITIONAL"
                         if enabled
@@ -118,6 +128,9 @@ def build_snapshot(
             if module == "L2-M06" and enabled and predecessor == entity_key:
                 # M06 reads the asset's M04 outputs *and* its M05 graph view;
                 # both sealed batches must be exact command inputs.
+                edges.append(SnapshotEdge(normalize, key))
+            if module == "L2-M07" and enabled and predecessor != normalize:
+                # SEMANTIC_TEXT reads the M04 text *and* the accepted M06 batch.
                 edges.append(SnapshotEdge(normalize, key))
     if policy.enable_m08:
         gate = "run:quality"
@@ -147,6 +160,12 @@ def build_snapshot(
             if policy.m06_activation != "CONDITIONAL"
             else {}
         ),
+        **(
+            {"m07_activation": policy.m07_activation}
+            if policy.m07_activation != "CONDITIONAL"
+            else {}
+        ),
+        **({"m07_asset_scope": policy.m07_asset_scope} if policy.m07_asset_scope != "ALL" else {}),
         "generation": 0,
         "reference_id": str(read_reference.reference_id),
         "reference_expires_at": read_reference.expires_at.isoformat(),
@@ -256,6 +275,82 @@ def extend_snapshot_with_semantics(
     )
 
 
+def document_asset_ids(snapshot: WorkflowSnapshot) -> frozenset[str]:
+    """Assets whose reader is the document extraction module."""
+    return frozenset(
+        node.asset_id
+        for node in snapshot.nodes
+        if node.node_key.endswith(":read") and node.target_module == DOCUMENT_READER_MODULE
+    )
+
+
+def extend_snapshot_with_embedding(
+    snapshot: WorkflowSnapshot,
+    *,
+    snapshot_id: UUID,
+    policy: WorkflowPolicy,
+    deadline_at: datetime,
+) -> WorkflowSnapshot:
+    """Successor snapshot that adds the manual M07 gate to a cohort with M06 done.
+
+    Every earlier node (and therefore every committed M02-M06 step effect) is
+    unchanged.  ``:embedding`` nodes of documents become MANUAL and depend on
+    both the asset's M04 batch and its accepted M06 batch; other assets stay
+    DISABLED when the policy scope is DOCUMENTS_ONLY.
+    """
+    if not policy.enable_m07 or not policy.enable_m06:
+        raise ValueError("embedding extension requires an M06 + M07 policy")
+    documents = document_asset_ids(snapshot)
+    in_scope = (
+        documents
+        if policy.m07_asset_scope == "DOCUMENTS_ONLY"
+        else frozenset(node.asset_id for node in snapshot.nodes if node.asset_id)
+    )
+    semantic_nodes = {node.asset_id for node in snapshot.nodes if node.target_module == "L2-M06"}
+    nodes: list[SnapshotNode] = []
+    for node in snapshot.nodes:
+        if node.target_module == "L2-M07" and node.node_key.endswith(":embedding"):
+            enabled = node.asset_id in in_scope and node.asset_id in semantic_nodes
+            nodes.append(
+                replace(
+                    node,
+                    activation_mode="MANUAL" if enabled else "DISABLED",
+                    input_profile=policy.m07_input_profile if enabled else node.input_profile,
+                )
+            )
+        else:
+            nodes.append(node)
+    edges = list(snapshot.edges)
+    existing = {(edge.predecessor, edge.successor) for edge in edges}
+    for node in nodes:
+        if node.target_module != "L2-M07" or node.activation_mode == "DISABLED":
+            continue
+        predecessors = [f"{node.asset_id}:normalize"]
+        if policy.m07_input_profile == "SEMANTIC_TEXT":
+            predecessors.append(f"{node.asset_id}:semantics")
+        for predecessor in predecessors:
+            if (predecessor, node.node_key) not in existing:
+                edges.append(SnapshotEdge(predecessor, node.node_key))
+                existing.add((predecessor, node.node_key))
+    successor = replace(
+        snapshot,
+        snapshot_id=snapshot_id,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
+        policy_checksum=policy.checksum,
+        deadline_at=deadline_at,
+        nodes=tuple(nodes),
+        edges=tuple(edges),
+        checksum="0" * 64,
+    )
+    return replace(
+        successor,
+        checksum=snapshot_checksum(
+            successor, extra={"extends_snapshot": str(snapshot.snapshot_id), "adds": "L2-M07"}
+        ),
+    )
+
+
 def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enabled: bool) -> str:
     """Resolve the exact M07 dependency without silently falling back."""
     if input_profile in {"DOCUMENT_TEXT", "RECORD_TEXT"}:
@@ -268,10 +363,13 @@ def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enable
 
 
 __all__ = [
+    "DOCUMENT_READER_MODULE",
     "SnapshotEdge",
     "SnapshotNode",
     "WorkflowSnapshot",
     "build_snapshot",
+    "document_asset_ids",
+    "extend_snapshot_with_embedding",
     "extend_snapshot_with_semantics",
     "select_m07_predecessor",
     "snapshot_checksum",

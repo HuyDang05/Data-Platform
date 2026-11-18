@@ -24,6 +24,12 @@ class WorkflowPolicy:
     #: MANUAL opens M06 only by an explicit operator action once the whole M05
     #: graph of the cohort is complete (semantics read cross-asset relations).
     m06_activation: Literal["CONDITIONAL", "MANUAL"] = "CONDITIONAL"
+    #: MANUAL opens M07 only by an explicit operator action once the accepted
+    #: M06 results of the cohort exist.
+    m07_activation: Literal["CONDITIONAL", "MANUAL"] = "CONDITIONAL"
+    #: DOCUMENTS_ONLY disables M07 for assets that are not documents (step 1:
+    #: tabular records are queried, not embedded).
+    m07_asset_scope: Literal["ALL", "DOCUMENTS_ONLY"] = "ALL"
 
     def __post_init__(self) -> None:
         if self.max_attempts_per_step < 1 or self.max_total_attempts < 1:

@@ -183,6 +183,12 @@ def build_layer2_foundation_composition(
                 and getattr(workflow_policy, "m06_activation", None) == "MANUAL"
                 else None
             ),
+            embedding_policy=(
+                cast(Any, workflow_policy)
+                if getattr(workflow_policy, "enable_m07", False)
+                and getattr(workflow_policy, "m07_activation", None) == "MANUAL"
+                else None
+            ),
         )
     database_api_mcp_ingestion = None
     if gate.enable_database_api_mcp_ingestion:
