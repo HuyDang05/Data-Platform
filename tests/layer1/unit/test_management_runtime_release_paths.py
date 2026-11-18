@@ -258,9 +258,7 @@ def test_publication_event_renews_expired_reference_with_fresh_event_identity() 
     )
 
     replay = EventEnvelopeV1.model_validate_json(
-        _facade(session).publication_event(
-            str(original.aggregate_id), original.organization_id
-        )
+        _facade(session).publication_event(str(original.aggregate_id), original.organization_id)
     )
 
     assert replay.event_id != original.event_id

@@ -1715,6 +1715,13 @@ class Layer1ManagementFacade:
                 else "READY_FOR_REVIEW"
             ),
             "publication_blockers": ([] if business_owner_ready else ["BUSINESS_OWNER_REQUIRED"]),
+            # The list projection deliberately avoids loading every candidate
+            # asset. Publishing is the only action that can be decided from
+            # candidate state and source ownership alone; review actions remain
+            # on the detail projection where asset eligibility is available.
+            "allowed_actions": (
+                ["PUBLISH"] if row.state == "APPROVED" and business_owner_ready else []
+            ),
         }
 
     @staticmethod
