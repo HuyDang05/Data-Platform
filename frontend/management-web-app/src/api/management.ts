@@ -411,9 +411,14 @@ export type ChunkingReadinessItem = {
   documents: number; m06_total: number; m06_succeeded: number; m07_total: number; m07_succeeded: number;
   start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | 'RERUN_M07' | null; ready: boolean; blocking_reason: string | null;
 };
+export type DenseProfile = {
+  ready: boolean; reason?: string | null; execution_kind?: string; profile_id?: string; fingerprint?: string; dimension?: number;
+  model_id?: string; revision?: string; device?: string; dtype?: string; loaded?: boolean;
+};
+
 export type ChunkingProfiles = {
   lexical: {execution_kind: string; tokenizer: string | null; ready: boolean};
-  dense: {execution_kind: string; profile_id: string; fingerprint: string; dimension: number; ready: boolean} | null;
+  dense: DenseProfile | null;
 };
 export type ChunkingPolicy = {
   policy_id: string; version: number; checksum: string; input_mode: string; asset_scope: string;

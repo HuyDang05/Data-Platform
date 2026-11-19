@@ -36,7 +36,7 @@ const readiness: management.ChunkingReadiness = {
     chunk: {min_tokens: 200, target_tokens: 500, hard_max_tokens: 700, overlap_tokens: 48, max_header_tokens: 160},
     tokenizer: 'm07-unicode-word-v1', analyzer_root: 'd'.repeat(64), synonym_groups: 13, masking: ['EMAIL', 'PHONE'],
   },
-  profiles: {lexical: {execution_kind: 'LEXICAL', tokenizer: 'm07-unicode-word-v1', ready: true}, dense: null},
+  profiles: {lexical: {execution_kind: 'LEXICAL', tokenizer: 'm07-unicode-word-v1', ready: true}, dense: {ready: false, reason: 'DENSE_MODEL_NOT_DOWNLOADED'}},
   items: [
     {run_id: 'run-pdf', source_id: 's2', source_display_name: 'File-Unstructured', run_state: 'SUCCEEDED', policy_id: 'thesis-m01-m06-v1', documents: 120, m06_total: 120, m06_succeeded: 120, m07_total: 120, m07_succeeded: 0, start_mode: 'EXTEND_RUN', ready: true, blocking_reason: null},
     {run_id: 'run-mongo', source_id: 's1', source_display_name: 'NoSQL-MongoDB', run_state: 'SUCCEEDED', policy_id: 'thesis-m01-m06-v1', documents: 0, m06_total: 0, m06_succeeded: 0, m07_total: 0, m07_succeeded: 0, start_mode: null, ready: false, blocking_reason: 'NO_DOCUMENTS'},
@@ -81,7 +81,7 @@ describe('M07 results', () => {
 
     expect(await screen.findByText('Mở rộng run đã xong (tái dùng M02–M06)')).toBeInTheDocument();
     expect(screen.getByText('Không có tài liệu (bước 1 chỉ làm PDF)')).toBeInTheDocument();
-    expect(screen.getByText('Chưa cấu hình (bge-m3 sẽ nối sau)')).toBeInTheDocument();
+    expect(screen.getByText('Chưa tải model bge-m3')).toBeInTheDocument();
     expect(await screen.findByText(/140 vector/)).toBeInTheDocument();
     expect((await screen.findAllByText('Đổi cỡ sản phẩm')).length).toBeGreaterThan(0);
 

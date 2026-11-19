@@ -72,6 +72,14 @@ function lines(range: [number, number] | null | undefined) {
   return range[0] === range[1] ? `dòng ${range[0]}` : `dòng ${range[0]}–${range[1]}`;
 }
 
+const denseReason: Record<string, string> = {
+  DENSE_PROFILE_DISABLED: 'Đã tắt trong cấu hình',
+  DENSE_PROFILE_UNKNOWN: 'Profile không hợp lệ',
+  DENSE_MODEL_ROOT_NOT_CONFIGURED: 'Chưa cấu hình thư mục model',
+  DENSE_RUNTIME_NOT_INSTALLED: 'Chưa cài torch / sentence-transformers',
+  DENSE_MODEL_NOT_DOWNLOADED: 'Chưa tải model bge-m3',
+};
+
 function PolicyDescription({readiness}: {readiness: ChunkingReadiness}) {
   const policy = readiness.policy;
   if (!policy) return null;
@@ -83,7 +91,7 @@ function PolicyDescription({readiness}: {readiness: ChunkingReadiness}) {
     {key: 'size', label: 'Cỡ đoạn (token)', children: chunk ? `tối thiểu ${chunk.min_tokens} · mục tiêu ${chunk.target_tokens} · tối đa ${chunk.hard_max_tokens} · chồng ${chunk.overlap_tokens} · nhãn ≤ ${chunk.max_header_tokens ?? '—'}` : '—'},
     {key: 'mask', label: 'Che dữ liệu nhạy cảm', children: policy.masking.length ? policy.masking.join(', ') : 'không'},
     {key: 'lexical', label: 'Profile A (LEXICAL)', children: <Space><Tag color="green">Sẵn sàng</Tag><Typography.Text type="secondary">{policy.synonym_groups} nhóm đồng nghĩa · bí danh mã đơn/ticket</Typography.Text></Space>},
-    {key: 'dense', label: 'Profile B (theo nghĩa)', children: dense ? <Space><Tag color="green">{dense.profile_id}</Tag><Typography.Text type="secondary">{dense.dimension} chiều · {dense.execution_kind}</Typography.Text></Space> : <Tag>Chưa cấu hình (bge-m3 sẽ nối sau)</Tag>},
+    {key: 'dense', label: 'Profile B (theo nghĩa)', children: dense?.ready ? <Space wrap><Tag color="green">{dense.model_id ?? dense.profile_id}</Tag><Typography.Text type="secondary">{dense.revision ? `rev ${dense.revision.slice(0, 8)} · ` : ''}{dense.dimension} chiều · {dense.device ?? '—'}/{dense.dtype ?? '—'} · {dense.execution_kind}{dense.loaded === false ? ' · nạp khi dùng lần đầu' : ''}</Typography.Text></Space> : <Tag>{denseReason[dense?.reason ?? ''] ?? 'Chưa cấu hình'}</Tag>},
     {key: 'policy', label: 'Policy', children: <Typography.Text code>{policy.policy_id} v{policy.version} · {policy.checksum.slice(0, 12)}…</Typography.Text>},
   ]} />;
 }
