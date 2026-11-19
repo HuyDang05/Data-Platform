@@ -1,9 +1,20 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.application.owner_dispatcher import OwnerOutcomeDispatcher
+from data_platform.layer2.quality_review.application.thesis_quality import (
+    EvaluateRunQuality,
+    ThesisQualityQueries,
+    ThesisReviewService,
+)
+from data_platform.layer2.quality_review.application.thesis_rules import (
+    BUNDLE,
+    DESCRIPTIONS,
+    SCOPES,
+)
+from data_platform.layer2.quality_review.domain.quality_rules import RULE_IDS
 from data_platform.layer2.quality_review.infrastructure.adapters.owners import (
     OwnerHandler,
     OwnerReviewAdapter,
@@ -52,4 +63,52 @@ def compose_m08(
     )
 
 
-__all__ = ["M08Composition", "compose_m08"]
+@dataclass(frozen=True, slots=True)
+class ThesisQualityRuntime:
+    """Thesis M08: run evaluation + accepted-view manifest + M06 review effects."""
+
+    uow_factory: Callable[[], Any]
+    evaluate: Any
+    reviews: Any
+    queries: Any
+    bundle_id: str
+    bundle_checksum: str
+    #: Public description of every rule (id, dimension, blocking, waiver, scope).
+    rules: tuple[dict[str, Any], ...] = ()
+
+
+def build_thesis_quality_runtime(
+    *,
+    uow_factory: Callable[[], Any],
+    reader: Any,
+    owner: Any | None,
+) -> ThesisQualityRuntime:
+    return ThesisQualityRuntime(
+        uow_factory=uow_factory,
+        evaluate=EvaluateRunQuality(uow_factory, reader),
+        reviews=ThesisReviewService(uow_factory, owner),
+        queries=ThesisQualityQueries(uow_factory),
+        bundle_id=BUNDLE.bundle_id,
+        bundle_checksum=BUNDLE.checksum,
+        rules=tuple(
+            {
+                "rule_id": rule.rule_id,
+                "name": RULE_IDS[rule.rule_id],
+                "dimension": rule.dimension.value,
+                "blocking": rule.blocking,
+                "waiver_policy": rule.waiver_policy.value,
+                "weight": rule.weight,
+                "scope": SCOPES[rule.rule_id],
+                "description": DESCRIPTIONS[rule.rule_id],
+            }
+            for rule in BUNDLE.rules
+        ),
+    )
+
+
+__all__ = [
+    "M08Composition",
+    "ThesisQualityRuntime",
+    "build_thesis_quality_runtime",
+    "compose_m08",
+]

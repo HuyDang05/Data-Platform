@@ -12,6 +12,7 @@ from data_platform.layer2.quality_review.domain.effects import OutcomeEffect
 from data_platform.layer2.quality_review.domain.lifecycle import ManifestHead
 from data_platform.layer2.quality_review.domain.manifests import ArtifactManifest
 from data_platform.layer2.quality_review.domain.publication import DurableReceipt, PublicationIntent
+from data_platform.layer2.quality_review.domain.records import JsonRecord
 from data_platform.layer2.quality_review.domain.retention import RetentionPin
 from data_platform.layer2.quality_review.domain.reviews import ReviewTask
 from data_platform.layer2.quality_review.domain.rework import ReworkLineage
@@ -23,6 +24,7 @@ _TYPES: dict[str, TypeAdapter[Any]] = {
     for item in (
         ArtifactManifest,
         DurableReceipt,
+        JsonRecord,
         ManifestHead,
         OutcomeEffect,
         PublicationIntent,
@@ -82,4 +84,4 @@ def values(
     }
 
 
-__all__ = ["decode", "encode", "values"]
+__all__ = ["JsonRecord", "decode", "encode", "values"]

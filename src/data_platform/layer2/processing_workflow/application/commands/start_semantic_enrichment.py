@@ -35,7 +35,12 @@ from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, U
 from .dispatch_ready_steps import DispatchReadySteps
 
 #: Fresh effect keys for recomputed steps (never reuse a committed receipt).
-_EFFECT_PREFIX = {"L2-M05": "refresh", "L2-M06": "semantics", "L2-M07": "embedding"}
+_EFFECT_PREFIX = {
+    "L2-M05": "refresh",
+    "L2-M06": "semantics",
+    "L2-M07": "embedding",
+    "L2-M08": "quality",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +79,9 @@ class StartSemanticEnrichment:
         # M07 chunks embed accepted M06 context: whenever M06 is recomputed its
         # (manual) M07 steps are invalidated too and wait for the M07 gate.
         recomputed = frozenset(
-            {"L2-M06", "L2-M05", "L2-M07"} if refresh_entity_resolution else {"L2-M06", "L2-M07"}
+            {"L2-M06", "L2-M05", "L2-M07", "L2-M08"}
+            if refresh_entity_resolution
+            else {"L2-M06", "L2-M07", "L2-M08"}
         )
         selected = tuple(sorted(set(run_ids), key=str))
         if not selected:

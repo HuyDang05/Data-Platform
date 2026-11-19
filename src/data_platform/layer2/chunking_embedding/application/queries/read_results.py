@@ -120,6 +120,42 @@ class ReadChunkingResults:
             }
         return result
 
+    def vectors(
+        self, organization_id: str, chunk_set_ids: Sequence[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Stored vectors of the *current* embedding sets for the given chunk sets.
+
+        ``{"DENSE": {chunk_id: base64 float32}, "LEXICAL": {chunk_id: [[term, w]]}}``;
+        for quality verification only (never exposed through the gateway).
+        """
+        from ..commands.build_embedding_sets import lexical_shard_identity
+        from ..dense import dense_shard_identity
+
+        if not chunk_set_ids:
+            return {}
+        result: dict[str, dict[str, Any]] = {}
+        with self._uow_factory() as uow:
+            pointers = uow.store.list_prefixed("checkpoints", organization_id, CURRENT_SET)
+            for identity, pointer in pointers.items():
+                kind = identity.removeprefix(CURRENT_SET)
+                if kind == "LEXICAL":
+                    keys = [
+                        lexical_shard_identity(str(pointer["embedding_set_id"]), item)
+                        for item in chunk_set_ids
+                    ]
+                else:
+                    keys = [
+                        dense_shard_identity(str(pointer["profile_fingerprint"]), item)
+                        for item in chunk_set_ids
+                    ]
+                shards = uow.store.get_many("shards", organization_id, keys)
+                result[kind] = {
+                    chunk_id: payload
+                    for shard in shards.values()
+                    for chunk_id, payload in (shard.get("vectors") or {}).items()
+                }
+        return result
+
     def counts(self, organization_id: str) -> dict[str, int]:
         with self._uow_factory() as uow:
             return {

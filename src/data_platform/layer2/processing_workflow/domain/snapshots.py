@@ -15,6 +15,11 @@ from .routing import resolve_asset_route
 
 #: Assets read by the document extraction module are documents (PDF, DOCX, text).
 DOCUMENT_READER_MODULE = "L2-M03"
+#: The single run-level L2-M08 quality node.
+QUALITY_NODE_KEY = "run:quality"
+#: Artifact kind of the bounded M08 input: one exact digest over every
+#: predecessor output (a run has far more outputs than a command may carry).
+RUN_OUTPUT_SET_KIND = "RUN_OUTPUT_SET"
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,18 +137,28 @@ def build_snapshot(
             if module == "L2-M07" and enabled and predecessor != normalize:
                 # SEMANTIC_TEXT reads the M04 text *and* the accepted M06 batch.
                 edges.append(SnapshotEdge(normalize, key))
-    if policy.enable_m08:
-        gate = "run:quality"
-        nodes.append(SnapshotNode(gate, "", "L2-M08", "VALIDATE_QUALITY", "GATE"))
-        predecessors = [
-            node.node_key
-            for node in nodes
-            if node.activation_mode != "DISABLED"
-            and node.target_module in {"L2-M05", "L2-M06", "L2-M07"}
-        ]
-        if not predecessors:
-            predecessors = [node.node_key for node in nodes if node.target_module == "L2-M04"]
-        for predecessor in predecessors:
+    # A documents-only thesis policy judges documents: a cohort without any
+    # document gets no quality gate and completes as an intermediate run.
+    has_documents = any(
+        node.node_key.endswith(":read") and node.target_module == DOCUMENT_READER_MODULE
+        for node in nodes
+    )
+    quality_gate = policy.enable_m08 and (
+        policy.m07_asset_scope != "DOCUMENTS_ONLY" or has_documents
+    )
+    completion_mode = policy.completion_mode if quality_gate else "INTERMEDIATE_ONLY"
+    if quality_gate:
+        gate = QUALITY_NODE_KEY
+        nodes.append(
+            SnapshotNode(
+                gate,
+                "",
+                "L2-M08",
+                "VALIDATE_QUALITY",
+                "MANUAL" if policy.m08_activation == "MANUAL" else "GATE",
+            )
+        )
+        for predecessor in quality_predecessors(nodes):
             edges.append(SnapshotEdge(predecessor, gate))
     material = {
         "policy_id": policy.policy_id,
@@ -154,7 +169,7 @@ def build_snapshot(
         "max_total_attempts": policy.max_total_attempts,
         "semantic_dependency_profile": policy.semantic_dependency_profile,
         "m07_input_profile": policy.m07_input_profile,
-        "completion_mode": policy.completion_mode,
+        "completion_mode": completion_mode,
         **(
             {"m06_activation": policy.m06_activation}
             if policy.m06_activation != "CONDITIONAL"
@@ -166,6 +181,11 @@ def build_snapshot(
             else {}
         ),
         **({"m07_asset_scope": policy.m07_asset_scope} if policy.m07_asset_scope != "ALL" else {}),
+        **(
+            {"m08_activation": policy.m08_activation}
+            if policy.enable_m08 and policy.m08_activation != "CONDITIONAL"
+            else {}
+        ),
         "generation": 0,
         "reference_id": str(read_reference.reference_id),
         "reference_expires_at": read_reference.expires_at.isoformat(),
@@ -199,7 +219,7 @@ def build_snapshot(
         tuple(nodes),
         tuple(edges),
         checksum,
-        policy.completion_mode,
+        completion_mode,
         0,
     )
 
@@ -351,6 +371,82 @@ def extend_snapshot_with_embedding(
     )
 
 
+def quality_predecessors(nodes: list[SnapshotNode] | tuple[SnapshotNode, ...]) -> list[str]:
+    """Every active M05-M07 node gates M08 (M04 when no later module is active)."""
+    predecessors = [
+        node.node_key
+        for node in nodes
+        if node.activation_mode != "DISABLED"
+        and node.target_module in {"L2-M05", "L2-M06", "L2-M07"}
+    ]
+    if not predecessors:
+        predecessors = [node.node_key for node in nodes if node.target_module == "L2-M04"]
+    return predecessors
+
+
+def extend_snapshot_with_quality(
+    snapshot: WorkflowSnapshot,
+    *,
+    snapshot_id: UUID,
+    policy: WorkflowPolicy,
+    deadline_at: datetime,
+) -> WorkflowSnapshot:
+    """Successor snapshot that adds the manual run-level M08 gate to a finished cohort.
+
+    Every earlier node (and therefore every committed M02-M07 step effect) is
+    unchanged.  The single ``run:quality`` node depends on every active M05-M07
+    node and the successor completes only by FINAL_PUBLISH (an M08 manifest).
+    """
+    if not policy.enable_m08 or policy.m08_activation != "MANUAL":
+        raise ValueError("quality extension requires a manual-M08 policy")
+    nodes = [node for node in snapshot.nodes if node.node_key != QUALITY_NODE_KEY]
+    edges = [edge for edge in snapshot.edges if edge.successor != QUALITY_NODE_KEY]
+    nodes.append(SnapshotNode(QUALITY_NODE_KEY, "", "L2-M08", "VALIDATE_QUALITY", "MANUAL"))
+    for predecessor in quality_predecessors(nodes[:-1]):
+        edges.append(SnapshotEdge(predecessor, QUALITY_NODE_KEY))
+    successor = replace(
+        snapshot,
+        snapshot_id=snapshot_id,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
+        policy_checksum=policy.checksum,
+        deadline_at=deadline_at,
+        nodes=tuple(nodes),
+        edges=tuple(edges),
+        completion_mode="FINAL_PUBLISH",
+        checksum="0" * 64,
+    )
+    return replace(
+        successor,
+        checksum=snapshot_checksum(
+            successor, extra={"extends_snapshot": str(snapshot.snapshot_id), "adds": "L2-M08"}
+        ),
+    )
+
+
+def run_output_set(
+    entries: list[tuple[str, str, str, int, str]] | tuple[tuple[str, str, str, int, str], ...],
+) -> tuple[UUID, str]:
+    """Exact identity of a run's predecessor outputs for the run-level M08 node.
+
+    ``entries`` are ``(node_key, artifact_kind, artifact_id, version, checksum)``.
+    The digest is order-independent and changes when any output changes, so M08
+    can verify that what it reads is exactly what M01 handed over.
+    """
+    material = sorted(
+        [str(key), str(kind), str(artifact_id), int(version), str(checksum)]
+        for key, kind, artifact_id, version, checksum in entries
+    )
+    checksum = sha256(
+        json.dumps(
+            {"kind": RUN_OUTPUT_SET_KIND, "v": 1, "outputs": material},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    return UUID(hex=checksum[:32]), checksum
+
+
 def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enabled: bool) -> str:
     """Resolve the exact M07 dependency without silently falling back."""
     if input_profile in {"DOCUMENT_TEXT", "RECORD_TEXT"}:
@@ -364,13 +460,18 @@ def select_m07_predecessor(*, asset_id: str, input_profile: str, semantic_enable
 
 __all__ = [
     "DOCUMENT_READER_MODULE",
+    "QUALITY_NODE_KEY",
+    "RUN_OUTPUT_SET_KIND",
     "SnapshotEdge",
     "SnapshotNode",
     "WorkflowSnapshot",
     "build_snapshot",
     "document_asset_ids",
     "extend_snapshot_with_embedding",
+    "extend_snapshot_with_quality",
     "extend_snapshot_with_semantics",
+    "quality_predecessors",
+    "run_output_set",
     "select_m07_predecessor",
     "snapshot_checksum",
 ]

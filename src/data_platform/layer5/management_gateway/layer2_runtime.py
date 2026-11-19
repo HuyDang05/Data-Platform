@@ -52,6 +52,7 @@ from .normalized_output_preview import (
     encode_preview_cursor,
     project_output,
 )
+from .quality_view import QualityReviewViews
 
 M01_QUEUE = "layer2.processing-workflow.v1"
 #: Whole-batch M04 summaries are immutable per (organization, batch, root); keep
@@ -60,7 +61,7 @@ NORMALIZED_SUMMARY_CACHE_SIZE = 64
 CONSUME_MANIFEST_TASK = "layer2.m01.consume_manifest"
 
 
-class Layer2ManagementFacade(ChunkingEmbeddingViews):
+class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
     """Safe management projection; document/record bodies never cross this boundary."""
 
     def __init__(
@@ -89,6 +90,7 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews):
         semantic_model: dict[str, Any] | None = None,
         explorer_cache_root: Path | None = None,
         chunking_runtime: Any | None = None,
+        quality_runtime: Any | None = None,
     ) -> None:
         self._workflow = workflow
         self._celery = celery
@@ -134,6 +136,7 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews):
         self._environment_profile = environment_profile
         self._m07_reader = m07_reader
         self._chunking = chunking_runtime
+        self._quality = quality_runtime
 
     def m07_chunk_metadata(self, request: Any) -> dict[str, Any]:
         if self._m07_reader is None:
@@ -1520,6 +1523,7 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews):
                         "m05": [s for s in steps if nodes[s.node_key].target_module == "L2-M05"],
                         "m06": [s for s in steps if nodes[s.node_key].target_module == "L2-M06"],
                         "m07": [s for s in steps if nodes[s.node_key].target_module == "L2-M07"],
+                        "m08": [s for s in steps if nodes[s.node_key].target_module == "L2-M08"],
                         "assets": assets,
                     }
                 )
@@ -2708,6 +2712,14 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews):
                     source.get("display_name") or snapshot.read_reference.source_id
                 ),
             }
+        # Run-level nodes (the M08 quality gate) belong to no single asset.
+        result[""] = {
+            "display_name": "Toàn bộ run (kiểm định M08)",
+            "safe_provider_path": "",
+            "source_display_name": str(
+                source.get("display_name") or snapshot.read_reference.source_id
+            ),
+        }
         return result
 
     def _artifact_projection(

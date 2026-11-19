@@ -19,6 +19,10 @@ from data_platform.layer2.quality_review.infrastructure.db.quality_review_reposi
     InMemoryQualityReviewRepository,
     SqlQualityReviewRepository,
 )
+from data_platform.layer2.quality_review.infrastructure.db.records import (
+    InMemoryRecordRepository,
+    SqlRecordRepository,
+)
 
 
 class InMemoryUnitOfWork:
@@ -26,6 +30,7 @@ class InMemoryUnitOfWork:
         self.quality_review = InMemoryQualityReviewRepository()
         self.publication = InMemoryPublicationRepository()
         self.messaging = InMemoryMessagingRepository()
+        self.records = InMemoryRecordRepository()
         self.committed = False
 
     def __enter__(self) -> "InMemoryUnitOfWork":
@@ -50,6 +55,7 @@ class SqlAlchemyUnitOfWork:
         self.quality_review: SqlQualityReviewRepository
         self.publication: SqlPublicationRepository
         self.messaging: SqlMessagingRepository
+        self.records: SqlRecordRepository
         self.committed = False
 
     def __enter__(self) -> "SqlAlchemyUnitOfWork":
@@ -58,6 +64,7 @@ class SqlAlchemyUnitOfWork:
         self.quality_review = SqlQualityReviewRepository(self.session)
         self.publication = SqlPublicationRepository(self.session)
         self.messaging = SqlMessagingRepository(self.session)
+        self.records = SqlRecordRepository(self.session)
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:

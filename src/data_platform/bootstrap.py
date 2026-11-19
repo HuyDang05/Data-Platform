@@ -180,6 +180,11 @@ from data_platform.layer2.publication.infrastructure.storage import (
     LocalObjectStore,
     S3CompatibleObjectStore,
 )
+from data_platform.layer2.quality_inputs import (
+    QualityRunInputReader,
+    SemanticReviewOwnerAdapter,
+)
+from data_platform.layer2.quality_review.composition import build_thesis_quality_runtime
 from data_platform.layer2.quality_review.infrastructure.db.unit_of_work import (
     SqlAlchemyUnitOfWork,
 )
@@ -189,6 +194,7 @@ from data_platform.layer2.runtime_executors import (
     DocumentExtractionExecutor,
     EntityResolutionExecutor,
     MongoNormalizationExecutor,
+    QualityReviewStepExecutor,
     SemanticEnrichmentStepExecutor,
 )
 from data_platform.layer2.runtime_executors import (
@@ -610,6 +616,61 @@ def _build_layer2_runtime(
                 ),
             ),
         )
+    quality_runtime: Any = None
+    # L2-M08 (thesis): one MANUAL run-level quality step over the exact M04-M07
+    # outputs of a run, read through public readers; publication is an M08
+    # manifest of exact owner references.  M06 review outcomes are applied by
+    # M06 itself.
+    if (
+        not production_like
+        and chunking_runtime is not None
+        and semantic_runtime is not None
+        and not any(item.module == "L2-M08" for item in extended_modules)
+    ):
+
+        def read_quality_run(organization_id: str, run_id: Any) -> tuple[Any, Any, Any]:
+            with workflow_uow() as uow:
+                run = uow.store.get_run(organization_id, run_id)
+                if run is None:
+                    raise ValueError("L2-M08-RUN-NOT-FOUND")
+                snapshot = uow.store.get_snapshot(organization_id, run.snapshot_id)
+                steps = uow.store.list_steps(organization_id, run_id)
+            return run, snapshot, steps
+
+        quality_reader = QualityRunInputReader(
+            read_run=read_quality_run,
+            read_chunking_page=read_chunking_page,
+            entity_reader=ReadResolutionV2(DurableResolutionReaderV2Store(resolution_uow_factory)),
+            semantic_reader=semantic_runtime.reader,
+            chunking_results=chunking_runtime.results,
+        )
+        quality_runtime = build_thesis_quality_runtime(
+            uow_factory=lambda: SqlAlchemyUnitOfWork(database.session_factory),
+            reader=quality_reader,
+            owner=(
+                SemanticReviewOwnerAdapter(semantic_runtime)
+                if getattr(semantic_runtime, "apply_review", None) is not None
+                else None
+            ),
+        )
+        extended_modules = (
+            *extended_modules,
+            Layer2ExtendedModuleBinding(
+                "L2-M08",
+                quality_runtime,
+                QualityReviewStepExecutor(
+                    quality_runtime,
+                    heartbeat=lambda command: heartbeat_step(command, "L2-M08"),
+                ),
+                ModuleReadiness(
+                    "READY",
+                    "Thesis rule bundle "
+                    + quality_runtime.bundle_id
+                    + " over exact M04-M07 outputs; manifest of exact owner references",
+                    None,
+                ),
+            ),
+        )
     extended_by_module = {binding.module: binding for binding in extended_modules}
     if len(extended_by_module) != len(extended_modules):
         raise ValueError("duplicate Layer 2 extended module binding")
@@ -697,18 +758,20 @@ def _build_layer2_runtime(
             m06_activation="MANUAL",
         )
     if all_extended_ready:
+        # M06, M07 and M08 are opened by explicit operator actions; M07 embeds
+        # documents only and M08 publishes the accepted view of document runs.
         policy_material = (
-            "thesis-m01-m08-v2|2.0|deadline=14400|lease=14400|"
-            "M04_AND_M05|SEMANTIC_TEXT|FINAL_PUBLISH"
+            "thesis-m01-m08-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            "MANUAL_M07|MANUAL_M08|SEMANTIC_TEXT|DOCUMENTS_ONLY|FINAL_PUBLISH"
         )
         workflow_policy = WorkflowPolicy(
-            "thesis-m01-m08-v2",
-            "2.0",
+            "thesis-m01-m08-v1",
+            "1.0",
             hashlib.sha256(policy_material.encode()).hexdigest(),
-            timedelta(hours=4),
-            timedelta(hours=4),
+            timedelta(hours=12),
+            timedelta(minutes=15),
             3,
-            12000,
+            7000,
             enable_m05=True,
             enable_m06=True,
             enable_m07=True,
@@ -716,6 +779,10 @@ def _build_layer2_runtime(
             semantic_dependency_profile="M04_AND_M05",
             m07_input_profile="SEMANTIC_TEXT",
             completion_mode="FINAL_PUBLISH",
+            m06_activation="MANUAL",
+            m07_activation="MANUAL",
+            m07_asset_scope="DOCUMENTS_ONLY",
+            m08_activation="MANUAL",
         )
     layer2 = build_layer2_foundation_composition(
         Layer2CapabilityGate(
@@ -1371,6 +1438,7 @@ def _build_layer2_runtime(
         semantic_registry=semantic_registry,
         semantic_model=semantic_model,
         chunking_runtime=(chunking_runtime if (all_extended_ready or chunking_ready) else None),
+        quality_runtime=quality_runtime if all_extended_ready else None,
         explorer_cache_root=None if production_like else cast(Path, root) / "l5-entity-explorer",
         publication_runtime=publication_runtime,
         environment_profile=settings.profile,

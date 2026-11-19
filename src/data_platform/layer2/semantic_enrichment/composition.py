@@ -2,9 +2,13 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
+from data_platform.layer2.semantic_enrichment.application.commands.apply_review import (
+    ApplySemanticReviewOutcome,
+)
 from data_platform.layer2.semantic_enrichment.application.commands.consume_step import (
     ConsumeSemanticStep,
 )
@@ -37,6 +41,8 @@ class SemanticEnrichmentRuntime:
     model_enabled: bool
     #: End-to-end RULE_ONLY step execution (requires the M05 V2 reader).
     execute: ExecuteSemanticStep | None = None
+    #: Owner-side application of M08 review outcomes (ACCEPT / REJECT).
+    apply_review: ApplySemanticReviewOutcome | None = None
 
 
 def build_semantic_enrichment_runtime(
@@ -55,6 +61,16 @@ def build_semantic_enrichment_runtime(
             uow_factory, normalization, entities, registry, clock=clock, assist=assist
         )
     model_enabled = model_enabled or assist is not None
+    now = clock or (lambda: datetime.now(UTC))
+
+    class _Clock:
+        def now(self) -> datetime:
+            return now()
+
+    class _Ids:
+        def new_id(self) -> str:
+            return uuid4().hex
+
     return SemanticEnrichmentRuntime(
         uow_factory,
         normalization,
@@ -65,6 +81,7 @@ def build_semantic_enrichment_runtime(
         SemanticCapabilityRegistry(registry),
         model_enabled,
         execute,
+        ApplySemanticReviewOutcome(uow_factory, _Clock(), _Ids()),
     )
 
 

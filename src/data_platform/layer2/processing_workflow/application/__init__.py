@@ -9,6 +9,7 @@ from .commands import (
     RecoverLeases,
     StartChunkingEmbedding,
     StartEntityResolution,
+    StartQualityReview,
     StartSemanticEnrichment,
 )
 from .queries import ReadRuns
@@ -23,5 +24,6 @@ __all__ = [
     "RecoverLeases",
     "StartChunkingEmbedding",
     "StartEntityResolution",
+    "StartQualityReview",
     "StartSemanticEnrichment",
 ]

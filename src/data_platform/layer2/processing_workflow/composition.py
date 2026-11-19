@@ -19,6 +19,7 @@ from data_platform.layer2.processing_workflow.application import (
     RecoverLeases,
     StartChunkingEmbedding,
     StartEntityResolution,
+    StartQualityReview,
     StartSemanticEnrichment,
 )
 from data_platform.layer2.processing_workflow.domain import WorkflowPolicy
@@ -71,6 +72,8 @@ class ProcessingWorkflowComposition:
     start_semantic_enrichment: StartSemanticEnrichment | None = None
     #: Manual M07 gate; present only when a manual-M07 policy is composed.
     start_chunking_embedding: StartChunkingEmbedding | None = None
+    #: Manual run-level M08 gate; present only when a manual-M08 policy is composed.
+    start_quality_review: StartQualityReview | None = None
 
 
 def build_processing_workflow_composition(
@@ -84,6 +87,7 @@ def build_processing_workflow_composition(
     dispatch_queue_lease: timedelta | None = DEFAULT_DISPATCH_QUEUE_LEASE,
     semantic_policy: WorkflowPolicy | None = None,
     embedding_policy: WorkflowPolicy | None = None,
+    quality_policy: WorkflowPolicy | None = None,
 ) -> ProcessingWorkflowComposition:
     if not gate.contract_bridge_passed:
         raise ValueError("CP-L2-00 contract bridge capability is required")
@@ -173,6 +177,17 @@ def build_processing_workflow_composition(
                 embedding_policy,
             )
             if embedding_policy is not None
+            else None
+        ),
+        start_quality_review=(
+            StartQualityReview(
+                selected_uow_factory,
+                ready_dispatcher,
+                runtime_clock,
+                runtime_ids,
+                quality_policy,
+            )
+            if quality_policy is not None
             else None
         ),
     )

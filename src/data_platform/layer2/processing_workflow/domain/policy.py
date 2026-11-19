@@ -30,6 +30,9 @@ class WorkflowPolicy:
     #: DOCUMENTS_ONLY disables M07 for assets that are not documents (step 1:
     #: tabular records are queried, not embedded).
     m07_asset_scope: Literal["ALL", "DOCUMENTS_ONLY"] = "ALL"
+    #: MANUAL opens the run-level M08 quality gate only by an explicit operator
+    #: action once every M05-M07 step of the run has succeeded.
+    m08_activation: Literal["CONDITIONAL", "MANUAL"] = "CONDITIONAL"
 
     def __post_init__(self) -> None:
         if self.max_attempts_per_step < 1 or self.max_total_attempts < 1:
@@ -46,6 +49,8 @@ class WorkflowPolicy:
             raise ValueError("SEMANTIC_TEXT requires M06")
         if self.completion_mode == "FINAL_PUBLISH" and not self.enable_m08:
             raise ValueError("FINAL_PUBLISH requires M08")
+        if self.m08_activation == "MANUAL" and not self.enable_m08:
+            raise ValueError("a manual M08 gate requires M08")
 
 
 __all__ = ["WorkflowPolicy"]

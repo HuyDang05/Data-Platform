@@ -5,11 +5,16 @@ from datetime import timedelta
 from typing import cast
 from uuid import UUID
 
+from data_platform.layer2.contracts.v1.references import ImmutableArtifactReferenceV1
 from data_platform.layer2.processing_workflow.application.propagation import (
     propagate_dependency_failures,
     terminalize_run_if_complete,
 )
-from data_platform.layer2.processing_workflow.domain import command_idempotency_key
+from data_platform.layer2.processing_workflow.domain import (
+    RUN_OUTPUT_SET_KIND,
+    command_idempotency_key,
+    run_output_set,
+)
 from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
 from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, UnitOfWorkFactory
 from data_platform.layer2.processing_workflow.ports.messaging import DeliveryIntent
@@ -156,6 +161,31 @@ class DispatchReadySteps:
                     for artifact in steps[predecessor].output_artifacts:
                         artifact_by_id[artifact.artifact_id] = artifact
                 artifacts = tuple(artifact_by_id.values())
+                if node.target_module == "L2-M08" and artifacts:
+                    # A run-level gate depends on hundreds of outputs; the
+                    # command carries one exact digest of them all and M08
+                    # re-derives it from the run before reading anything.
+                    set_id, set_checksum = run_output_set(
+                        [
+                            (
+                                predecessor,
+                                artifact.artifact_kind,
+                                str(artifact.artifact_id),
+                                artifact.artifact_version,
+                                artifact.checksum_sha256,
+                            )
+                            for predecessor in predecessors[node_key]
+                            for artifact in steps[predecessor].output_artifacts
+                        ]
+                    )
+                    artifacts = (
+                        ImmutableArtifactReferenceV1(
+                            artifact_id=set_id,
+                            artifact_kind=RUN_OUTPUT_SET_KIND,
+                            artifact_version=1,
+                            checksum_sha256=set_checksum,
+                        ),
+                    )
                 if not is_reader and not artifacts:
                     continue
                 claimed = ready.claim(

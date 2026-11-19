@@ -256,10 +256,10 @@ def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready
 
 
 @pytest.mark.unit
-def test_default_m06_and_m07_activate_the_manual_m01_m07_policy(
+def test_default_m06_m07_m08_activate_the_manual_m01_m08_policy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RULE_ONLY M06 and LEXICAL M07 are composed by default and run without M08."""
+    """RULE_ONLY M06, LEXICAL M07 and the thesis M08 gate compose the manual M01-M08 policy."""
     monkeypatch.setattr(
         "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
@@ -278,12 +278,14 @@ def test_default_m06_and_m07_activate_the_manual_m01_m07_policy(
         readiness = runtime.layer2.module_readiness
         assert readiness["L2-M06"].state == "READY"
         assert readiness["L2-M07"].state == "READY"
-        assert readiness["L2-M08"].state == "NOT_CONFIGURED"
+        assert readiness["L2-M08"].state == "READY"
         assert runtime.layer2.business_runtime_mounted is True
         workflow = runtime.layer2.processing_workflow
         assert workflow is not None and workflow.start_semantic_enrichment is not None
         assert workflow.start_chunking_embedding is not None
+        assert workflow.start_quality_review is not None
         assert "layer2.m07.plan_chunk_set" in runtime.celery.tasks
+        assert "layer2.m08.validate_quality" in runtime.celery.tasks
         assert runtime.layer2.chunking_embedding is not None
     finally:
         runtime.database.close()

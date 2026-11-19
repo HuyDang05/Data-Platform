@@ -32,7 +32,8 @@ from data_platform.layer2.processing_workflow.ports import Clock, IdGenerator, U
 
 from .dispatch_ready_steps import DispatchReadySteps
 
-_RECOMPUTED = frozenset({"L2-M07"})
+# Re-running M07 also invalidates the run-level M08 gate (it judged the old chunks).
+_RECOMPUTED = frozenset({"L2-M07", "L2-M08"})
 
 
 @dataclass(frozen=True, slots=True)
