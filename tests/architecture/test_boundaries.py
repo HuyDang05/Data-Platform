@@ -168,7 +168,11 @@ def test_bootstrap_mounts_reviewed_layer1_and_gateway_without_demo() -> None:
     assert "data_platform.demo" not in source
     assert "enable_layer2_runtime" in source
     assert "_build_layer2_runtime" in source
-    assert "--queues={','.join((FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES))}" in source
+    assert (
+        "(FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES, LAYER2_MAINTENANCE_QUEUE)"
+        in source
+    )
+    assert 'f"--queues={selected_queues}"' in source
 
 
 @pytest.mark.architecture
