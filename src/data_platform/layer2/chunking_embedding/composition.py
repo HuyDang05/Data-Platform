@@ -61,6 +61,7 @@ class ChunkingEmbeddingRuntime:
     search: SearchChunks
     results: ReadChunkingResults
     dense: DenseEncoderPort | None = None
+    dense_unavailable_reason: str | None = None
 
     def pinned_inputs(self, organization_id: str) -> dict[str, Any]:
         """Current approved chunk policy and lexical analyzer (exact references)."""
@@ -81,7 +82,10 @@ class ChunkingEmbeddingRuntime:
                 "tokenizer": getattr(self.tokenizer, "tokenizer_id", None),
                 "ready": True,
             },
-            "dense": None
+            "dense": {
+                "ready": False,
+                "reason": self.dense_unavailable_reason or "DENSE_PROFILE_NOT_CONFIGURED",
+            }
             if self.dense is None
             else {
                 "execution_kind": self.dense.execution_kind,
@@ -89,6 +93,7 @@ class ChunkingEmbeddingRuntime:
                 "fingerprint": self.dense.fingerprint,
                 "dimension": self.dense.dimension,
                 "ready": True,
+                **(status() if callable(status := getattr(self.dense, "status", None)) else {}),
             },
         }
 
@@ -101,6 +106,7 @@ def build_chunking_embedding_runtime(
     policies: PolicyCatalogPort | None = None,
     tokenizer: Any | None = None,
     dense: DenseEncoderPort | None = None,
+    dense_unavailable_reason: str | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> ChunkingEmbeddingRuntime:
     catalog = policies or StaticM07PolicyCatalog()
@@ -122,6 +128,7 @@ def build_chunking_embedding_runtime(
         search=SearchChunks(uow_factory, catalog, dense=dense),
         results=ReadChunkingResults(uow_factory),
         dense=dense,
+        dense_unavailable_reason=None if dense is not None else dense_unavailable_reason,
     )
 
 

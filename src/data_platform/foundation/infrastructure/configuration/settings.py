@@ -146,6 +146,11 @@ class EnvironmentConfiguration(BaseSettings):
     m06_model_daily_request_limit: int = Field(default=200, ge=1, le=100_000)
     m06_model_max_calls_per_step: int = Field(default=20, ge=1, le=1000)
     m06_model_timeout_seconds: float = Field(default=60.0, gt=0, le=120)
+    # L2-M07 profile B (dense).  "bge-m3" composes the pinned local model when its files are
+    # present under m07_model_root (default: <layer2_content_root>/../models); otherwise M07
+    # keeps running with the LEXICAL profile only.
+    m07_dense_profile: Literal["none", "bge-m3"] = "bge-m3"
+    m07_model_root: Path | None = None
     management_roles: frozenset[
         Literal["REVIEWER", "OPERATOR", "DATA_STEWARD", "SECURITY_ADMIN"]
     ] = frozenset({"REVIEWER", "OPERATOR"})

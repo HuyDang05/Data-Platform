@@ -191,7 +191,12 @@ class SearchChunks:
                 lexical_ranked.sort(key=lambda item: (-item[2], item[0]))
         if wants_dense:
             if not dense_ready or self._dense is None or dense_pointer is None:
-                reason = reason or "DENSE_PROFILE_NOT_CONFIGURED"
+                if self._dense is None:
+                    reason = reason or "DENSE_PROFILE_NOT_CONFIGURED"
+                elif dense_pointer is None:
+                    reason = reason or "DENSE_INDEX_NOT_BUILT"
+                else:
+                    reason = reason or "DENSE_INDEX_STALE"
             else:
                 embedding_set_id = str(dense_pointer["embedding_set_id"])
                 set_ids.append(embedding_set_id)

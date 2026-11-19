@@ -67,6 +67,9 @@ from data_platform.layer2.chunking_embedding.composition import (
 from data_platform.layer2.chunking_embedding.infrastructure.db.store import (
     SqlM07StoreUnitOfWorkFactory,
 )
+from data_platform.layer2.chunking_embedding.infrastructure.embedding.sentence_transformer import (
+    compose_dense_encoder,
+)
 from data_platform.layer2.cleaning_normalization.infrastructure.db import (
     SqlNormalizationUnitOfWorkFactory,
     SqlPolicyRegistry,
@@ -577,10 +580,18 @@ def _build_layer2_runtime(
                 raise RuntimeError("L2-M07-UPSTREAM-UNAVAILABLE")
             return reader(request)
 
+        dense_encoder, dense_reason = compose_dense_encoder(
+            settings.m07_dense_profile,
+            settings.m07_model_root or (None if root is None else root.parent / "models"),
+        )
+        if dense_encoder is None:
+            logger.info("L2-M07 dense profile not composed: %s", dense_reason)
         chunking_runtime = build_chunking_embedding_runtime(
             uow_factory=SqlM07StoreUnitOfWorkFactory(database.session_factory),
             read_chunking_page=read_chunking_page,
             semantic_reader=semantic_runtime.reader,
+            dense=dense_encoder,
+            dense_unavailable_reason=dense_reason,
         )
         extended_modules = (
             *extended_modules,
@@ -593,7 +604,8 @@ def _build_layer2_runtime(
                 ),
                 ModuleReadiness(
                     "READY",
-                    "SEMANTIC_TEXT chunks over M04 text + accepted M06 context; LEXICAL profile",
+                    "SEMANTIC_TEXT chunks over M04 text + accepted M06 context; LEXICAL profile"
+                    + ("" if dense_encoder is None else " + dense " + dense_encoder.profile_id),
                     None,
                 ),
             ),

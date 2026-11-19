@@ -40,6 +40,18 @@ dev = [
     "ruff==0.16.6",
     "types-jsonschema==4.26.0.20260518",
 ]
+# L2-M07 profile B (dense, BAAI/bge-m3 on CPU).  Installed by default; container
+# images that do not run M07 dense search may use `--no-group embedding`.
+embedding = [
+    "huggingface-hub==2.4.0",
+    "numpy==2.5.4",
+    "regex==2026.9.29",
+    "safetensors==0.8.0",
+    "sentence-transformers==6.2.0",
+    "tokenizers==0.23.3",
+    "torch==2.15.0",
+    "transformers==5.22.1",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -48,6 +60,15 @@ include = ["data_platform*"]
 [tool.uv]
 required-version = "==0.12.7"
 package = true
+default-groups = ["dev", "embedding"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
 
 [tool.pytest.ini_options]
 addopts = [

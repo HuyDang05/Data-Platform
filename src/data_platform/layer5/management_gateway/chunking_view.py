@@ -439,6 +439,12 @@ _SEARCH_REASONS = {
     "LEXICAL_INDEX_NOT_BUILT": "Chưa dựng chỉ mục LEXICAL; hãy chạy M07 hoặc bấm “Dựng chỉ mục”.",
     "LEXICAL_INDEX_STALE": "Chỉ mục LEXICAL dựng từ bộ phân tích cũ; hãy dựng lại chỉ mục.",
     "DENSE_PROFILE_NOT_CONFIGURED": "Chưa cấu hình model embedding theo nghĩa (bge-m3).",
+    "DENSE_INDEX_NOT_BUILT": (
+        "Model bge-m3 đã sẵn sàng nhưng chưa có chỉ mục theo nghĩa; hãy bấm “Dựng lại chỉ mục”."
+    ),
+    "DENSE_INDEX_STALE": (
+        "Chỉ mục theo nghĩa được dựng bằng profile model khác; hãy bấm “Dựng lại chỉ mục”."
+    ),
 }
 
 

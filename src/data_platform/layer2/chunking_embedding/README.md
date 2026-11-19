@@ -41,6 +41,25 @@ vectors. A dense set is assembled from the per-chunk-set dense shards.
 | `DEVELOPMENT_LOCAL` | Local model not yet pinned by checksum | blocked |
 | `TEST_FAKE` | Fixture only | blocked |
 
+### Profile B: `BAAI/bge-m3` on CPU (FP32)
+
+`infrastructure/embedding/sentence_transformer.py` implements `DenseEncoderPort` in-process with
+sentence-transformers. The manifest `BGE_M3_CPU_V1` pins: Hub revision
+`5617a9f61b028005a4858fdac845db406aefb181` (MIT), the SHA-256 of every model/tokenizer file, the
+tokenizer fingerprint, dimension 1024, CLS pooling + L2 normalization, `max_seq_length` 8192,
+`cpu`/`float32`, 8 torch threads and the exact runtime (`torch 2.15.0+cpu`, `transformers 5.22.1`,
+`sentence-transformers 6.2.0`, `tokenizers 0.23.3`).
+
+* Files live in `<layer2_content_root>/../models/BAAI--bge-m3/<revision>/` (override with
+  `DATA_PLATFORM_M07_MODEL_ROOT`; disable with `DATA_PLATFORM_M07_DENSE_PROFILE=none`). Missing files or
+  runtime leave M07 running with profile A only and the page shows why.
+* Every file is verified before the model loads; a mismatch refuses to load. A drifted runtime makes the
+  encoder `DEVELOPMENT_LOCAL` with a different fingerprint, so vectors never mix.
+* Loading is lazy (≈13 s warm, once per process); each text is encoded alone so its vector does not
+  depend on batch neighbours; texts above the model limit are refused, never truncated.
+* Dependencies are the `embedding` dependency group (CPU wheels from the PyTorch CPU index), a default
+  uv group; images that do not need profile B can use `--no-group embedding`.
+
 The chunk/token boundaries use a model-neutral Unicode word tokenizer, so one chunk set is embedded by
 several profiles (A lexical, B dense, C = hybrid by reciprocal rank fusion) and the comparison is fair.
 
