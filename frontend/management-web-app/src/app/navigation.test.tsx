@@ -4,7 +4,7 @@ import {navigationItems, selectedNavigationKey} from './navigation';
 describe('production navigation capabilities', () => {
   it('enables only routes backed by the canonical production gateway', () => {
     expect(navigationItems.filter((item) => item.path).map((item) => item.key)).toEqual([
-      'layer2-overview', 'layer2-runs', 'layer2-entities', 'layer2-m06', 'layer2-m07', 'layer2-normalization', 'layer2-m04-outputs', 'layer2-entity-resolution', 'layer2-platform-health',
+      'layer2-overview', 'layer2-runs', 'layer2-entities', 'layer2-m06', 'layer2-m07', 'layer2-m08', 'layer2-normalization', 'layer2-m04-outputs', 'layer2-entity-resolution', 'layer2-platform-health',
       'layer2-semantics', 'layer2-chunks', 'layer2-reviews', 'layer2-publication',
       'dashboard', 'connectors', 'sources', 'assets', 'runs', 'approvals', 'audit',
     ]);
@@ -22,6 +22,7 @@ describe('production navigation capabilities', () => {
     ['/layer2/entities', 'layer2-entities'],
     ['/layer2/entities/entity-123', 'layer2-entities'],
     ['/layer2/m07', 'layer2-m07'],
+    ['/layer2/m08', 'layer2-m08'],
     ['/layer2/normalization', 'layer2-normalization'],
     ['/layer2/m04-outputs', 'layer2-m04-outputs'],
     ['/layer2/entity-resolution', 'layer2-entity-resolution'],

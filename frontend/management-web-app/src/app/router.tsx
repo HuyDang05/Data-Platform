@@ -16,6 +16,7 @@ import {M05EntityDetailPage} from '../features/layer2/m05/EntityDetailPage';
 import {M05ResultsPage} from '../features/layer2/m05/EntityResultsPage';
 import {M06ResultsPage} from '../features/layer2/m06/SemanticResultsPage';
 import {M07ResultsPage} from '../features/layer2/m07/ChunkingResultsPage';
+import {M08ResultsPage} from '../features/layer2/m08/QualityResultsPage';
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
 import {Layer2M04OutputPage} from '../features/layer2/M04OutputPage';
 import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
     {path: 'layer2/entities/:entityId', element: <M05EntityDetailPage />},
     {path: 'layer2/m06', element: <M06ResultsPage />},
     {path: 'layer2/m07', element: <M07ResultsPage />},
+    {path: 'layer2/m08', element: <M08ResultsPage />},
     {path: 'layer2/normalization', element: <Layer2NormalizationPage />},
     {path: 'layer2/m04-outputs', element: <Layer2M04OutputPage />},
     {path: 'layer2/entity-resolution', element: <Layer2EntityResolutionPage />},

@@ -20,6 +20,7 @@ export const navigationItems: NavigationItem[] = [
   {key: 'layer2-entities', label: 'Layer 2 / Kết quả M05', icon: <ClusterOutlined />, path: '/layer2/entities'},
   {key: 'layer2-m06', label: 'Layer 2 / Kết quả M06', icon: <ExperimentOutlined />, path: '/layer2/m06'},
   {key: 'layer2-m07', label: 'Layer 2 / Kết quả M07', icon: <BlockOutlined />, path: '/layer2/m07'},
+  {key: 'layer2-m08', label: 'Layer 2 / Kết quả M08', icon: <SafetyCertificateOutlined />, path: '/layer2/m08'},
   {key: 'layer2-normalization', label: 'Layer 2 / Normalization', icon: <SettingOutlined />, path: '/layer2/normalization'},
   {key: 'layer2-m04-outputs', label: 'Layer 2 / Output M04', icon: <FileSearchOutlined />, path: '/layer2/m04-outputs'},
   {key: 'layer2-entity-resolution', label: 'Layer 2 / Entity Resolution', icon: <ClusterOutlined />, path: '/layer2/entity-resolution'},

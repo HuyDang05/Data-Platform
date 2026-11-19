@@ -500,3 +500,86 @@ export async function startChunkingEmbedding(runIds: string[]) {
 export async function buildChunkingIndex() {
   return layer2Request(`${chunkingBase}/actions/build-index`, {method: 'POST'}) as Promise<{documents: number; chunk_sets: number; chunks: number; stale_chunk_sets: number; lexical: EmbeddingSet | null; dense: EmbeddingSet | null; dense_configured: boolean}>;
 }
+
+// -- L2-M08 quality review (thesis) ---------------------------------------------
+const qualityBase = '/api/management/v1/layer2/quality-review';
+export type QualityGate = 'PASS' | 'REVIEW_REQUIRED' | 'FAIL';
+export type QualityRule = {
+  rule_id: string; name: string; dimension: string; blocking: boolean; waiver_policy: string; weight: number;
+  scope: string; description: string;
+};
+export type QualityEvaluation = {
+  report_id: string; gate: QualityGate; content_score_bp: number | null; manifest_id: string | null;
+  manifest_version: number | null; completeness: string | null; reason_code: string | null; evaluated_at: string;
+};
+export type QualityReadinessItem = {
+  run_id: string; root_run_id: string; source_display_name: string | null; run_state: string; policy_id: string;
+  documents: number; m07_total: number; m07_succeeded: number; m08_state: string | null; m08_reason: string | null;
+  start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | 'RERUN_M08' | null; ready: boolean; blocking_reason: string | null;
+  evaluation: QualityEvaluation | null;
+};
+export type QualityReadiness = {
+  available: boolean; ready_runs: number; items: QualityReadinessItem[];
+  bundle: {bundle_id: string; checksum: string; rules: QualityRule[]; thresholds: {fail_below_bp: number; pass_from_bp: number}} | null;
+};
+export type QualityRuleOutcome = {
+  rule_id: string; name: string; target: string; status: 'PASS' | 'WARN' | 'FAIL' | 'NOT_APPLICABLE' | 'ERROR';
+  message: string; expected: number | null; valid: number | null; score_bp: number | null; proof: string | null;
+  evidence: string[]; evidence_count: number; failures: string[]; failure_count: number;
+  measures: Record<string, unknown>; blocking: boolean; waiver_policy: string; dimension: string;
+};
+export type QualityDocument = {
+  asset_id: string; display_name: string | null; score_bp: number; gate: QualityGate; reasons: string[];
+  statuses: Record<string, string>; failed_rules: string[]; dimension_scores: Record<string, number>;
+  semantic: Record<string, number>; chunks: number;
+};
+export type QualityReport = QualityEvaluation & {
+  run_id: string; root_run_id: string; snapshot_id: string; policy_id: string; reasons: string[];
+  mean_score_bp: number | null; run_score_bp: number; documents: QualityDocument[]; document_gates: Record<string, number>;
+  run_rules: QualityRuleOutcome[]; receipt_rules: QualityRuleOutcome[]; rule_summary: Record<string, Record<string, number>>;
+  manifest_stats: Record<string, number>; thresholds: {fail_below_bp: number; pass_from_bp: number};
+  bundle: {id: string; checksum: string; rules: QualityRule[]};
+  input: {output_set_checksum: string; documents: number; other_assets: number;
+    embedding_sets: {kind: string; embedding_set_id: string; execution_kind: string; dimension: number; vector_count: number}[]};
+};
+export type QualityManifestEntry = {
+  logical_id: string; artifact_id: string; version: number; checksum: string; producer_module: string; size: number;
+  source: {asset_id: string; display_name: string}[];
+};
+export type QualityManifest = {
+  manifest_id: string; logical_id: string; version: number; lifecycle: string; completeness: string; checksum: string;
+  scope_key: string; root_run_id: string; workflow_snapshot_id: string; input_root: string; policy_root: string;
+  lineage_root: string; quality_report_id: string;
+  head: {manifest_id: string | null; revision: number; is_current: boolean} | null;
+  groups: {kind: string; count: number; entries: QualityManifestEntry[]}[];
+  omissions: {count: number; by_reason: Record<string, number>; items: {group_kind: string; target_id: string; reason_code: string}[]};
+};
+export type QualityReviewItem = {
+  requirement_id: string; artifact_id: string; artifact_kind: string; semantic_key: string | null;
+  decision_score_bp: number | null; support_coverage_bp: number | null; reason_codes: string[];
+  evidence: {owner: string; kind: string; object_id: string}[]; asset_id: string; display_name: string | null;
+  state: 'OPEN' | 'DECIDED'; action: 'APPROVE' | 'REJECT' | null; reason: string | null; actor_id: string | null;
+  decided_at: string | null; effect_state: 'PENDING' | 'APPLIED' | 'FAILED' | null; receipt_state: string | null;
+  result_artifact_id: string | null; version: number;
+};
+export type QualityReviewPage = {
+  total: number; counts: Record<string, number>; effects: Record<string, number>; items: QualityReviewItem[];
+};
+export async function getQualityReadiness() { return layer2Request(`${qualityBase}/readiness`) as Promise<QualityReadiness>; }
+export async function startQualityReview(runIds: string[]) {
+  return layer2Request(`${qualityBase}/actions/start`, {method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({run_ids: runIds})}) as Promise<{run_ids: string[]; extended: {from_run_id: string; run_id: string}[]; dispatched_steps: number; outcome: string}>;
+}
+export async function getQualityReports() { return layer2Request(`${qualityBase}/reports`) as Promise<{items: (QualityEvaluation & {run_id: string; root_run_id: string; mean_score_bp: number | null; document_gates: Record<string, number>})[]}>; }
+export async function getM08Report(reportId: string) { return layer2Request(`${qualityBase}/reports/${encodeURIComponent(reportId)}`) as Promise<QualityReport>; }
+export async function getQualityDocumentResults(reportId: string, assetId: string) {
+  return layer2Request(`${qualityBase}/reports/${encodeURIComponent(reportId)}/documents/${encodeURIComponent(assetId)}`) as Promise<{asset_id: string; display_name: string; results: QualityRuleOutcome[]}>;
+}
+export async function getM08Manifest(manifestId: string) { return layer2Request(`${qualityBase}/manifests/${encodeURIComponent(manifestId)}`) as Promise<QualityManifest>; }
+export async function getQualityReviewItems(params: {state?: 'OPEN' | 'DECIDED'; offset?: number; limit?: number}) {
+  const query = new URLSearchParams({offset: String(params.offset ?? 0), limit: String(params.limit ?? 20)});
+  if (params.state) query.set('state', params.state);
+  return layer2Request(`${qualityBase}/review-items?${query.toString()}`) as Promise<QualityReviewPage>;
+}
+export async function decideQualityReviewItem(requirementId: string, action: 'APPROVE' | 'REJECT', reason: string) {
+  return layer2Request(`${qualityBase}/review-items/${encodeURIComponent(requirementId)}/decision`, {method: 'POST', headers: {'X-Roles': 'REVIEWER'}, body: JSON.stringify({action, reason})}) as Promise<QualityReviewItem>;
+}
