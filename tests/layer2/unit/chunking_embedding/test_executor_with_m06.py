@@ -63,7 +63,9 @@ def test_m01_command_runs_m07_over_accepted_m06_context(m06_world: _World) -> No
         semantic_reader=world.semantic.reader,
     )
     beats: list[str] = []
-    executor = ChunkingEmbeddingStepExecutor(runtime, heartbeat=lambda _: beats.append("beat"))
+    executor = ChunkingEmbeddingStepExecutor(
+        runtime, heartbeat=lambda _: beats.append("beat"), heartbeat_interval_seconds=0
+    )
 
     status = executor(_m07_command(world, semantic_status, "m07-first"))
 
@@ -87,3 +89,33 @@ def test_m01_command_runs_m07_over_accepted_m06_context(m06_world: _World) -> No
     assert again.output_artifacts == status.output_artifacts
     built = runtime.build_embedding_sets(ORG)
     assert built["lexical"]["vector_count"] == 1
+
+
+def test_heartbeats_are_sent_at_most_once_per_interval() -> None:
+    class _Runtime:
+        def execute(self) -> None: ...
+        def pinned_inputs(self) -> None: ...
+
+    clock = [0.0]
+    sent: list[object] = []
+    executor = ChunkingEmbeddingStepExecutor(
+        _Runtime(),
+        heartbeat=sent.append,
+        heartbeat_interval_seconds=60,
+        monotonic=lambda: clock[0],
+    )
+    command = object()
+    beat = executor._throttled_heartbeat(command)  # type: ignore[arg-type]
+    assert beat is not None
+    for now in (1.0, 30.0, 59.0):  # a fast step never renews the lease
+        clock[0] = now
+        beat()
+    assert sent == []
+    clock[0] = 61.0
+    beat()
+    clock[0] = 100.0
+    beat()
+    clock[0] = 125.0
+    beat()
+    assert sent == [command, command]
+    assert ChunkingEmbeddingStepExecutor(_Runtime())._throttled_heartbeat(command) is None  # type: ignore[arg-type]

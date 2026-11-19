@@ -12,6 +12,7 @@ import json
 import math
 import pickle
 import tempfile
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -2523,6 +2524,8 @@ class ChunkingEmbeddingStepExecutor:
         runtime: Any,
         *,
         heartbeat: Callable[[ProcessingStepCommandV1], None] | None = None,
+        heartbeat_interval_seconds: float = 60.0,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         if getattr(runtime, "execute", None) is None or not callable(
             getattr(runtime, "pinned_inputs", None)
@@ -2530,6 +2533,28 @@ class ChunkingEmbeddingStepExecutor:
             raise ValueError("L2-M07-EXECUTION-NOT-COMPOSED")
         self.runtime = runtime
         self.heartbeat = heartbeat
+        self.heartbeat_interval_seconds = heartbeat_interval_seconds
+        self._monotonic = monotonic
+
+    def _throttled_heartbeat(self, command: ProcessingStepCommandV1) -> Callable[[], None] | None:
+        """Renew the M01 lease only when a step actually runs long.
+
+        Every heartbeat is a durable M01 status write; most M07 steps finish in
+        seconds, far inside the lease, so per-phase heartbeats only cost
+        round trips.  A heartbeat is sent at most once per interval.
+        """
+        heartbeat = self.heartbeat
+        if heartbeat is None:
+            return None
+        last = [self._monotonic()]
+
+        def beat() -> None:
+            now = self._monotonic()
+            if now - last[0] >= self.heartbeat_interval_seconds:
+                heartbeat(command)
+                last[0] = now
+
+        return beat
 
     def __call__(self, command: ProcessingStepCommandV1) -> ProcessingStepStatusV1:
         from data_platform.layer2.chunking_embedding.public.v1.common import InputMode
@@ -2619,11 +2644,7 @@ class ChunkingEmbeddingStepExecutor:
             effect_key=command.semantic_effect_key,
             deadline_at=command.context.deadline_at,
         )
-        heartbeat = self.heartbeat
-        result = self.runtime.execute(
-            step,
-            heartbeat=(None if heartbeat is None else (lambda: heartbeat(command))),
-        )
+        result = self.runtime.execute(step, heartbeat=self._throttled_heartbeat(command))
         checkpoint_id = stable_uuid("m07-checkpoint", command.semantic_effect_key)
         return success_status(
             command,
