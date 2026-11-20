@@ -512,11 +512,17 @@ export type QualityEvaluation = {
   report_id: string; gate: QualityGate; content_score_bp: number | null; manifest_id: string | null;
   manifest_version: number | null; completeness: string | null; reason_code: string | null; evaluated_at: string;
 };
+export type QualityProgress = {
+  run_id: string; state: 'RUNNING' | 'SUCCEEDED' | 'FAILED'; phase: string; done: number | null; total: number | null;
+  percent: number; started_at: string; updated_at: string; elapsed_seconds: number; gate: QualityGate | null; error: string | null;
+};
 export type QualityReadinessItem = {
   run_id: string; root_run_id: string; source_display_name: string | null; run_state: string; policy_id: string;
-  documents: number; m07_total: number; m07_succeeded: number; m08_state: string | null; m08_reason: string | null;
+  unit_kind: 'DOCUMENTS' | 'RECORDS' | 'MIXED' | null; documents: number; record_collections: number;
+  inputs: Record<string, {total: number; succeeded: number}>;
+  m07_total: number; m07_succeeded: number; m08_state: string | null; m08_reason: string | null;
   start_mode: 'OPEN_GATE' | 'EXTEND_RUN' | 'RERUN_M08' | null; ready: boolean; blocking_reason: string | null;
-  evaluation: QualityEvaluation | null;
+  evaluation: QualityEvaluation | null; progress?: QualityProgress | null;
 };
 export type QualityReadiness = {
   available: boolean; ready_runs: number; items: QualityReadinessItem[];
@@ -531,7 +537,8 @@ export type QualityRuleOutcome = {
 export type QualityDocument = {
   asset_id: string; display_name: string | null; score_bp: number; gate: QualityGate; reasons: string[];
   statuses: Record<string, string>; failed_rules: string[]; dimension_scores: Record<string, number>;
-  semantic: Record<string, number>; chunks: number;
+  semantic: Record<string, number>; chunks: number; unit_kind?: 'DOCUMENT' | 'RECORDS'; records?: number;
+  semantic_results?: number; by_processor?: Record<string, Record<string, number>>; cross_source_pending?: number;
 };
 export type QualityReport = QualityEvaluation & {
   run_id: string; root_run_id: string; snapshot_id: string; policy_id: string; reasons: string[];
@@ -539,7 +546,8 @@ export type QualityReport = QualityEvaluation & {
   run_rules: QualityRuleOutcome[]; receipt_rules: QualityRuleOutcome[]; rule_summary: Record<string, Record<string, number>>;
   manifest_stats: Record<string, number>; thresholds: {fail_below_bp: number; pass_from_bp: number};
   bundle: {id: string; checksum: string; rules: QualityRule[]};
-  input: {output_set_checksum: string; documents: number; other_assets: number;
+  input: {output_set_checksum: string; documents: number; other_assets: number; record_collections?: number;
+    records?: number; semantic_results?: number;
     embedding_sets: {kind: string; embedding_set_id: string; execution_kind: string; dimension: number; vector_count: number}[]};
 };
 export type QualityManifestEntry = {
@@ -560,7 +568,12 @@ export type QualityReviewItem = {
   evidence: {owner: string; kind: string; object_id: string}[]; asset_id: string; display_name: string | null;
   state: 'OPEN' | 'DECIDED'; action: 'APPROVE' | 'REJECT' | null; reason: string | null; actor_id: string | null;
   decided_at: string | null; effect_state: 'PENDING' | 'APPLIED' | 'FAILED' | null; receipt_state: string | null;
-  result_artifact_id: string | null; version: number;
+  result_artifact_id: string | null; version: number; processors?: string[] | null;
+  unit_kind?: 'DOCUMENT' | 'RECORDS' | null; value?: unknown; value_details?: Record<string, unknown>;
+};
+export type QualityReviewDetail = Omit<QualityReviewItem, 'evidence'> & {
+  details: Record<string, unknown>; value_details?: Record<string, unknown>;
+  evidence: {owner: string; kind: string; object_id: string; support_role: string | null; text: string | null; reading_order: number | null}[];
 };
 export type QualityReviewPage = {
   total: number; counts: Record<string, number>; effects: Record<string, number>; items: QualityReviewItem[];
@@ -579,6 +592,9 @@ export async function getQualityReviewItems(params: {state?: 'OPEN' | 'DECIDED';
   const query = new URLSearchParams({offset: String(params.offset ?? 0), limit: String(params.limit ?? 20)});
   if (params.state) query.set('state', params.state);
   return layer2Request(`${qualityBase}/review-items?${query.toString()}`) as Promise<QualityReviewPage>;
+}
+export async function getQualityReviewItem(requirementId: string) {
+  return layer2Request(`${qualityBase}/review-items/${encodeURIComponent(requirementId)}`) as Promise<QualityReviewDetail>;
 }
 export async function decideQualityReviewItem(requirementId: string, action: 'APPROVE' | 'REJECT', reason: string) {
   return layer2Request(`${qualityBase}/review-items/${encodeURIComponent(requirementId)}/decision`, {method: 'POST', headers: {'X-Roles': 'REVIEWER'}, body: JSON.stringify({action, reason})}) as Promise<QualityReviewItem>;
