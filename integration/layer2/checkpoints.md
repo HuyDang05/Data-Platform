@@ -81,18 +81,20 @@ for their explicit profiles/bindings, and no production completion is claimed. T
 above remains an immutable record of that run; current human-readable status is indexed in
 `docs/module-status.md`.
 
-## P7 reconciliation - 2026-11-08
+## Status reconciliation - 2026-11-20
 
-P7 reran the repository from the current working tree on HEAD `8c19bc6`. Architecture, contract,
-migration lineage, Ruff, mypy, dependency-lock validation, frontend gates and 30 security tests
-passed. The focused recovery/publication suite passed 22 tests with one guarded PostgreSQL test
-skipped. The whole repository completed 1011 tests with 6 skips, but the mandatory coverage gate
-failed at 78.46% against 85%.
+The development composition now runs M01-M08 end to end under `thesis-m01-m08-v1` (M05 cohort gate
+and M06/M07/M08 manual gates). Real runs on the thesis dataset (Supabase PostgreSQL, Redis Cloud,
+local encrypted object store, live MongoDB Atlas and Google Drive reads):
 
-CP-L2-03 and CP-L2-04 therefore remain **IN PROGRESS**. P7 could not execute isolated Compose fault
-injection because the Docker daemon was unavailable; the Compose topology also lacks a frontend and
-S3-compatible object-store service. Real M06/M07 profiles, concrete M06-M08 worker readiness, a
-browser surface, live sources/models, PostgreSQL/broker recovery, 100-concurrent SLO, 1-to-4 worker
-scaling, chaos, and a real Layer 3 consumer remain unverified. See
-`evidence/system-completion/P7.md` and `P7-operations-runbook.md`.
+* MongoDB (10 collections, 57 360 records): M02 → M04 → M05 → M06 (21 150 deterministic results) →
+  M08 PASS, manifest v1 `COMPLETE` (21 170 references).
+* Google Drive (120 PDFs): M03 → M04 → M05 → M06 (Gemini `SINGLE_AGENT`, 332 results for review) →
+  M07 (391 chunks, lexical + dense) → M08 `REVIEW_REQUIRED`, manifest v1 `PARTIAL` (1 390
+  references, 332 `REVIEW_PENDING` omissions).
 
+These are development-profile runs, not owner-supplied production acceptance. CP-L2-01 … CP-L2-04
+stay **IN PROGRESS**: the production-like profile for M06-M08, S3 object storage, load/chaos gates,
+the 85 % coverage gate (79 % on 2026-11-20) and a real Layer 3 consumer remain open. The thesis M08
+workflow publishes an M08 manifest and does not call the V3 publication port. Current design:
+`docs/architecture/system-overview.md`.

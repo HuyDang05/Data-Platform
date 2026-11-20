@@ -13,7 +13,7 @@ Two code paths live in this package:
   management v2 API. The thesis workflow re-uses the domain objects and SQL repositories; the V3
   publication bridge (`staging_catalog_id`, `w4_*` catalog) is **not** used (see "Out of scope").
 
-## Thesis workflow (2026-11-19)
+## Thesis workflow
 
 Policy `thesis-m01-m08-v1` (bootstrap): M06, M07 and M08 behind manual gates, `SEMANTIC_TEXT`,
 M07 documents-only (`m07_asset_scope = DOCUMENTS_ONLY`), completion `FINAL_PUBLISH`. **M08 judges every
@@ -82,6 +82,22 @@ references); published-objects index 33 414 M05 objects. A corrupted minutes val
 review. In the current data the M05 step that links a PDF mention to a Mongo customer re-snapshots the
 customer in the file run's own batch, so QR-017 finds no pending cross-source dependency; the check
 still guards runs where it does not. Reading takes ≈ 8 min (Mongo) and ≈ 4-5 min (file).
+
+**Real runs (2026-11-20).** MongoDB run `01a1f612`: SUCCEEDED in ≈ 5.5 min, gate PASS, manifest v1
+`COMPLETE` with 21 170 references. File run `01a1f61e`: SUCCEEDED in ≈ 7.5 min, gate
+`REVIEW_REQUIRED`, all hard rules pass on 120/120 documents (10 PASS, 110 waiting for review),
+manifest v1 `PARTIAL` with 1 390 references and 332 omissions (`REVIEW_PENDING`).
+
+**Progress.** While M08 runs, `ProgressTracker` writes a `progress:<run_id>` record (phases READ_RUN,
+READ_M07, READ_M06, READ_M06_BODIES, READ_M05, READ_M04, INTAKE, EVALUATE, PUBLISH; throttled to one
+write per 3 s, best effort); the "Kết quả M08" page polls it every 3 s.
+
+**Layer 5.** `/api/management/v1/layer2/quality-review/{readiness, actions/start, reports,
+reports/{id}, reports/{id}/documents/{asset}, manifests/{id}, review-items, review-items/{id},
+review-items/{id}/decision, review-items/{id}/reconcile}`. A review item is one M06 result: the list
+shows its label, value and RULE/MODEL provenance with the source file as secondary information; the
+detail (`review-items/{id}`) adds the full value, model quote, keyword match count, confidence, review
+reasons and the cited M04 evidence lines. The page is "Layer 2 / Kết quả M08".
 
 Thresholds (8000 / 9500 basis points) and dimension weights are the spec's QUALITY-1 values.
 

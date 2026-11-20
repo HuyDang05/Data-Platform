@@ -5,14 +5,14 @@ feature spec.
 
 | Contract | Owner | Consumer | Maturity |
 | --- | --- | --- | --- |
-| `EventEnvelopeV1` / `layer1.source-manifest.published.v1` | L1-M03 | Future L2-M01 | BASELINE / LOCAL FIXTURE VERIFIED |
-| `SourceManifestV1` | L1-M03 | Future L2-M01/M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
-| `ConnectorReadReferenceV1` | L1-M03 lifecycle; L1-M02 capability | Future L2 infrastructure adapters | BASELINE / LOCAL FIXTURE VERIFIED |
-| `PublishedAssetV1` | L1-M03 | Future L2-M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
+| `EventEnvelopeV1` / `layer1.source-manifest.published.v1` | L1-M03 | L2-M01 | BASELINE / LOCAL FIXTURE VERIFIED |
+| `SourceManifestV1` | L1-M03 | L2-M01/M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
+| `ConnectorReadReferenceV1` | L1-M03 lifecycle; L1-M02 capability | L2-M02/M03 infrastructure adapters | BASELINE / LOCAL FIXTURE VERIFIED |
+| `PublishedAssetV1` | L1-M03 | L2-M02/M03 | BASELINE / LOCAL FIXTURE VERIFIED |
 | `AssetReadRequestV1` | L1-M02 | L2-M03 and compatibility readers | BASELINE / LOCAL FIXTURE VERIFIED |
 | `StructuredBatchV1` | L1-M02 | compatibility consumers | DEPRECATED FOR NEW M02 READS / LOCAL FIXTURE VERIFIED |
 | `StructuredAssetReadRequestV2` / `StructuredBatchV2` | L1-M02 | L2-M02 infrastructure adapter | IMPLEMENTATION BASELINE / LOCAL PRODUCER-CONSUMER VERIFIED / LIVE ATLAS PENDING |
-| Drive descriptor/handle/chunk v1 | L1-M02 | Future L2-M03 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
+| Drive descriptor/handle/chunk v1 | L1-M02 | L2-M03 | BASELINE / DETERMINISTIC PROVIDER FIXTURE |
 | Layer 2 common/context/error/reference contracts v1 | Layer 2 foundation | L2-M01…M08 public boundaries | FOUNDATION / LOCAL VERIFIED |
 | Stage/commit/`ArtifactReceiptV1` | Layer 2 boundary | `Layer3ArtifactPortV1` implementations | DEVELOPMENT BASELINE / LOCAL VERIFIED |
 | `Layer3ArtifactPortV1` | Layer 2 boundary | L2 module application services | PORT BASELINE / NO PRODUCTION ADAPTER |
@@ -35,7 +35,7 @@ feature spec.
 | `NormalizationCheckpointV1` / normalization batch reader | L2-M04 | L2-M01 recovery and downstream consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
 | M04 generic artifact resolver / `NormalizationBatchReferenceV1` | L2-M04 | L2-M05 | DRAFT / LOCAL OWNER-CONSUMER VERIFIED |
 | M05 policy/member/candidate/feature/conflict/decision/entity/relation/transition contracts | L2-M05 | M05 runtime and review tooling | DRAFT / LOCAL DETERMINISTIC VERIFIED |
-| M05 checkpoint and sealed resolution batch reader | L2-M05 | L2-M01 recovery and future M06/M08 consumers | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
+| M05 checkpoint and sealed resolution batch reader | L2-M05 | L2-M01 recovery, L2-M06, L2-M08 | DRAFT / LOCAL COMPLETE-ONLY VERIFIED |
 | M04 normalization/evidence V2 exact readers | L2-M04 | L2-M06/M08 | CANDIDATE / LOCAL OWNER-CONSUMER VERIFIED |
 | M05 resolution/member/relation/review V2 exact boundary | L2-M05 | L2-M06/M08 | CANDIDATE / LOCAL OWNER-CONSUMER VERIFIED |
 | M01 role-bound input/status V2 | L2-M01 | L2-M06 | CANDIDATE / V1 COMPATIBILITY VERIFIED |
@@ -49,6 +49,11 @@ feature spec.
 | `StageArtifactRequestV2` / `ArtifactCatalogReferenceV2` | Layer 2 publication seam | M01-M08 application services and operations | CANDIDATE / LOCAL PRODUCER-STORAGE VERIFIED / LIVE S3 PENDING |
 | `Layer3HandoffV2` | Layer 2 publication seam | Future real Layer 3 consumer | CANDIDATE / REFERENCE-ONLY CONTRACT VERIFIED / REAL CONSUMER AND M06-M08 LIVE CONFIGURATION PENDING |
 | `PublicationAcknowledgementV2` | Future Layer 3 consumer | Layer 2 publication seam | CANDIDATE / LOCAL IDEMPOTENCY VERIFIED / REAL CONSUMER PENDING |
+| M04 chunking input `ChunkingInputPageV2` | L2-M04 | L2-M06/M07/M08 | CANDIDATE / REAL DEVELOPMENT RUNS |
+| M05 identifier aliases `IdentifierAliasV1`, durable V2 reader (exact look-ups, one-hop relations) | L2-M05 | L2-M06/M08/L5 | CANDIDATE / REAL DEVELOPMENT RUNS |
+| M06 `SemanticBatchReader` (views ALL / ACCEPTED_ONLY, bodies and payloads in bulk), review request V2 | L2-M06 | L2-M07/M08/L5 | CANDIDATE / REAL DEVELOPMENT RUNS |
+| M01 `RUN_OUTPUT_SET` reference (`public/v1/run_outputs.py`) | L2-M01 | L2-M08 | CANDIDATE / REAL DEVELOPMENT RUNS |
+| M08 thesis input `DocumentInputV1` (unit kind DOCUMENT / RECORDS), report, rule results, manifest of exact owner references, published-objects index | L2-M08 | L5, future Layer 3 | CANDIDATE / REAL DEVELOPMENT RUNS / LAYER 3 CONSUMER PENDING |
 
 Layer 2 may import these only from `data_platform.layer1.contracts.v1`. The L5 handoff projection,
 Layer 1 repositories/ORM/runtime and Layer 1 tables are not contracts. Live Atlas/Drive acceptance
@@ -93,3 +98,8 @@ Wave 4 V2 entries are additive and do not change V1 semantics. They remain `CAND
 `STABLE`: live PostgreSQL/S3, provider E2E, a real Layer 3 consumer, full replay/failure evidence
 and M06-M08 live configuration/final-publication evidence are missing. Rollback keeps V1 and disables the Wave 4 capability gate;
 published V2 metadata is retained for roll-forward migration.
+
+Status reconciliation 2026-11-20: the rows marked "REAL DEVELOPMENT RUNS" are exercised by the
+development runtime on the thesis dataset (see `checkpoints.md`). That is not production acceptance;
+maturity labels are not promoted to `STABLE`. The thesis M08 workflow publishes the M08 manifest and
+does not call the final-publication V3 port.

@@ -1,4 +1,4 @@
-# Foundation and Layer 1 local development
+# Local development
 
 The default production profile keeps incomplete connector capabilities fail-closed. The current
 Layer 1 release candidate composes MongoDB and feature-gated Google Drive metadata runtimes plus
@@ -94,7 +94,7 @@ default is 8 workers:
 | `DOCUMENT_EXTRACTION` | 2 | M03 PDF/DOCX/TXT extraction |
 | `M04` | 1 | M04 normalization and recovery |
 | `ENTITY_RESOLUTION` | 1 | M05 (solo, cohort-ordered) |
-| `DOWNSTREAM` | 1 | optional M06-M08 stages |
+| `DOWNSTREAM` | 1 | M06, M07 and M08 (manual stages) |
 | `MAINTENANCE` | 1 | maintenance and recovery beats |
 
 Override a group with `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (1-16, at most 9 processes in
@@ -131,16 +131,30 @@ npm run dev
 
 Open `http://127.0.0.1:5173/layer2` for the Layer 2 operator overview. Processing runs are grouped
 by replay lineage at `/layer2/runs`; expand a lineage to inspect historical attempts. Run detail
-groups steps by published asset and exposes only sanitized artifact metadata/lineage. The
-`/layer2/entities` route shows real canonical M05 snapshots when the public reader supplies them,
-or labels the rows as M05 batch outputs otherwise. Layer 1 validation/discovery runs remain under
+groups steps by published asset and exposes only sanitized artifact metadata/lineage.
+`/layer2/entities` is the M05 entity explorer (canonical entities, relations, reviews). Layer 1 validation/discovery runs remain under
 `/operations/runs` and are never presented as Layer 2 processing runs.
 
-The launcher enables the development-only M01-M05 composition and stores immutable local
-artifacts under `DATA_PLATFORM_LAYER2_CONTENT_ROOT`; PostgreSQL remains authoritative for run,
-session, checkpoint and output-reference metadata. M06-M08 are implemented but remain
-`NOT_CONFIGURED` unless their explicit runtime bindings/profiles are supplied. A run that only
-executes the default path is correctly labelled `Hoàn thành phạm vi M01-M05`.
+The launcher composes M01-M08 in the development profile and stores encrypted content under
+`DATA_PLATFORM_LAYER2_CONTENT_ROOT` (`.runtime/layer2`); PostgreSQL remains authoritative for run,
+step, checkpoint, reference, lineage and review metadata. The workflow policy is
+`thesis-m01-m08-v1` when the M06, M07 and M08 runtimes are ready (otherwise
+`thesis-m01-m07-v1` or `thesis-m01-m06-v1`); `GET /api/management/v1/layer2/capabilities` and the
+"Platform Health" page show why a module is not ready.
+
+Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLATFORM_SECRET_ROOT`):
+
+| Setting | Effect |
+| --- | --- |
+| `DATA_PLATFORM_M06_MODEL_*` | Gemini assist for M06 documents (`SINGLE_AGENT`); check with `scripts/m06_model_check.py`; without it M06 runs rules only |
+| `DATA_PLATFORM_M07_MODEL_ROOT`, `DATA_PLATFORM_M07_DENSE_PROFILE=none` | location of the pinned `BAAI/bge-m3` files (`scripts/preflight_layer2_models.py`), or disable profile B |
+| `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`, `DATA_PLATFORM_BROKER_MAX_CLIENTS` | worker counts and Redis budget (see above) |
+
+Operator flow after Layer 1 publication (details in
+[management-user-guide.md](management-user-guide.md)): each published manifest runs automatically
+to M04; then start M05 for a cohort of at least two sources ("Layer 2 / Entity Resolution"), then
+M06 ("Kết quả M06"), M07 for documents ("Kết quả M07") and M08 ("Kết quả M08"; judge the MongoDB run
+before the file run).
 
 Open `http://127.0.0.1:5173/dashboard` for Layer 1 management. The development server proxies only
 `/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Runs, Approvals and Audit use

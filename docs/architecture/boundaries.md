@@ -1,19 +1,22 @@
 # Architecture boundaries
 
-## Current transition state
+## Current state (2026-11-20)
 
-The runtime is a modular monolith with three owners:
+The runtime is a modular monolith with these owners (see
+[system-overview.md](system-overview.md) for the end-to-end flow):
 
 - `shared`: stable value types, contracts and observability utilities;
 - `foundation`: executable configuration, health, migration, audit and smoke diagnostics;
-- `layer1`: implemented module slices with capability-gated production composition; provider
-  execution remains unavailable and CP03-v2 is NOT PASS;
-- `layer5`: browser-safe management gateway plus React/Vite development application; no production
-  frontend cutover has been approved.
+- `layer1`: implemented module slices with capability-gated composition; MongoDB Atlas and Google
+  Drive (development/test, or explicit activation) are executable; CP03-v2 live acceptance is NOT PASS;
+- `layer2`: eight business owners M01-M08 plus the shared `publication` package (object store,
+  encryption, V3 publication port). Each owner has public contracts, domain, application,
+  persistence, migrations and workers; `bootstrap.py` composes all of them in the development
+  runtime, and `layer2/runtime_executors.py` adapts M01 step commands to each owner;
+- `layer5`: browser-safe management gateway plus React/Vite application; no production frontend
+  cutover has been approved.
 
-Layer 2 now has an importable foundation skeleton, eight module ownership boundaries, versioned
-technical contracts, an independent migration namespace and deterministic fixtures. It has no
-business consumer, worker, API, persistence model or M01–M08 algorithm in the active runtime.
+Layer 3 and Layer 4 have no package yet.
 
 ## Dependency rules
 
@@ -34,19 +37,24 @@ business consumer, worker, API, persistence model or M01–M08 algorithm in the 
 12. A Layer 2 module may consume another Layer 2 module only through that module's `public`
     surface. Domain/ports/application must not reverse-depend on infrastructure, API, workers or
     composition.
-13. `foundation` and `shared` remain independent of Layer 2. Global bootstrap must not mount a
-    Layer 2 consumer/worker before its integration gate is approved.
+13. `foundation` and `shared` remain independent of Layer 2. `bootstrap.py` mounts a Layer 2
+    owner only through its capability gate and module composition.
+14. Composition-level readers that span several owners (for example `layer2/quality_inputs.py`,
+    the M08 input reader) live outside every module and use only the owners' public readers.
 
 ## Layer 2 ownership and order
 
 The eight owners and dependency order are documented in
 [`integration/layer2/dependency-graph.md`](../../integration/layer2/dependency-graph.md):
-M01 → M02/M03 → M04 → M05/M06/M07 → M08. The shared Layer 2 contracts contain only technical
-context, error and immutable reference conventions; business contracts remain module-owned.
+M01 → M02/M03 → M04 → M05 → M06 → M07 (documents) → M08. The shared Layer 2 contracts contain
+only technical context, error and immutable reference conventions; business contracts remain
+module-owned.
 
-`Layer3ArtifactPortV1` is the outbound development boundary for immutable artifacts. The local
-filesystem adapter is checkpoint-only, replaceable and forbidden in the production profile. It
-does not claim Layer 3 ownership or establish long-term catalog/search/vector schemas.
+Outbound towards Layer 3 there are two boundaries: the M08 publication manifest (exact owner
+references, used by the thesis workflow) and the shared V3 publication port
+(`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog), which the thesis workflow does
+not call. Neither claims Layer 3 ownership or defines Layer 3 catalog/search/vector schemas. Local
+filesystem storage is development/checkpoint-only and rejected by the production profile.
 
 ## Layer 1 build order
 
@@ -70,9 +78,9 @@ Architecture rules are executable in `scripts/check_architecture.py` and
 Business modules depend on injected ports/composition and do not call PostgreSQL or S3 directly.
 V2 artifact contracts extend V1 additively. PostgreSQL owns safe catalog/outbox metadata; encrypted
 content lives in an injected object store. Production-like composition rejects local storage,
-in-memory M05 indexes and test consumers. M01-M05 cannot cross the M08 final-publication gate;
-handoffs remain `BLOCKED_INCOMPLETE_LAYER2` while the implemented M06-M08 runtime bindings and
-final-publication evidence are not configured and verified.
+in-memory M05 indexes and test consumers. Nothing reaches Layer 3 without the M08 gate: in the
+development runtime the M08 manifest is the only published view; the production-like profile for
+M06-M08 and a real Layer 3 consumer remain unverified.
 
 ## Layer 1 management release boundary
 

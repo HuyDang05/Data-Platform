@@ -4,8 +4,13 @@
 
 Wave 4 supplies a production-like durability seam originally scoped to M01-M05. Layer 2 M06,
 M07 and M08 are now implemented, but this profile does not configure or provide live acceptance
-for them, so every Layer 3 handoff remains `BLOCKED_INCOMPLETE_LAYER2`. There is no force-publish operation. Live MongoDB Atlas and Google
-Drive acceptance are `PENDING` until dedicated credentials and synthetic datasets are supplied.
+for them, so every Layer 3 handoff from this profile remains `BLOCKED_INCOMPLETE_LAYER2`. There is
+no force-publish operation. Live MongoDB Atlas and Google Drive acceptance are `PENDING` until
+dedicated credentials and synthetic datasets are supplied.
+
+This runbook covers the production-like profile only. The development runtime
+(`scripts/dev_management.py`) runs M01-M08 end to end and publishes M08 manifests; see
+[system-overview.md](../architecture/system-overview.md).
 
 | Capability | Status |
 | --- | --- |

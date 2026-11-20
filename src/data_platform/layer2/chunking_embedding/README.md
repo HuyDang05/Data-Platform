@@ -5,7 +5,7 @@ semantic batch—into immutable chunks, citation maps and embedding sets. It doe
 decisions or final publication. Its search query is an evaluation/demonstration read over the sealed
 embedding sets of a small corpus, not a vector index.
 
-## End-to-end step (2026-11-18)
+## End-to-end step
 
 `ExecuteChunkStep` (`application/commands/execute_chunk_step.py`), driven by the M01 adapter
 `ChunkingEmbeddingStepExecutor` (`layer2/runtime_executors.py`):
@@ -65,8 +65,9 @@ several profiles (A lexical, B dense, C = hybrid by reciprocal rank fusion) and 
 
 ## Workflow
 
-Policy `thesis-m01-m07-v1` (bootstrap, while M08 is not composed): M06 and M07 behind manual gates,
-`SEMANTIC_TEXT`, `DOCUMENTS_ONLY` (non-document assets get a DISABLED `:embedding` node). A finished
+Policy `thesis-m01-m08-v1` (bootstrap; `thesis-m01-m07-v1` when M08 is not ready): M06, M07 and M08
+behind manual gates, `SEMANTIC_TEXT`, `DOCUMENTS_ONLY` (non-document assets get a DISABLED
+`:embedding` node). A finished
 M01-M06 run is extended by `StartChunkingEmbedding` (REPLAY reusing every M02-M06 effect). Re-running
 M06 invalidates the run's manual M07 steps so stale chunks are never kept.
 
@@ -75,3 +76,8 @@ chunk-sets/{id},chunks/{id},search,actions/start,actions/build-index}` and the p
 "Layer 2 / Kết quả M07". Vectors and lexical term tables never cross the gateway.
 
 See `specs/012-l2-m07-chunking-embedding/`.
+
+Real run (2026-11-18, 120 PDFs): 120/120 steps, 391 chunks; LEXICAL vocabulary 3 693 terms and
+DENSE 1024-dimension vectors (bit-identical to the dry run). Retrieval on a 26-question set:
+A (lexical) R@1 0.85 / R@5 0.92 / MRR 0.88; B (dense) 0.62 / 0.73 / 0.67; C (RRF k=60) 0.85 / 1.00 /
+0.90. M08 checks the chunk citations and vectors of every document (QR-003, QR-008, QR-009).

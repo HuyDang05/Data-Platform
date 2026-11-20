@@ -1,5 +1,12 @@
 # Canonical module specifications
 
+> **Read this first.** The specifications below are design-time documents (spec, plan, research,
+> tasks). Implementation has since moved on — for example M05 is a manual cohort gate, M06 uses a
+> Gemini assist, M07 runs lexical + dense profiles and M08 runs an 18-rule thesis bundle with its own
+> manifest. The current behaviour is described in
+> [docs/architecture/system-overview.md](../docs/architecture/system-overview.md), the module
+> READMEs under `src/data_platform/layer2/*/README.md` and [docs/module-status.md](../docs/module-status.md).
+
 The feature-first specifications were removed from the active tree and remain recoverable at
 `pre-architecture-reset-c6713968`. The reset itself implemented no Layer 1 module; subsequent
 module-first cycles have populated the canonical specification directories below.
@@ -26,7 +33,8 @@ Canonical identifiers, in dependency order:
     workflow, accepted-view manifest lifecycle and receipt-verified final publication
 
 Layer 1 operational gaps are listed in `integration/layer1/layer1-operational-gap-report.md`.
-Layer 2 specifications remain DRAFT until their own planning, implementation and evidence gates.
+Layer 2 specifications keep the DRAFT label: they are not updated after implementation and live
+acceptance evidence is still pending.
 Do not create provider-, route-, or checkpoint-level specifications. Each Layer 2 directory must
 cover exactly one of the eight Constitution modules. Do not infer global activation or checkpoint
 completion from
