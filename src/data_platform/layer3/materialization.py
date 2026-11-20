@@ -102,10 +102,39 @@ class GraphMaterializationDispatcher:
         return self._submit(route_message)
 
 
+class MetadataAuthorityRouter:
+    """Route exact M04 decisions to one of the existing M01/M02/M03 materializers.
+
+    M04 owns scheduling and checkpoints only. It deliberately has no storage writer of its own.
+    """
+
+    def __init__(
+        self,
+        *,
+        curated: Callable[[Mapping[str, object]], object],
+        vector: Callable[[Mapping[str, object]], object],
+        graph: Callable[[Mapping[str, object]], object],
+    ) -> None:
+        self._curated = curated
+        self._vector = vector
+        self._graph = graph
+
+    def dispatch(self, route_message: Mapping[str, object]) -> object:
+        target = route_message.get("target_module")
+        if target == "L3-M01":
+            return self._curated(route_message)
+        if target == "L3-M02":
+            return self._vector(route_message)
+        if target == "L3-M03":
+            return self._graph(route_message)
+        raise ValueError("M04 route must target exactly one existing Layer 3 materializer")
+
+
 __all__ = [
     "VECTOR_GROUPS",
     "GraphMaterializationDispatcher",
     "MaterializationRouter",
+    "MetadataAuthorityRouter",
     "VectorMaterializationDispatcher",
     "owning_module",
 ]

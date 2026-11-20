@@ -155,6 +155,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
         area = logical_parts[2] if len(logical_parts) > 2 else None
     knowledge_graph = owner == "layer3" and area == "knowledge_graph"
     graph_area = logical_parts[2] if knowledge_graph and len(logical_parts) > 2 else None
+    metadata_lineage = owner == "layer3" and area == "metadata_lineage"
+    catalog_area = logical_parts[2] if metadata_lineage and len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
         root = imported.split(".", 1)[0]
@@ -188,9 +190,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             and ".public." not in imported
         ):
             violations.append(
-                ArchitectureViolation(
-                    relative, line, "ARCH019_L3_M03_PUBLIC_LAYER2_ONLY", imported
-                )
+                ArchitectureViolation(relative, line, "ARCH019_L3_M03_PUBLIC_LAYER2_ONLY", imported)
             )
         if knowledge_graph and imported.startswith(
             (
@@ -208,6 +208,32 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH021_L3_M03_NEO4J_INFRASTRUCTURE_ONLY", imported
+                )
+            )
+        if metadata_lineage and catalog_area == "domain" and root in _FRAMEWORK_ROOTS:
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH022_L3_M04_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if (
+            metadata_lineage
+            and imported.startswith("data_platform.layer2.")
+            and ".public." not in imported
+        ):
+            violations.append(
+                ArchitectureViolation(relative, line, "ARCH023_L3_M04_PUBLIC_LAYER2_ONLY", imported)
+            )
+        if metadata_lineage and imported.startswith(
+            (
+                "data_platform.layer3.curated_store.infrastructure",
+                "data_platform.layer3.vector_index.infrastructure",
+                "data_platform.layer3.knowledge_graph.infrastructure",
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH024_L3_M04_NO_OWNER_INFRASTRUCTURE_IMPORT", imported
                 )
             )
         if (
@@ -406,6 +432,21 @@ def check_paths(paths: Sequence[Path]) -> tuple[ArchitectureViolation, ...]:
         violations.extend(check_file(path))
     if any(path.resolve() == SOURCE_ROOT.resolve() for path in paths):
         violations.extend(_runtime_text_violations())
+        expected = {"curated_store", "vector_index", "knowledge_graph", "metadata_lineage"}
+        discovered = {
+            path.name
+            for path in (SOURCE_ROOT / "layer3").iterdir()
+            if path.is_dir() and (path / "domain").is_dir()
+        }
+        if discovered != expected:
+            violations.append(
+                ArchitectureViolation(
+                    "src/data_platform/layer3",
+                    1,
+                    "ARCH025_EXACTLY_FOUR_LAYER3_MODULES",
+                    ",".join(sorted(discovered)),
+                )
+            )
     return tuple(sorted(set(violations)))
 
 

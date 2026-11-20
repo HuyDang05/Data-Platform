@@ -65,6 +65,10 @@ def test_health_response_matches_model_and_propagates_correlation() -> None:
         "worker_execution_checked": False,
         "layer3_curated_status": "NOT_CONFIGURED",
         "layer3_graph_status": "NOT_CONFIGURED",
+        "layer3_catalog_status": "NOT_CONFIGURED",
+        "layer3_catalog_publish_to_receipt_lag_ms": None,
+        "layer3_catalog_publish_to_current_lag_ms": None,
+        "layer3_catalog_store_health": {},
     }
 
 

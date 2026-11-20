@@ -1,4 +1,6 @@
-"""Fail-closed callback adapter for the future public M04 authority."""
+"""Fail-closed callback adapter for the public M04 authority."""
+
+from __future__ import annotations
 
 from collections.abc import Callable
 
@@ -39,6 +41,27 @@ class M04MetadataAdapter:
         if self._current_token is None:
             raise RuntimeError("WAITING_FOR_L3_M04")
         return self._current_token(organization_id, scope_key)
+
+    @classmethod
+    def from_authority(cls, authority: object) -> M04MetadataAdapter:
+        return cls(
+            validate=lambda task: bool(
+                authority.validate_references(
+                    organization_id=task.organization_id,
+                    receipt_id=task.reference_receipt_id,
+                    receipt_checksum=task.reference_receipt_checksum,
+                    reference_set_root=task.owner_root,
+                    reference_ids=(task.artifact_id,),
+                )["valid"]
+            ),
+            acknowledge=lambda acknowledgment: authority.acknowledge_page(
+                route_id=acknowledgment.route_id,
+                organization_id=acknowledgment.organization_id,
+                page_number=1,
+                item_root=acknowledgment.graph_root,
+            ),
+            current_token=authority.current_token,
+        )
 
 
 __all__ = ["M04MetadataAdapter"]

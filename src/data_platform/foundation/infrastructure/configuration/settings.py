@@ -139,6 +139,11 @@ class EnvironmentConfiguration(BaseSettings):
     layer3_curated_max_overflow: int = Field(default=2, ge=0, le=20)
     layer3_curated_page_limit: int = Field(default=500, ge=100, le=500)
     layer3_curated_statement_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    # L3-M04 catalog authority. It remains off until its independent migration is applied.
+    enable_layer3_catalog_runtime: bool = False
+    layer3_catalog_pool_size: int = Field(default=2, ge=1, le=20)
+    layer3_catalog_max_overflow: int = Field(default=2, ge=0, le=20)
+    layer3_catalog_cursor_secret_file: Path | None = None
     # L3-M02 Vector Index (pgvector). Off by default; HNSW stays off until CP00/CP04 gates pass.
     enable_layer3_vector_runtime: bool = False
     layer3_vector_pool_size: int = Field(default=2, ge=1, le=20)
@@ -336,6 +341,8 @@ class EnvironmentConfiguration(BaseSettings):
             )
         ):
             raise ValueError("enabled Layer 3 graph requires URI, username, and password file")
+        if self.enable_layer3_catalog_runtime and self.layer3_catalog_cursor_secret_file is None:
+            raise ValueError("enabled Layer 3 catalog requires a cursor secret file")
         managed_broker = (
             self.broker_host,
             self.broker_port,
@@ -365,6 +372,7 @@ class EnvironmentConfiguration(BaseSettings):
             self.layer2_artifact_store_secret_key_file,
             self.layer2_encryption_master_key_file,
             self.layer3_graph_password_file,
+            self.layer3_catalog_cursor_secret_file,
         ):
             if optional_secret is not None:
                 resolved.append(optional_secret.resolve())
@@ -461,3 +469,12 @@ class EnvironmentConfiguration(BaseSettings):
     def vector_database_url(self) -> URL:
         """M02 uses the managed database credential; roles are selected per transaction."""
         return self.operational_database_url()
+
+    def catalog_database_url(self) -> URL:
+        """M04 uses the managed database credential with its own schema and writer role."""
+        return self.operational_database_url()
+
+    def layer3_catalog_cursor_secret(self) -> SecretStr:
+        if self.layer3_catalog_cursor_secret_file is None:
+            raise ValueError("Layer 3 catalog cursor secret is not configured")
+        return self._read_secret(self.layer3_catalog_cursor_secret_file)

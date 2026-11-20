@@ -1,0 +1,43 @@
+"""Persistence ports owned by the metadata/lineage application."""
+
+from datetime import datetime, timedelta
+from typing import Protocol
+
+from ..domain.checkpoints import LeaseFence, PageCheckpoint
+from ..domain.jobs import Job
+from ..domain.manifests import ManifestSnapshot
+from ..domain.membership import MaterializedHead
+from ..domain.receipts import MaterializationReceipt
+from ..public.v1.lineage import LineageEdgeV1, LineageNodeV1
+from ..public.v1.resync import ResyncCommandV1
+
+
+class CatalogRepository(Protocol):
+    def get_manifest_slot(
+        self, organization_id: str, scope_key: str, version: int
+    ) -> ManifestSnapshot | None: ...
+    def save_manifest_and_job(self, manifest: ManifestSnapshot, job: Job) -> Job: ...
+    def get_job_for_manifest(
+        self, organization_id: str, manifest_id: str, version: int, checksum: str
+    ) -> Job | None: ...
+    def claim_job(
+        self, owner: str, now: datetime, duration: timedelta
+    ) -> tuple[Job, LeaseFence] | None: ...
+    def get_checkpoint(self, job_id: str, route_key: str) -> PageCheckpoint | None: ...
+    def save_checkpoint(self, job_id: str, route_key: str, checkpoint: PageCheckpoint) -> None: ...
+    def save_receipt(self, job_id: str, receipt: MaterializationReceipt) -> None: ...
+    def get_head(self, organization_id: str, scope_key: str) -> MaterializedHead | None: ...
+    def compare_and_set_head(
+        self, expected: MaterializedHead | None, updated: MaterializedHead
+    ) -> bool: ...
+    def set_lifecycle(
+        self, organization_id: str, manifest_id: str, version: int, lifecycle: str
+    ) -> None: ...
+    def save_resync(self, request: ResyncCommandV1) -> str: ...
+    def operational_counts(self, organization_id: str) -> tuple[int, int, int]: ...
+    def lineage_page(
+        self, organization_id: str, anchor_id: str, direction: str, limit: int, cursor: str | None
+    ) -> tuple[tuple[LineageNodeV1, ...], tuple[LineageEdgeV1, ...], str | None]: ...
+
+
+__all__ = ["CatalogRepository"]

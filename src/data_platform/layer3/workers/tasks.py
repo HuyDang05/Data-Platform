@@ -12,6 +12,25 @@ from data_platform.layer3.knowledge_graph.workers import (
     register_graph_materialization_task,
 )
 from data_platform.layer3.materialization import MaterializationRouter
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    INTAKE_TASK as METADATA_INTAKE_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    LIFECYCLE_TASK as METADATA_LIFECYCLE_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    MATERIALIZE_TASK as METADATA_COORDINATION_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    OUTBOX_TASK as METADATA_OUTBOX_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    RECONCILE_TASK as METADATA_RECONCILE_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    RESYNC_TASK as METADATA_RESYNC_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import register_metadata_lineage_tasks
 from data_platform.layer3.vector_index.workers import (
     VECTOR_MATERIALIZATION_QUEUE,
     VECTOR_MATERIALIZATION_TASK,
@@ -27,6 +46,12 @@ LAYER3_TASK_PAYLOADS: dict[str, str] = {
     MATERIALIZATION_TASK: "data-platform.l3.m01.curated-write.v1",
     VECTOR_MATERIALIZATION_TASK: VECTOR_TASK_PAYLOAD,
     GRAPH_MATERIALIZATION_TASK: GRAPH_TASK_PAYLOAD,
+    METADATA_INTAKE_TASK: "data-platform.l3.m04.manifest-intake.v1",
+    METADATA_RECONCILE_TASK: "data-platform.l3.m04.reconciliation-command.v1",
+    METADATA_COORDINATION_TASK: "data-platform.l3.m04.materialization-route.v1",
+    METADATA_LIFECYCLE_TASK: "data-platform.l3.m04.lifecycle-command.v1",
+    METADATA_OUTBOX_TASK: "data-platform.l3.m04.outbox-dispatch.v1",
+    METADATA_RESYNC_TASK: "data-platform.l3.m04.resync-command.v1",
 }
 
 
@@ -71,9 +96,16 @@ __all__ = [
     "LAYER3_TASK_PAYLOADS",
     "MATERIALIZATION_QUEUE",
     "MATERIALIZATION_TASK",
+    "METADATA_COORDINATION_TASK",
+    "METADATA_INTAKE_TASK",
+    "METADATA_LIFECYCLE_TASK",
+    "METADATA_OUTBOX_TASK",
+    "METADATA_RECONCILE_TASK",
+    "METADATA_RESYNC_TASK",
     "VECTOR_MATERIALIZATION_QUEUE",
     "VECTOR_MATERIALIZATION_TASK",
     "register_graph_materialization_task",
     "register_layer3_materialization_task",
+    "register_metadata_lineage_tasks",
     "register_vector_materialization_task",
 ]

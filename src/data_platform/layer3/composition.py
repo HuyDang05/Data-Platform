@@ -16,6 +16,10 @@ from data_platform.layer3.knowledge_graph.composition import (
     KnowledgeGraphStatus,
 )
 from data_platform.layer3.materialization import MaterializationRouter
+from data_platform.layer3.metadata_lineage.composition import (
+    MetadataLineageComposition,
+    MetadataLineageStatus,
+)
 from data_platform.layer3.vector_index.composition import VectorIndexComposition
 
 Layer3Status = Literal["NOT_CONFIGURED", "WAITING_FOR_L3_M04", "AVAILABLE"]
@@ -30,6 +34,8 @@ class Layer3Composition:
     vector_index: VectorIndexComposition | None = None
     graph_status: KnowledgeGraphStatus = "NOT_CONFIGURED"
     knowledge_graph: KnowledgeGraphComposition | None = None
+    catalog_status: MetadataLineageStatus = "NOT_CONFIGURED"
+    metadata_lineage: MetadataLineageComposition | None = None
 
 
 def _vector_status(
@@ -49,6 +55,7 @@ def build_layer3_composition(
     cursor_signing_key: bytes | None = None,
     vector_index: VectorIndexComposition | None = None,
     knowledge_graph: KnowledgeGraphComposition | None = None,
+    metadata_lineage: MetadataLineageComposition | None = None,
 ) -> Layer3Composition:
     vector_status = _vector_status(settings, vector_index)
     vector = vector_index if vector_status == "AVAILABLE" else None
@@ -60,6 +67,9 @@ def build_layer3_composition(
         else knowledge_graph.status
     )
     graph = knowledge_graph if graph_status == "AVAILABLE" else None
+    catalog_status: MetadataLineageStatus = (
+        "NOT_CONFIGURED" if metadata_lineage is None else metadata_lineage.status
+    )
     if not settings.enable_layer3_curated_runtime:
         return Layer3Composition(
             "NOT_CONFIGURED",
@@ -67,6 +77,8 @@ def build_layer3_composition(
             vector_index=vector,
             graph_status=graph_status,
             knowledge_graph=graph,
+            catalog_status=catalog_status,
+            metadata_lineage=metadata_lineage,
         )
     if reference_validation is None or cursor_signing_key is None:
         return Layer3Composition(
@@ -75,6 +87,8 @@ def build_layer3_composition(
             vector_index=vector,
             graph_status=graph_status,
             knowledge_graph=graph,
+            catalog_status=catalog_status,
+            metadata_lineage=metadata_lineage,
         )
     store = compose_curated_store(
         session_factory=session_factory,
@@ -89,6 +103,8 @@ def build_layer3_composition(
         vector_index=vector,
         graph_status=graph_status,
         knowledge_graph=graph,
+        catalog_status=catalog_status,
+        metadata_lineage=metadata_lineage,
     )
 
 

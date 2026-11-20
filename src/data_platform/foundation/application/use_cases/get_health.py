@@ -50,6 +50,13 @@ class GetHealth:
         layer3_graph_status: Literal[
             "NOT_CONFIGURED", "WAITING_FOR_L3_M04", "GRAPH_UNAVAILABLE", "AVAILABLE"
         ] = "NOT_CONFIGURED",
+        layer3_catalog_status: Literal[
+            "NOT_CONFIGURED", "NOT_MIGRATED", "WAITING_FOR_DEPENDENCY", "DEGRADED", "AVAILABLE"
+        ] = "NOT_CONFIGURED",
+        layer3_catalog_publish_to_receipt_lag_ms: int | None = None,
+        layer3_catalog_publish_to_current_lag_ms: int | None = None,
+        layer3_catalog_store_health: dict[str, Literal["NOT_CONFIGURED", "UP", "DEGRADED", "DOWN"]]
+        | None = None,
     ) -> None:
         if not 0 < check_timeout_seconds <= overall_timeout_seconds <= 5:
             raise ValueError("health budgets require 0 < check timeout <= overall timeout <= 5")
@@ -82,6 +89,12 @@ class GetHealth:
         self._overall_timeout_seconds = overall_timeout_seconds
         self._layer3_curated_status = layer3_curated_status
         self._layer3_graph_status = layer3_graph_status
+        self._layer3_catalog_status = layer3_catalog_status
+        self._layer3_catalog_publish_to_receipt_lag_ms = (
+            layer3_catalog_publish_to_receipt_lag_ms
+        )
+        self._layer3_catalog_publish_to_current_lag_ms = layer3_catalog_publish_to_current_lag_ms
+        self._layer3_catalog_store_health = layer3_catalog_store_health or {}
 
     def execute(self, correlation_id: UUID) -> HealthObservation:
         started = time.monotonic()
@@ -125,6 +138,14 @@ class GetHealth:
                 worker_execution_checked=False,
                 layer3_curated_status=self._layer3_curated_status,
                 layer3_graph_status=self._layer3_graph_status,
+                layer3_catalog_status=self._layer3_catalog_status,
+                layer3_catalog_publish_to_receipt_lag_ms=(
+                    self._layer3_catalog_publish_to_receipt_lag_ms
+                ),
+                layer3_catalog_publish_to_current_lag_ms=(
+                    self._layer3_catalog_publish_to_current_lag_ms
+                ),
+                layer3_catalog_store_health=self._layer3_catalog_store_health,
             ),
         )
 

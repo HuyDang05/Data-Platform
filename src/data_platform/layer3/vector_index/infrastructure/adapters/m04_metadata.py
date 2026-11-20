@@ -1,9 +1,4 @@
-"""Fail-closed adapters over an L3-M04 metadata/evidence client.
-
-L3-M04 (registry, reference validation, durable checkpoint, completed receipt, current head) is not
-implemented in this workspace. These adapters define how M02 consumes it and reject absent,
-incomplete, cross-tenant or stale answers; without a client, composition stays WAITING_FOR_L3_M04.
-"""
+"""Fail-closed adapters over the public L3-M04 catalog authority."""
 
 from __future__ import annotations
 
