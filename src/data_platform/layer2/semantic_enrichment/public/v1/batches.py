@@ -80,13 +80,19 @@ class SemanticBatchReferenceV1(StrictContract):
 class SemanticBatchReadRequestV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M07", "L2-M08", "L5-MANAGEMENT"]
+    consumer_module: Literal["L2-M07", "L2-M08", "L3-M01", "L5-MANAGEMENT"]
     batch_id: str = Field(min_length=1, max_length=128)
     batch_version: int = Field(ge=1)
     collection_root: Sha256
     view: Literal["ALL", "ACCEPTED_ONLY"] = "ACCEPTED_ONLY"
     page_number: int = Field(default=1, ge=1)
     page_size: int = Field(default=100, ge=1, le=500)
+
+    @model_validator(mode="after")
+    def curated_materializer_reads_only_accepted(self) -> Self:
+        if self.consumer_module == "L3-M01" and self.view != "ACCEPTED_ONLY":
+            raise ValueError("L3-M01 may read only ACCEPTED semantic artifacts")
+        return self
 
 
 class SemanticBatchPageV1(StrictContract):
@@ -125,6 +131,19 @@ class SemanticArtifactReadResponseV1(StrictContract):
     )
     reference: ExactSemanticArtifactRefV1
     artifact: SemanticArtifactV1
+
+    @model_validator(mode="after")
+    def exact_accepted_artifact(self) -> Self:
+        artifact = self.artifact
+        if self.reference.organization_id != artifact.organization_id:
+            raise ValueError("semantic artifact response organization mismatch")
+        if self.reference.artifact_id != artifact.artifact_id:
+            raise ValueError("semantic artifact response identity mismatch")
+        if self.reference.checksum != artifact.artifact_checksum:
+            raise ValueError("semantic artifact response checksum mismatch")
+        if self.reference.disposition != artifact.disposition.state:
+            raise ValueError("semantic artifact response disposition mismatch")
+        return self
 
 
 class SemanticBatchReaderV1(Protocol):

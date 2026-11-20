@@ -97,6 +97,47 @@ class NormalizationBatchReferenceV2(StrictContract):
         return self
 
 
+class FieldClassificationBindingV2(StrictContract):
+    """Additive M01 projection data without changing sealed V1 output bytes."""
+
+    canonical_path: str = Field(min_length=1, max_length=512)
+    classification: Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+    classification_binding_ref: ExactRefV1
+    evidence_refs: tuple[ExactRefV1, ...] = Field(min_length=1, max_length=32)
+    field_checksum: Sha256
+
+
+class DocumentLocatorBindingV2(StrictContract):
+    document_element_id: UUID
+    source_asset_id: str = Field(min_length=1, max_length=128)
+    citation_locator_ref: ExactRefV1
+    reading_order: int = Field(ge=1)
+
+
+class CuratedOutputBindingV2(StrictContract):
+    organization_id: str = Field(min_length=1, max_length=64)
+    output_id: Sha256
+    output_version: int = Field(ge=1)
+    output_checksum: Sha256
+    batch_id: UUID
+    batch_version: int = Field(ge=1)
+    batch_root_checksum: Sha256
+    source_asset_id: str = Field(min_length=1, max_length=128)
+    field_classifications: tuple[FieldClassificationBindingV2, ...] = ()
+    document_locators: tuple[DocumentLocatorBindingV2, ...] = ()
+
+    @model_validator(mode="after")
+    def references_share_tenant(self) -> Self:
+        refs = tuple(
+            ref
+            for field in self.field_classifications
+            for ref in (field.classification_binding_ref, *field.evidence_refs)
+        ) + tuple(locator.citation_locator_ref for locator in self.document_locators)
+        if any(ref.organization_id != self.organization_id for ref in refs):
+            raise ValueError("curated output binding references must share an organization")
+        return self
+
+
 class NormalizationBatchPageV2(StrictContract):
     schema_version: Literal["2.0"] = "2.0"
     message_type: Literal["NORMALIZATION_BATCH_PAGE"] = "NORMALIZATION_BATCH_PAGE"
@@ -109,11 +150,15 @@ class NormalizationBatchPageV2(StrictContract):
     next_cursor: str | None = Field(default=None, max_length=4096)
     page_checksum: Sha256
     chunking_elements: tuple[NormalizedChunkingElementV2, ...] = Field(default=(), max_length=500)
+    curated_bindings: tuple[CuratedOutputBindingV2, ...] = Field(default=(), max_length=500)
 
 
 __all__ = [
     "ChunkingSourceGranularity",
     "ChunkingStructuralRole",
+    "CuratedOutputBindingV2",
+    "DocumentLocatorBindingV2",
+    "FieldClassificationBindingV2",
     "NormalizationBatchPageV2",
     "NormalizationBatchReferenceV2",
     "NormalizedChunkingElementV2",

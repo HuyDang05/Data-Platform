@@ -19,7 +19,7 @@ class NormalizationBatchResolveRequestV2(StrictContract):
     schema_version: Literal["2.0"] = "2.0"
     message_type: Literal["RESOLVE_NORMALIZATION_BATCH"] = "RESOLVE_NORMALIZATION_BATCH"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08"]
+    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08", "L3-M01"]
     batch_id: UUID
     batch_version: int = Field(ge=1)
     root_checksum: Sha256
@@ -29,7 +29,7 @@ class NormalizationBatchReadRequestV2(StrictContract):
     schema_version: Literal["2.0"] = "2.0"
     message_type: Literal["READ_NORMALIZATION_BATCH"] = "READ_NORMALIZATION_BATCH"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08"]
+    consumer_module: Literal["L2-M05", "L2-M06", "L2-M07", "L2-M08", "L3-M01"]
     batch_id: UUID
     batch_version: int = Field(ge=1)
     root_checksum: Sha256

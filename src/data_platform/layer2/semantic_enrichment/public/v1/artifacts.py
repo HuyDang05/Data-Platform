@@ -131,6 +131,13 @@ class EvidenceBindingV1(StrictContract):
     support_role: Literal["PRIMARY", "CORROBORATING", "CONTRADICTING", "CONTEXT"]
 
 
+class ProcessorBasisV1(StrictContract):
+    processor_kind: Literal["RULE", "MODEL"]
+    processor_id: str = Field(min_length=1, max_length=128)
+    processor_version: str = Field(min_length=1, max_length=64)
+    processor_checksum: Sha256
+
+
 class SemanticArtifactBaseV1(StrictContract):
     contract: Literal["data-platform.l2.m06.semantic-artifact.v1"] = (
         "data-platform.l2.m06.semantic-artifact.v1"
@@ -145,6 +152,7 @@ class SemanticArtifactBaseV1(StrictContract):
     subject: SemanticSubjectRefV1
     semantic_key: str = Field(min_length=1, max_length=256)
     payload: ProtectedPayloadRefV1 | None = None
+    processors: tuple[ProcessorBasisV1, ...] = Field(default=(), max_length=32)
     evidence: tuple[EvidenceBindingV1, ...] = Field(min_length=1, max_length=32)
     evidence_root: Sha256
     support_coverage_bp: int = Field(ge=0, le=10000)
@@ -312,6 +320,7 @@ __all__ = [
     "EnrichmentValueV1",
     "EntityMentionV1",
     "EvidenceBindingV1",
+    "ProcessorBasisV1",
     "RelationshipClaimV1",
     "ReviewDispositionV1",
     "SemanticArtifactV1",

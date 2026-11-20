@@ -4,6 +4,9 @@ from typing import Any, Literal, cast
 
 from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.application.owner_dispatcher import OwnerOutcomeDispatcher
+from data_platform.layer2.quality_review.application.queries.read_layer3_manifest import (
+    ReadLayer3Manifest,
+)
 from data_platform.layer2.quality_review.application.thesis_quality import (
     EvaluateRunQuality,
     ThesisQualityQueries,
@@ -35,6 +38,17 @@ class M08Composition:
     owners: OwnerReviewAdapter
     owner_dispatcher: OwnerOutcomeDispatcher
     publication: M08PublicationAdapter
+    manifest_reader: ReadLayer3Manifest
+
+
+class _UowManifestLookup:
+    def __init__(self, uow_factory: Callable[[], UnitOfWork]) -> None:
+        self._uow_factory = uow_factory
+
+    def get_manifest(self, organization_id: str, manifest_id: str, version: int) -> Any | None:
+        del version
+        with self._uow_factory() as uow:
+            return uow.publication.get_manifest(organization_id, manifest_id)
 
 
 def compose_m08(
@@ -54,12 +68,13 @@ def compose_m08(
         uow_factory = create_local_uow
     owners = OwnerReviewAdapter(owner_handlers)
     return M08Composition(
-        M08ServiceV1(),
-        DurableReviewService(uow_factory),
-        uow_factory,
-        owners,
-        OwnerOutcomeDispatcher(uow_factory, owners),
-        M08PublicationAdapter(),
+        service=M08ServiceV1(),
+        durable_review=DurableReviewService(uow_factory),
+        uow_factory=uow_factory,
+        owners=owners,
+        owner_dispatcher=OwnerOutcomeDispatcher(uow_factory, owners),
+        publication=M08PublicationAdapter(),
+        manifest_reader=ReadLayer3Manifest(_UowManifestLookup(uow_factory)),
     )
 
 
