@@ -22,5 +22,5 @@ store.
 **Status.** The object store and encryption are used by the development runtime for M02-M05
 content. The V3 publication port is implemented and tested but is **not** called by the thesis M08
 workflow, which publishes an M08 manifest of exact owner references instead (see
-`quality_review/README.md`). Whether Layer 3 consumes the M08 manifest directly or through this port
-is an open Layer 3 design decision. Operational details: `docs/runbooks/layer2-wave4-production-like.md`.
+`quality_review/README.md`). Layer 3 consumes the M08 manifest directly (pull, see
+`docs/architecture/system-overview.md` section 6); this port stays unused. Operational details: `docs/runbooks/layer2-wave4-production-like.md`.

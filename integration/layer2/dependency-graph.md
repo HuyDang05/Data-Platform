@@ -59,7 +59,8 @@ and `DOCUMENTS_ONLY`; completion is `FINAL_PUBLISH`. Re-running a stage invalida
 
 The M08 manifest (`m08_manifests` + head per scope, exact owner references and omissions) is the
 published view of a run. The shared V3 publication port (`layer2/publication`) exists but is not
-called by the thesis workflow. No Layer 3 consumer exists yet.
+called by the thesis workflow. Layer 3 (designed, not implemented) pulls the M08 manifest through
+`quality_review/public/v2/manifests.py`.
 
 ## Historical notes
 

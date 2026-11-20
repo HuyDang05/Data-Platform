@@ -11,7 +11,7 @@ written; when they disagree with this page, the code and this page win.
 | Foundation / shared | `foundation`, `shared` | configuration, health, migrations, audit, value types | executable |
 | Layer 1 — Integration & Connector | `layer1` | source registry, connector adapters, validation and metadata discovery, candidate review, source manifest publication | implemented, capability-gated; MongoDB Atlas and Google Drive executable |
 | Layer 2 — Processing | `layer2` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
-| Layer 3 — Serving stores | — | customer-facing stores (catalog, search, vector, graph) fed by the M08 manifest | not started (no package) |
+| Layer 3 — Storage | `layer3` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | L3-M01 implemented locally; CP03 blocked; M02-M04 not implemented |
 | Layer 4 — Serving / APIs | — | business serving on top of Layer 3 | not started |
 | Layer 5 — Management | `layer5`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React console for Layers 1-2 | implemented (development) |
 
@@ -43,7 +43,7 @@ candidate review → publish manifest ─▶   ├─ records:   M02 → M04 →
 (EventEnvelopeV1 / SourceManifestV1)     └─ documents: M03 → M04 → M05 → M06 → M07 ────┤
                                                                                        ▼
                                                      M08 run:quality → report + manifest
-                                                     (exact owner references) → Layer 3 (next)
+                                                     (exact owner references) → Layer 3 (designed)
 ```
 
 M01 builds an immutable workflow snapshot per run: per asset `:read` (M02 or M03), `:normalize`
@@ -143,7 +143,7 @@ the Vite frontend (`127.0.0.1:5173`) and 8 solo Celery workers (Windows-safe, at
 The launcher checks the Redis client budget (Redis Cloud: 256 connections) and supervises and
 restarts crashed children.
 
-## 6. Layer 3 handoff (next step)
+## 6. Layer 3 handoff
 
 Two outbound boundaries exist in Layer 2:
 
@@ -153,8 +153,34 @@ Two outbound boundaries exist in Layer 2:
 * **V3 publication port** (`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog,
   push with prepare/commit/receipt). It predates the thesis M08 workflow, which does not call it.
 
-No Layer 3 code exists yet; the choice between consuming the M08 manifest directly or wiring the V3
-port is the first Layer 3 design decision.
+Layer 3 design and as-built decisions (2026-11-20):
+
+* **Pull by M08 manifest.** Layer 3 reads a published manifest through
+  `layer2/quality_review/public/v2/manifests.py` (`PublishedManifestV2.materializable_entries()`),
+  pulls each entry's content from the owner's public reader, verifies the checksum and records a
+  materialization receipt. The V3 push port stays unused (legacy).
+* **Outputs only, no raw copy.** Source data stays in MongoDB/Google Drive and the exact processed
+  copy stays sealed in the Layer 2 object store; Layer 3 keeps only references to them (source id,
+  revision, checksum). There is no raw/object-store module in Layer 3.
+* **Four modules:**
+
+  | Module | Stores | Technology |
+  | --- | --- | --- |
+  | L3-M01 Curated Data Store | normalized records, canonical entities and relations, normalized document text, accepted M06 results | PostgreSQL (Supabase), schema `layer3_curated` |
+  | L3-M02 Vector Index | chunks, dense `bge-m3` vectors, M07 lexical (BM25) vectors | pgvector (Supabase), schema `layer3_vector` |
+  | L3-M03 Knowledge Graph Store | entity/relation/claim graph | Neo4j AuraDB Free |
+  | L3-M04 Metadata, Evidence & Lineage Store | manifest registry, receipts, catalog, evidence pointers, lineage, quality summary | PostgreSQL (Supabase), schema `layer3_catalog` |
+
+* Layer 4 reads Layer 3 only through read-only storage ports; Layer 5 shows only the
+  synchronization status.
+
+L3-M01 now owns `src/data_platform/layer3/curated_store`, schema `layer3_curated`, its independent
+Alembic head `l3m01_0001`, write/read/visibility ports and the `layer3.materialization.v1` queue. The
+composition remains off by default and reports `NOT_CONFIGURED` or `WAITING_FOR_L3_M04`; it cannot
+turn a Layer 2 publication failure/success into another result. M01 uses only public readers and
+reference-validation ports—there are no cross-schema joins or direct imports of private Layer 2
+repositories. M08 manifest/head/receipt/lineage authority remains with L3-M04, which is not yet
+implemented, so CP03 is BLOCKED rather than inferred from the presence of M01 code.
 
 ## 7. Known gaps
 

@@ -29,4 +29,13 @@ Status words are intentionally separate:
 missing. Connector/format sub-capabilities may still legitimately be
 `PLANNED_NOT_IMPLEMENTED`; those route-level states must not be promoted to module-level status.
 
-Layer 3 (serving stores) and Layer 4 (serving APIs) have no implementation yet.
+Layer 3 (Storage) status on 2026-11-20:
+
+- **L3-M01 Curated Data Store: DRAFT / CP03 BLOCKED.** Contracts, domain/application services,
+  owned SQL schema/migration, local adapters, worker and synthetic tests exist. Real PostgreSQL
+  migration/grant evidence, L3-M04 integration, immutable evidence commit and the 85% full-repo
+  coverage gate are outstanding.
+- **L3-M02 Vector, L3-M03 Knowledge Graph and L3-M04 Metadata/Evidence/Lineage: not implemented.**
+
+Layer 3 stores only outputs published by M08, never a copy of raw source data. Layer 4 (serving APIs)
+has no implementation yet. Checked tasks or local SQLite tests do not promote a module/checkpoint.

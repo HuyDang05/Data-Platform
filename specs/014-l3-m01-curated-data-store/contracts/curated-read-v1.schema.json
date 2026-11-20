@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m01/curated-read-v1.schema.json",
+  "title": "CuratedReadPortV1",
+  "description": "Authorized current or explicitly pinned historical reads for L3-M01.",
+  "oneOf": [
+    { "$ref": "#/$defs/readRequest" },
+    { "$ref": "#/$defs/readResponse" }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "authorizationContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal_id", "roles", "data_scopes", "purpose_code", "policy_version"],
+      "properties": {
+        "principal_id": { "$ref": "#/$defs/nonEmptyString" },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "data_scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "purpose_code": { "$ref": "#/$defs/nonEmptyString" },
+        "policy_version": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "currentVisibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode", "scope_key", "manifest_id", "manifest_version", "manifest_checksum",
+        "receipt_id", "receipt_checksum", "projection_version"
+      ],
+      "properties": {
+        "mode": { "const": "CURRENT" },
+        "scope_key": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_id": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_version": { "type": "integer", "minimum": 1 },
+        "manifest_checksum": { "$ref": "#/$defs/sha256" },
+        "receipt_id": { "$ref": "#/$defs/nonEmptyString" },
+        "receipt_checksum": { "$ref": "#/$defs/sha256" },
+        "projection_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "pinnedVisibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "scope_key", "manifest_id", "manifest_version", "manifest_checksum"],
+      "properties": {
+        "mode": { "const": "PINNED_MANIFEST" },
+        "scope_key": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_id": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_version": { "type": "integer", "minimum": 1 },
+        "manifest_checksum": { "$ref": "#/$defs/sha256" },
+        "historical_access_reason": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "visibility": {
+      "oneOf": [
+        { "$ref": "#/$defs/currentVisibility" },
+        { "$ref": "#/$defs/pinnedVisibility" }
+      ]
+    },
+    "getEntityQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind", "entity_id"],
+      "properties": {
+        "query_kind": { "const": "GET_ENTITY" },
+        "entity_id": { "$ref": "#/$defs/nonEmptyString" },
+        "include_members": { "type": "boolean", "default": false },
+        "include_relations": { "type": "boolean", "default": false }
+      }
+    },
+    "listRecordsQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind", "collection"],
+      "properties": {
+        "query_kind": { "const": "LIST_RECORDS" },
+        "collection": { "$ref": "#/$defs/nonEmptyString" },
+        "business_key": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_reference": { "$ref": "#/$defs/nonEmptyString" },
+        "source_asset_id": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "listFactsQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind"],
+      "properties": {
+        "query_kind": { "const": "LIST_FACTS" },
+        "fact_key": { "$ref": "#/$defs/nonEmptyString" },
+        "subject_id": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "listDocumentElementsQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind", "document_id"],
+      "properties": {
+        "query_kind": { "const": "LIST_DOCUMENT_ELEMENTS" },
+        "document_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_asset_id": { "$ref": "#/$defs/nonEmptyString" },
+        "from_reading_order": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "listMembersQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind", "entity_id"],
+      "properties": {
+        "query_kind": { "const": "LIST_MEMBERS" },
+        "entity_id": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "listRelationsQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query_kind", "entity_id", "direction"],
+      "properties": {
+        "query_kind": { "const": "LIST_RELATIONS" },
+        "entity_id": { "$ref": "#/$defs/nonEmptyString" },
+        "predicate": { "$ref": "#/$defs/nonEmptyString" },
+        "direction": { "enum": ["OUTBOUND", "INBOUND", "BOTH"] }
+      }
+    },
+    "query": {
+      "oneOf": [
+        { "$ref": "#/$defs/getEntityQuery" },
+        { "$ref": "#/$defs/listRecordsQuery" },
+        { "$ref": "#/$defs/listFactsQuery" },
+        { "$ref": "#/$defs/listDocumentElementsQuery" },
+        { "$ref": "#/$defs/listMembersQuery" },
+        { "$ref": "#/$defs/listRelationsQuery" }
+      ]
+    },
+    "readRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract", "schema_version", "message_type", "organization_id", "correlation_id",
+        "authorization", "visibility", "query", "limit"
+      ],
+      "properties": {
+        "contract": { "const": "data-platform.l3.m01.curated-read.v1" },
+        "schema_version": { "const": "1.0" },
+        "message_type": { "const": "READ_CURATED" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "correlation_id": { "$ref": "#/$defs/nonEmptyString" },
+        "authorization": { "$ref": "#/$defs/authorizationContext" },
+        "visibility": { "$ref": "#/$defs/visibility" },
+        "query": { "$ref": "#/$defs/query" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      }
+    },
+    "membership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "state"
+      ],
+      "properties": {
+        "scope_key": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_id": { "$ref": "#/$defs/nonEmptyString" },
+        "manifest_version": { "type": "integer", "minimum": 1 },
+        "manifest_checksum": { "$ref": "#/$defs/sha256" },
+        "state": { "enum": ["CURRENT", "HISTORICAL", "REVOKED"] }
+      }
+    },
+    "readItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "membership", "artifact_id", "artifact_version", "artifact_checksum"],
+      "properties": {
+        "body": {
+          "$ref": "curated-write-v1.schema.json#/$defs/curatedItem"
+        },
+        "membership": { "$ref": "#/$defs/membership" },
+        "artifact_id": { "$ref": "#/$defs/nonEmptyString" },
+        "artifact_version": { "type": "integer", "minimum": 1 },
+        "artifact_checksum": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "safeError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "retryable", "safe_message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "L3-M01-NOT-FOUND", "L3-M01-FORBIDDEN", "L3-M01-TENANT-MISMATCH",
+            "L3-M01-VISIBILITY-MISMATCH", "L3-M01-CURSOR-INVALID", "L3-M01-NOT-READY"
+          ]
+        },
+        "retryable": { "type": "boolean" },
+        "safe_message": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "readResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract", "schema_version", "message_type", "organization_id", "correlation_id",
+        "status", "items"
+      ],
+      "properties": {
+        "contract": { "const": "data-platform.l3.m01.curated-read-result.v1" },
+        "schema_version": { "const": "1.0" },
+        "message_type": { "const": "CURATED_READ_RESULT" },
+        "organization_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "correlation_id": { "$ref": "#/$defs/nonEmptyString" },
+        "status": { "enum": ["OK", "NOT_FOUND", "DENIED", "NOT_READY", "FAILED"] },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": { "$ref": "#/$defs/readItem" }
+        },
+        "next_cursor": { "type": ["string", "null"], "maxLength": 4096 },
+        "error": { "$ref": "#/$defs/safeError" }
+      }
+    }
+  }
+}

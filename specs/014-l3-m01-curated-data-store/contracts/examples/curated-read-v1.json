@@ -1,0 +1,29 @@
+{
+  "current": {
+    "contract": "data-platform.l3.m01.curated-read.v1", "schema_version": "1.0", "message_type": "READ_CURATED",
+    "organization_id": "org-demo", "correlation_id": "corr-read-1",
+    "authorization": {"principal_id": "user-1", "roles": ["analyst"], "data_scopes": ["customer-360"], "purpose_code": "support", "policy_version": "policy-1"},
+    "visibility": {"mode": "CURRENT", "scope_key": "customer-360", "manifest_id": "manifest-1", "manifest_version": 1, "manifest_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "receipt_id": "receipt-1", "receipt_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "projection_version": 1},
+    "query": {"query_kind": "GET_ENTITY", "entity_id": "customer-1", "include_members": true, "include_relations": false},
+    "limit": 100
+  },
+  "pinned": {
+    "contract": "data-platform.l3.m01.curated-read.v1", "schema_version": "1.0", "message_type": "READ_CURATED",
+    "organization_id": "org-demo", "correlation_id": "corr-read-2",
+    "authorization": {"principal_id": "auditor-1", "roles": ["auditor"], "data_scopes": ["customer-360"], "purpose_code": "audit", "policy_version": "policy-1"},
+    "visibility": {"mode": "PINNED_MANIFEST", "scope_key": "customer-360", "manifest_id": "manifest-1", "manifest_version": 1, "manifest_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "historical_access_reason": "incident-review"},
+    "query": {"query_kind": "LIST_FACTS", "subject_id": "customer-1"}, "limit": 50
+  },
+  "cursor": {
+    "contract": "data-platform.l3.m01.curated-read.v1", "schema_version": "1.0", "message_type": "READ_CURATED",
+    "organization_id": "org-demo", "correlation_id": "corr-read-3",
+    "authorization": {"principal_id": "user-1", "roles": ["analyst"], "data_scopes": ["customer-360"], "purpose_code": "support", "policy_version": "policy-1"},
+    "visibility": {"mode": "CURRENT", "scope_key": "customer-360", "manifest_id": "manifest-1", "manifest_version": 1, "manifest_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "receipt_id": "receipt-1", "receipt_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "projection_version": 1},
+    "query": {"query_kind": "LIST_RECORDS", "collection": "customers"}, "limit": 50, "cursor": "opaque.cursor.v1"
+  },
+  "denied": {
+    "contract": "data-platform.l3.m01.curated-read-result.v1", "schema_version": "1.0", "message_type": "CURATED_READ_RESULT",
+    "organization_id": "org-demo", "correlation_id": "corr-read-4", "status": "DENIED", "items": [], "next_cursor": null,
+    "error": {"code": "L3-M01-FORBIDDEN", "retryable": false, "safe_message": "access denied"}
+  }
+}

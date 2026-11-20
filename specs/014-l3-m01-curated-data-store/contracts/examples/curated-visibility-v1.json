@@ -1,0 +1,31 @@
+{
+  "activate": {
+    "contract": "data-platform.l3.m01.curated-visibility.v1", "schema_version": "1.0", "message_type": "APPLY_CURATED_VISIBILITY",
+    "command_id": "visibility-1", "command_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "organization_id": "org-demo", "correlation_id": "corr-vis-1", "action": "ACTIVATE_HEAD", "scope_key": "customer-360",
+    "manifest_id": "manifest-2", "manifest_version": 2, "manifest_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "receipt_id": "receipt-2", "receipt_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "receipt_state": "COMPLETED",
+    "expected_previous_manifest_version": 1, "expected_projection_version": 1, "issued_at": "2026-11-20T00:00:00Z"
+  },
+  "replay": {
+    "contract": "data-platform.l3.m01.curated-visibility-result.v1", "schema_version": "1.0", "message_type": "CURATED_VISIBILITY_RESULT",
+    "command_id": "visibility-1", "organization_id": "org-demo", "correlation_id": "corr-vis-2", "scope_key": "customer-360",
+    "manifest_id": "manifest-2", "manifest_version": 2, "status": "UNCHANGED", "projection_version": 2, "changed_membership_count": 0,
+    "applied_at": "2026-11-20T00:00:00Z"
+  },
+  "revoke": {
+    "contract": "data-platform.l3.m01.curated-visibility.v1", "schema_version": "1.0", "message_type": "APPLY_CURATED_VISIBILITY",
+    "command_id": "visibility-2", "command_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "organization_id": "org-demo", "correlation_id": "corr-vis-3", "action": "REVOKE_HEAD", "scope_key": "customer-360",
+    "manifest_id": "manifest-2", "manifest_version": 2, "manifest_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "receipt_id": "receipt-3", "receipt_checksum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "receipt_state": "COMPLETED",
+    "expected_previous_manifest_version": 2, "expected_projection_version": 2, "issued_at": "2026-11-20T00:00:00Z"
+  },
+  "stale_head": {
+    "contract": "data-platform.l3.m01.curated-visibility-result.v1", "schema_version": "1.0", "message_type": "CURATED_VISIBILITY_RESULT",
+    "command_id": "visibility-3", "organization_id": "org-demo", "correlation_id": "corr-vis-4", "scope_key": "customer-360",
+    "manifest_id": "manifest-1", "manifest_version": 1, "status": "FAILED", "projection_version": 2, "changed_membership_count": 0,
+    "error": {"code": "L3-M01-HEAD-REGRESSION", "retryable": false, "safe_message": "manifest head cannot regress"},
+    "applied_at": "2026-11-20T00:00:00Z"
+  }
+}

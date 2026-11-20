@@ -1,0 +1,71 @@
+{
+  "valid": {
+    "contract": "data-platform.l3.m01.curated-write.v1",
+    "schema_version": "1.0",
+    "message_type": "WRITE_CURATED_PAGE",
+    "organization_id": "org-demo",
+    "correlation_id": "corr-write-1",
+    "manifest_id": "manifest-1",
+    "manifest_version": 1,
+    "manifest_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "scope_key": "customer-360",
+    "group_kind": "NORMALIZED_RECORDS",
+    "artifact_id": "artifact-records-1",
+    "artifact_version": 1,
+    "artifact_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "producer_module": "L2-M04",
+    "page_key": "page-1",
+    "page_number": 1,
+    "page_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "root_profile": "L3-M01-CURATED-ROOT-1",
+    "expected_item_count": 1,
+    "idempotency_key": "org-demo:manifest-1:page-1",
+    "reference_validation_receipt": {
+      "receipt_id": "reference-receipt-1",
+      "receipt_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reference_set_root": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    "items": [{
+      "item_type": "CURATED_RECORD",
+      "row_key": "customer:001",
+      "item_version": 1,
+      "item_checksum": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "classification": {"level": "INTERNAL", "binding_ref": "class-1"},
+      "evidence_reference_ids": ["evidence-1"],
+      "source_reference_ids": ["source-1"],
+      "source_asset_id": "asset-1",
+      "collection": "customers",
+      "business_key": "C001",
+      "source_record_reference": "record-1",
+      "fields": {
+        "valid": {"state": "VALID", "value": {"kind": "TEXT", "value": "Ada"}, "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "1111111111111111111111111111111111111111111111111111111111111111"},
+        "empty": {"state": "EMPTY", "empty_subtype": "ZERO_LENGTH", "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "2222222222222222222222222222222222222222222222222222222222222222"},
+        "missing": {"state": "MISSING", "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "3333333333333333333333333333333333333333333333333333333333333333"},
+        "null": {"state": "EXPLICIT_NULL", "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "4444444444444444444444444444444444444444444444444444444444444444"},
+        "unknown": {"state": "UNKNOWN", "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+        "invalid": {"state": "INVALID", "classification": {"level": "INTERNAL", "binding_ref": "class-1"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "6666666666666666666666666666666666666666666666666666666666666666"},
+        "redacted": {"state": "REDACTED", "classification": {"level": "RESTRICTED", "binding_ref": "class-pii"}, "evidence_reference_ids": ["evidence-1"], "field_checksum": "7777777777777777777777777777777777777777777777777777777777777777"}
+      }
+    }]
+  },
+  "replay": {
+    "contract": "data-platform.l3.m01.curated-write-result.v1", "schema_version": "1.0", "message_type": "CURATED_PAGE_WRITE_RESULT",
+    "organization_id": "org-demo", "correlation_id": "corr-write-2", "manifest_id": "manifest-1", "manifest_version": 1,
+    "artifact_id": "artifact-records-1", "artifact_version": 1, "page_key": "page-1", "status": "UNCHANGED",
+    "accepted_count": 1, "inserted_count": 0, "unchanged_count": 1, "rejected_count": 0,
+    "item_root": "8888888888888888888888888888888888888888888888888888888888888888",
+    "page_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "root_profile": "L3-M01-CURATED-ROOT-1", "next_cursor": null, "committed_at": "2026-11-20T00:00:00Z"
+  },
+  "checksum_conflict": {
+    "contract": "data-platform.l3.m01.curated-write-result.v1", "schema_version": "1.0", "message_type": "CURATED_PAGE_WRITE_RESULT",
+    "organization_id": "org-demo", "correlation_id": "corr-write-3", "manifest_id": "manifest-1", "manifest_version": 1,
+    "artifact_id": "artifact-records-1", "artifact_version": 1, "page_key": "page-1", "status": "FAILED",
+    "accepted_count": 0, "inserted_count": 0, "unchanged_count": 0, "rejected_count": 1,
+    "item_root": "8888888888888888888888888888888888888888888888888888888888888888",
+    "page_checksum": "9999999999999999999999999999999999999999999999999999999999999999",
+    "root_profile": "L3-M01-CURATED-ROOT-1",
+    "error": {"code": "L3-M01-INTEGRITY-CONFLICT", "retryable": false, "safe_message": "immutable page checksum conflict"},
+    "committed_at": "2026-11-20T00:00:00Z"
+  }
+}
