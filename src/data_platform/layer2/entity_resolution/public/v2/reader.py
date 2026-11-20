@@ -32,7 +32,7 @@ class EntityResolutionBatchReadRequestV2(StrictContract):
     schema_version: Literal["2.0"] = "2.0"
     message_type: Literal["READ_ENTITY_RESOLUTION_BATCH"] = "READ_ENTITY_RESOLUTION_BATCH"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M06", "L2-M08", "L3-M01"]
+    consumer_module: Literal["L2-M06", "L2-M08", "L3-M01", "L3-M03"]
     batch_id: UUID
     batch_version: int = Field(ge=1)
     root_checksum: Sha256

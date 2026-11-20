@@ -80,7 +80,7 @@ class SemanticBatchReferenceV1(StrictContract):
 class SemanticBatchReadRequestV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M07", "L2-M08", "L3-M01", "L5-MANAGEMENT"]
+    consumer_module: Literal["L2-M07", "L2-M08", "L3-M01", "L3-M03", "L5-MANAGEMENT"]
     batch_id: str = Field(min_length=1, max_length=128)
     batch_version: int = Field(ge=1)
     collection_root: Sha256
@@ -90,8 +90,8 @@ class SemanticBatchReadRequestV1(StrictContract):
 
     @model_validator(mode="after")
     def curated_materializer_reads_only_accepted(self) -> Self:
-        if self.consumer_module == "L3-M01" and self.view != "ACCEPTED_ONLY":
-            raise ValueError("L3-M01 may read only ACCEPTED semantic artifacts")
+        if self.consumer_module in {"L3-M01", "L3-M03"} and self.view != "ACCEPTED_ONLY":
+            raise ValueError(f"{self.consumer_module} may read only ACCEPTED semantic artifacts")
         return self
 
 
