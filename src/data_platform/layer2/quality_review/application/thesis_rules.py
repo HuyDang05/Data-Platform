@@ -1,4 +1,4 @@
-"""Thesis rule bundle ``thesis-m08-rules-v1``: deterministic QR-001..QR-016.
+"""Thesis rule bundle ``thesis-m08-rules-v1``: deterministic QR-001..QR-018.
 
 Every rule is a pure function of the exact producer outputs a run handed to
 M08 (:mod:`public.v1.thesis`) and returns :class:`RuleOutcome` values carrying
@@ -6,17 +6,32 @@ the status, the counted denominator, measures and the exact evidence it read.
 Nothing here performs I/O, reads a clock or calls a model, so re-evaluating
 the same inputs reproduces the same results and checksums.
 
-Rules that the current corpus cannot exercise are NOT_APPLICABLE with an
-explicit proof instead of being silently skipped.
+A run is judged per *unit*: a document (M03 -> M04 -> M05 -> M06 -> M07) or a
+record collection (M02 -> M04 -> M05 -> M06; M07 is documents-only).  The same
+rule asks the same question of both; where a question has no object in a unit
+kind (vectors of a record collection) the rule is NOT_APPLICABLE with a proof.
+
+QR-001..QR-016 follow the generic M08 registry.  The thesis adds:
+
+* QR-017 - a result that cites an M05 object produced by *another* run (a PDF
+  mention linked to a Mongo customer) is published only once that object is in
+  the other run's current published manifest; otherwise it is omitted as
+  CROSS_SOURCE_PENDING.  A timing dependency, not a quality defect: it never
+  lowers the score.
+* QR-018 - derived values are recomputed from their exact sources (minutes
+  between two record fields, relation counts against the cited relations, SLA
+  conclusions against minutes and threshold).
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from hashlib import sha256
 from typing import Any
 
@@ -31,13 +46,18 @@ from data_platform.layer2.quality_review.domain.rules import (
 from data_platform.layer2.quality_review.public.v1.thesis import (
     DocumentInputV1,
     EmbeddingSetViewV1,
+    EvidenceRefV1,
+    RecordViewV1,
     RunQualityInputV1,
+    SemanticItemV1,
 )
 
 BUNDLE_ID = "thesis-m08-rules-v1"
 MAX_CHUNK_TOKENS = 700
 NORM_TOLERANCE = 1e-3
-#: Required per-document producer outputs (documents-only thesis policy).
+#: Evidence of a COUNT value lists at most this many counted relations.
+COUNT_EVIDENCE_CAP = 31
+#: Required per-document producer outputs (a document unit).
 DOCUMENT_OUTPUTS = {
     "L2-M03": "DOCUMENT_EXTRACTION_BATCH",
     "L2-M04": "NORMALIZATION_BATCH",
@@ -45,10 +65,23 @@ DOCUMENT_OUTPUTS = {
     "L2-M06": "SEMANTIC_BATCH",
     "L2-M07": "CHUNK_SET",
 }
+#: Accepted output kinds per producer module.
+OUTPUT_KINDS: dict[str, frozenset[str]] = {
+    "L2-M02": frozenset({"RAW_ENVELOPE_COLLECTION", "RAW_ENVELOPE_BATCH"}),
+    "L2-M03": frozenset({"DOCUMENT_EXTRACTION_BATCH"}),
+    "L2-M04": frozenset({"NORMALIZATION_BATCH"}),
+    "L2-M05": frozenset({"ENTITY_RESOLUTION_BATCH"}),
+    "L2-M06": frozenset({"SEMANTIC_BATCH"}),
+    "L2-M07": frozenset({"CHUNK_SET"}),
+}
+_PUBLISHABLE = frozenset({"ACCEPTED", "REVIEW_REQUIRED"})
+_M05_KINDS = frozenset({"ENTITY_SNAPSHOT", "ENTITY_MEMBER", "ENTITY_RELATION"})
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\w-])(?:\+?84|0)\d(?:[ .-]?\d){8,9}(?![\w-])")
 _WORD = re.compile(r"\w", re.UNICODE)
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_MINUTES = re.compile(r"^MINUTES\((?P<end>[^()]+?)\s+-\s+(?P<start>[^()]+?)\)$")
+_COUNT = re.compile(r"^COUNT\((?P<relation>[A-Z_]+)\s+(?P<direction>IN|OUT)\)$")
 
 #: (rule id, dimension, blocking, waiver, weight, scope, description)
 _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ...] = (
@@ -58,8 +91,9 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT",
-        "Đủ output M03-M07 đúng loại, đọc được qua reader công khai, đoạn có văn bản và checksum",
+        "UNIT",
+        "Đủ output của mọi module đang bật, đúng loại, đọc được qua reader công khai; "
+        "đoạn có văn bản và checksum",
     ),
     (
         "QR-002",
@@ -67,7 +101,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT+RUN",
+        "UNIT+RUN",
         "Checksum đầu vào khớp tham chiếu M01; bộ đoạn là bộ hiện hành; RUN_OUTPUT_SET khớp",
     ),
     (
@@ -76,8 +110,8 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         2,
-        "DOCUMENT",
-        "Trích dẫn của M07 và bằng chứng M04 của M06 trỏ đúng dòng nguồn",
+        "UNIT",
+        "Trích dẫn M07 và bằng chứng M04 của M06 trỏ đúng dòng / bản ghi nguồn",
     ),
     (
         "QR-004",
@@ -85,7 +119,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Kết quả M06 đã chấp nhận có bằng chứng PRIMARY và phủ đủ 100%",
     ),
     (
@@ -94,8 +128,9 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
-        "Bằng chứng M06 trỏ tới đối tượng M05 tồn tại với đúng checksum",
+        "UNIT",
+        "Bằng chứng và chủ thể M05 của M06 tồn tại đúng checksum, không dựa trên liên kết "
+        "M05 đang chờ duyệt",
     ),
     (
         "QR-006",
@@ -103,7 +138,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Chính sách hiệu lực theo thời gian",
     ),
     (
@@ -112,8 +147,8 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT",
-        "Không lộ email / số điện thoại chưa che trong văn bản đoạn",
+        "UNIT",
+        "Không lộ email / số điện thoại trong văn bản đoạn hoặc giá trị suy diễn phát hành",
     ),
     (
         "QR-008",
@@ -121,8 +156,8 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
-        "Mọi dòng M04 có chữ đều nằm trong ít nhất một đoạn",
+        "UNIT",
+        "Tài liệu: mọi dòng M04 có chữ nằm trong đoạn; bản ghi: bản ghi M04 không bị loại",
     ),
     (
         "QR-009",
@@ -130,7 +165,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Đoạn ≤700 token; vector dense đúng chiều, hữu hạn, chuẩn L2; vector BM25 hợp lệ; "
         "chỉ mục phủ bộ đoạn",
     ),
@@ -140,8 +175,9 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT",
-        "Chuỗi nguồn -> M03 -> M04 -> M06 -> M07 liền mạch, ngữ cảnh đoạn chỉ từ M06 ACCEPTED",
+        "UNIT",
+        "Chuỗi nguồn liền mạch (M02/M03 -> M04 -> M05 -> M06 [-> M07]); thực thể M05 trỏ về "
+        "output M04 của run; ngữ cảnh đoạn chỉ từ M06 ACCEPTED",
     ),
     (
         "QR-011",
@@ -159,7 +195,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         WaiverPolicy.NEVER,
         1,
         "RUN",
-        "Mọi tài liệu có đủ output và nằm trong mọi chỉ mục hiện hành",
+        "Mọi đơn vị có đủ output; mọi tài liệu nằm trong mọi chỉ mục hiện hành",
     ),
     (
         "QR-013",
@@ -167,7 +203,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Tỉ lệ kết quả M06 đã chấp nhận (sau review)",
     ),
     (
@@ -176,7 +212,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         False,
         WaiverPolicy.AUTHORIZED_REVIEW,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Giá trị trong miền hợp lệ (token, điểm tin cậy, độ phủ)",
     ),
     (
@@ -185,7 +221,7 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         True,
         WaiverPolicy.NEVER,
         1,
-        "DOCUMENT",
+        "UNIT",
         "Mọi quyết định review đã được owner áp dụng (effect APPLIED)",
     ),
     (
@@ -197,12 +233,34 @@ _DEFINITIONS: tuple[tuple[str, Dimension, bool, WaiverPolicy, int, str, str], ..
         "RUN",
         "Manifest chỉ chứa tham chiếu chính xác tới output đã kiểm định; head trỏ đúng manifest",
     ),
+    (
+        "QR-017",
+        Dimension.CONSISTENCY_REFERENTIAL,
+        False,
+        WaiverPolicy.AUTHORIZED_REVIEW,
+        1,
+        "UNIT",
+        "Đối tượng M05 do nguồn khác tạo (liên kết chéo file ↔ Mongo) đã nằm trong manifest "
+        "hiện hành của run nguồn; nếu chưa, kết quả chờ (không trừ điểm)",
+    ),
+    (
+        "QR-018",
+        Dimension.CONSISTENCY_REFERENTIAL,
+        True,
+        WaiverPolicy.NEVER,
+        1,
+        "UNIT",
+        "Giá trị suy diễn M06 tính lại khớp nguồn (số phút, phép đếm quan hệ, kết luận SLA)",
+    ),
 )
+RULE_NAMES = {
+    **RULE_IDS,
+    "QR-017": "CROSS_SOURCE_PUBLISHED",
+    "QR-018": "DERIVED_VALUES_RECOMPUTED",
+}
 
 
 def _checksum(material: Any) -> str:
-    import json
-
     return sha256(
         json.dumps(material, sort_keys=True, separators=(",", ":"), default=str).encode()
     ).hexdigest()
@@ -241,6 +299,37 @@ class ReviewStateV1:
 
 
 @dataclass(frozen=True, slots=True)
+class RunContextV1:
+    """Run-level facts a unit rule may need (records and results cited across units)."""
+
+    #: M04 output id -> checksum over every unit of the run.
+    m04_outputs: Mapping[str, str] = field(default_factory=dict)
+    #: M04 record id -> record over every record collection of the run.
+    records: Mapping[str, RecordViewV1] = field(default_factory=dict)
+    #: M06 artifact id -> item over every unit of the run.
+    semantic_items: Mapping[str, SemanticItemV1] = field(default_factory=dict)
+    #: M05 object id -> scope of the *other* run's current published manifest.
+    published_m05: Mapping[str, str] = field(default_factory=dict)
+
+
+def run_context(
+    run: RunQualityInputV1, published_m05: Mapping[str, str] | None = None
+) -> RunContextV1:
+    outputs: dict[str, str] = {}
+    records: dict[str, RecordViewV1] = {}
+    items: dict[str, SemanticItemV1] = {}
+    for unit in run.documents:
+        if unit.normalized is not None:
+            outputs.update(unit.normalized.outputs)
+        if unit.records is not None:
+            records.update(unit.records.records)
+            outputs.update({key: value.checksum for key, value in unit.records.records.items()})
+        if unit.semantics is not None:
+            items.update({item.artifact_id: item for item in unit.semantics.items})
+    return RunContextV1(outputs, records, items, published_m05 or {})
+
+
+@dataclass(frozen=True, slots=True)
 class RuleOutcome:
     rule_id: str
     target: str
@@ -256,7 +345,7 @@ class RuleOutcome:
 
     @property
     def name(self) -> str:
-        return RULE_IDS[self.rule_id]
+        return RULE_NAMES[self.rule_id]
 
     def to_result(self) -> RuleResult:
         return RuleResult(
@@ -337,50 +426,84 @@ def _ratio(
     )
 
 
-# -- per-document rules ------------------------------------------------------------
+def _modules(doc: DocumentInputV1) -> tuple[str, ...]:
+    modules = doc.expected_modules or tuple(DOCUMENT_OUTPUTS)
+    return tuple(module for module in modules if module in OUTPUT_KINDS)
+
+
+def _items(doc: DocumentInputV1) -> tuple[SemanticItemV1, ...]:
+    return () if doc.semantics is None else doc.semantics.items
+
+
+def m05_references(item: SemanticItemV1) -> tuple[EvidenceRefV1, ...]:
+    """The M05 objects a result *depends on*: its subjects and PRIMARY evidence."""
+    return tuple(
+        ref
+        for ref in (*item.subjects, *item.evidence)
+        if ref.owner == "L2-M05"
+        and ref.kind in _M05_KINDS
+        and ref.support_role in {"SUBJECT", "OBJECT", "LINKED", "PRIMARY"}
+    )
+
+
+# -- per-unit rules ------------------------------------------------------------------
 def qr001_schema(doc: DocumentInputV1) -> RuleOutcome:
     failures: list[str] = []
     expected = 0
-    for module, kind in DOCUMENT_OUTPUTS.items():
+    modules = _modules(doc)
+    for module in modules:
         expected += 1
         output = doc.output(module)
-        if output is None or output.artifact_kind != kind or output.state != "SUCCEEDED":
+        if (
+            output is None
+            or output.artifact_kind not in OUTPUT_KINDS[module]
+            or output.state != "SUCCEEDED"
+        ):
             failures.append(f"{module}:OUTPUT_MISSING")
-    views = {
-        "L2-M04": doc.normalized,
+    views: dict[str, Any] = {
+        "L2-M04": doc.normalized if doc.unit_kind == "DOCUMENT" else doc.records,
         "L2-M05": doc.entities,
         "L2-M06": doc.semantics,
         "L2-M07": doc.chunks,
     }
     for module, view in views.items():
+        if module not in modules:
+            continue
         expected += 1
         if view is None or not view.resolved:
             failures.append(f"{module}:UNREADABLE:{getattr(view, 'error', None) or 'MISSING'}")
     chunks = () if doc.chunks is None else doc.chunks.chunks
-    expected += 1
-    if doc.chunks is not None and len(chunks) != len(doc.chunks.chunk_ids):
-        failures.append("L2-M07:CHUNKS_MISSING")
-    for chunk in chunks:
+    if "L2-M07" in modules:
         expected += 1
-        if not chunk.text.strip() or not _HEX64.match(chunk.content_checksum):
-            failures.append(f"chunk:{chunk.chunk_id}:INVALID_CONTENT")
+        if doc.chunks is not None and len(chunks) != len(doc.chunks.chunk_ids):
+            failures.append("L2-M07:CHUNKS_MISSING")
+        for chunk in chunks:
+            expected += 1
+            if not chunk.text.strip() or not _HEX64.match(chunk.content_checksum):
+                failures.append(f"chunk:{chunk.chunk_id}:INVALID_CONTENT")
+    measures: dict[str, Any] = {"unit_kind": doc.unit_kind, "modules": list(modules)}
+    if doc.unit_kind == "DOCUMENT":
+        measures["chunks"] = len(chunks)
+    elif doc.records is not None:
+        measures["records"] = len(doc.records.records)
     return _ratio(
         "QR-001",
         doc.asset_id,
         expected,
         expected - len(failures),
-        message="Output và nội dung đoạn hợp lệ",
+        message="Output và nội dung hợp lệ",
         evidence=tuple(f"{item.module}:{item.artifact_id}" for item in doc.outputs),
         failures=tuple(failures),
-        measures={"chunks": len(chunks)},
+        measures=measures,
     )
 
 
 def qr002_binding(doc: DocumentInputV1) -> RuleOutcome:
     checks: list[tuple[str, bool]] = []
     m04, m05, m06, m07 = (doc.output(module) for module in ("L2-M04", "L2-M05", "L2-M06", "L2-M07"))
-    if doc.normalized is not None and m04 is not None:
-        checks.append(("M04_ROOT", doc.normalized.checksum == m04.checksum))
+    m04_view = doc.normalized if doc.unit_kind == "DOCUMENT" else doc.records
+    if m04_view is not None and m04 is not None:
+        checks.append(("M04_ROOT", m04_view.checksum == m04.checksum))
     if doc.entities is not None and m05 is not None:
         checks.append(("M05_ROOT", doc.entities.checksum == m05.checksum))
     if doc.semantics is not None and m06 is not None:
@@ -402,7 +525,7 @@ def qr002_binding(doc: DocumentInputV1) -> RuleOutcome:
     )
 
 
-def qr003_evidence(doc: DocumentInputV1) -> RuleOutcome:
+def qr003_evidence(doc: DocumentInputV1, context: RunContextV1) -> RuleOutcome:
     elements = {} if doc.normalized is None else dict(doc.normalized.elements)
     failures: list[str] = []
     expected = 0
@@ -423,32 +546,38 @@ def qr003_evidence(doc: DocumentInputV1) -> RuleOutcome:
             )
             if not ok:
                 failures.append(f"chunk:{chunk.chunk_id}:line:{line.element_id}")
-    cited = 0
-    for item in () if doc.semantics is None else doc.semantics.items:
+    cited = Counter[str]()
+    for item in _items(doc):
         for evidence in item.evidence:
-            if evidence.owner != "L2-M04" or evidence.kind != "NORMALIZED_DOCUMENT_ELEMENT":
+            if evidence.owner != "L2-M04":
                 continue
-            expected += 1
-            cited += 1
-            if evidence.object_id not in elements:
-                failures.append(f"m06:{item.artifact_id}:evidence:{evidence.object_id}")
+            if evidence.kind == "NORMALIZED_DOCUMENT_ELEMENT":
+                expected += 1
+                cited["element"] += 1
+                if evidence.object_id not in elements:
+                    failures.append(f"m06:{item.artifact_id}:element:{evidence.object_id}")
+            elif evidence.kind == "NORMALIZED_OUTPUT":
+                expected += 1
+                cited["output"] += 1
+                if context.m04_outputs.get(evidence.object_id) != evidence.checksum:
+                    failures.append(f"m06:{item.artifact_id}:output:{evidence.object_id}")
     return _ratio(
         "QR-003",
         doc.asset_id,
         expected,
         expected - len(failures),
-        message="Trích dẫn trỏ đúng dòng nguồn M04",
+        message="Trích dẫn trỏ đúng nguồn M04",
         failures=tuple(failures),
-        measures={"chunk_lines": lines, "m06_evidence": cited},
+        measures={
+            "chunk_lines": lines,
+            "m06_element_evidence": cited["element"],
+            "m06_record_evidence": cited["output"],
+        },
     )
 
 
 def qr004_support(doc: DocumentInputV1) -> RuleOutcome:
-    accepted = [
-        item
-        for item in (() if doc.semantics is None else doc.semantics.items)
-        if item.disposition == "ACCEPTED"
-    ]
+    accepted = [item for item in _items(doc) if item.disposition == "ACCEPTED"]
     failures = tuple(
         item.artifact_id
         for item in accepted
@@ -469,17 +598,23 @@ def qr004_support(doc: DocumentInputV1) -> RuleOutcome:
 
 def qr005_entities(doc: DocumentInputV1) -> RuleOutcome:
     objects = {} if doc.entities is None else dict(doc.entities.objects)
+    review_targets = frozenset() if doc.entities is None else doc.entities.review_target_ids
     expected = 0
     failures: list[str] = []
-    for item in () if doc.semantics is None else doc.semantics.items:
-        if item.disposition not in {"ACCEPTED", "REVIEW_REQUIRED"}:
+    for item in _items(doc):
+        if item.disposition not in _PUBLISHABLE:
             continue
-        for evidence in item.evidence:
-            if evidence.owner != "L2-M05":
-                continue
+        cited = {
+            (ref.object_id, ref.checksum, ref.kind): ref
+            for ref in (*item.evidence, *item.subjects)
+            if ref.owner == "L2-M05" and ref.kind in _M05_KINDS
+        }
+        for object_id, checksum, kind in cited:
             expected += 1
-            if objects.get(evidence.object_id) != evidence.checksum:
-                failures.append(f"{item.artifact_id}:{evidence.kind}:{evidence.object_id}")
+            if objects.get(object_id) != checksum:
+                failures.append(f"{item.artifact_id}:{kind}:{object_id}")
+            elif object_id in review_targets:
+                failures.append(f"{item.artifact_id}:M05_REVIEW_OPEN:{object_id}")
     measures: dict[str, Any] = {}
     if doc.entities is not None:
         measures = {
@@ -487,17 +622,18 @@ def qr005_entities(doc: DocumentInputV1) -> RuleOutcome:
             "snapshots": doc.entities.snapshot_count,
             "relations": doc.entities.relation_count,
             "m05_review_requirements": doc.entities.review_requirement_count,
+            "external_objects": len(doc.entities.external_ids),
         }
     return _ratio(
         "QR-005",
         doc.asset_id,
         expected,
         expected - len(failures),
-        message="Tham chiếu thực thể M05 tồn tại",
+        message="Tham chiếu thực thể M05 tồn tại, không dựa trên liên kết chờ duyệt",
         failures=tuple(failures),
         warn_at=0.9,
         measures=measures,
-        empty_proof="NO_M05_EVIDENCE_IN_SEMANTICS",
+        empty_proof="NO_M05_REFERENCES_IN_SEMANTICS",
     )
 
 
@@ -514,30 +650,77 @@ def qr006_temporal(doc: DocumentInputV1) -> RuleOutcome:
     )
 
 
+def _strings(value: Any) -> Iterable[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _strings(item)
+
+
 def qr007_pii(doc: DocumentInputV1) -> RuleOutcome:
-    chunks = () if doc.chunks is None else doc.chunks.chunks
-    failures: list[str] = []
     found = Counter[str]()
-    for chunk in chunks:
-        emails = len(_EMAIL.findall(chunk.text))
-        phones = len(_PHONE.findall(chunk.text))
+    failures: list[str] = []
+    if doc.unit_kind == "DOCUMENT":
+        chunks = () if doc.chunks is None else doc.chunks.chunks
+        targets: list[tuple[str, str]] = [(chunk.chunk_id, chunk.text) for chunk in chunks]
+        message, empty = "Văn bản đoạn không lộ email/số điện thoại", "NO_CHUNKS"
+    else:
+        # Record values are governed by the M04 access policy; what M08 publishes
+        # from a record collection are the derived M06 values: they must not
+        # carry contact data.
+        targets = [
+            (item.artifact_id, " ".join(_strings(item.payload_value)))
+            for item in _items(doc)
+            if item.payload_value is not None and item.disposition in _PUBLISHABLE
+        ]
+        message, empty = (
+            "Giá trị suy diễn phát hành không chứa email/số điện thoại",
+            ("NO_DERIVED_VALUES"),
+        )
+    for target, text in targets:
+        emails = len(_EMAIL.findall(text))
+        phones = len(_PHONE.findall(text))
         found["EMAIL"] += emails
         found["PHONE"] += phones
         if emails or phones:
-            failures.append(chunk.chunk_id)
+            failures.append(target)
     return _ratio(
         "QR-007",
         doc.asset_id,
-        len(chunks),
-        len(chunks) - len(failures),
-        message="Văn bản đoạn không lộ email/số điện thoại",
+        len(targets),
+        len(targets) - len(failures),
+        message=message,
         failures=tuple(failures),
         measures={"unmasked_email": found["EMAIL"], "unmasked_phone": found["PHONE"]},
-        empty_proof="NO_CHUNKS",
+        empty_proof=empty,
     )
 
 
 def qr008_coverage(doc: DocumentInputV1) -> RuleOutcome:
+    if doc.unit_kind == "RECORDS":
+        records = {} if doc.records is None else dict(doc.records.records)
+        rejected = tuple(key for key, record in records.items() if record.rejected)
+        return _ratio(
+            "QR-008",
+            doc.asset_id,
+            len(records),
+            len(records) - len(rejected),
+            message="Bản ghi M04 dùng được (không bị loại)",
+            failures=rejected,
+            warn_at=0.95,
+            measures={
+                "records": len(records),
+                "rejected": len(rejected),
+                "m04_review_required": sum(
+                    1 for record in records.values() if record.completeness != "COMPLETE"
+                ),
+            },
+            empty_proof="NO_RECORDS",
+        )
     elements = {} if doc.normalized is None else dict(doc.normalized.elements)
     eligible = sorted(key for key, text in elements.items() if _WORD.search(text or ""))
     covered = {
@@ -563,6 +746,14 @@ def qr008_coverage(doc: DocumentInputV1) -> RuleOutcome:
 def qr009_vectors(
     doc: DocumentInputV1, embedding_sets: tuple[EmbeddingSetViewV1, ...]
 ) -> RuleOutcome:
+    if "L2-M07" not in _modules(doc):
+        return RuleOutcome(
+            "QR-009",
+            doc.asset_id,
+            "NOT_APPLICABLE",
+            "Không áp dụng",
+            proof="M07_DISABLED_FOR_UNIT: policy chỉ chia đoạn/vector cho tài liệu",
+        )
     chunks = () if doc.chunks is None else doc.chunks.chunks
     chunk_set_id = None if doc.chunks is None else doc.chunks.chunk_set_id
     failures: list[str] = []
@@ -624,22 +815,29 @@ def qr009_vectors(
     )
 
 
-def qr010_lineage(doc: DocumentInputV1) -> RuleOutcome:
+def qr010_lineage(doc: DocumentInputV1, context: RunContextV1) -> RuleOutcome:
     failures: list[str] = []
     expected = 0
-    for module in ("L2-M03", "L2-M04", "L2-M06", "L2-M07"):
+    for module in _modules(doc):
+        if module == "L2-M05":
+            continue
         expected += 1
         if doc.output(module) is None:
             failures.append(f"{module}:LINK_MISSING")
+    if doc.entities is not None and doc.entities.resolved:
+        expected += 1
+        unbound = [
+            output_id
+            for output_id, checksum in doc.entities.member_outputs.items()
+            if context.m04_outputs.get(output_id) != checksum
+        ]
+        if unbound:
+            failures.append(f"L2-M05:MEMBER_OUTPUT_NOT_IN_RUN:{len(unbound)}")
     if doc.chunks is not None:
         expected += 1
         if doc.chunks.asset_id not in {None, doc.asset_id}:
             failures.append("L2-M07:ASSET_MISMATCH")
-        accepted = {
-            item.artifact_id
-            for item in (() if doc.semantics is None else doc.semantics.items)
-            if item.disposition == "ACCEPTED"
-        }
+        accepted = {item.artifact_id for item in _items(doc) if item.disposition == "ACCEPTED"}
         for chunk in doc.chunks.chunks:
             expected += 1
             unknown = [ref for ref in chunk.semantic_dependency_ids if ref not in accepted]
@@ -657,7 +855,7 @@ def qr010_lineage(doc: DocumentInputV1) -> RuleOutcome:
 
 def _review_counts(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1]) -> dict[str, int]:
     counts = Counter[str]()
-    for item in () if doc.semantics is None else doc.semantics.items:
+    for item in _items(doc):
         if item.disposition == "ACCEPTED":
             counts["accepted"] += 1
         elif item.disposition == "REJECTED":
@@ -671,11 +869,21 @@ def _review_counts(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1]) -
     return dict(counts)
 
 
+def processor_counts(doc: DocumentInputV1) -> dict[str, dict[str, int]]:
+    """Results by producer (RULE / MODEL / RULE+MODEL) and disposition."""
+    counts: dict[str, Counter[str]] = {}
+    for item in _items(doc):
+        key = "+".join(sorted(set(item.processors))) or "RULE"
+        counts.setdefault(key, Counter())[item.disposition] += 1
+    return {key: dict(value) for key, value in sorted(counts.items())}
+
+
 def qr013_confidence(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1]) -> RuleOutcome:
     counts = _review_counts(doc, reviews)
     accepted = counts.get("accepted", 0) + counts.get("approved", 0)
     decided = accepted + counts.get("rejected_by_review", 0)
     expected = decided + counts.get("pending", 0)
+    measures: dict[str, Any] = {**counts, "by_processor": processor_counts(doc)}
     if expected == 0:
         return RuleOutcome(
             "QR-013",
@@ -683,7 +891,7 @@ def qr013_confidence(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1])
             "NOT_APPLICABLE",
             "Không có kết quả M06",
             proof="NO_SEMANTIC_ARTIFACTS",
-            measures=counts,
+            measures=measures,
         )
     status = "PASS" if counts.get("pending", 0) == 0 else "WARN"
     return RuleOutcome(
@@ -693,7 +901,7 @@ def qr013_confidence(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1])
         "Tỉ lệ kết quả M06 đã chấp nhận",
         expected=expected,
         valid=accepted,
-        measures=counts,
+        measures=measures,
     )
 
 
@@ -710,7 +918,7 @@ def qr014_values(doc: DocumentInputV1) -> RuleOutcome:
             expected += 1
             if not 0 <= value <= 10_000:
                 failures.append(f"{chunk.chunk_id}:{name}")
-    for item in () if doc.semantics is None else doc.semantics.items:
+    for item in _items(doc):
         for name, value in (
             ("decision_score_bp", item.decision_score_bp),
             ("support_coverage_bp", item.support_coverage_bp),
@@ -734,7 +942,7 @@ def qr014_values(doc: DocumentInputV1) -> RuleOutcome:
 def qr015_review_effects(doc: DocumentInputV1, reviews: Mapping[str, ReviewStateV1]) -> RuleOutcome:
     decided = [
         (item.artifact_id, reviews[item.artifact_id])
-        for item in (() if doc.semantics is None else doc.semantics.items)
+        for item in _items(doc)
         if item.artifact_id in reviews
     ]
     failures = tuple(
@@ -749,7 +957,166 @@ def qr015_review_effects(doc: DocumentInputV1, reviews: Mapping[str, ReviewState
         len(decided) - len(failures),
         message="Quyết định review đã được owner áp dụng",
         failures=failures,
-        empty_proof="NO_REVIEW_DECISIONS_FOR_DOCUMENT",
+        empty_proof="NO_REVIEW_DECISIONS_FOR_UNIT",
+    )
+
+
+def cross_source_pending(
+    doc: DocumentInputV1, context: RunContextV1
+) -> tuple[dict[str, tuple[str, ...]], int]:
+    """Results whose M05 dependencies from another run are not published yet.
+
+    Returns ``(artifact id -> pending object ids, external references seen)``.
+    """
+    external = frozenset() if doc.entities is None else doc.entities.external_ids
+    pending: dict[str, tuple[str, ...]] = {}
+    seen = 0
+    for item in _items(doc):
+        if item.disposition not in _PUBLISHABLE:
+            continue
+        refs = {ref.object_id for ref in m05_references(item) if ref.object_id in external}
+        seen += len(refs)
+        missing = tuple(sorted(ref for ref in refs if ref not in context.published_m05))
+        if missing:
+            pending[item.artifact_id] = missing
+    return pending, seen
+
+
+def qr017_cross_source(doc: DocumentInputV1, context: RunContextV1) -> RuleOutcome:
+    pending, seen = cross_source_pending(doc, context)
+    measures = {
+        "external_references": seen,
+        "pending_results": len(pending),
+        "pending_objects": len({ref for refs in pending.values() for ref in refs}),
+    }
+    if seen == 0:
+        return RuleOutcome(
+            "QR-017",
+            doc.asset_id,
+            "NOT_APPLICABLE",
+            "Không có tham chiếu chéo nguồn",
+            proof="NO_CROSS_SOURCE_REFERENCES",
+            measures=measures,
+        )
+    # A timing dependency, not a defect: the score is unaffected (score_bp only),
+    # the pending results are omitted from the manifest until the source run
+    # publishes and M08 is re-run.
+    return RuleOutcome(
+        "QR-017",
+        doc.asset_id,
+        "WARN" if pending else "PASS",
+        "Đối tượng chéo nguồn đã được phát hành"
+        if not pending
+        else "Còn kết quả chờ run nguồn phát hành",
+        score_bp=10_000,
+        failures=tuple(sorted(pending)),
+        measures=measures,
+    )
+
+
+def _instant(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return None
+
+
+def _number(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
+
+
+def _minutes_check(item: SemanticItemV1, context: RunContextV1, formula: re.Match[str]) -> bool:
+    record = next(
+        (
+            context.records.get(ref.object_id)
+            for ref in item.evidence
+            if ref.owner == "L2-M04"
+            and ref.kind == "NORMALIZED_OUTPUT"
+            and ref.support_role == "PRIMARY"
+        ),
+        None,
+    )
+    if record is None:
+        return False
+    start = _instant(record.values.get(formula["start"].strip()))
+    end = _instant(record.values.get(formula["end"].strip()))
+    minutes = None
+    if start is not None and end is not None and end >= start:
+        minutes = int((end - start).total_seconds() // 60)
+    return minutes == _number(item.payload_value)
+
+
+def _count_check(item: SemanticItemV1) -> bool:
+    value = _number(item.payload_value)
+    if value is None or value < 0:
+        return False
+    counted = sum(
+        1
+        for ref in item.evidence
+        if ref.owner == "L2-M05"
+        and ref.kind == "ENTITY_RELATION"
+        and ref.support_role == "CORROBORATING"
+    )
+    return counted == min(value, COUNT_EVIDENCE_CAP)
+
+
+def _assessment_check(item: SemanticItemV1, context: RunContextV1) -> bool:
+    payload = item.payload_value
+    if not isinstance(payload, dict) or "conclusion" not in payload:
+        return False
+    if payload.get("conclusion") != item.conclusion_code:
+        return False
+    minutes, threshold = _number(payload.get("minutes")), _number(payload.get("threshold_minutes"))
+    facts = [context.semantic_items.get(fact) for fact in item.fact_ids]
+    if not facts or any(fact is None for fact in facts):
+        return False
+    if all(fact is not None and _number(fact.payload_value) != minutes for fact in facts):
+        return False
+    if minutes is None or threshold is None:
+        return item.conclusion_code == "UNKNOWN"
+    return item.conclusion_code == ("WITHIN_SLA" if minutes <= threshold else "BREACHED")
+
+
+def qr018_derived_values(doc: DocumentInputV1, context: RunContextV1) -> RuleOutcome:
+    checked = Counter[str]()
+    failures: list[str] = []
+    unverified = 0
+    for item in _items(doc):
+        if item.disposition not in _PUBLISHABLE or item.payload_value is None:
+            continue
+        ok: bool | None = None
+        kind = ""
+        if item.artifact_kind == "ENRICHMENT_VALUE" and item.derivation_formula:
+            formula = item.derivation_formula.strip()
+            if (minutes := _MINUTES.match(formula)) is not None:
+                ok, kind = _minutes_check(item, context, minutes), "minutes"
+            elif _COUNT.match(formula) is not None:
+                ok, kind = _count_check(item), "count"
+        elif item.artifact_kind == "DERIVED_ASSESSMENT" and isinstance(item.payload_value, dict):
+            ok, kind = _assessment_check(item, context), "assessment"
+        if ok is None:
+            if item.artifact_kind in {"ENRICHMENT_VALUE", "DERIVED_ASSESSMENT"}:
+                unverified += 1
+            continue
+        checked[kind] += 1
+        if not ok:
+            failures.append(f"{item.artifact_id}:{kind}")
+    expected = sum(checked.values())
+    return _ratio(
+        "QR-018",
+        doc.asset_id,
+        expected,
+        expected - len(failures),
+        message="Giá trị suy diễn tính lại khớp nguồn",
+        failures=tuple(failures),
+        measures={**dict(checked), "unverified_formulas": unverified},
+        empty_proof="NO_DERIVED_VALUES",
     )
 
 
@@ -761,21 +1128,38 @@ def evaluate_document(
     *,
     embedding_sets: tuple[EmbeddingSetViewV1, ...],
     reviews: Mapping[str, ReviewStateV1],
+    context: RunContextV1 | None = None,
 ) -> tuple[RuleOutcome, ...]:
+    if context is None:
+        context = run_context(
+            RunQualityInputV1(
+                organization_id="",
+                run_id="",
+                root_run_id="",
+                snapshot_id="",
+                snapshot_checksum="",
+                policy_id="",
+                expected_output_set_checksum="",
+                derived_output_set_checksum="",
+                documents=(doc,),
+            )
+        )
     return (
         qr001_schema(doc),
         qr002_binding(doc),
-        qr003_evidence(doc),
+        qr003_evidence(doc, context),
         qr004_support(doc),
         qr005_entities(doc),
         qr006_temporal(doc),
         qr007_pii(doc),
         qr008_coverage(doc),
         qr009_vectors(doc, embedding_sets),
-        qr010_lineage(doc),
+        qr010_lineage(doc, context),
         qr013_confidence(doc, reviews),
         qr014_values(doc),
         qr015_review_effects(doc, reviews),
+        qr017_cross_source(doc, context),
+        qr018_derived_values(doc, context),
     )
 
 
@@ -843,10 +1227,13 @@ def qr011_unique(run: RunQualityInputV1) -> RuleOutcome:
 
 def qr012_completeness(run: RunQualityInputV1) -> RuleOutcome:
     failures: list[str] = []
+    documents = [doc for doc in run.documents if doc.unit_kind == "DOCUMENT"]
     for doc in run.documents:
-        missing = [module for module in DOCUMENT_OUTPUTS if doc.output(module) is None]
+        missing = [module for module in _modules(doc) if doc.output(module) is None]
         if missing:
             failures.append(f"{doc.asset_id}:MISSING:{','.join(missing)}")
+            continue
+        if doc.unit_kind != "DOCUMENT" or "L2-M07" not in _modules(doc):
             continue
         chunk_set = None if doc.chunks is None else doc.chunks.chunk_set_id
         unindexed = [
@@ -854,22 +1241,24 @@ def qr012_completeness(run: RunQualityInputV1) -> RuleOutcome:
         ]
         if unindexed:
             failures.append(f"{doc.asset_id}:NOT_INDEXED:{','.join(unindexed)}")
-    if not run.embedding_sets:
+    needs_index = any("L2-M07" in _modules(doc) for doc in documents)
+    if needs_index and not run.embedding_sets:
         failures.append("NO_SEALED_EMBEDDING_SET")
-    expected = len(run.documents) + (0 if run.embedding_sets else 1)
+    expected = len(run.documents) + (1 if needs_index and not run.embedding_sets else 0)
     return _ratio(
         "QR-012",
         "run",
         expected,
         expected - len(failures),
-        message="Mọi tài liệu có đủ output và được lập chỉ mục",
+        message="Mọi đơn vị có đủ output; tài liệu được lập chỉ mục",
         failures=tuple(failures),
         measures={
-            "documents": len(run.documents),
+            "documents": len(documents),
+            "record_collections": len(run.documents) - len(documents),
             "other_assets": len(run.other_assets),
             "indexes": {item.kind: item.vector_count for item in run.embedding_sets},
         },
-        empty_proof="RUN_HAS_NO_DOCUMENTS",
+        empty_proof="RUN_HAS_NO_UNITS",
     )
 
 
@@ -914,10 +1303,16 @@ __all__ = [
     "DESCRIPTIONS",
     "DOCUMENT_OUTPUTS",
     "RULES",
+    "RULE_NAMES",
     "SCOPES",
     "ReviewStateV1",
     "RuleOutcome",
+    "RunContextV1",
+    "cross_source_pending",
     "evaluate_document",
     "evaluate_run",
+    "m05_references",
+    "processor_counts",
     "qr016_manifest",
+    "run_context",
 ]

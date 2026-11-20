@@ -12,9 +12,9 @@ from data_platform.layer2.quality_review.application.thesis_quality import (
 from data_platform.layer2.quality_review.application.thesis_rules import (
     BUNDLE,
     DESCRIPTIONS,
+    RULE_NAMES,
     SCOPES,
 )
-from data_platform.layer2.quality_review.domain.quality_rules import RULE_IDS
 from data_platform.layer2.quality_review.infrastructure.adapters.owners import (
     OwnerHandler,
     OwnerReviewAdapter,
@@ -93,7 +93,7 @@ def build_thesis_quality_runtime(
         rules=tuple(
             {
                 "rule_id": rule.rule_id,
-                "name": RULE_IDS[rule.rule_id],
+                "name": RULE_NAMES[rule.rule_id],
                 "dimension": rule.dimension.value,
                 "blocking": rule.blocking,
                 "waiver_policy": rule.waiver_policy.value,

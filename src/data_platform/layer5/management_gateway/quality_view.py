@@ -11,9 +11,14 @@ from collections import Counter
 from typing import Any
 from uuid import UUID
 
+from data_platform.layer2.cleaning_normalization.public.v1 import (
+    NormalizationBatchReadRequestV1,
+    NormalizedArtifactV1,
+)
 from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
 
 from .application import GatewayUnavailable
+from .normalized_output_preview import _element_text
 
 _TERMINAL = frozenset({"SUCCEEDED", "FAILED", "CANCELLED", "QUARANTINED"})
 _ACTIVE = frozenset({"READY", "DISPATCHED", "RUNNING", "RETRY_WAIT"})
@@ -22,7 +27,6 @@ _MESSAGES = {
     "L2-M08-NOT-CONFIGURED": "M08 chưa được cấu hình trong runtime hiện tại",
     "L2-M08-RUNS-REQUIRED": "Chưa chọn run",
     "L2-M08-RUN-NOT-FOUND": "Không tìm thấy run",
-    "L2-M08-NO-DOCUMENTS": "Run không có tài liệu (M08 chỉ kiểm định run tài liệu)",
     "L2-M08-WORK-NOT-CONFIGURED": "Run không có bước M05-M07",
     "L2-M08-UPSTREAM-INCOMPLETE": "Còn bước M05-M07 chưa hoàn tất",
     "L2-M08-RUN-NOT-ELIGIBLE": "Run đang chạy, chưa thể mở M08",
@@ -35,6 +39,21 @@ _MESSAGES = {
     "L2-M08-REPORT-NOT-FOUND": "Không tìm thấy báo cáo",
     "L2-M08-MANIFEST-NOT-FOUND": "Không tìm thấy manifest",
 }
+
+
+def _display_value(value: Any) -> Any:
+    """M06 document payloads are dicts (``value``, ``processors``, model quote, rule
+    hits): return the plain value; a claim has none (the claim *is* its key)."""
+    if isinstance(value, dict):
+        return value.get("value")
+    return value
+
+
+def _value_extras(value: Any) -> dict[str, Any]:
+    """What a document payload says besides its value (e.g. the model's quote)."""
+    if not isinstance(value, dict):
+        return {}
+    return {key: item for key, item in value.items() if key not in {"value", "processors"}}
 
 
 class QualityReviewViews:
@@ -65,14 +84,23 @@ class QualityReviewViews:
         items: list[dict[str, Any]] = []
         for entry in self._m06_runs(organization_id):
             run, nodes = entry["run"], entry["nodes"]
-            documents = {
-                node.asset_id
+            readers = {
+                node.asset_id: node.target_module
                 for key, node in nodes.items()
-                if key.endswith(":read") and node.target_module == "L2-M03"
+                if key.endswith(":read")
             }
-            m07 = [
-                step for step in entry["m07"] if nodes[step.node_key].activation_mode != "DISABLED"
-            ]
+            documents = {asset for asset, module in readers.items() if module == "L2-M03"}
+            collections = {asset for asset, module in readers.items() if module == "L2-M02"}
+            active = {
+                module: [
+                    step
+                    for step in entry.get(module, [])
+                    if nodes[step.node_key].activation_mode != "DISABLED"
+                ]
+                for module in ("m05", "m06", "m07")
+            }
+            m07 = active["m07"]
+            upstream = [step for steps in active.values() for step in steps]
             m08 = entry.get("m08") or []
             quality = nodes.get(_QUALITY_NODE)
             m07_succeeded = sum(step.state == "SUCCEEDED" for step in m07)
@@ -86,12 +114,10 @@ class QualityReviewViews:
                 mode = "RERUN_M08"
             else:
                 mode = None
-            if not documents:
-                reason = "NO_DOCUMENTS"
-            elif not m07:
-                reason = "CHUNKING_NOT_CONFIGURED"
-            elif m07_succeeded != len(m07):
-                reason = "CHUNKING_INCOMPLETE"
+            if not upstream:
+                reason = "WORK_NOT_CONFIGURED"
+            elif any(step.state != "SUCCEEDED" for step in upstream):
+                reason = "UPSTREAM_INCOMPLETE"
             elif m08_state in _ACTIVE:
                 reason = "QUALITY_STARTED"
             elif mode is None:
@@ -99,9 +125,13 @@ class QualityReviewViews:
             else:
                 reason = None
             evaluation = None
+            progress = None
             if runtime is not None and m08:
                 found = runtime.queries.evaluations_for_run(organization_id, str(run.run_id))
                 evaluation = found[-1] if found else None
+                read_progress = getattr(runtime.queries, "progress", None)
+                if read_progress is not None:
+                    progress = read_progress(organization_id, str(run.run_id))
             items.append(
                 {
                     "run_id": str(run.run_id),
@@ -110,7 +140,23 @@ class QualityReviewViews:
                     or entry["item"].get("source_id"),
                     "run_state": run.state,
                     "policy_id": entry["policy_id"],
+                    "unit_kind": "DOCUMENTS"
+                    if documents and not collections
+                    else "RECORDS"
+                    if collections and not documents
+                    else "MIXED"
+                    if documents
+                    else None,
                     "documents": len(documents),
+                    "record_collections": len(collections),
+                    "inputs": {
+                        module.upper(): {
+                            "total": len(steps),
+                            "succeeded": sum(step.state == "SUCCEEDED" for step in steps),
+                        }
+                        for module, steps in active.items()
+                        if steps
+                    },
                     "m07_total": len(m07),
                     "m07_succeeded": m07_succeeded,
                     "m08_state": m08_state,
@@ -119,6 +165,7 @@ class QualityReviewViews:
                     "ready": reason is None,
                     "blocking_reason": reason,
                     "evaluation": evaluation,
+                    "progress": progress,
                 }
             )
         return {
@@ -171,7 +218,7 @@ class QualityReviewViews:
         report = runtime.queries.report(organization_id, report_id)
         if report is None:
             raise self._fail("L2-M08-REPORT-NOT-FOUND", 404)
-        names = self._m07_asset_names(organization_id)
+        names = self._asset_names(organization_id, [str(report.get("root_run_id") or "")])
         documents = [
             {**item, "display_name": names.get(item["asset_id"], item.get("display_name"))}
             for item in report.get("documents", [])
@@ -185,7 +232,8 @@ class QualityReviewViews:
         found = runtime.queries.document_results(organization_id, report_id, asset_id)
         if found is None:
             raise self._fail("L2-M08-REPORT-NOT-FOUND", 404)
-        names = self._m07_asset_names(organization_id)
+        report = runtime.queries.report(organization_id, report_id) or {}
+        names = self._asset_names(organization_id, [str(report.get("root_run_id") or "")])
         return {**found, "display_name": names.get(asset_id, asset_id)}
 
     # -- manifest -----------------------------------------------------------------
@@ -197,7 +245,7 @@ class QualityReviewViews:
         if manifest is None:
             raise self._fail("L2-M08-MANIFEST-NOT-FOUND", 404)
         head = runtime.queries.head(organization_id, manifest.scope_key)
-        names = self._m07_asset_names(organization_id)
+        names = self._asset_names(organization_id, [str(manifest.root_run_id)])
         omission_reasons = Counter(
             f"{item.group_kind}:{item.reason_code}" for item in manifest.omissions
         )
@@ -269,8 +317,10 @@ class QualityReviewViews:
         limit: int = 50,
     ) -> dict[str, Any]:
         runtime = self._require_quality()
-        names = self._m07_asset_names(organization_id)
         rows = runtime.queries.requirements(organization_id)
+        names = self._asset_names(
+            organization_id, sorted({str(item.get("root_run_id") or "") for item in rows})
+        )
         counts = Counter(str(item.get("state")) for item in rows)
         effects = Counter(str(item.get("effect_state")) for item in rows if item.get("action"))
         selected = [
@@ -281,6 +331,9 @@ class QualityReviewViews:
         ]
         selected.sort(key=lambda item: (str(item.get("display_name")), str(item["artifact_id"])))
         page = selected[offset : offset + max(1, min(limit, 200))]
+        live = self._semantic_projections(
+            organization_id, [str(item["artifact_id"]) for item in page]
+        )
         return {
             "total": len(selected),
             "counts": dict(counts),
@@ -297,6 +350,8 @@ class QualityReviewViews:
                         "support_coverage_bp",
                         "reason_codes",
                         "evidence",
+                        "processors",
+                        "unit_kind",
                         "asset_id",
                         "state",
                         "action",
@@ -309,9 +364,224 @@ class QualityReviewViews:
                         "version",
                     )
                 }
-                | {"display_name": names.get(str(item.get("asset_id")), item.get("display_name"))}
+                | {
+                    "display_name": names.get(str(item.get("asset_id")), item.get("display_name")),
+                    "value": _display_value(live.get(str(item["artifact_id"]), {}).get("value")),
+                    "value_details": _value_extras(
+                        live.get(str(item["artifact_id"]), {}).get("value")
+                    ),
+                    "processors": item.get("processors")
+                    or live.get(str(item["artifact_id"]), {}).get("processors"),
+                }
                 for item in page
             ],
+        }
+
+    def _semantic_projections(
+        self, organization_id: str, artifact_ids: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Value, provenance and evidence roles of the reviewed M06 versions.
+
+        One bulk read of artifact bodies and payloads from the M06 runtime; no
+        entity labels are resolved (that index walk made the queue slow).
+        """
+        runtime = getattr(self, "_semantic_runtime", None)
+        if runtime is None or not artifact_ids:
+            return {}
+        try:
+            with runtime.uow_factory() as uow:
+                bodies = uow.store.get_many("artifacts", organization_id, tuple(artifact_ids))
+                artifacts = {
+                    key: (
+                        value.model_dump(mode="json")
+                        if hasattr(value, "model_dump")
+                        else dict(value)
+                    ).get("artifact", {})
+                    for key, value in bodies.items()
+                }
+                checksums = tuple(
+                    str((artifact.get("payload") or {}).get("payload_checksum"))
+                    for artifact in artifacts.values()
+                    if (artifact.get("payload") or {}).get("payload_checksum")
+                )
+                payloads = (
+                    uow.store.get_many("payloads", organization_id, checksums) if checksums else {}
+                )
+        except Exception:  # the queue stays usable when M06 is not composed
+            return {}
+        found: dict[str, dict[str, Any]] = {}
+        for key, artifact in artifacts.items():
+            stored = payloads.get(str((artifact.get("payload") or {}).get("payload_checksum")))
+            raw = stored.get("value") if isinstance(stored, dict) else None
+            found[str(key)] = {
+                "value": raw,
+                "processors": raw.get("processors") if isinstance(raw, dict) else None,
+                "details": {
+                    name: artifact.get(name)
+                    for name in (
+                        "metadata_type",
+                        "predicate",
+                        "polarity",
+                        "modality",
+                        "relation_type",
+                        "mention_type",
+                        "conclusion_code",
+                    )
+                    if artifact.get(name) is not None
+                },
+                "evidence": [
+                    {
+                        "object_id": (item.get("evidence") or {}).get("object_id"),
+                        "support_role": item.get("support_role"),
+                    }
+                    for item in artifact.get("evidence") or []
+                ],
+            }
+        return found
+
+    def _asset_names(self, organization_id: str, root_run_ids: list[str]) -> dict[str, str]:
+        """asset id -> display name for the given run lineages (cached per lineage).
+
+        Reads one run + snapshot per lineage instead of projecting every run
+        (``_m06_runs`` takes about a minute against the remote database).
+        """
+        context = getattr(self, "_asset_context", None)
+        if context is None:
+            return self._m07_asset_names(organization_id)
+        cache: dict[tuple[str, str], dict[str, str]] = self.__dict__.setdefault(
+            "_quality_asset_names", {}
+        )
+        names: dict[str, str] = {}
+        for root in sorted({item for item in root_run_ids if item}):
+            key = (organization_id, root)
+            if key not in cache:
+                try:
+                    with self._workflow.uow_factory() as uow:
+                        run = uow.store.get_run(organization_id, UUID(root))
+                        snapshot = (
+                            None
+                            if run is None
+                            else uow.store.get_snapshot(organization_id, run.snapshot_id)
+                        )
+                    assets = {} if snapshot is None else context(organization_id, snapshot)
+                    cache[key] = {
+                        str(asset): str(value.get("display_name") or asset)
+                        for asset, value in assets.items()
+                        if asset
+                    }
+                except Exception:
+                    cache[key] = {}
+            names.update(cache[key])
+        return names
+
+    def _document_elements(
+        self, organization_id: str, asset_id: str, run_id: str
+    ) -> dict[str, dict[str, Any]]:
+        """element id -> {text, reading_order} of the M04 batch the run used (one read)."""
+        reader = getattr(self, "_normalized_page_reader", None)
+        if reader is None:
+            return {}
+        with self._workflow.uow_factory() as uow:
+            steps = uow.store.list_steps(organization_id, UUID(run_id))
+        normalize = next((item for item in steps if item.node_key == f"{asset_id}:normalize"), None)
+        if normalize is None or not normalize.output_artifacts:
+            return {}
+        reference = normalize.output_artifacts[0]
+        elements: dict[str, dict[str, Any]] = {}
+        cursor: str | None = None
+        while True:
+            page = reader(
+                NormalizationBatchReadRequestV1(
+                    organization_id=organization_id,
+                    consumer_module="L5-MANAGEMENT",
+                    batch_id=reference.artifact_id,
+                    root_checksum=reference.checksum_sha256,
+                    cursor=cursor,
+                    page_size=500,
+                )
+            )
+            for output in page.outputs:
+                if not isinstance(output, NormalizedArtifactV1):
+                    continue
+                for element in output.elements:
+                    elements[str(element.document_element_id)] = {
+                        "text": _element_text(element.fields),
+                        "reading_order": element.reading_order,
+                        "output_id": output.output_id,
+                    }
+            cursor = page.next_cursor
+            if cursor is None:
+                return elements
+
+    def quality_review_detail(self, organization_id: str, requirement_id: str) -> dict[str, Any]:
+        """One review item with what a reviewer needs: value, provenance, evidence text."""
+        runtime = self._require_quality()
+        requirement = runtime.queries.requirement(organization_id, requirement_id)
+        if requirement is None:
+            raise self._fail("L2-M08-REQUIREMENT-NOT-FOUND", 404)
+        artifact_id = str(requirement["artifact_id"])
+        live = self._semantic_projections(organization_id, [artifact_id]).get(artifact_id, {})
+        asset_id = str(requirement.get("asset_id") or "")
+        try:
+            run_id = str(requirement.get("batch_run_id") or requirement.get("root_run_id") or "")
+            elements = (
+                self._document_elements(organization_id, asset_id, run_id)
+                if asset_id and run_id
+                else {}
+            )
+        except Exception:
+            elements = {}
+        evidence: list[dict[str, Any]] = []
+        for item in requirement.get("evidence") or []:
+            element = elements.get(str(item.get("object_id")))
+            kind = str(item.get("kind"))
+            if kind == "NORMALIZED_OUTPUT":
+                text = "Toàn bộ văn bản của tài liệu (bằng chứng ngữ cảnh)"
+            elif element is not None:
+                text = element["text"]
+            else:
+                text = None
+            evidence.append(
+                {
+                    **item,
+                    "text": text,
+                    "reading_order": None if element is None else element["reading_order"],
+                }
+            )
+        role = {
+            str(ref.get("object_id")): ref.get("support_role") for ref in live.get("evidence") or []
+        }
+        for item in evidence:
+            item["support_role"] = role.get(str(item.get("object_id")))
+        names = self._asset_names(organization_id, [str(requirement.get("root_run_id") or "")])
+        return {
+            **{
+                key: requirement.get(key)
+                for key in (
+                    "requirement_id",
+                    "artifact_id",
+                    "artifact_kind",
+                    "semantic_key",
+                    "decision_score_bp",
+                    "support_coverage_bp",
+                    "reason_codes",
+                    "asset_id",
+                    "state",
+                    "action",
+                    "reason",
+                    "actor_id",
+                    "decided_at",
+                    "effect_state",
+                    "version",
+                )
+            },
+            "display_name": names.get(asset_id, requirement.get("display_name")),
+            "processors": requirement.get("processors") or live.get("processors"),
+            "value": _display_value(live.get("value")),
+            # e.g. the model's quote and the rule's keyword hits behind the value
+            "value_details": _value_extras(live.get("value")),
+            "details": live.get("details") or {},
+            "evidence": evidence,
         }
 
     def decide_quality_review(

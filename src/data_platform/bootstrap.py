@@ -640,6 +640,10 @@ def _build_layer2_runtime(
         quality_reader = QualityRunInputReader(
             read_run=read_quality_run,
             read_chunking_page=read_chunking_page,
+            # Record collections (Mongo) are judged over the exact M04 V1 pages.
+            read_normalized_page=lambda request: semantic_holder["m04"].read_normalized_page(
+                request
+            ),
             entity_reader=ReadResolutionV2(DurableResolutionReaderV2Store(resolution_uow_factory)),
             semantic_reader=semantic_runtime.reader,
             chunking_results=chunking_runtime.results,
@@ -666,7 +670,8 @@ def _build_layer2_runtime(
                     "READY",
                     "Thesis rule bundle "
                     + quality_runtime.bundle_id
-                    + " over exact M04-M07 outputs; manifest of exact owner references",
+                    + " over the exact outputs of document runs (M04-M07) and record runs"
+                    " (M04-M06); manifest of exact owner references",
                     None,
                 ),
             ),
@@ -759,10 +764,11 @@ def _build_layer2_runtime(
         )
     if all_extended_ready:
         # M06, M07 and M08 are opened by explicit operator actions; M07 embeds
-        # documents only and M08 publishes the accepted view of document runs.
+        # documents only, M08 judges and publishes every run (document cohorts
+        # and record cohorts).
         policy_material = (
             "thesis-m01-m08-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
-            "MANUAL_M07|MANUAL_M08|SEMANTIC_TEXT|DOCUMENTS_ONLY|FINAL_PUBLISH"
+            "MANUAL_M07|MANUAL_M08|SEMANTIC_TEXT|M07_DOCUMENTS_ONLY|M08_ALL_RUNS|FINAL_PUBLISH"
         )
         workflow_policy = WorkflowPolicy(
             "thesis-m01-m08-v1",

@@ -12,12 +12,19 @@ from data_platform.layer2.quality_review.public.v1.thesis import (
     RunQualityInputV1,
 )
 
+#: ``progress(phase, done, total)`` - where a long read is (best effort, for operators).
+ProgressCallback = Callable[[str, int | None, int | None], None]
+
 
 class RunInputReaderPort(Protocol):
     """Reads the exact producer outputs of one run through their public readers."""
 
     def __call__(
-        self, command: QualityRunCommandV1, *, heartbeat: Callable[[], None] | None = None
+        self,
+        command: QualityRunCommandV1,
+        *,
+        heartbeat: Callable[[], None] | None = None,
+        progress: ProgressCallback | None = None,
     ) -> RunQualityInputV1: ...
 
 
@@ -48,6 +55,7 @@ ThesisUnitOfWorkFactory = Callable[[], ThesisUnitOfWork]
 
 __all__ = [
     "OwnerReviewApplierPort",
+    "ProgressCallback",
     "RunInputReaderPort",
     "ThesisUnitOfWork",
     "ThesisUnitOfWorkFactory",

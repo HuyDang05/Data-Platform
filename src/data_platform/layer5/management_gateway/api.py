@@ -667,6 +667,14 @@ def create_management_router() -> APIRouter:
             organization_id, state=state, asset_id=asset_id, offset=offset, limit=limit
         )
 
+    @router.get("/layer2/quality-review/review-items/{requirement_id}")
+    def quality_review_item(
+        requirement_id: str,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        return service.quality_review_detail(organization_id, requirement_id)
+
     @router.post("/layer2/quality-review/review-items/{requirement_id}/decision")
     def decide_quality_review_item(
         requirement_id: str,

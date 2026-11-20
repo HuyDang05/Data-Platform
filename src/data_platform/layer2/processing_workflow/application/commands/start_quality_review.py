@@ -1,7 +1,8 @@
 """Open the run-level M08 quality gate for cohorts whose M05-M07 work is done.
 
-M08 judges the exact outputs of a finished run, so it starts only by an
-explicit operator action once every active M05, M06 and M07 step succeeded.
+M08 judges the exact outputs of a finished run - a document cohort (M03-M07)
+or a record cohort (M02, M04-M06) - so it starts only by an explicit operator
+action once every active M05, M06 and M07 step succeeded.
 
 Run shapes accepted (same rules as the M06/M07 gates):
 
@@ -25,7 +26,6 @@ from data_platform.layer2.processing_workflow.domain import (
     TERMINAL_RUN_STATES,
     StepRun,
     WorkflowPolicy,
-    document_asset_ids,
     extend_snapshot_with_quality,
 )
 from data_platform.layer2.processing_workflow.domain.errors import WorkflowError
@@ -86,10 +86,6 @@ class StartQualityReview:
                 if snapshot is None:
                     raise WorkflowError("L2-M08-SNAPSHOT-NOT-FOUND", "NON_RETRYABLE")
                 nodes = {node.node_key: node for node in snapshot.nodes}
-                if self._policy.m07_asset_scope == "DOCUMENTS_ONLY" and not document_asset_ids(
-                    snapshot
-                ):
-                    raise WorkflowError("L2-M08-NO-DOCUMENTS", "NON_RETRYABLE")
                 steps = {step.node_key: step for step in store.list_steps(organization_id, run_id)}
                 upstream = [
                     steps[key]

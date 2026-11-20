@@ -28,7 +28,7 @@ class WorkflowPolicy:
     #: M06 results of the cohort exist.
     m07_activation: Literal["CONDITIONAL", "MANUAL"] = "CONDITIONAL"
     #: DOCUMENTS_ONLY disables M07 for assets that are not documents (step 1:
-    #: tabular records are queried, not embedded).
+    #: tabular records are queried, not embedded).  It never limits M08.
     m07_asset_scope: Literal["ALL", "DOCUMENTS_ONLY"] = "ALL"
     #: MANUAL opens the run-level M08 quality gate only by an explicit operator
     #: action once every M05-M07 step of the run has succeeded.

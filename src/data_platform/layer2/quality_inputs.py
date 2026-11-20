@@ -4,14 +4,17 @@ M08 owns no reader of another module.  This adapter (outside every module, like
 ``runtime_executors``) reads only public readers and runtimes:
 
 * M01 run, snapshot and steps (the step outputs are the exact references);
-* M04 ``ChunkingInputPageV2`` (element text = the evidence identity cited);
-* M05 V2 batch reader (counts, objects; exact look-ups of cited objects);
-* M06 ``SemanticBatchReader`` (view ALL, artifact bodies in bulk);
+* M04 ``ChunkingInputPageV2`` for documents (element text = the evidence
+  identity cited) and the V1 normalized-page reader for record collections;
+* M05 V2 batch reader (objects, member lineage, open review targets) and exact
+  look-ups of cited objects produced outside the run (cross-source links);
+* M06 ``SemanticBatchReader`` (view ALL, artifact bodies and payloads in bulk);
 * M07 result read model (chunk sets, chunks, current pointers, embedding sets,
-  stored vectors) in bulk.
+  stored vectors) in bulk - documents only.
 
-It never writes.  Reads are bounded per document and report a reason instead
-of raising, so a broken producer output becomes a failed rule, not a crash.
+A run is judged per unit: each document (reader M03) and each record
+collection (reader M02).  It never writes.  Reads report a reason instead of
+raising, so a broken producer output becomes a failed rule, not a crash.
 """
 
 from __future__ import annotations
@@ -24,6 +27,10 @@ from functools import partial
 from typing import Any, cast
 from uuid import UUID
 
+from data_platform.layer2.cleaning_normalization.public.v1 import (
+    NormalizationBatchReadRequestV1,
+    NormalizedRecordV1,
+)
 from data_platform.layer2.cleaning_normalization.public.v2.reader import (
     ChunkingInputReadRequestV2,
 )
@@ -47,9 +54,12 @@ from data_platform.layer2.quality_review.public.v1.thesis import (
     NormalizedViewV1,
     OutputRefV1,
     QualityRunCommandV1,
+    RecordSetViewV1,
+    RecordViewV1,
     RunQualityInputV1,
     SemanticItemV1,
     SemanticViewV1,
+    UnitKind,
 )
 from data_platform.layer2.semantic_enrichment.public.v1.batches import SemanticBatchReadRequestV1
 
@@ -60,6 +70,7 @@ _LOOKUP_KIND = {
     "ENTITY_RELATION": "RELATION",
 }
 _DONE = frozenset({"SUCCEEDED", "SKIPPED"})
+_READERS: dict[str, UnitKind] = {"L2-M03": "DOCUMENT", "L2-M02": "RECORDS"}
 
 
 def _error(exc: BaseException) -> str:
@@ -80,9 +91,49 @@ def _retry[T](call: Callable[..., T], *args: Any, attempts: int = 3, delay: floa
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+Report = Callable[[str, int | None, int | None], None]
+
+
+def _no_report(_phase: str, _done: int | None = None, _total: int | None = None) -> None:
+    return None
+
+
 def decode_float32(payload: str) -> tuple[float, ...]:
     raw = base64.b64decode(payload)
     return struct.unpack(f"<{len(raw) // 4}f", raw)
+
+
+def plain_value(value: Any) -> Any:
+    """A normalized M04 value as plain JSON (scalars, lists, objects)."""
+    kind = str(getattr(value, "kind", ""))
+    kind = kind.rsplit(".", 1)[-1]
+    if kind == "ARRAY":
+        return [plain_value(item) for item in getattr(value, "items", None) or ()]
+    if kind == "OBJECT":
+        return {key: plain_value(item) for key, item in getattr(value, "entries", None) or ()}
+    return getattr(value, "value", None)
+
+
+def _ref(reference: Any, role: str) -> EvidenceRefV1 | None:
+    if reference is None:
+        return None
+    return EvidenceRefV1(
+        owner=str(reference.owner),
+        kind=str(reference.kind),
+        object_id=str(reference.object_id),
+        checksum=str(reference.checksum),
+        support_role=role,
+    )
+
+
+def _processors(payload_value: Any, reason_codes: tuple[str, ...]) -> tuple[str, ...]:
+    if isinstance(payload_value, dict) and isinstance(payload_value.get("processors"), list):
+        found = tuple(str(item) for item in payload_value["processors"] if item)
+        if found:
+            return found
+    if any("MODEL" in code for code in reason_codes):
+        return ("MODEL",)
+    return ("RULE",)
 
 
 class QualityRunInputReader:
@@ -94,11 +145,13 @@ class QualityRunInputReader:
         entity_reader: Any,
         semantic_reader: Any,
         chunking_results: Any,
+        read_normalized_page: Callable[[NormalizationBatchReadRequestV1], Any] | None = None,
         asset_names: Callable[[Any], dict[str, str]] | None = None,
-        lookup_limit: int = 300,
+        lookup_limit: int = 5_000,
     ) -> None:
         self._read_run = read_run
         self._read_chunking_page = read_chunking_page
+        self._read_normalized_page = read_normalized_page
         self._entities = entity_reader
         self._semantics = semantic_reader
         self._chunks = chunking_results
@@ -106,9 +159,14 @@ class QualityRunInputReader:
         self._lookup_limit = lookup_limit
 
     def __call__(
-        self, command: QualityRunCommandV1, *, heartbeat: Callable[[], None] | None = None
+        self,
+        command: QualityRunCommandV1,
+        *,
+        heartbeat: Callable[[], None] | None = None,
+        progress: Report | None = None,
     ) -> RunQualityInputV1:
         beat = heartbeat or (lambda: None)
+        report: Report = progress or _no_report
         organization_id = command.organization_id
         run, snapshot, steps = self._read_run(organization_id, command.run_id)
         nodes = {node.node_key: node for node in snapshot.nodes}
@@ -139,17 +197,22 @@ class QualityRunInputReader:
                 and step.state not in _DONE
             )
         )
-        documents = sorted(
-            node.asset_id
+        kinds: dict[str, UnitKind] = {
+            node.asset_id: _READERS[node.target_module]
             for node in snapshot.nodes
-            if node.node_key.endswith(":read") and node.target_module == "L2-M03"
-        )
+            if node.node_key.endswith(":read") and node.target_module in _READERS
+        }
+        units = sorted(kinds)
         others = sorted(
-            {node.asset_id for node in snapshot.nodes if node.asset_id}.difference(documents)
+            {node.asset_id for node in snapshot.nodes if node.asset_id}.difference(units)
         )
+        expected: dict[str, list[str]] = {asset: [] for asset in units}
+        for node in snapshot.nodes:
+            if node.asset_id in expected and node.activation_mode != "DISABLED":
+                expected[node.asset_id].append(node.target_module)
         mime = {asset.asset_id: asset.mime_type for asset in snapshot.assets}
         names = self._asset_names(snapshot) if self._asset_names is not None else {}
-        outputs: dict[str, list[OutputRefV1]] = {asset: [] for asset in documents}
+        outputs: dict[str, list[OutputRefV1]] = {asset: [] for asset in units}
         for key, step in by_key.items():
             node = nodes.get(key)
             if node is None or node.asset_id not in outputs:
@@ -166,26 +229,41 @@ class QualityRunInputReader:
                         state=step.state,
                     )
                 )
-        chunk_views = self._chunk_sets(organization_id, outputs)
+        chunk_views = self._chunk_sets(
+            organization_id, {k: v for k, v in outputs.items() if kinds[k] == "DOCUMENT"}, report
+        )
         beat()
-        semantic_views = self._semantic_views(organization_id, outputs, beat)
+        semantic_views = self._semantic_views(organization_id, outputs, beat, report)
+        beat()
+        entity_views = self._entity_views(organization_id, outputs, semantic_views, beat, report)
+        beat()
         result: list[DocumentInputV1] = []
-        for asset in documents:
+        for position, asset in enumerate(units):
+            report("READ_M04", position, len(units))
             refs = tuple(sorted(outputs[asset], key=lambda item: item.module))
             by_module = {item.module: item for item in refs}
-            semantics = semantic_views.get(asset)
+            kind = kinds[asset]
             result.append(
                 DocumentInputV1(
                     asset_id=asset,
                     display_name=names.get(asset, asset),
                     mime_type=mime.get(asset),
                     outputs=refs,
-                    normalized=self._normalized(organization_id, by_module.get("L2-M04")),
-                    entities=self._entities_view(
-                        organization_id, by_module.get("L2-M05"), semantics
+                    normalized=(
+                        self._normalized(organization_id, by_module.get("L2-M04"))
+                        if kind == "DOCUMENT"
+                        else None
                     ),
-                    semantics=semantics,
+                    records=(
+                        self._records(organization_id, by_module.get("L2-M04"))
+                        if kind == "RECORDS"
+                        else None
+                    ),
+                    entities=entity_views.get(asset),
+                    semantics=semantic_views.get(asset),
                     chunks=chunk_views.get(asset),
+                    unit_kind=kind,
+                    expected_modules=tuple(sorted(set(expected[asset]))),
                 )
             )
             beat()
@@ -201,7 +279,11 @@ class QualityRunInputReader:
             documents=tuple(result),
             step_effects=tuple(sorted((step.node_key, step.semantic_effect_key) for step in steps)),
             unfinished_steps=unfinished,
-            embedding_sets=self._embedding_sets(organization_id),
+            embedding_sets=(
+                self._embedding_sets(organization_id)
+                if any(kind == "DOCUMENT" for kind in kinds.values())
+                else ()
+            ),
             other_assets=tuple(others),
         )
 
@@ -210,6 +292,7 @@ class QualityRunInputReader:
         if ref is None:
             return None
         elements: dict[str, str] = {}
+        output_ids: dict[str, str] = {}
         cursor: str | None = None
         try:
             while True:
@@ -228,89 +311,183 @@ class QualityRunInputReader:
                     raise ValueError("M04 page root mismatch")
                 for element in page.elements:
                     elements[str(element.element_id)] = element.normalized_text or ""
+                    output_ref = getattr(element, "normalized_output_ref", None)
+                    if output_ref is not None:
+                        output_ids[str(output_ref.object_id)] = str(output_ref.checksum)
                 cursor = page.next_cursor
                 if cursor is None:
                     break
         except Exception as exc:  # a producer read failure becomes a rule failure
             return NormalizedViewV1(ref.artifact_id, ref.checksum, False, _error(exc))
-        return NormalizedViewV1(ref.artifact_id, ref.checksum, True, None, elements)
+        return NormalizedViewV1(ref.artifact_id, ref.checksum, True, None, elements, output_ids)
 
-    # -- M05 -------------------------------------------------------------------------
-    def _entities_view(
-        self,
-        organization_id: str,
-        ref: OutputRefV1 | None,
-        semantics: SemanticViewV1 | None,
-    ) -> EntityViewV1 | None:
+    def _records(self, organization_id: str, ref: OutputRefV1 | None) -> RecordSetViewV1 | None:
         if ref is None:
             return None
-        objects: dict[str, str] = {}
-        try:
-            request = EntityResolutionBatchReadRequestV2(
-                organization_id=organization_id,
-                consumer_module="L2-M08",
-                batch_id=UUID(ref.artifact_id),
-                batch_version=ref.version,
-                root_checksum=ref.checksum,
-                page_size=_PAGE,
+        if self._read_normalized_page is None:
+            return RecordSetViewV1(
+                ref.artifact_id, ref.checksum, False, "M04_RECORD_READER_MISSING"
             )
-            batch = _retry(self._entities.resolve, request)
-            cursor: str | None = None
+        records: dict[str, RecordViewV1] = {}
+        cursor: str | None = None
+        try:
             while True:
                 page = _retry(
-                    self._entities.read_page, request.model_copy(update={"cursor": cursor})
+                    self._read_normalized_page,
+                    NormalizationBatchReadRequestV1(
+                        organization_id=organization_id,
+                        consumer_module="L2-M08",
+                        batch_id=UUID(ref.artifact_id),
+                        root_checksum=ref.checksum,
+                        cursor=cursor,
+                        page_size=_PAGE,
+                    ),
                 )
-                for member in page.members:
-                    objects[member.member_version_id] = member.member_checksum
-                for snapshot in page.snapshots:
-                    objects[snapshot.entity_id] = snapshot.snapshot_checksum
-                for relation in page.relations:
-                    objects[relation.relation_id] = relation.relation_checksum
+                if page.root_checksum != ref.checksum:
+                    raise ValueError("M04 page root mismatch")
+                for output in page.outputs:
+                    if not isinstance(output, NormalizedRecordV1):
+                        continue
+                    values: dict[str, Any] = {}
+                    for item in output.fields:
+                        if item.value is None:
+                            continue
+                        value = plain_value(item.value)
+                        if value is None or isinstance(value, (str, int, float, bool)):
+                            values[item.canonical_path] = value
+                    records[output.output_id] = RecordViewV1(
+                        output_id=output.output_id,
+                        checksum=output.output_checksum,
+                        rejected=output.rejected,
+                        completeness=str(
+                            getattr(output.completeness, "value", output.completeness)
+                        ),
+                        review_reasons=len(output.review_reasons),
+                        values=values,
+                    )
                 cursor = page.next_cursor
                 if cursor is None:
                     break
         except Exception as exc:
-            return EntityViewV1(ref.artifact_id, ref.checksum, False, _error(exc))
-        # Evidence may cite current global objects outside this batch: resolve
-        # each cited object exactly (bounded), never by name.
-        lookups = 0
-        for item in () if semantics is None else semantics.items:
-            for evidence in item.evidence:
-                kind = _LOOKUP_KIND.get(evidence.kind)
-                if (
-                    evidence.owner != "L2-M05"
-                    or kind is None
-                    or objects.get(evidence.object_id) == evidence.checksum
-                    or lookups >= self._lookup_limit
-                ):
-                    continue
-                lookups += 1
-                try:
-                    self._entities.lookup_exact(
-                        ExactEntityLookupRequestV2(
-                            organization_id=organization_id,
-                            batch_id=UUID(ref.artifact_id),
-                            batch_version=ref.version,
-                            root_checksum=ref.checksum,
-                            object_kind=cast(Any, kind),
-                            object_id=evidence.object_id,
-                            object_checksum=evidence.checksum,
-                        )
+            return RecordSetViewV1(ref.artifact_id, ref.checksum, False, _error(exc))
+        return RecordSetViewV1(ref.artifact_id, ref.checksum, True, None, records)
+
+    # -- M05 -------------------------------------------------------------------------
+    def _entity_views(
+        self,
+        organization_id: str,
+        outputs: dict[str, list[OutputRefV1]],
+        semantics: dict[str, SemanticViewV1],
+        beat: Callable[[], None],
+        report: Report = _no_report,
+    ) -> dict[str, EntityViewV1]:
+        views: dict[str, EntityViewV1] = {}
+        batches: dict[str, tuple[OutputRefV1, Any, dict[str, str], dict[str, str], set[str]]] = {}
+        for position, (asset, refs) in enumerate(outputs.items()):
+            report("READ_M05", position, len(outputs))
+            ref = next((item for item in refs if item.module == "L2-M05"), None)
+            if ref is None:
+                continue
+            objects: dict[str, str] = {}
+            member_outputs: dict[str, str] = {}
+            review_targets: set[str] = set()
+            try:
+                request = EntityResolutionBatchReadRequestV2(
+                    organization_id=organization_id,
+                    consumer_module="L2-M08",
+                    batch_id=UUID(ref.artifact_id),
+                    batch_version=ref.version,
+                    root_checksum=ref.checksum,
+                    page_size=_PAGE,
+                )
+                batch = _retry(self._entities.resolve, request)
+                cursor: str | None = None
+                while True:
+                    page = _retry(
+                        self._entities.read_page, request.model_copy(update={"cursor": cursor})
                     )
-                    objects[evidence.object_id] = evidence.checksum
-                except Exception:  # noqa: S112 - unresolved stays absent (rule fails)
-                    continue
-        return EntityViewV1(
-            ref.artifact_id,
-            ref.checksum,
-            True,
-            None,
-            member_count=batch.member_count,
-            snapshot_count=batch.snapshot_count,
-            relation_count=batch.relation_count,
-            review_requirement_count=batch.review_requirement_count,
-            objects=objects,
-        )
+                    for member in page.members:
+                        objects[member.member_version_id] = member.member_checksum
+                        output = member.normalized_output
+                        # Record members usually bind a NORMALIZED_OUTPUT_SLICE (a
+                        # derived slice id one record can yield several of); only
+                        # exact output references are comparable with M04.
+                        if str(output.kind) == "NORMALIZED_OUTPUT":
+                            member_outputs[str(output.object_id)] = str(output.checksum)
+                    for snapshot in page.snapshots:
+                        objects[snapshot.entity_id] = snapshot.snapshot_checksum
+                    for relation in page.relations:
+                        objects[relation.relation_id] = relation.relation_checksum
+                    for requirement in getattr(page, "review_requirements", ()) or ():
+                        review_targets.add(str(requirement.target.object_id))
+                    cursor = page.next_cursor
+                    if cursor is None:
+                        break
+            except Exception as exc:
+                views[asset] = EntityViewV1(ref.artifact_id, ref.checksum, False, _error(exc))
+                continue
+            batches[asset] = (ref, batch, objects, member_outputs, review_targets)
+            beat()
+        # Evidence and subjects may cite objects produced outside this run (a
+        # PDF mention linked to a Mongo customer): resolve each such object
+        # exactly once (bounded), never by name.
+        own: dict[str, str] = {}
+        for _ref, _batch, objects, _members, _targets in batches.values():
+            own.update(objects)
+        resolved: dict[tuple[str, str], bool] = {}
+        lookups = 0
+        for asset, (ref, batch, objects, member_outputs, review_targets) in batches.items():
+            batch_ids = frozenset(objects)
+            external: set[str] = set()
+            view = semantics.get(asset)
+            for item in () if view is None else view.items:
+                for cited in (*item.evidence, *item.subjects):
+                    kind = _LOOKUP_KIND.get(cited.kind)
+                    if cited.owner != "L2-M05" or kind is None:
+                        continue
+                    if own.get(cited.object_id) == cited.checksum:
+                        objects.setdefault(cited.object_id, cited.checksum)
+                        continue
+                    key = (cited.object_id, cited.checksum)
+                    if key not in resolved:
+                        if lookups >= self._lookup_limit:
+                            continue
+                        lookups += 1
+                        try:
+                            self._entities.lookup_exact(
+                                ExactEntityLookupRequestV2(
+                                    organization_id=organization_id,
+                                    batch_id=UUID(ref.artifact_id),
+                                    batch_version=ref.version,
+                                    root_checksum=ref.checksum,
+                                    object_kind=cast(Any, kind),
+                                    object_id=cited.object_id,
+                                    object_checksum=cited.checksum,
+                                )
+                            )
+                            resolved[key] = True
+                        except Exception:  # unresolved stays absent (the rule fails)
+                            resolved[key] = False
+                    if resolved[key]:
+                        objects[cited.object_id] = cited.checksum
+                        if cited.object_id not in own:
+                            external.add(cited.object_id)
+            views[asset] = EntityViewV1(
+                ref.artifact_id,
+                ref.checksum,
+                True,
+                None,
+                member_count=batch.member_count,
+                snapshot_count=batch.snapshot_count,
+                relation_count=batch.relation_count,
+                review_requirement_count=batch.review_requirement_count,
+                objects=objects,
+                external_ids=frozenset(external),
+                batch_ids=batch_ids,
+                member_outputs=member_outputs,
+                review_target_ids=frozenset(review_targets),
+            )
+        return views
 
     # -- M06 -------------------------------------------------------------------------
     def _semantic_views(
@@ -318,10 +495,12 @@ class QualityRunInputReader:
         organization_id: str,
         outputs: dict[str, list[OutputRefV1]],
         beat: Callable[[], None],
+        report: Report = _no_report,
     ) -> dict[str, SemanticViewV1]:
         views: dict[str, SemanticViewV1] = {}
         pending: dict[str, tuple[OutputRefV1, Any, list[Any]]] = {}
-        for asset, refs in outputs.items():
+        for position, (asset, refs) in enumerate(outputs.items()):
+            report("READ_M06", position, len(outputs))
             ref = next((item for item in refs if item.module == "L2-M06"), None)
             if ref is None:
                 continue
@@ -351,61 +530,103 @@ class QualityRunInputReader:
         beat()
         references = [item for _ref, _batch, items in pending.values() for item in items]
         bodies: dict[str, Any] = {}
+        payloads: dict[str, Any] = {}
         try:
             for start in range(0, len(references), 2_000):
                 chunk = references[start : start + 2_000]
                 for response in _retry(self._semantics.read_artifacts, organization_id, chunk):
                     bodies[response.reference.artifact_id] = response.artifact
+                beat()
+                report("READ_M06_BODIES", start + len(chunk), len(references))
+            checksums = sorted(
+                {
+                    str(body.payload.payload_checksum)
+                    for body in bodies.values()
+                    if getattr(body, "payload", None) is not None
+                }
+            )
+            read_payloads = getattr(self._semantics, "read_payloads", None)
+            if read_payloads is not None:
+                for start in range(0, len(checksums), 2_000):
+                    payloads.update(
+                        _retry(read_payloads, organization_id, checksums[start : start + 2_000])
+                    )
         except Exception as exc:
             for asset, (ref, _batch, _items) in pending.items():
                 views[asset] = SemanticViewV1(ref.artifact_id, ref.checksum, False, _error(exc))
             return views
         for asset, (ref, batch, items) in pending.items():
-            semantic_items: list[SemanticItemV1] = []
-            for item in items:
-                artifact = bodies.get(item.artifact_id)
-                confidence = getattr(artifact, "confidence", None)
-                disposition = getattr(artifact, "disposition", None)
-                semantic_items.append(
-                    SemanticItemV1(
-                        artifact_id=item.artifact_id,
-                        logical_id=item.logical_id,
-                        version=item.version,
-                        artifact_kind=str(getattr(item.artifact_kind, "value", item.artifact_kind)),
-                        checksum=item.checksum,
-                        disposition=item.disposition,
-                        acceptance_basis=item.acceptance_basis,
-                        semantic_key=getattr(artifact, "semantic_key", None),
-                        decision_score_bp=getattr(confidence, "decision_score_bp", None),
-                        support_coverage_bp=getattr(artifact, "support_coverage_bp", None),
-                        reason_codes=tuple(getattr(disposition, "reason_codes", ()) or ()),
-                        evidence=tuple(
-                            EvidenceRefV1(
-                                owner=binding.evidence.owner,
-                                kind=binding.evidence.kind,
-                                object_id=binding.evidence.object_id,
-                                checksum=binding.evidence.checksum,
-                                support_role=binding.support_role,
-                            )
-                            for binding in (getattr(artifact, "evidence", ()) or ())
-                        ),
-                    )
-                )
             views[asset] = SemanticViewV1(
                 batch_id=ref.artifact_id,
                 collection_root=batch.collection_root,
                 resolved=True,
                 counts=batch.counts.model_dump(),
-                items=tuple(semantic_items),
+                items=tuple(
+                    self._semantic_item(item, bodies.get(item.artifact_id), payloads)
+                    for item in items
+                ),
                 run_id=str(batch.run_id),
                 step_id=str(batch.step_id),
                 input_root=batch.input_root,
             )
         return views
 
+    @staticmethod
+    def _semantic_item(item: Any, artifact: Any, payloads: dict[str, Any]) -> SemanticItemV1:
+        confidence = getattr(artifact, "confidence", None)
+        disposition = getattr(artifact, "disposition", None)
+        reason_codes = tuple(getattr(disposition, "reason_codes", ()) or ())
+        payload = getattr(artifact, "payload", None)
+        payload_value = None if payload is None else payloads.get(str(payload.payload_checksum))
+        subjects = tuple(
+            ref
+            for ref in (
+                _ref(getattr(getattr(artifact, "subject", None), "reference", None), "SUBJECT"),
+                _ref(
+                    getattr(getattr(artifact, "object_subject", None), "reference", None), "OBJECT"
+                ),
+                _ref(getattr(artifact, "linked_entity", None), "LINKED"),
+            )
+            if ref is not None
+        )
+        return SemanticItemV1(
+            artifact_id=item.artifact_id,
+            logical_id=item.logical_id,
+            version=item.version,
+            artifact_kind=str(getattr(item.artifact_kind, "value", item.artifact_kind)),
+            checksum=item.checksum,
+            disposition=item.disposition,
+            acceptance_basis=item.acceptance_basis,
+            semantic_key=getattr(artifact, "semantic_key", None),
+            decision_score_bp=getattr(confidence, "decision_score_bp", None),
+            support_coverage_bp=getattr(artifact, "support_coverage_bp", None),
+            reason_codes=reason_codes,
+            evidence=tuple(
+                EvidenceRefV1(
+                    owner=binding.evidence.owner,
+                    kind=binding.evidence.kind,
+                    object_id=binding.evidence.object_id,
+                    checksum=binding.evidence.checksum,
+                    support_role=binding.support_role,
+                )
+                for binding in (getattr(artifact, "evidence", ()) or ())
+            ),
+            subjects=subjects,
+            payload_value=payload_value,
+            derivation_formula=getattr(artifact, "derivation_formula", None),
+            conclusion_code=getattr(artifact, "conclusion_code", None),
+            fact_ids=tuple(
+                str(ref.object_id) for ref in (getattr(artifact, "fact_refs", ()) or ())
+            ),
+            processors=_processors(payload_value, reason_codes),
+        )
+
     # -- M07 -------------------------------------------------------------------------
     def _chunk_sets(
-        self, organization_id: str, outputs: dict[str, list[OutputRefV1]]
+        self,
+        organization_id: str,
+        outputs: dict[str, list[OutputRefV1]],
+        report: Report = _no_report,
     ) -> dict[str, ChunkSetViewV1]:
         refs = {
             asset: ref
@@ -424,10 +645,12 @@ class QualityRunInputReader:
             ]
             chunks: dict[str, Any] = {}
             for start in range(0, len(chunk_ids), 1_000):
+                report("READ_M07", start, len(chunk_ids) + 1_000)
                 part = chunk_ids[start : start + 1_000]
                 chunks.update(
                     _retry(partial(self._chunks.chunks, full=True), organization_id, part)
                 )
+            report("READ_M07", len(chunk_ids), len(chunk_ids) + 1_000)
             vectors = _retry(self._chunks.vectors, organization_id, set_ids)
         except Exception as exc:
             return {
@@ -557,4 +780,4 @@ class SemanticReviewOwnerAdapter:
         return self._apply.query(organization_id, outcome_id)
 
 
-__all__ = ["QualityRunInputReader", "SemanticReviewOwnerAdapter", "decode_float32"]
+__all__ = ["QualityRunInputReader", "SemanticReviewOwnerAdapter", "decode_float32", "plain_value"]

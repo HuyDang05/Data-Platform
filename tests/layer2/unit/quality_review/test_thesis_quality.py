@@ -273,8 +273,12 @@ class Reader:
         self.run = run
         self.calls = 0
 
-    def __call__(self, command: QualityRunCommandV1, *, heartbeat: Any = None) -> RunQualityInputV1:
+    def __call__(
+        self, command: QualityRunCommandV1, *, heartbeat: Any = None, progress: Any = None
+    ) -> RunQualityInputV1:
         self.calls += 1
+        if progress is not None:
+            progress("READ_M06", 1, 2)
         return self.run
 
 
@@ -373,9 +377,7 @@ def test_failed_document_is_omitted_and_failed_run_publishes_nothing() -> None:
     manifest = memory.publication.get_manifest(ORG, result.manifest_id)
     assert manifest is not None
     assert {
-        item.target_id
-        for item in manifest.omissions
-        if item.reason_code == "DOCUMENT_QUALITY_FAILED"
+        item.target_id for item in manifest.omissions if item.reason_code == "UNIT_QUALITY_FAILED"
     } == {"bad"}
     memory = InMemoryUnitOfWork()
     only_bad = EvaluateRunQuality(lambda: memory, Reader(make_run(broken)))(command())

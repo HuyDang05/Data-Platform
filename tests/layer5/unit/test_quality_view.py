@@ -102,6 +102,39 @@ def test_readiness_modes_follow_the_run_shape() -> None:
     assert result["items"][2]["evaluation"] == {"report_id": "r1", "gate": "PASS"}
 
 
+def test_record_runs_are_ready_once_their_m05_m06_steps_succeeded() -> None:
+    nodes = {
+        "m:read": _node("m:read", "L2-M02", "ALWAYS"),
+        "m:entities": _node("m:entities", "L2-M05"),
+        "m:semantics": _node("m:semantics", "L2-M06"),
+        "m:embedding": _node("m:embedding", "L2-M07", "DISABLED"),
+    }
+
+    def entry(m06_state: str) -> dict[str, Any]:
+        return {
+            "run": SimpleNamespace(run_id=UUID(int=3), root_run_id=UUID(int=4), state="SUCCEEDED"),
+            "item": {"source_display_name": "NoSQL-MongoDB"},
+            "policy_id": "thesis-m01-m06-v1",
+            "nodes": nodes,
+            "m05": [SimpleNamespace(node_key="m:entities", state="SUCCEEDED")],
+            "m06": [SimpleNamespace(node_key="m:semantics", state=m06_state)],
+            "m07": [SimpleNamespace(node_key="m:embedding", state="SKIPPED")],
+            "m08": [],
+        }
+
+    ready, waiting = _Views([entry("SUCCEEDED"), entry("PENDING")]).quality_review_readiness("org")[
+        "items"
+    ]
+    assert ready["ready"] is True and ready["start_mode"] == "EXTEND_RUN"
+    assert ready["unit_kind"] == "RECORDS" and ready["record_collections"] == 1
+    assert ready["documents"] == 0
+    assert ready["inputs"] == {
+        "M05": {"total": 1, "succeeded": 1},
+        "M06": {"total": 1, "succeeded": 1},
+    }
+    assert waiting["ready"] is False and waiting["blocking_reason"] == "UPSTREAM_INCOMPLETE"
+
+
 def test_start_dispatches_the_extended_runs() -> None:
     views = _Views([])
     outcome = views.start_quality_review("org", (str(UUID(int=1)),))
@@ -121,3 +154,70 @@ def test_decisions_map_errors_to_gateway_codes() -> None:
     with pytest.raises(GatewayUnavailable) as edit:
         views.decide_quality_review("org", "art-1", action="EDIT", reason="ok!", actor_id="me")
     assert edit.value.code == "L2-M08-ACTION-NOT-SUPPORTED"
+
+
+def test_review_detail_shows_value_provenance_and_evidence_text() -> None:
+    views = _Views([])
+    requirement = {
+        "requirement_id": "art-1",
+        "artifact_id": "art-1",
+        "artifact_kind": "SEMANTIC_METADATA",
+        "semantic_key": "document.summary",
+        "decision_score_bp": 8750,
+        "reason_codes": ["MODEL_ONLY_REQUIRES_REVIEW"],
+        "asset_id": "a",
+        "batch_run_id": str(UUID(int=7)),
+        "evidence": [
+            {"owner": "L2-M04", "kind": "NORMALIZED_DOCUMENT_ELEMENT", "object_id": "e3"},
+            {"owner": "L2-M04", "kind": "NORMALIZED_OUTPUT", "object_id": "o1"},
+        ],
+        "state": "OPEN",
+        "version": 1,
+    }
+    views._quality.queries.requirement = lambda org, rid: requirement if rid == "art-1" else None
+    artifact = {
+        "artifact": {
+            "payload": {"payload_checksum": "p1"},
+            "metadata_type": "DOCUMENT_SUMMARY",
+            "evidence": [{"evidence": {"object_id": "e3"}, "support_role": "PRIMARY"}],
+        }
+    }
+    payload = {
+        "value": {
+            "value": "Biên bản đối soát COD tháng 3",
+            "processors": ["MODEL"],
+            "model_quote": "đối soát COD",
+        }
+    }
+
+    class _Store:
+        def get_many(self, collection: str, org: str, ids: tuple[str, ...]) -> dict[str, Any]:
+            return {"art-1": artifact} if collection == "artifacts" else {"p1": payload}
+
+    class _Uow:
+        store = _Store()
+
+        def __enter__(self) -> _Uow:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    views._semantic_runtime = SimpleNamespace(uow_factory=_Uow)  # type: ignore[attr-defined]
+    views._document_elements = lambda org, asset, run_id: {  # type: ignore[method-assign]
+        "e3": {"text": "Biên bản xử lý chênh lệch COD", "reading_order": 3, "output_id": "o1"}
+    }
+
+    detail = views.quality_review_detail("org", "art-1")
+
+    assert detail["value"] == "Biên bản đối soát COD tháng 3"
+    assert detail["processors"] == ["MODEL"] and detail["display_name"] == "a.pdf"
+    assert detail["value_details"] == {"model_quote": "đối soát COD"}
+    assert detail["details"] == {"metadata_type": "DOCUMENT_SUMMARY"}
+    element, whole = detail["evidence"]
+    assert element["text"] == "Biên bản xử lý chênh lệch COD" and element["reading_order"] == 3
+    assert element["support_role"] == "PRIMARY"
+    assert whole["text"].startswith("Toàn bộ văn bản")
+    with pytest.raises(GatewayUnavailable) as missing:
+        views.quality_review_detail("org", "missing")
+    assert missing.value.code == "L2-M08-REQUIREMENT-NOT-FOUND"

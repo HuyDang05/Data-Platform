@@ -137,15 +137,9 @@ def build_snapshot(
             if module == "L2-M07" and enabled and predecessor != normalize:
                 # SEMANTIC_TEXT reads the M04 text *and* the accepted M06 batch.
                 edges.append(SnapshotEdge(normalize, key))
-    # A documents-only thesis policy judges documents: a cohort without any
-    # document gets no quality gate and completes as an intermediate run.
-    has_documents = any(
-        node.node_key.endswith(":read") and node.target_module == DOCUMENT_READER_MODULE
-        for node in nodes
-    )
-    quality_gate = policy.enable_m08 and (
-        policy.m07_asset_scope != "DOCUMENTS_ONLY" or has_documents
-    )
+    # M08 judges every run (document cohorts and record cohorts alike): the
+    # documents-only scope applies to M07 embedding, never to quality review.
+    quality_gate = policy.enable_m08
     completion_mode = policy.completion_mode if quality_gate else "INTERMEDIATE_ONLY"
     if quality_gate:
         gate = QUALITY_NODE_KEY

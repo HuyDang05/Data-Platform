@@ -1,19 +1,24 @@
 """Exact, read-only inputs and results of the thesis M08 quality step.
 
 M08 never reads another module's tables.  A composition-level adapter reads
-the producers' public readers (M01 run steps, M04 chunking view, M05 V2 batch,
-M06 semantic batch, M07 chunk sets / embedding sets) and hands M08 these plain
-immutable values; M08 rules are pure functions over them.
+the producers' public readers (M01 run steps, M04 chunking view and record
+pages, M05 V2 batch, M06 semantic batch and payloads, M07 chunk sets /
+embedding sets) and hands M08 these plain immutable values; M08 rules are pure
+functions over them.
+
+A run is judged per *unit*: one document (M03 -> M04 -> M05 -> M06 -> M07) or
+one record collection (M02 -> M04 -> M05 -> M06; M07 is documents-only).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 ModuleName = Literal["L2-M02", "L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M07"]
+UnitKind = Literal["DOCUMENT", "RECORDS"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +44,31 @@ class NormalizedViewV1:
     error: str | None = None
     #: element_id -> normalized text (the evidence identity M06 and M07 cite).
     elements: Mapping[str, str] = field(default_factory=dict)
+    #: normalized output id -> output checksum (NORMALIZED_OUTPUT evidence).
+    outputs: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RecordViewV1:
+    """One normalized M04 record (only VALID scalar field values are kept)."""
+
+    output_id: str
+    checksum: str
+    rejected: bool
+    completeness: str
+    review_reasons: int = 0
+    values: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RecordSetViewV1:
+    """The M04 batch of one record collection read through the public V1 reader."""
+
+    batch_id: str
+    checksum: str
+    resolved: bool
+    error: str | None = None
+    records: Mapping[str, RecordViewV1] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,9 +81,19 @@ class EntityViewV1:
     snapshot_count: int = 0
     relation_count: int = 0
     review_requirement_count: int = 0
-    #: object_id -> checksum of every M05 object this document's evidence may
-    #: cite (the batch pages plus exact look-ups of cited global relations).
+    #: object_id -> checksum of every M05 object this unit's evidence may cite
+    #: (the batch pages plus exact look-ups of cited objects outside the run).
     objects: Mapping[str, str] = field(default_factory=dict)
+    #: Objects of ``objects`` that are *not* in this run's own M05 batches
+    #: (resolved by exact look-up: another run / source produced them).
+    external_ids: frozenset[str] = frozenset()
+    #: Objects read from this unit's own batch pages (what it publishes).
+    batch_ids: frozenset[str] = frozenset()
+    #: Exact M04 output ids (kind NORMALIZED_OUTPUT) the batch members bind;
+    #: record members bind derived slices and are not listed here.
+    member_outputs: Mapping[str, str] = field(default_factory=dict)
+    #: Target object ids of the open M05 review requirements of the batch.
+    review_target_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +119,18 @@ class SemanticItemV1:
     support_coverage_bp: int | None = None
     reason_codes: tuple[str, ...] = ()
     evidence: tuple[EvidenceRefV1, ...] = ()
+    #: Exact subject / relationship object / linked entity references
+    #: (``support_role`` = SUBJECT, OBJECT or LINKED).
+    subjects: tuple[EvidenceRefV1, ...] = ()
+    #: The derived value of ENRICHMENT_VALUE / DERIVED_ASSESSMENT artifacts
+    #: (M06 payload, bound by checksum); None when the artifact has no payload.
+    payload_value: Any = None
+    derivation_formula: str | None = None
+    conclusion_code: str | None = None
+    #: Artifact ids of the facts a DERIVED_ASSESSMENT is computed from.
+    fact_ids: tuple[str, ...] = ()
+    #: Who produced the result: ("RULE",), ("MODEL",) or ("RULE", "MODEL").
+    processors: tuple[str, ...] = ("RULE",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +193,8 @@ class ChunkSetViewV1:
 
 @dataclass(frozen=True, slots=True)
 class DocumentInputV1:
+    """One judged unit of a run: a document or a record collection."""
+
     asset_id: str
     display_name: str
     mime_type: str | None
@@ -149,6 +203,11 @@ class DocumentInputV1:
     entities: EntityViewV1 | None = None
     semantics: SemanticViewV1 | None = None
     chunks: ChunkSetViewV1 | None = None
+    unit_kind: UnitKind = "DOCUMENT"
+    records: RecordSetViewV1 | None = None
+    #: Producer modules whose nodes are active for this asset in the snapshot
+    #: (empty = the documents-only default M03-M07).
+    expected_modules: tuple[str, ...] = ()
 
     def output(self, module: str) -> OutputRefV1 | None:
         return next((item for item in self.outputs if item.module == module), None)
@@ -186,7 +245,7 @@ class RunQualityInputV1:
     #: Steps of the run that are not SUCCEEDED/SKIPPED (none are expected).
     unfinished_steps: tuple[str, ...] = ()
     embedding_sets: tuple[EmbeddingSetViewV1, ...] = ()
-    #: Assets of the run that are not documents (M07 is documents-only).
+    #: Assets of the run that are neither documents nor record collections.
     other_assets: tuple[str, ...] = ()
 
 
@@ -226,7 +285,10 @@ __all__ = [
     "OutputRefV1",
     "QualityRunCommandV1",
     "QualityRunResultV1",
+    "RecordSetViewV1",
+    "RecordViewV1",
     "RunQualityInputV1",
     "SemanticItemV1",
     "SemanticViewV1",
+    "UnitKind",
 ]

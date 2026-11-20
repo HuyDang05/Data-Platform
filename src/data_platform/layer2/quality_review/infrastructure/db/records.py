@@ -31,6 +31,13 @@ _TABLES: dict[str, Any] = {
     "review_requirements": REVIEW_REQUIREMENTS,
     "rule_bundles": RULE_BUNDLES,
     "rule_results": RULE_RESULTS,
+    # The M05 objects a current published manifest carries (one record per
+    # scope, identity ``published-objects:<scope>``) - read by other runs for
+    # their cross-source references.  Shares the rule-result envelope table.
+    "published_objects": RULE_RESULTS,
+    # Live progress of a running quality step (one record per run, identity
+    # ``progress:<run_id>``, aggregate ``progress``).
+    "progress": EVALUATION_SESSIONS,
 }
 
 

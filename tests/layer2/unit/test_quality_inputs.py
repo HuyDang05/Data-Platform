@@ -108,7 +108,15 @@ def test_reader_derives_the_output_set_and_maps_every_public_view(monkeypatch: A
             member_count=1, snapshot_count=0, relation_count=1, review_requirement_count=0
         ),
         read_page=lambda request: SimpleNamespace(
-            members=[SimpleNamespace(member_version_id="m1", member_checksum="a" * 64)],
+            members=[
+                SimpleNamespace(
+                    member_version_id="m1",
+                    member_checksum="a" * 64,
+                    normalized_output=SimpleNamespace(
+                        kind="NORMALIZED_OUTPUT", object_id="o1", checksum="e" * 64
+                    ),
+                )
+            ],
             snapshots=[],
             relations=[SimpleNamespace(relation_id="r1", relation_checksum="b" * 64)],
             next_cursor=None,

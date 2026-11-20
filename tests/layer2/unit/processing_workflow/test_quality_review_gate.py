@@ -73,7 +73,7 @@ def test_manual_m08_policy_requires_m08() -> None:
         replace(M08_POLICY, enable_m08=False, completion_mode="INTERMEDIATE_ONLY")
 
 
-def test_new_snapshot_has_one_manual_quality_node_only_with_documents(mixed_event) -> None:
+def test_every_run_gets_one_manual_quality_node_records_included(mixed_event) -> None:
     snapshot = build_snapshot(
         snapshot_id=UUID(int=8),
         assets=mixed_event.payload.published_assets,
@@ -86,6 +86,8 @@ def test_new_snapshot_has_one_manual_quality_node_only_with_documents(mixed_even
         (QUALITY_NODE_KEY, "MANUAL")
     ]
     assert snapshot.completion_mode == "FINAL_PUBLISH"
+    # A record-only cohort (Mongo) is judged too: M08 waits for its M05/M06
+    # steps; M07 stays documents-only (DISABLED for records).
     records_only = build_snapshot(
         snapshot_id=UUID(int=9),
         assets=mixed_event.payload.published_assets[:1],
@@ -93,8 +95,16 @@ def test_new_snapshot_has_one_manual_quality_node_only_with_documents(mixed_even
         policy=M08_POLICY,
         started_at=mixed_event.occurred_at,
     )
-    assert not any(node.target_module == "L2-M08" for node in records_only.nodes)
-    assert records_only.completion_mode == "INTERMEDIATE_ONLY"
+    assert records_only.completion_mode == "FINAL_PUBLISH"
+    nodes = {node.node_key: node for node in records_only.nodes}
+    assert nodes[QUALITY_NODE_KEY].activation_mode == "MANUAL"
+    gated_by = {e.predecessor for e in records_only.edges if e.successor == QUALITY_NODE_KEY}
+    assert {nodes[key].target_module for key in gated_by} == {"L2-M05", "L2-M06"}
+    assert all(
+        node.activation_mode == "DISABLED"
+        for node in records_only.nodes
+        if node.target_module == "L2-M07"
+    )
 
 
 def test_finished_m07_run_is_extended_and_m08_gets_one_exact_output_set(mixed_event) -> None:

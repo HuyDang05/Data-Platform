@@ -41,9 +41,13 @@ from data_platform.layer2.quality_review.application.thesis_rules import (
     SCOPES,
     ReviewStateV1,
     RuleOutcome,
+    cross_source_pending,
     evaluate_document,
     evaluate_run,
+    m05_references,
+    processor_counts,
     qr016_manifest,
+    run_context,
 )
 from data_platform.layer2.quality_review.domain.artifacts import (
     ArtifactEntry,
@@ -87,6 +91,17 @@ FAIL_BELOW_BP = 8000
 PASS_FROM_BP = 9500
 REVIEW_DUE = timedelta(days=30)
 REVIEW_ROLE = "REVIEWER"
+PUBLISHED_OBJECTS = "published_objects"
+#: Manifest group of a unit's M04 output, by unit kind.
+M04_GROUP = {"DOCUMENT": "NORMALIZED_TEXT", "RECORDS": "NORMALIZED_RECORDS"}
+
+
+def scope_key(root_run_id: str) -> str:
+    return f"run-lineage:{root_run_id}"
+
+
+def published_identity(scope: str) -> str:
+    return f"published-objects:{scope}"
 
 
 def _record_type() -> type[JsonRecord]:
@@ -125,6 +140,127 @@ def manifest_content_key(manifest: ArtifactManifest) -> str:
     )
 
 
+PROGRESS = "progress"
+#: Phases of one quality step in execution order with their share of the bar
+#: (shares follow the measured durations of the real dry runs; they sum to 100).
+PROGRESS_PHASES: tuple[tuple[str, int], ...] = (
+    ("READ_RUN", 2),
+    ("READ_M07", 12),
+    ("READ_M06", 18),
+    ("READ_M06_BODIES", 15),
+    ("READ_M05", 22),
+    ("READ_M04", 21),
+    ("INTAKE", 3),
+    ("EVALUATE", 3),
+    ("PUBLISH", 4),
+)
+_PHASE_START = {
+    name: sum(weight for _name, weight in PROGRESS_PHASES[:index])
+    for index, (name, _weight) in enumerate(PROGRESS_PHASES)
+}
+_PHASE_WEIGHT = dict(PROGRESS_PHASES)
+
+
+def progress_identity(run_id: str) -> str:
+    return f"progress:{run_id}"
+
+
+def progress_percent(phase: str, done: int | None, total: int | None) -> int:
+    if phase not in _PHASE_START:
+        return 100 if phase == "DONE" else 0
+    fraction = 0.0 if not total else min(max((done or 0) / total, 0.0), 1.0)
+    return min(99, int(_PHASE_START[phase] + _PHASE_WEIGHT[phase] * fraction))
+
+
+class ProgressTracker:
+    """Best-effort live progress of one quality step (never fails the step).
+
+    One record per run, rewritten at most every ``interval`` seconds while the
+    phase stays the same (every phase change is written at once).
+    """
+
+    def __init__(
+        self,
+        uow_factory: ThesisUnitOfWorkFactory,
+        organization_id: str,
+        run_id: str,
+        effect_key: str,
+        clock: Callable[[], datetime],
+        *,
+        interval_seconds: float = 3.0,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._organization_id = organization_id
+        self._run_id = run_id
+        self._effect_key = effect_key
+        self._clock = clock
+        self._interval = interval_seconds
+        self._started = clock()
+        self._last_phase: str | None = None
+        self._last_at: datetime | None = None
+
+    def __call__(self, phase: str, done: int | None = None, total: int | None = None) -> None:
+        now = self._clock()
+        if (
+            phase == self._last_phase
+            and self._last_at is not None
+            and (now - self._last_at).total_seconds() < self._interval
+            and not (total and done == total)
+        ):
+            return
+        self._last_phase, self._last_at = phase, now
+        self._write("RUNNING", phase, done, total, now)
+
+    def finish(self, state: str, *, gate: str | None = None, error: str | None = None) -> None:
+        self._write(
+            state,
+            "DONE" if state == "SUCCEEDED" else "FAILED",
+            None,
+            None,
+            self._clock(),
+            gate=gate,
+            error=error,
+        )
+
+    def _write(
+        self,
+        state: str,
+        phase: str,
+        done: int | None,
+        total: int | None,
+        now: datetime,
+        *,
+        gate: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        body = {
+            "run_id": self._run_id,
+            "effect_key": self._effect_key,
+            "state": state,
+            "phase": phase,
+            "done": done,
+            "total": total,
+            "percent": 100 if state == "SUCCEEDED" else progress_percent(phase, done, total),
+            "started_at": self._started.isoformat(),
+            "updated_at": now.isoformat(),
+            "elapsed_seconds": int((now - self._started).total_seconds()),
+            "gate": gate,
+            "error": error,
+        }
+        try:
+            with self._uow_factory() as uow:
+                uow.records.put(
+                    PROGRESS,
+                    self._organization_id,
+                    progress_identity(self._run_id),
+                    _record_type()("QUALITY_PROGRESS", body, state),
+                    aggregate_id=PROGRESS,
+                )
+                uow.commit()
+        except Exception:  # noqa: S110 - progress is informational only
+            pass
+
+
 def _semantic_reviews(records: list[tuple[str, Any]]) -> dict[str, ReviewStateV1]:
     reviews: dict[str, ReviewStateV1] = {}
     for identity, record in records:
@@ -161,12 +297,45 @@ class EvaluateRunQuality:
             recorded = uow.records.get("evaluation_sessions", organization_id, command.effect_key)
         if recorded is not None:
             return self._result(recorded.body, created=False)
-        run = self._reader(command, heartbeat=beat)
-        beat()
-        reviews = self.intake(run)
-        beat()
-        evaluation = self.evaluate(run, reviews)
-        return self._persist(command, run, reviews, evaluation)
+        progress = ProgressTracker(
+            self._uow_factory,
+            organization_id,
+            str(command.run_id),
+            command.effect_key,
+            self._clock,
+        )
+        progress("READ_RUN")
+        try:
+            run = self._reader(command, heartbeat=beat, progress=progress)
+            beat()
+            progress("INTAKE")
+            reviews = self.intake(run)
+            beat()
+            progress("EVALUATE")
+            published = self.published_objects(organization_id, exclude=scope_key(run.root_run_id))
+            evaluation = self.evaluate(run, reviews, published)
+            progress("PUBLISH")
+            result = self._persist(command, run, reviews, evaluation)
+        except Exception as exc:
+            progress.finish("FAILED", error=f"{type(exc).__name__}: {str(exc)[:200]}")
+            raise
+        progress.finish("SUCCEEDED", gate=result.gate)
+        return result
+
+    def published_objects(self, organization_id: str, *, exclude: str) -> dict[str, str]:
+        """M05 object id -> scope of every *other* run's current published manifest."""
+        with self._uow_factory() as uow:
+            rows = uow.records.list(
+                PUBLISHED_OBJECTS, organization_id, aggregate_id=PUBLISHED_OBJECTS
+            )
+        found: dict[str, str] = {}
+        for _identity, record in rows:
+            scope = str(record.body.get("scope_key") or "")
+            if not scope or scope == exclude:
+                continue
+            for object_id in record.body.get("objects") or ():
+                found.setdefault(str(object_id), scope)
+        return found
 
     # -- review intake -----------------------------------------------------------
     def intake(self, run: RunQualityInputV1) -> dict[str, ReviewStateV1]:
@@ -208,6 +377,8 @@ class EvaluateRunQuality:
                             {"owner": ref.owner, "kind": ref.kind, "object_id": ref.object_id}
                             for ref in item.evidence
                         ],
+                        "processors": list(item.processors),
+                        "unit_kind": doc.unit_kind,
                         "asset_id": doc.asset_id,
                         "display_name": doc.display_name,
                         "batch_id": semantics.batch_id,
@@ -251,12 +422,20 @@ class EvaluateRunQuality:
 
     # -- rules and scores ----------------------------------------------------------
     def evaluate(
-        self, run: RunQualityInputV1, reviews: Mapping[str, ReviewStateV1]
+        self,
+        run: RunQualityInputV1,
+        reviews: Mapping[str, ReviewStateV1],
+        published: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         documents: list[dict[str, Any]] = []
         outcomes: dict[str, tuple[RuleOutcome, ...]] = {}
+        context = run_context(run, published)
+        pending_cross: dict[str, dict[str, tuple[str, ...]]] = {}
         for doc in run.documents:
-            results = evaluate_document(doc, embedding_sets=run.embedding_sets, reviews=reviews)
+            results = evaluate_document(
+                doc, embedding_sets=run.embedding_sets, reviews=reviews, context=context
+            )
+            pending_cross[doc.asset_id] = cross_source_pending(doc, context)[0]
             outcomes[doc.asset_id] = results
             scored = score_group(tuple(item.to_result() for item in results))
             semantic = next(item for item in results if item.rule_id == "QR-013").measures
@@ -274,6 +453,11 @@ class EvaluateRunQuality:
                 {
                     "asset_id": doc.asset_id,
                     "display_name": doc.display_name,
+                    "unit_kind": doc.unit_kind,
+                    "records": 0 if doc.records is None else len(doc.records.records),
+                    "semantic_results": 0 if doc.semantics is None else len(doc.semantics.items),
+                    "by_processor": processor_counts(doc),
+                    "cross_source_pending": len(pending_cross[doc.asset_id]),
                     "score_bp": scored.group_score_bp,
                     "dimension_scores": {
                         key.value: value for key, value in scored.dimension_scores.items()
@@ -301,7 +485,7 @@ class EvaluateRunQuality:
         if run_blocked:
             run_gate, reasons = "FAIL", ["UNWAIVABLE_RUN_FAILURE", *run_blocked]
         elif not included:
-            run_gate, reasons = "FAIL", ["NO_DOCUMENT_PASSED"]
+            run_gate, reasons = "FAIL", ["NO_UNIT_PASSED"]
         elif any(item["gate"] != GateDecision.PASS.value for item in documents):
             run_gate = "REVIEW_REQUIRED"
             reasons = sorted(
@@ -339,6 +523,8 @@ class EvaluateRunQuality:
                 if rule_id != "QR-016"
             },
             "included": {item["asset_id"] for item in included},
+            "published_m05": dict(context.published_m05),
+            "cross_source_pending": pending_cross,
         }
 
     # -- manifest ----------------------------------------------------------------
@@ -350,8 +536,10 @@ class EvaluateRunQuality:
         report_id: str,
     ) -> tuple[ArtifactManifest, dict[str, str], dict[str, int]]:
         included: set[str] = evaluation["included"]
+        published_m05: Mapping[str, str] = evaluation.get("published_m05") or {}
         groups: dict[str, list[ArtifactEntry]] = {
             "NORMALIZED_TEXT": [],
+            "NORMALIZED_RECORDS": [],
             "ENTITY_RESOLUTION": [],
             "SEMANTIC_ARTIFACTS": [],
             "CHUNK_SETS": [],
@@ -360,20 +548,38 @@ class EvaluateRunQuality:
         omissions: list[Omission] = []
         allowed: dict[str, str] = {}
         stats = Counter[str]()
-        producer = {
-            "L2-M04": "NORMALIZED_TEXT",
-            "L2-M05": "ENTITY_RESOLUTION",
-            "L2-M07": "CHUNK_SETS",
-        }
+        # M05 objects this run publishes (batches of passing units) vs. objects
+        # of units that failed: a result is published only when every M05 object
+        # it depends on is published - here, or by another run's manifest.
+        own_all: set[str] = set()
+        own_published: set[str] = set()
         for doc in run.documents:
+            if doc.entities is not None:
+                own_all.update(doc.entities.batch_ids)
+                if doc.asset_id in included:
+                    own_published.update(doc.entities.batch_ids)
+        for doc in run.documents:
+            unit = "documents" if doc.unit_kind == "DOCUMENT" else "record_collections"
             if doc.asset_id not in included:
-                for group in ("NORMALIZED_TEXT", "SEMANTIC_ARTIFACTS", "CHUNK_SETS"):
+                failed_groups: tuple[str, ...] = (
+                    M04_GROUP[doc.unit_kind],
+                    "ENTITY_RESOLUTION",
+                    "SEMANTIC_ARTIFACTS",
+                )
+                if doc.unit_kind == "DOCUMENT":
+                    failed_groups = (*failed_groups, "CHUNK_SETS")
+                for group in failed_groups:
                     omissions.append(
-                        Omission(group, doc.asset_id, "DOCUMENT_QUALITY_FAILED", 1, "0" * 64)
+                        Omission(group, doc.asset_id, "UNIT_QUALITY_FAILED", 1, "0" * 64)
                     )
-                stats["documents_omitted"] += 1
+                stats[f"{unit}_omitted"] += 1
                 continue
-            stats["documents_published"] += 1
+            stats[f"{unit}_published"] += 1
+            producer = {
+                "L2-M04": M04_GROUP[doc.unit_kind],
+                "L2-M05": "ENTITY_RESOLUTION",
+                "L2-M07": "CHUNK_SETS",
+            }
             for module, group in producer.items():
                 output = doc.output(module)
                 if output is None:
@@ -381,6 +587,10 @@ class EvaluateRunQuality:
                 size = 0
                 if module == "L2-M04" and doc.normalized is not None:
                     size = len(doc.normalized.elements)
+                if module == "L2-M04" and doc.records is not None:
+                    size = len(doc.records.records)
+                if module == "L2-M05" and doc.entities is not None:
+                    size = len(doc.entities.batch_ids)
                 if module == "L2-M07" and doc.chunks is not None:
                     size = len(doc.chunks.chunks)
                 groups[group].append(
@@ -399,6 +609,24 @@ class EvaluateRunQuality:
                 allowed[output.artifact_id] = output.checksum
             for item in () if doc.semantics is None else doc.semantics.items:
                 review = reviews.get(item.artifact_id)
+                if item.disposition in {"ACCEPTED", "REVIEW_REQUIRED"}:
+                    blocked = None
+                    for ref in m05_references(item):
+                        if ref.object_id in own_published:
+                            continue
+                        if ref.object_id in own_all:
+                            blocked = "DEPENDENCY_QUALITY_FAILED"
+                            break
+                        if ref.object_id not in published_m05:
+                            blocked = "CROSS_SOURCE_PENDING"
+                    if blocked is not None:
+                        omissions.append(
+                            Omission(
+                                "SEMANTIC_ARTIFACTS", item.artifact_id, blocked, 1, item.checksum
+                            )
+                        )
+                        stats[f"semantic_{blocked.lower()}"] += 1
+                        continue
                 if item.disposition == "ACCEPTED":
                     artifact_id, version, checksum = item.artifact_id, item.version, item.checksum
                     stats["semantic_machine_accepted"] += 1
@@ -463,7 +691,7 @@ class EvaluateRunQuality:
             ArtifactGroup(kind=kind, required=False, applicable=True, entries=tuple(entries))
             for kind, entries in groups.items()
         )
-        scope_key = f"run-lineage:{run.root_run_id}"
+        scope = scope_key(run.root_run_id)
         lineage_root = digest(
             "m08-lineage",
             {
@@ -479,7 +707,7 @@ class EvaluateRunQuality:
             organization_id=run.organization_id,
             root_run_id=run.root_run_id,
             generation=0,
-            scope_key=scope_key,
+            scope_key=scope,
             groups=artifact_groups,
             omissions=tuple(sorted(omissions, key=lambda item: (item.group_kind, item.target_id))),
             quality_report_id=report_id,
@@ -590,6 +818,7 @@ class EvaluateRunQuality:
                 receipt_rules.append(receipt.as_dict())
                 if receipt.status == RuleStatus.FAIL.value:  # pragma: no cover - integrity guard
                     raise ConflictError("L2-M08-MANIFEST-INTEGRITY")
+                self._index_published_objects(uow, run, evaluation, manifest)
             result = {
                 "organization_id": organization_id,
                 "report_id": report_id,
@@ -639,7 +868,19 @@ class EvaluateRunQuality:
                 "manifest_stats": manifest_stats,
                 "input": {
                     "output_set_checksum": run.expected_output_set_checksum,
-                    "documents": len(run.documents),
+                    "documents": sum(1 for doc in run.documents if doc.unit_kind == "DOCUMENT"),
+                    "record_collections": sum(
+                        1 for doc in run.documents if doc.unit_kind == "RECORDS"
+                    ),
+                    "records": sum(
+                        len(doc.records.records) for doc in run.documents if doc.records is not None
+                    ),
+                    "semantic_results": sum(
+                        len(doc.semantics.items)
+                        for doc in run.documents
+                        if doc.semantics is not None
+                    ),
+                    "cross_source_references_available": len(evaluation.get("published_m05") or {}),
                     "other_assets": len(run.other_assets),
                     "embedding_sets": [
                         {
@@ -694,6 +935,44 @@ class EvaluateRunQuality:
             )
             uow.commit()
         return self._result(result, created=True)
+
+    @staticmethod
+    def _index_published_objects(
+        uow: Any,
+        run: RunQualityInputV1,
+        evaluation: Mapping[str, Any],
+        manifest: ArtifactManifest,
+    ) -> None:
+        """Record which M05 objects the current manifest of this scope publishes."""
+        identity = published_identity(manifest.scope_key)
+        current = uow.records.get(PUBLISHED_OBJECTS, run.organization_id, identity)
+        if current is not None and current.body.get("manifest_id") == manifest.manifest_id:
+            return
+        included: set[str] = evaluation["included"]
+        objects = sorted(
+            {
+                object_id
+                for doc in run.documents
+                if doc.asset_id in included and doc.entities is not None
+                for object_id in doc.entities.batch_ids
+            }
+        )
+        uow.records.put(
+            PUBLISHED_OBJECTS,
+            run.organization_id,
+            identity,
+            _record_type()(
+                "PUBLISHED_M05_OBJECTS",
+                {
+                    "scope_key": manifest.scope_key,
+                    "root_run_id": run.root_run_id,
+                    "manifest_id": manifest.manifest_id,
+                    "manifest_version": manifest.version,
+                    "objects": objects,
+                },
+            ),
+            aggregate_id=PUBLISHED_OBJECTS,
+        )
 
     @staticmethod
     def _result(body: dict[str, Any], *, created: bool) -> QualityRunResultV1:
@@ -907,6 +1186,12 @@ class ThesisQualityQueries:
             rows = uow.records.list("evaluation_sessions", organization_id, aggregate_id=run_id)
         return [dict(record.body) for _identity, record in rows]
 
+    def progress(self, organization_id: str, run_id: str) -> dict[str, Any] | None:
+        """Live progress of the run's quality step (None before the step starts)."""
+        with self._uow_factory() as uow:
+            record = uow.records.get(PROGRESS, organization_id, progress_identity(run_id))
+        return None if record is None else dict(record.body)
+
     def report(self, organization_id: str, report_id: str) -> dict[str, Any] | None:
         with self._uow_factory() as uow:
             record = uow.records.get("quality_reports", organization_id, report_id)
@@ -953,6 +1238,11 @@ class ThesisQualityQueries:
     def head(self, organization_id: str, scope_key: str) -> ManifestHead | None:
         with self._uow_factory() as uow:
             return uow.publication.get_head(organization_id, scope_key)  # type: ignore[no-any-return]
+
+    def requirement(self, organization_id: str, requirement_id: str) -> dict[str, Any] | None:
+        with self._uow_factory() as uow:
+            record = uow.records.get("review_requirements", organization_id, requirement_id)
+        return None if record is None else dict(record.body) | {"state": record.state}
 
     def requirements(self, organization_id: str) -> list[dict[str, Any]]:
         with self._uow_factory() as uow:
