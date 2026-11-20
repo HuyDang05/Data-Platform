@@ -1,6 +1,6 @@
 # Current module status
 
-Updated: 2026-11-13. This is the human-readable status index. The machine-readable source of
+Updated: 2026-11-19. This is the human-readable status index. The machine-readable source of
 truth is `GET /api/management/v1/layer2/capabilities` (`status_schema_version: 2.0`).
 
 Status words are intentionally separate:
@@ -20,9 +20,9 @@ Status words are intentionally separate:
 | L2-M03 Document Extraction | Implemented; PDF/DOCX/TXT routes active, OCR and additional formats planned | Profile-dependent | Local automated | Live acceptance pending |
 | L2-M04 Cleaning & Normalization | Implemented | Profile-dependent | Local automated | Live acceptance pending |
 | L2-M05 Entity Resolution | Implemented | Profile-dependent | Local automated | Live acceptance pending |
-| L2-M06 Semantic Extraction | Implemented | Not configured by default | Local automated | Live acceptance pending |
-| L2-M07 Chunking & Embedding | Implemented | Not configured without an immutable embedding profile | Local automated | Live acceptance pending |
-| L2-M08 Quality, Review & Publication | Implemented | Not configured by default | Local automated | Live acceptance pending |
+| L2-M06 Semantic Extraction | Implemented; records and documents; optional Gemini assist (SINGLE_AGENT) when configured | Development runtime (manual gate) | Local automated | Live acceptance pending |
+| L2-M07 Chunking & Embedding | Implemented; documents only | Development runtime (manual gate); dense profile needs a pinned model | Local automated | Live acceptance pending |
+| L2-M08 Quality, Review & Publication | Implemented; thesis rule bundle over document runs and record runs, manifest of exact owner references | Development runtime (manual gate) | Local automated + read-only dry runs | Live acceptance pending |
 
 `NOT_CONFIGURED`, `DISABLED`, or a non-ready worker never means that the module source code is
 missing. Connector/format sub-capabilities may still legitimately be
