@@ -15,6 +15,7 @@ from .application.commands.execute_chunk_step import (
 )
 from .application.queries.read_results import ReadChunkingResults
 from .application.queries.search_chunks import SearchChunks
+from .infrastructure.materialization_reader import build_materialization_reader
 from .infrastructure.policy_catalog import StaticM07PolicyCatalog
 from .infrastructure.profile_registry import ProfileRegistration, ProfileRegistry
 from .infrastructure.tokenizer import FakeTokenizer
@@ -23,6 +24,7 @@ from .infrastructure.upstream import NormalizationChunkingAdapter, SemanticBatch
 from .ports.pipeline import DenseEncoderPort, PolicyCatalogPort, StoreUnitOfWorkFactory
 from .public.v1.registry import M07RegistryV1
 from .public.v1.service import M07ServiceV1
+from .public.v2.reader import AuthorizedMaterializationReaderV2
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +76,10 @@ class ChunkingEmbeddingRuntime:
             "input_mode": str(document.get("input_mode", "SEMANTIC_TEXT")),
             "asset_scope": str(document.get("asset_scope", "DOCUMENTS_ONLY")),
         }
+
+    def materialization_reader(self) -> AuthorizedMaterializationReaderV2:
+        """M07 V2 reader for Layer 3 (L3-M02) over the same owned store; V1 is unchanged."""
+        return build_materialization_reader(self.uow_factory)
 
     def profiles(self) -> dict[str, Any]:
         return {
