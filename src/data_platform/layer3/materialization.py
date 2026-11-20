@@ -68,8 +68,43 @@ class VectorMaterializationDispatcher:
         return self._submit(route_message)
 
 
+class GraphMaterializationDispatcher:
+    """Send only exact M04 graph routes for M05/M06 to the M03 worker."""
+
+    def __init__(self, submit: Callable[[Mapping[str, object]], object]) -> None:
+        self._submit = submit
+
+    def dispatch(self, route_message: Mapping[str, object]) -> object:
+        group = str(route_message.get("group"))
+        producer = route_message.get("producer_module")
+        allowed = {
+            "ENTITY_RESOLUTION": "L2-M05",
+            "SEMANTIC_ENRICHMENT": "L2-M06",
+        }
+        if allowed.get(group) != producer:
+            raise ValueError("only exact M05/M06 graph routes go to L3-M03")
+        required = {
+            "organization_id",
+            "route_id",
+            "scope_key",
+            "manifest_id",
+            "manifest_version",
+            "manifest_checksum",
+            "artifact_id",
+            "artifact_version",
+            "artifact_checksum",
+            "owner_root",
+            "reference_receipt_id",
+            "reference_receipt_checksum",
+        }
+        if any(route_message.get(name) is None for name in required):
+            raise ValueError("graph route is not exact")
+        return self._submit(route_message)
+
+
 __all__ = [
     "VECTOR_GROUPS",
+    "GraphMaterializationDispatcher",
     "MaterializationRouter",
     "VectorMaterializationDispatcher",
     "owning_module",

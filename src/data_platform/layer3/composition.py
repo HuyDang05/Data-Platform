@@ -11,6 +11,10 @@ from data_platform.layer3.curated_store.composition import (
     compose_curated_store,
 )
 from data_platform.layer3.curated_store.ports import ReferenceValidationPort
+from data_platform.layer3.knowledge_graph.composition import (
+    KnowledgeGraphComposition,
+    KnowledgeGraphStatus,
+)
 from data_platform.layer3.materialization import MaterializationRouter
 from data_platform.layer3.vector_index.composition import VectorIndexComposition
 
@@ -24,6 +28,8 @@ class Layer3Composition:
     materialization: MaterializationRouter | None = None
     vector_status: Layer3Status = "NOT_CONFIGURED"
     vector_index: VectorIndexComposition | None = None
+    graph_status: KnowledgeGraphStatus = "NOT_CONFIGURED"
+    knowledge_graph: KnowledgeGraphComposition | None = None
 
 
 def _vector_status(
@@ -42,14 +48,33 @@ def build_layer3_composition(
     reference_validation: ReferenceValidationPort | None = None,
     cursor_signing_key: bytes | None = None,
     vector_index: VectorIndexComposition | None = None,
+    knowledge_graph: KnowledgeGraphComposition | None = None,
 ) -> Layer3Composition:
     vector_status = _vector_status(settings, vector_index)
     vector = vector_index if vector_status == "AVAILABLE" else None
+    graph_status: KnowledgeGraphStatus = (
+        "NOT_CONFIGURED"
+        if not settings.enable_layer3_graph_runtime
+        else "WAITING_FOR_L3_M04"
+        if knowledge_graph is None
+        else knowledge_graph.status
+    )
+    graph = knowledge_graph if graph_status == "AVAILABLE" else None
     if not settings.enable_layer3_curated_runtime:
-        return Layer3Composition("NOT_CONFIGURED", vector_status=vector_status, vector_index=vector)
+        return Layer3Composition(
+            "NOT_CONFIGURED",
+            vector_status=vector_status,
+            vector_index=vector,
+            graph_status=graph_status,
+            knowledge_graph=graph,
+        )
     if reference_validation is None or cursor_signing_key is None:
         return Layer3Composition(
-            "WAITING_FOR_L3_M04", vector_status=vector_status, vector_index=vector
+            "WAITING_FOR_L3_M04",
+            vector_status=vector_status,
+            vector_index=vector,
+            graph_status=graph_status,
+            knowledge_graph=graph,
         )
     store = compose_curated_store(
         session_factory=session_factory,
@@ -62,6 +87,8 @@ def build_layer3_composition(
         MaterializationRouter(store.write),
         vector_status=vector_status,
         vector_index=vector,
+        graph_status=graph_status,
+        knowledge_graph=graph,
     )
 
 

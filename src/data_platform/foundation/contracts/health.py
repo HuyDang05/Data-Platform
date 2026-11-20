@@ -91,6 +91,9 @@ class HealthScope(BaseModel):
     layer3_curated_status: Literal["NOT_CONFIGURED", "WAITING_FOR_L3_M04", "AVAILABLE"] = (
         "NOT_CONFIGURED"
     )
+    layer3_graph_status: Literal[
+        "NOT_CONFIGURED", "WAITING_FOR_L3_M04", "GRAPH_UNAVAILABLE", "AVAILABLE"
+    ] = "NOT_CONFIGURED"
 
 
 class HealthObservation(BaseModel):

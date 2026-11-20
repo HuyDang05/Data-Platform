@@ -148,6 +148,16 @@ class EnvironmentConfiguration(BaseSettings):
     layer3_vector_reader_role: str | None = Field(default=None, pattern=r"^[a-z_][a-z0-9_]{2,62}$")
     layer3_vector_hnsw_parity_gate_passed: bool = False
     layer3_vector_hnsw_ef_search: int = Field(default=100, ge=10, le=1000)
+    # L3-M03 Knowledge Graph. Credentials remain file-backed and the capability is off by default.
+    enable_layer3_graph_runtime: bool = False
+    layer3_graph_uri: str | None = None
+    layer3_graph_database: str = Field(default="neo4j", pattern=r"^[A-Za-z][A-Za-z0-9._-]{0,62}$")
+    layer3_graph_username: str | None = Field(default=None, min_length=1, max_length=128)
+    layer3_graph_password_file: Path | None = None
+    layer3_graph_connection_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    layer3_graph_transaction_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    layer3_graph_max_retry_seconds: float = Field(default=15.0, ge=0.0, le=60.0)
+    layer3_graph_max_connection_pool_size: int = Field(default=10, ge=1, le=100)
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
@@ -186,6 +196,18 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("Layer 2 artifact endpoint must be an HTTP(S) URL")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Layer 2 artifact endpoint must not contain credentials or query data")
+        return value.rstrip("/")
+
+    @field_validator("layer3_graph_uri")
+    @classmethod
+    def validate_graph_uri(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"neo4j", "neo4j+s", "bolt", "bolt+s"} or not parsed.hostname:
+            raise ValueError("Layer 3 graph URI must be a Neo4j/Bolt URI")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Layer 3 graph URI must not contain credentials or query data")
         return value.rstrip("/")
 
     @field_validator("environment_id", "tenant_id", "compose_project")
@@ -305,6 +327,15 @@ class EnvironmentConfiguration(BaseSettings):
             disabled = [name for name, enabled in gates.items() if not enabled]
             if disabled:
                 raise ValueError(f"production-like Layer 2 requires: {', '.join(disabled)}")
+        if self.enable_layer3_graph_runtime and any(
+            value is None
+            for value in (
+                self.layer3_graph_uri,
+                self.layer3_graph_username,
+                self.layer3_graph_password_file,
+            )
+        ):
+            raise ValueError("enabled Layer 3 graph requires URI, username, and password file")
         managed_broker = (
             self.broker_host,
             self.broker_port,
@@ -333,6 +364,7 @@ class EnvironmentConfiguration(BaseSettings):
         for optional_secret in (
             self.layer2_artifact_store_secret_key_file,
             self.layer2_encryption_master_key_file,
+            self.layer3_graph_password_file,
         ):
             if optional_secret is not None:
                 resolved.append(optional_secret.resolve())
@@ -368,6 +400,11 @@ class EnvironmentConfiguration(BaseSettings):
         if self.layer2_encryption_master_key_file is None:
             raise ValueError("Layer 2 encryption master key is not configured")
         return self._read_secret(self.layer2_encryption_master_key_file)
+
+    def layer3_graph_password(self) -> SecretStr:
+        if self.layer3_graph_password_file is None:
+            raise ValueError("Layer 3 graph password is not configured")
+        return self._read_secret(self.layer3_graph_password_file)
 
     def m06_model_status(self) -> Literal["DISABLED", "KEY_MISSING", "CONFIGURED"]:
         """Whether M06 can use its model; never fails startup over an optional key."""

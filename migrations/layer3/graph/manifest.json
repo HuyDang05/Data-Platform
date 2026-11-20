@@ -1,0 +1,10 @@
+{
+  "module": "L3-M03",
+  "namespace": "knowledge_graph",
+  "ledger_label": "L3M03Migration",
+  "forward_only": true,
+  "versions": [
+    {"version": "l3m03_0001_graph_core", "checksum": "sha256:source-file"},
+    {"version": "l3m03_0002_graph_content", "checksum": "sha256:source-file"}
+  ]
+}

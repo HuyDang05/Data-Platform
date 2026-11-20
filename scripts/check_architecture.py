@@ -153,6 +153,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     if owner == "layer2" and area in _LAYER2_MODULES:
         layer2_module = area
         area = logical_parts[2] if len(logical_parts) > 2 else None
+    knowledge_graph = owner == "layer3" and area == "knowledge_graph"
+    graph_area = logical_parts[2] if knowledge_graph and len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
         root = imported.split(".", 1)[0]
@@ -172,6 +174,40 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if knowledge_graph and graph_area == "domain" and root in _FRAMEWORK_ROOTS | {"neo4j"}:
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH018_L3_M03_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if (
+            knowledge_graph
+            and imported.startswith("data_platform.layer2.")
+            and ".public." not in imported
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH019_L3_M03_PUBLIC_LAYER2_ONLY", imported
+                )
+            )
+        if knowledge_graph and imported.startswith(
+            (
+                "data_platform.layer2.quality_review",
+                "data_platform.layer3.curated_store.infrastructure",
+                "data_platform.layer3.vector_index.infrastructure",
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH020_L3_M03_FORBIDDEN_DEPENDENCY", imported
+                )
+            )
+        if knowledge_graph and root == "neo4j" and graph_area != "infrastructure":
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH021_L3_M03_NEO4J_INFRASTRUCTURE_ONLY", imported
                 )
             )
         if (

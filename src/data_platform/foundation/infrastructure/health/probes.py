@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from neo4j import Driver
 from pydantic import SecretStr
 from redis import Redis
 from sqlalchemy import Engine, text
@@ -73,4 +74,24 @@ class RedisPingProbe:
             return HealthProbeResult("down", _duration_ms(started), "BROKER_UNAVAILABLE")
         finally:
             client.close()
+        return HealthProbeResult("up", _duration_ms(started))
+
+
+class Neo4jPingProbe:
+    """Run a bounded connectivity check and expose no URI, credentials, or driver detail."""
+
+    def __init__(self, driver: Driver | None, *, configured: bool) -> None:
+        self._driver = driver
+        self._configured = configured
+
+    def check(self) -> HealthProbeResult:
+        started = time.monotonic()
+        if not self._configured:
+            return HealthProbeResult("unknown", _duration_ms(started), "GRAPH_NOT_CONFIGURED")
+        if self._driver is None:
+            return HealthProbeResult("unknown", _duration_ms(started), "GRAPH_WAITING_FOR_L3_M04")
+        try:
+            self._driver.verify_connectivity()
+        except Exception:
+            return HealthProbeResult("down", _duration_ms(started), "GRAPH_UNAVAILABLE")
         return HealthProbeResult("up", _duration_ms(started))

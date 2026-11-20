@@ -64,6 +64,7 @@ def test_health_response_matches_model_and_propagates_correlation() -> None:
     assert payload["scope"] == {
         "worker_execution_checked": False,
         "layer3_curated_status": "NOT_CONFIGURED",
+        "layer3_graph_status": "NOT_CONFIGURED",
     }
 
 

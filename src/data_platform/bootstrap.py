@@ -1544,6 +1544,7 @@ def build_runtime(
         check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
         layer3_curated_status=layer3.status,
+        layer3_graph_status=layer3.graph_status,
     )
     layer1 = build_layer1_composition(
         database=database,

@@ -5,6 +5,12 @@ from collections.abc import Mapping
 from celery import Celery
 
 from data_platform.layer3.curated_store.public.v1 import CuratedWriteRequestV1
+from data_platform.layer3.knowledge_graph.workers import (
+    GRAPH_MATERIALIZATION_QUEUE,
+    GRAPH_MATERIALIZATION_TASK,
+    GRAPH_TASK_PAYLOAD,
+    register_graph_materialization_task,
+)
 from data_platform.layer3.materialization import MaterializationRouter
 from data_platform.layer3.vector_index.workers import (
     VECTOR_MATERIALIZATION_QUEUE,
@@ -20,6 +26,7 @@ MATERIALIZATION_QUEUE = "layer3.materialization.v1"
 LAYER3_TASK_PAYLOADS: dict[str, str] = {
     MATERIALIZATION_TASK: "data-platform.l3.m01.curated-write.v1",
     VECTOR_MATERIALIZATION_TASK: VECTOR_TASK_PAYLOAD,
+    GRAPH_MATERIALIZATION_TASK: GRAPH_TASK_PAYLOAD,
 }
 
 
@@ -59,11 +66,14 @@ def register_layer3_materialization_task(
 
 
 __all__ = [
+    "GRAPH_MATERIALIZATION_QUEUE",
+    "GRAPH_MATERIALIZATION_TASK",
     "LAYER3_TASK_PAYLOADS",
     "MATERIALIZATION_QUEUE",
     "MATERIALIZATION_TASK",
     "VECTOR_MATERIALIZATION_QUEUE",
     "VECTOR_MATERIALIZATION_TASK",
+    "register_graph_materialization_task",
     "register_layer3_materialization_task",
     "register_vector_materialization_task",
 ]
