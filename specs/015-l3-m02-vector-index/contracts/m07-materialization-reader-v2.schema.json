@@ -1,0 +1,686 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l2/m07/materialization-reader-v2.schema.json",
+  "title": "ChunkEmbeddingMaterializationReaderV2 Candidate",
+  "description": "M07-owned exact bounded payload boundary required by Layer 3 materialization.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/chunkPage"
+    },
+    {
+      "$ref": "#/$defs/embeddingSet"
+    },
+    {
+      "$ref": "#/$defs/embeddingPage"
+    },
+    {
+      "$ref": "#/$defs/payload"
+    },
+    {
+      "$ref": "#/$defs/lexicalProfile"
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "consumer_module",
+        "principal_id",
+        "organization_id",
+        "purpose",
+        "policy_revision"
+      ],
+      "properties": {
+        "consumer_module": {
+          "const": "L3-M02"
+        },
+        "principal_id": {
+          "$ref": "#/$defs/text"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "purpose": {
+          "const": "MATERIALIZE_PUBLISHED_VECTOR_INDEX"
+        },
+        "policy_revision": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "operation",
+        "organization_id",
+        "artifact_id",
+        "artifact_version",
+        "expected_artifact_checksum",
+        "authorization"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.materialization-reader.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "operation": {
+          "enum": [
+            "READ_CHUNK_PAGE",
+            "OPEN_MASKED_TEXT",
+            "RESOLVE_EMBEDDING_SET",
+            "READ_EMBEDDING_PAGE",
+            "OPEN_DENSE_PAYLOAD",
+            "READ_LEXICAL_PROFILE"
+          ]
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/text"
+        },
+        "artifact_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expected_artifact_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "expected_collection_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expected_profile_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "chunk_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "payload_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "authorization": {
+          "$ref": "#/$defs/authorization"
+        }
+      }
+    },
+    "chunkItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chunk_id",
+        "chunk_version",
+        "chunk_checksum",
+        "ordinal",
+        "masked_text_ref",
+        "text_checksum",
+        "citation_map_id",
+        "citation_checksum",
+        "classification"
+      ],
+      "properties": {
+        "chunk_id": {
+          "$ref": "#/$defs/text"
+        },
+        "chunk_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chunk_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "masked_text_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "text_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "citation_map_id": {
+          "$ref": "#/$defs/text"
+        },
+        "citation_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "citation_map": {
+          "type": "object"
+        },
+        "asset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "document_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "classification": {
+          "enum": [
+            "PUBLIC",
+            "INTERNAL",
+            "CONFIDENTIAL",
+            "RESTRICTED"
+          ]
+        }
+      }
+    },
+    "chunkPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "artifact_id",
+        "artifact_version",
+        "artifact_checksum",
+        "collection_root",
+        "page_checksum",
+        "items"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.chunk-materialization-page.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "message_type": {
+          "const": "CHUNK_PAGE"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/text"
+        },
+        "artifact_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "collection_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "page_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/chunkItem"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        }
+      }
+    },
+    "embeddingSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "embedding_set_id",
+        "artifact_version",
+        "artifact_checksum",
+        "kind",
+        "representation",
+        "profile_root",
+        "dimension",
+        "vector_count",
+        "collection_root"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.embedding-set-materialization.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "message_type": {
+          "const": "EMBEDDING_SET"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "embedding_set_id": {
+          "$ref": "#/$defs/text"
+        },
+        "artifact_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "kind": {
+          "enum": [
+            "DENSE",
+            "LEXICAL"
+          ]
+        },
+        "representation": {
+          "enum": [
+            "DENSE_FLOAT32_L2",
+            "SPARSE_BM25"
+          ]
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "dimension": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "vector_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "collection_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "root_profile": {
+          "enum": [
+            "L2-M07-DENSE-ROOT-1",
+            "L2-M07-LEXICAL-ROOT-1"
+          ]
+        },
+        "profile_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "execution_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "termWeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "term_id",
+        "weight"
+      ],
+      "properties": {
+        "term_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "embeddingRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chunk_id",
+        "chunk_version",
+        "chunk_set_id",
+        "profile_root",
+        "row_checksum",
+        "vector_checksum",
+        "payload_ref"
+      ],
+      "properties": {
+        "chunk_id": {
+          "$ref": "#/$defs/text"
+        },
+        "chunk_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chunk_set_id": {
+          "$ref": "#/$defs/text"
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "descriptor_checksum": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "row_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vector_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "payload_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "nonzero_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "term_weights": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/termWeight"
+          }
+        }
+      }
+    },
+    "embeddingPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "embedding_set_id",
+        "profile_root",
+        "collection_root",
+        "page_checksum",
+        "items"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.embedding-row-page.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "message_type": {
+          "const": "EMBEDDING_ROW_PAGE"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "embedding_set_id": {
+          "$ref": "#/$defs/text"
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "collection_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "page_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/embeddingRow"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "payload_kind",
+        "payload_checksum",
+        "media_type",
+        "byte_length",
+        "payload_base64"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.materialization-payload.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "message_type": {
+          "const": "MATERIALIZATION_PAYLOAD"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "payload_kind": {
+          "enum": [
+            "MASKED_UTF8",
+            "DENSE_FLOAT32_LE"
+          ]
+        },
+        "payload_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "media_type": {
+          "enum": [
+            "text/plain; charset=utf-8",
+            "application/vnd.data-platform.float32-le"
+          ]
+        },
+        "byte_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4194304
+        },
+        "dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "payload_base64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      }
+    },
+    "lexicalProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "profile_root",
+        "vocabulary_root",
+        "corpus_constants_root",
+        "analyzer_root",
+        "k1",
+        "b",
+        "document_count",
+        "average_length",
+        "terms",
+        "profile_checksum"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l2.m07.lexical-profile-materialization.v2"
+        },
+        "schema_version": {
+          "const": "2.0"
+        },
+        "message_type": {
+          "const": "LEXICAL_PROFILE"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vocabulary_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "corpus_constants_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "analyzer_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "k1": {
+          "type": "number"
+        },
+        "b": {
+          "type": "number"
+        },
+        "document_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "average_length": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "term_id",
+              "token",
+              "document_frequency",
+              "term_checksum"
+            ],
+            "properties": {
+              "term_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "token": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "document_frequency": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "term_checksum": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "profile_checksum": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  }
+}

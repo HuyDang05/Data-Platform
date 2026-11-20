@@ -1,0 +1,773 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m02/vector-write-v1.schema.json",
+  "title": "VectorWritePortV1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/result"
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "classification": {
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ]
+    },
+    "chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_type",
+        "chunk_id",
+        "chunk_version",
+        "chunk_checksum",
+        "chunk_set_id",
+        "ordinal",
+        "text_masked",
+        "text_checksum",
+        "citation_map_id",
+        "citation_map_version",
+        "citation_checksum",
+        "classification",
+        "evidence_reference_ids",
+        "source_reference_ids"
+      ],
+      "properties": {
+        "item_type": {
+          "const": "CHUNK"
+        },
+        "chunk_id": {
+          "$ref": "#/$defs/text"
+        },
+        "chunk_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chunk_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "chunk_set_id": {
+          "$ref": "#/$defs/text"
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "asset_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "document_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "text_masked": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "text_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "citation_map_id": {
+          "$ref": "#/$defs/text"
+        },
+        "citation_map_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "citation_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "citation_map": {
+          "type": "object"
+        },
+        "classification": {
+          "$ref": "#/$defs/classification"
+        },
+        "evidence_reference_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "source_reference_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_type",
+        "profile_id",
+        "profile_root",
+        "kind",
+        "representation",
+        "dimension",
+        "profile_checksum"
+      ],
+      "properties": {
+        "item_type": {
+          "const": "EMBEDDING_PROFILE"
+        },
+        "profile_id": {
+          "$ref": "#/$defs/text"
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "kind": {
+          "enum": [
+            "DENSE",
+            "LEXICAL"
+          ]
+        },
+        "representation": {
+          "enum": [
+            "DENSE_FLOAT32_L2",
+            "SPARSE_BM25"
+          ]
+        },
+        "dimension": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "model_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "model_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "tokenizer_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preprocessing_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "masking_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "vocabulary_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "corpus_constants_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "profile_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "execution_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "analyzer_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "k1": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "b": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "document_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "average_length": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "dense": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_type",
+        "chunk_id",
+        "chunk_version",
+        "ordinal",
+        "profile_root",
+        "row_checksum",
+        "vector_checksum",
+        "dimension",
+        "dtype",
+        "normalization",
+        "distance_metric",
+        "values"
+      ],
+      "properties": {
+        "item_type": {
+          "const": "DENSE_VECTOR"
+        },
+        "chunk_id": {
+          "$ref": "#/$defs/text"
+        },
+        "chunk_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "descriptor_checksum": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "row_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vector_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "dimension": {
+          "const": 1024
+        },
+        "dtype": {
+          "const": "FLOAT32_LE"
+        },
+        "normalization": {
+          "const": "L2"
+        },
+        "distance_metric": {
+          "const": "COSINE"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1024,
+          "maxItems": 1024,
+          "items": {
+            "type": "number"
+          }
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "termWeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "term_id",
+        "weight"
+      ],
+      "properties": {
+        "term_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "type": "number"
+        }
+      }
+    },
+    "lexical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_type",
+        "chunk_id",
+        "chunk_version",
+        "ordinal",
+        "profile_root",
+        "vocabulary_root",
+        "vector_checksum",
+        "dimension",
+        "weights"
+      ],
+      "properties": {
+        "item_type": {
+          "const": "LEXICAL_VECTOR"
+        },
+        "chunk_id": {
+          "$ref": "#/$defs/text"
+        },
+        "chunk_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vocabulary_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vector_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "dimension": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "weights": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/termWeight"
+          }
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "vocabularyTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_type",
+        "profile_root",
+        "vocabulary_root",
+        "term_id",
+        "token",
+        "document_frequency",
+        "term_checksum"
+      ],
+      "properties": {
+        "item_type": {
+          "const": "VOCABULARY_TERM"
+        },
+        "profile_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "vocabulary_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "term_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "document_frequency": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "term_checksum": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "item": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/chunk"
+        },
+        {
+          "$ref": "#/$defs/profile"
+        },
+        {
+          "$ref": "#/$defs/dense"
+        },
+        {
+          "$ref": "#/$defs/lexical"
+        },
+        {
+          "$ref": "#/$defs/vocabularyTerm"
+        }
+      ]
+    },
+    "referenceReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receipt_id",
+        "receipt_checksum",
+        "reference_set_root"
+      ],
+      "properties": {
+        "receipt_id": {
+          "$ref": "#/$defs/text"
+        },
+        "receipt_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "reference_set_root": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "correlation_id",
+        "manifest_id",
+        "manifest_version",
+        "manifest_checksum",
+        "scope_key",
+        "group_kind",
+        "artifact_id",
+        "artifact_version",
+        "artifact_checksum",
+        "producer_module",
+        "collection_root",
+        "page_key",
+        "page_checksum",
+        "root_profile",
+        "expected_item_count",
+        "idempotency_key",
+        "reference_validation_receipt",
+        "items",
+        "artifact_item_count",
+        "page_number"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l3.m02.vector-write.v1"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "message_type": {
+          "const": "WRITE_VECTOR_PAGE"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifest_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "scope_key": {
+          "$ref": "#/$defs/text"
+        },
+        "group_kind": {
+          "enum": [
+            "CHUNK_SETS",
+            "EMBEDDING_SETS"
+          ]
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/text"
+        },
+        "artifact_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "producer_module": {
+          "const": "L2-M07"
+        },
+        "collection_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "profile_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "page_key": {
+          "$ref": "#/$defs/text"
+        },
+        "page_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "root_profile": {
+          "const": "L3-M02-VECTOR-ROOT-1"
+        },
+        "expected_item_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512
+        },
+        "reference_validation_receipt": {
+          "$ref": "#/$defs/referenceReceipt"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "artifact_item_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "retryable",
+        "safe_message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "L3-M02-INTEGRITY-CONFLICT",
+            "L3-M02-TENANT-MISMATCH",
+            "L3-M02-REFERENCE-GAP",
+            "L3-M02-PROFILE-MISMATCH",
+            "L3-M02-DIMENSION-MISMATCH",
+            "L3-M02-NONFINITE-VECTOR",
+            "L3-M02-INCOMPLETE-SET",
+            "L3-M02-RETRYABLE-STORE"
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "safe_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "correlation_id",
+        "manifest_id",
+        "manifest_version",
+        "artifact_id",
+        "artifact_version",
+        "page_key",
+        "status",
+        "accepted_count",
+        "inserted_count",
+        "unchanged_count",
+        "rejected_count",
+        "item_root",
+        "page_checksum",
+        "root_profile",
+        "committed_at"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l3.m02.vector-write-result.v1"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "message_type": {
+          "const": "VECTOR_PAGE_WRITE_RESULT"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/text"
+        },
+        "artifact_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page_key": {
+          "$ref": "#/$defs/text"
+        },
+        "status": {
+          "enum": [
+            "COMMITTED",
+            "UNCHANGED",
+            "FAILED"
+          ]
+        },
+        "accepted_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "inserted_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "unchanged_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "rejected_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "item_root": {
+          "$ref": "#/$defs/sha256"
+        },
+        "page_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "root_profile": {
+          "const": "L3-M02-VECTOR-ROOT-1"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "error": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/error"
+            }
+          ]
+        },
+        "committed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "artifact_state": {
+          "enum": [
+            "MATERIALIZING",
+            "VERIFIED",
+            "FAILED_INTEGRITY"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m02/vector-visibility-v1.schema.json",
+  "title": "VectorVisibilityPortV1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/command"
+    },
+    {
+      "$ref": "#/$defs/result"
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "retryable",
+        "safe_message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "L3-M02-VISIBILITY-CONFLICT",
+            "L3-M02-HEAD-REGRESSION",
+            "L3-M02-MANIFEST-NOT-VERIFIED",
+            "L3-M02-RECEIPT-MISMATCH",
+            "L3-M02-TENANT-MISMATCH",
+            "L3-M02-RETRYABLE-STORE"
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "safe_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "command_id",
+        "command_checksum",
+        "organization_id",
+        "correlation_id",
+        "action",
+        "scope_key",
+        "manifest_id",
+        "manifest_version",
+        "manifest_checksum",
+        "receipt_id",
+        "receipt_checksum",
+        "receipt_state",
+        "expected_projection_version",
+        "issued_at"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l3.m02.vector-visibility.v1"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "message_type": {
+          "const": "APPLY_VECTOR_VISIBILITY"
+        },
+        "command_id": {
+          "$ref": "#/$defs/text"
+        },
+        "command_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/text"
+        },
+        "action": {
+          "enum": [
+            "ACTIVATE_HEAD",
+            "REVOKE_HEAD"
+          ]
+        },
+        "scope_key": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifest_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/text"
+        },
+        "receipt_checksum": {
+          "$ref": "#/$defs/sha256"
+        },
+        "receipt_state": {
+          "const": "COMPLETED"
+        },
+        "expected_previous_manifest_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "expected_projection_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "command_id",
+        "organization_id",
+        "correlation_id",
+        "scope_key",
+        "manifest_id",
+        "manifest_version",
+        "status",
+        "projection_version",
+        "changed_membership_count",
+        "applied_at"
+      ],
+      "properties": {
+        "contract": {
+          "const": "data-platform.l3.m02.vector-visibility-result.v1"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "message_type": {
+          "const": "VECTOR_VISIBILITY_RESULT"
+        },
+        "command_id": {
+          "$ref": "#/$defs/text"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/text"
+        },
+        "scope_key": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_id": {
+          "$ref": "#/$defs/text"
+        },
+        "manifest_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "APPLIED",
+            "UNCHANGED",
+            "FAILED"
+          ]
+        },
+        "projection_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changed_membership_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/error"
+            }
+          ]
+        },
+        "applied_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

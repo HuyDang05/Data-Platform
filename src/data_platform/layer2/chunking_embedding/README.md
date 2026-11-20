@@ -77,6 +77,40 @@ chunk-sets/{id},chunks/{id},search,actions/start,actions/build-index}` and the p
 
 See `specs/012-l2-m07-chunking-embedding/`.
 
+## Layer 3 materialization reader (public V2, DRAFT)
+
+`ChunkEmbeddingMaterializationReaderV2` (`public/v2/reader.py`) is the only way Layer 3 (consumer
+`L3-M02`, purpose `MATERIALIZE_PUBLISHED_VECTOR_INDEX`) reads M07 output. It is composed by
+`ChunkingEmbeddingRuntime.materialization_reader()` over the same owned store; V1
+(`ChunkEmbeddingReaderV1`, protected handles only) is unchanged and keeps its consumers.
+
+| Operation | Returns |
+| --- | --- |
+| `READ_CHUNK_PAGE` | ≤500 ordered chunk items (identity, checksum, citation map, asset/document/type, sensitivity) |
+| `OPEN_MASKED_TEXT` | the exact **post-mask** rendered chunk text (bytes + SHA-256 = `text_checksum`) |
+| `RESOLVE_EMBEDDING_SET` | kind, representation, profile root, dimension, count, collection root |
+| `READ_EMBEDDING_PAGE` | ordered rows with row/vector checksums; lexical rows carry the exact term ids/weights |
+| `OPEN_DENSE_PAYLOAD` | exact float32 little-endian bytes of one dense row |
+| `READ_LEXICAL_PROFILE` | vocabulary (zero-based term ids, tokens, DF), `k1`, `b`, document count, mean length and roots |
+
+Every request pins organization + artifact id/version (always 1) + checksum (= the M08 entry
+checksum = the M07 collection root). The reader re-derives the root before answering, so a corrupt row
+is `L2-M07-MATERIALIZATION-ROOT-MISMATCH`, never a partial answer. Cursors are bound to one artifact.
+
+Published root orderings (public functions, contract-tested against the private algorithms):
+
+* `L2-M07-CHUNK-SET-ROOT-1` — chunk `content_checksum` in chunk order, then
+  `excluded:<chunk_set_id>:<element_id>` in source line order.
+* `L2-M07-LEXICAL-ROOT-1` — sparse vector checksums (`<I f` pairs) in sealed corpus order
+  (chunk sets ascending, chunks in chunk-set order).
+* `L2-M07-DENSE-ROOT-1` — `dense-row:v1` row checksums, chunk sets ascending then chunk id.
+* lexical profile root = the owner `lexical-profile:v1` fingerprint; vocabulary root = SHA-256 of
+  `term\tdf` lines.
+
+Per-line source text (which may be unmasked) and protected handles never leave M07.
+Contract tests: `tests/layer2/contract/chunking_embedding/test_l3_materialization_reader_v2.py` and
+`test_materialization_reader_compatibility.py`.
+
 Real run (2026-11-18, 120 PDFs): 120/120 steps, 391 chunks; LEXICAL vocabulary 3 693 terms and
 DENSE 1024-dimension vectors (bit-identical to the dry run). Retrieval on a 26-question set:
 A (lexical) R@1 0.85 / R@5 0.92 / MRR 0.88; B (dense) 0.62 / 0.73 / 0.67; C (RRF k=60) 0.85 / 1.00 /
