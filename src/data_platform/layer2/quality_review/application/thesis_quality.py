@@ -791,7 +791,7 @@ class EvaluateRunQuality:
                         OutboxRecord(
                             event_id=digest("m08-manifest-published", [manifest_id])[:64],
                             aggregate_id=draft.scope_key[:128],
-                            event_type="layer2.m08.manifest.published.v1",
+                            event_type="layer2.artifact-manifest.published.v1",
                             payload_ref=f"m08-manifest://{manifest_id}",
                             payload={
                                 "manifest_id": manifest_id,

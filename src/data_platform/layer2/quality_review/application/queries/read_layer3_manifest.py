@@ -48,6 +48,9 @@ class ReadLayer3Manifest:
             root_run_id=manifest.root_run_id,
             generation=manifest.generation,
             scope_key=manifest.scope_key,
+            quality_report_id=manifest.quality_report_id,
+            lineage_root=manifest.lineage_root,
+            completeness=manifest.completeness,
             groups=tuple(
                 PublishedArtifactGroupV2(
                     kind=group.kind,

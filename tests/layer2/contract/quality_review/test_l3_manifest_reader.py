@@ -7,9 +7,11 @@ from data_platform.layer2.quality_review.application.queries.read_layer3_manifes
 from data_platform.layer2.quality_review.composition import compose_m08
 from data_platform.layer2.quality_review.domain.artifacts import ArtifactEntry, ArtifactGroup
 from data_platform.layer2.quality_review.domain.manifests import ArtifactManifest, ManifestLifecycle
+from data_platform.layer2.quality_review.public.v1.events import normalize_manifest_event_type
 from data_platform.layer2.quality_review.public.v2 import (
     PublishedArtifactEntryV2,
     PublishedArtifactGroupV2,
+    PublishedManifestCursorRequestV2,
     PublishedManifestReadRequestV2,
     PublishedManifestV2,
 )
@@ -38,6 +40,9 @@ def test_published_manifest_exposes_only_accepted_entries() -> None:
         root_run_id="run-a",
         generation=0,
         scope_key="scope-a",
+        quality_report_id="report-1",
+        lineage_root=H,
+        completeness="COMPLETE",
         groups=(
             PublishedArtifactGroupV2(
                 kind="NORMALIZED_TEXT", required=True, applicable=True, entries=(entry,)
@@ -118,6 +123,9 @@ def test_reader_projects_exact_manifest_and_keeps_superseded_for_audit() -> None
     manifest = _domain_manifest(ManifestLifecycle.SUPERSEDED)
     projected = ReadLayer3Manifest(_Lookup(manifest)).read(_request(manifest))
     assert projected.lifecycle == "SUPERSEDED"
+    assert projected.quality_report_id == "report-1"
+    assert projected.lineage_root == H
+    assert projected.completeness == "COMPLETE"
     assert projected.groups[0].entries[0].checksum == H
     assert projected.materializable_entries() == ()
 
@@ -156,3 +164,18 @@ def test_reader_is_wired_to_the_existing_m08_unit_of_work() -> None:
         uow.commit()
     projected = composition.manifest_reader.read(_request(manifest))
     assert projected.manifest_id == manifest.manifest_id
+
+
+@pytest.mark.contract
+def test_cursor_request_is_tenant_bound_and_bounded() -> None:
+    request = PublishedManifestCursorRequestV2(organization_id="org-a", page_size=500)
+    assert request.consumer_module == "L3-M04"
+    with pytest.raises(ValidationError):
+        PublishedManifestCursorRequestV2(organization_id="org-a", page_size=501)
+
+
+@pytest.mark.contract
+def test_legacy_manifest_event_normalizes_to_canonical_name() -> None:
+    assert normalize_manifest_event_type("layer2.m08.manifest.published.v1") == (
+        "layer2.artifact-manifest.published.v1"
+    )

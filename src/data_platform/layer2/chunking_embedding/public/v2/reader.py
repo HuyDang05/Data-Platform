@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Protocol, cast
+from typing import Any, Literal, Protocol, cast
+
+from pydantic import Field
 
 from .chunks import ChunkMaterializationPageV2
 from .common import (
@@ -12,6 +14,10 @@ from .common import (
     MaterializationAuthorizationV2,
     MaterializationReadError,
     MaterializationRequestV2,
+    OrganizationId,
+    Sha256,
+    StrictContractV2,
+    Text,
 )
 from .embeddings import (
     EmbeddingRowPageV2,
@@ -37,6 +43,40 @@ class ChunkEmbeddingMaterializationReaderV2(Protocol):
     def read_lexical_profile(
         self, request: MaterializationRequestV2
     ) -> LexicalProfileMaterializationV2: ...
+
+
+class MaterializationVerificationRequestV2(StrictContractV2):
+    contract: Literal["data-platform.l2.m07.materialization-verification.v2"] = (
+        "data-platform.l2.m07.materialization-verification.v2"
+    )
+    schema_version: Literal["2.0"] = "2.0"
+    consumer_module: Literal["L3-M04"] = "L3-M04"
+    organization_id: OrganizationId
+    artifact_id: Text
+    artifact_version: int = Field(ge=1)
+    expected_artifact_checksum: Sha256
+
+
+class MaterializationVerificationResultV2(StrictContractV2):
+    contract: Literal["data-platform.l2.m07.materialization-verification-result.v2"] = (
+        "data-platform.l2.m07.materialization-verification-result.v2"
+    )
+    schema_version: Literal["2.0"] = "2.0"
+    organization_id: OrganizationId
+    artifact_id: Text
+    artifact_version: int = Field(ge=1)
+    artifact_checksum: Sha256
+    state: Literal["VERIFIED", "MISSING", "CONFLICT"]
+    item_count: int = Field(ge=0)
+    item_root: Sha256
+    catalog_root: Sha256
+    reference_root: Sha256
+
+
+class MaterializationVerificationReaderV2(Protocol):
+    def verify(
+        self, request: MaterializationVerificationRequestV2
+    ) -> MaterializationVerificationResultV2: ...
 
 
 _OPERATIONS = {
@@ -162,5 +202,8 @@ class AuthorizedMaterializationReaderV2:
 __all__ = [
     "AuthorizedMaterializationReaderV2",
     "ChunkEmbeddingMaterializationReaderV2",
+    "MaterializationVerificationReaderV2",
+    "MaterializationVerificationRequestV2",
+    "MaterializationVerificationResultV2",
     "default_materialization_policy",
 ]

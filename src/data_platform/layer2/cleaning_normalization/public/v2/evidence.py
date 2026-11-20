@@ -18,6 +18,56 @@ class EvidenceSupportRole(StrEnum):
     CONTEXT = "CONTEXT"
 
 
+class SourceFieldAvailabilityV1(StrEnum):
+    PRESENT = "PRESENT"
+    NOT_PROVIDED = "NOT_PROVIDED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class AvailableSourceValueV1(StrictContract):
+    availability: SourceFieldAvailabilityV1
+    value: str | None = Field(default=None, min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def value_matches_availability(self) -> Self:
+        if (self.availability == SourceFieldAvailabilityV1.PRESENT) != (self.value is not None):
+            raise ValueError("source value must exist if and only if availability is PRESENT")
+        return self
+
+
+class ProviderSourceMetadataV1(StrictContract):
+    provider: Literal["GOOGLE_DRIVE", "MONGODB"]
+    source_asset_id: str = Field(min_length=1, max_length=128)
+    file_id: AvailableSourceValueV1
+    revision_id: AvailableSourceValueV1
+    modified_time: AvailableSourceValueV1
+    provider_checksum: AvailableSourceValueV1
+    collection: AvailableSourceValueV1
+    document_id: AvailableSourceValueV1
+
+    @model_validator(mode="after")
+    def provider_fields_are_truthful(self) -> Self:
+        present = SourceFieldAvailabilityV1.PRESENT
+        not_applicable = SourceFieldAvailabilityV1.NOT_APPLICABLE
+        if self.provider == "GOOGLE_DRIVE":
+            if self.file_id.availability != present:
+                raise ValueError("Drive source requires file_id")
+            if any(
+                field.availability != not_applicable
+                for field in (self.collection, self.document_id)
+            ):
+                raise ValueError("Drive source cannot claim Mongo identity")
+        else:
+            if self.collection.availability != present or self.document_id.availability != present:
+                raise ValueError("Mongo source requires collection and document_id")
+            if any(
+                field.availability != not_applicable
+                for field in (self.file_id, self.revision_id, self.modified_time)
+            ):
+                raise ValueError("Mongo source cannot claim Drive identity")
+        return self
+
+
 class RecordEvidenceLocatorV1(StrictContract):
     locator_kind: Literal["RECORD"] = "RECORD"
     source_path: str = Field(min_length=1, max_length=512)
@@ -57,6 +107,7 @@ class EvidenceSliceV1(StrictContract):
     support_role: EvidenceSupportRole
     locator: EvidenceLocatorV1
     slice_checksum: Sha256
+    provider_source: ProviderSourceMetadataV1 | None = None
 
     @model_validator(mode="after")
     def tenant_matches(self) -> Self:
@@ -69,7 +120,7 @@ class EvidenceReadRequestV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     message_type: Literal["READ_EVIDENCE"] = "READ_EVIDENCE"
     organization_id: str = Field(min_length=1, max_length=64)
-    consumer_module: Literal["L2-M06", "L2-M07", "L2-M08", "L3-M01"]
+    consumer_module: Literal["L2-M06", "L2-M07", "L2-M08", "L3-M01", "L3-M04"]
     evidence_refs: tuple[ExactRefV1, ...] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
@@ -88,11 +139,14 @@ class EvidenceReadResponseV1(StrictContract):
 
 
 __all__ = [
+    "AvailableSourceValueV1",
     "DocumentEvidenceLocatorV1",
     "EvidenceLocatorV1",
     "EvidenceReadRequestV1",
     "EvidenceReadResponseV1",
     "EvidenceSliceV1",
     "EvidenceSupportRole",
+    "ProviderSourceMetadataV1",
     "RecordEvidenceLocatorV1",
+    "SourceFieldAvailabilityV1",
 ]

@@ -41,6 +41,9 @@ from .lexical import (
 from .reader import (
     AuthorizedMaterializationReaderV2,
     ChunkEmbeddingMaterializationReaderV2,
+    MaterializationVerificationReaderV2,
+    MaterializationVerificationRequestV2,
+    MaterializationVerificationResultV2,
     default_materialization_policy,
 )
 from .review import AppliedReviewReceiptV2, ApplyChunkReviewRequestV2
@@ -65,6 +68,9 @@ __all__ = [
     "MaterializationPayloadV2",
     "MaterializationReadError",
     "MaterializationRequestV2",
+    "MaterializationVerificationReaderV2",
+    "MaterializationVerificationRequestV2",
+    "MaterializationVerificationResultV2",
     "TermWeightV2",
     "VocabularyTermV2",
     "chunk_set_root",

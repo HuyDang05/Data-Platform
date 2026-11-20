@@ -1,12 +1,15 @@
 """L2-M04 additive V2 public contracts."""
 
 from .evidence import (
+    AvailableSourceValueV1,
     DocumentEvidenceLocatorV1,
     EvidenceReadRequestV1,
     EvidenceReadResponseV1,
     EvidenceSliceV1,
     EvidenceSupportRole,
+    ProviderSourceMetadataV1,
     RecordEvidenceLocatorV1,
+    SourceFieldAvailabilityV1,
 )
 from .outputs import (
     CuratedOutputBindingV2,
@@ -25,6 +28,7 @@ from .reader import (
 )
 
 __all__ = [
+    "AvailableSourceValueV1",
     "CuratedOutputBindingV2",
     "DocumentEvidenceLocatorV1",
     "DocumentLocatorBindingV2",
@@ -41,5 +45,7 @@ __all__ = [
     "NormalizationBatchReferenceV2",
     "NormalizationBatchResolveRequestV2",
     "OutputKindCountV2",
+    "ProviderSourceMetadataV1",
     "RecordEvidenceLocatorV1",
+    "SourceFieldAvailabilityV1",
 ]

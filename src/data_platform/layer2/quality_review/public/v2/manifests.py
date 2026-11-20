@@ -48,6 +48,9 @@ class PublishedManifestV2(StrictContract):
     root_run_id: str = Field(min_length=1, max_length=128)
     generation: int = Field(ge=0)
     scope_key: str = Field(min_length=1, max_length=256)
+    quality_report_id: str = Field(min_length=1, max_length=128)
+    lineage_root: Sha256
+    completeness: Literal["COMPLETE", "PARTIAL"]
     groups: tuple[PublishedArtifactGroupV2, ...]
     omissions: tuple[PublishedManifestOmissionV2, ...] = ()
     content_checksum: Sha256
@@ -79,9 +82,42 @@ class PublishedManifestReaderV2(Protocol):
     def read(self, request: PublishedManifestReadRequestV2) -> PublishedManifestV2: ...
 
 
+class PublishedManifestCursorRequestV2(StrictContract):
+    schema_version: Literal["2.0"] = "2.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    cursor: str | None = Field(default=None, max_length=4096)
+    page_size: int = Field(default=100, ge=1, le=500)
+    consumer_module: Literal["L3-M04"] = "L3-M04"
+
+
+class PublishedManifestCursorItemV2(StrictContract):
+    manifest_id: str = Field(min_length=1, max_length=128)
+    manifest_version: int = Field(ge=1)
+    content_checksum: Sha256
+    scope_key: str = Field(min_length=1, max_length=256)
+    lifecycle: Literal["PUBLISHED", "SUPERSEDED", "REVOKED"]
+
+
+class PublishedManifestCursorPageV2(StrictContract):
+    schema_version: Literal["2.0"] = "2.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    items: tuple[PublishedManifestCursorItemV2, ...] = Field(max_length=500)
+    next_cursor: str | None = Field(default=None, max_length=4096)
+
+
+class PublishedManifestCursorReaderV2(Protocol):
+    def list_published(
+        self, request: PublishedManifestCursorRequestV2
+    ) -> PublishedManifestCursorPageV2: ...
+
+
 __all__ = [
     "PublishedArtifactEntryV2",
     "PublishedArtifactGroupV2",
+    "PublishedManifestCursorItemV2",
+    "PublishedManifestCursorPageV2",
+    "PublishedManifestCursorReaderV2",
+    "PublishedManifestCursorRequestV2",
     "PublishedManifestOmissionV2",
     "PublishedManifestReadRequestV2",
     "PublishedManifestReaderV2",
