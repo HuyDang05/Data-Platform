@@ -11,6 +11,7 @@ so this hash is not an immutable implementation evidence commit.
 | L3-CP02 | BLOCKED | L3-M04 durable registry/checkpoint/completed-receipt/head service is not implemented in this workspace. |
 | L3-CP03 | BLOCKED | M01 local suites pass, but CP00–CP02, real PostgreSQL migration/grants and an immutable evidence commit are missing. Full-repo coverage is 78.70%, below 85%. |
 | L3-CP04 | BLOCKED | L3-M02 vector index implemented in the uncommitted working tree (base `6f13afd6`): M07 V2 reader + M02 DRAFT contracts, local unit/contract/integration/security/e2e suites pass on the SQLite twin, A/B equal the M07 evaluation search. Blocked by CP00 (no disposable PostgreSQL/pgvector: HNSW, grants, latency), CP02 (no L3-M04), the locked real 391-chunk/26-query fixture and an immutable evidence commit. See `evidence/CP04/README.md`. |
+| L3-CP05 | BLOCKED | L3-M03 local contracts/domain/application/worker/security are implemented and the full no-coverage suite passes (1426 passed, 14 skipped). Blocked by CP00 Neo4j capability/migration/read lanes, CP02 M04 authority, both real paths, latency/isolation evidence, full Ruff/mypy baseline failures and an immutable commit. See `evidence/CP05/README.md`. |
 
-CP03 and CP04 must not be promoted from the checked task count. Re-evaluate only after an isolated PostgreSQL
+CP03, CP04 and CP05 must not be promoted from the checked task count. Re-evaluate only after isolated data-store
 URL, L3-M04 runtime, exact committed revision and full gate results are available.

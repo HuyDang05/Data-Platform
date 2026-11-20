@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m03/semantic-mapping-v1.schema.json",
+  "title": "SemanticGraphMappingDescriptorV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "schema_version",
+    "mapping_id",
+    "mapping_version",
+    "mapping_root",
+    "state",
+    "artifact_kind",
+    "semantic_key",
+    "schema_root",
+    "policy_root",
+    "projection_kind",
+    "evidence_policy"
+  ],
+  "properties": {
+    "contract": {"const": "data-platform.l3.m03.semantic-graph-mapping.v1"},
+    "schema_version": {"const": "1.0"},
+    "mapping_id": {"$ref": "#/$defs/text"},
+    "mapping_version": {"type": "integer", "minimum": 1},
+    "mapping_root": {"$ref": "#/$defs/sha256"},
+    "state": {"enum": ["ENABLED", "DISABLED"]},
+    "artifact_kind": {
+      "enum": [
+        "ENTITY_MENTION",
+        "SEMANTIC_CLAIM",
+        "RELATIONSHIP_CLAIM",
+        "DERIVED_ASSESSMENT",
+        "SEMANTIC_METADATA",
+        "ENRICHMENT_VALUE"
+      ]
+    },
+    "semantic_key": {"$ref": "#/$defs/text"},
+    "schema_root": {"$ref": "#/$defs/sha256"},
+    "policy_root": {"$ref": "#/$defs/sha256"},
+    "projection_kind": {"enum": ["ATTACH_TO_ENTITY", "ATTACH_TO_RELATION", "CREATE_NODE", "CREATE_RELATION"]},
+    "node_type": {"enum": ["CLAIM", "TOPIC", "POLICY"]},
+    "relation_type": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Z][A-Z0-9_]*$"},
+    "subject_kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["CANONICAL_ENTITY", "DOCUMENT", "DOCUMENT_MENTION", "RECORD"]}
+    },
+    "requires_upstream_relation": {"type": "boolean", "default": false},
+    "evidence_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_support_coverage_bp", "minimum_evidence_count", "allow_protected_payload"],
+      "properties": {
+        "required_support_coverage_bp": {"const": 10000},
+        "minimum_evidence_count": {"type": "integer", "minimum": 1, "maximum": 32},
+        "allow_protected_payload": {"const": false}
+      }
+    },
+    "approval_reference": {"$ref": "#/$defs/text"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"projection_kind": {"enum": ["CREATE_NODE"]}}},
+      "then": {"required": ["node_type"]}
+    },
+    {
+      "if": {"properties": {"projection_kind": {"enum": ["CREATE_RELATION"]}}},
+      "then": {"required": ["relation_type", "subject_kinds"]}
+    }
+  ],
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

@@ -23,6 +23,16 @@ consumer acceptance pass; registration does not imply production readiness.
 | `data-platform.l3.m02.vector-visibility` | 1.0 | L3-M04 | L3-M02 | DRAFT (L3-M04 absent) | `tests/layer3/contract/vector_index/test_vector_visibility_v1.py` |
 | `data-platform.l3.m02.vector-visibility-result` | 1.0 | L3-M02 | L3-M04 | DRAFT | visibility replay/CAS tests |
 | `data-platform.l3.m02.materialization-task` | 1.0 | L3-M04 router | L3-M02 worker | DRAFT | `tests/layer3/integration/vector_index/test_materialization_worker.py` |
+| M05 `EntityResolutionBatchReaderV2` graph consumer | 2.0 | L2-M05 | L3-M03 | DRAFT additive (existing consumers unchanged) | `tests/layer2/contract/entity_resolution/test_l3_graph_reader.py` proves same-page typed endpoint completeness |
+| M06 `SemanticBatchReaderV1` graph consumer | 1.0 | L2-M06 | L3-M03 | DRAFT additive, ACCEPTED_ONLY | `tests/layer2/contract/semantic_enrichment/test_l3_graph_reader.py` |
+| `data-platform.l3.m03.graph-write` | 1.0 | M05/M06 public adapters | L3-M03 | DRAFT | `tests/layer3/contract/knowledge_graph/test_graph_write_v1.py` |
+| `data-platform.l3.m03.graph-visibility` | 1.0 | L3-M04 | L3-M03 | DRAFT (L3-M04 absent) | `tests/layer3/contract/knowledge_graph/test_graph_visibility_v1.py` |
+| `data-platform.l3.m03.graph-read` | 1.0 | Layer 4 | L3-M03 | DRAFT | `tests/layer3/contract/knowledge_graph/test_graph_read_v1.py` |
+| `data-platform.l3.m03.graph-materialization-task` | 1.0 | L3-M04 | L3-M03 worker | DRAFT (L3-M04 absent) | `tests/layer3/contract/knowledge_graph/test_materialization_and_mapping_v1.py` |
+| `data-platform.l3.m03.semantic-mapping` | 1.0 | approved mapping owner | L3-M03 | DRAFT, disabled by default | `tests/layer3/contract/knowledge_graph/test_materialization_and_mapping_v1.py` |
 
 `scripts/verify_contracts.py --json` passed with 70 schemas (2026-11-20, adds the four L3-M02/M07 V2 DRAFT schemas and their examples). Unknown fields/versions fail closed;
 there is no compatibility promise for a future v2 until separate producer-consumer tests exist.
+
+The local L3-M03 contract lane passes 18 focused contract/unit tests. This does not activate the
+contracts: CP02 has no real L3-M04 authority and CP00/CP05 have no approved Neo4j evidence target.

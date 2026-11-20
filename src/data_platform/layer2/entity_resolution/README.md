@@ -61,3 +61,11 @@ joined to M04 by checksum.
 Batches and snapshots: encrypted object store; metadata, index and reviews:
 `layer2_processing.m05_*` (`l2m05_0001`, `l2w3_0001`, `l2w5_0001`). The Layer 5 entity explorer
 keeps gzip snapshots under `.runtime/layer2/l5-entity-explorer`.
+# L3 graph materialization consumer
+
+The V2 sealed-batch reader admits `L3-M03` as an additive consumer. A graph consumer must
+build its endpoint index only from snapshots returned by the same organization, batch ID,
+batch version, root checksum and complete cursor walk as each relation. Every source and target
+ID must resolve exactly once to a typed snapshot in that sealed batch. Missing, duplicated or
+cross-batch endpoints fail closed; consumers must not query private M05 persistence or select a
+newer snapshot. This adds no V2 identity or root semantics and preserves existing consumers.

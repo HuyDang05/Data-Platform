@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m03/graph-write-v1.schema.json",
+  "title": "GraphWritePortV1",
+  "oneOf": [
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/result"}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "org": {"type": "string", "minLength": 1, "maxLength": 64},
+    "entityType": {
+      "enum": ["CUSTOMER", "ORDER", "TICKET_COMPLAINT", "DOCUMENT_MENTION"]
+    },
+    "relationType": {
+      "enum": ["PLACED", "RAISED_BY", "CONCERNS_ORDER", "MENTIONS", "COREFERS_WITH", "MENTIONS_POLICY"]
+    },
+    "referenceReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_id", "receipt_checksum", "reference_set_root"],
+      "properties": {
+        "receipt_id": {"$ref": "#/$defs/text"},
+        "receipt_checksum": {"$ref": "#/$defs/sha256"},
+        "reference_set_root": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "entityVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_kind",
+        "stable_id",
+        "entity_type",
+        "snapshot_id",
+        "snapshot_version",
+        "snapshot_checksum",
+        "evidence_root",
+        "evidence_reference_ids",
+        "item_checksum"
+      ],
+      "properties": {
+        "object_kind": {"const": "ENTITY_VERSION"},
+        "stable_id": {"$ref": "#/$defs/text"},
+        "entity_type": {"$ref": "#/$defs/entityType"},
+        "snapshot_id": {"$ref": "#/$defs/sha256"},
+        "snapshot_version": {"type": "integer", "minimum": 1},
+        "snapshot_checksum": {"$ref": "#/$defs/sha256"},
+        "predecessor_snapshot_id": {
+          "oneOf": [{"type": "null"}, {"$ref": "#/$defs/sha256"}]
+        },
+        "evidence_root": {"$ref": "#/$defs/sha256"},
+        "evidence_reference_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/text"}
+        },
+        "item_checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "relationVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_kind",
+        "relation_id",
+        "relation_version",
+        "relation_type",
+        "source_stable_id",
+        "source_entity_type",
+        "target_stable_id",
+        "target_entity_type",
+        "relation_checksum",
+        "evidence_root",
+        "evidence_reference_ids",
+        "item_checksum"
+      ],
+      "properties": {
+        "object_kind": {"const": "RELATION_VERSION"},
+        "relation_id": {"$ref": "#/$defs/text"},
+        "relation_version": {"type": "integer", "minimum": 1},
+        "relation_type": {"$ref": "#/$defs/relationType"},
+        "source_stable_id": {"$ref": "#/$defs/text"},
+        "source_entity_type": {"$ref": "#/$defs/entityType"},
+        "target_stable_id": {"$ref": "#/$defs/text"},
+        "target_entity_type": {"$ref": "#/$defs/entityType"},
+        "relation_checksum": {"$ref": "#/$defs/sha256"},
+        "evidence_root": {"$ref": "#/$defs/sha256"},
+        "evidence_reference_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/text"}
+        },
+        "confidence_bp": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "valid_from": {"type": ["string", "null"], "format": "date-time"},
+        "valid_to": {"type": ["string", "null"], "format": "date-time"},
+        "item_checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "semanticBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_kind",
+        "artifact_id",
+        "logical_id",
+        "version",
+        "artifact_checksum",
+        "artifact_kind",
+        "disposition",
+        "support_coverage_bp",
+        "evidence_root",
+        "evidence_reference_ids",
+        "mapping_id",
+        "mapping_version",
+        "mapping_root",
+        "item_checksum"
+      ],
+      "properties": {
+        "object_kind": {"const": "SEMANTIC_BINDING"},
+        "artifact_id": {"$ref": "#/$defs/text"},
+        "logical_id": {"$ref": "#/$defs/text"},
+        "version": {"type": "integer", "minimum": 1},
+        "artifact_checksum": {"$ref": "#/$defs/sha256"},
+        "artifact_kind": {
+          "enum": ["ENTITY_MENTION", "SEMANTIC_CLAIM", "RELATIONSHIP_CLAIM", "DERIVED_ASSESSMENT", "SEMANTIC_METADATA", "ENRICHMENT_VALUE"]
+        },
+        "disposition": {"const": "ACCEPTED"},
+        "support_coverage_bp": {"const": 10000},
+        "evidence_root": {"$ref": "#/$defs/sha256"},
+        "evidence_reference_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/text"}
+        },
+        "applied_review_receipt_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 512},
+        "upstream_relation_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 512},
+        "mapping_id": {"$ref": "#/$defs/text"},
+        "mapping_version": {"type": "integer", "minimum": 1},
+        "mapping_root": {"$ref": "#/$defs/sha256"},
+        "item_checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "item": {
+      "oneOf": [
+        {"$ref": "#/$defs/entityVersion"},
+        {"$ref": "#/$defs/relationVersion"},
+        {"$ref": "#/$defs/semanticBinding"}
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "correlation_id",
+        "route_id",
+        "scope_key",
+        "manifest_id",
+        "manifest_version",
+        "manifest_checksum",
+        "group_kind",
+        "artifact_id",
+        "artifact_version",
+        "artifact_checksum",
+        "producer_module",
+        "owner_batch_root",
+        "page_key",
+        "page_number",
+        "page_checksum",
+        "expected_item_count",
+        "idempotency_key",
+        "reference_validation_receipt",
+        "root_profile",
+        "items"
+      ],
+      "properties": {
+        "contract": {"const": "data-platform.l3.m03.graph-write.v1"},
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "WRITE_GRAPH_PAGE"},
+        "organization_id": {"$ref": "#/$defs/org"},
+        "correlation_id": {"$ref": "#/$defs/text"},
+        "route_id": {"$ref": "#/$defs/text"},
+        "scope_key": {"$ref": "#/$defs/text"},
+        "manifest_id": {"$ref": "#/$defs/text"},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha256"},
+        "group_kind": {"enum": ["ENTITY_RESOLUTION", "SEMANTIC_ARTIFACTS"]},
+        "artifact_id": {"$ref": "#/$defs/text"},
+        "artifact_version": {"type": "integer", "minimum": 1},
+        "artifact_checksum": {"$ref": "#/$defs/sha256"},
+        "producer_module": {"enum": ["L2-M05", "L2-M06"]},
+        "owner_batch_root": {"$ref": "#/$defs/sha256"},
+        "page_key": {"$ref": "#/$defs/text"},
+        "page_number": {"type": "integer", "minimum": 1},
+        "page_checksum": {"$ref": "#/$defs/sha256"},
+        "expected_item_count": {"type": "integer", "minimum": 1, "maximum": 500},
+        "idempotency_key": {"type": "string", "minLength": 16, "maxLength": 512},
+        "reference_validation_receipt": {"$ref": "#/$defs/referenceReceipt"},
+        "root_profile": {"const": "L3-M03-GRAPH-ROOT-1"},
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {"$ref": "#/$defs/item"}
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity_versions", "relation_versions", "semantic_bindings", "memberships"],
+      "properties": {
+        "entity_versions": {"type": "integer", "minimum": 0, "maximum": 500},
+        "relation_versions": {"type": "integer", "minimum": 0, "maximum": 500},
+        "semantic_bindings": {"type": "integer", "minimum": 0, "maximum": 500},
+        "memberships": {"type": "integer", "minimum": 0, "maximum": 500}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "retryable", "safe_message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "L3-M03-INTEGRITY-CONFLICT",
+            "L3-M03-TENANT-MISMATCH",
+            "L3-M03-REFERENCE-GAP",
+            "L3-M03-EVIDENCE-GAP",
+            "L3-M03-ENDPOINT-MISSING",
+            "L3-M03-TYPE-DIRECTION-MISMATCH",
+            "L3-M03-MAPPING-UNKNOWN",
+            "L3-M03-SCHEMA-UNSUPPORTED",
+            "L3-M03-CHECKSUM-MISMATCH",
+            "L3-M03-GRAPH-UNAVAILABLE"
+          ]
+        },
+        "retryable": {"type": "boolean"},
+        "safe_message": {"type": "string", "minLength": 1, "maxLength": 512}
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "schema_version",
+        "message_type",
+        "organization_id",
+        "correlation_id",
+        "route_id",
+        "artifact_id",
+        "artifact_version",
+        "page_key",
+        "status",
+        "accepted_counts",
+        "inserted_counts",
+        "unchanged_counts",
+        "rejected_counts",
+        "item_root",
+        "page_checksum",
+        "root_profile",
+        "committed_at"
+      ],
+      "properties": {
+        "contract": {"const": "data-platform.l3.m03.graph-write-result.v1"},
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "GRAPH_PAGE_WRITE_RESULT"},
+        "organization_id": {"$ref": "#/$defs/org"},
+        "correlation_id": {"$ref": "#/$defs/text"},
+        "route_id": {"$ref": "#/$defs/text"},
+        "artifact_id": {"$ref": "#/$defs/text"},
+        "artifact_version": {"type": "integer", "minimum": 1},
+        "page_key": {"$ref": "#/$defs/text"},
+        "status": {"enum": ["COMMITTED", "UNCHANGED", "FAILED"]},
+        "accepted_counts": {"$ref": "#/$defs/counts"},
+        "inserted_counts": {"$ref": "#/$defs/counts"},
+        "unchanged_counts": {"$ref": "#/$defs/counts"},
+        "rejected_counts": {"$ref": "#/$defs/counts"},
+        "item_root": {"$ref": "#/$defs/sha256"},
+        "page_checksum": {"$ref": "#/$defs/sha256"},
+        "root_profile": {"const": "L3-M03-GRAPH-ROOT-1"},
+        "next_cursor": {"type": ["string", "null"], "maxLength": 4096},
+        "artifact_state": {"enum": ["MATERIALIZING", "VERIFIED", "FAILED_INTEGRITY"]},
+        "error": {
+          "oneOf": [{"type": "null"}, {"$ref": "#/$defs/error"}]
+        },
+        "committed_at": {"type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

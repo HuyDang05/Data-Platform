@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m03/graph-materialization-task-v1.schema.json",
+  "title": "GraphMaterializationTaskV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "schema_version",
+    "message_type",
+    "route_id",
+    "organization_id",
+    "correlation_id",
+    "scope_key",
+    "manifest_id",
+    "manifest_version",
+    "manifest_checksum",
+    "group_kind",
+    "artifact_id",
+    "artifact_version",
+    "artifact_checksum",
+    "producer_module",
+    "reference_validation_receipt",
+    "deadline_at"
+  ],
+  "properties": {
+    "contract": {"const": "data-platform.l3.m03.materialization-task.v1"},
+    "schema_version": {"const": "1.0"},
+    "message_type": {"const": "MATERIALIZE_GRAPH_ARTIFACT"},
+    "route_id": {"$ref": "#/$defs/text"},
+    "organization_id": {"$ref": "#/$defs/org"},
+    "correlation_id": {"$ref": "#/$defs/text"},
+    "scope_key": {"$ref": "#/$defs/text"},
+    "manifest_id": {"$ref": "#/$defs/text"},
+    "manifest_version": {"type": "integer", "minimum": 1},
+    "manifest_checksum": {"$ref": "#/$defs/sha256"},
+    "group_kind": {"enum": ["ENTITY_RESOLUTION", "SEMANTIC_ARTIFACTS"]},
+    "artifact_id": {"$ref": "#/$defs/text"},
+    "artifact_version": {"type": "integer", "minimum": 1},
+    "artifact_checksum": {"$ref": "#/$defs/sha256"},
+    "producer_module": {"enum": ["L2-M05", "L2-M06"]},
+    "reference_validation_receipt": {"$ref": "#/$defs/receipt"},
+    "start_cursor": {"type": ["string", "null"], "maxLength": 4096},
+    "deadline_at": {"type": "string", "format": "date-time"},
+    "attempt": {"type": "integer", "minimum": 1, "maximum": 10}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "org": {"type": "string", "minLength": 1, "maxLength": 64},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_id", "receipt_checksum", "reference_set_root"],
+      "properties": {
+        "receipt_id": {"$ref": "#/$defs/text"},
+        "receipt_checksum": {"$ref": "#/$defs/sha256"},
+        "reference_set_root": {"$ref": "#/$defs/sha256"}
+      }
+    }
+  }
+}
