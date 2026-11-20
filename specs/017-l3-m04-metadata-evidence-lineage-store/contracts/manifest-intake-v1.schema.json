@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m04/manifest-intake-v1.schema.json",
+  "title": "ManifestIntakeV1",
+  "oneOf": [{"$ref": "#/$defs/request"}, {"$ref": "#/$defs/result"}],
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "schema_version", "message_type", "organization_id", "correlation_id", "trigger", "manifest_id", "manifest_version", "manifest_checksum"],
+      "properties": {
+        "contract": {"const": "data-platform.l3.m04.manifest-intake.v1"},
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "INTAKE_PUBLISHED_MANIFEST"},
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "correlation_id": {"$ref": "#/$defs/text"},
+        "trigger": {"enum": ["EVENT", "RECONCILIATION", "RESYNC", "REBUILD_TEST"]},
+        "event_id": {"type": ["string", "null"], "maxLength": 128},
+        "manifest_id": {"$ref": "#/$defs/text"},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha"},
+        "idempotency_key": {"$ref": "#/$defs/text"},
+        "requested_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "schema_version", "message_type", "organization_id", "correlation_id", "manifest_id", "manifest_version", "manifest_checksum", "job_id", "status"],
+      "properties": {
+        "contract": {"const": "data-platform.l3.m04.manifest-intake-result.v1"},
+        "schema_version": {"const": "1.0"},
+        "message_type": {"const": "MANIFEST_INTAKE_RESULT"},
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "correlation_id": {"$ref": "#/$defs/text"},
+        "manifest_id": {"$ref": "#/$defs/text"},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha"},
+        "job_id": {"$ref": "#/$defs/text"},
+        "status": {"enum": ["REGISTERED", "UNCHANGED", "CONFLICT", "REJECTED"]},
+        "error_code": {"type": ["string", "null"], "maxLength": 128}
+      }
+    }
+  }
+}

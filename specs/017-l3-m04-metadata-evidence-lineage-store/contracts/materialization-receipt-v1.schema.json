@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l3/m04/materialization-receipt-v1.schema.json",
+  "title": "MaterializationReceiptV1",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "schema_version", "organization_id", "receipt_id", "receipt_checksum", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "manifest_completeness", "state", "required_entry_count", "verified_entry_count", "failed_entry_count", "omissions", "store_results", "reference_root", "evidence_root", "lineage_root", "started_at"],
+  "properties": {
+    "contract": {"const": "data-platform.l3.m04.materialization-receipt.v1"},
+    "schema_version": {"const": "1.0"},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "receipt_id": {"$ref": "#/$defs/text"}, "receipt_checksum": {"$ref": "#/$defs/sha"},
+    "scope_key": {"$ref": "#/$defs/text"}, "manifest_id": {"$ref": "#/$defs/text"},
+    "manifest_version": {"type": "integer", "minimum": 1}, "manifest_checksum": {"$ref": "#/$defs/sha"},
+    "manifest_completeness": {"enum": ["COMPLETE", "PARTIAL"]},
+    "state": {"enum": ["PENDING", "PARTIAL_FAILED", "FAILED_INTEGRITY", "COMPLETED", "REVOKED"]},
+    "required_entry_count": {"type": "integer", "minimum": 0}, "verified_entry_count": {"type": "integer", "minimum": 0},
+    "failed_entry_count": {"type": "integer", "minimum": 0},
+    "omissions": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "store_results": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/store"}},
+    "reference_root": {"$ref": "#/$defs/sha"}, "evidence_root": {"$ref": "#/$defs/sha"},
+    "lineage_root": {"$ref": "#/$defs/sha"}, "correlation_id": {"$ref": "#/$defs/text"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": ["string", "null"], "format": "date-time"},
+    "safe_errors": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 128}}
+  },
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "store": {"type": "object", "additionalProperties": false, "required": ["store_module", "state", "item_count", "item_root"], "properties": {"store_module": {"enum": ["L3-M01", "L3-M02", "L3-M03"]}, "state": {"enum": ["NOT_APPLICABLE", "PENDING", "VERIFIED", "FAILED"]}, "item_count": {"type": "integer", "minimum": 0}, "item_root": {"$ref": "#/$defs/sha"}, "projection_version": {"type": ["integer", "null"], "minimum": 0}}}
+  }
+}
