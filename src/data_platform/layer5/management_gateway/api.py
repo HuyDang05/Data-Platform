@@ -10,8 +10,14 @@ from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from .api_v2 import router as layer2_quality_v2_router
-from .application import GatewayService, GatewayUnavailable
-from .contracts import CommandRequest, Page
+from .application import GatewayService, GatewayUnavailable, Layer3OperationsFacade
+from .contracts import (
+    CommandRequest,
+    Layer3ResyncAccepted,
+    Layer3ResyncRequest,
+    Layer3StatusView,
+    Page,
+)
 from .domain import require_page_size
 from .layer2_capabilities import project_layer2_capabilities
 from .layer2_quality_runtime import Layer2QualityRuntime
@@ -39,6 +45,16 @@ def _layer2_service(request: Request) -> Layer2ManagementFacade:
 
 
 Layer2Service = Annotated[Layer2ManagementFacade, Depends(_layer2_service)]
+
+
+def _layer3_service(request: Request) -> Layer3OperationsFacade:
+    service = getattr(request.app.state, "layer3_operations", None)
+    if not isinstance(service, Layer3OperationsFacade):
+        raise GatewayUnavailable("LAYER3_M04_UNAVAILABLE", "Layer 3 catalog is unavailable", 503)
+    return service
+
+
+Layer3Service = Annotated[Layer3OperationsFacade, Depends(_layer3_service)]
 
 
 def _actor(principal_id: str, roles: str, allowed_roles: frozenset[str]) -> str:
@@ -69,6 +85,42 @@ def create_management_router() -> APIRouter:
             quality.capability_snapshot() if isinstance(quality, Layer2QualityRuntime) else None
         )
         return project_layer2_capabilities(service.capability_snapshot(), quality_snapshot)
+
+    @router.get("/layer3/status", response_model=Layer3StatusView)
+    def layer3_status(
+        service: Layer3Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        correlation_id: Annotated[str, Header(alias="X-Correlation-ID")],
+    ) -> Layer3StatusView:
+        actor = _actor(principal_id, roles, frozenset({"OPERATOR", "AUDITOR", "DATA_STEWARD"}))
+        return service.status(
+            organization_id=organization_id,
+            principal_id=actor,
+            correlation_id=correlation_id,
+        )
+
+    @router.post("/layer3/resync", response_model=Layer3ResyncAccepted, status_code=202)
+    def layer3_resync(
+        service: Layer3Service,
+        payload: Layer3ResyncRequest,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        correlation_id: Annotated[str, Header(alias="X-Correlation-ID")],
+        idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    ) -> Layer3ResyncAccepted:
+        actor = _actor(principal_id, roles, frozenset({"OPERATOR"}))
+        if not idempotency_key.strip() or len(idempotency_key) > 512:
+            raise GatewayUnavailable("MANAGEMENT_INVALID_IDEMPOTENCY_KEY", "invalid key", 422)
+        return service.resync(
+            organization_id=organization_id,
+            principal_id=actor,
+            correlation_id=correlation_id,
+            idempotency_key=idempotency_key,
+            payload=payload,
+        )
 
     @router.post("/layer2/m07/chunks/read")
     def m07_chunk_metadata(

@@ -36,3 +36,29 @@ class CommandRequest(StrictModel):
 class AcceptedCommand(StrictModel):
     resource_id: UUID
     status: Literal["QUEUED"] = "QUEUED"
+
+
+class Layer3StatusView(StrictModel):
+    capability: Literal[
+        "NOT_CONFIGURED", "NOT_MIGRATED", "WAITING_FOR_DEPENDENCY", "DEGRADED", "AVAILABLE"
+    ]
+    queue_depth: int = Field(ge=0)
+    retryable_jobs: int = Field(ge=0)
+    integrity_failures: int = Field(ge=0)
+    publish_to_receipt_lag_ms: int | None = Field(default=None, ge=0)
+    publish_to_current_lag_ms: int | None = Field(default=None, ge=0)
+    store_health: dict[str, Literal["NOT_CONFIGURED", "UP", "DEGRADED", "DOWN"]]
+    safe_error_codes: tuple[str, ...] = ()
+
+
+class Layer3ResyncRequest(StrictModel):
+    mode: Literal["VERIFY_ONLY", "REPAIR", "REBUILD_TEST"]
+    reason_code: str = Field(min_length=1, max_length=128)
+    scope_key: str | None = Field(default=None, max_length=512)
+    manifest_id: str | None = Field(default=None, max_length=512)
+
+
+class Layer3ResyncAccepted(StrictModel):
+    resync_id: str
+    state: Literal["ACCEPTED", "RUNNING", "COMPLETED", "FAILED", "REBUILD_NOT_POSSIBLE"]
+    safe_error_code: str | None = None

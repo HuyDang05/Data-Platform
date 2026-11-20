@@ -11,7 +11,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -184,7 +184,10 @@ from data_platform.layer2.quality_inputs import (
     QualityRunInputReader,
     SemanticReviewOwnerAdapter,
 )
-from data_platform.layer2.quality_review.composition import build_thesis_quality_runtime
+from data_platform.layer2.quality_review.composition import (
+    build_thesis_quality_runtime,
+    compose_m08,
+)
 from data_platform.layer2.quality_review.infrastructure.db.unit_of_work import (
     SqlAlchemyUnitOfWork,
 )
@@ -228,13 +231,25 @@ from data_platform.layer2.worker_registry import (
     register_layer2_step_workers,
 )
 from data_platform.layer3.composition import Layer3Composition, build_layer3_composition
+from data_platform.layer3.metadata_lineage.composition import compose_metadata_lineage
+from data_platform.layer3.metadata_lineage.infrastructure.adapters.m08_manifest import (
+    M08ManifestAdapter,
+)
+from data_platform.layer3.metadata_lineage.infrastructure.audit import (
+    AllowlistedPurposeAuthorizer,
+)
+from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import build_catalog_runtime
+from data_platform.layer3.metadata_lineage.workers import register as register_metadata_lineage
 from data_platform.layer5.management_gateway.api import (
     create_layer2_quality_v2_router,
     create_management_router,
     gateway_error_response,
 )
 from data_platform.layer5.management_gateway.api_v2 import TrustedPrincipalMiddleware
-from data_platform.layer5.management_gateway.application import GatewayUnavailable
+from data_platform.layer5.management_gateway.application import (
+    GatewayUnavailable,
+    Layer3OperationsFacade,
+)
 from data_platform.layer5.management_gateway.layer2_quality_runtime import Layer2QualityRuntime
 from data_platform.layer5.management_gateway.layer2_runtime import (
     CONSUME_MANIFEST_TASK,
@@ -252,7 +267,7 @@ from data_platform.shared.observability.logging import configure_logging
 logger = logging.getLogger(__name__)
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
-    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001"}
+    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001", "l3m04_0001"}
 )
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
@@ -1528,23 +1543,16 @@ def build_runtime(
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
     migration = CheckMigration(CombinedMigrationHeadReader(database.engine), runtime_build)
+    catalog_runtime = build_catalog_runtime(None)
+    if runtime_settings.enable_layer3_catalog_runtime:
+        catalog_runtime = build_catalog_runtime(
+            runtime_settings.catalog_database_url().render_as_string(hide_password=False),
+            pool_size=runtime_settings.layer3_catalog_pool_size,
+            max_overflow=runtime_settings.layer3_catalog_max_overflow,
+        )
     layer3 = build_layer3_composition(
         settings=runtime_settings,
         session_factory=database.session_factory,
-    )
-    health = GetHealth(
-        operational_database_probe=OperationalDatabaseProbe(database.engine),
-        migration_probe=MigrationCompatibilityProbe(migration),
-        broker_probe=RedisPingProbe(
-            runtime_settings.broker_connection_url(),
-            timeout_seconds=runtime_settings.health_check_timeout_seconds,
-        ),
-        build=runtime_build,
-        clock=runtime_clock,
-        check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
-        overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
-        layer3_curated_status=layer3.status,
-        layer3_graph_status=layer3.graph_status,
     )
     layer1 = build_layer1_composition(
         database=database,
@@ -1562,6 +1570,7 @@ def build_runtime(
         layer2_extended_modules,
     )
     layer2_quality = None
+    m08_manifest_reader = None
     if layer2 is not None:
         if layer2.publication is None:
             raise ValueError("durable Layer 2 publication runtime is required")
@@ -1606,6 +1615,42 @@ def build_runtime(
             m08_uow,
             publication_bridge=final_bridge,
         )
+        m08_manifest_reader = M08ManifestAdapter(
+            compose_m08(profile=runtime_settings.profile, uow_factory=m08_uow).manifest_reader
+        )
+    cursor_signing_key = (
+        runtime_settings.layer3_catalog_cursor_secret().get_secret_value().encode()
+        if runtime_settings.enable_layer3_catalog_runtime
+        else None
+    )
+    metadata_lineage = compose_metadata_lineage(
+        catalog_runtime,
+        manifest_reader=m08_manifest_reader,
+        authorizer=AllowlistedPurposeAuthorizer(),
+        cursor_signing_key=cursor_signing_key,
+    )
+    layer3 = replace(
+        layer3,
+        catalog_status=metadata_lineage.status,
+        metadata_lineage=metadata_lineage,
+    )
+    if metadata_lineage.status == "AVAILABLE":
+        register_metadata_lineage(celery, metadata_lineage)
+    health = GetHealth(
+        operational_database_probe=OperationalDatabaseProbe(database.engine),
+        migration_probe=MigrationCompatibilityProbe(migration),
+        broker_probe=RedisPingProbe(
+            runtime_settings.broker_connection_url(),
+            timeout_seconds=runtime_settings.health_check_timeout_seconds,
+        ),
+        build=runtime_build,
+        clock=runtime_clock,
+        check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
+        overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
+        layer3_curated_status=layer3.status,
+        layer3_graph_status=layer3.graph_status,
+        layer3_catalog_status=layer3.catalog_status,
+    )
     return RuntimeContainer(
         settings=runtime_settings,
         clock=runtime_clock,
@@ -1675,6 +1720,16 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.management_gateway = runtime.layer1.management_gateway
     app.state.layer2_management = runtime.layer2_management
     app.state.layer2_quality_runtime = runtime.layer2_quality
+    if (
+        runtime.layer3 is not None
+        and runtime.layer3.metadata_lineage is not None
+        and runtime.layer3.metadata_lineage.read_status is not None
+        and runtime.layer3.metadata_lineage.resync_manifest is not None
+    ):
+        app.state.layer3_operations = Layer3OperationsFacade(
+            runtime.layer3.metadata_lineage.read_status,
+            runtime.layer3.metadata_lineage.resync_manifest,
+        )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())
     if runtime.layer2_quality is not None:

@@ -11,7 +11,12 @@ from typing import Any, NoReturn, Protocol, cast
 from uuid import UUID
 
 from data_platform.layer1.connector_adapters.application.catalog import ConnectorCatalogService
+from data_platform.layer3.metadata_lineage.public.v1 import (
+    ResyncCommandV1,
+    StatusQueryV1,
+)
 
+from .contracts import Layer3ResyncAccepted, Layer3ResyncRequest, Layer3StatusView
 from .domain import sanitize_projection
 
 
@@ -428,3 +433,63 @@ class GatewayService:
         raise GatewayUnavailable(
             "MANAGEMENT_DEPENDENCY_FAILED", "management operation failed", 503
         ) from error
+
+
+class Layer3OperationsFacade:
+    """Safe L5 projection over the M04 public status/resync use cases."""
+
+    def __init__(self, status_reader: Any, resync_writer: Any) -> None:
+        self._status_reader = status_reader
+        self._resync_writer = resync_writer
+
+    def status(
+        self, *, organization_id: str, principal_id: str, correlation_id: str
+    ) -> Layer3StatusView:
+        try:
+            result = self._status_reader.execute(
+                StatusQueryV1(
+                    organization_id=organization_id,
+                    principal_id=principal_id,
+                    correlation_id=correlation_id,
+                    purpose_code="OPERATIONS_STATUS",
+                )
+            )
+            excluded = {"contract", "schema_version", "organization_id", "correlation_id"}
+            return Layer3StatusView.model_validate(result.model_dump(exclude=excluded))
+        except Exception as error:
+            if getattr(error, "code", None) == "L3-M04-DENIED":
+                raise GatewayUnavailable(
+                    "MANAGEMENT_FORBIDDEN", "operation is forbidden", 403
+                ) from error
+            GatewayService._raise_safe(error)
+
+    def resync(
+        self,
+        *,
+        organization_id: str,
+        principal_id: str,
+        correlation_id: str,
+        idempotency_key: str,
+        payload: Layer3ResyncRequest,
+    ) -> Layer3ResyncAccepted:
+        try:
+            result = self._resync_writer.execute(
+                ResyncCommandV1.model_validate(
+                    {
+                        "organization_id": organization_id,
+                        "principal_id": principal_id,
+                        "correlation_id": correlation_id,
+                        "purpose_code": "OPERATIONS_RESYNC",
+                        "idempotency_key": idempotency_key,
+                        **payload.model_dump(exclude_none=True),
+                    }
+                )
+            )
+            excluded = {"contract", "schema_version", "organization_id", "correlation_id"}
+            return Layer3ResyncAccepted.model_validate(result.model_dump(exclude=excluded))
+        except Exception as error:
+            if getattr(error, "code", None) == "L3-M04-DENIED":
+                raise GatewayUnavailable(
+                    "MANAGEMENT_FORBIDDEN", "operation is forbidden", 403
+                ) from error
+            GatewayService._raise_safe(error)
