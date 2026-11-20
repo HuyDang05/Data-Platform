@@ -33,6 +33,14 @@ from data_platform.layer1.contracts.v2 import (
     FileByteChunkV2,
     FileReadHandleV2,
 )
+from data_platform.layer2.chunking_embedding.public.v2 import (
+    ChunkMaterializationPageV2,
+    EmbeddingRowPageV2,
+    EmbeddingSetMaterializationV2,
+    LexicalProfileMaterializationV2,
+    MaterializationPayloadV2,
+    MaterializationRequestV2,
+)
 from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     IngestionCheckpointV1,
     RawEnvelopeBatchReadRequestV1,
@@ -68,6 +76,14 @@ from data_platform.layer3.curated_store.public.v1 import (
     CuratedWriteRequestV1,
     CuratedWriteResultV1,
 )
+from data_platform.layer3.vector_index.public.v1 import (
+    VectorSearchRequestV1,
+    VectorSearchResponseV1,
+    VectorVisibilityCommandV1,
+    VectorVisibilityResultV1,
+    VectorWriteRequestV1,
+    VectorWriteResultV1,
+)
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +98,7 @@ L2_M03_CONTRACT_ROOT = (
     PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
 )
 L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "014-l3-m01-curated-data-store" / "contracts"
+L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "015-l3-m02-vector-index" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -467,6 +484,68 @@ def _validate_l3_m01_candidates() -> int:
     return len(schemas)
 
 
+def _validate_l3_m02_candidates() -> int:
+    schemas = {
+        path.name: _json_object(path) for path in sorted(L3_M02_CONTRACT_ROOT.glob("*.schema.json"))
+    }
+    registry: Registry[Any] = Registry()
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
+    bindings: Mapping[str, tuple[str, Mapping[str, type[BaseModel]]]] = {
+        "vector-write-v1.schema.json": (
+            "vector-write-v1.json",
+            {
+                "chunk_page": VectorWriteRequestV1,
+                "dense_page": VectorWriteRequestV1,
+                "replay": VectorWriteResultV1,
+                "checksum_conflict": VectorWriteResultV1,
+            },
+        ),
+        "vector-search-v1.schema.json": (
+            "vector-search-v1.json",
+            {
+                "dense": VectorSearchRequestV1,
+                "lexical_pinned": VectorSearchRequestV1,
+                "ok": VectorSearchResponseV1,
+                "denied": VectorSearchResponseV1,
+            },
+        ),
+        "vector-visibility-v1.schema.json": (
+            "vector-visibility-v1.json",
+            {
+                "activate": VectorVisibilityCommandV1,
+                "applied": VectorVisibilityResultV1,
+                "stale_head": VectorVisibilityResultV1,
+                "revoke": VectorVisibilityCommandV1,
+            },
+        ),
+    }
+    for schema_name, (example_name, runtime) in bindings.items():
+        examples = _json_object(L3_M02_CONTRACT_ROOT / "examples" / example_name)
+        validator = Draft202012Validator(
+            schemas[schema_name], registry=registry, format_checker=FormatChecker()
+        )
+        for key, model in runtime.items():
+            example = examples[key]
+            validator.validate(example)
+            model.model_validate(example)
+    # The M07 V2 candidate is runtime-addressable: every schema message has a strict DTO.
+    m07 = schemas["m07-materialization-reader-v2.schema.json"]["$defs"]
+    m07_models: Mapping[str, type[BaseModel]] = {
+        "request": MaterializationRequestV2,
+        "chunkPage": ChunkMaterializationPageV2,
+        "embeddingSet": EmbeddingSetMaterializationV2,
+        "embeddingPage": EmbeddingRowPageV2,
+        "payload": MaterializationPayloadV2,
+        "lexicalProfile": LexicalProfileMaterializationV2,
+    }
+    for definition, m07_model in m07_models.items():
+        if set(m07[definition]["properties"]) != set(m07_model.model_fields):
+            raise ContractViolation(f"M07 V2 {definition} schema/DTO fields differ")
+    return len(schemas)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -482,6 +561,7 @@ def verify_contracts() -> ContractReport:
     l2_m02_schema_count = _validate_l2_m02_candidates()
     l2_m03_schema_count = _validate_l2_m03_candidates()
     l3_m01_schema_count = _validate_l3_m01_candidates()
+    l3_m02_schema_count = _validate_l3_m02_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -514,6 +594,7 @@ def verify_contracts() -> ContractReport:
             + l2_m02_schema_count
             + l2_m03_schema_count
             + l3_m01_schema_count
+            + l3_m02_schema_count
         ),
     )
 

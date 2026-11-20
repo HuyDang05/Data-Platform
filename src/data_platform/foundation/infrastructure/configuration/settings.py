@@ -139,6 +139,15 @@ class EnvironmentConfiguration(BaseSettings):
     layer3_curated_max_overflow: int = Field(default=2, ge=0, le=20)
     layer3_curated_page_limit: int = Field(default=500, ge=100, le=500)
     layer3_curated_statement_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    # L3-M02 Vector Index (pgvector). Off by default; HNSW stays off until CP00/CP04 gates pass.
+    enable_layer3_vector_runtime: bool = False
+    layer3_vector_pool_size: int = Field(default=2, ge=1, le=20)
+    layer3_vector_max_overflow: int = Field(default=2, ge=0, le=20)
+    layer3_vector_page_limit: int = Field(default=500, ge=100, le=500)
+    layer3_vector_writer_role: str | None = Field(default=None, pattern=r"^[a-z_][a-z0-9_]{2,62}$")
+    layer3_vector_reader_role: str | None = Field(default=None, pattern=r"^[a-z_][a-z0-9_]{2,62}$")
+    layer3_vector_hnsw_parity_gate_passed: bool = False
+    layer3_vector_hnsw_ef_search: int = Field(default=100, ge=10, le=1000)
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
@@ -410,4 +419,8 @@ class EnvironmentConfiguration(BaseSettings):
 
     def curated_database_url(self) -> URL:
         """M01 uses the managed file-backed database credential without exposing it."""
+        return self.operational_database_url()
+
+    def vector_database_url(self) -> URL:
+        """M02 uses the managed database credential; roles are selected per transaction."""
         return self.operational_database_url()

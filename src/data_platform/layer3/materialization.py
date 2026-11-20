@@ -1,6 +1,11 @@
-"""Bounded group routing for exact M04/M05/M06 materialization pages."""
+"""Bounded group routing for exact M04-resolved materialization pages.
 
-from collections.abc import Callable
+M01 keeps M04/M05/M06 groups; M02 receives exactly the M07 ``CHUNK_SETS``/``EMBEDDING_SETS``
+entries. Routing never selects a manifest head; it only dispatches an already-exact route.
+"""
+
+from collections.abc import Callable, Mapping
+from typing import Literal
 
 from data_platform.layer3.curated_store.public.v1 import (
     CuratedWritePortV1,
@@ -14,6 +19,19 @@ _GROUP_OWNER = {
     "ENTITY_RESOLUTION": "L2-M05",
     "SEMANTIC_ARTIFACTS": "L2-M06",
 }
+VECTOR_GROUPS = frozenset({"CHUNK_SETS", "EMBEDDING_SETS"})
+_MODULE_FOR_GROUP: dict[str, Literal["L3-M01", "L3-M02"]] = {
+    **dict.fromkeys(_GROUP_OWNER, "L3-M01"),
+    **dict.fromkeys(VECTOR_GROUPS, "L3-M02"),
+}
+
+
+def owning_module(group_kind: str) -> Literal["L3-M01", "L3-M02"]:
+    """Layer 3 module that materializes one M08 group; unknown groups fail closed."""
+    try:
+        return _MODULE_FOR_GROUP[group_kind]
+    except KeyError as error:
+        raise ValueError("manifest group has no Layer 3 owner") from error
 
 
 class MaterializationRouter:
@@ -37,4 +55,22 @@ class MaterializationRouter:
         return result
 
 
-__all__ = ["MaterializationRouter"]
+class VectorMaterializationDispatcher:
+    """Send an exact M04 vector route to the M02 worker entry point (enqueue or direct run)."""
+
+    def __init__(self, submit: Callable[[Mapping[str, object]], object]) -> None:
+        self._submit = submit
+
+    def dispatch(self, route_message: Mapping[str, object]) -> object:
+        group = str(route_message.get("group_kind"))
+        if owning_module(group) != "L3-M02" or route_message.get("producer_module") != "L2-M07":
+            raise ValueError("only L2-M07 CHUNK_SETS/EMBEDDING_SETS routes go to L3-M02")
+        return self._submit(route_message)
+
+
+__all__ = [
+    "VECTOR_GROUPS",
+    "MaterializationRouter",
+    "VectorMaterializationDispatcher",
+    "owning_module",
+]

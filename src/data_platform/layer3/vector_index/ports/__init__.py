@@ -1,0 +1,62 @@
+from .audit import AuditEvent, AuditSink, Clock
+from .materialization_reader import OwnerRootVerifier, VectorPageSource
+from .metadata_authority import (
+    CheckpointPort,
+    CompletedReceipt,
+    CompletedReceiptPort,
+    DurableCheckpoint,
+    MaterializationRoute,
+    ReferenceValidationPort,
+    ReferenceValidationResult,
+)
+from .repositories import (
+    ArtifactItem,
+    HitMetadata,
+    PageCommitResult,
+    PageContent,
+    ReconciliationRepository,
+    SearchReadRepository,
+    StoredProfile,
+    VectorWriteRepository,
+    VisibilityRepository,
+)
+from .search import (
+    CapabilityState,
+    DenseMode,
+    DenseSearchExecutor,
+    LexicalSearchExecutor,
+    RankedResult,
+    ScoredChunk,
+    SearchScope,
+)
+
+__all__ = [
+    "ArtifactItem",
+    "AuditEvent",
+    "AuditSink",
+    "CapabilityState",
+    "CheckpointPort",
+    "Clock",
+    "CompletedReceipt",
+    "CompletedReceiptPort",
+    "DenseMode",
+    "DenseSearchExecutor",
+    "DurableCheckpoint",
+    "HitMetadata",
+    "LexicalSearchExecutor",
+    "MaterializationRoute",
+    "OwnerRootVerifier",
+    "PageCommitResult",
+    "PageContent",
+    "RankedResult",
+    "ReconciliationRepository",
+    "ReferenceValidationPort",
+    "ReferenceValidationResult",
+    "ScoredChunk",
+    "SearchReadRepository",
+    "SearchScope",
+    "StoredProfile",
+    "VectorPageSource",
+    "VectorWriteRepository",
+    "VisibilityRepository",
+]

@@ -304,6 +304,17 @@ class SqlLayer3CuratedMigrationHeadReader(SqlMigrationHeadReader):
         )
 
 
+class SqlLayer3VectorMigrationHeadReader(SqlMigrationHeadReader):
+    """Read the independent L3-M02 vector head (opt-in; see ``Layer3VectorMigrationRunner``)."""
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(
+            engine,
+            version_table="alembic_version_l3_m02",
+            version_table_schema="layer3_vector",
+        )
+
+
 class CombinedMigrationHeadReader:
     """Return the exact supported heads across independent namespaces."""
 
@@ -382,6 +393,31 @@ class Layer3CuratedMigrationRunner(MigrationRunner):
             version_table="alembic_version_l3_m01",
             version_table_schema="layer3_curated",
             owner_label="Layer 3 M01 Curated Data Store",
+        )
+
+
+class Layer3VectorMigrationRunner(MigrationRunner):
+    """Run the isolated L3-M02 vector chain (``layer3_vector.alembic_version_l3_m02``).
+
+    Opt-in: it requires the pgvector extension, so it is not part of ``OrderedMigrationRunner``
+    and its head joins the supported set only after the CP00 capability gate passes.
+    """
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            engine,
+            alembic_config_path=Path("alembic-layer3-vector.ini"),
+            lock_timeout_seconds=lock_timeout_seconds,
+            overall_timeout_seconds=overall_timeout_seconds,
+            version_table="alembic_version_l3_m02",
+            version_table_schema="layer3_vector",
+            owner_label="Layer 3 M02 Vector Index",
         )
 
 

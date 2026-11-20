@@ -92,6 +92,7 @@ markers = [
     "security: authentication, isolation, redaction, and secret tests",
     "architecture: dependency direction and module boundary tests",
     "e2e: complete foundation smoke workflow tests",
+    "performance: latency/quality budget suites (real-target lanes report BLOCKED)",
 ]
 
 [tool.coverage.run]

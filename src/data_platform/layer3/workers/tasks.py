@@ -1,4 +1,4 @@
-"""Idempotent bounded Layer 3 materialization worker registration."""
+"""Idempotent bounded Layer 3 materialization worker registration (M01 curated + M02 vector)."""
 
 from collections.abc import Mapping
 
@@ -6,9 +6,21 @@ from celery import Celery
 
 from data_platform.layer3.curated_store.public.v1 import CuratedWriteRequestV1
 from data_platform.layer3.materialization import MaterializationRouter
+from data_platform.layer3.vector_index.workers import (
+    VECTOR_MATERIALIZATION_QUEUE,
+    VECTOR_MATERIALIZATION_TASK,
+    VECTOR_TASK_PAYLOAD,
+    register_vector_materialization_task,
+)
 
 MATERIALIZATION_TASK = "layer3.materialization.v1"
 MATERIALIZATION_QUEUE = "layer3.materialization.v1"
+
+#: Worker name → accepted payload contract, for every Layer 3 task.
+LAYER3_TASK_PAYLOADS: dict[str, str] = {
+    MATERIALIZATION_TASK: "data-platform.l3.m01.curated-write.v1",
+    VECTOR_MATERIALIZATION_TASK: VECTOR_TASK_PAYLOAD,
+}
 
 
 def register_layer3_materialization_task(
@@ -47,7 +59,11 @@ def register_layer3_materialization_task(
 
 
 __all__ = [
+    "LAYER3_TASK_PAYLOADS",
     "MATERIALIZATION_QUEUE",
     "MATERIALIZATION_TASK",
+    "VECTOR_MATERIALIZATION_QUEUE",
+    "VECTOR_MATERIALIZATION_TASK",
     "register_layer3_materialization_task",
+    "register_vector_materialization_task",
 ]
