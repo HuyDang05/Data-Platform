@@ -134,6 +134,11 @@ class EnvironmentConfiguration(BaseSettings):
     enable_layer2_production_index: bool = False
     enable_layer2_recovery_worker: bool = False
     enable_layer2_observability: bool = False
+    enable_layer3_curated_runtime: bool = False
+    layer3_curated_pool_size: int = Field(default=2, ge=1, le=20)
+    layer3_curated_max_overflow: int = Field(default=2, ge=0, le=20)
+    layer3_curated_page_limit: int = Field(default=500, ge=100, le=500)
+    layer3_curated_statement_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
@@ -402,3 +407,7 @@ class EnvironmentConfiguration(BaseSettings):
             port=self.operational_identity.port,
             database=self.operational_identity.database,
         )
+
+    def curated_database_url(self) -> URL:
+        """M01 uses the managed file-backed database credential without exposing it."""
+        return self.operational_database_url()

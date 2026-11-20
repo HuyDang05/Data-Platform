@@ -75,6 +75,7 @@ LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
         1,
     ),
     ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
+    ("layer3", "layer3.materialization.v1", 1),
 )
 
 

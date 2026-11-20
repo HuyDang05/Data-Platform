@@ -18,6 +18,7 @@ LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "layer1_m01": "l1m01_0001",
     "layer1_m03": "l1m03_0002",
     "layer2_processing": "l2w5_0001",
+    "layer3_curated": "l3m01_0001",
 }
 
 
@@ -87,6 +88,9 @@ class HealthScope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     worker_execution_checked: Literal[False]
+    layer3_curated_status: Literal["NOT_CONFIGURED", "WAITING_FOR_L3_M04", "AVAILABLE"] = (
+        "NOT_CONFIGURED"
+    )
 
 
 class HealthObservation(BaseModel):

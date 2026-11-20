@@ -44,7 +44,7 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
     ]
 
     assert len([item for item in queue_arguments if "document-extraction" in item]) == 2
-    assert len(workers) == 8
+    assert len(workers) == 9
     assert len([item for item in queue_arguments if "normalization" in item]) == 1
     assert len([item for item in queue_arguments if "entity-resolution" in item]) == 1
     assert len([item for item in queue_arguments if "m02.nosql-ingestion.v1" in item]) == 1
@@ -101,7 +101,7 @@ def test_management_entrypoint_rejects_workers_above_redis_client_limit(
     module = _entrypoint_module()
     monkeypatch.setenv("DATA_PLATFORM_BROKER_MAX_CLIENTS", "30")
 
-    with pytest.raises(RuntimeError, match="Redis client total 38 exceeds"):
+    with pytest.raises(RuntimeError, match="Redis client total 42 exceeds"):
         module.worker_commands()
 
 

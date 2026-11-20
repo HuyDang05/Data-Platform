@@ -227,6 +227,7 @@ from data_platform.layer2.worker_registry import (
     configured_step_worker_routes,
     register_layer2_step_workers,
 )
+from data_platform.layer3.composition import Layer3Composition, build_layer3_composition
 from data_platform.layer5.management_gateway.api import (
     create_layer2_quality_v2_router,
     create_management_router,
@@ -250,7 +251,9 @@ from data_platform.shared.observability.logging import configure_logging
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset({"f000_0001", "l1m03_0002", "l2w5_0001"})
+DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
+    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001"}
+)
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
     M01_QUEUE,
@@ -291,6 +294,7 @@ class RuntimeContainer:
     layer2: Layer2FoundationComposition | None = None
     layer2_management: Layer2ManagementFacade | None = None
     layer2_quality: Layer2QualityRuntime | None = None
+    layer3: Layer3Composition | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1524,6 +1528,10 @@ def build_runtime(
         hard_time_limit=runtime_settings.worker_hard_limit_seconds,
     )
     migration = CheckMigration(CombinedMigrationHeadReader(database.engine), runtime_build)
+    layer3 = build_layer3_composition(
+        settings=runtime_settings,
+        session_factory=database.session_factory,
+    )
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
         migration_probe=MigrationCompatibilityProbe(migration),
@@ -1535,6 +1543,7 @@ def build_runtime(
         clock=runtime_clock,
         check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
+        layer3_curated_status=layer3.status,
     )
     layer1 = build_layer1_composition(
         database=database,
@@ -1613,6 +1622,7 @@ def build_runtime(
         layer2=layer2,
         layer2_management=layer2_management,
         layer2_quality=layer2_quality,
+        layer3=layer3,
     )
 
 
@@ -1750,9 +1760,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         migration_runtime = build_migration_runtime()
         try:
             try:
-                foundation_result, layer1_result, layer2_result = OrderedMigrationRunner(
-                    migration_runtime.database.engine
-                ).upgrade()
+                foundation_result, layer1_result, layer2_result, layer3_result = (
+                    OrderedMigrationRunner(migration_runtime.database.engine).upgrade()
+                )
             except PlatformError as error:
                 _print_platform_error(error)
                 return 2
@@ -1763,6 +1773,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "foundation": foundation_result.as_dict(),
                         "layer1": layer1_result.as_dict(),
                         "layer2": layer2_result.as_dict(),
+                        "layer3": layer3_result.as_dict(),
                     },
                     sort_keys=True,
                 )

@@ -293,6 +293,17 @@ class SqlLayer2MigrationHeadReader(SqlMigrationHeadReader):
         )
 
 
+class SqlLayer3CuratedMigrationHeadReader(SqlMigrationHeadReader):
+    """Read the independent Layer 3 curated migration head."""
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(
+            engine,
+            version_table="alembic_version_l3_m01",
+            version_table_schema="layer3_curated",
+        )
+
+
 class CombinedMigrationHeadReader:
     """Return the exact supported heads across independent namespaces."""
 
@@ -300,12 +311,14 @@ class CombinedMigrationHeadReader:
         self._foundation = SqlMigrationHeadReader(engine)
         self._layer1 = SqlLayer1MigrationHeadReader(engine)
         self._layer2 = SqlLayer2MigrationHeadReader(engine)
+        self._layer3_curated = SqlLayer3CuratedMigrationHeadReader(engine)
 
     def read_current_heads(self) -> frozenset[str]:
         return (
             self._foundation.read_current_heads()
             | self._layer1.read_current_heads()
             | self._layer2.read_current_heads()
+            | self._layer3_curated.read_current_heads()
         )
 
 
@@ -351,6 +364,27 @@ class Layer2MigrationRunner(MigrationRunner):
         )
 
 
+class Layer3CuratedMigrationRunner(MigrationRunner):
+    """Run the isolated L3-M01 curated migration chain."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            engine,
+            alembic_config_path=Path("alembic-layer3-curated.ini"),
+            lock_timeout_seconds=lock_timeout_seconds,
+            overall_timeout_seconds=overall_timeout_seconds,
+            version_table="alembic_version_l3_m01",
+            version_table_schema="layer3_curated",
+            owner_label="Layer 3 M01 Curated Data Store",
+        )
+
+
 class OrderedMigrationRunner:
     """Apply the independent migration namespaces in dependency order."""
 
@@ -358,6 +392,19 @@ class OrderedMigrationRunner:
         self._foundation = MigrationRunner(engine)
         self._layer1 = Layer1MigrationRunner(engine)
         self._layer2 = Layer2MigrationRunner(engine)
+        self._layer3_curated = Layer3CuratedMigrationRunner(engine)
 
-    def upgrade(self) -> tuple[MigrationRunResult, MigrationRunResult, MigrationRunResult]:
-        return self._foundation.upgrade(), self._layer1.upgrade(), self._layer2.upgrade()
+    def upgrade(
+        self,
+    ) -> tuple[
+        MigrationRunResult,
+        MigrationRunResult,
+        MigrationRunResult,
+        MigrationRunResult,
+    ]:
+        return (
+            self._foundation.upgrade(),
+            self._layer1.upgrade(),
+            self._layer2.upgrade(),
+            self._layer3_curated.upgrade(),
+        )

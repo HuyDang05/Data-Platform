@@ -44,6 +44,9 @@ class GetHealth:
         clock: Clock,
         check_timeout_seconds: float,
         overall_timeout_seconds: float,
+        layer3_curated_status: Literal[
+            "NOT_CONFIGURED", "WAITING_FOR_L3_M04", "AVAILABLE"
+        ] = "NOT_CONFIGURED",
     ) -> None:
         if not 0 < check_timeout_seconds <= overall_timeout_seconds <= 5:
             raise ValueError("health budgets require 0 < check timeout <= overall timeout <= 5")
@@ -74,6 +77,7 @@ class GetHealth:
         self._clock = clock
         self._check_timeout_seconds = check_timeout_seconds
         self._overall_timeout_seconds = overall_timeout_seconds
+        self._layer3_curated_status = layer3_curated_status
 
     def execute(self, correlation_id: UUID) -> HealthObservation:
         started = time.monotonic()
@@ -113,7 +117,10 @@ class GetHealth:
             observed_at=self._clock.now(),
             correlation_id=correlation_id,
             checks=fixed_checks,
-            scope=HealthScope(worker_execution_checked=False),
+            scope=HealthScope(
+                worker_execution_checked=False,
+                layer3_curated_status=self._layer3_curated_status,
+            ),
         )
 
     @staticmethod

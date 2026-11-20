@@ -61,7 +61,10 @@ def test_health_response_matches_model_and_propagates_correlation() -> None:
     assert payload["correlation_id"] == str(CORRELATION_ID)
     assert set(payload["checks"]) == {"operational_database", "migration", "broker"}
     assert payload["application"]["supported_migration_heads"] == ["f000_0001"]
-    assert payload["scope"] == {"worker_execution_checked": False}
+    assert payload["scope"] == {
+        "worker_execution_checked": False,
+        "layer3_curated_status": "NOT_CONFIGURED",
+    }
 
 
 @pytest.mark.contract

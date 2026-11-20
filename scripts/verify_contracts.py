@@ -60,6 +60,14 @@ from data_platform.layer2.processing_workflow.public.v1 import (
     ProcessingStepStatusV1,
     WorkflowControlCommandV1,
 )
+from data_platform.layer3.curated_store.public.v1 import (
+    CuratedReadRequestV1,
+    CuratedReadResponseV1,
+    CuratedVisibilityCommandV1,
+    CuratedVisibilityResultV1,
+    CuratedWriteRequestV1,
+    CuratedWriteResultV1,
+)
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +81,7 @@ L2_M02_CONTRACT_ROOT = (
 L2_M03_CONTRACT_ROOT = (
     PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
 )
+L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "014-l3-m01-curated-data-store" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -409,6 +418,55 @@ def _validate_l2_m03_candidates() -> int:
     return len(runtime) + 1
 
 
+def _validate_l3_m01_candidates() -> int:
+    schemas = {
+        path.name: _json_object(path) for path in sorted(L3_M01_CONTRACT_ROOT.glob("*.schema.json"))
+    }
+    registry: Registry[Any] = Registry()
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(str(schema["$id"]), Resource.from_contents(schema))
+
+    bindings: Mapping[str, tuple[str, Mapping[str, type[BaseModel]]]] = {
+        "curated-write-v1.schema.json": (
+            "curated-write-v1.json",
+            {
+                "valid": CuratedWriteRequestV1,
+                "replay": CuratedWriteResultV1,
+                "checksum_conflict": CuratedWriteResultV1,
+            },
+        ),
+        "curated-read-v1.schema.json": (
+            "curated-read-v1.json",
+            {
+                "current": CuratedReadRequestV1,
+                "pinned": CuratedReadRequestV1,
+                "cursor": CuratedReadRequestV1,
+                "denied": CuratedReadResponseV1,
+            },
+        ),
+        "curated-visibility-v1.schema.json": (
+            "curated-visibility-v1.json",
+            {
+                "activate": CuratedVisibilityCommandV1,
+                "replay": CuratedVisibilityResultV1,
+                "revoke": CuratedVisibilityCommandV1,
+                "stale_head": CuratedVisibilityResultV1,
+            },
+        ),
+    }
+    for schema_name, (example_name, runtime) in bindings.items():
+        examples = _json_object(L3_M01_CONTRACT_ROOT / "examples" / example_name)
+        validator = Draft202012Validator(
+            schemas[schema_name], registry=registry, format_checker=FormatChecker()
+        )
+        for key, model in runtime.items():
+            example = examples[key]
+            validator.validate(example)
+            model.model_validate(example)
+    return len(schemas)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -423,6 +481,7 @@ def verify_contracts() -> ContractReport:
     l2_m01_schema_count = _validate_l2_m01_candidates()
     l2_m02_schema_count = _validate_l2_m02_candidates()
     l2_m03_schema_count = _validate_l2_m03_candidates()
+    l3_m01_schema_count = _validate_l3_m01_candidates()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -454,6 +513,7 @@ def verify_contracts() -> ContractReport:
             + l2_m01_schema_count
             + l2_m02_schema_count
             + l2_m03_schema_count
+            + l3_m01_schema_count
         ),
     )
 

@@ -167,7 +167,7 @@ def test_migrate_and_status_roles_emit_machine_readable_safe_results(
         elapsed_ms=4,
     )
     runner = MagicMock()
-    runner.upgrade.return_value = (result, result, result)
+    runner.upgrade.return_value = (result, result, result, result)
     monkeypatch.setattr(bootstrap, "OrderedMigrationRunner", MagicMock(return_value=runner))
 
     assert bootstrap.main(["migrate"]) == 0
@@ -175,6 +175,7 @@ def test_migrate_and_status_roles_emit_machine_readable_safe_results(
     assert output["foundation"]["current_heads"] == ["f000_0001"]
     assert output["layer1"]["current_heads"] == ["f000_0001"]
     assert output["layer2"]["current_heads"] == ["f000_0001"]
+    assert output["layer3"]["current_heads"] == ["f000_0001"]
 
     runtime.migration.execute.return_value = MigrationCompatibility(
         status="compatible",

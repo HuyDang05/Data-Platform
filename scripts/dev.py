@@ -26,6 +26,7 @@ EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
 LAYER1_MIGRATION_HEAD = "l1m03_0002"
 LAYER2_MIGRATION_HEAD = "l2w5_0001"
+LAYER3_CURATED_MIGRATION_HEAD = "l3m01_0001"
 _PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{2,62}$")
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)(?:_FILE)?$")
@@ -96,7 +97,8 @@ class ProfileConfig:
         return f"kltn-data-platform:{self.compose_project}"
 
     def compose_environment(self) -> dict[str, str]:
-        revision = _capture(("git", "rev-parse", "HEAD"), cwd=self.project_root).strip()
+        revision_root = self.project_root if (self.project_root / ".git").exists() else PROJECT_ROOT
+        revision = _capture(("git", "rev-parse", "HEAD"), cwd=revision_root).strip()
         return {
             "DATA_PLATFORM_PROFILE": self.profile,
             "DATA_PLATFORM_ENVIRONMENT_ID": self.environment_id,
@@ -113,7 +115,12 @@ class ProfileConfig:
             "DATA_PLATFORM_SOURCE_REVISION": revision,
             "DATA_PLATFORM_BUILT_AT": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS": ",".join(
-                (FOUNDATION_MIGRATION_HEAD, LAYER1_MIGRATION_HEAD, LAYER2_MIGRATION_HEAD)
+                (
+                    FOUNDATION_MIGRATION_HEAD,
+                    LAYER1_MIGRATION_HEAD,
+                    LAYER2_MIGRATION_HEAD,
+                    LAYER3_CURATED_MIGRATION_HEAD,
+                )
             ),
         }
 
@@ -245,16 +252,21 @@ def migration_check() -> dict[str, object]:
     layer2 = ScriptDirectory.from_config(
         Config(str(PROJECT_ROOT / "alembic-layer2.ini"))
     ).get_heads()
+    layer3_curated = ScriptDirectory.from_config(
+        Config(str(PROJECT_ROOT / "alembic-layer3-curated.ini"))
+    ).get_heads()
     ok = (
         foundation == [FOUNDATION_MIGRATION_HEAD]
         and layer1 == [LAYER1_MIGRATION_HEAD]
         and layer2 == [LAYER2_MIGRATION_HEAD]
+        and layer3_curated == [LAYER3_CURATED_MIGRATION_HEAD]
     )
     return {
         "ok": ok,
         "foundation_heads": foundation,
         "layer1_heads": layer1,
         "layer2_heads": layer2,
+        "layer3_curated_heads": layer3_curated,
     }
 
 

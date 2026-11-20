@@ -1,0 +1,87 @@
+"""Framework-free L3-M01 domain surface."""
+
+from .artifacts import (
+    AcceptedSemanticFact,
+    ArtifactState,
+    CuratedArtifactVersion,
+    CuratedDocumentElement,
+    CuratedRecord,
+)
+from .errors import (
+    ClassificationGap,
+    CuratedStoreError,
+    HeadRegression,
+    IntegrityConflict,
+    ReferenceGap,
+    RetryableStoreError,
+    TenantMismatch,
+    VisibilityConflict,
+)
+from .fields import (
+    Classification,
+    CuratedField,
+    EmptySubtype,
+    FieldState,
+    NormalizedValue,
+    ValueKind,
+)
+from .identities import (
+    ArtifactIdentity,
+    DocumentIdentity,
+    EntityIdentity,
+    EntityMemberIdentity,
+    EntityRelationIdentity,
+    RecordIdentity,
+    SemanticFactIdentity,
+    VersionedIdentity,
+)
+from .integrity import ROOT_PROFILE, PageIdentity, PageReceipt, canonical_root, resolve_replay
+from .membership import (
+    CurrentScopeProjection,
+    ManifestBinding,
+    MembershipState,
+    ObjectMembership,
+    activate_projection,
+    revoke_memberships,
+)
+
+__all__ = [
+    "ROOT_PROFILE",
+    "AcceptedSemanticFact",
+    "ArtifactIdentity",
+    "ArtifactState",
+    "Classification",
+    "ClassificationGap",
+    "CuratedArtifactVersion",
+    "CuratedDocumentElement",
+    "CuratedField",
+    "CuratedRecord",
+    "CuratedStoreError",
+    "CurrentScopeProjection",
+    "DocumentIdentity",
+    "EmptySubtype",
+    "EntityIdentity",
+    "EntityMemberIdentity",
+    "EntityRelationIdentity",
+    "FieldState",
+    "HeadRegression",
+    "IntegrityConflict",
+    "ManifestBinding",
+    "MembershipState",
+    "NormalizedValue",
+    "ObjectMembership",
+    "PageIdentity",
+    "PageReceipt",
+    "RecordIdentity",
+    "ReferenceGap",
+    "RetryableStoreError",
+    "SemanticFactIdentity",
+    "TenantMismatch",
+    "ValueKind",
+    "VersionedIdentity",
+    "VisibilityConflict",
+    "activate_projection",
+    "canonical_root",
+    "resolve_replay",
+    "revoke_memberships",
+]
