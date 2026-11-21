@@ -28,7 +28,16 @@ from data_platform.layer3.metadata_lineage.workers.tasks import (
     RECONCILE_TASK as METADATA_RECONCILE_TASK,
 )
 from data_platform.layer3.metadata_lineage.workers.tasks import (
+    RESYNC_PROCESS_TASK as METADATA_RESYNC_PROCESS_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
     RESYNC_TASK as METADATA_RESYNC_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    ROUTE_RESULT_TASK as METADATA_ROUTE_RESULT_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    SYNC_TASK as METADATA_SYNC_TASK,
 )
 from data_platform.layer3.metadata_lineage.workers.tasks import register_metadata_lineage_tasks
 from data_platform.layer3.vector_index.workers import (
@@ -37,6 +46,7 @@ from data_platform.layer3.vector_index.workers import (
     VECTOR_TASK_PAYLOAD,
     register_vector_materialization_task,
 )
+from data_platform.layer3.workers.routes import ROUTE_TASK_PAYLOAD, STORE_ROUTE_TASKS
 
 MATERIALIZATION_TASK = "layer3.materialization.v1"
 MATERIALIZATION_QUEUE = "layer3.materialization.v1"
@@ -52,6 +62,10 @@ LAYER3_TASK_PAYLOADS: dict[str, str] = {
     METADATA_LIFECYCLE_TASK: "data-platform.l3.m04.lifecycle-command.v1",
     METADATA_OUTBOX_TASK: "data-platform.l3.m04.outbox-dispatch.v1",
     METADATA_RESYNC_TASK: "data-platform.l3.m04.resync-command.v1",
+    METADATA_ROUTE_RESULT_TASK: "data-platform.l3.m04.route-result.v1",
+    METADATA_SYNC_TASK: "data-platform.l3.m04.manifest-sync.v1",
+    METADATA_RESYNC_PROCESS_TASK: "data-platform.l3.m04.resync-process.v1",
+    **{task.task_name: ROUTE_TASK_PAYLOAD for task in STORE_ROUTE_TASKS.values()},
 }
 
 
@@ -102,6 +116,7 @@ __all__ = [
     "METADATA_OUTBOX_TASK",
     "METADATA_RECONCILE_TASK",
     "METADATA_RESYNC_TASK",
+    "METADATA_ROUTE_RESULT_TASK",
     "VECTOR_MATERIALIZATION_QUEUE",
     "VECTOR_MATERIALIZATION_TASK",
     "register_graph_materialization_task",

@@ -1,0 +1,541 @@
+"""L3-M04 coordination: plan → issue reference receipt → dispatch → gather → complete.
+
+Every step is one short transaction obtained from the unit-of-work factory, guarded by the job
+lease fence. A crashed worker leaves the job claimable once its lease expires, and every step is
+replay-safe, so a manifest of tens of thousands of entries is processed in resumable batches.
+"""
+
+import time
+from collections import defaultdict
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from ...domain.errors import IntegrityError, StaleFenceError
+from ...domain.jobs import JobState
+from ...domain.manifests import canonical_hash
+from ...domain.receipts import ReceiptCandidate, StoreResult, finalize_receipt
+from ...domain.reference_receipts import ReferenceReceipt
+from ...domain.routing import (
+    EMPTY_ROOT,
+    STORE_MODULES,
+    CoordinatedJob,
+    EntryKey,
+    JobOutcome,
+    JobPhase,
+    RouteRecord,
+    RouteState,
+    StreamingRoot,
+    entry_state_for,
+    evaluate_routes,
+    has_releasable_routes,
+    held_groups,
+    plan_entries,
+    retry_delay,
+)
+from ...ports.coordination import CoordinationRepository, OutboxEntry, UnitOfWorkFactory
+from ...public.v1.route import (
+    MaterializationRouteV1,
+    RouteReferenceReceiptV1,
+    RouteResultAckV1,
+    RouteResultV1,
+)
+
+ROUTE_DISPATCH_EVENT = "layer3.m04.route-dispatch.v1"
+Clock = Callable[[], datetime]
+
+
+@dataclass(frozen=True, slots=True)
+class CoordinationSettings:
+    plan_batch: int = 500
+    dispatch_batch: int = 500
+    lease_seconds: float = 60.0
+    deadline_seconds: float = 20.0
+    max_attempts: int = 5
+    route_timeout: timedelta = timedelta(minutes=30)
+    outbox_batch: int = 200
+    outbox_retry: timedelta = timedelta(seconds=60)
+    reconcile_batch: int = 200
+
+    def __post_init__(self) -> None:
+        if not (
+            1 <= self.plan_batch <= 5000
+            and 1 <= self.dispatch_batch <= 5000
+            and 0 < self.deadline_seconds < self.lease_seconds <= 600
+            and 1 <= self.max_attempts <= 20
+            and self.route_timeout > timedelta(0)
+            and 1 <= self.outbox_batch <= 1000
+        ):
+            raise ValueError("INVALID_COORDINATION_SETTINGS")
+
+
+@dataclass(frozen=True, slots=True)
+class CoordinationSummary:
+    status: str
+    job_id: str | None = None
+    phase: str | None = None
+    steps: int = 0
+    more_work: bool = False
+    queued_routes: int = 0
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "status": self.status,
+            "job_id": self.job_id,
+            "phase": self.phase,
+            "steps": self.steps,
+            "more_work": self.more_work,
+            "queued_routes": self.queued_routes,
+        }
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def evaluate_job(
+    repository: CoordinationRepository, job_id: str, now: datetime, max_attempts: int
+) -> JobPhase:
+    """Close a WAITING job once every route is terminal. Caller holds the job row lock."""
+    job = repository.job_snapshot(job_id, for_update=True)
+    if job.state != JobState.RUNNING or job.phase != JobPhase.WAITING:
+        return job.phase
+    routes = repository.routes_of_job(job_id)
+    if has_releasable_routes(routes):
+        # A prerequisite group finished: dispatch the routes that were held behind it.
+        repository.set_phase(job_id, JobPhase.DISPATCHING, now)
+        return JobPhase.DISPATCHING
+    outcome = evaluate_routes((route.state for route in routes), job.attempt, max_attempts)
+    if outcome == JobOutcome.WAITING:
+        return JobPhase.WAITING
+    by_entry: dict[EntryKey, list[RouteState]] = defaultdict(list)
+    for route in routes:
+        by_entry[route.entry_key].append(route.state)
+    repository.update_entry_states(
+        job, {key: entry_state_for(states) for key, states in by_entry.items()}
+    )
+    if outcome == JobOutcome.COMPLETED:
+        reference = repository.get_reference_receipt(job_id)
+        if reference is None:
+            raise IntegrityError("REFERENCE_RECEIPT_MISSING")
+        receipt = finalize_receipt(
+            _receipt_candidate(job, routes, by_entry, reference, repository.omission_counts(job))
+        )
+        repository.save_receipt(job_id, receipt)
+        repository.finish_job(job_id, JobState.COMPLETED, JobPhase.DONE, now)
+        return JobPhase.DONE
+    if outcome == JobOutcome.FAILED_INTEGRITY:
+        repository.finish_job(
+            job_id,
+            JobState.FAILED_INTEGRITY,
+            JobPhase.DONE,
+            now,
+            safe_error_code="ROUTE_FAILED_INTEGRITY",
+        )
+        return JobPhase.DONE
+    if outcome == JobOutcome.EXHAUSTED:
+        repository.finish_job(
+            job_id,
+            JobState.PARTIAL_FAILED,
+            JobPhase.DONE,
+            now,
+            safe_error_code="RETRY_BUDGET_EXHAUSTED",
+        )
+        return JobPhase.DONE
+    repository.finish_job(
+        job_id,
+        JobState.FAILED_RETRYABLE,
+        JobPhase.WAITING,
+        now,
+        next_retry_at=now + retry_delay(job.attempt),
+        safe_error_code="ROUTE_FAILED_RETRYABLE",
+    )
+    return JobPhase.WAITING
+
+
+def _receipt_candidate(
+    job: CoordinatedJob,
+    routes: tuple[RouteRecord, ...],
+    by_entry: Mapping[EntryKey, list[RouteState]],
+    reference: ReferenceReceipt,
+    omissions: dict[str, int],
+) -> ReceiptCandidate:
+    stores: list[StoreResult] = []
+    for module in STORE_MODULES:
+        owned = sorted(
+            (route for route in routes if route.store_module == module),
+            key=lambda route: route.route_key,
+        )
+        if not owned:
+            stores.append(StoreResult(module, "NOT_APPLICABLE", 0, EMPTY_ROOT))
+            continue
+        root = StreamingRoot("L3-M04-STORE-ROOT-V1").extend(
+            f"{route.route_key}:{route.item_root}" for route in owned
+        )
+        stores.append(
+            StoreResult(
+                module,
+                "VERIFIED"
+                if all(route.state == RouteState.VERIFIED for route in owned)
+                else "FAILED",
+                sum(route.item_count or 0 for route in owned),
+                root.hexdigest(),
+            )
+        )
+    verified = sum(1 for states in by_entry.values() if set(states) == {RouteState.VERIFIED})
+    failed = sum(
+        1
+        for states in by_entry.values()
+        if {RouteState.FAILED_INTEGRITY, RouteState.FAILED_RETRYABLE} & set(states)
+    )
+    lineage_root = canonical_hash(
+        "L3-M04-MATERIALIZED-LINEAGE-V1",
+        (
+            reference.declared_lineage_root,
+            [stores_item.item_root for stores_item in stores],
+        ),
+    )
+    return ReceiptCandidate(
+        job.completeness,
+        len(by_entry),
+        verified,
+        failed,
+        omissions,
+        tuple(stores),
+        reference.reference_root,
+        reference.evidence_root,
+        lineage_root,
+        reference.required_links_complete,
+    )
+
+
+class CoordinateMaterialization:
+    """Advance one claimed job through bounded, fenced, replay-safe batches."""
+
+    def __init__(
+        self,
+        unit_of_work: UnitOfWorkFactory,
+        settings: CoordinationSettings | None = None,
+        *,
+        clock: Clock = _utc_now,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._uow = unit_of_work
+        self._settings = settings or CoordinationSettings()
+        self._clock = clock
+        self._monotonic = monotonic
+
+    def execute(self, owner: str) -> CoordinationSummary:
+        settings = self._settings
+        lease_duration = timedelta(seconds=settings.lease_seconds)
+        started = self._monotonic()
+        with self._uow() as repository:
+            claimed = repository.claim_work(owner, self._clock(), lease_duration)
+            if claimed is None:
+                return CoordinationSummary("IDLE")
+            if claimed.previous_state == JobState.FAILED_RETRYABLE:
+                repository.requeue_failed_routes(claimed.job_id, self._clock())
+        lease = claimed.lease
+        phase = JobPhase.PLANNING
+        steps = queued = 0
+        try:
+            while True:
+                if self._monotonic() - started > settings.deadline_seconds:
+                    break
+                with self._uow() as repository:
+                    now = self._clock()
+                    lease = repository.hold_lease(claimed.job_id, lease, now, lease_duration)
+                    phase, count = self._step(repository, claimed.job_id, now)
+                steps += 1
+                queued += count
+                if phase in {JobPhase.WAITING, JobPhase.DONE}:
+                    break
+        except StaleFenceError:
+            return CoordinationSummary("LEASE_LOST", claimed.job_id, phase.value, steps)
+        with self._uow() as repository:
+            repository.release_lease(claimed.job_id, lease, self._clock())
+        more = phase not in {JobPhase.WAITING, JobPhase.DONE}
+        return CoordinationSummary("PROGRESSED", claimed.job_id, phase.value, steps, more, queued)
+
+    def _step(
+        self, repository: CoordinationRepository, job_id: str, now: datetime
+    ) -> tuple[JobPhase, int]:
+        job = repository.job_snapshot(job_id)
+        if job.phase == JobPhase.PLANNING:
+            return self._plan(repository, job, now), 0
+        if job.phase == JobPhase.ISSUING:
+            return self._issue(repository, job, now), 0
+        if job.phase == JobPhase.DISPATCHING:
+            return self._dispatch(repository, job, now)
+        if job.phase == JobPhase.WAITING:
+            return evaluate_job(repository, job_id, now, self._settings.max_attempts), 0
+        return job.phase, 0
+
+    def _plan(
+        self, repository: CoordinationRepository, job: CoordinatedJob, now: datetime
+    ) -> JobPhase:
+        if job.planned_entry_count == 0 and job.lifecycle in {"SUPERSEDED", "REVOKED"}:
+            repository.finish_job(
+                job.job_id,
+                JobState.REVOKED if job.lifecycle == "REVOKED" else JobState.SUPERSEDED_BEFORE_SYNC,
+                JobPhase.DONE,
+                now,
+                safe_error_code=f"MANIFEST_{job.lifecycle}",
+            )
+            return JobPhase.DONE
+        entries = repository.entry_page(job, job.planned_entry_count, self._settings.plan_batch)
+        if not entries:
+            repository.set_phase(job.job_id, JobPhase.ISSUING, now, planned=True)
+            return JobPhase.ISSUING
+        repository.save_plan(job, plan_entries(job, entries), now)
+        return JobPhase.PLANNING
+
+    def _issue(
+        self, repository: CoordinationRepository, job: CoordinatedJob, now: datetime
+    ) -> JobPhase:
+        references = StreamingRoot("L3-M04-REFERENCE-SET-V1").extend(
+            repository.iter_reference_ids(job.job_id)
+        )
+        evidence = StreamingRoot("L3-M04-EVIDENCE-SET-V1").extend(
+            repository.iter_reference_ids(job.job_id, "EVIDENCE")
+        )
+        receipt = ReferenceReceipt.issue(
+            job_id=job.job_id,
+            organization_id=job.organization_id,
+            manifest_id=job.manifest_id,
+            manifest_version=job.manifest_version,
+            manifest_checksum=job.manifest_checksum,
+            reference_root=references.hexdigest(),
+            reference_count=references.count,
+            evidence_root=evidence.hexdigest(),
+            manifest_lineage_root=job.manifest_lineage_root,
+            entry_root=job.entry_root,
+            # Only GOVERNED_BY_MANIFEST is required at planning time and it is always declared.
+            required_links_complete=True,
+        )
+        repository.save_reference_receipt(receipt, now)
+        repository.set_phase(job.job_id, JobPhase.DISPATCHING, now)
+        return JobPhase.DISPATCHING
+
+    def _dispatch(
+        self, repository: CoordinationRepository, job: CoordinatedJob, now: datetime
+    ) -> tuple[JobPhase, int]:
+        reference = repository.get_reference_receipt(job.job_id)
+        if reference is None:
+            repository.set_phase(job.job_id, JobPhase.ISSUING, now)
+            return JobPhase.ISSUING, 0
+        routes = repository.routes_in_state(
+            job.job_id,
+            RouteState.PLANNED,
+            self._settings.dispatch_batch,
+            exclude_groups=held_groups(repository.pending_route_groups(job.job_id)),
+        )
+        if not routes:
+            repository.set_phase(job.job_id, JobPhase.WAITING, now)
+            return evaluate_job(repository, job.job_id, now, self._settings.max_attempts), 0
+        outbox = tuple(_route_message(job, route, reference) for route in routes)
+        repository.queue_routes(routes, outbox, now)
+        return JobPhase.DISPATCHING, len(routes)
+
+
+def _route_message(
+    job: CoordinatedJob, route: RouteRecord, reference: ReferenceReceipt
+) -> OutboxEntry:
+    message = MaterializationRouteV1(
+        organization_id=job.organization_id,
+        correlation_id=job.job_id,
+        job_id=job.job_id,
+        route_id=route.route_key,
+        attempt=route.attempt,
+        target_module=route.store_module,  # type: ignore[arg-type]
+        group_kind=route.group_kind,  # type: ignore[arg-type]
+        producer_module=route.producer_module,  # type: ignore[arg-type]
+        scope_key=job.scope_key,
+        manifest_id=job.manifest_id,
+        manifest_version=job.manifest_version,
+        manifest_checksum=job.manifest_checksum,
+        artifact_id=route.artifact_id,
+        artifact_version=route.artifact_version,
+        artifact_checksum=route.artifact_checksum,
+        source_reference_ids=route.source_reference_ids[:32],
+        reference_validation_receipt=RouteReferenceReceiptV1(
+            receipt_id=reference.receipt_id,
+            receipt_checksum=reference.receipt_checksum,
+            reference_set_root=reference.reference_root,
+        ),
+    )
+    return OutboxEntry(
+        canonical_hash("L3-M04-ROUTE-DISPATCH-V1", (route.route_key, route.attempt)),
+        job.organization_id,
+        ROUTE_DISPATCH_EVENT,
+        route.route_key,
+        message.model_dump(mode="json"),
+    )
+
+
+class RecordRouteResult:
+    """Apply one store outcome under the job row lock, then try to close the job."""
+
+    def __init__(
+        self,
+        unit_of_work: UnitOfWorkFactory,
+        settings: CoordinationSettings | None = None,
+        *,
+        clock: Clock = _utc_now,
+    ) -> None:
+        self._uow = unit_of_work
+        self._settings = settings or CoordinationSettings()
+        self._clock = clock
+
+    def execute(self, result: RouteResultV1) -> RouteResultAckV1:
+        now = self._clock()
+        with self._uow() as repository:
+            # Lock order is job → route everywhere (the coordinator holds the job row while it
+            # updates routes), so the first route lookup must not take a row lock.
+            route = repository.route_for_update(result.organization_id, result.route_id, lock=False)
+            if route is None:
+                raise LookupError("L3_M04_ROUTE_NOT_FOUND")
+            if route.store_module != result.store_module:
+                raise IntegrityError("ROUTE_STORE_MISMATCH")
+            job = repository.job_snapshot(route.job_id, for_update=True)
+            route = repository.route_for_update(result.organization_id, result.route_id) or route
+            if result.attempt != route.attempt:
+                return self._ack(result, "STALE", job.phase)
+            if route.state == RouteState.VERIFIED:
+                if result.state == "VERIFIED" and (route.item_count, route.item_root) == (
+                    result.item_count,
+                    result.item_root,
+                ):
+                    return self._ack(result, "UNCHANGED", job.phase)
+                raise IntegrityError("ROUTE_RESULT_CONFLICT")
+            if route.state == RouteState.FAILED_INTEGRITY:
+                return self._ack(result, "IGNORED", job.phase)
+            if result.state == "VERIFIED":
+                repository.record_route(
+                    route.route_key,
+                    RouteState.VERIFIED,
+                    now,
+                    item_count=result.item_count,
+                    item_root=result.item_root,
+                )
+                repository.add_materialized_lineage(job, route, result.item_count, now)
+            else:
+                repository.record_route(
+                    route.route_key,
+                    RouteState(result.state),
+                    now,
+                    safe_error_code=result.safe_error_code,
+                )
+            phase = evaluate_job(repository, route.job_id, now, self._settings.max_attempts)
+            return self._ack(result, "ACCEPTED", phase)
+
+    @staticmethod
+    def _ack(result: RouteResultV1, status: str, phase: JobPhase) -> RouteResultAckV1:
+        return RouteResultAckV1(
+            organization_id=result.organization_id,
+            route_id=result.route_id,
+            status=status,  # type: ignore[arg-type]
+            job_phase=phase.value,
+        )
+
+
+class ReconcileJobs:
+    """Time out silent DISPATCHED routes and close WAITING jobs whose last result was lost."""
+
+    def __init__(
+        self,
+        unit_of_work: UnitOfWorkFactory,
+        settings: CoordinationSettings | None = None,
+        *,
+        clock: Clock = _utc_now,
+    ) -> None:
+        self._uow = unit_of_work
+        self._settings = settings or CoordinationSettings()
+        self._clock = clock
+
+    def execute(self, _command: Mapping[str, object] | None = None) -> dict[str, int]:
+        now = self._clock()
+        cutoff = now - self._settings.route_timeout
+        with self._uow() as repository:
+            stale = repository.stale_dispatched_routes(cutoff, self._settings.reconcile_batch)
+        by_job: dict[str, list[str]] = defaultdict(list)
+        for job_id, key in stale:
+            by_job[job_id].append(key)
+        timed_out = 0
+        for job_id, keys in by_job.items():
+            with self._uow() as repository:
+                repository.job_snapshot(job_id, for_update=True)
+                timed_out += sum(repository.mark_route_timeout(key, cutoff, now) for key in keys)
+                evaluate_job(repository, job_id, now, self._settings.max_attempts)
+        with self._uow() as repository:
+            waiting = repository.waiting_job_ids(self._settings.reconcile_batch)
+        closed = 0
+        for job_id in waiting:
+            with self._uow() as repository:
+                if (
+                    evaluate_job(repository, job_id, now, self._settings.max_attempts)
+                    != JobPhase.WAITING
+                ):
+                    closed += 1
+        return {"timed_out_routes": timed_out, "closed_jobs": closed}
+
+
+RoutePublisher = Callable[[str, Mapping[str, Any]], None]
+
+
+class PublishOutbox:
+    """Relay committed dispatch messages; publishing marks the route DISPATCHED."""
+
+    def __init__(
+        self,
+        unit_of_work: UnitOfWorkFactory,
+        publisher: RoutePublisher | None,
+        settings: CoordinationSettings | None = None,
+        *,
+        clock: Clock = _utc_now,
+    ) -> None:
+        self._uow = unit_of_work
+        self._publisher = publisher
+        self._settings = settings or CoordinationSettings()
+        self._clock = clock
+
+    @property
+    def configured(self) -> bool:
+        return self._publisher is not None
+
+    def execute(self) -> dict[str, object]:
+        if self._publisher is None:
+            return {"status": "NO_PUBLISHER", "published": 0, "deferred": 0, "more_work": False}
+        now = self._clock()
+        published = deferred = 0
+        with self._uow() as repository:
+            entries = repository.pending_outbox(now, self._settings.outbox_batch)
+            for entry in entries:
+                try:
+                    self._publisher(entry.event_type, entry.payload)
+                except Exception:
+                    repository.defer_outbox(entry.event_id, now + self._settings.outbox_retry)
+                    deferred += 1
+                    continue
+                repository.mark_outbox_published(entry, now)
+                published += 1
+        return {
+            "status": "PUBLISHED",
+            "published": published,
+            "deferred": deferred,
+            "more_work": len(entries) >= self._settings.outbox_batch,
+        }
+
+
+__all__ = [
+    "ROUTE_DISPATCH_EVENT",
+    "CoordinateMaterialization",
+    "CoordinationSettings",
+    "CoordinationSummary",
+    "PublishOutbox",
+    "ReconcileJobs",
+    "RecordRouteResult",
+    "RoutePublisher",
+    "evaluate_job",
+]

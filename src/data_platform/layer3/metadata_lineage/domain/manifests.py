@@ -56,6 +56,9 @@ class ManifestEntry:
     checksum: Sha
     accepted: bool
     applicable: bool
+    producer_module: str | None = None
+    source_reference_ids: tuple[str, ...] = ()
+    evidence_reference_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.group_kind not in GROUP_KINDS:
@@ -63,6 +66,8 @@ class ManifestEntry:
         if not self.artifact_id or self.version < 1:
             raise ValueError("INVALID_MANIFEST_ENTRY")
         _sha(self.checksum)
+        if any(not item for item in (*self.source_reference_ids, *self.evidence_reference_ids)):
+            raise ValueError("INVALID_REFERENCE_ID")
 
 
 @dataclass(frozen=True, slots=True)

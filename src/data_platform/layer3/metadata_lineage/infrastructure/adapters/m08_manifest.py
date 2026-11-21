@@ -1,9 +1,13 @@
 from data_platform.layer2.quality_review.public.v2 import (
+    PublishedManifestCursorReaderV2,
+    PublishedManifestCursorRequestV2,
+    PublishedManifestLifecycleRequestV2,
     PublishedManifestReaderV2,
     PublishedManifestReadRequestV2,
 )
 
 from ...domain.manifests import ManifestEntry, ManifestIdentity, ManifestSnapshot, Omission
+from ...ports.manifest_reader import FeedItem, FeedPage, PublicLifecycle
 
 
 class M08ManifestAdapter:
@@ -36,6 +40,9 @@ class M08ManifestAdapter:
                 item.checksum,
                 item.accepted,
                 group.applicable,
+                item.producer_module,
+                tuple(dict.fromkeys(item.source_reference_ids)),
+                tuple(dict.fromkeys(item.evidence_reference_ids)),
             )
             for group in value.groups
             for item in group.entries
@@ -69,4 +76,51 @@ class M08ManifestAdapter:
         )
 
 
-__all__ = ["M08ManifestAdapter"]
+class M08ManifestFeedAdapter:
+    """``ManifestFeed`` over the public L2-M08 published-manifest cursor."""
+
+    def __init__(self, reader: PublishedManifestCursorReaderV2) -> None:
+        self._reader = reader
+
+    def list_published(self, organization_id: str, cursor: str | None, page_size: int) -> FeedPage:
+        page = self._reader.list_published(
+            PublishedManifestCursorRequestV2(
+                organization_id=organization_id, cursor=cursor, page_size=page_size
+            )
+        )
+        if page.organization_id != organization_id:
+            raise ValueError("M08_FEED_ORGANIZATION_MISMATCH")
+        return FeedPage(
+            tuple(
+                FeedItem(
+                    item.manifest_id,
+                    item.manifest_version,
+                    item.content_checksum,
+                    item.scope_key,
+                    item.lifecycle,
+                )
+                for item in page.items
+            ),
+            page.next_cursor,
+        )
+
+    def read_lifecycles(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, PublicLifecycle]]:
+        found: dict[str, tuple[int, PublicLifecycle]] = {}
+        for start in range(0, len(manifest_ids), 100):
+            page = self._reader.read_lifecycles(
+                PublishedManifestLifecycleRequestV2(
+                    organization_id=organization_id,
+                    manifest_ids=manifest_ids[start : start + 100],
+                )
+            )
+            if page.organization_id != organization_id:
+                raise ValueError("M08_FEED_ORGANIZATION_MISMATCH")
+            found.update(
+                {item.manifest_id: (item.manifest_version, item.lifecycle) for item in page.items}
+            )
+        return found
+
+
+__all__ = ["M08ManifestAdapter", "M08ManifestFeedAdapter"]

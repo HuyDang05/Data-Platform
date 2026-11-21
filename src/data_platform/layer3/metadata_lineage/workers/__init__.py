@@ -6,7 +6,11 @@ from .tasks import (
     MATERIALIZE_TASK,
     OUTBOX_TASK,
     RECONCILE_TASK,
+    RESYNC_PROCESS_TASK,
     RESYNC_TASK,
+    ROUTE_RESULT_TASK,
+    SYNC_TASK,
+    layer3_beat_schedule,
 )
 
 __all__ = [
@@ -16,6 +20,10 @@ __all__ = [
     "MATERIALIZE_TASK",
     "OUTBOX_TASK",
     "RECONCILE_TASK",
+    "RESYNC_PROCESS_TASK",
     "RESYNC_TASK",
+    "ROUTE_RESULT_TASK",
+    "SYNC_TASK",
+    "layer3_beat_schedule",
     "register",
 ]

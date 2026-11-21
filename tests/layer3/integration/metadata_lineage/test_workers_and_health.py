@@ -16,6 +16,7 @@ from data_platform.layer3.metadata_lineage.infrastructure.messaging.outbox impor
 from data_platform.layer3.metadata_lineage.workers.tasks import (
     INTAKE_TASK,
     RECONCILE_TASK,
+    ROUTE_RESULT_TASK,
     register_metadata_lineage_tasks,
 )
 
@@ -34,35 +35,25 @@ class FakeCelery:
         return decorate
 
 
-class FakeSession:
-    def __init__(self) -> None:
-        self.commits = 0
-        self.rollbacks = 0
-
-    def commit(self) -> None:
-        self.commits += 1
-
-    def rollback(self) -> None:
-        self.rollbacks += 1
-
-    def close(self) -> None: ...
-
-
 class Command:
+    def __init__(self) -> None:
+        self.configured = False
+
     def execute(self, *_: object) -> object:
         return None
 
 
 @pytest.mark.integration
-def test_workers_ack_late_use_bounded_retry_and_rollback_failed_state() -> None:
+def test_workers_ack_late_use_bounded_retry_and_propagate_failures() -> None:
     celery = FakeCelery()
-    session = FakeSession()
     composition = MetadataLineageComposition(
         "AVAILABLE",
-        session=cast(Any, session),
         register_manifest=cast(Any, Command()),
-        claim_job=cast(Any, Command()),
         resync_manifest=cast(Any, Command()),
+        coordinate=cast(Any, Command()),
+        record_route_result=cast(Any, Command()),
+        reconcile=cast(Any, Command()),
+        publish_outbox=cast(Any, Command()),
     )
 
     def fail(_: object) -> object:
@@ -71,16 +62,28 @@ def test_workers_ack_late_use_bounded_retry_and_rollback_failed_state() -> None:
     register_metadata_lineage_tasks(cast(Any, celery), composition, reconcile=fail)
 
     assert celery.options[INTAKE_TASK]["acks_late"] is True
-    assert celery.options[INTAKE_TASK]["retry_kwargs"] == {"max_retries": 5}
+    assert ROUTE_RESULT_TASK in celery.tasks
     assert all(options["acks_late"] is True for options in celery.options.values())
     assert all(options["retry_kwargs"] == {"max_retries": 5} for options in celery.options.values())
+    assert (
+        celery.options[INTAKE_TASK]["soft_time_limit"],
+        celery.options[INTAKE_TASK]["time_limit"],
+    ) == (120, 150)
     assert all(
         (options["soft_time_limit"], options["time_limit"]) == (30, 45)
-        for options in celery.options.values()
+        for name, options in celery.options.items()
+        if name != INTAKE_TASK
     )
+    # Use cases own their transactions; a failing handler propagates so Celery retries.
     with pytest.raises(RuntimeError, match="retry"):
         celery.tasks[RECONCILE_TASK]({})
-    assert (session.commits, session.rollbacks) == (0, 1)
+
+
+def test_registration_requires_available_coordination() -> None:
+    with pytest.raises(ValueError, match="available L3-M04 composition"):
+        register_metadata_lineage_tasks(
+            cast(Any, FakeCelery()), MetadataLineageComposition("WAITING_FOR_DEPENDENCY")
+        )
 
 
 @pytest.mark.integration
@@ -91,9 +94,7 @@ def test_outbox_rejects_payload_leaks_and_health_is_truthful() -> None:
     publisher.publish(safe)
     assert published == [safe]
     with pytest.raises(ValueError, match="UNSAFE_OUTBOX_PAYLOAD"):
-        publisher.publish(
-            OutboxMessage("event-2", "BAD", "org-a", "scope-a", {"secret": "no"})
-        )
+        publisher.publish(OutboxMessage("event-2", "BAD", "org-a", "scope-a", {"secret": "no"}))
     assert catalog_capability(None, configured=False, migrated=False) == "NOT_CONFIGURED"
     assert catalog_capability(None, configured=True, migrated=False) == "NOT_MIGRATED"
     assert catalog_capability(None, configured=True, migrated=True) == "WAITING_FOR_DEPENDENCY"

@@ -1,17 +1,76 @@
-"""Compatibility client exposing real M04 catalog truth to existing M01-M03 adapters."""
+"""M04 catalog authority consumed by the M01/M02/M03 store adapters.
 
+Every call runs in its own short transaction when built from a session factory. References are
+validated against the job's REFERENCE receipt (issued when planning ends), never against the
+completion receipt, which only exists after every store has verified its routes.
+"""
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
-from .db.models import CHECKPOINTS, HEADS, JOBS, RECEIPTS, ROUTES, SOURCE_REFERENCES
+from ..domain.manifests import canonical_hash
+from ..domain.routing import RouteState
+from .db.coordination import insert_ignore
+from .db.models import (
+    CHECKPOINTS,
+    EVIDENCE,
+    HEADS,
+    JOB_REFERENCES,
+    JOBS,
+    RECEIPTS,
+    REFERENCE_RECEIPTS,
+    ROUTES,
+)
+
+_CHUNK = 1000
 
 
 class CatalogAuthorityClient:
-    def __init__(self, session: Session) -> None:
-        self._session = session
+    def __init__(
+        self,
+        sessions: Callable[[], Session] | Session,
+        *,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._source = sessions
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    @contextmanager
+    def _tx(self) -> Iterator[Session]:
+        if isinstance(self._source, Session):  # caller owns the transaction
+            yield self._source
+            return
+        session = self._source()
+        try:
+            yield session
+            session.commit()
+        except BaseException:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    @staticmethod
+    def _reference_receipt(
+        session: Session, organization_id: str, receipt_id: str, receipt_checksum: str
+    ) -> Any:
+        return (
+            session.execute(
+                select(REFERENCE_RECEIPTS).where(
+                    REFERENCE_RECEIPTS.c.organization_id == organization_id,
+                    REFERENCE_RECEIPTS.c.receipt_id == receipt_id,
+                    REFERENCE_RECEIPTS.c.receipt_checksum == receipt_checksum,
+                    REFERENCE_RECEIPTS.c.state == "ISSUED",
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
 
     def validate_references(
         self,
@@ -22,54 +81,131 @@ class CatalogAuthorityClient:
         reference_set_root: str,
         reference_ids: tuple[str, ...],
     ) -> dict[str, Any]:
-        receipt = (
-            self._session.execute(
-                select(RECEIPTS).where(
-                    RECEIPTS.c.organization_id == organization_id,
-                    RECEIPTS.c.receipt_id == receipt_id,
-                    RECEIPTS.c.receipt_checksum == receipt_checksum,
+        def answer(resolved: tuple[str, ...], code: str | None) -> dict[str, Any]:
+            return {
+                "organization_id": organization_id,
+                "receipt_id": receipt_id,
+                "receipt_checksum": receipt_checksum,
+                "resolved_reference_ids": resolved,
+                "valid": code is None,
+                "safe_code": code,
+            }
+
+        with self._tx() as session:
+            receipt = self._reference_receipt(
+                session, organization_id, receipt_id, receipt_checksum
+            )
+            if receipt is None:
+                return answer((), "REFERENCE_RECEIPT_NOT_FOUND")
+            if receipt["reference_root"] != reference_set_root:
+                return answer((), "REFERENCE_ROOT_MISMATCH")
+            wanted = sorted(set(reference_ids))
+            resolved: set[str] = set()
+            for start in range(0, len(wanted), _CHUNK):
+                resolved.update(
+                    session.execute(
+                        select(JOB_REFERENCES.c.reference_id).where(
+                            JOB_REFERENCES.c.job_id == receipt["job_id"],
+                            JOB_REFERENCES.c.reference_id.in_(wanted[start : start + _CHUNK]),
+                        )
+                    ).scalars()
                 )
+        ordered = tuple(sorted(resolved))
+        return answer(ordered, None if resolved == set(wanted) else "REFERENCE_NOT_REGISTERED")
+
+    def register_evidence(
+        self,
+        *,
+        organization_id: str,
+        receipt_id: str,
+        receipt_checksum: str,
+        evidence_ids: tuple[str, ...],
+        kind: str = "EVIDENCE",
+    ) -> int:
+        """Add references discovered while building pages to the job's reference set.
+
+        The receipt root stays the declared root; late references are ``declared=False``.
+        ``kind`` labels them (EVIDENCE, SOURCE, CLASSIFICATION); only evidence gets a pointer.
+        """
+        if kind not in {"EVIDENCE", "SOURCE", "CLASSIFICATION"}:
+            raise ValueError("INVALID_REFERENCE_KIND")
+        if any(not value or len(value) > 512 for value in evidence_ids):
+            raise ValueError("INVALID_EVIDENCE_ID")
+        now = self._clock()
+        with self._tx() as session:
+            receipt = self._reference_receipt(
+                session, organization_id, receipt_id, receipt_checksum
             )
-            .mappings()
-            .one_or_none()
-        )
-        resolved = (
-            tuple(
-                self._session.execute(
-                    select(SOURCE_REFERENCES.c.source_reference_id).where(
-                        SOURCE_REFERENCES.c.organization_id == organization_id,
-                        SOURCE_REFERENCES.c.source_reference_id.in_(reference_ids),
+            if receipt is None:
+                raise LookupError("REFERENCE_RECEIPT_NOT_FOUND")
+            unique = sorted(set(evidence_ids))
+            insert_ignore(
+                session,
+                EVIDENCE,
+                [
+                    {
+                        "organization_id": organization_id,
+                        "evidence_id": value,
+                        "evidence_version": 1,
+                        "evidence_checksum": canonical_hash(
+                            "L3-M04-EVIDENCE-POINTER-V1", (organization_id, value)
+                        ),
+                        "evidence_kind": "LAYER2_EVIDENCE",
+                        "support_role": "SUPPORTS",
+                        "catalog_object_id": None,
+                        "source_reference_id": None,
+                        "locator": {},
+                        "state": "REFERENCED",
+                        "missing_codes": [],
+                    }
+                    for value in (unique if kind == "EVIDENCE" else ())
+                ],
+            )
+            insert_ignore(
+                session,
+                JOB_REFERENCES,
+                [
+                    {
+                        "job_id": receipt["job_id"],
+                        "reference_id": value,
+                        "organization_id": organization_id,
+                        "reference_kind": kind,
+                        "declared": False,
+                        "registered_at": now,
+                    }
+                    for value in unique
+                ],
+            )
+        return len(unique)
+
+    def read_reference_receipt(self, *, organization_id: str, job_id: str) -> dict[str, Any] | None:
+        with self._tx() as session:
+            row = (
+                session.execute(
+                    select(REFERENCE_RECEIPTS).where(
+                        REFERENCE_RECEIPTS.c.organization_id == organization_id,
+                        REFERENCE_RECEIPTS.c.job_id == job_id,
                     )
-                ).scalars()
+                )
+                .mappings()
+                .one_or_none()
             )
-            if reference_ids
-            else ()
-        )
-        valid = (
-            receipt is not None
-            and receipt["reference_root"] == reference_set_root
-            and set(reference_ids).issubset(resolved)
-        )
-        return {
-            "organization_id": organization_id,
-            "receipt_id": receipt_id,
-            "receipt_checksum": receipt_checksum,
-            "resolved_reference_ids": resolved,
-            "valid": valid,
-            "safe_code": None if valid else "REFERENCE_NOT_VERIFIED",
-        }
+            return None if row is None else dict(row)
 
     def read_checkpoint(self, *, route_id: str, organization_id: str) -> dict[str, Any] | None:
-        row = (
-            self._session.execute(
-                select(CHECKPOINTS, ROUTES.c.job_id)
-                .join(ROUTES, ROUTES.c.route_key == CHECKPOINTS.c.route_key)
-                .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
-                .where(ROUTES.c.route_key == route_id, JOBS.c.organization_id == organization_id)
+        with self._tx() as session:
+            row = (
+                session.execute(
+                    select(CHECKPOINTS)
+                    .join(ROUTES, ROUTES.c.route_key == CHECKPOINTS.c.route_key)
+                    .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
+                    .where(
+                        ROUTES.c.route_key == route_id, JOBS.c.organization_id == organization_id
+                    )
+                )
+                .mappings()
+                .one_or_none()
             )
-            .mappings()
-            .one_or_none()
-        )
         if row is None:
             return None
         return {
@@ -77,66 +213,108 @@ class CatalogAuthorityClient:
             "route_id": route_id,
             "last_committed_page": row["page_number"],
             "last_item_root": row["accumulated_root"],
+            "accumulated_count": row["accumulated_count"],
         }
 
     def acknowledge_page(
-        self, *, route_id: str, organization_id: str, page_number: int, item_root: str
+        self,
+        *,
+        route_id: str,
+        organization_id: str,
+        page_number: int,
+        item_root: str,
+        item_count: int = 0,
     ) -> None:
-        route = self._session.execute(
-            select(ROUTES.c.job_id)
-            .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
-            .where(ROUTES.c.route_key == route_id, JOBS.c.organization_id == organization_id)
-        ).scalar_one()
-        job = self._session.execute(select(JOBS).where(JOBS.c.job_id == route)).mappings().one()
-        values = {
-            "page_number": page_number,
-            "page_checksum": item_root,
-            "accumulated_count": 0,
-            "accumulated_root": item_root,
-            "lease_revision": job["lease_revision"],
-            "fence": job["fence"],
-            "recorded_at": datetime.now(UTC),
-        }
-        existing = self._session.execute(
-            select(CHECKPOINTS.c.page_number).where(
-                CHECKPOINTS.c.job_id == route, CHECKPOINTS.c.route_key == route_id
-            )
-        ).scalar_one_or_none()
-        if existing is None:
-            self._session.execute(
-                insert(CHECKPOINTS).values(job_id=route, route_key=route_id, **values)
-            )
-        elif page_number > existing:
-            self._session.execute(
-                update(CHECKPOINTS)
-                .where(
-                    CHECKPOINTS.c.job_id == route,
-                    CHECKPOINTS.c.route_key == route_id,
-                    CHECKPOINTS.c.lease_revision == job["lease_revision"],
-                    CHECKPOINTS.c.fence == job["fence"],
+        if page_number < 1 or item_count < 0:
+            raise ValueError("INVALID_PAGE_ACKNOWLEDGMENT")
+        now = self._clock()
+        with self._tx() as session:
+            route = (
+                session.execute(
+                    select(ROUTES.c.job_id, ROUTES.c.attempt)
+                    .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
+                    .where(
+                        ROUTES.c.route_key == route_id, JOBS.c.organization_id == organization_id
+                    )
                 )
-                .values(**values)
+                .mappings()
+                .one_or_none()
+            )
+            if route is None:
+                raise LookupError("L3_M04_ROUTE_NOT_FOUND")
+            job_id, attempt = route["job_id"], int(route["attempt"] or 0)
+            existing = (
+                session.execute(
+                    select(CHECKPOINTS.c.page_number, CHECKPOINTS.c.accumulated_count).where(
+                        CHECKPOINTS.c.job_id == job_id, CHECKPOINTS.c.route_key == route_id
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if existing is None:
+                session.execute(
+                    insert(CHECKPOINTS).values(
+                        job_id=job_id,
+                        route_key=route_id,
+                        page_number=page_number,
+                        page_checksum=item_root,
+                        accumulated_count=item_count,
+                        accumulated_root=item_root,
+                        lease_revision=attempt,
+                        fence=attempt,
+                        recorded_at=now,
+                    )
+                )
+            elif page_number > int(existing["page_number"]):
+                session.execute(
+                    update(CHECKPOINTS)
+                    .where(
+                        CHECKPOINTS.c.job_id == job_id,
+                        CHECKPOINTS.c.route_key == route_id,
+                        CHECKPOINTS.c.page_number == existing["page_number"],
+                    )
+                    .values(
+                        page_number=page_number,
+                        page_checksum=item_root,
+                        accumulated_count=int(existing["accumulated_count"]) + item_count,
+                        accumulated_root=item_root,
+                        lease_revision=attempt,
+                        fence=attempt,
+                        recorded_at=now,
+                    )
+                )
+            # A replayed (equal or older) page is a no-op: stores commit before they ack.
+            session.execute(
+                update(ROUTES)
+                .where(
+                    ROUTES.c.route_key == route_id,
+                    ROUTES.c.state.in_((RouteState.QUEUED.value, RouteState.DISPATCHED.value)),
+                )
+                .values(updated_at=now)  # progress heartbeat keeps the route from timing out
             )
 
     def read_receipt(self, *, organization_id: str, receipt_id: str) -> dict[str, Any] | None:
-        row = (
-            self._session.execute(
-                select(RECEIPTS).where(
-                    RECEIPTS.c.organization_id == organization_id,
-                    RECEIPTS.c.receipt_id == receipt_id,
+        with self._tx() as session:
+            row = (
+                session.execute(
+                    select(RECEIPTS).where(
+                        RECEIPTS.c.organization_id == organization_id,
+                        RECEIPTS.c.receipt_id == receipt_id,
+                    )
                 )
+                .mappings()
+                .one_or_none()
             )
-            .mappings()
-            .one_or_none()
-        )
-        return None if row is None else dict(row)
+            return None if row is None else dict(row)
 
     def current_token(self, organization_id: str, scope_key: str) -> str:
-        token = self._session.execute(
-            select(HEADS.c.head_token).where(
-                HEADS.c.organization_id == organization_id, HEADS.c.scope_key == scope_key
-            )
-        ).scalar_one_or_none()
+        with self._tx() as session:
+            token = session.execute(
+                select(HEADS.c.head_token).where(
+                    HEADS.c.organization_id == organization_id, HEADS.c.scope_key == scope_key
+                )
+            ).scalar_one_or_none()
         if token is None:
             raise RuntimeError("L3_M04_HEAD_NOT_READY")
         return str(token)

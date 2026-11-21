@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from data_platform.layer3.knowledge_graph.public.v1.materialization import (
     GraphCheckpointAcknowledgmentV1,
@@ -43,7 +44,7 @@ class M04MetadataAdapter:
         return self._current_token(organization_id, scope_key)
 
     @classmethod
-    def from_authority(cls, authority: object) -> M04MetadataAdapter:
+    def from_authority(cls, authority: Any) -> M04MetadataAdapter:
         return cls(
             validate=lambda task: bool(
                 authority.validate_references(

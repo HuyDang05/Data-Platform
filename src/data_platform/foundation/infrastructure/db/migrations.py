@@ -421,6 +421,31 @@ class Layer3VectorMigrationRunner(MigrationRunner):
         )
 
 
+class Layer3CatalogMigrationRunner(MigrationRunner):
+    """Run the isolated L3-M04 catalog chain (``layer3_catalog.alembic_version_l3_m04``).
+
+    Opt-in like the vector chain: it is applied by the ``migrate-layer3`` role only when the
+    catalog runtime is enabled, so the core supported-head gate is unchanged.
+    """
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+        overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
+    ) -> None:
+        super().__init__(
+            engine,
+            alembic_config_path=Path("alembic-layer3-catalog.ini"),
+            lock_timeout_seconds=lock_timeout_seconds,
+            overall_timeout_seconds=overall_timeout_seconds,
+            version_table="alembic_version_l3_m04",
+            version_table_schema="layer3_catalog",
+            owner_label="Layer 3 M04 Metadata Lineage Catalog",
+        )
+
+
 class OrderedMigrationRunner:
     """Apply the independent migration namespaces in dependency order."""
 

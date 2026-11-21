@@ -19,7 +19,7 @@ LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "layer1_m03": "l1m03_0002",
     "layer2_processing": "l2w5_0001",
     "layer3_curated": "l3m01_0001",
-    "layer3_catalog": "l3m04_0001",
+    "layer3_catalog": "l3m04_0002",
 }
 
 
@@ -100,9 +100,9 @@ class HealthScope(BaseModel):
     ] = "NOT_CONFIGURED"
     layer3_catalog_publish_to_receipt_lag_ms: int | None = Field(default=None, ge=0)
     layer3_catalog_publish_to_current_lag_ms: int | None = Field(default=None, ge=0)
-    layer3_catalog_store_health: dict[
-        str, Literal["NOT_CONFIGURED", "UP", "DEGRADED", "DOWN"]
-    ] = Field(default_factory=dict)
+    layer3_catalog_store_health: dict[str, Literal["NOT_CONFIGURED", "UP", "DEGRADED", "DOWN"]] = (
+        Field(default_factory=dict)
+    )
 
 
 class HealthObservation(BaseModel):

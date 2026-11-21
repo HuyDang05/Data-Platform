@@ -173,6 +173,9 @@ class SqlCatalogRepository:
                         "accepted": item.accepted,
                         "applicable": item.applicable,
                         "state": "PENDING",
+                        "producer_module": item.producer_module,
+                        "source_reference_ids": list(item.source_reference_ids),
+                        "evidence_reference_ids": list(item.evidence_reference_ids),
                     }
                     for item in manifest.entries
                 ],
@@ -207,6 +210,8 @@ class SqlCatalogRepository:
                 fence=0,
                 created_at=now,
                 updated_at=now,
+                phase="PLANNING",
+                planned_entry_count=0,
             )
         )
         self._session.flush()
@@ -504,9 +509,7 @@ class SqlCatalogRepository:
         if cursor is not None:
             if self._cursor_codec is None:
                 raise ValueError("SIGNED_CURSOR_NOT_CONFIGURED")
-            position = self._cursor_codec.decode(
-                cursor, organization_id, "LINEAGE"
-            ).position
+            position = self._cursor_codec.decode(cursor, organization_id, "LINEAGE").position
             condition = condition & (LINEAGE_EDGES.c.edge_id > position)
         rows = (
             self._session.execute(

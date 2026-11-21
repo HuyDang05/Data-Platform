@@ -381,7 +381,13 @@ REFERENCE_BINDINGS = Table(
 AUDIT_EVENTS = Table(
     "m01_audit_events",
     Base.metadata,
-    BigInteger("event_sequence", primary_key=True, autoincrement=True),
+    # BIGINT identity in PostgreSQL; INTEGER on the SQLite twin (its only autoincrement type).
+    Column(
+        "event_sequence",
+        _BigInteger().with_variant(_Integer(), "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    ),
     String("organization_id", 64, nullable=False),
     String("event_type", 64, nullable=False),
     String("correlation_id", 512, nullable=False),

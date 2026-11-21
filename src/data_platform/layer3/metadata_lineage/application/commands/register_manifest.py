@@ -67,4 +67,5 @@ class RegisterManifest:
             error_code=error_code,
         )
 
+
 __all__ = ["RegisterManifest"]

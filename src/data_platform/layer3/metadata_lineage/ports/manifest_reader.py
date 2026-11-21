@@ -1,6 +1,9 @@
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
 from ..domain.manifests import ManifestSnapshot
+
+PublicLifecycle = Literal["PUBLISHED", "SUPERSEDED", "REVOKED"]
 
 
 class ManifestReader(Protocol):
@@ -9,10 +12,32 @@ class ManifestReader(Protocol):
     ) -> ManifestSnapshot: ...
 
 
-class ManifestCursorReader(Protocol):
-    def list_references(
+@dataclass(frozen=True, slots=True)
+class FeedItem:
+    manifest_id: str
+    manifest_version: int
+    manifest_checksum: str
+    scope_key: str
+    lifecycle: PublicLifecycle
+
+
+@dataclass(frozen=True, slots=True)
+class FeedPage:
+    items: tuple[FeedItem, ...]
+    #: Resume position after the last item; ``None`` only when the page is empty.
+    next_cursor: str | None
+
+
+class ManifestFeed(Protocol):
+    """The owner's published-manifest cursor (L2-M08), read for reconciliation."""
+
+    def list_published(
         self, organization_id: str, cursor: str | None, page_size: int
-    ) -> tuple[tuple[tuple[str, int, str], ...], str | None]: ...
+    ) -> FeedPage: ...
+
+    def read_lifecycles(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, PublicLifecycle]]: ...
 
 
-__all__ = ["ManifestCursorReader", "ManifestReader"]
+__all__ = ["FeedItem", "FeedPage", "ManifestFeed", "ManifestReader", "PublicLifecycle"]

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase
@@ -34,8 +35,12 @@ class Base(DeclarativeBase):
     )
 
 
+#: BIGINT identity in PostgreSQL; INTEGER on the SQLite test twin (its only autoincrement type).
+ROW_ID = BigInteger().with_variant(Integer(), "sqlite")
+
+
 def _id() -> Column[int]:
-    return Column("row_id", BigInteger(), primary_key=True, autoincrement=True)
+    return Column("row_id", ROW_ID, primary_key=True, autoincrement=True)
 
 
 MANIFESTS = Table(
@@ -100,6 +105,9 @@ MANIFEST_ENTRIES = Table(
     Column("accepted", Boolean, nullable=False),
     Column("applicable", Boolean, nullable=False),
     Column("state", String(32), nullable=False),
+    Column("producer_module", String(16)),
+    Column("source_reference_ids", JSON_DOCUMENT),
+    Column("evidence_reference_ids", JSON_DOCUMENT),
     UniqueConstraint(
         "organization_id",
         "manifest_id",
@@ -150,6 +158,9 @@ JOBS = Table(
     Column("safe_error_code", String(128)),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("phase", String(16)),
+    Column("planned_entry_count", Integer, nullable=False, server_default=text("0")),
+    Column("planned_at", DateTime(timezone=True)),
     UniqueConstraint(
         "organization_id",
         "manifest_id",
@@ -169,9 +180,48 @@ ROUTES = Table(
     Column("artifact_version", Integer, nullable=False),
     Column("artifact_checksum", String(64), nullable=False),
     Column("state", String(32), nullable=False),
+    Column("group_kind", String(64)),
+    Column("producer_module", String(16)),
+    Column("attempt", Integer, nullable=False, server_default=text("0")),
+    Column("item_count", Integer),
+    Column("item_root", String(64)),
+    Column("safe_error_code", String(128)),
+    Column("updated_at", DateTime(timezone=True)),
     UniqueConstraint(
         "job_id", "store_module", "artifact_id", "artifact_version", name="uq_m04_route"
     ),
+    Index("ix_m04_route_job_state", "job_id", "state"),
+    Index("ix_m04_route_state_updated", "state", "updated_at"),
+)
+JOB_REFERENCES = Table(
+    "m04_job_references",
+    Base.metadata,
+    Column("job_id", String(64), primary_key=True),
+    Column("reference_id", String(512), primary_key=True),
+    Column("organization_id", String(64), nullable=False),
+    Column("reference_kind", String(16), nullable=False),
+    Column("declared", Boolean, nullable=False),
+    Column("registered_at", DateTime(timezone=True), nullable=False),
+    Index("ix_m04_job_reference_kind", "job_id", "reference_kind", "reference_id"),
+)
+REFERENCE_RECEIPTS = Table(
+    "m04_reference_receipts",
+    Base.metadata,
+    Column("receipt_id", String(64), primary_key=True),
+    Column("job_id", String(64), nullable=False, unique=True),
+    Column("organization_id", String(64), nullable=False),
+    Column("manifest_id", String(512), nullable=False),
+    Column("manifest_version", Integer, nullable=False),
+    Column("manifest_checksum", String(64), nullable=False),
+    Column("reference_root", String(64), nullable=False),
+    Column("reference_count", Integer, nullable=False),
+    Column("evidence_root", String(64), nullable=False),
+    Column("declared_lineage_root", String(64), nullable=False),
+    Column("required_links_complete", Boolean, nullable=False),
+    Column("receipt_checksum", String(64), nullable=False),
+    Column("state", String(16), nullable=False),
+    Column("issued_at", DateTime(timezone=True), nullable=False),
+    Index("ix_m04_reference_receipt_org", "organization_id", "receipt_id"),
 )
 CHECKPOINTS = Table(
     "m04_checkpoints",
@@ -401,7 +451,7 @@ RESYNC_REQUESTS = Table(
 AUDIT_EVENTS = Table(
     "m04_audit_events",
     Base.metadata,
-    Column("event_sequence", BigInteger, primary_key=True, autoincrement=True),
+    Column("event_sequence", ROW_ID, primary_key=True, autoincrement=True),
     Column("organization_id", String(64), nullable=False),
     Column("principal_id", String(512), nullable=False),
     Column("purpose_code", String(512), nullable=False),
@@ -420,6 +470,7 @@ __all__ = [
     "HEADS",
     "INBOX",
     "JOBS",
+    "JOB_REFERENCES",
     "LAYER3_CATALOG_SCHEMA",
     "LINEAGE_EDGES",
     "MANIFESTS",
@@ -430,6 +481,7 @@ __all__ = [
     "OUTBOX",
     "RECEIPTS",
     "RECONCILIATION_CURSORS",
+    "REFERENCE_RECEIPTS",
     "RESYNC_REQUESTS",
     "ROUTES",
     "SOURCE_REFERENCES",

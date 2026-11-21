@@ -1,12 +1,23 @@
+"""L3-M04 Celery tasks. Each task delegates to a transactional use case (no shared session).
+
+Flow: manifest sync (L2-M08 cursor) → intake → materialize (coordinator, re-kicks itself while
+it owes work) → outbox relay → store workers → route-result. Kicks are best-effort; the periodic
+schedule (``layer3_beat_schedule``) recovers anything a lost kick leaves behind.
+"""
+
+import logging
+import os
+import socket
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
-from typing import TypeVar
+from typing import Any
 
 from celery import Celery
 
 from ..composition import MetadataLineageComposition
 from ..public.v1.intake import ManifestIntakeRequestV1
+from ..public.v1.lifecycle import ManifestLifecycleCommandV1, ManifestSyncCommandV1
 from ..public.v1.resync import ResyncCommandV1
+from ..public.v1.route import RouteResultV1
 
 INTAKE_TASK = "layer3.m04.manifest-intake.v1"
 RECONCILE_TASK = "layer3.m04.reconcile.v1"
@@ -14,8 +25,30 @@ MATERIALIZE_TASK = "layer3.m04.materialize.v1"
 LIFECYCLE_TASK = "layer3.m04.lifecycle.v1"
 OUTBOX_TASK = "layer3.m04.outbox.v1"
 RESYNC_TASK = "layer3.m04.resync.v1"
+ROUTE_RESULT_TASK = "layer3.m04.route-result.v1"
+SYNC_TASK = "layer3.m04.manifest-sync.v1"
+RESYNC_PROCESS_TASK = "layer3.m04.resync-process.v1"
 M04_QUEUE = "layer3.m04.v1"
-ResultT = TypeVar("ResultT")
+LOGGER = logging.getLogger("data_platform.layer3.metadata_lineage.workers")
+
+_BASE_OPTIONS: dict[str, Any] = {
+    # Bound to the app it is registered on (no cross-app "shared" task with a stale closure).
+    "shared": False,
+    "queue": M04_QUEUE,
+    "acks_late": True,
+    "ignore_result": True,
+    "autoretry_for": (Exception,),
+    "retry_backoff": True,
+    "retry_kwargs": {"max_retries": 5},
+    "soft_time_limit": 30,
+    "time_limit": 45,
+}
+#: Intake inserts every manifest entry in one transaction (tens of thousands for Mongo runs).
+_INTAKE_OPTIONS: dict[str, Any] = {**_BASE_OPTIONS, "soft_time_limit": 120, "time_limit": 150}
+
+
+def worker_owner() -> str:
+    return f"m04-{socket.gethostname()}-{os.getpid()}"[:256]
 
 
 def register_metadata_lineage_tasks(
@@ -26,131 +59,145 @@ def register_metadata_lineage_tasks(
     materialize: Callable[[Mapping[str, object]], object] | None = None,
     lifecycle: Callable[[Mapping[str, object]], object] | None = None,
     publish_outbox: Callable[[], object] | None = None,
+    owner: Callable[[], str] = worker_owner,
+    organization_ids: tuple[str, ...] = (),
 ) -> None:
+    """``organization_ids`` are the tenants whose L2-M08 manifests the sync task reconciles."""
     if (
         composition.status != "AVAILABLE"
         or composition.register_manifest is None
-        or composition.claim_job is None
         or composition.resync_manifest is None
+        or composition.coordinate is None
+        or composition.record_route_result is None
+        or composition.reconcile is None
+        or composition.publish_outbox is None
     ):
         raise ValueError("available L3-M04 composition is required")
     register_manifest = composition.register_manifest
-    claim_job = composition.claim_job
     resync_manifest = composition.resync_manifest
+    coordinate = composition.coordinate
+    record_route_result = composition.record_route_result
+    reconcile_jobs = composition.reconcile
+    outbox = composition.publish_outbox
+    apply_lifecycle = composition.apply_lifecycle
+    sync_manifests = composition.sync_manifests
+    process_resyncs = composition.process_resyncs
 
-    def durable(action: Callable[[], ResultT]) -> ResultT:
+    def kick(task_name: str) -> None:
         try:
-            result = action()
-            composition.commit()
-            return result
+            celery.send_task(task_name, queue=M04_QUEUE, ignore_result=True)
         except Exception:
-            composition.rollback()
-            raise
+            LOGGER.warning("m04_kick_failed task=%s", task_name)
 
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=INTAKE_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
+    @celery.task(name=INTAKE_TASK, **_INTAKE_OPTIONS)  # type: ignore[untyped-decorator]
     def intake(raw: Mapping[str, object]) -> dict[str, object]:
         request = ManifestIntakeRequestV1.model_validate(raw)
-        result = durable(lambda: register_manifest.execute(request))
-        return result.model_dump(mode="json")
+        result = register_manifest.execute(request)
+        if result.status in {"REGISTERED", "UNCHANGED"}:
+            kick(MATERIALIZE_TASK)
+        return dict(result.model_dump(mode="json"))
 
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=RECONCILE_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
-    def reconcile_task(raw: Mapping[str, object]) -> object:
-        if reconcile is None:
-            raise RuntimeError("L3_M04_RECONCILER_NOT_CONFIGURED")
-        return durable(lambda: reconcile(raw))
-
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=MATERIALIZE_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
-    def materialize_task(raw: Mapping[str, object]) -> object:
+    @celery.task(name=MATERIALIZE_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def materialize_task(raw: Mapping[str, object] | None = None) -> object:
         if materialize is not None:
-            return durable(lambda: materialize(raw))
-        claim = durable(
-            lambda: claim_job.execute(
-                "m04-worker", datetime.now(UTC), timedelta(seconds=30)
-            )
-        )
-        return (
-            None
-            if claim is None
-            else {"job_id": claim[0].job_id, "fence": claim[1].fence}
-        )
+            return materialize(raw or {})
+        summary = coordinate.execute(owner())
+        if summary.queued_routes and outbox.configured:
+            kick(OUTBOX_TASK)
+        if summary.more_work or summary.status == "PROGRESSED":
+            # More batches of this job, or another job may be waiting behind it.
+            kick(MATERIALIZE_TASK)
+        return summary.as_dict()
 
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=LIFECYCLE_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
-    def lifecycle_task(raw: Mapping[str, object]) -> object:
-        if lifecycle is None:
-            raise RuntimeError("L3_M04_LIFECYCLE_HANDLER_NOT_CONFIGURED")
-        return durable(lambda: lifecycle(raw))
-
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=OUTBOX_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
+    @celery.task(name=OUTBOX_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
     def outbox_task() -> object:
-        if publish_outbox is None:
-            raise RuntimeError("L3_M04_OUTBOX_NOT_CONFIGURED")
-        return durable(publish_outbox)
+        if publish_outbox is not None:
+            return publish_outbox()
+        result = outbox.execute()
+        if result.get("more_work"):
+            kick(OUTBOX_TASK)
+        return result
 
-    @celery.task(  # type: ignore[untyped-decorator]
-        name=RESYNC_TASK,
-        queue=M04_QUEUE,
-        acks_late=True,
-        ignore_result=True,
-        autoretry_for=(Exception,),
-        retry_backoff=True,
-        retry_kwargs={"max_retries": 5},
-        soft_time_limit=30,
-        time_limit=45,
-    )
+    @celery.task(name=ROUTE_RESULT_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def route_result_task(raw: Mapping[str, object]) -> dict[str, object]:
+        ack = record_route_result.execute(RouteResultV1.model_validate(raw))
+        if ack.job_phase == "DISPATCHING":
+            kick(MATERIALIZE_TASK)  # held routes (e.g. embeddings after chunks) were released
+        return dict(ack.model_dump(mode="json"))
+
+    @celery.task(name=RECONCILE_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def reconcile_task(raw: Mapping[str, object] | None = None) -> object:
+        if reconcile is not None:
+            return reconcile(raw or {})
+        result = reconcile_jobs.execute(raw)
+        if result.get("timed_out_routes") or result.get("closed_jobs"):
+            kick(MATERIALIZE_TASK)
+        return result
+
+    @celery.task(name=LIFECYCLE_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def lifecycle_task(raw: Mapping[str, object]) -> object:
+        if lifecycle is not None:
+            return lifecycle(raw)
+        if apply_lifecycle is None:
+            raise RuntimeError("L3_M04_LIFECYCLE_HANDLER_NOT_CONFIGURED")
+        result = apply_lifecycle.execute(ManifestLifecycleCommandV1.model_validate(raw))
+        return dict(result.model_dump(mode="json"))
+
+    @celery.task(name=RESYNC_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
     def resync_task(raw: Mapping[str, object]) -> dict[str, object]:
         command = ResyncCommandV1.model_validate(raw)
-        result = durable(lambda: resync_manifest.execute(command))
-        return result.model_dump(mode="json")
+        result = resync_manifest.execute(command)
+        kick(RESYNC_PROCESS_TASK)
+        return dict(result.model_dump(mode="json"))
+
+    @celery.task(name=RESYNC_PROCESS_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def resync_process_task(raw: Mapping[str, object] | None = None) -> object:
+        if process_resyncs is None:
+            raise RuntimeError("L3_M04_RESYNC_PROCESSOR_NOT_CONFIGURED")
+        counts = process_resyncs.execute()
+        if counts.get("repaired"):
+            kick(MATERIALIZE_TASK)
+        return counts
+
+    @celery.task(name=SYNC_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def sync_task(raw: Mapping[str, object] | None = None) -> object:
+        if sync_manifests is None:
+            return {"status": "NO_MANIFEST_FEED"}
+        command = ManifestSyncCommandV1.model_validate(raw or {})
+        summary = sync_manifests.execute(organization_ids, full=command.full)
+        if summary.registered or summary.lifecycle_applied:
+            kick(MATERIALIZE_TASK)
+        if summary.more_work:  # deadline reached: continue from the durable cursor
+            kick(SYNC_TASK)
+        return summary.as_dict()
+
+
+def layer3_beat_schedule(
+    *,
+    sync_seconds: float = 60.0,
+    full_sync_seconds: float = 3600.0,
+    reconcile_seconds: float = 60.0,
+    outbox_seconds: float = 30.0,
+) -> dict[str, dict[str, Any]]:
+    """Periodic M04 recovery: manifest sync, full rescan, reconcile, outbox relay, resyncs."""
+
+    def entry(task: str, every: float, kwargs: dict[str, object] | None = None) -> dict[str, Any]:
+        options = {"queue": M04_QUEUE, "expires": max(1.0, every * 2)}
+        value: dict[str, Any] = {"task": task, "schedule": every, "options": options}
+        if kwargs:
+            value["kwargs"] = kwargs
+        return value
+
+    return {
+        "layer3-m04-manifest-sync": entry(SYNC_TASK, sync_seconds),
+        "layer3-m04-manifest-full-sync": entry(
+            SYNC_TASK, full_sync_seconds, {"raw": {"full": True}}
+        ),
+        "layer3-m04-reconcile": entry(RECONCILE_TASK, reconcile_seconds),
+        "layer3-m04-outbox": entry(OUTBOX_TASK, outbox_seconds),
+        "layer3-m04-materialize": entry(MATERIALIZE_TASK, reconcile_seconds),
+        "layer3-m04-resync-process": entry(RESYNC_PROCESS_TASK, reconcile_seconds),
+    }
 
 
 __all__ = [
@@ -160,6 +207,11 @@ __all__ = [
     "MATERIALIZE_TASK",
     "OUTBOX_TASK",
     "RECONCILE_TASK",
+    "RESYNC_PROCESS_TASK",
     "RESYNC_TASK",
+    "ROUTE_RESULT_TASK",
+    "SYNC_TASK",
+    "layer3_beat_schedule",
     "register_metadata_lineage_tasks",
+    "worker_owner",
 ]

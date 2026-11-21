@@ -144,6 +144,14 @@ class EnvironmentConfiguration(BaseSettings):
     layer3_catalog_pool_size: int = Field(default=2, ge=1, le=20)
     layer3_catalog_max_overflow: int = Field(default=2, ge=0, le=20)
     layer3_catalog_cursor_secret_file: Path | None = None
+    # L3-M04 periodic recovery (Celery beat): L2-M08 manifest sync, reconcile, outbox relay.
+    enable_layer3_scheduler: bool = True
+    layer3_sync_interval_seconds: float = Field(default=60.0, ge=5.0, le=3600.0)
+    layer3_full_sync_interval_seconds: float = Field(default=3600.0, ge=60.0, le=86400.0)
+    layer3_reconcile_interval_seconds: float = Field(default=60.0, ge=5.0, le=3600.0)
+    layer3_outbox_interval_seconds: float = Field(default=30.0, ge=1.0, le=3600.0)
+    #: Tenants whose published manifests are synced; empty means ``tenant_id`` only.
+    layer3_sync_organization_ids: tuple[str, ...] = ()
     # L3-M02 Vector Index (pgvector). Off by default; HNSW stays off until CP00/CP04 gates pass.
     enable_layer3_vector_runtime: bool = False
     layer3_vector_pool_size: int = Field(default=2, ge=1, le=20)

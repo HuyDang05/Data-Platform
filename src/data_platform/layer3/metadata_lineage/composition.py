@@ -1,24 +1,38 @@
-"""Capability-gated composition for the L3-M04 catalog authority."""
+"""Capability-gated composition for the L3-M04 catalog authority.
 
+No session outlives one call: request-style use cases run through ``TransactionalUseCase`` (open,
+execute, commit/rollback, close) and coordination use cases take a unit-of-work factory that opens
+one short transaction per batch. The composition is therefore safe to share between Celery tasks
+and FastAPI worker threads.
+"""
+
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, Protocol
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from .application.commands import (
-    ClaimJob,
-    FinalizeReceipt,
-    RecordPage,
+    ApplyManifestLifecycle,
+    CoordinateMaterialization,
+    CoordinationSettings,
+    ProcessResyncRequests,
+    PublishOutbox,
+    ReconcileJobs,
+    RecordRouteResult,
     RegisterManifest,
     ResyncManifest,
+    SyncPublishedManifests,
 )
+from .application.commands.coordinate import RoutePublisher
 from .application.queries import ReadLineage, ReadStatus, ResolveHead
 from .infrastructure.audit import InMemoryMetrics, SafeAuditLogger
+from .infrastructure.authority import CatalogAuthorityClient
+from .infrastructure.db.coordination import SqlCatalogUnitOfWork, SqlCoordinationRepository
 from .infrastructure.db.cursors import SignedCursorCodec
-from .infrastructure.db.repositories import SqlCatalogRepository
 from .infrastructure.db.runtime import CatalogRuntime
 from .ports.audit import AuditSink, Authorizer, MetricsSink
-from .ports.manifest_reader import ManifestReader
+from .ports.manifest_reader import ManifestFeed, ManifestReader
 from .ports.store_writers import StoreWriter
 
 MetadataLineageStatus = Literal[
@@ -30,35 +44,61 @@ MetadataLineageStatus = Literal[
 ]
 
 
+class _Executable(Protocol):
+    def execute(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
+class TransactionalUseCase:
+    """Run one use case per call inside its own session and transaction."""
+
+    def __init__(
+        self,
+        sessions: Callable[[], Session],
+        build: Callable[[SqlCoordinationRepository], _Executable],
+        cursor_codec: SignedCursorCodec | None = None,
+    ) -> None:
+        self._sessions = sessions
+        self._build = build
+        self._codec = cursor_codec
+
+    def execute(self, *args: Any, **kwargs: Any) -> Any:
+        session = self._sessions()
+        try:
+            result = self._build(SqlCoordinationRepository(session, self._codec)).execute(
+                *args, **kwargs
+            )
+            session.commit()
+            return result
+        except BaseException:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+
 @dataclass(slots=True)
 class MetadataLineageComposition:
     status: MetadataLineageStatus
-    session: Session | None = None
-    register_manifest: RegisterManifest | None = None
-    claim_job: ClaimJob | None = None
-    record_page: RecordPage | None = None
-    finalize_receipt: FinalizeReceipt | None = None
-    resolve_head: ResolveHead | None = None
-    read_lineage: ReadLineage | None = None
-    read_status: ReadStatus | None = None
-    resync_manifest: ResyncManifest | None = None
+    sessions: sessionmaker[Session] | None = None
+    register_manifest: Any = None
+    resolve_head: Any = None
+    read_lineage: Any = None
+    read_status: Any = None
+    resync_manifest: Any = None
+    coordinate: CoordinateMaterialization | None = None
+    record_route_result: RecordRouteResult | None = None
+    reconcile: ReconcileJobs | None = None
+    publish_outbox: PublishOutbox | None = None
+    apply_lifecycle: ApplyManifestLifecycle | None = None
+    #: ``None`` until an owner manifest feed (L2-M08 cursor) is composed.
+    sync_manifests: SyncPublishedManifests | None = None
+    process_resyncs: ProcessResyncRequests | None = None
+    authority: CatalogAuthorityClient | None = None
     manifest_reader: ManifestReader | None = None
     store_writers: tuple[StoreWriter, ...] = ()
     audit: AuditSink | None = None
     metrics: MetricsSink | None = None
-
-    def commit(self) -> None:
-        if self.session is None:
-            raise RuntimeError("L3_M04_NOT_AVAILABLE")
-        self.session.commit()
-
-    def rollback(self) -> None:
-        if self.session is not None:
-            self.session.rollback()
-
-    def close(self) -> None:
-        if self.session is not None:
-            self.session.close()
+    settings: CoordinationSettings | None = None
 
 
 def compose_metadata_lineage(
@@ -67,32 +107,59 @@ def compose_metadata_lineage(
     manifest_reader: ManifestReader | None,
     authorizer: Authorizer | None,
     cursor_signing_key: bytes | None = None,
+    route_publisher: RoutePublisher | None = None,
+    manifest_feed: ManifestFeed | None = None,
     store_writers: tuple[StoreWriter, ...] = (),
     audit: AuditSink | None = None,
     metrics: MetricsSink | None = None,
+    settings: CoordinationSettings | None = None,
 ) -> MetadataLineageComposition:
     if runtime.capability != "AVAILABLE" or runtime.sessions is None:
         return MetadataLineageComposition(runtime.capability)
     if manifest_reader is None or authorizer is None or cursor_signing_key is None:
         return MetadataLineageComposition("WAITING_FOR_DEPENDENCY")
-    session = runtime.sessions()
-    repository = SqlCatalogRepository(session, SignedCursorCodec(cursor_signing_key))
+    sessions = runtime.sessions
+    codec = SignedCursorCodec(cursor_signing_key)
+    reader, allow = manifest_reader, authorizer
+    coordination = settings or CoordinationSettings()
+    unit_of_work = SqlCatalogUnitOfWork(sessions, codec)
+
+    def transactional(build: Callable[[SqlCoordinationRepository], Any]) -> Any:
+        return TransactionalUseCase(sessions, build, codec)
+
+    register = transactional(lambda repo: RegisterManifest(reader, repo))
+    lifecycle = ApplyManifestLifecycle(unit_of_work)
     return MetadataLineageComposition(
         "AVAILABLE",
-        session,
-        RegisterManifest(manifest_reader, repository),
-        ClaimJob(repository),
-        RecordPage(repository),
-        FinalizeReceipt(repository),
-        ResolveHead(repository, authorizer),
-        ReadLineage(repository, authorizer),
-        ReadStatus(repository, authorizer, "AVAILABLE", {}),
-        ResyncManifest(repository, authorizer),
-        manifest_reader,
-        store_writers,
-        audit or SafeAuditLogger(),
-        metrics or InMemoryMetrics(),
+        sessions=sessions,
+        register_manifest=register,
+        resolve_head=transactional(lambda repo: ResolveHead(repo, allow)),
+        read_lineage=transactional(lambda repo: ReadLineage(repo, allow)),
+        read_status=transactional(lambda repo: ReadStatus(repo, allow, "AVAILABLE", {})),
+        resync_manifest=transactional(lambda repo: ResyncManifest(repo, allow)),
+        coordinate=CoordinateMaterialization(unit_of_work, coordination),
+        record_route_result=RecordRouteResult(unit_of_work, coordination),
+        reconcile=ReconcileJobs(unit_of_work, coordination),
+        publish_outbox=PublishOutbox(unit_of_work, route_publisher, coordination),
+        apply_lifecycle=lifecycle,
+        sync_manifests=(
+            None
+            if manifest_feed is None
+            else SyncPublishedManifests(unit_of_work, manifest_feed, register, lifecycle)
+        ),
+        process_resyncs=ProcessResyncRequests(unit_of_work, reader),
+        authority=CatalogAuthorityClient(sessions),
+        manifest_reader=manifest_reader,
+        store_writers=store_writers,
+        audit=audit or SafeAuditLogger(),
+        metrics=metrics or InMemoryMetrics(),
+        settings=coordination,
     )
 
 
-__all__ = ["MetadataLineageComposition", "MetadataLineageStatus", "compose_metadata_lineage"]
+__all__ = [
+    "MetadataLineageComposition",
+    "MetadataLineageStatus",
+    "TransactionalUseCase",
+    "compose_metadata_lineage",
+]

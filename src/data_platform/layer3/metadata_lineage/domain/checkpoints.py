@@ -59,8 +59,10 @@ class PageCheckpoint:
     ) -> "PageCheckpoint":
         lease.assert_current(current_lease or lease, at)
         expected = page_number if previous is None else previous.page_number + 1
-        if page_number < 1 or page_number != expected or accumulated_count < (
-            0 if previous is None else previous.accumulated_count
+        if (
+            page_number < 1
+            or page_number != expected
+            or accumulated_count < (0 if previous is None else previous.accumulated_count)
         ):
             raise ValueError("CHECKPOINT_NOT_MONOTONIC")
         return cls(

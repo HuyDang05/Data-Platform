@@ -42,4 +42,5 @@ class ReadLineage:
             next_cursor=cursor,
         )
 
+
 __all__ = ["ReadLineage"]

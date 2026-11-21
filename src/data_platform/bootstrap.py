@@ -11,7 +11,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -21,8 +21,9 @@ import uvicorn
 from celery import Celery
 from celery.signals import worker_process_init
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.pool import NullPool
 
 from data_platform import __version__
 from data_platform.foundation.api.app import create_app
@@ -37,6 +38,8 @@ from data_platform.foundation.infrastructure.configuration.settings import Envir
 from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
     CombinedMigrationHeadReader,
+    Layer3CatalogMigrationRunner,
+    Layer3VectorMigrationRunner,
     OrderedMigrationRunner,
 )
 from data_platform.foundation.infrastructure.db.session import (
@@ -230,16 +233,18 @@ from data_platform.layer2.worker_registry import (
     configured_step_worker_routes,
     register_layer2_step_workers,
 )
-from data_platform.layer3.composition import Layer3Composition, build_layer3_composition
-from data_platform.layer3.metadata_lineage.composition import compose_metadata_lineage
+from data_platform.layer3.composition import Layer3Composition
+from data_platform.layer3.knowledge_graph.infrastructure.neo4j.driver import Neo4jRuntime
+from data_platform.layer3.knowledge_graph.infrastructure.neo4j.migration_files import (
+    apply_graph_migrations,
+    graph_migration_status,
+)
 from data_platform.layer3.metadata_lineage.infrastructure.adapters.m08_manifest import (
     M08ManifestAdapter,
-)
-from data_platform.layer3.metadata_lineage.infrastructure.audit import (
-    AllowlistedPurposeAuthorizer,
+    M08ManifestFeedAdapter,
 )
 from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import build_catalog_runtime
-from data_platform.layer3.metadata_lineage.workers import register as register_metadata_lineage
+from data_platform.layer3.runtime import Layer2Readers, Layer3Runtime, build_layer3_runtime
 from data_platform.layer5.management_gateway.api import (
     create_layer2_quality_v2_router,
     create_management_router,
@@ -267,7 +272,7 @@ from data_platform.shared.observability.logging import configure_logging
 logger = logging.getLogger(__name__)
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
-    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001", "l3m04_0001"}
+    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001", "l3m04_0002"}
 )
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
@@ -310,6 +315,25 @@ class RuntimeContainer:
     layer2_management: Layer2ManagementFacade | None = None
     layer2_quality: Layer2QualityRuntime | None = None
     layer3: Layer3Composition | None = None
+    layer3_runtime: Layer3Runtime | None = None
+
+
+def _layer3_runtime(runtime: object) -> Layer3Runtime | None:
+    value = getattr(runtime, "layer3_runtime", None)
+    return value if isinstance(value, Layer3Runtime) else None
+
+
+def _layer3_queues(runtime: object) -> tuple[str, ...]:
+    layer3 = _layer3_runtime(runtime)
+    return () if layer3 is None else layer3.queues
+
+
+def _close_runtime(runtime: RuntimeContainer) -> None:
+    """Close Layer 3 stores/drivers first, then the operational database."""
+    layer3 = _layer3_runtime(runtime)
+    if layer3 is not None:
+        layer3.close()
+    runtime.database.close()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1550,10 +1574,6 @@ def build_runtime(
             pool_size=runtime_settings.layer3_catalog_pool_size,
             max_overflow=runtime_settings.layer3_catalog_max_overflow,
         )
-    layer3 = build_layer3_composition(
-        settings=runtime_settings,
-        session_factory=database.session_factory,
-    )
     layer1 = build_layer1_composition(
         database=database,
         celery=celery,
@@ -1571,6 +1591,7 @@ def build_runtime(
     )
     layer2_quality = None
     m08_manifest_reader = None
+    m08_manifest_feed = None
     if layer2 is not None:
         if layer2.publication is None:
             raise ValueError("durable Layer 2 publication runtime is required")
@@ -1615,27 +1636,18 @@ def build_runtime(
             m08_uow,
             publication_bridge=final_bridge,
         )
-        m08_manifest_reader = M08ManifestAdapter(
-            compose_m08(profile=runtime_settings.profile, uow_factory=m08_uow).manifest_reader
-        )
-    cursor_signing_key = (
-        runtime_settings.layer3_catalog_cursor_secret().get_secret_value().encode()
-        if runtime_settings.enable_layer3_catalog_runtime
-        else None
-    )
-    metadata_lineage = compose_metadata_lineage(
-        catalog_runtime,
+        m08 = compose_m08(profile=runtime_settings.profile, uow_factory=m08_uow)
+        m08_manifest_reader = M08ManifestAdapter(m08.manifest_reader)
+        m08_manifest_feed = M08ManifestFeedAdapter(m08.manifest_cursor)
+    layer3_runtime = build_layer3_runtime(
+        settings=runtime_settings,
+        celery=celery,
+        catalog_runtime=catalog_runtime,
         manifest_reader=m08_manifest_reader,
-        authorizer=AllowlistedPurposeAuthorizer(),
-        cursor_signing_key=cursor_signing_key,
+        manifest_feed=m08_manifest_feed,
+        layer2_readers=Layer2Readers.from_layer2(layer2),
     )
-    layer3 = replace(
-        layer3,
-        catalog_status=metadata_lineage.status,
-        metadata_lineage=metadata_lineage,
-    )
-    if metadata_lineage.status == "AVAILABLE":
-        register_metadata_lineage(celery, metadata_lineage)
+    layer3 = layer3_runtime.composition
     health = GetHealth(
         operational_database_probe=OperationalDatabaseProbe(database.engine),
         migration_probe=MigrationCompatibilityProbe(migration),
@@ -1669,6 +1681,7 @@ def build_runtime(
         layer2_management=layer2_management,
         layer2_quality=layer2_quality,
         layer3=layer3,
+        layer3_runtime=layer3_runtime,
     )
 
 
@@ -1705,7 +1718,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
                 )
             yield
         finally:
-            runtime.database.close()
+            _close_runtime(runtime)
 
     app = create_app(
         lifespan=lifespan,
@@ -1741,7 +1754,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a foundation process role")
     parser.add_argument(
-        "role", choices=("api", "worker", "scheduler", "migrate", "migration-status")
+        "role",
+        choices=("api", "worker", "scheduler", "migrate", "migrate-layer3", "migration-status"),
     )
     parser.add_argument(
         "--queues",
@@ -1762,14 +1776,19 @@ def _worker_arguments(
     queues: str | None = None,
     concurrency: int | None = None,
     worker_name: str | None = None,
+    extra_queues: tuple[str, ...] = (),
 ) -> list[str]:
-    """Select a Celery pool compatible with the current process platform."""
+    """Select a Celery pool compatible with the current process platform.
+
+    ``extra_queues`` are the Layer 3 queues whose tasks this process actually registered.
+    """
     if concurrency is not None and concurrency < 1:
         raise ValueError("worker concurrency must be at least one")
     if platform == "win32" and concurrency not in {None, 1}:
         raise ValueError("Windows solo workers require concurrency=1; start multiple processes")
+    default_queues = (FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES, LAYER2_MAINTENANCE_QUEUE)
     selected_queues = queues or ",".join(
-        (FOUNDATION_QUEUE, LAYER1_RUN_QUEUE, *LAYER2_QUEUES, LAYER2_MAINTENANCE_QUEUE)
+        dict.fromkeys((*default_queues, *extra_queues))  # stable order, no duplicates
     )
     arguments = [
         "worker",
@@ -1809,6 +1828,73 @@ def _print_platform_error(error: PlatformError) -> None:
     )
 
 
+def _migrate_layer3(settings: EnvironmentConfiguration | None = None) -> int:
+    """Apply the opt-in Layer 3 namespaces whose runtime is enabled (catalog, vector, graph).
+
+    The core chains (foundation, Layer 1/2, L3-M01) stay with ``migrate``; this role never
+    touches them and skips every namespace whose ``enable_layer3_*_runtime`` flag is off.
+    """
+    configure_logging()
+    runtime_settings = settings or EnvironmentConfiguration()
+    report: dict[str, object] = {}
+    status = "succeeded"
+    engine = None
+    try:
+        if runtime_settings.enable_layer3_catalog_runtime or (
+            runtime_settings.enable_layer3_vector_runtime
+        ):
+            engine = create_engine(
+                runtime_settings.operational_database_url(),
+                poolclass=NullPool,
+                hide_parameters=True,
+            )
+        if runtime_settings.enable_layer3_catalog_runtime and engine is not None:
+            report["layer3_catalog"] = Layer3CatalogMigrationRunner(engine).upgrade().as_dict()
+        else:
+            report["layer3_catalog"] = "NOT_CONFIGURED"
+        if runtime_settings.enable_layer3_vector_runtime and engine is not None:
+            report["layer3_vector"] = Layer3VectorMigrationRunner(engine).upgrade().as_dict()
+        else:
+            report["layer3_vector"] = "NOT_CONFIGURED"
+    except PlatformError as error:
+        _print_platform_error(error)
+        return 2
+    finally:
+        if engine is not None:
+            engine.dispose()
+    if runtime_settings.enable_layer3_graph_runtime:
+        graph = _graph_runtime(runtime_settings)
+        try:
+            applied = apply_graph_migrations(graph)
+            report["layer3_graph"] = {
+                "applied": list(applied),
+                "status": graph_migration_status(graph),
+            }
+        except Exception as error:  # driver errors are not PlatformError
+            status = "failed"
+            report["layer3_graph"] = {"status": "FAILED", "error": type(error).__name__}
+        finally:
+            graph.close()
+    else:
+        report["layer3_graph"] = "NOT_CONFIGURED"
+    print(json.dumps({"status": status, **report}, sort_keys=True, default=str))
+    return 0 if status == "succeeded" else 2
+
+
+def _graph_runtime(settings: EnvironmentConfiguration) -> Neo4jRuntime:
+    if settings.layer3_graph_uri is None or settings.layer3_graph_username is None:
+        raise ValueError("Layer 3 graph runtime is not configured")
+    return Neo4jRuntime(
+        uri=settings.layer3_graph_uri,
+        username=settings.layer3_graph_username,
+        password=settings.layer3_graph_password().get_secret_value(),
+        database=settings.layer3_graph_database,
+        connection_timeout_seconds=settings.layer3_graph_connection_timeout_seconds,
+        max_retry_seconds=settings.layer3_graph_max_retry_seconds,
+        max_connection_pool_size=settings.layer3_graph_max_connection_pool_size,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Start exactly one foundation role from the application image."""
     arguments = _argument_parser().parse_args(argv)
@@ -1837,6 +1923,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         finally:
             migration_runtime.database.close()
+    if arguments.role == "migrate-layer3":
+        return _migrate_layer3()
     if arguments.role == "migration-status":
         migration_runtime = build_migration_runtime()
         try:
@@ -1857,7 +1945,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         runtime.migration.require_compatible()
     except PlatformError as error:
         _print_platform_error(error)
-        runtime.database.close()
+        _close_runtime(runtime)
         return 2
     if arguments.role == "api":
         uvicorn.run(
@@ -1870,13 +1958,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def reset_database_pool_after_fork(**_: object) -> None:
         runtime.database.reset_after_fork()
+        layer3 = _layer3_runtime(runtime)
+        if layer3 is not None:
+            layer3.reset_after_fork()
 
     if arguments.role == "scheduler":
         try:
             runtime.celery.start(_scheduler_arguments())
             return 0
         finally:
-            runtime.database.close()
+            _close_runtime(runtime)
 
     worker_process_init.connect(reset_database_pool_after_fork, weak=False)
     try:
@@ -1885,12 +1976,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 queues=arguments.queues,
                 concurrency=arguments.concurrency,
                 worker_name=arguments.worker_name,
+                extra_queues=_layer3_queues(runtime),
             )
         )
         return 0
     finally:
         worker_process_init.disconnect(reset_database_pool_after_fork)
-        runtime.database.close()
+        _close_runtime(runtime)
 
 
 if __name__ == "__main__":
