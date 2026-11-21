@@ -28,9 +28,7 @@ class MetadataLineageReader:
     def completed_head(self, request: HeadReadRequestV1) -> HeadReadResultV1:
         result = self._head_reader.execute(request)
         if result.status == "CURRENT" and (
-            result.manifest_id is None
-            or result.receipt_id is None
-            or result.head_token is None
+            result.manifest_id is None or result.receipt_id is None or result.head_token is None
         ):
             raise RuntimeError("L3_M04_INCOMPLETE_HEAD")
         return result
