@@ -217,6 +217,10 @@ def build_retrieval_planner(
     return RetrievalPlannerFacade(current_graph_token_compatible=current_graph_token_compatible)
 
 
+from .semantic_retriever.composition import (  # noqa: E402
+    SemanticRetrieverFacade,
+    build_semantic_retriever,
+)
 from .structured_retriever.composition import (  # noqa: E402
     StructuredRetrieverFacade,
     build_structured_retriever,
@@ -224,7 +228,9 @@ from .structured_retriever.composition import (  # noqa: E402
 
 __all__ = [
     "RetrievalPlannerFacade",
+    "SemanticRetrieverFacade",
     "StructuredRetrieverFacade",
     "build_retrieval_planner",
+    "build_semantic_retriever",
     "build_structured_retriever",
 ]
