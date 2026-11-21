@@ -1,0 +1,18 @@
+{
+  "contract": "data-platform.l4.m03.structured-result.v1",
+  "schema_version": "1.0",
+  "request_id": "request-002",
+  "correlation_id": "corr-002",
+  "plan_id": "plan-002",
+  "step_id": "step-structured-002",
+  "binding_ref": "binding-customer-360-v2",
+  "status": "POLICY_FILTER_UNSUPPORTED",
+  "hits": [],
+  "error": {
+    "code": "L4-M03-POLICY-FILTER-UNSUPPORTED",
+    "retryable": false,
+    "safe_message": "A mandatory producer filter is not available."
+  },
+  "port_call_count": 0,
+  "page_count": 0
+}

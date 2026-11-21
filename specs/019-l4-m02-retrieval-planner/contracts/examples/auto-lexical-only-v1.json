@@ -1,0 +1,57 @@
+{
+  "contract": "data-platform.l4.m02.planning-decision.v1",
+  "schema_version": "1.0",
+  "request_id": "req-example-text",
+  "correlation_id": "corr-example-text",
+  "status": "PLANNED",
+  "reason_code": "L4-M02-PLANNED",
+  "owner_category": "L4_M02",
+  "retryability": "NOT_RETRYABLE",
+  "safe_diagnostics": {"rule_id": "auto-general-text-lexical-only", "step_count": 1},
+  "plan": {
+    "contract": "data-platform.l4.m02.retrieval-plan.v1",
+    "schema_version": "1.0",
+    "plan_id": "plan-example-text",
+    "fingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+    "rule_set": {"id": "l4-m02-core", "version": 1, "checksum": "2222222222222222222222222222222222222222222222222222222222222222"},
+    "query_kind": "RELEVANT_TEXT",
+    "selected_mode": "LEXICAL",
+    "organization_id": "org-example",
+    "policy": {"id": "knowledge-access", "version": 1, "checksum": "3333333333333333333333333333333333333333333333333333333333333333"},
+    "bindings": [{
+      "binding_ref": "binding-documents-v1",
+      "organization_id": "org-example",
+      "scope_key": "documents",
+      "selector_mode": "CURRENT",
+      "manifest_id": "manifest-documents",
+      "manifest_version": 1,
+      "manifest_checksum": "4444444444444444444444444444444444444444444444444444444444444444",
+      "receipt_id": "receipt-documents-v1",
+      "receipt_checksum": "5555555555555555555555555555555555555555555555555555555555555555"
+    }],
+    "steps": [{
+      "step_id": "step-01-lexical",
+      "ordinal": 1,
+      "modality": "LEXICAL",
+      "necessity": "REQUIRED",
+      "reason_code": "AUTO-GENERAL-TEXT",
+      "binding_ref": "binding-documents-v1",
+      "depends_on": [],
+      "input_anchor_kind": "STEP_OUTPUT",
+      "input_anchor_id": "query-preparation:lexical",
+      "effective_filters": {"document_types": ["PDF"], "classifications": ["INTERNAL"]},
+      "output_kind": "CHUNK_REF",
+      "limits": {"top_k": 10},
+      "timeout_ms": 500,
+      "on_failure": "FAIL_PLAN",
+      "profile_binding": {
+        "profile_root": "6666666666666666666666666666666666666666666666666666666666666666",
+        "model_id": null,
+        "model_revision": null,
+        "vocabulary_root": "7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    }],
+    "warning_obligations": ["L4-M02-AUTO-DENSE-OMITTED"],
+    "effective_budget": {"deadline_ms": 1500, "max_steps": 16, "max_concurrency": 4}
+  }
+}

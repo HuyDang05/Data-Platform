@@ -1,0 +1,15 @@
+{
+  "contract": "data-platform.l4.m02.planning-decision.v1",
+  "schema_version": "1.0",
+  "request_id": "req-example-order-mention",
+  "correlation_id": "corr-example-order-mention",
+  "status": "UNSUPPORTED_RELATION_PATH",
+  "reason_code": "L4-M02-UNSUPPORTED-RELATION-PATH",
+  "owner_category": "L3_M03",
+  "retryability": "RETRY_AFTER_DEPENDENCY_READY",
+  "safe_diagnostics": {
+    "required_path_code": "DOCUMENT_MENTION_TO_ORDER",
+    "producer_contract": "data-platform.l3.m03.graph-read.v1"
+  },
+  "plan": null
+}

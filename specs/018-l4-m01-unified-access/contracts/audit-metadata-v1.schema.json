@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m01/audit-metadata-v1.schema.json",
+  "title": "KnowledgeAccessAuditMetadataV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "event_id", "request_id", "correlation_id", "principal_id", "organization_id", "purpose", "snapshot_refs", "modalities", "outcome", "duration_ms", "mask_count", "occurred_at"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m01.audit-metadata.v1"},
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "format": "uuid"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "principal_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "purpose": {"type": "string", "minLength": 1, "maxLength": 64},
+    "policy_decision_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "policy_checksum": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "snapshot_refs": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/snapshot_ref"}},
+    "modalities": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"enum": ["CURATED", "LEXICAL", "DENSE", "GRAPH", "LINEAGE"]}},
+    "safe_asset_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"type": "string", "maxLength": 512}},
+    "outcome": {"enum": ["ANSWERED", "PARTIAL", "NO_MATCH", "INSUFFICIENT_EVIDENCE", "NEEDS_DISAMBIGUATION", "DENIED", "FAILED", "DEADLINE_EXCEEDED"]},
+    "duration_ms": {"type": "integer", "minimum": 0, "maximum": 30000},
+    "mask_count": {"type": "integer", "minimum": 0},
+    "denial_reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+    "occurred_at": {"type": "string", "format": "date-time"}
+  },
+  "dependentRequired": {"policy_decision_id": ["policy_checksum"], "policy_checksum": ["policy_decision_id"]},
+  "$defs": {
+    "snapshot_ref": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope_key", "manifest_id", "manifest_version"],
+      "properties": {
+        "scope_key": {"type": "string", "minLength": 1, "maxLength": 512},
+        "manifest_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "manifest_version": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

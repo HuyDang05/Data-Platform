@@ -1,0 +1,14 @@
+{
+  "contract": "data-platform.l4.m01.governed-knowledge-response.v1",
+  "schema_version": "1.0",
+  "request_id": "11111111-1111-4111-8111-111111111111",
+  "correlation_id": "22222222-2222-4222-8222-222222222222",
+  "policy_decision": {"decision_id": "decision-001", "policy_id": "support-policy", "policy_version": "1.0", "policy_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "snapshot_bindings": [{"organization_id": "org-example", "scope_key": "commerce:orders", "manifest_id": "manifest-002", "manifest_version": 2, "manifest_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "receipt_id": "receipt-002", "receipt_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}],
+  "status": "ANSWERED",
+  "results": [{"result_id": "result-001", "result_type": "FACT", "scope_key": "commerce:orders", "manifest_id": "manifest-002", "payload": {"subject_id": "order-001", "fact_key": "status", "field_state": "VALID", "value": "OPEN"}, "evidence_ids": ["evidence-001"], "citation_ids": ["citation-001"]}],
+  "evidence": [{"evidence_id": "evidence-001", "kind": "CURATED", "artifact_id": "artifact-order-001", "artifact_version": 2, "artifact_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}],
+  "citations": [{"citation_id": "citation-001", "evidence_id": "evidence-001", "locator_type": "RECORD", "locator": {"record_id": "order-001"}}],
+  "masked_fields": [],
+  "warnings": []
+}

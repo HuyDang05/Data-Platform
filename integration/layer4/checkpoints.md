@@ -1,0 +1,30 @@
+# Layer 4 checkpoints
+
+Status recorded 2026-11-21. Local evidence never promotes a real integration checkpoint.
+
+| Checkpoint | Owner | L4-M02 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | L4-M02 + contract producers | BLOCKED | M08/L3 owners must accept DRAFT mappings | After producer acceptance |
+| L4-CP02 | L4-M02, M08, L3-M01/M04 | BLOCKED (local PASS) | Run real policy/curated/head/receipt/lineage targets | On target publication |
+| L4-CP03 | L4-M02, L3-M02 | BLOCKED (local PASS) | Publish exact text profile/filter metadata and real target | On target publication |
+| L4-CP04 | L4-M02, L3-M03/M04 | BLOCKED (local PASS) | Publish token mapping and typed path target; relation gap remains | On target publication |
+| L4-CP05 | L4-M01/M03-M07 | BLOCKED | Orchestrator/retriever must consume required/optional semantics | After consumer wiring |
+| L4-CP06 | Platform + L4-M02 | BLOCKED | Commit one SHA, unlock `.tmp/pytest`, rerun full and real lanes | Next candidate |
+
+## L4-M03 status
+
+| Checkpoint | Owner | L4-M03 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M03 + M02/M08/L3-M01 | BLOCKED (DRAFT schemas verified) | Producer owners accept tagged directive, full binding, obligations and PRE_LIMIT_PAGE proof | After producer acceptance |
+| L4-CP02 | M03 + L3-M01/M04 | BLOCKED (partial local PASS: 80 tests) | Finish AC01-AC18 local matrix, then run >501/denied-first PostgreSQL and receipt/projection fixtures | After local completion and target publication |
+| L4-CP05 | M03 + M01/M06/M07/M08 | BLOCKED | Run real required/optional and citation handoff slice | After CP02 real lane |
+| L4-CP06 | Platform + M03 | BLOCKED | Clear ruff/write issue, run full coverage and real race/performance lanes on one immutable SHA | Next candidate |
+
+## L4-M03 status
+
+| Checkpoint | Owner | L4-M03 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M03 + M02/M08/L3-M01 | BLOCKED (DRAFT schemas verified) | Producer owners accept tagged directive, full binding, obligations and PRE_LIMIT_PAGE proof | After producer acceptance |
+| L4-CP02 | M03 + L3-M01/M04 | BLOCKED (partial local PASS: 80 tests) | Finish AC01-AC18 local matrix, then run >501/denied-first PostgreSQL and receipt/projection fixtures | After local completion and target publication |
+| L4-CP05 | M03 + M01/M06/M07/M08 | BLOCKED | Run real required/optional and citation handoff slice | After CP02 real lane |
+| L4-CP06 | Platform + M03 | BLOCKED | Clear ruff/write issue, run full coverage and real race/performance lanes on one immutable SHA | Next candidate |

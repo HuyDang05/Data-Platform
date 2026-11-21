@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m01/safe-error-v1.schema.json",
+  "title": "SafeErrorV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "producer", "code", "message", "retryable", "timestamp", "correlation_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "producer": {"const": "data-platform.layer4.m01"},
+    "code": {"enum": ["L4_AUTH_REQUIRED", "L4_ACCESS_DENIED", "L4_POLICY_UNAVAILABLE", "L4_INVALID_REQUEST", "L4_BUDGET_EXCEEDED", "L4_RATE_LIMITED", "L4_SNAPSHOT_UNAVAILABLE", "L4_SNAPSHOT_REVOKED", "L4_PIN_STALE", "L4_CURSOR_INVALID", "L4_FILTER_UNSUPPORTED", "L4_STORE_UNAVAILABLE", "L4_EVIDENCE_GAP", "L4_AUDIT_UNAVAILABLE", "L4_DEADLINE_EXCEEDED", "L4_INTERNAL_ERROR"]},
+    "message": {"type": "string", "minLength": 1, "maxLength": 256},
+    "retryable": {"type": "boolean"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "details": {
+      "type": "object", "additionalProperties": false, "maxProperties": 4,
+      "properties": {
+        "field": {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,63}$"},
+        "dependency": {"enum": ["IDENTITY", "POLICY", "HEAD", "PLANNER", "CURATED", "VECTOR", "GRAPH", "LINEAGE", "COMPOSER", "AUDIT", "QUOTA"]},
+        "capability": {"enum": ["CURATED", "VECTOR", "GRAPH", "LINEAGE", "POLICY"]},
+        "retry_after_seconds": {"type": "integer", "minimum": 0, "maximum": 3600}
+      }
+    }
+  }
+}

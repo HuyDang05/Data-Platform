@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m01/governed-knowledge-response-v1.schema.json",
+  "title": "GovernedKnowledgeResponseV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "policy_decision", "snapshot_bindings", "status", "results", "evidence", "citations", "masked_fields", "warnings"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m01.governed-knowledge-response.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "policy_decision": {"$ref": "#/$defs/policy"},
+    "snapshot_bindings": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/snapshot"}},
+    "status": {"enum": ["ANSWERED", "PARTIAL", "NO_MATCH", "INSUFFICIENT_EVIDENCE", "NEEDS_DISAMBIGUATION"]},
+    "results": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/result"}},
+    "evidence": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/evidence"}},
+    "citations": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/citation"}},
+    "masked_fields": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+    "warnings": {"type": "array", "maxItems": 50, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"}},
+    "next_cursor": {"type": "string", "minLength": 1, "maxLength": 4096}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"enum": ["ANSWERED", "PARTIAL"]}}}, "then": {"properties": {"results": {"minItems": 1}}}},
+    {"if": {"properties": {"status": {"enum": ["NO_MATCH", "NEEDS_DISAMBIGUATION"]}}}, "then": {"properties": {"results": {"maxItems": 0}}}}
+  ],
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["decision_id", "policy_id", "policy_version", "policy_checksum"],
+      "properties": {
+        "decision_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "policy_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "policy_version": {"type": "string", "minLength": 1, "maxLength": 128},
+        "policy_checksum": {"$ref": "#/$defs/sha"}
+      }
+    },
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["organization_id", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum"],
+      "properties": {
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "scope_key": {"type": "string", "minLength": 1, "maxLength": 512},
+        "manifest_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha"},
+        "receipt_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "receipt_checksum": {"$ref": "#/$defs/sha"}
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["result_id", "result_type", "scope_key", "manifest_id", "payload", "evidence_ids", "citation_ids"],
+      "properties": {
+        "result_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "result_type": {"enum": ["FACT", "CHUNK", "PATH"]},
+        "scope_key": {"type": "string", "minLength": 1, "maxLength": 512},
+        "manifest_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "payload": {"oneOf": [{"$ref": "#/$defs/fact_payload"}, {"$ref": "#/$defs/chunk_payload"}, {"$ref": "#/$defs/path_payload"}]},
+        "evidence_ids": {"type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": {"type": "string", "maxLength": 512}},
+        "citation_ids": {"type": "array", "maxItems": 50, "uniqueItems": true, "items": {"type": "string", "maxLength": 512}}
+      },
+      "allOf": [
+        {"if": {"properties": {"result_type": {"const": "FACT"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/fact_payload"}}}},
+        {"if": {"properties": {"result_type": {"const": "CHUNK"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/chunk_payload"}}}},
+        {"if": {"properties": {"result_type": {"const": "PATH"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/path_payload"}}}}
+      ]
+    },
+    "fact_payload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["subject_id", "fact_key", "field_state"],
+      "properties": {
+        "subject_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "fact_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "field_state": {"enum": ["VALID", "MISSING", "EXPLICIT_NULL", "EMPTY", "UNKNOWN", "INVALID", "REDACTED"]},
+        "value": {"type": ["string", "number", "integer", "boolean", "object", "array", "null"]}
+      }
+    },
+    "chunk_payload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["chunk_id", "text", "classification"],
+      "properties": {
+        "chunk_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "text": {"type": "string", "maxLength": 32768},
+        "classification": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}
+      }
+    },
+    "path_payload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "additionalProperties": false, "required": ["stable_id", "entity_type"], "properties": {"stable_id": {"type": "string", "minLength": 1, "maxLength": 512}, "entity_type": {"type": "string", "minLength": 1, "maxLength": 64}}}},
+        "edges": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "object", "additionalProperties": false, "required": ["relation_id", "relation_type", "source_id", "target_id"], "properties": {"relation_id": {"type": "string", "minLength": 1, "maxLength": 512}, "relation_type": {"type": "string", "minLength": 1, "maxLength": 64}, "source_id": {"type": "string", "minLength": 1, "maxLength": 512}, "target_id": {"type": "string", "minLength": 1, "maxLength": 512}}}}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["evidence_id", "kind", "artifact_id", "artifact_version", "artifact_checksum"],
+      "properties": {
+        "evidence_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "kind": {"enum": ["CURATED", "VECTOR", "GRAPH", "LINEAGE"]},
+        "artifact_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "artifact_version": {"type": "integer", "minimum": 1},
+        "artifact_checksum": {"$ref": "#/$defs/sha"}
+      }
+    },
+    "citation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["citation_id", "evidence_id", "locator_type", "locator"],
+      "properties": {
+        "citation_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "evidence_id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "locator_type": {"enum": ["PAGE", "LINE", "SPAN", "RECORD", "PATH"]},
+        "locator": {"oneOf": [{"$ref": "#/$defs/page_locator"}, {"$ref": "#/$defs/line_locator"}, {"$ref": "#/$defs/span_locator"}, {"$ref": "#/$defs/record_locator"}, {"$ref": "#/$defs/path_locator"}]}
+      },
+      "allOf": [
+        {"if": {"properties": {"locator_type": {"const": "PAGE"}}}, "then": {"properties": {"locator": {"$ref": "#/$defs/page_locator"}}}},
+        {"if": {"properties": {"locator_type": {"const": "LINE"}}}, "then": {"properties": {"locator": {"$ref": "#/$defs/line_locator"}}}},
+        {"if": {"properties": {"locator_type": {"const": "SPAN"}}}, "then": {"properties": {"locator": {"$ref": "#/$defs/span_locator"}}}},
+        {"if": {"properties": {"locator_type": {"const": "RECORD"}}}, "then": {"properties": {"locator": {"$ref": "#/$defs/record_locator"}}}},
+        {"if": {"properties": {"locator_type": {"const": "PATH"}}}, "then": {"properties": {"locator": {"$ref": "#/$defs/path_locator"}}}}
+      ]
+    },
+    "page_locator": {
+      "type": "object", "additionalProperties": false, "required": ["document_id", "page"],
+      "properties": {"document_id": {"type": "string", "minLength": 1, "maxLength": 512}, "page": {"type": "integer", "minimum": 1}}
+    },
+    "line_locator": {
+      "type": "object", "additionalProperties": false, "required": ["document_id", "line_start", "line_end"],
+      "properties": {"document_id": {"type": "string", "minLength": 1, "maxLength": 512}, "line_start": {"type": "integer", "minimum": 1}, "line_end": {"type": "integer", "minimum": 1}}
+    },
+    "span_locator": {
+      "type": "object", "additionalProperties": false, "required": ["document_id", "start", "end", "offset_unit"],
+      "properties": {"document_id": {"type": "string", "minLength": 1, "maxLength": 512}, "start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1}, "offset_unit": {"const": "UNICODE_CODE_POINT"}}
+    },
+    "record_locator": {
+      "type": "object", "additionalProperties": false, "required": ["record_id"],
+      "properties": {"record_id": {"type": "string", "minLength": 1, "maxLength": 512}}
+    },
+    "path_locator": {
+      "type": "object", "additionalProperties": false, "required": ["path_id"],
+      "properties": {"path_id": {"type": "string", "minLength": 1, "maxLength": 512}}
+    }
+  }
+}

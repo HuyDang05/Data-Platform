@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m02/planning-request-v1.schema.json",
+  "title": "PlanningRequestV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract", "schema_version", "request_id", "correlation_id", "organization_id",
+    "query", "authorization", "snapshot_bindings", "capabilities", "budget", "rule_set"
+  ],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m02.planning-request.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/text"},
+    "correlation_id": {"$ref": "#/$defs/text"},
+    "organization_id": {"$ref": "#/$defs/org"},
+    "query": {"$ref": "#/$defs/query"},
+    "authorization": {"$ref": "#/$defs/authorization"},
+    "snapshot_bindings": {
+      "type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/binding"}
+    },
+    "capabilities": {
+      "type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/capability"}
+    },
+    "budget": {"$ref": "#/$defs/budget"},
+    "rule_set": {"$ref": "#/$defs/versionedRef"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "org": {"type": "string", "minLength": 1, "maxLength": 64},
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "stringSet": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "versionedRef": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "version", "checksum"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "version": {"type": "integer", "minimum": 1},
+        "checksum": {"$ref": "#/$defs/sha"}
+      }
+    },
+    "anchor": {
+      "type": "object", "additionalProperties": false,
+      "required": ["anchor_kind", "stable_id", "verification", "scope_key"],
+      "properties": {
+        "anchor_kind": {"enum": ["CUSTOMER", "ORDER", "TICKET_COMPLAINT", "DOCUMENT_MENTION", "MANIFEST", "ARTIFACT", "CHUNK", "CLAIM", "CATALOG_OBJECT", "SOURCE_REFERENCE"]},
+        "stable_id": {"$ref": "#/$defs/text"},
+        "verification": {"enum": ["INPUT_VERIFIED", "STEP_OUTPUT"]},
+        "producer_step_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 512},
+        "scope_key": {"$ref": "#/$defs/text"}
+      }
+    },
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["query_kind", "requested_mode", "evidence_requirement"],
+      "properties": {
+        "query_kind": {"enum": ["EXACT_ENTITY", "STRUCTURED_FILTER", "RELEVANT_TEXT", "TYPED_RELATIONSHIP", "PROVENANCE", "AMBIGUOUS_IDENTITY"]},
+        "requested_mode": {"enum": ["AUTO", "STRUCTURED", "LEXICAL", "DENSE", "HYBRID", "GRAPH", "LINEAGE"]},
+        "evidence_requirement": {"enum": ["FACT_ONLY", "SOURCE_REQUIRED", "PATH_REQUIRED", "DISCOVERY_ONLY"]},
+        "anchor": {"oneOf": [{"$ref": "#/$defs/anchor"}, {"type": "null"}]},
+        "target_anchor": {"oneOf": [{"$ref": "#/$defs/anchor"}, {"type": "null"}]},
+        "query_checksum": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "entity_types": {"type": "array", "uniqueItems": true, "items": {"enum": ["CUSTOMER", "ORDER", "TICKET_COMPLAINT", "DOCUMENT_MENTION"]}},
+        "relation_types": {"type": "array", "uniqueItems": true, "items": {"enum": ["PLACED", "RAISED_BY", "CONCERNS_ORDER", "MENTIONS", "COREFERS_WITH", "MENTIONS_POLICY"]}},
+        "direction": {"enum": ["OUTGOING", "INCOMING", "BOTH", null]},
+        "client_filters": {"$ref": "#/$defs/filters"}
+      }
+    },
+    "filters": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "scope_keys": {"$ref": "#/$defs/stringSet"},
+        "asset_ids": {"$ref": "#/$defs/stringSet"},
+        "source_ids": {"$ref": "#/$defs/stringSet"},
+        "document_ids": {"$ref": "#/$defs/stringSet"},
+        "document_types": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "classifications": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}},
+        "allowed_field_ids": {"$ref": "#/$defs/stringSet"},
+        "row_policy_ref": {"oneOf": [{"$ref": "#/$defs/versionedRef"}, {"type": "null"}]}
+      }
+    },
+    "authorization": {
+      "type": "object", "additionalProperties": false,
+      "required": ["principal_id", "organization_id", "purpose_code", "policy", "permitted_scope_keys", "filters"],
+      "properties": {
+        "principal_id": {"$ref": "#/$defs/text"},
+        "organization_id": {"$ref": "#/$defs/org"},
+        "purpose_code": {"$ref": "#/$defs/text"},
+        "policy": {"$ref": "#/$defs/versionedRef"},
+        "permitted_scope_keys": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "filters": {"$ref": "#/$defs/filters"},
+        "obligation_codes": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["binding_ref", "organization_id", "scope_key", "selector_mode", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum", "eligibility", "store_projection_versions"],
+      "properties": {
+        "binding_ref": {"$ref": "#/$defs/text"},
+        "organization_id": {"$ref": "#/$defs/org"},
+        "scope_key": {"$ref": "#/$defs/text"},
+        "selector_mode": {"enum": ["CURRENT", "PINNED_MANIFEST"]},
+        "manifest_id": {"$ref": "#/$defs/text"},
+        "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha"},
+        "receipt_id": {"$ref": "#/$defs/text"},
+        "receipt_checksum": {"$ref": "#/$defs/sha"},
+        "eligibility": {"const": "SERVING_ELIGIBLE"},
+        "head_token": {"type": ["string", "null"], "maxLength": 4096},
+        "store_projection_versions": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}, "maxProperties": 3}
+      }
+    },
+    "capability": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope_key", "modality", "state", "producer", "supported_filter_dimensions", "selector_modes", "limits"],
+      "properties": {
+        "scope_key": {"$ref": "#/$defs/text"},
+        "modality": {"enum": ["CURATED", "LEXICAL", "DENSE", "GRAPH", "LINEAGE"]},
+        "state": {"enum": ["AVAILABLE", "DEGRADED", "NOT_READY", "UNSUPPORTED"]},
+        "producer": {"$ref": "#/$defs/versionedRef"},
+        "supported_filter_dimensions": {"type": "array", "uniqueItems": true, "items": {"enum": ["SCOPE", "ASSET", "SOURCE", "DOCUMENT", "DOCUMENT_TYPE", "CLASSIFICATION", "FIELD", "ROW_POLICY", "ENTITY_TYPE", "RELATION_TYPE"]}},
+        "selector_modes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["CURRENT", "PINNED_MANIFEST"]}},
+        "profile_root": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "model_id": {"type": ["string", "null"], "maxLength": 512},
+        "model_revision": {"type": ["string", "null"], "maxLength": 512},
+        "vocabulary_root": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
+        "limits": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}, "maxProperties": 12},
+        "safe_detail_code": {"type": ["string", "null"], "maxLength": 128}
+      }
+    },
+    "budget": {
+      "type": "object", "additionalProperties": false,
+      "required": ["remaining_deadline_ms", "max_scopes", "max_steps", "max_dependencies_per_step", "max_concurrency", "top_k", "page_size", "max_hops", "max_nodes", "lineage_limit", "lineage_max_edges", "predecessor_fan_out"],
+      "properties": {
+        "remaining_deadline_ms": {"type": "integer", "minimum": 1},
+        "max_scopes": {"type": "integer", "minimum": 1, "maximum": 4},
+        "max_steps": {"type": "integer", "minimum": 1, "maximum": 16},
+        "max_dependencies_per_step": {"type": "integer", "minimum": 0, "maximum": 4},
+        "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 4},
+        "top_k": {"type": "integer", "minimum": 1, "maximum": 20},
+        "page_size": {"type": "integer", "minimum": 1, "maximum": 100},
+        "max_hops": {"type": "integer", "minimum": 1, "maximum": 3},
+        "max_nodes": {"type": "integer", "minimum": 1, "maximum": 100},
+        "lineage_limit": {"type": "integer", "minimum": 1, "maximum": 100},
+        "lineage_max_edges": {"type": "integer", "minimum": 1, "maximum": 12},
+        "predecessor_fan_out": {"type": "integer", "minimum": 1, "maximum": 20}
+      }
+    }
+  }
+}

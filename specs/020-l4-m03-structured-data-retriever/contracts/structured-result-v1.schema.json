@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m03/structured-result-v1.schema.json",
+  "title": "L4-M03 StructuredRetrievalResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "plan_id", "step_id", "binding_ref", "status", "hits", "port_call_count", "page_count"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m03.structured-result.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/text"}, "correlation_id": {"$ref": "#/$defs/text"},
+    "plan_id": {"$ref": "#/$defs/text"}, "step_id": {"$ref": "#/$defs/text"}, "binding_ref": {"$ref": "#/$defs/text"},
+    "status": {"enum": ["SUCCEEDED", "NO_MATCH_IN_AUTHORIZED_SNAPSHOT", "ACCESS_DENIED", "POLICY_FILTER_UNSUPPORTED", "SNAPSHOT_MISMATCH", "CURSOR_INVALID", "DEPENDENCY_NOT_READY", "DEPENDENCY_FAILED", "INTEGRITY_MISMATCH", "BUDGET_EXHAUSTED", "DEADLINE_EXCEEDED"]},
+    "hits": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/hit"}},
+    "warning_code": {"type": "string", "pattern": "^L4-M03-[A-Z0-9-]+$", "maxLength": 128},
+    "error": {"$ref": "#/$defs/safeError"},
+    "next_cursor": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "port_call_count": {"type": "integer", "minimum": 0, "maximum": 1},
+    "page_count": {"type": "integer", "minimum": 0, "maximum": 1}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "safeError": {"type": "object", "additionalProperties": false, "required": ["code", "retryable", "safe_message"], "properties": {"code": {"type": "string", "pattern": "^L4-M03-[A-Z0-9-]+$", "maxLength": 128}, "retryable": {"type": "boolean"}, "safe_message": {"type": "string", "minLength": 1, "maxLength": 256}}},
+    "classification": {"type": "object", "additionalProperties": false, "required": ["level", "binding_ref"], "properties": {"level": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}, "binding_ref": {"$ref": "#/$defs/text"}}},
+    "payload": {"oneOf": [
+      {"type": "object", "required": ["item_type", "collection"], "properties": {"item_type": {"const": "CURATED_RECORD"}, "collection": {"$ref": "#/$defs/text"}}},
+      {"type": "object", "required": ["item_type", "document_id", "element_id", "reading_order", "text_checksum"], "properties": {"item_type": {"const": "DOCUMENT_ELEMENT"}, "document_id": {"$ref": "#/$defs/text"}, "element_id": {"$ref": "#/$defs/text"}, "reading_order": {"type": "integer", "minimum": 1}, "text_checksum": {"$ref": "#/$defs/sha256"}}},
+      {"type": "object", "required": ["item_type", "entity_id", "entity_type", "entity_version"], "properties": {"item_type": {"const": "CANONICAL_ENTITY"}, "entity_id": {"$ref": "#/$defs/text"}, "entity_type": {"enum": ["CUSTOMER", "ORDER", "TICKET_COMPLAINT", "DOCUMENT", "DOCUMENT_MENTION"]}, "entity_version": {"type": "integer", "minimum": 1}}},
+      {"type": "object", "required": ["item_type", "entity_id", "member_id", "member_version_id", "membership_state"], "properties": {"item_type": {"const": "ENTITY_MEMBER"}, "entity_id": {"$ref": "#/$defs/text"}, "member_id": {"$ref": "#/$defs/text"}, "member_version_id": {"$ref": "#/$defs/text"}, "membership_state": {"enum": ["ACTIVE", "SUPERSEDED"]}}},
+      {"type": "object", "required": ["item_type", "relation_id", "subject_id", "predicate", "object_id"], "properties": {"item_type": {"const": "ENTITY_RELATION"}, "relation_id": {"$ref": "#/$defs/text"}, "subject_id": {"$ref": "#/$defs/text"}, "predicate": {"$ref": "#/$defs/text"}, "object_id": {"$ref": "#/$defs/text"}}},
+      {"type": "object", "required": ["item_type", "fact_id", "fact_key", "subject_ids", "disposition", "acceptance_basis"], "properties": {"item_type": {"const": "SEMANTIC_FACT"}, "fact_id": {"$ref": "#/$defs/text"}, "fact_key": {"$ref": "#/$defs/text"}, "subject_ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}}, "disposition": {"const": "ACCEPTED"}, "acceptance_basis": {"enum": ["MACHINE", "HUMAN_REVIEWED"]}}}
+    ]},
+    "hit": {
+      "type": "object", "additionalProperties": false,
+      "required": ["organization_id", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "item_kind", "item_identity", "item_version", "item_checksum", "artifact_id", "artifact_version", "artifact_checksum", "classification", "evidence_reference_ids", "source_reference_ids", "retrieval_state", "lineage_state", "payload"],
+      "properties": {
+        "organization_id": {"$ref": "#/$defs/text"}, "scope_key": {"$ref": "#/$defs/text"}, "manifest_id": {"$ref": "#/$defs/text"},
+        "manifest_version": {"type": "integer", "minimum": 1}, "manifest_checksum": {"$ref": "#/$defs/sha256"},
+        "item_kind": {"enum": ["CURATED_RECORD", "DOCUMENT_ELEMENT", "CANONICAL_ENTITY", "ENTITY_MEMBER", "ENTITY_RELATION", "SEMANTIC_FACT"]},
+        "item_identity": {"$ref": "#/$defs/text"}, "item_version": {"type": "integer", "minimum": 1}, "item_checksum": {"$ref": "#/$defs/sha256"},
+        "artifact_id": {"$ref": "#/$defs/text"}, "artifact_version": {"type": "integer", "minimum": 1}, "artifact_checksum": {"$ref": "#/$defs/sha256"},
+        "classification": {"$ref": "#/$defs/classification"},
+        "evidence_reference_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "source_reference_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "retrieval_state": {"const": "VALIDATED"}, "lineage_state": {"const": "UNVERIFIED_REFERENCE"},
+        "payload": {"$ref": "#/$defs/payload"}
+      }
+    }
+  }
+}

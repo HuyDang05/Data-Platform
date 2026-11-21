@@ -1,0 +1,34 @@
+{
+  "contract": "data-platform.l4.m03.structured-result.v1",
+  "schema_version": "1.0",
+  "request_id": "request-001",
+  "correlation_id": "corr-001",
+  "plan_id": "plan-001",
+  "step_id": "step-structured-001",
+  "binding_ref": "binding-customer-360-v2",
+  "status": "SUCCEEDED",
+  "hits": [
+    {
+      "organization_id": "org-001",
+      "scope_key": "customer-360",
+      "manifest_id": "manifest-002",
+      "manifest_version": 2,
+      "manifest_checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "item_kind": "CANONICAL_ENTITY",
+      "item_identity": "customer-C",
+      "item_version": 2,
+      "item_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "artifact_id": "artifact-entity-002",
+      "artifact_version": 2,
+      "artifact_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "classification": {"level": "INTERNAL", "binding_ref": "class-customer"},
+      "evidence_reference_ids": ["evidence-customer-C-v2"],
+      "source_reference_ids": ["source-customer-C"],
+      "retrieval_state": "VALIDATED",
+      "lineage_state": "UNVERIFIED_REFERENCE",
+      "payload": {"item_type": "CANONICAL_ENTITY", "entity_id": "customer-C", "entity_type": "CUSTOMER", "entity_version": 2}
+    }
+  ],
+  "port_call_count": 1,
+  "page_count": 1
+}

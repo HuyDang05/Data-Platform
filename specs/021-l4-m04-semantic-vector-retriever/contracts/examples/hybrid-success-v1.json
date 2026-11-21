@@ -1,0 +1,72 @@
+{
+  "contract": "data-platform.l4.m04.semantic-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-semantic-002",
+  "correlation_id": "corr-semantic-002",
+  "organization_id": "org-acme",
+  "plan_id": "plan-002",
+  "status": "SUCCEEDED",
+  "requested_mode": "HYBRID",
+  "executed_mode": "HYBRID",
+  "policy_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "binding_ref": "binding-support-v4",
+  "profile_roots": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "4444444444444444444444444444444444444444444444444444444444444444"
+  ],
+  "candidates": [
+    {
+      "organization_id": "org-acme",
+      "scope_key": "support-documents",
+      "manifest_id": "manifest-2026-11-21",
+      "manifest_version": 4,
+      "manifest_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "profile_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "chunk_id": "chunk-001",
+      "chunk_version": 1,
+      "artifact_id": "artifact-001",
+      "artifact_version": 3,
+      "artifact_checksum": "5555555555555555555555555555555555555555555555555555555555555555",
+      "membership_state": "CURRENT",
+      "classification": "INTERNAL",
+      "asset_id": "asset-policy",
+      "document_id": "document-return-policy",
+      "document_type": "POLICY",
+      "citation": {
+        "citation_map_id": "citation-map-001",
+        "citation_map_version": 2,
+        "citation_checksum": "6666666666666666666666666666666666666666666666666666666666666666",
+        "evidence_reference_ids": ["evidence-001"]
+      },
+      "lexical_rank": 1,
+      "lexical_score": 9.75,
+      "lexical_search_path": "EXACT",
+      "dense_rank": 2,
+      "dense_score": 0.87,
+      "dense_search_path": "EXACT",
+      "fused_rank": 1,
+      "fused_score": 0.03252247488101534,
+      "fusion_owner": "L4_M04_RRF_V1",
+      "hydration_status": "POINTER_ONLY"
+    }
+  ],
+  "branch_outcomes": [
+    {"modality": "LEXICAL", "status": "OK", "attempt_count": 1, "search_call_count": 1, "search_path": "EXACT"},
+    {"modality": "DENSE", "status": "OK", "attempt_count": 1, "search_call_count": 1, "search_path": "EXACT"}
+  ],
+  "fusion": {
+    "owner": "L4_M04_RRF_V1",
+    "algorithm": "RECIPROCAL_RANK_FUSION",
+    "k": 60,
+    "applied_once": true,
+    "tie_break": "CHUNK_ID_ASC"
+  },
+  "search_call_count": 2,
+  "warning_codes": [],
+  "safe_metrics": {
+    "total_latency_ms": 43,
+    "preparation_latency_ms": 17,
+    "search_latency_ms": 24,
+    "fusion_latency_ms": 2
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "contract": "data-platform.l4.m04.semantic-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-semantic-003",
+  "correlation_id": "corr-semantic-003",
+  "organization_id": "org-acme",
+  "plan_id": "plan-003",
+  "status": "POLICY_FILTER_UNSUPPORTED",
+  "requested_mode": "DENSE",
+  "executed_mode": "DENSE",
+  "policy_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "binding_ref": "binding-support-v4",
+  "profile_roots": ["4444444444444444444444444444444444444444444444444444444444444444"],
+  "candidates": [],
+  "branch_outcomes": [
+    {
+      "modality": "DENSE",
+      "status": "FAILED",
+      "attempt_count": 0,
+      "search_call_count": 0,
+      "safe_code": "L4-M04-POLICY-FILTER-UNSUPPORTED"
+    }
+  ],
+  "search_call_count": 0,
+  "warning_codes": [],
+  "error": {
+    "code": "L4-M04-POLICY-FILTER-UNSUPPORTED",
+    "retryable": false,
+    "safe_message": "A mandatory policy dimension cannot be enforced before ranking."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "contract": "data-platform.l4.m01.knowledge-capability.v1",
+  "schema_version": "1.0",
+  "observed_at": "2026-11-21T08:00:00Z",
+  "capabilities": {
+    "CURATED": {"state": "UNAVAILABLE", "maturity": "BLOCKED", "contract_version": "1.0", "checkpoint_ref": "L3-CP03", "reason_code": "CHECKPOINT_BLOCKED"},
+    "VECTOR": {"state": "UNAVAILABLE", "maturity": "BLOCKED", "contract_version": "1.0", "checkpoint_ref": "L3-CP04", "reason_code": "CHECKPOINT_BLOCKED"},
+    "GRAPH": {"state": "UNAVAILABLE", "maturity": "BLOCKED", "contract_version": "1.0", "checkpoint_ref": "L3-CP05", "reason_code": "SELECTOR_INCOMPATIBLE"},
+    "LINEAGE": {"state": "UNAVAILABLE", "maturity": "BLOCKED", "contract_version": "1.0", "checkpoint_ref": "L3-CP02", "reason_code": "CHECKPOINT_BLOCKED"},
+    "POLICY": {"state": "UNAVAILABLE", "maturity": "MISSING", "checkpoint_ref": "L4-CP01", "reason_code": "CONTRACT_MISSING"}
+  }
+}

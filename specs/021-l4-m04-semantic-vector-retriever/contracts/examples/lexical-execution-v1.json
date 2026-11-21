@@ -1,0 +1,82 @@
+{
+  "contract": "data-platform.l4.m04.semantic-execution.v1",
+  "schema_version": "1.0",
+  "request_id": "req-semantic-001",
+  "correlation_id": "corr-semantic-001",
+  "organization_id": "org-acme",
+  "plan_id": "plan-001",
+  "selected_mode": "LEXICAL",
+  "branches": [
+    {
+      "step_id": "step-lexical-01",
+      "modality": "LEXICAL",
+      "necessity": "REQUIRED",
+      "on_failure": "FAIL_PLAN",
+      "profile_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "query": {
+    "text": "chinh sach doi tra don hang",
+    "query_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "authorization": {
+    "principal_id": "user-001",
+    "roles": ["KNOWLEDGE_READER"],
+    "purpose_code": "SUPPORT_CASE",
+    "policy": {
+      "id": "knowledge-policy",
+      "version": "7",
+      "checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "permitted_scope_keys": ["support-documents"],
+    "obligation_codes": ["CLASSIFICATION_ALLOWLIST"]
+  },
+  "binding": {
+    "mode": "CURRENT",
+    "scope_key": "support-documents",
+    "manifest_id": "manifest-2026-11-21",
+    "manifest_version": 4,
+    "manifest_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "receipt_id": "receipt-004",
+    "receipt_checksum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "projection_version": 12
+  },
+  "effective_filter": {
+    "document_types": ["POLICY"],
+    "classifications": ["INTERNAL"]
+  },
+  "filter_proofs": [
+    {
+      "dimension": "DOCUMENT_TYPE",
+      "state": "SUPPORTED_PRE_RANK",
+      "producer_contract_checksum": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "dimension": "CLASSIFICATION",
+      "state": "SUPPORTED_PRE_RANK",
+      "producer_contract_checksum": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+  ],
+  "preparation_capabilities": [
+    {
+      "modality": "LEXICAL",
+      "state": "AVAILABLE",
+      "producer": {
+        "id": "lexical-query-preparation",
+        "version": "1.0",
+        "checksum": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "profile_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "analyzer_root": "2222222222222222222222222222222222222222222222222222222222222222",
+      "vocabulary_root": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "budget": {
+    "candidate_depth": 50,
+    "top_k": 10,
+    "remaining_deadline_ms": 1200,
+    "max_transient_retries": 1,
+    "requested_path": "EXACT"
+  },
+  "planner_warning_codes": []
+}

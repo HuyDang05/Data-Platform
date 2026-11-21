@@ -1,0 +1,52 @@
+{
+  "contract": "data-platform.l4.m02.planning-decision.v1",
+  "schema_version": "1.0",
+  "request_id": "req-example-order",
+  "correlation_id": "corr-example-order",
+  "status": "PLANNED",
+  "reason_code": "L4-M02-PLANNED",
+  "owner_category": "L4_M02",
+  "retryability": "NOT_RETRYABLE",
+  "safe_diagnostics": {"rule_id": "exact-entity-structured", "step_count": 1},
+  "plan": {
+    "contract": "data-platform.l4.m02.retrieval-plan.v1",
+    "schema_version": "1.0",
+    "plan_id": "plan-example-order",
+    "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rule_set": {"id": "l4-m02-core", "version": 1, "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "query_kind": "EXACT_ENTITY",
+    "selected_mode": "STRUCTURED",
+    "organization_id": "org-example",
+    "policy": {"id": "support-access", "version": 1, "checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+    "bindings": [{
+      "binding_ref": "binding-orders-v2",
+      "organization_id": "org-example",
+      "scope_key": "orders",
+      "selector_mode": "CURRENT",
+      "manifest_id": "manifest-orders",
+      "manifest_version": 2,
+      "manifest_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "receipt_id": "receipt-orders-v2",
+      "receipt_checksum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }],
+    "steps": [{
+      "step_id": "step-01-structured-order",
+      "ordinal": 1,
+      "modality": "STRUCTURED",
+      "necessity": "REQUIRED",
+      "reason_code": "EXACT-ID-LOOKUP",
+      "binding_ref": "binding-orders-v2",
+      "depends_on": [],
+      "input_anchor_kind": "ORDER",
+      "input_anchor_id": "order-example",
+      "effective_filters": {"classifications": ["INTERNAL"]},
+      "output_kind": "ENTITY_REF",
+      "limits": {"page_size": 1},
+      "timeout_ms": 300,
+      "on_failure": "FAIL_PLAN",
+      "profile_binding": null
+    }],
+    "warning_obligations": [],
+    "effective_budget": {"deadline_ms": 1000, "max_steps": 16, "max_concurrency": 4}
+  }
+}

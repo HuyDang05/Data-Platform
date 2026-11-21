@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: Governed Knowledge Access API
+  version: 1.0.0-draft
+security:
+  - VerifiedBearer: []
+paths:
+  /api/knowledge/v1/query:
+    post:
+      operationId: executeKnowledgeQuery
+      summary: Execute one governed data or knowledge query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./knowledge-query-v1.schema.json
+      responses:
+        "200":
+          description: Governed query outcome
+          content:
+            application/json:
+              schema:
+                $ref: ./governed-knowledge-response-v1.schema.json
+        "400": {description: Invalid request, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "401": {description: Verified principal required, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "403": {description: Access denied, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "404": {description: Concealed resource, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "409": {description: Stale explicit pin, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "413": {description: Request body exceeds the public limit, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "422": {description: Validation or budget failure, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "424": {description: Required dependency failed, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "429": {description: Rate or quota exceeded, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "503": {description: Mandatory capability unavailable, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "504": {description: Total deadline exceeded, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "500": {description: Safe internal failure, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+  /api/knowledge/v1/capabilities:
+    get:
+      operationId: readKnowledgeCapabilities
+      summary: Read truthful governed-query capabilities
+      responses:
+        "200":
+          description: Capability snapshot
+          content:
+            application/json:
+              schema:
+                $ref: ./knowledge-capability-v1.schema.json
+        "401": {description: Verified principal required, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+        "500": {description: Safe internal failure, content: {application/json: {schema: {$ref: ./safe-error-v1.schema.json}}}}
+components:
+  securitySchemes:
+    VerifiedBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-or-OIDC-adapter
