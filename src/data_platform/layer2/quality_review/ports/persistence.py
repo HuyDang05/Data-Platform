@@ -62,6 +62,23 @@ class QualityReviewRepository(Protocol):
 class PublicationRepository(Protocol):
     def save_manifest(self, manifest: ArtifactManifest) -> None: ...
     def get_manifest(self, organization_id: str, manifest_id: str) -> ArtifactManifest | None: ...
+    def list_manifest_page(
+        self,
+        organization_id: str,
+        *,
+        after: tuple[str, str] | None,
+        states: tuple[str, ...],
+        limit: int,
+    ) -> tuple[tuple[str, ArtifactManifest], ...]:
+        """Keyset page ordered by (position, manifest_id); position is an opaque sort key."""
+        ...
+
+    def manifest_states(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, str]]:
+        """manifest_id → (version, lifecycle) from row columns only (no payload decode)."""
+        ...
+
     def get_intent(
         self, organization_id: str, publication_key: str
     ) -> PublicationIntent | None: ...

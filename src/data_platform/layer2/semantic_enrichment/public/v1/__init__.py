@@ -23,6 +23,8 @@ from .artifacts import (
 from .batches import (
     DispositionCountsV1,
     ExactSemanticArtifactRefV1,
+    SemanticArtifactLookupRequestV1,
+    SemanticArtifactLookupV1,
     SemanticArtifactReadRequestV1,
     SemanticArtifactReadResponseV1,
     SemanticBatchPageV1,
@@ -69,6 +71,8 @@ __all__ = [
     "RelationshipClaimV1",
     "ReviewDispositionV1",
     "SemanticArtifactKind",
+    "SemanticArtifactLookupRequestV1",
+    "SemanticArtifactLookupV1",
     "SemanticArtifactReadRequestV1",
     "SemanticArtifactReadResponseV1",
     "SemanticArtifactV1",

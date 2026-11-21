@@ -79,6 +79,21 @@ def element_plain_text(element: Any) -> str:
     return ""
 
 
+def access_policy_ref(output: Any) -> ExactRefV1:
+    """The M04 access/classification policy every downstream projection binds to."""
+    binding = output.policy_binding
+    return ExactRefV1(
+        owner="L2-M04",
+        kind="ACCESS_POLICY",
+        organization_id=output.organization_id,
+        object_id=binding.normalization_policy_id[:128],
+        version=1,
+        schema_name="data-platform.l2.m04.access-policy",
+        schema_version="1.0",
+        checksum=binding.binding_digest,
+    )
+
+
 def output_exact_ref(output: NormalizedArtifactV1) -> ExactRefV1:
     return ExactRefV1(
         owner="L2-M04",
@@ -113,17 +128,7 @@ def project_document(
     elements = sorted(output.elements, key=lambda item: item.reading_order)
     has_children = {item.parent_element_id for item in elements if item.parent_element_id}
     texts = {item.document_element_id: element_plain_text(item) for item in elements}
-    binding = output.policy_binding
-    access = ExactRefV1(
-        owner="L2-M04",
-        kind="ACCESS_POLICY",
-        organization_id=output.organization_id,
-        object_id=binding.normalization_policy_id[:128],
-        version=1,
-        schema_name="data-platform.l2.m04.access-policy",
-        schema_version="1.0",
-        checksum=binding.binding_digest,
-    )
+    access = access_policy_ref(output)
     projected: list[NormalizedChunkingElementV2] = []
     heading: tuple[str, ...] = ()
     for element in elements:
@@ -249,6 +254,7 @@ class ReadChunkingInput:
 
 __all__ = [
     "ReadChunkingInput",
+    "access_policy_ref",
     "element_exact_ref",
     "element_plain_text",
     "output_exact_ref",

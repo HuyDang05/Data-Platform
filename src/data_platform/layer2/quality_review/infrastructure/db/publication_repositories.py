@@ -1,8 +1,9 @@
 """Owner-scoped M08 publication repositories."""
 
+from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import and_, insert, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -23,19 +24,57 @@ from .models import (
 )
 
 
+def _position(created_at: datetime) -> str:
+    """Canonical keyset position (SQLite returns naive datetimes; they are stored as UTC)."""
+    value = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
+
+
 class InMemoryPublicationRepository:
     def __init__(self) -> None:
         self.manifests: dict[tuple[str, str], ArtifactManifest] = {}
+        self.positions: dict[tuple[str, str], str] = {}
         self.intents: dict[tuple[str, str], PublicationIntent] = {}
         self.heads: dict[tuple[str, str], ManifestHead] = {}
         self.receipts: dict[tuple[str, str, str, int], DurableReceipt] = {}
         self.pins: dict[tuple[str, str], RetentionPin] = {}
 
     def save_manifest(self, manifest: ArtifactManifest) -> None:
-        self.manifests[(manifest.organization_id, manifest.manifest_id)] = manifest
+        key = (manifest.organization_id, manifest.manifest_id)
+        if key not in self.manifests:
+            self.positions[key] = f"{len(self.positions):012d}"
+        self.manifests[key] = manifest
 
     def get_manifest(self, organization_id: str, manifest_id: str) -> ArtifactManifest | None:
         return self.manifests.get((organization_id, manifest_id))
+
+    def list_manifest_page(
+        self,
+        organization_id: str,
+        *,
+        after: tuple[str, str] | None,
+        states: tuple[str, ...],
+        limit: int,
+    ) -> tuple[tuple[str, ArtifactManifest], ...]:
+        rows = sorted(
+            (self.positions[key], key[1], manifest)
+            for key, manifest in self.manifests.items()
+            if key[0] == organization_id and manifest.lifecycle.value in states
+        )
+        return tuple(
+            (position, manifest)
+            for position, identity, manifest in rows
+            if after is None or (position, identity) > after
+        )[:limit]
+
+    def manifest_states(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, str]]:
+        return {
+            manifest_id: (manifest.version, manifest.lifecycle.value)
+            for manifest_id in manifest_ids
+            if (manifest := self.manifests.get((organization_id, manifest_id))) is not None
+        }
 
     def get_intent(self, organization_id: str, publication_key: str) -> PublicationIntent | None:
         return self.intents.get((organization_id, publication_key))
@@ -144,6 +183,49 @@ class SqlPublicationRepository:
 
     def get_manifest(self, organization_id: str, manifest_id: str) -> ArtifactManifest | None:
         return cast(ArtifactManifest | None, self._get(MANIFESTS, organization_id, manifest_id))
+
+    def list_manifest_page(
+        self,
+        organization_id: str,
+        *,
+        after: tuple[str, str] | None,
+        states: tuple[str, ...],
+        limit: int,
+    ) -> tuple[tuple[str, ArtifactManifest], ...]:
+        """Keyset scan by (created_at, identity); the position is created_at in ISO form."""
+        table = MANIFESTS.c
+        query = select(table.created_at, table.identity, table.safe_payload).where(
+            table.organization_id == organization_id, table.state.in_(states)
+        )
+        if after is not None:
+            position = datetime.fromisoformat(after[0])
+            query = query.where(
+                or_(
+                    table.created_at > position,
+                    and_(table.created_at == position, table.identity > after[1]),
+                )
+            )
+        rows = self._session.execute(
+            query.order_by(table.created_at, table.identity).limit(limit)
+        ).all()
+        return tuple(
+            (_position(created_at), cast(ArtifactManifest, decode(payload)))
+            for created_at, _identity, payload in rows
+        )
+
+    def manifest_states(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, str]]:
+        if not manifest_ids:
+            return {}
+        table = MANIFESTS.c
+        rows = self._session.execute(
+            select(table.identity, table.revision, table.state).where(
+                table.organization_id == organization_id,
+                table.identity.in_(sorted(set(manifest_ids))),
+            )
+        ).all()
+        return {str(identity): (int(revision), str(state)) for identity, revision, state in rows}
 
     def get_intent(self, organization_id: str, publication_key: str) -> PublicationIntent | None:
         return cast(

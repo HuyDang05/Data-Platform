@@ -4,6 +4,9 @@ from typing import Any, Literal, cast
 
 from data_platform.layer2.quality_review.application.durable_review import DurableReviewService
 from data_platform.layer2.quality_review.application.owner_dispatcher import OwnerOutcomeDispatcher
+from data_platform.layer2.quality_review.application.queries.list_layer3_manifests import (
+    ListLayer3Manifests,
+)
 from data_platform.layer2.quality_review.application.queries.read_layer3_manifest import (
     ReadLayer3Manifest,
 )
@@ -39,6 +42,8 @@ class M08Composition:
     owner_dispatcher: OwnerOutcomeDispatcher
     publication: M08PublicationAdapter
     manifest_reader: ReadLayer3Manifest
+    #: Published-manifest cursor for L3-M04 reconciliation (``PublishedManifestCursorReaderV2``).
+    manifest_cursor: ListLayer3Manifests
 
 
 class _UowManifestLookup:
@@ -49,6 +54,25 @@ class _UowManifestLookup:
         del version
         with self._uow_factory() as uow:
             return uow.publication.get_manifest(organization_id, manifest_id)
+
+    def list_manifest_page(
+        self,
+        organization_id: str,
+        *,
+        after: tuple[str, str] | None,
+        states: tuple[str, ...],
+        limit: int,
+    ) -> tuple[tuple[str, Any], ...]:
+        with self._uow_factory() as uow:
+            return uow.publication.list_manifest_page(
+                organization_id, after=after, states=states, limit=limit
+            )
+
+    def manifest_states(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, str]]:
+        with self._uow_factory() as uow:
+            return uow.publication.manifest_states(organization_id, manifest_ids)
 
 
 def compose_m08(
@@ -75,6 +99,7 @@ def compose_m08(
         owner_dispatcher=OwnerOutcomeDispatcher(uow_factory, owners),
         publication=M08PublicationAdapter(),
         manifest_reader=ReadLayer3Manifest(_UowManifestLookup(uow_factory)),
+        manifest_cursor=ListLayer3Manifests(_UowManifestLookup(uow_factory)),
     )
 
 

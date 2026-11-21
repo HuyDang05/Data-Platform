@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Literal, Protocol, Self
+from typing import Any, Literal, Protocol, Self
 from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
@@ -146,6 +147,30 @@ class SemanticArtifactReadResponseV1(StrictContract):
         return self
 
 
+class SemanticArtifactLookupRequestV1(StrictContract):
+    """Exact lookup of one M08-published semantic artifact by identity and checksum.
+
+    M08 manifests carry only ``artifact_id``/``checksum``; Layer 3 consumers use this instead of
+    rebuilding the full reference. Only ACCEPTED artifacts are ever returned.
+    """
+
+    schema_version: Literal["1.0"] = "1.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    consumer_module: Literal["L3-M01", "L3-M03", "L3-M04"]
+    artifact_id: str = Field(min_length=1, max_length=128)
+    checksum: Sha256
+
+
+class SemanticArtifactLookupV1(Protocol):
+    def lookup_artifact(
+        self, request: SemanticArtifactLookupRequestV1
+    ) -> SemanticArtifactReadResponseV1: ...
+
+    def read_payloads(
+        self, organization_id: str, payload_checksums: Sequence[str]
+    ) -> dict[str, Any]: ...
+
+
 class SemanticBatchReaderV1(Protocol):
     def resolve(self, request: SemanticBatchReadRequestV1) -> SemanticBatchReferenceV1: ...
 
@@ -159,6 +184,8 @@ class SemanticBatchReaderV1(Protocol):
 __all__ = [
     "DispositionCountsV1",
     "ExactSemanticArtifactRefV1",
+    "SemanticArtifactLookupRequestV1",
+    "SemanticArtifactLookupV1",
     "SemanticArtifactReadRequestV1",
     "SemanticArtifactReadResponseV1",
     "SemanticBatchPageV1",

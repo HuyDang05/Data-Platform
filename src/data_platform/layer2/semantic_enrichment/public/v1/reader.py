@@ -16,6 +16,7 @@ from data_platform.layer2.semantic_enrichment.application.queries.read_semantics
 
 from .batches import (
     ExactSemanticArtifactRefV1,
+    SemanticArtifactLookupRequestV1,
     SemanticArtifactReadRequestV1,
     SemanticArtifactReadResponseV1,
     SemanticBatchPageV1,
@@ -87,6 +88,27 @@ class SemanticBatchReader:
             raise ValueError("semantic artifact not found")
         if value.reference != reference:
             raise ValueError("semantic artifact binding mismatch")
+        return value
+
+    def lookup_artifact(
+        self, request: SemanticArtifactLookupRequestV1
+    ) -> SemanticArtifactReadResponseV1:
+        """ACCEPTED artifact by exact identity and checksum (Layer 3 materialization)."""
+        value = _as(
+            SemanticArtifactReadResponseV1,
+            self._queries.get("artifacts", request.organization_id, request.artifact_id),
+        )
+        if value is None:
+            raise ValueError("semantic artifact not found")
+        reference = value.reference
+        if (
+            reference.organization_id != request.organization_id
+            or reference.artifact_id != request.artifact_id
+            or reference.checksum != request.checksum
+        ):
+            raise ValueError("semantic artifact binding mismatch")
+        if reference.disposition != "ACCEPTED":
+            raise ValueError("semantic artifact is not accepted")
         return value
 
     def read_artifacts(

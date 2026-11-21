@@ -99,16 +99,45 @@ class PublishedManifestCursorItemV2(StrictContract):
 
 
 class PublishedManifestCursorPageV2(StrictContract):
+    """``next_cursor`` resumes after the last item (``None`` only when ``items`` is empty);
+    a page shorter than ``page_size`` means the consumer has caught up."""
+
     schema_version: Literal["2.0"] = "2.0"
     organization_id: str = Field(min_length=1, max_length=64)
     items: tuple[PublishedManifestCursorItemV2, ...] = Field(max_length=500)
     next_cursor: str | None = Field(default=None, max_length=4096)
 
 
+class PublishedManifestLifecycleRequestV2(StrictContract):
+    """Current lifecycle of manifests L3-M04 already holds (supersede/revoke detection)."""
+
+    schema_version: Literal["2.0"] = "2.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    manifest_ids: tuple[str, ...] = Field(min_length=1, max_length=100)
+    consumer_module: Literal["L3-M04"] = "L3-M04"
+
+
+class PublishedManifestLifecycleItemV2(StrictContract):
+    manifest_id: str = Field(min_length=1, max_length=128)
+    manifest_version: int = Field(ge=1)
+    lifecycle: Literal["PUBLISHED", "SUPERSEDED", "REVOKED"]
+
+
+class PublishedManifestLifecyclePageV2(StrictContract):
+    schema_version: Literal["2.0"] = "2.0"
+    organization_id: str = Field(min_length=1, max_length=64)
+    #: Unknown or not-yet-published ids are omitted (never fabricated).
+    items: tuple[PublishedManifestLifecycleItemV2, ...] = Field(max_length=100)
+
+
 class PublishedManifestCursorReaderV2(Protocol):
     def list_published(
         self, request: PublishedManifestCursorRequestV2
     ) -> PublishedManifestCursorPageV2: ...
+
+    def read_lifecycles(
+        self, request: PublishedManifestLifecycleRequestV2
+    ) -> PublishedManifestLifecyclePageV2: ...
 
 
 __all__ = [
@@ -118,6 +147,9 @@ __all__ = [
     "PublishedManifestCursorPageV2",
     "PublishedManifestCursorReaderV2",
     "PublishedManifestCursorRequestV2",
+    "PublishedManifestLifecycleItemV2",
+    "PublishedManifestLifecyclePageV2",
+    "PublishedManifestLifecycleRequestV2",
     "PublishedManifestOmissionV2",
     "PublishedManifestReadRequestV2",
     "PublishedManifestReaderV2",
