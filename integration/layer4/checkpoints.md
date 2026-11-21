@@ -20,6 +20,24 @@ Status recorded 2026-11-21. Local evidence never promotes a real integration che
 | L4-CP05 | M03 + M01/M06/M07/M08 | BLOCKED | Run real required/optional and citation handoff slice | After CP02 real lane |
 | L4-CP06 | Platform + M03 | BLOCKED | Clear ruff/write issue, run full coverage and real race/performance lanes on one immutable SHA | Next candidate |
 
+## L4-M04 status
+
+| Checkpoint | Owner | L4-M04 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M04 + M02/M08/L3 producers | BLOCKED (DRAFT schemas verified) | Owners accept preparation, PRE_RANK and CURRENT projection contracts | After producer acceptance |
+| L4-CP03 | M04 + preparation/L3 owners | BLOCKED (local PASS: 79 tests) | Run real preparation, pgvector, locked 391/26 corpus, HNSW and race lanes (T045-T048) | On target publication |
+| L4-CP05 | M04 + M01/M02/M07/M08 | BLOCKED | Run the real no-refusion pointer-preserving composition slice (T049/T052) | After real CP03 |
+| L4-CP06 | Platform + M04 | BLOCKED | Raise repository coverage from 79.91% to 85%, clear out-of-scope full Ruff/mypy failures, then run real lanes on one immutable SHA | Next candidate |
+
+## L4-M04 status
+
+| Checkpoint | Owner | L4-M04 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M04 + M02/M08/L3 producers | BLOCKED (DRAFT schemas verified) | Owners accept preparation, PRE_RANK and CURRENT projection contracts | After producer acceptance |
+| L4-CP03 | M04 + preparation/L3 owners | BLOCKED (local PASS: 79 tests) | Run real preparation, pgvector, locked 391/26 corpus, HNSW and race lanes (T045-T048) | On target publication |
+| L4-CP05 | M04 + M01/M02/M07/M08 | BLOCKED | Run the real no-refusion pointer-preserving composition slice (T049/T052) | After real CP03 |
+| L4-CP06 | Platform + M04 | BLOCKED | Raise repository coverage from 79.91% to 85%, clear out-of-scope full Ruff/mypy failures, then run real lanes on one immutable SHA | Next candidate |
+
 ## L4-M03 status
 
 | Checkpoint | Owner | L4-M03 status | Blocker / corrective task | Retest |

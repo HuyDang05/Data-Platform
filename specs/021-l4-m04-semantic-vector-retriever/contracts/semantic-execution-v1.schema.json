@@ -99,9 +99,10 @@
     },
     "authorization": {
       "type": "object", "additionalProperties": false,
-      "required": ["principal_id", "roles", "purpose_code", "policy", "permitted_scope_keys", "obligation_codes"],
+      "required": ["principal_id", "organization_id", "roles", "purpose_code", "policy", "permitted_scope_keys", "obligation_codes"],
       "properties": {
         "principal_id": {"$ref": "#/$defs/text"},
+        "organization_id": {"$ref": "#/$defs/org"},
         "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
         "purpose_code": {"$ref": "#/$defs/text"},
         "policy": {"$ref": "#/$defs/ref"},
@@ -111,9 +112,10 @@
     },
     "currentBinding": {
       "type": "object", "additionalProperties": false,
-      "required": ["mode", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum", "projection_version"],
+      "required": ["mode", "binding_ref", "organization_id", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum", "projection_version"],
       "properties": {
-        "mode": {"const": "CURRENT"}, "scope_key": {"$ref": "#/$defs/text"},
+        "mode": {"const": "CURRENT"}, "binding_ref": {"$ref": "#/$defs/text"},
+        "organization_id": {"$ref": "#/$defs/org"}, "scope_key": {"$ref": "#/$defs/text"},
         "manifest_id": {"$ref": "#/$defs/text"}, "manifest_version": {"type": "integer", "minimum": 1},
         "manifest_checksum": {"$ref": "#/$defs/sha256"}, "receipt_id": {"$ref": "#/$defs/text"},
         "receipt_checksum": {"$ref": "#/$defs/sha256"}, "projection_version": {"type": "integer", "minimum": 1}
@@ -121,9 +123,10 @@
     },
     "pinnedBinding": {
       "type": "object", "additionalProperties": false,
-      "required": ["mode", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "historical_access_reason"],
+      "required": ["mode", "binding_ref", "organization_id", "scope_key", "manifest_id", "manifest_version", "manifest_checksum", "historical_access_reason"],
       "properties": {
-        "mode": {"const": "PINNED_MANIFEST"}, "scope_key": {"$ref": "#/$defs/text"},
+        "mode": {"const": "PINNED_MANIFEST"}, "binding_ref": {"$ref": "#/$defs/text"},
+        "organization_id": {"$ref": "#/$defs/org"}, "scope_key": {"$ref": "#/$defs/text"},
         "manifest_id": {"$ref": "#/$defs/text"}, "manifest_version": {"type": "integer", "minimum": 1},
         "manifest_checksum": {"$ref": "#/$defs/sha256"}, "historical_access_reason": {"$ref": "#/$defs/text"}
       }

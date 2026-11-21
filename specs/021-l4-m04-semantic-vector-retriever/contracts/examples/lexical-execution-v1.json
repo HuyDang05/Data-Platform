@@ -21,6 +21,7 @@
   },
   "authorization": {
     "principal_id": "user-001",
+    "organization_id": "org-acme",
     "roles": ["KNOWLEDGE_READER"],
     "purpose_code": "SUPPORT_CASE",
     "policy": {
@@ -33,6 +34,8 @@
   },
   "binding": {
     "mode": "CURRENT",
+    "binding_ref": "binding-support-v4",
+    "organization_id": "org-acme",
     "scope_key": "support-documents",
     "manifest_id": "manifest-2026-11-21",
     "manifest_version": 4,

@@ -28,3 +28,18 @@
 
 These blockers do not prevent CP00 design review or local domain/RRF/consumer fixtures. They prevent
 real LEXICAL/DENSE/HYBRID readiness and any L4-CP03 PASS claim.
+
+## Implemented local evidence (2026-11-22)
+
+| Requirement group | Code | Local tests | Evidence / readiness |
+| --- | --- | --- | --- |
+| FR01-FR04, FR20 | `public/v1/`, `domain/bindings.py`, `adapters/m02_plan.py`, `adapters/m08_context.py` | contract parity, context/policy gates, authorization/isolation | CP00 DRAFT verified; producer acceptance BLOCKED |
+| FR05-FR08 | `application/ports.py`, `adapters/query_preparation.py`, `adapters/l3_vector.py` | preparation, L3 mapping, one/two-call application tests | fake public ports PASS; T045-T046 BLOCKED |
+| FR09-FR13, FR19 | `domain/candidates.py`, `domain/fusion.py`, `application/retrieve_semantic.py` | integrity, RRF, replay, local quality and latency | local candidate PASS; real corpus/HNSW T047 BLOCKED |
+| FR14-FR16 | `domain/execution.py`, `composition.py` | explicit modes, budgets, retry/deadline/cancellation, handoff | local PASS; real races and composition T048-T049 BLOCKED |
+| FR17-FR18, FR22 | safe errors, pointer-only public result, safe telemetry | redaction, injection and architecture negatives | local PASS; real CP06 BLOCKED |
+| FR21 | README, registry and checkpoint/evidence documents | no skip/xfail real-lane placeholders | evidence truth maintained; CP03/05/06 remain BLOCKED |
+
+Local evidence is `integration/layer4/evidence/CP03/l4-m04-local-candidate.md`. Quality-gate evidence
+is `integration/layer4/evidence/CP06/l4-m04-quality-gates.md`. The real evidence files remain absent
+until T045-T049 genuinely pass on one immutable SHA.

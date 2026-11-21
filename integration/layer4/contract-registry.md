@@ -27,6 +27,28 @@ L3-M03/M04 CURRENT token mapping, heterogeneous filter pushdown and the absent
 M03 runtime availability is disabled. Registration records implemented schemas only; it does not
 mean that M02, M08, or L3-M01 accepted the dependency decision.
 
+## L4-M04 DRAFT additions
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m04.semantic-execution.v1` | L4-M02/M08 composition | L4-M04 | DRAFT | `d38d24caec2d431445f65a2e9b2a74c23aa0bd4d9a0af8287984b39a8035d30e`; `tests/layer4/contract/semantic_retriever/` |
+| `data-platform.l4.m04.semantic-result.v1` | L4-M04 | L4-M01/M07 | DRAFT | `401a17f2b666a88cda1d7addfa569f8edda95e4cf18c68b55b5d8978f6ceec3f`; pointer/fusion/handoff fixtures |
+
+M04 capability is disabled by default. Registration records strict implemented schemas and local
+compatibility evidence only. It does not mean query-preparation, M08 PRE_RANK, L3 CURRENT binding,
+pgvector or M07 composition capabilities are accepted or available.
+
+## L4-M04 DRAFT additions
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m04.semantic-execution.v1` | L4-M02/M08 composition | L4-M04 | DRAFT | `d38d24caec2d431445f65a2e9b2a74c23aa0bd4d9a0af8287984b39a8035d30e`; `tests/layer4/contract/semantic_retriever/` |
+| `data-platform.l4.m04.semantic-result.v1` | L4-M04 | L4-M01/M07 | DRAFT | `401a17f2b666a88cda1d7addfa569f8edda95e4cf18c68b55b5d8978f6ceec3f`; pointer/fusion/handoff fixtures |
+
+M04 capability is disabled by default. Registration records strict implemented schemas and local
+compatibility evidence only. It does not mean query-preparation, M08 PRE_RANK, L3 CURRENT binding,
+pgvector or M07 composition capabilities are accepted or available.
+
 ## L4-M03 DRAFT additions
 
 | Contract | Producer | Consumers | Maturity | Compatibility evidence |
