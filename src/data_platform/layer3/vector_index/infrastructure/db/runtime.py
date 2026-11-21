@@ -10,7 +10,10 @@ from typing import Literal
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.configuration.settings import (
+    EnvironmentConfiguration,
+    transaction_pool_connect_args,
+)
 
 from .capabilities import CapabilityReport, probe_capabilities
 from .models import LAYER3_VECTOR_SCHEMA
@@ -73,6 +76,8 @@ def build_vector_database_runtime(settings: EnvironmentConfiguration) -> VectorD
         pool_timeout=settings.database_pool_timeout_seconds,
         pool_pre_ping=True,
         hide_parameters=True,
+        # Supavisor transaction pooling cannot keep server-side prepared statements.
+        connect_args=transaction_pool_connect_args(settings),
     )
     return VectorDatabaseRuntime(
         engine,

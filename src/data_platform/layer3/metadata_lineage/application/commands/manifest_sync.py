@@ -296,6 +296,10 @@ class ProcessResyncRequests:
             if job is None:
                 return "FAILED", "L3-M04-RESYNC-TARGET-NOT-FOUND", 0
             if request.mode == "REPAIR":
+                if job.state == JobState.RUNNING:
+                    # Failed routes of a job still in flight are re-dispatched in place.
+                    redispatched = repository.redispatch_failed_routes(job.job_id, self._clock())
+                    return "COMPLETED", None, redispatched
                 if job.state not in _REPAIRABLE:
                     return "COMPLETED", None, 0  # nothing failed: repair is a no-op
                 repository.rearm_job(job.job_id, self._clock())

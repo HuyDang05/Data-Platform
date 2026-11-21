@@ -220,8 +220,16 @@ def lineage_edge(
     )
 
 
-def plan_entries(job: CoordinatedJob, entries: tuple[EntryRecord, ...]) -> PlanBatch:
-    """Fan entries out to store routes and declare their references and lineage."""
+def plan_entries(
+    job: CoordinatedJob,
+    entries: tuple[EntryRecord, ...],
+    disabled_stores: frozenset[str] = frozenset(),
+) -> PlanBatch:
+    """Fan entries out to store routes and declare their references and lineage.
+
+    ``disabled_stores`` are stores this deployment deliberately does not run: they get
+    no route, so the job's receipt reports them ``NOT_APPLICABLE``.
+    """
     routes: list[RouteRecord] = []
     references: dict[str, PlannedReference] = {}
     edges: dict[str, PlannedEdge] = {}
@@ -246,6 +254,7 @@ def plan_entries(job: CoordinatedJob, entries: tuple[EntryRecord, ...]) -> PlanB
                 job.attempt,
             )
             for store in target_stores(entry.group_kind)
+            if store not in disabled_stores
         )
         artifact_ref = ("L2_ARTIFACT", artifact_node(entry.artifact_id, entry.artifact_version))
         references.setdefault(entry.artifact_id, PlannedReference(entry.artifact_id, "ARTIFACT"))

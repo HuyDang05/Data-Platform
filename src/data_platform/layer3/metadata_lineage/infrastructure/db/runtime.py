@@ -34,13 +34,21 @@ def catalog_head(engine: Engine) -> str | None:
 
 
 def build_catalog_runtime(
-    database_url: str | None, *, pool_size: int = 5, max_overflow: int = 5
+    database_url: str | None,
+    *,
+    pool_size: int = 5,
+    max_overflow: int = 5,
+    connect_args: dict[str, object] | None = None,
 ) -> CatalogRuntime:
     if not database_url:
         return CatalogRuntime("NOT_CONFIGURED")
     try:
         engine = create_engine(
-            database_url, pool_pre_ping=True, pool_size=pool_size, max_overflow=max_overflow
+            database_url,
+            pool_pre_ping=True,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            connect_args=dict(connect_args or {}),
         )
         if catalog_head(engine) != CATALOG_HEAD:
             engine.dispose()

@@ -442,9 +442,12 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         limit: int,
         *,
         exclude_groups: frozenset[str] = frozenset(),
+        exclude_stores: frozenset[str] = frozenset(),
     ) -> tuple[RouteRecord, ...]:
         entry = MANIFEST_ENTRIES.c
         held = (ROUTES.c.group_kind.not_in(sorted(exclude_groups)),) if exclude_groups else ()
+        if exclude_stores:
+            held = (*held, ROUTES.c.store_module.not_in(sorted(exclude_stores)))
         rows = self._session.execute(
             select(ROUTES, entry.source_reference_ids)
             .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
@@ -1012,6 +1015,37 @@ class SqlCoordinationRepository(SqlCatalogRepository):
                     }
                 ],
             )
+
+    def redispatch_failed_routes(self, job_id: str, now: datetime) -> int:
+        """Operator REPAIR on a RUNNING job: its failed routes are dispatched again now.
+
+        Each route gets a new attempt so a late result of the failed attempt is STALE; a
+        WAITING job goes back to DISPATCHING so the coordinator issues them. The caller holds
+        the job row lock.
+        """
+        routes = self._session.execute(
+            update(ROUTES)
+            .where(
+                ROUTES.c.job_id == job_id,
+                ROUTES.c.state.in_(
+                    (RouteState.FAILED_INTEGRITY.value, RouteState.FAILED_RETRYABLE.value)
+                ),
+            )
+            .values(
+                state=RouteState.PLANNED.value,
+                attempt=ROUTES.c.attempt + 1,
+                safe_error_code=None,
+                updated_at=now,
+            )
+        )
+        count = _rowcount(routes)
+        if count:
+            self._session.execute(
+                update(JOBS)
+                .where(JOBS.c.job_id == job_id, JOBS.c.phase == JobPhase.WAITING.value)
+                .values(phase=JobPhase.DISPATCHING.value, updated_at=now)
+            )
+        return count
 
     def rearm_job(self, job_id: str, now: datetime) -> int:
         """Operator REPAIR: failed routes become retryable and the job is claimable now.

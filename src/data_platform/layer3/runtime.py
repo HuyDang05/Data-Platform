@@ -59,6 +59,7 @@ from data_platform.layer3.knowledge_graph.infrastructure.neo4j.repositories impo
     Neo4jGraphRepository,
 )
 from data_platform.layer3.metadata_lineage.composition import (
+    CoordinationSettings,
     MetadataLineageComposition,
     compose_metadata_lineage,
 )
@@ -161,6 +162,16 @@ class Layer3Runtime:
             except Exception:  # pragma: no cover - best-effort shutdown
                 LOGGER.warning("l3_runtime_close_failed")
         self._closers.clear()
+
+
+def disabled_stores(settings: EnvironmentConfiguration) -> frozenset[str]:
+    """Stores this deployment deliberately does not run; M04 plans no routes for them."""
+    flags = {
+        "L3-M01": settings.enable_layer3_curated_runtime,
+        "L3-M02": settings.enable_layer3_vector_runtime,
+        "L3-M03": settings.enable_layer3_graph_runtime,
+    }
+    return frozenset(module for module, enabled in flags.items() if not enabled)
 
 
 def store_health_state(state: str) -> str:
@@ -388,6 +399,7 @@ def build_layer3_runtime(
         manifest_feed=manifest_feed,
         store_visibility=runtime.visibility,
         store_health=runtime.store_health,
+        settings=CoordinationSettings(disabled_stores=disabled_stores(settings)),
     )
     if catalog_runtime.engine is not None:
         runtime._engines.append(catalog_runtime.engine)
@@ -452,6 +464,7 @@ __all__ = [
     "Layer3Runtime",
     "build_layer3_runtime",
     "curated_cursor_key",
+    "disabled_stores",
     "store_health_state",
     "sync_organizations",
 ]

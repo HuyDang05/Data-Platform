@@ -165,6 +165,7 @@ def compose_metadata_lineage(
 
 
 __all__ = [
+    "CoordinationSettings",
     "MetadataLineageComposition",
     "MetadataLineageStatus",
     "TransactionalUseCase",

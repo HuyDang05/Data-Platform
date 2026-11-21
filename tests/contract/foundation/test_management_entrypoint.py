@@ -59,6 +59,12 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
         "quality-review" in item and "entity-resolution" not in item for item in queue_arguments
     )
     assert any("layer2.maintenance.v1" in item for item in queue_arguments)
+    layer3 = [item for item in queue_arguments if "layer3." in item]
+    assert len(layer3) == 1  # M04 and every store route queue are consumed by one worker
+    assert all(
+        queue in layer3[0]
+        for queue in ("layer3.m04.v1", "layer3.m01.routes.v1", "layer3.m03.routes.v1")
+    )
     assert all("--concurrency=1" in command for command in workers)
 
 

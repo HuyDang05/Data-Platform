@@ -426,18 +426,18 @@ class Layer2CuratedPageSource:
             or artifact.version != route.artifact_version
         ):
             raise CuratedSourceError("L3-M01-INTEGRITY-CONFLICT")
-        processors = tuple(dict.fromkeys(item.processor_kind for item in artifact.processors))
-        if not processors:
-            raise CuratedSourceError("L3-M01-PROCESSOR-BASIS-MISSING")
-        subjects = [artifact.subject.reference.object_id]
-        if isinstance(artifact, RelationshipClaimV1):
-            subjects.append(artifact.object_subject.reference.object_id)
         value: Any = None
         if artifact.payload is not None:
             payloads = self._semantics.read_payloads(
                 route.organization_id, (artifact.payload.payload_checksum,)
             )
             value = payloads.get(artifact.payload.payload_checksum)
+        processors = processor_basis(artifact, value)
+        if not processors:
+            raise CuratedSourceError("L3-M01-PROCESSOR-BASIS-MISSING")
+        subjects = [artifact.subject.reference.object_id]
+        if isinstance(artifact, RelationshipClaimV1):
+            subjects.append(artifact.object_subject.reference.object_id)
         receipt = artifact.disposition.applied_review_receipt
         fact = SemanticFactV1(
             row_key=f"{route.artifact_id}:fact",
@@ -460,9 +460,35 @@ class Layer2CuratedPageSource:
         yield CuratedPageDraft("000001.000", 1, _checksum(artifact.artifact_checksum, 0), (fact,))
 
 
+_PROCESSOR_KINDS = ("RULE", "MODEL")
+
+
+def processor_basis(artifact: Any, payload_value: Any) -> tuple[str, ...]:
+    """Which L2-M06 processors produced an artifact, from the strongest evidence available.
+
+    1. the contract's ``processors`` (exact ``ProcessorBasisV1`` entries);
+    2. the ``processors`` list L2-M06 records inside the payload of model-assisted artifacts;
+    3. ``RULE`` when no model profile is pinned in the policy binding: L2-M06 pins the model
+       ``profile_digest`` whenever a model took part, so an unpinned artifact is rule-only.
+    Anything else (a model profile pinned but no explicit list) stays unknown: ``()``.
+    """
+    declared = tuple(dict.fromkeys(item.processor_kind for item in artifact.processors))
+    if declared:
+        return declared
+    if isinstance(payload_value, dict):
+        listed = payload_value.get("processors")
+        if isinstance(listed, list | tuple) and listed:
+            kinds = tuple(dict.fromkeys(str(item) for item in listed))
+            return kinds if all(kind in _PROCESSOR_KINDS for kind in kinds) else ()
+    if artifact.binding.profile_digest is None:
+        return ("RULE",)
+    return ()
+
+
 __all__ = [
     "M05_ACCEPTED_CONFIDENCE_BP",
     "PAGE_LIMIT",
     "EntityBatchReader",
     "Layer2CuratedPageSource",
+    "processor_basis",
 ]

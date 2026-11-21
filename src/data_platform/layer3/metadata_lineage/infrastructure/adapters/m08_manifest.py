@@ -1,3 +1,6 @@
+from collections.abc import Iterable
+from dataclasses import replace
+
 from data_platform.layer2.quality_review.public.v2 import (
     PublishedManifestCursorReaderV2,
     PublishedManifestCursorRequestV2,
@@ -32,7 +35,7 @@ class M08ManifestAdapter:
             checksum,
         ):
             raise ValueError("M08_MANIFEST_BINDING_MISMATCH")
-        entries = tuple(
+        entries = merge_identical_entries(
             ManifestEntry(
                 item.artifact_id,
                 item.version,
@@ -74,6 +77,41 @@ class M08ManifestAdapter:
             entries,
             omissions,
         )
+
+
+def merge_identical_entries(entries: Iterable[ManifestEntry]) -> tuple[ManifestEntry, ...]:
+    """Collapse entries that M08 lists more than once for the same artifact version.
+
+    A content-addressed artifact (e.g. one L2-M06 semantic artifact) produced from several
+    sources appears once per source with identical facts and only different source references.
+    Such copies are merged with the union of their references so no lineage is lost. Copies
+    that disagree on any fact are kept, and ``ManifestSnapshot`` rejects them as duplicates.
+    """
+    merged: dict[tuple[str, str, int], ManifestEntry] = {}
+    conflicting: list[ManifestEntry] = []
+    for entry in entries:
+        key = (entry.group_kind, entry.artifact_id, entry.version)
+        seen = merged.get(key)
+        if seen is None:
+            merged[key] = entry
+        elif (seen.checksum, seen.accepted, seen.applicable, seen.producer_module) == (
+            entry.checksum,
+            entry.accepted,
+            entry.applicable,
+            entry.producer_module,
+        ):
+            merged[key] = replace(
+                seen,
+                source_reference_ids=tuple(
+                    dict.fromkeys((*seen.source_reference_ids, *entry.source_reference_ids))
+                ),
+                evidence_reference_ids=tuple(
+                    dict.fromkeys((*seen.evidence_reference_ids, *entry.evidence_reference_ids))
+                ),
+            )
+        else:
+            conflicting.append(entry)
+    return (*merged.values(), *conflicting)
 
 
 class M08ManifestFeedAdapter:
@@ -123,4 +161,4 @@ class M08ManifestFeedAdapter:
         return found
 
 
-__all__ = ["M08ManifestAdapter", "M08ManifestFeedAdapter"]
+__all__ = ["M08ManifestAdapter", "M08ManifestFeedAdapter", "merge_identical_entries"]

@@ -75,7 +75,14 @@ LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
         1,
     ),
     ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
-    ("layer3", "layer3.materialization.v1", 1),
+    # L3-M04 coordination plus the store route queues (M01 curated, M02 vector, M03 graph).
+    # A queue whose store is not composed simply stays empty; M04 holds such routes.
+    (
+        "layer3",
+        "layer3.m04.v1,layer3.m01.routes.v1,layer3.m02.routes.v1,layer3.m03.routes.v1,"
+        "layer3.materialization.v1",
+        1,
+    ),
 )
 
 

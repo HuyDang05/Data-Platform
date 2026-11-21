@@ -19,6 +19,7 @@ from ...domain.receipts import ReceiptCandidate, StoreResult, finalize_receipt
 from ...domain.reference_receipts import ReferenceReceipt
 from ...domain.routing import (
     EMPTY_ROOT,
+    PENDING_ROUTE_STATES,
     STORE_MODULES,
     CoordinatedJob,
     EntryKey,
@@ -57,6 +58,9 @@ class CoordinationSettings:
     outbox_batch: int = 200
     outbox_retry: timedelta = timedelta(seconds=60)
     reconcile_batch: int = 200
+    #: Stores deliberately not run here (``enable_layer3_*_runtime`` off). Never a store
+    #: that is merely down: those routes must wait, not be dropped.
+    disabled_stores: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if not (
@@ -95,13 +99,25 @@ def _utc_now() -> datetime:
 
 
 def evaluate_job(
-    repository: CoordinationRepository, job_id: str, now: datetime, max_attempts: int
+    repository: CoordinationRepository,
+    job_id: str,
+    now: datetime,
+    max_attempts: int,
+    disabled_stores: frozenset[str] = frozenset(),
 ) -> JobPhase:
-    """Close a WAITING job once every route is terminal. Caller holds the job row lock."""
+    """Close a WAITING job once every route is terminal. Caller holds the job row lock.
+
+    Routes planned before a store was disabled never run; while still pending they are
+    left out, exactly as if they had not been planned (see ``plan_entries``).
+    """
     job = repository.job_snapshot(job_id, for_update=True)
     if job.state != JobState.RUNNING or job.phase != JobPhase.WAITING:
         return job.phase
-    routes = repository.routes_of_job(job_id)
+    routes = tuple(
+        route
+        for route in repository.routes_of_job(job_id)
+        if not (route.store_module in disabled_stores and route.state in PENDING_ROUTE_STATES)
+    )
     if has_releasable_routes(routes):
         # A prerequisite group finished: dispatch the routes that were held behind it.
         repository.set_phase(job_id, JobPhase.DISPATCHING, now)
@@ -269,7 +285,9 @@ class CoordinateMaterialization:
         if job.phase == JobPhase.DISPATCHING:
             return self._dispatch(repository, job, now)
         if job.phase == JobPhase.WAITING:
-            return evaluate_job(repository, job_id, now, self._settings.max_attempts), 0
+            return evaluate_job(
+                repository, job_id, now, self._settings.max_attempts, self._settings.disabled_stores
+            ), 0
         return job.phase, 0
 
     def _plan(
@@ -288,7 +306,7 @@ class CoordinateMaterialization:
         if not entries:
             repository.set_phase(job.job_id, JobPhase.ISSUING, now, planned=True)
             return JobPhase.ISSUING
-        repository.save_plan(job, plan_entries(job, entries), now)
+        repository.save_plan(job, plan_entries(job, entries, self._settings.disabled_stores), now)
         return JobPhase.PLANNING
 
     def _issue(
@@ -330,10 +348,17 @@ class CoordinateMaterialization:
             RouteState.PLANNED,
             self._settings.dispatch_batch,
             exclude_groups=held_groups(repository.pending_route_groups(job.job_id)),
+            exclude_stores=self._settings.disabled_stores,
         )
         if not routes:
             repository.set_phase(job.job_id, JobPhase.WAITING, now)
-            return evaluate_job(repository, job.job_id, now, self._settings.max_attempts), 0
+            return evaluate_job(
+                repository,
+                job.job_id,
+                now,
+                self._settings.max_attempts,
+                self._settings.disabled_stores,
+            ), 0
         outbox = tuple(_route_message(job, route, reference) for route in routes)
         repository.queue_routes(routes, outbox, now)
         return JobPhase.DISPATCHING, len(routes)
@@ -427,7 +452,13 @@ class RecordRouteResult:
                     now,
                     safe_error_code=result.safe_error_code,
                 )
-            phase = evaluate_job(repository, route.job_id, now, self._settings.max_attempts)
+            phase = evaluate_job(
+                repository,
+                route.job_id,
+                now,
+                self._settings.max_attempts,
+                self._settings.disabled_stores,
+            )
             return self._ack(result, "ACCEPTED", phase)
 
     @staticmethod
@@ -467,14 +498,26 @@ class ReconcileJobs:
             with self._uow() as repository:
                 repository.job_snapshot(job_id, for_update=True)
                 timed_out += sum(repository.mark_route_timeout(key, cutoff, now) for key in keys)
-                evaluate_job(repository, job_id, now, self._settings.max_attempts)
+                evaluate_job(
+                    repository,
+                    job_id,
+                    now,
+                    self._settings.max_attempts,
+                    self._settings.disabled_stores,
+                )
         with self._uow() as repository:
             waiting = repository.waiting_job_ids(self._settings.reconcile_batch)
         closed = 0
         for job_id in waiting:
             with self._uow() as repository:
                 if (
-                    evaluate_job(repository, job_id, now, self._settings.max_attempts)
+                    evaluate_job(
+                        repository,
+                        job_id,
+                        now,
+                        self._settings.max_attempts,
+                        self._settings.disabled_stores,
+                    )
                     != JobPhase.WAITING
                 ):
                     closed += 1

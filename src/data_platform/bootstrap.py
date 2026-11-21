@@ -34,7 +34,10 @@ from data_platform.foundation.application.use_cases.get_health import GetHealth
 from data_platform.foundation.application.use_cases.reconcile_smoke import ReconcileExpiredSmokeRuns
 from data_platform.foundation.application.use_cases.smoke import GetSmoke, SubmitSmoke
 from data_platform.foundation.contracts.health import migration_namespace_matrix
-from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.configuration.settings import (
+    EnvironmentConfiguration,
+    transaction_pool_connect_args,
+)
 from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
     CombinedMigrationHeadReader,
@@ -1573,6 +1576,7 @@ def build_runtime(
             runtime_settings.catalog_database_url().render_as_string(hide_password=False),
             pool_size=runtime_settings.layer3_catalog_pool_size,
             max_overflow=runtime_settings.layer3_catalog_max_overflow,
+            connect_args=transaction_pool_connect_args(runtime_settings),
         )
     layer1 = build_layer1_composition(
         database=database,

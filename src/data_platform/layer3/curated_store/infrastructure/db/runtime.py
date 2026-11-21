@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.configuration.settings import (
+    EnvironmentConfiguration,
+    transaction_pool_connect_args,
+)
 
 from .cursors import CursorCodec
 from .projections import SqlCuratedProjectionReader
@@ -49,6 +52,8 @@ def build_curated_database_runtime(
         pool_timeout=settings.database_pool_timeout_seconds,
         pool_pre_ping=True,
         hide_parameters=True,
+        # Supavisor transaction pooling cannot keep server-side prepared statements.
+        connect_args=transaction_pool_connect_args(settings),
     )
     return CuratedDatabaseRuntime(
         engine,

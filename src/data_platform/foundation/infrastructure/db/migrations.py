@@ -315,6 +315,17 @@ class SqlLayer3VectorMigrationHeadReader(SqlMigrationHeadReader):
         )
 
 
+class SqlLayer3CatalogMigrationHeadReader(SqlMigrationHeadReader):
+    """Read the independent L3-M04 catalog head (applied by ``migrate-layer3``)."""
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(
+            engine,
+            version_table="alembic_version_l3_m04",
+            version_table_schema="layer3_catalog",
+        )
+
+
 class CombinedMigrationHeadReader:
     """Return the exact supported heads across independent namespaces."""
 
@@ -323,6 +334,8 @@ class CombinedMigrationHeadReader:
         self._layer1 = SqlLayer1MigrationHeadReader(engine)
         self._layer2 = SqlLayer2MigrationHeadReader(engine)
         self._layer3_curated = SqlLayer3CuratedMigrationHeadReader(engine)
+        # The supported-head set includes the catalog head, so it must be read here too.
+        self._layer3_catalog = SqlLayer3CatalogMigrationHeadReader(engine)
 
     def read_current_heads(self) -> frozenset[str]:
         return (
@@ -330,6 +343,7 @@ class CombinedMigrationHeadReader:
             | self._layer1.read_current_heads()
             | self._layer2.read_current_heads()
             | self._layer3_curated.read_current_heads()
+            | self._layer3_catalog.read_current_heads()
         )
 
 

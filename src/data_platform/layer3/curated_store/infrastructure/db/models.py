@@ -308,8 +308,22 @@ DOCUMENT_ELEMENTS = Table(
     String("artifact_id", 512, nullable=False),
     Integer("artifact_version", nullable=False),
     String("checksum", 64, nullable=False),
-    UniqueConstraint("organization_id", "document_id", "version", "element_id"),
-    UniqueConstraint("organization_id", "document_id", "version", "reading_order"),
+    # Explicit names: the ``uq_<table>_<column_0>`` convention gives both the same name, which
+    # Postgres rejects (index names are unique per schema); SQLite never noticed.
+    UniqueConstraint(
+        "organization_id",
+        "document_id",
+        "version",
+        "element_id",
+        name="uq_m01_document_element_identity",
+    ),
+    UniqueConstraint(
+        "organization_id",
+        "document_id",
+        "version",
+        "reading_order",
+        name="uq_m01_document_element_order",
+    ),
     Index("ix_m01_document_asset", "organization_id", "source_asset_id"),
 )
 
