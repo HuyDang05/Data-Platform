@@ -23,6 +23,21 @@ class ResolveHead:
                 scope_key=request.scope_key,
                 status="NOT_FOUND",
             )
+        lifecycle = self._repository.manifest_lifecycle(
+            head.organization_id, head.manifest_id, head.manifest_version
+        )
+        if lifecycle == "REVOKED":
+            # The owner revoked the current manifest; stores revoked it too. Nothing is current
+            # until a newer manifest completes and replaces this head.
+            return HeadReadResultV1(
+                organization_id=head.organization_id,
+                scope_key=head.scope_key,
+                status="REVOKED",
+                manifest_id=head.manifest_id,
+                manifest_version=head.manifest_version,
+                manifest_checksum=head.manifest_checksum,
+                safe_error_code="MANIFEST_REVOKED",
+            )
         if request.expected_head_token is not None and request.expected_head_token != head.token:
             return HeadReadResultV1(
                 organization_id=request.organization_id,

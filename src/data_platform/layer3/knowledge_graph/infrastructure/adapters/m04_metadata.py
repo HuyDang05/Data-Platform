@@ -61,7 +61,8 @@ class M04MetadataAdapter:
                 page_number=1,
                 item_root=acknowledgment.graph_root,
             ),
-            current_token=authority.current_token,
+            # M03 reads pin CURRENT to the head manifest checksum (GraphSnapshotSelectorV1).
+            current_token=authority.current_manifest_checksum,
         )
 
 

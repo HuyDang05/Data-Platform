@@ -18,6 +18,7 @@ from .manifest_sync import (
     SyncPublishedManifests,
     SyncSummary,
 )
+from .publish_heads import PublishHeads, visibility_request
 from .rebuild import RebuildPreflight
 from .record_page import RecordPage
 from .register_manifest import RegisterManifest
@@ -35,6 +36,7 @@ __all__ = [
     "CoordinationSummary",
     "FinalizeReceipt",
     "ProcessResyncRequests",
+    "PublishHeads",
     "PublishOutbox",
     "RebuildPreflight",
     "ReconcileJobs",
@@ -44,4 +46,5 @@ __all__ = [
     "ResyncManifest",
     "SyncPublishedManifests",
     "SyncSummary",
+    "visibility_request",
 ]

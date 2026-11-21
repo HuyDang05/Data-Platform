@@ -25,6 +25,9 @@ from data_platform.layer3.metadata_lineage.workers.tasks import (
     OUTBOX_TASK as METADATA_OUTBOX_TASK,
 )
 from data_platform.layer3.metadata_lineage.workers.tasks import (
+    PUBLISH_HEADS_TASK as METADATA_PUBLISH_HEADS_TASK,
+)
+from data_platform.layer3.metadata_lineage.workers.tasks import (
     RECONCILE_TASK as METADATA_RECONCILE_TASK,
 )
 from data_platform.layer3.metadata_lineage.workers.tasks import (
@@ -65,6 +68,7 @@ LAYER3_TASK_PAYLOADS: dict[str, str] = {
     METADATA_ROUTE_RESULT_TASK: "data-platform.l3.m04.route-result.v1",
     METADATA_SYNC_TASK: "data-platform.l3.m04.manifest-sync.v1",
     METADATA_RESYNC_PROCESS_TASK: "data-platform.l3.m04.resync-process.v1",
+    METADATA_PUBLISH_HEADS_TASK: "data-platform.l3.m04.publish-heads.v1",
     **{task.task_name: ROUTE_TASK_PAYLOAD for task in STORE_ROUTE_TASKS.values()},
 }
 

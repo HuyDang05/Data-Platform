@@ -15,6 +15,7 @@ from ...domain.checkpoints import LeaseFence
 from ...domain.errors import IntegrityError, StaleFenceError
 from ...domain.jobs import EntryState, JobState
 from ...domain.manifests import canonical_hash
+from ...domain.membership import HeadCandidate, MaterializedHead
 from ...domain.reference_receipts import ReferenceReceipt
 from ...domain.routing import (
     PENDING_ROUTE_STATES,
@@ -33,6 +34,7 @@ from .cursors import SignedCursorCodec
 from .models import (
     CATALOG,
     EVIDENCE,
+    HEADS,
     JOB_REFERENCES,
     JOBS,
     LINEAGE_EDGES,
@@ -40,16 +42,23 @@ from .models import (
     MANIFESTS,
     OMISSIONS,
     OUTBOX,
+    RECEIPTS,
     RECONCILIATION_CURSORS,
     REFERENCE_RECEIPTS,
     RESYNC_REQUESTS,
     ROUTES,
     SOURCE_REFERENCES,
+    STORE_RESULTS,
 )
 from .repositories import SqlCatalogRepository
 
 _CHUNK = 1000
 _COORDINATOR_PHASES = ("PLANNING", "ISSUING", "DISPATCHING")
+HEAD_REVOCATION_KIND = "L3-M04-HEAD-REVOCATION"
+
+
+def _revocation_marker(manifest_id: str, manifest_version: int) -> str:
+    return f"{manifest_id}:{manifest_version}"
 
 
 def insert_ignore(session: Session, table: Table, rows: Sequence[Mapping[str, Any]]) -> None:
@@ -717,18 +726,6 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         )
 
     # -- manifest lifecycle, reconciliation feed and resync --------------------------
-    def manifest_lifecycle(
-        self, organization_id: str, manifest_id: str, version: int
-    ) -> str | None:
-        value = self._session.execute(
-            select(MANIFESTS.c.lifecycle).where(
-                MANIFESTS.c.organization_id == organization_id,
-                MANIFESTS.c.manifest_id == manifest_id,
-                MANIFESTS.c.manifest_version == version,
-            )
-        ).scalar_one_or_none()
-        return None if value is None else str(value)
-
     def job_id_for_manifest(
         self, organization_id: str, manifest_id: str, version: int
     ) -> str | None:
@@ -868,6 +865,153 @@ class SqlCoordinationRepository(SqlCatalogRepository):
             query.order_by(JOBS.c.manifest_version.desc(), JOBS.c.job_id).limit(1)
         ).scalar_one_or_none()
         return None if value is None else str(value)
+
+    # -- current heads and store visibility -----------------------------------------
+    def head_candidates(self, limit: int) -> tuple[HeadCandidate, ...]:
+        """Per scope, the newest COMPLETED + PUBLISHED manifest above the current head."""
+        rows = (
+            self._session.execute(
+                select(
+                    JOBS.c.organization_id,
+                    MANIFESTS.c.scope_key,
+                    JOBS.c.manifest_id,
+                    JOBS.c.manifest_version,
+                    JOBS.c.manifest_checksum,
+                    RECEIPTS.c.receipt_id,
+                    RECEIPTS.c.receipt_checksum,
+                )
+                .join(
+                    MANIFESTS,
+                    and_(
+                        MANIFESTS.c.organization_id == JOBS.c.organization_id,
+                        MANIFESTS.c.manifest_id == JOBS.c.manifest_id,
+                        MANIFESTS.c.manifest_version == JOBS.c.manifest_version,
+                        MANIFESTS.c.manifest_checksum == JOBS.c.manifest_checksum,
+                    ),
+                )
+                .join(RECEIPTS, RECEIPTS.c.job_id == JOBS.c.job_id)
+                .outerjoin(
+                    HEADS,
+                    and_(
+                        HEADS.c.organization_id == JOBS.c.organization_id,
+                        HEADS.c.scope_key == MANIFESTS.c.scope_key,
+                    ),
+                )
+                .where(
+                    JOBS.c.state == JobState.COMPLETED.value,
+                    RECEIPTS.c.state == "COMPLETED",
+                    MANIFESTS.c.lifecycle == "PUBLISHED",
+                    or_(
+                        HEADS.c.manifest_version.is_(None),
+                        HEADS.c.manifest_version < JOBS.c.manifest_version,
+                    ),
+                )
+                .order_by(
+                    JOBS.c.organization_id,
+                    MANIFESTS.c.scope_key,
+                    JOBS.c.manifest_version.desc(),
+                )
+                .limit(limit * 4)
+            )
+            .mappings()
+            .all()
+        )
+        newest: dict[tuple[str, str], HeadCandidate] = {}
+        for row in rows:
+            key = (str(row["organization_id"]), str(row["scope_key"]))
+            if key not in newest:
+                newest[key] = HeadCandidate(
+                    key[0],
+                    key[1],
+                    str(row["manifest_id"]),
+                    int(row["manifest_version"]),
+                    str(row["manifest_checksum"]),
+                    str(row["receipt_id"]),
+                    str(row["receipt_checksum"]),
+                    True,
+                )
+        return tuple(newest.values())[:limit]
+
+    def verified_stores(self, receipt_id: str) -> tuple[str, ...]:
+        rows = self._session.execute(
+            select(STORE_RESULTS.c.store_module)
+            .where(STORE_RESULTS.c.receipt_id == receipt_id, STORE_RESULTS.c.state == "VERIFIED")
+            .order_by(STORE_RESULTS.c.store_module)
+        ).scalars()
+        return tuple(str(value) for value in rows)
+
+    def revoked_heads(self, limit: int) -> tuple[MaterializedHead, ...]:
+        """Current heads whose manifest was revoked and whose store revocation is not recorded."""
+        marker = RECONCILIATION_CURSORS.c
+        rows = (
+            self._session.execute(
+                select(HEADS, marker.opaque_cursor)
+                .join(
+                    MANIFESTS,
+                    and_(
+                        MANIFESTS.c.organization_id == HEADS.c.organization_id,
+                        MANIFESTS.c.manifest_id == HEADS.c.manifest_id,
+                        MANIFESTS.c.manifest_version == HEADS.c.manifest_version,
+                    ),
+                )
+                .outerjoin(
+                    RECONCILIATION_CURSORS,
+                    and_(
+                        marker.organization_id == HEADS.c.organization_id,
+                        marker.cursor_kind == HEAD_REVOCATION_KIND,
+                        marker.partition_key == HEADS.c.scope_key,
+                    ),
+                )
+                .where(MANIFESTS.c.lifecycle == "REVOKED")
+                .order_by(HEADS.c.organization_id, HEADS.c.scope_key)
+                .limit(limit)
+            )
+            .mappings()
+            .all()
+        )
+        return tuple(
+            MaterializedHead(
+                row["organization_id"],
+                row["scope_key"],
+                row["manifest_id"],
+                row["manifest_version"],
+                row["manifest_checksum"],
+                row["receipt_id"],
+                row["receipt_checksum"],
+                row["head_token"],
+            )
+            for row in rows
+            if row["opaque_cursor"]
+            != _revocation_marker(row["manifest_id"], row["manifest_version"])
+        )
+
+    def mark_head_revoked(self, head: MaterializedHead, now: datetime) -> None:
+        values = {
+            "opaque_cursor": _revocation_marker(head.manifest_id, head.manifest_version),
+            "last_success_at": now,
+            "safe_error_code": None,
+        }
+        key = (
+            RECONCILIATION_CURSORS.c.organization_id == head.organization_id,
+            RECONCILIATION_CURSORS.c.cursor_kind == HEAD_REVOCATION_KIND,
+            RECONCILIATION_CURSORS.c.partition_key == head.scope_key,
+        )
+        updated = self._session.execute(update(RECONCILIATION_CURSORS).where(*key).values(**values))
+        if _rowcount(updated) == 0:
+            insert_ignore(
+                self._session,
+                RECONCILIATION_CURSORS,
+                [
+                    {
+                        "organization_id": head.organization_id,
+                        "cursor_kind": HEAD_REVOCATION_KIND,
+                        "partition_key": head.scope_key,
+                        "lease_revision": 0,
+                        "fence": 0,
+                        **values,
+                    }
+                ],
+            )
 
     def rearm_job(self, job_id: str, now: datetime) -> int:
         """Operator REPAIR: failed routes become retryable and the job is claimable now.

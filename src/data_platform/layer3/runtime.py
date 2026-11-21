@@ -29,6 +29,9 @@ from data_platform.layer3.curated_store.infrastructure.adapters.layer2_pages imp
 from data_platform.layer3.curated_store.infrastructure.adapters.m04_metadata import (
     M04ReferenceValidationAdapter,
 )
+from data_platform.layer3.curated_store.infrastructure.adapters.m04_visibility import (
+    CuratedStoreVisibility,
+)
 from data_platform.layer3.curated_store.infrastructure.db.runtime import (
     build_curated_database_runtime,
 )
@@ -41,6 +44,9 @@ from data_platform.layer3.knowledge_graph.composition import (
 )
 from data_platform.layer3.knowledge_graph.infrastructure.adapters.m04_metadata import (
     M04MetadataAdapter,
+)
+from data_platform.layer3.knowledge_graph.infrastructure.adapters.m04_visibility import (
+    GraphStoreVisibility,
 )
 from data_platform.layer3.knowledge_graph.infrastructure.adapters.m05_graph_pages import (
     M05GraphPageSource,
@@ -76,6 +82,9 @@ from data_platform.layer3.vector_index.composition import (
 from data_platform.layer3.vector_index.infrastructure.adapters.m04_metadata import (
     M04CompletedReceipts,
     M04ReferenceValidation,
+)
+from data_platform.layer3.vector_index.infrastructure.adapters.m04_visibility import (
+    VectorStoreVisibility,
 )
 from data_platform.layer3.vector_index.infrastructure.adapters.m07_materialization import (
     M07MaterializationPageSource,
@@ -131,12 +140,19 @@ class Layer3Runtime:
     queues: tuple[str, ...] = ()
     #: Per store module: AVAILABLE or the safe reason it was not composed.
     stores: dict[str, str] = field(default_factory=dict)
+    #: Live store visibility adapters the M04 head publisher drives (filled after composition).
+    visibility: list[Any] = field(default_factory=list)
+    #: Live per-store health shared with the M04 status query (``UP``/``DOWN``/...).
+    store_health: dict[str, Any] = field(default_factory=dict)
     _closers: list[Callable[[], None]] = field(default_factory=list)
     _engines: list[Any] = field(default_factory=list)
+    _fork_resets: list[Callable[[], None]] = field(default_factory=list)
 
     def reset_after_fork(self) -> None:
         for engine in self._engines:
             engine.dispose(close=False)
+        for reset in self._fork_resets:
+            reset()
 
     def close(self) -> None:
         for close in reversed(self._closers):
@@ -145,6 +161,17 @@ class Layer3Runtime:
             except Exception:  # pragma: no cover - best-effort shutdown
                 LOGGER.warning("l3_runtime_close_failed")
         self._closers.clear()
+
+
+def store_health_state(state: str) -> str:
+    """Map a composition outcome to the M04 status vocabulary."""
+    if state == "AVAILABLE":
+        return "UP"
+    if state == "NOT_CONFIGURED":
+        return "NOT_CONFIGURED"
+    if state.startswith("WAITING_FOR_"):
+        return "DEGRADED"  # composed later once its dependency exists; not an outage
+    return "DOWN"
 
 
 def sync_organizations(settings: EnvironmentConfiguration) -> tuple[str, ...]:
@@ -213,6 +240,7 @@ def _curated(
         semantics=readers.semantic_lookup,
     )
     executor = MaterializeCuratedRoute(source, store.write, RouteAuthorityAdapter(authority))
+    runtime.visibility.append(CuratedStoreVisibility(sessions, store.visibility))
     return sessions, executor
 
 
@@ -249,6 +277,7 @@ def _graph(
                 max_connection_pool_size=settings.layer3_graph_max_connection_pool_size,
             )
             runtime._closers.append(neo4j.close)
+            runtime._fork_resets.append(neo4j.reset_after_fork)
         status = graph_migration_status(neo4j)
     except Exception:
         LOGGER.warning("l3_m03_graph_unavailable")
@@ -257,12 +286,12 @@ def _graph(
     if status != "AVAILABLE":
         runtime.stores["L3-M03"] = f"GRAPH_{status}"
         return compose_knowledge_graph(enabled=True, repository=None, metadata=adapter), None
-    graph = compose_knowledge_graph(
-        enabled=True, repository=Neo4jGraphRepository(neo4j), metadata=adapter
-    )
+    repository = Neo4jGraphRepository(neo4j)
+    graph = compose_knowledge_graph(enabled=True, repository=repository, metadata=adapter)
     if graph.materialize is None:  # pragma: no cover - AVAILABLE composition always has it
         return graph, None
     materialize = graph.materialize
+    runtime.visibility.append(GraphStoreVisibility(repository))
     entity_reader = readers.entity_batch
     route_authority = RouteAuthorityAdapter(authority)
 
@@ -324,6 +353,9 @@ def _vector(
         hnsw_ef_search=settings.layer3_vector_hnsw_ef_search,
     )
     executor = MaterializeVectorRoute(page_source, vector.write, RouteAuthorityAdapter(authority))
+    runtime.visibility.append(
+        VectorStoreVisibility(database.session_provider("writer"), vector.visibility)
+    )
     return vector, executor.execute
 
 
@@ -346,6 +378,7 @@ def build_layer3_runtime(
         else None
     )
     publisher = CeleryRoutePublisher(celery)
+    runtime = Layer3Runtime(Layer3Composition("NOT_CONFIGURED"))
     metadata = compose_metadata_lineage(
         catalog_runtime,
         manifest_reader=manifest_reader,
@@ -353,8 +386,9 @@ def build_layer3_runtime(
         cursor_signing_key=secret,
         route_publisher=publisher,
         manifest_feed=manifest_feed,
+        store_visibility=runtime.visibility,
+        store_health=runtime.store_health,
     )
-    runtime = Layer3Runtime(Layer3Composition("NOT_CONFIGURED"))
     if catalog_runtime.engine is not None:
         runtime._engines.append(catalog_runtime.engine)
         runtime._closers.append(catalog_runtime.engine.dispose)
@@ -395,6 +429,9 @@ def build_layer3_runtime(
         knowledge_graph=graph,
         metadata_lineage=metadata,
     )
+    runtime.store_health.update(
+        {module: store_health_state(state) for module, state in runtime.stores.items()}
+    )
     LOGGER.info(
         "l3_runtime_composed catalog=%s stores=%s",
         metadata.status,
@@ -415,5 +452,6 @@ __all__ = [
     "Layer3Runtime",
     "build_layer3_runtime",
     "curated_cursor_key",
+    "store_health_state",
     "sync_organizations",
 ]

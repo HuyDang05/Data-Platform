@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from neo4j import ManagedTransaction
+from neo4j import ManagedTransaction, unit_of_work
+from neo4j.exceptions import Neo4jError
 
 from data_platform.layer3.knowledge_graph.domain.integrity import classify_replay, graph_root
-from data_platform.layer3.knowledge_graph.public.v1.common import SafeErrorV1
+from data_platform.layer3.knowledge_graph.public.v1.common import MembershipState, SafeErrorV1
 from data_platform.layer3.knowledge_graph.public.v1.read import (
     GraphEdgeV1,
     GraphNodeV1,
@@ -29,12 +33,26 @@ from data_platform.layer3.knowledge_graph.public.v1.write import (
 
 from .driver import Neo4jRuntime
 from .queries import (
+    ACTIVATE_MEMBERSHIPS,
+    ADVANCE_PROJECTION,
+    MANIFEST_MATERIALIZED,
+    NEIGHBORS,
+    PINNED_VISIBLE,
+    READ_ENTITY_DETAILS,
+    READ_ENTITY_MEMBERSHIPS,
     READ_PAGE_RECEIPT,
+    READ_PROJECTION,
+    READ_RELATION_DETAILS,
+    READ_VISIBILITY_COMMAND,
+    RETIRE_CURRENT_MEMBERSHIPS,
+    REVOKE_MEMBERSHIPS,
     UPSERT_ENTITY,
     UPSERT_MANIFEST,
     UPSERT_MEMBERSHIP,
     UPSERT_RELATION,
     WRITE_PAGE_RECEIPT,
+    WRITE_VISIBILITY_COMMAND,
+    path_query,
 )
 
 
@@ -44,6 +62,37 @@ class _Projection:
     manifest_version: int | None = None
     checksum: str | None = None
     revoked: bool = False
+    manifest_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GraphProjection:
+    manifest_id: str | None
+    manifest_version: int | None
+    projection_version: int
+    revoked: bool = False
+
+
+def _stale(version: int, code: str, *, retryable: bool) -> GraphVisibilityResultV1:
+    return GraphVisibilityResultV1(
+        status="STALE",
+        projection_version=version,
+        changed_membership_count=0,
+        error=SafeErrorV1(
+            code=code, retryable=retryable, safe_message="graph visibility projection is stale"
+        ),
+    )
+
+
+def _rejected(version: int, code: str) -> GraphVisibilityResultV1:
+    return GraphVisibilityResultV1(
+        status="REJECTED",
+        projection_version=version,
+        changed_membership_count=0,
+        error=SafeErrorV1(
+            code=code, retryable=False, safe_message="graph visibility command rejected"
+        ),
+    )
 
 
 class InMemoryGraphRepository:
@@ -164,12 +213,24 @@ class InMemoryGraphRepository:
         projection.version += 1
         projection.manifest_version = command.manifest_version
         projection.checksum = command.manifest_checksum
+        projection.manifest_id = command.manifest_id
         projection.revoked = command.action == "REVOKE"
         result = GraphVisibilityResultV1(
             status="APPLIED", projection_version=projection.version, changed_membership_count=1
         )
         self.commands[command_key] = (command.command_checksum, result)
         return result
+
+    def current_projection(self, organization_id: str, scope_key: str) -> GraphProjection:
+        projection = self.projections.get((organization_id, scope_key))
+        if projection is None:
+            return GraphProjection(None, None, 0)
+        return GraphProjection(
+            projection.manifest_id,
+            projection.manifest_version,
+            projection.version,
+            projection.revoked,
+        )
 
     def read(self, request: GraphReadRequestV1) -> GraphReadResultV1:
         projection = self.projections.get((request.organization_id, request.selector.scope_key))
@@ -337,6 +398,7 @@ class Neo4jGraphRepository:
                 snapshot_checksum=entity.snapshot_checksum,
                 materialized_checksum=entity.materialized_checksum,
                 evidence_root=entity.evidence.evidence_root,
+                evidence_reference_ids=list(entity.evidence.reference_ids),
             ).single(strict=True)
             if record["checksum"] != entity.snapshot_checksum:
                 raise ValueError("entity immutable checksum conflict")
@@ -442,26 +504,361 @@ class Neo4jGraphRepository:
         return self._runtime.execute_read(read)
 
     def apply_visibility(self, command: GraphVisibilityCommandV1) -> GraphVisibilityResultV1:
+        return self._runtime.execute_write(self._apply_visibility, command=command)
+
+    @staticmethod
+    def _apply_visibility(
+        transaction: ManagedTransaction, *, command: GraphVisibilityCommandV1
+    ) -> GraphVisibilityResultV1:
+        keys: dict[str, Any] = {
+            "organization_id": command.organization_id,
+            "scope_key": command.scope_key,
+        }
+        prior = transaction.run(
+            READ_VISIBILITY_COMMAND,
+            organization_id=command.organization_id,
+            command_id=command.command_id,
+        ).single()
+        if prior is not None:
+            if prior["command_checksum"] != command.command_checksum:
+                return _rejected(int(prior["projection_version"]), "COMMAND_CHECKSUM_CONFLICT")
+            return GraphVisibilityResultV1(
+                status="UNCHANGED",
+                projection_version=int(prior["projection_version"]),
+                changed_membership_count=int(prior["changed_membership_count"]),
+            )
+        projection = transaction.run(READ_PROJECTION, **keys).single()
+        version = 0 if projection is None else int(projection["version"] or 0)
+        previous = None if projection is None else projection["manifest_version"]
+        if version != command.expected_projection_version or (
+            previous != command.expected_previous_manifest_version
+        ):
+            return _stale(version, "STALE_PROJECTION", retryable=True)
+        if previous is not None and command.manifest_version < int(previous):
+            return _stale(version, "MANIFEST_REGRESSION", retryable=False)
+        if command.action == "ACTIVATE":
+            found = transaction.run(
+                MANIFEST_MATERIALIZED,
+                manifest_id=command.manifest_id,
+                manifest_version=command.manifest_version,
+                manifest_checksum=command.manifest_checksum,
+                **keys,
+            ).single(strict=True)
+            if int(found["found"]) == 0:
+                return _rejected(version, "MANIFEST_NOT_MATERIALIZED")
+        advanced = transaction.run(
+            ADVANCE_PROJECTION,
+            expected_projection_version=command.expected_projection_version,
+            manifest_id=command.manifest_id,
+            manifest_version=command.manifest_version,
+            manifest_checksum=command.manifest_checksum,
+            receipt_id=command.completed_receipt_id,
+            revoked=command.action == "REVOKE",
+            **keys,
+        ).single()
+        if advanced is None:
+            return _stale(version, "STALE_PROJECTION", retryable=True)
+        changed = 0
+        if command.action == "ACTIVATE":
+            for query in (RETIRE_CURRENT_MEMBERSHIPS, ACTIVATE_MEMBERSHIPS):
+                record = transaction.run(query, manifest_id=command.manifest_id, **keys)
+                changed += int(record.single(strict=True)["changed"])
+        else:
+            record = transaction.run(REVOKE_MEMBERSHIPS, manifest_id=command.manifest_id, **keys)
+            changed = int(record.single(strict=True)["changed"])
+        projection_version = int(advanced["version"])
+        transaction.run(
+            WRITE_VISIBILITY_COMMAND,
+            organization_id=command.organization_id,
+            command_id=command.command_id,
+            command_checksum=command.command_checksum,
+            projection_version=projection_version,
+            changed_membership_count=changed,
+        ).single(strict=True)
         return GraphVisibilityResultV1(
-            status="REJECTED",
-            projection_version=command.expected_projection_version,
-            changed_membership_count=0,
-            error=SafeErrorV1(
-                code="CP02_NOT_ACCEPTED",
-                retryable=False,
-                safe_message="real graph visibility is disabled pending M04 acceptance",
-            ),
+            status="APPLIED",
+            projection_version=projection_version,
+            changed_membership_count=changed,
         )
+
+    def current_projection(self, organization_id: str, scope_key: str) -> GraphProjection:
+        def read(transaction: ManagedTransaction) -> GraphProjection:
+            record = transaction.run(
+                READ_PROJECTION, organization_id=organization_id, scope_key=scope_key
+            ).single()
+            if record is None:
+                return GraphProjection(None, None, 0)
+            return GraphProjection(
+                record["manifest_id"],
+                None if record["manifest_version"] is None else int(record["manifest_version"]),
+                int(record["version"] or 0),
+                bool(record["revoked"]),
+            )
+
+        return self._runtime.execute_read(read)
 
     def read(self, request: GraphReadRequestV1) -> GraphReadResultV1:
+        def work(transaction: ManagedTransaction) -> GraphReadResultV1:
+            return Neo4jGraphRepository._read(transaction, request=request)
+
+        timed = unit_of_work(timeout=request.timeout_ms / 1000)(work)
+        try:
+            return self._runtime.execute_read(timed)
+        except _GraphIntegrityError:
+            return GraphReadResultV1(
+                status="UNAVAILABLE",
+                error=SafeErrorV1(
+                    code="GRAPH_INTEGRITY",
+                    retryable=False,
+                    safe_message="graph membership does not match stored versions",
+                ),
+            )
+        except Neo4jError:
+            return GraphReadResultV1(
+                status="UNAVAILABLE",
+                error=SafeErrorV1(
+                    code="GRAPH_READ_FAILED",
+                    retryable=True,
+                    safe_message="graph read failed or exceeded its time budget",
+                ),
+            )
+
+    @staticmethod
+    def _read(transaction: ManagedTransaction, *, request: GraphReadRequestV1) -> GraphReadResultV1:
+        selected = Neo4jGraphRepository._select(transaction, request)
+        if isinstance(selected, GraphReadResultV1):
+            return selected
+        manifest_id, manifest_checksum, states = selected
+        params: dict[str, Any] = {
+            "organization_id": request.organization_id,
+            "scope_key": request.selector.scope_key,
+            "manifest_id": manifest_id,
+            "states": list(states),
+            "anchor_stable_id": request.anchor_stable_id,
+            "entity_types": list(request.entity_types),
+            "relation_types": list(request.relation_types),
+            "first": _FIRST_HOP[request.direction],
+        }
+        if request.query == "NEIGHBORS":
+            return Neo4jGraphRepository._neighbors(transaction, request, params, manifest_checksum)
+        return Neo4jGraphRepository._paths(transaction, request, params)
+
+    @staticmethod
+    def _select(
+        transaction: ManagedTransaction, request: GraphReadRequestV1
+    ) -> tuple[str, str, tuple[str, ...]] | GraphReadResultV1:
+        """Resolve the manifest a read is pinned to, failing closed on lag/revocation."""
+        selector = request.selector
+        keys: dict[str, Any] = {
+            "organization_id": request.organization_id,
+            "scope_key": selector.scope_key,
+        }
+        if selector.mode == "CURRENT":
+            projection = transaction.run(READ_PROJECTION, **keys).single()
+            if (
+                projection is None
+                or bool(projection["revoked"])
+                or projection["manifest_id"] is None
+                or projection["manifest_checksum"] != selector.current_token
+            ):
+                return _not_ready("VISIBILITY_LAG", "graph current projection is not ready")
+            return str(projection["manifest_id"]), str(projection["manifest_checksum"]), _CURRENT
+        if not (selector.manifest_id and selector.manifest_version and selector.manifest_checksum):
+            raise ValueError("PINNED requires exact manifest identity")  # contract guarantees it
+        found = transaction.run(
+            MANIFEST_MATERIALIZED,
+            manifest_id=selector.manifest_id,
+            manifest_version=selector.manifest_version,
+            manifest_checksum=selector.manifest_checksum,
+            **keys,
+        ).single(strict=True)
+        visible = transaction.run(
+            PINNED_VISIBLE, manifest_id=selector.manifest_id, states=list(_PINNED), **keys
+        ).single()
+        if int(found["found"]) == 0 or visible is None:
+            return _not_ready(
+                "PINNED_NOT_VISIBLE", "pinned manifest is not visible in the graph", retryable=False
+            )
+        return selector.manifest_id, selector.manifest_checksum, _PINNED
+
+    @staticmethod
+    def _neighbors(
+        transaction: ManagedTransaction,
+        request: GraphReadRequestV1,
+        params: dict[str, Any],
+        manifest_checksum: str,
+    ) -> GraphReadResultV1:
+        binding = _cursor_binding(request, manifest_checksum)
+        after = ""
+        if request.cursor is not None:
+            decoded = _decode_cursor(request.cursor, binding)
+            if decoded is None:
+                return _not_ready("CURSOR_MISMATCH", "cursor does not match this read", False)
+            after = decoded
+        rows = list(transaction.run(NEIGHBORS, after=after, limit=request.limit + 1, **params))
+        more = len(rows) > request.limit
+        rows = rows[: request.limit]
+        anchor = transaction.run(
+            READ_ENTITY_MEMBERSHIPS, stable_ids=[request.anchor_stable_id], **params
+        ).single()
+        if anchor is None:
+            return GraphReadResultV1(status="READY")  # the anchor is not in this manifest
+        members = {request.anchor_stable_id: (anchor["checksum"], anchor["state"])}
+        members.update({row["stable_id"]: (row["checksum"], row["state"]) for row in rows})
+        relations = [
+            (row["relation_id"], row["relation_checksum"], row["relation_state"]) for row in rows
+        ]
+        nodes = _load_nodes(transaction, request.organization_id, members)
+        edges = _load_edges(transaction, request.organization_id, relations)
+        cursor = _encode_cursor(binding, rows[-1]["relation_id"]) if more and rows else None
         return GraphReadResultV1(
-            status="UNAVAILABLE",
-            error=SafeErrorV1(
-                code="CP00_CP02_NOT_ACCEPTED",
-                retryable=False,
-                safe_message="real graph reads are disabled pending capability acceptance",
-            ),
+            status="READY",
+            nodes=tuple(nodes[key] for key in sorted(nodes)),
+            edges=tuple(edges[relation_id] for relation_id, _, _ in relations),
+            next_cursor=cursor,
         )
 
+    @staticmethod
+    def _paths(
+        transaction: ManagedTransaction, request: GraphReadRequestV1, params: dict[str, Any]
+    ) -> GraphReadResultV1:
+        found: list[Any] = []
+        for depth in range(1, request.max_depth + 1):  # shortest paths first, like a BFS
+            remaining = request.limit - len(found)
+            if remaining <= 0:
+                break
+            found.extend(
+                transaction.run(
+                    path_query(depth),
+                    target_stable_id=request.target_stable_id,
+                    limit=remaining,
+                    **params,
+                )
+            )
+        members: dict[str, tuple[str, str]] = {}
+        relations: dict[str, tuple[str, str, str]] = {}
+        for row in found:
+            for stable_id, checksum, state in zip(
+                row["node_ids"], row["node_checksums"], row["node_states"], strict=True
+            ):
+                members[stable_id] = (checksum, state)
+            for relation_id, checksum, state in zip(
+                row["relation_ids"], row["relation_checksums"], row["relation_states"], strict=True
+            ):
+                relations[relation_id] = (relation_id, checksum, state)
+        nodes = _load_nodes(transaction, request.organization_id, members)
+        edges = _load_edges(transaction, request.organization_id, list(relations.values()))
+        paths = tuple(
+            GraphPathV1(
+                nodes=tuple(nodes[value] for value in row["node_ids"]),
+                edges=tuple(edges[value] for value in row["relation_ids"]),
+            )
+            for row in found
+        )
+        return GraphReadResultV1(status="READY", paths=paths)
 
-__all__ = ["InMemoryGraphRepository", "Neo4jGraphRepository"]
+
+class _GraphIntegrityError(Exception):
+    """A membership points at a version that is not stored; never retried as transient."""
+
+
+_CURRENT = ("CURRENT",)
+_PINNED = ("CURRENT", "HISTORICAL")
+_FIRST_HOP = {"OUTGOING": "SOURCE", "INCOMING": "TARGET", "BOTH": "ANY"}
+
+
+def _not_ready(code: str, message: str, retryable: bool = True) -> GraphReadResultV1:
+    return GraphReadResultV1(
+        status="NOT_READY",
+        error=SafeErrorV1(code=code, retryable=retryable, safe_message=message),
+    )
+
+
+def _cursor_binding(request: GraphReadRequestV1, manifest_checksum: str) -> str:
+    """A cursor only continues the exact same read over the exact same manifest."""
+    payload = json.dumps(
+        {
+            "organization_id": request.organization_id,
+            "scope_key": request.selector.scope_key,
+            "manifest_checksum": manifest_checksum,
+            "anchor": request.anchor_stable_id,
+            "direction": request.direction,
+            "entity_types": sorted(request.entity_types),
+            "relation_types": sorted(request.relation_types),
+        },
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _encode_cursor(binding: str, after: str) -> str:
+    raw = json.dumps({"b": binding, "a": after}, separators=(",", ":"), sort_keys=True)
+    return base64.urlsafe_b64encode(raw.encode()).decode()
+
+
+def _decode_cursor(cursor: str, binding: str) -> str | None:
+    try:
+        value = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(value, dict) or value.get("b") != binding:
+        return None
+    after = value.get("a")
+    return after if isinstance(after, str) and after else None
+
+
+def _load_nodes(
+    transaction: ManagedTransaction, organization_id: str, members: dict[str, tuple[str, str]]
+) -> dict[str, GraphNodeV1]:
+    if not members:
+        return {}
+    items = [{"stable_id": key, "checksum": value[0]} for key, value in sorted(members.items())]
+    nodes: dict[str, GraphNodeV1] = {}
+    for row in transaction.run(READ_ENTITY_DETAILS, organization_id=organization_id, items=items):
+        stable_id = row["stable_id"]
+        if stable_id in nodes:
+            continue
+        nodes[stable_id] = GraphNodeV1(
+            stable_id=stable_id,
+            entity_type=row["entity_type"],
+            snapshot_checksum=row["snapshot_checksum"],
+            artifact_id=row["snapshot_id"],
+            artifact_checksum=row["materialized_checksum"],
+            membership_state=cast(MembershipState, members[stable_id][1]),
+            evidence_reference_ids=tuple(row["evidence_reference_ids"]),
+        )
+    if nodes.keys() != members.keys():
+        raise _GraphIntegrityError("membership references a missing entity version")
+    return nodes
+
+
+def _load_edges(
+    transaction: ManagedTransaction,
+    organization_id: str,
+    relations: list[tuple[str, str, str]],
+) -> dict[str, GraphEdgeV1]:
+    if not relations:
+        return {}
+    states = {relation_id: state for relation_id, _, state in relations}
+    items = [{"relation_id": key, "checksum": checksum} for key, checksum, _ in relations]
+    edges: dict[str, GraphEdgeV1] = {}
+    for row in transaction.run(READ_RELATION_DETAILS, organization_id=organization_id, items=items):
+        relation_id = row["relation_id"]
+        edges[relation_id] = GraphEdgeV1(
+            relation_id=relation_id,
+            relation_type=row["relation_type"],
+            relation_version=int(row["relation_version"]),
+            relation_checksum=row["relation_checksum"],
+            source_stable_id=row["source_stable_id"],
+            source_type=row["source_type"],
+            target_stable_id=row["target_stable_id"],
+            target_type=row["target_type"],
+            membership_state=cast(MembershipState, states[relation_id]),
+        )
+    if edges.keys() != states.keys():
+        raise _GraphIntegrityError("membership references a missing relation version")
+    return edges
+
+
+__all__ = ["GraphProjection", "InMemoryGraphRepository", "Neo4jGraphRepository"]

@@ -6,7 +6,7 @@ one short transaction per batch. The composition is therefore safe to share betw
 and FastAPI worker threads.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -17,6 +17,7 @@ from .application.commands import (
     CoordinateMaterialization,
     CoordinationSettings,
     ProcessResyncRequests,
+    PublishHeads,
     PublishOutbox,
     ReconcileJobs,
     RecordRouteResult,
@@ -34,6 +35,7 @@ from .infrastructure.db.runtime import CatalogRuntime
 from .ports.audit import AuditSink, Authorizer, MetricsSink
 from .ports.manifest_reader import ManifestFeed, ManifestReader
 from .ports.store_writers import StoreWriter
+from .public.v1.visibility import StoreVisibilityV1
 
 MetadataLineageStatus = Literal[
     "NOT_CONFIGURED",
@@ -93,6 +95,7 @@ class MetadataLineageComposition:
     #: ``None`` until an owner manifest feed (L2-M08 cursor) is composed.
     sync_manifests: SyncPublishedManifests | None = None
     process_resyncs: ProcessResyncRequests | None = None
+    publish_heads: PublishHeads | None = None
     authority: CatalogAuthorityClient | None = None
     manifest_reader: ManifestReader | None = None
     store_writers: tuple[StoreWriter, ...] = ()
@@ -109,6 +112,8 @@ def compose_metadata_lineage(
     cursor_signing_key: bytes | None = None,
     route_publisher: RoutePublisher | None = None,
     manifest_feed: ManifestFeed | None = None,
+    store_visibility: Sequence[StoreVisibilityV1] = (),
+    store_health: dict[str, Any] | None = None,
     store_writers: tuple[StoreWriter, ...] = (),
     audit: AuditSink | None = None,
     metrics: MetricsSink | None = None,
@@ -128,6 +133,7 @@ def compose_metadata_lineage(
         return TransactionalUseCase(sessions, build, codec)
 
     register = transactional(lambda repo: RegisterManifest(reader, repo))
+    health = store_health if store_health is not None else {}  # live: filled by the runtime
     lifecycle = ApplyManifestLifecycle(unit_of_work)
     return MetadataLineageComposition(
         "AVAILABLE",
@@ -135,7 +141,7 @@ def compose_metadata_lineage(
         register_manifest=register,
         resolve_head=transactional(lambda repo: ResolveHead(repo, allow)),
         read_lineage=transactional(lambda repo: ReadLineage(repo, allow)),
-        read_status=transactional(lambda repo: ReadStatus(repo, allow, "AVAILABLE", {})),
+        read_status=transactional(lambda repo: ReadStatus(repo, allow, "AVAILABLE", health)),
         resync_manifest=transactional(lambda repo: ResyncManifest(repo, allow)),
         coordinate=CoordinateMaterialization(unit_of_work, coordination),
         record_route_result=RecordRouteResult(unit_of_work, coordination),
@@ -148,6 +154,7 @@ def compose_metadata_lineage(
             else SyncPublishedManifests(unit_of_work, manifest_feed, register, lifecycle)
         ),
         process_resyncs=ProcessResyncRequests(unit_of_work, reader),
+        publish_heads=PublishHeads(unit_of_work, store_visibility),
         authority=CatalogAuthorityClient(sessions),
         manifest_reader=manifest_reader,
         store_writers=store_writers,

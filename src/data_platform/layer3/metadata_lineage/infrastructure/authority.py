@@ -14,6 +14,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
 from ..domain.manifests import canonical_hash
+from ..domain.membership import MaterializedHead
 from ..domain.routing import RouteState
 from .db.coordination import insert_ignore
 from .db.models import (
@@ -22,6 +23,7 @@ from .db.models import (
     HEADS,
     JOB_REFERENCES,
     JOBS,
+    MANIFESTS,
     RECEIPTS,
     REFERENCE_RECEIPTS,
     ROUTES,
@@ -310,14 +312,26 @@ class CatalogAuthorityClient:
 
     def current_token(self, organization_id: str, scope_key: str) -> str:
         with self._tx() as session:
-            token = session.execute(
-                select(HEADS.c.head_token).where(
-                    HEADS.c.organization_id == organization_id, HEADS.c.scope_key == scope_key
+            row = session.execute(
+                select(HEADS.c.head_token, MANIFESTS.c.lifecycle)
+                .join(
+                    MANIFESTS,
+                    (MANIFESTS.c.organization_id == HEADS.c.organization_id)
+                    & (MANIFESTS.c.manifest_id == HEADS.c.manifest_id)
+                    & (MANIFESTS.c.manifest_version == HEADS.c.manifest_version),
                 )
-            ).scalar_one_or_none()
-        if token is None:
+                .where(HEADS.c.organization_id == organization_id, HEADS.c.scope_key == scope_key)
+            ).one_or_none()
+        if row is None:
             raise RuntimeError("L3_M04_HEAD_NOT_READY")
-        return str(token)
+        if row.lifecycle == "REVOKED":
+            raise RuntimeError("L3_M04_HEAD_REVOKED")
+        return str(row.head_token)
+
+    def current_manifest_checksum(self, organization_id: str, scope_key: str) -> str:
+        """The current head's manifest checksum: the store-side CURRENT read token."""
+        token = self.current_token(organization_id, scope_key)
+        return MaterializedHead.parse_token(token).manifest_checksum
 
 
 __all__ = ["CatalogAuthorityClient"]

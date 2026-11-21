@@ -438,6 +438,18 @@ class SqlCatalogRepository:
         )
         return result.rowcount == 1
 
+    def manifest_lifecycle(
+        self, organization_id: str, manifest_id: str, version: int
+    ) -> str | None:
+        value = self._session.execute(
+            select(MANIFESTS.c.lifecycle).where(
+                MANIFESTS.c.organization_id == organization_id,
+                MANIFESTS.c.manifest_id == manifest_id,
+                MANIFESTS.c.manifest_version == version,
+            )
+        ).scalar_one_or_none()
+        return None if value is None else str(value)
+
     def set_lifecycle(
         self, organization_id: str, manifest_id: str, version: int, lifecycle: str
     ) -> None:

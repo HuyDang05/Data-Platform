@@ -1662,6 +1662,7 @@ def build_runtime(
         layer3_curated_status=layer3.status,
         layer3_graph_status=layer3.graph_status,
         layer3_catalog_status=layer3.catalog_status,
+        layer3_catalog_store_health=cast(Any, layer3_runtime.store_health),
     )
     return RuntimeContainer(
         settings=runtime_settings,

@@ -28,6 +28,7 @@ RESYNC_TASK = "layer3.m04.resync.v1"
 ROUTE_RESULT_TASK = "layer3.m04.route-result.v1"
 SYNC_TASK = "layer3.m04.manifest-sync.v1"
 RESYNC_PROCESS_TASK = "layer3.m04.resync-process.v1"
+PUBLISH_HEADS_TASK = "layer3.m04.publish-heads.v1"
 M04_QUEUE = "layer3.m04.v1"
 LOGGER = logging.getLogger("data_platform.layer3.metadata_lineage.workers")
 
@@ -82,6 +83,7 @@ def register_metadata_lineage_tasks(
     apply_lifecycle = composition.apply_lifecycle
     sync_manifests = composition.sync_manifests
     process_resyncs = composition.process_resyncs
+    publish_heads = composition.publish_heads
 
     def kick(task_name: str) -> None:
         try:
@@ -123,6 +125,8 @@ def register_metadata_lineage_tasks(
         ack = record_route_result.execute(RouteResultV1.model_validate(raw))
         if ack.job_phase == "DISPATCHING":
             kick(MATERIALIZE_TASK)  # held routes (e.g. embeddings after chunks) were released
+        elif ack.job_phase == "DONE" and ack.status == "ACCEPTED":
+            kick(PUBLISH_HEADS_TASK)  # a completed receipt may advance the scope head
         return dict(ack.model_dump(mode="json"))
 
     @celery.task(name=RECONCILE_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
@@ -141,6 +145,8 @@ def register_metadata_lineage_tasks(
         if apply_lifecycle is None:
             raise RuntimeError("L3_M04_LIFECYCLE_HANDLER_NOT_CONFIGURED")
         result = apply_lifecycle.execute(ManifestLifecycleCommandV1.model_validate(raw))
+        if result.status == "APPLIED":
+            kick(PUBLISH_HEADS_TASK)  # a revoked head must be revoked in the stores
         return dict(result.model_dump(mode="json"))
 
     @celery.task(name=RESYNC_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
@@ -159,6 +165,12 @@ def register_metadata_lineage_tasks(
             kick(MATERIALIZE_TASK)
         return counts
 
+    @celery.task(name=PUBLISH_HEADS_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+    def publish_heads_task(raw: Mapping[str, object] | None = None) -> object:
+        if publish_heads is None:
+            raise RuntimeError("L3_M04_HEAD_PUBLISHER_NOT_CONFIGURED")
+        return publish_heads.execute()
+
     @celery.task(name=SYNC_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
     def sync_task(raw: Mapping[str, object] | None = None) -> object:
         if sync_manifests is None:
@@ -167,6 +179,8 @@ def register_metadata_lineage_tasks(
         summary = sync_manifests.execute(organization_ids, full=command.full)
         if summary.registered or summary.lifecycle_applied:
             kick(MATERIALIZE_TASK)
+        if summary.lifecycle_applied:
+            kick(PUBLISH_HEADS_TASK)
         if summary.more_work:  # deadline reached: continue from the durable cursor
             kick(SYNC_TASK)
         return summary.as_dict()
@@ -197,6 +211,7 @@ def layer3_beat_schedule(
         "layer3-m04-outbox": entry(OUTBOX_TASK, outbox_seconds),
         "layer3-m04-materialize": entry(MATERIALIZE_TASK, reconcile_seconds),
         "layer3-m04-resync-process": entry(RESYNC_PROCESS_TASK, reconcile_seconds),
+        "layer3-m04-publish-heads": entry(PUBLISH_HEADS_TASK, reconcile_seconds),
     }
 
 
@@ -206,6 +221,7 @@ __all__ = [
     "M04_QUEUE",
     "MATERIALIZE_TASK",
     "OUTBOX_TASK",
+    "PUBLISH_HEADS_TASK",
     "RECONCILE_TASK",
     "RESYNC_PROCESS_TASK",
     "RESYNC_TASK",

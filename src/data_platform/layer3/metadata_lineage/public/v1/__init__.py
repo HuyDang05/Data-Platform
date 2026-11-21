@@ -20,6 +20,12 @@ from .route import (
     chain_route_root,
 )
 from .status import StatusQueryV1, StatusResultV1
+from .visibility import (
+    StoreProjectionV1,
+    StoreVisibilityOutcomeV1,
+    StoreVisibilityRequestV1,
+    StoreVisibilityV1,
+)
 
 __all__ = [
     "ROUTE_CHAIN_SEED",
@@ -44,6 +50,10 @@ __all__ = [
     "RouteResultV1",
     "StatusQueryV1",
     "StatusResultV1",
+    "StoreProjectionV1",
     "StoreVerificationV1",
+    "StoreVisibilityOutcomeV1",
+    "StoreVisibilityRequestV1",
+    "StoreVisibilityV1",
     "chain_route_root",
 ]

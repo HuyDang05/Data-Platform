@@ -30,6 +30,9 @@ class CatalogRepository(Protocol):
     def compare_and_set_head(
         self, expected: MaterializedHead | None, updated: MaterializedHead
     ) -> bool: ...
+    def manifest_lifecycle(
+        self, organization_id: str, manifest_id: str, version: int
+    ) -> str | None: ...
     def set_lifecycle(
         self, organization_id: str, manifest_id: str, version: int, lifecycle: str
     ) -> None: ...

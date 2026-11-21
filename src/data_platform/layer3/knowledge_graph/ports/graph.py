@@ -1,6 +1,6 @@
 """Application-owned graph storage ports."""
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from data_platform.layer3.knowledge_graph.public.v1.read import (
     GraphReadRequestV1,
@@ -25,6 +25,10 @@ class GraphRepository(Protocol):
     ) -> GraphPageReceiptV1 | None: ...
 
     def apply_visibility(self, command: GraphVisibilityCommandV1) -> GraphVisibilityResultV1: ...
+
+    def current_projection(self, organization_id: str, scope_key: str) -> Any:
+        """The scope's current projection: manifest_id, manifest_version, projection_version."""
+        ...
 
     def read(self, request: GraphReadRequestV1) -> GraphReadResultV1: ...
 

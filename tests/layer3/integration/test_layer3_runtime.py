@@ -238,3 +238,66 @@ def test_the_periodic_manifest_sync_drives_the_whole_pipeline(
     broker.drain()  # caught up: no second job, nothing re-materialized
     with catalog() as session:
         assert session.execute(select(func.count()).select_from(JOBS)).scalar_one() == 1
+
+
+def test_a_completed_job_becomes_the_visible_head_and_a_revoke_withdraws_it(
+    stores: tuple[sessionmaker[Session], sessionmaker[Session]],
+) -> None:
+    from data_platform.layer3.metadata_lineage.infrastructure.db.models import HEADS
+    from data_platform.layer3.metadata_lineage.public.v1 import (
+        HeadReadRequestV1,
+        ManifestLifecycleCommandV1,
+    )
+    from data_platform.layer3.metadata_lineage.workers import (
+        LIFECYCLE_TASK,
+        PUBLISH_HEADS_TASK,
+    )
+
+    runtime, broker, catalog = _runtime(stores, Reader())
+    assert runtime.store_health == {
+        "L3-M01": "UP",
+        "L3-M02": "NOT_CONFIGURED",
+        "L3-M03": "NOT_CONFIGURED",
+    }
+    broker.messages.append((INTAKE_TASK, [_intake()], M04_QUEUE))
+    broker.drain()
+    assert PUBLISH_HEADS_TASK in broker.delivered  # the completed job kicked the head publisher
+    with catalog() as session:
+        head = session.execute(select(HEADS.c.manifest_id, HEADS.c.manifest_version)).one()
+    assert tuple(head) == ("manifest-1", 1)
+    with stores[1]() as session:
+        projection = session.execute(
+            select(
+                curated_models.CURRENT_PROJECTIONS.c.manifest_id,
+                curated_models.CURRENT_PROJECTIONS.c.projection_version,
+            )
+        ).one()
+        states = set(session.execute(select(curated_models.MEMBERSHIPS.c.state)).scalars())
+    assert tuple(projection) == ("manifest-1", 1) and states == {"CURRENT"}
+
+    metadata = runtime.composition.metadata_lineage
+    head_read = HeadReadRequestV1(
+        organization_id=ORG,
+        scope_key="scope-a",
+        correlation_id="c",
+        principal_id="layer4",
+        purpose_code="STORE_VISIBILITY",
+    )
+    assert metadata.resolve_head.execute(head_read).status == "CURRENT"
+
+    lifecycle = ManifestLifecycleCommandV1(
+        organization_id=ORG,
+        correlation_id="c",
+        manifest_id="manifest-1",
+        manifest_version=1,
+        lifecycle="REVOKED",
+    )
+    broker.messages.append((LIFECYCLE_TASK, [lifecycle.model_dump(mode="json")], M04_QUEUE))
+    broker.drain()
+    resolved = metadata.resolve_head.execute(head_read)
+    assert (resolved.status, resolved.head_token) == ("REVOKED", None)
+    with stores[1]() as session:
+        states = set(session.execute(select(curated_models.MEMBERSHIPS.c.state)).scalars())
+    assert states == {"REVOKED"}  # nothing of the revoked manifest stays visible
+    summary = metadata.publish_heads.execute()
+    assert (summary["revoked"], summary["advanced"]) == (0, 0)  # recorded once, then idle

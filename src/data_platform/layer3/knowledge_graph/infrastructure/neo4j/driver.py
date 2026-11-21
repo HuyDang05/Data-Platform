@@ -24,17 +24,22 @@ class Neo4jRuntime:
         max_connection_pool_size: int = 10,
     ) -> None:
         self.database = database
-        self._driver: Neo4jDriver = GraphDatabase.driver(
+        self._connect: Callable[[], Neo4jDriver] = lambda: GraphDatabase.driver(
             uri,
             auth=(username, password),
             connection_timeout=connection_timeout_seconds,
             max_transaction_retry_time=max_retry_seconds,
             max_connection_pool_size=max_connection_pool_size,
         )
+        self._driver: Neo4jDriver = self._connect()
 
     @property
     def driver(self) -> Neo4jDriver:
         return self._driver
+
+    def reset_after_fork(self) -> None:
+        """Give a forked worker its own pool; the parent's sockets are never touched here."""
+        self._driver = self._connect()
 
     def verify_connectivity(self) -> None:
         self._driver.verify_connectivity()

@@ -137,8 +137,9 @@ def test_graph_migrations_load_from_the_manifest_with_content_checksums(tmp_path
     assert [item.version for item in migrations] == [
         "l3m03_0001_graph_core",
         "l3m03_0002_graph_content",
+        "l3m03_0003_membership_keys",
     ]
-    assert expected_graph_head() == "l3m03_0002_graph_content"
+    assert expected_graph_head() == "l3m03_0003_membership_keys"
     assert all(item.statements and len(item.checksum) == 64 for item in migrations)
     assert all(
         statement.startswith(("CREATE CONSTRAINT", "CREATE INDEX"))
