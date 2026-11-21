@@ -25,7 +25,9 @@ PROCESS_LOG_ROOT = ROOT / ".runtime" / "logs"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
 LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
-MAX_LOCAL_WORKER_PROCESSES = 9
+# 8 Layer 2 + 8 Layer 3 solo workers. Layer 3 routes are latency-bound (~45 ms per Supabase
+# round trip), so they scale with consumers; peak Redis clients stay ~70 of 256.
+MAX_LOCAL_WORKER_PROCESSES = 16
 SUPABASE_SESSION_POOLER_PORT = "5432"
 SUPABASE_TRANSACTION_POOLER_PORT = "6543"
 LAUNCHER_DATABASE_KEYS = frozenset(
@@ -75,13 +77,15 @@ LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
         1,
     ),
     ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
-    # L3-M04 coordination plus the store route queues (M01 curated, M02 vector, M03 graph).
-    # A queue whose store is not composed simply stays empty; M04 holds such routes.
+    # L3-M04 coordination (route results, outbox relay, sync, heads) on its own consumers so
+    # store work never starves it; results and the relay are safe to run concurrently.
+    ("layer3_control", "layer3.m04.v1", 2),
+    # Store route queues (M01 curated, M02 vector, M03 graph). A queue whose store is not
+    # composed simply stays empty; M04 holds such routes.
     (
         "layer3",
-        "layer3.m04.v1,layer3.m01.routes.v1,layer3.m02.routes.v1,layer3.m03.routes.v1,"
-        "layer3.materialization.v1",
-        1,
+        "layer3.m01.routes.v1,layer3.m02.routes.v1,layer3.m03.routes.v1,layer3.materialization.v1",
+        6,
     ),
 )
 

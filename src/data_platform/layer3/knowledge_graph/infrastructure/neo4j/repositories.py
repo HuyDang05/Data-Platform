@@ -46,10 +46,10 @@ from .queries import (
     READ_VISIBILITY_COMMAND,
     RETIRE_CURRENT_MEMBERSHIPS,
     REVOKE_MEMBERSHIPS,
-    UPSERT_ENTITY,
+    UPSERT_ENTITIES,
     UPSERT_MANIFEST,
-    UPSERT_MEMBERSHIP,
-    UPSERT_RELATION,
+    UPSERT_MEMBERSHIPS,
+    UPSERT_RELATIONS,
     WRITE_PAGE_RECEIPT,
     WRITE_VISIBILITY_COMMAND,
     path_query,
@@ -387,50 +387,73 @@ class Neo4jGraphRepository:
             manifest_version=page.manifest_version,
             manifest_checksum=page.manifest_checksum,
         ).single(strict=True)
-        for entity in page.entities:
-            record = transaction.run(
-                UPSERT_ENTITY,
-                organization_id=page.organization_id,
-                stable_id=entity.stable_id,
-                entity_type=entity.entity_type,
-                snapshot_id=entity.snapshot_id,
-                snapshot_version=entity.snapshot_version,
-                snapshot_checksum=entity.snapshot_checksum,
-                materialized_checksum=entity.materialized_checksum,
-                evidence_root=entity.evidence.evidence_root,
-                evidence_reference_ids=list(entity.evidence.reference_ids),
-            ).single(strict=True)
-            if record["checksum"] != entity.snapshot_checksum:
-                raise ValueError("entity immutable checksum conflict")
-            Neo4jGraphRepository._membership(
-                transaction,
-                page,
-                "ENTITY_VERSION",
-                entity.stable_id,
-                entity.snapshot_checksum,
-            )
-        for relation in page.relations:
-            record = transaction.run(
-                UPSERT_RELATION,
-                organization_id=page.organization_id,
-                relation_id=relation.relation_id,
-                relation_type=relation.relation_type,
-                relation_version=relation.relation_version,
-                relation_checksum=relation.relation_checksum,
-                source_stable_id=relation.source_stable_id,
-                target_stable_id=relation.target_stable_id,
-                materialized_checksum=relation.materialized_checksum,
-                evidence_root=relation.evidence.evidence_root,
-            ).single(strict=True)
-            if record["checksum"] != relation.relation_checksum:
-                raise ValueError("relation immutable checksum conflict")
-            Neo4jGraphRepository._membership(
-                transaction,
-                page,
-                "RELATION_VERSION",
-                relation.relation_id,
-                relation.relation_checksum,
-            )
+        org: dict[str, Any] = {"organization_id": page.organization_id}
+        entities = {entity.stable_id: entity.snapshot_checksum for entity in page.entities}
+        relations = {
+            relation.relation_id: relation.relation_checksum for relation in page.relations
+        }
+        _require_rows(
+            transaction.run(
+                UPSERT_ENTITIES,
+                rows=[
+                    {
+                        "stable_id": entity.stable_id,
+                        "entity_type": entity.entity_type,
+                        "snapshot_id": entity.snapshot_id,
+                        "snapshot_version": entity.snapshot_version,
+                        "snapshot_checksum": entity.snapshot_checksum,
+                        "materialized_checksum": entity.materialized_checksum,
+                        "evidence_root": entity.evidence.evidence_root,
+                        "evidence_reference_ids": list(entity.evidence.reference_ids),
+                    }
+                    for entity in page.entities
+                ],
+                **org,
+            ),
+            entities,
+            "entity",
+        )
+        _require_rows(
+            transaction.run(
+                UPSERT_RELATIONS,
+                rows=[
+                    {
+                        "relation_id": relation.relation_id,
+                        "relation_type": relation.relation_type,
+                        "relation_version": relation.relation_version,
+                        "relation_checksum": relation.relation_checksum,
+                        "source_stable_id": relation.source_stable_id,
+                        "target_stable_id": relation.target_stable_id,
+                        "materialized_checksum": relation.materialized_checksum,
+                        "evidence_root": relation.evidence.evidence_root,
+                    }
+                    for relation in page.relations
+                ],
+                **org,
+            ),
+            relations,
+            "relation",
+        )
+        memberships = [
+            {"object_key": key, "object_kind": "ENTITY_VERSION", "object_checksum": checksum}
+            for key, checksum in entities.items()
+        ] + [
+            {"object_key": key, "object_kind": "RELATION_VERSION", "object_checksum": checksum}
+            for key, checksum in relations.items()
+        ]
+        _require_rows(
+            transaction.run(
+                UPSERT_MEMBERSHIPS,
+                rows=memberships,
+                scope_key=page.scope_key,
+                manifest_id=page.manifest_id,
+                manifest_version=page.manifest_version,
+                manifest_checksum=page.manifest_checksum,
+                **org,
+            ),
+            {row["object_key"]: row["object_checksum"] for row in memberships},
+            "membership",
+        )
         root = graph_root(page.model_dump(mode="json"))
         count = len(page.entities) + len(page.relations) + len(page.semantic_bindings)
         transaction.run(
@@ -455,28 +478,6 @@ class Neo4jGraphRepository:
                 unchanged_count=0,
             ),
         )
-
-    @staticmethod
-    def _membership(
-        transaction: ManagedTransaction,
-        page: GraphWritePageV1,
-        kind: str,
-        object_key: str,
-        checksum: str,
-    ) -> None:
-        record = transaction.run(
-            UPSERT_MEMBERSHIP,
-            organization_id=page.organization_id,
-            scope_key=page.scope_key,
-            manifest_id=page.manifest_id,
-            manifest_version=page.manifest_version,
-            manifest_checksum=page.manifest_checksum,
-            object_key=object_key,
-            object_kind=kind,
-            object_checksum=checksum,
-        ).single(strict=True)
-        if record["checksum"] != checksum:
-            raise ValueError("membership immutable checksum conflict")
 
     def read_receipt(
         self, organization_id: str, route_id: str, page_key: str
@@ -760,6 +761,15 @@ class Neo4jGraphRepository:
 
 class _GraphIntegrityError(Exception):
     """A membership points at a version that is not stored; never retried as transient."""
+
+
+def _require_rows(result: Any, expected: dict[str, str], kind: str) -> None:
+    """Every written object must come back with exactly its immutable checksum."""
+    stored = {str(row["key"]): row["checksum"] for row in result}
+    if stored.keys() != expected.keys():
+        raise ValueError(f"{kind} write incomplete (type conflict or missing endpoint)")
+    if any(stored[key] != checksum for key, checksum in expected.items()):
+        raise ValueError(f"{kind} immutable checksum conflict")
 
 
 _CURRENT = ("CURRENT",)

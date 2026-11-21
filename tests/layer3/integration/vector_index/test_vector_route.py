@@ -134,7 +134,7 @@ def test_a_deadline_cut_route_resumes_from_the_checkpoint_to_the_same_root() -> 
     )
     _materialize_chunks(pipeline)
     authority = RouteAuthority(pipeline.m04)
-    ticks = iter([0.0, 0.0, 99.0])  # started, page 1, then over the deadline
+    ticks = iter([0.0, 99.0])  # page 1 starts the budget, then over it
     cut = _executor(pipeline, authority, monotonic=lambda: next(ticks, 99.0)).execute(chunk)
     assert cut.status == "PARTIAL" and cut.result is None and cut.pages == 1
     resumed = _executor(pipeline, authority).execute(chunk)

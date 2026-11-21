@@ -25,6 +25,7 @@ from tests.layer3.layer2_fixtures import ORG
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.layer2.cleaning_normalization.application.queries import ReadCuratedBatchPage
+from data_platform.layer3 import runtime as layer3_runtime
 from data_platform.layer3.curated_store.infrastructure.db import models as curated_models
 from data_platform.layer3.metadata_lineage.domain.manifests import (
     ManifestEntry,
@@ -203,7 +204,10 @@ def test_runtime_registers_only_composed_stores_and_completes_a_curated_job(
 
 def test_a_route_for_an_unregistered_store_stays_queued(
     stores: tuple[sessionmaker[Session], sessionmaker[Session]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # M03 counts as enabled (only deliberately disabled stores are skipped) but is not composed.
+    monkeypatch.setattr(layer3_runtime, "disabled_stores", lambda _settings: frozenset())
     _, broker, catalog = _runtime(stores, Reader(with_entities=True))
     broker.messages.append((INTAKE_TASK, [_intake()], M04_QUEUE))
     broker.drain()
@@ -216,6 +220,21 @@ def test_a_route_for_an_unregistered_store_stays_queued(
         job = session.execute(select(JOBS.c.state)).scalar_one()
     assert states["L3-M03"] == "QUEUED"  # never published into a queue nobody consumes
     assert pending == 1 and job == "RUNNING"
+
+
+def test_a_deliberately_disabled_store_gets_no_route_and_does_not_block_the_job(
+    stores: tuple[sessionmaker[Session], sessionmaker[Session]],
+) -> None:
+    _, broker, catalog = _runtime(stores, Reader(with_entities=True))  # graph runtime is off
+    broker.messages.append((INTAKE_TASK, [_intake()], M04_QUEUE))
+    broker.drain()
+    with catalog() as session:
+        modules = set(session.execute(select(ROUTES.c.store_module)).scalars())
+        job = session.execute(select(JOBS.c.state)).scalar_one()
+    assert modules == {"L3-M01"}
+    # The job closes on its M01 route alone (this harness has no M05 reader for M01, so
+    # that route fails retryably); it never waits on a store that will not run.
+    assert job == "FAILED_RETRYABLE"
 
 
 def test_the_periodic_manifest_sync_drives_the_whole_pipeline(

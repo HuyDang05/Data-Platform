@@ -44,7 +44,7 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
     ]
 
     assert len([item for item in queue_arguments if "document-extraction" in item]) == 2
-    assert len(workers) == 9
+    assert len(workers) == 16
     assert len([item for item in queue_arguments if "normalization" in item]) == 1
     assert len([item for item in queue_arguments if "entity-resolution" in item]) == 1
     assert len([item for item in queue_arguments if "m02.nosql-ingestion.v1" in item]) == 1
@@ -59,12 +59,10 @@ def test_management_entrypoint_starts_queue_scoped_windows_workers(
         "quality-review" in item and "entity-resolution" not in item for item in queue_arguments
     )
     assert any("layer2.maintenance.v1" in item for item in queue_arguments)
-    layer3 = [item for item in queue_arguments if "layer3." in item]
-    assert len(layer3) == 1  # M04 and every store route queue are consumed by one worker
-    assert all(
-        queue in layer3[0]
-        for queue in ("layer3.m04.v1", "layer3.m01.routes.v1", "layer3.m03.routes.v1")
-    )
+    control = [item for item in queue_arguments if item == "--queues=layer3.m04.v1"]
+    stores = [item for item in queue_arguments if "layer3.m01.routes.v1" in item]
+    assert len(control) == 2 and len(stores) == 6  # M04 never waits behind store routes
+    assert all("layer3.m03.routes.v1" in item and "m04" not in item for item in stores)
     assert all("--concurrency=1" in command for command in workers)
 
 
@@ -107,7 +105,7 @@ def test_management_entrypoint_rejects_workers_above_redis_client_limit(
     module = _entrypoint_module()
     monkeypatch.setenv("DATA_PLATFORM_BROKER_MAX_CLIENTS", "30")
 
-    with pytest.raises(RuntimeError, match="Redis client total 42 exceeds"):
+    with pytest.raises(RuntimeError, match="Redis client total 70 exceeds"):  # 4 + 2 + 16 * 4
         module.worker_commands()
 
 

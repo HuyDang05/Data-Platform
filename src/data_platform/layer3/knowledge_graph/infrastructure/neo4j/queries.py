@@ -67,6 +67,59 @@ MERGE (m)-[:CONTAINS]->(membership)
 RETURN membership.object_checksum AS checksum
 """
 
+# --- Batched page writes ------------------------------------------------------------------
+# One page is written with a handful of UNWIND statements instead of one round trip per
+# object (~1000 per page against a remote AuraDB). Every row is returned so the caller can
+# verify immutability: a missing row (type conflict, absent endpoint) or a different stored
+# checksum fails the page.
+
+UPSERT_ENTITIES = """
+UNWIND $rows AS row
+MERGE (e:GraphEntity {organization_id: $organization_id, stable_id: row.stable_id})
+ON CREATE SET e.entity_type = row.entity_type
+WITH e, row WHERE e.entity_type = row.entity_type
+MERGE (v:GraphEntityVersion {organization_id: $organization_id, stable_id: row.stable_id,
+      snapshot_id: row.snapshot_id, snapshot_version: row.snapshot_version,
+      snapshot_checksum: row.snapshot_checksum})
+ON CREATE SET v.materialized_checksum = row.materialized_checksum,
+              v.evidence_root = row.evidence_root,
+              v.evidence_reference_ids = row.evidence_reference_ids
+MERGE (e)-[:HAS_VERSION]->(v)
+RETURN row.stable_id AS key, v.snapshot_checksum AS checksum
+"""
+
+UPSERT_RELATIONS = """
+UNWIND $rows AS row
+MATCH (source:GraphEntity {organization_id: $organization_id, stable_id: row.source_stable_id})
+MATCH (target:GraphEntity {organization_id: $organization_id, stable_id: row.target_stable_id})
+MERGE (r:GraphRelationIdentity {organization_id: $organization_id, relation_id: row.relation_id})
+ON CREATE SET r.relation_type = row.relation_type, r.source_stable_id = row.source_stable_id,
+              r.target_stable_id = row.target_stable_id
+MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
+      relation_id: row.relation_id, relation_version: row.relation_version,
+      relation_checksum: row.relation_checksum})
+ON CREATE SET rv.materialized_checksum = row.materialized_checksum,
+              rv.evidence_root = row.evidence_root
+MERGE (r)-[:HAS_VERSION]->(rv)
+MERGE (rv)-[:SOURCE]->(source)
+MERGE (rv)-[:TARGET]->(target)
+RETURN row.relation_id AS key, rv.relation_checksum AS checksum
+"""
+
+UPSERT_MEMBERSHIPS = """
+MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, manifest_version: $manifest_version,
+      manifest_checksum: $manifest_checksum})
+UNWIND $rows AS row
+MERGE (membership:GraphMembership {organization_id: $organization_id,
+      scope_key: $scope_key, manifest_id: $manifest_id, object_key: row.object_key})
+ON CREATE SET membership.object_kind = row.object_kind, membership.state = 'MATERIALIZED',
+              membership.object_checksum = row.object_checksum
+MERGE (m)-[:CONTAINS]->(membership)
+RETURN row.object_key AS key, membership.object_checksum AS checksum
+"""
+
+
 READ_PROJECTION = """
 MATCH (p:CurrentScopeProjection {organization_id: $organization_id, scope_key: $scope_key})
 RETURN p.version AS version, p.manifest_id AS manifest_id,
@@ -280,10 +333,13 @@ __all__ = [
     "READ_VISIBILITY_COMMAND",
     "RETIRE_CURRENT_MEMBERSHIPS",
     "REVOKE_MEMBERSHIPS",
+    "UPSERT_ENTITIES",
     "UPSERT_ENTITY",
     "UPSERT_MANIFEST",
     "UPSERT_MEMBERSHIP",
+    "UPSERT_MEMBERSHIPS",
     "UPSERT_RELATION",
+    "UPSERT_RELATIONS",
     "WRITE_PAGE_RECEIPT",
     "WRITE_VISIBILITY_COMMAND",
     "path_query",

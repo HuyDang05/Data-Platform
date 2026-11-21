@@ -136,7 +136,7 @@ def test_relations_travel_with_both_endpoints_and_replay_converges() -> None:
 
 
 def test_a_deadline_cut_run_resumes_from_the_checkpoint() -> None:
-    ticks = iter([0.0, 0.0, 0.0, 99.0])  # started, page 1, page 2, then over the deadline
+    ticks = iter([0.0, 0.0, 99.0])  # page 1 starts the budget, page 2, then over it
     repository = InMemoryGraphRepository()
     authority = Authority()
     cut = MaterializeGraphRoute(
@@ -180,3 +180,23 @@ def test_unverified_or_foreign_routes_are_rejected(
         M05GraphPageSource(_batch()), Authority(valid), InMemoryGraphRepository()
     ).execute(route)
     assert (run.status, run.error_code) == ("FAILED_INTEGRITY", code)
+
+
+def test_a_slow_source_still_commits_one_page_per_run_and_completes() -> None:
+    # Regression: re-reading the M05 batch outlasted the deadline, so every run stopped before
+    # its first new page and the route looped forever with pages=0.
+    clock = iter(range(0, 10_000, 100))  # every reading is already past the 20s budget
+    repository, authority = InMemoryGraphRepository(), Authority()
+    runs = []
+    for _ in range(10):
+        run = MaterializeGraphRoute(
+            M05GraphPageSource(_batch(), page_items=3),
+            MaterializeGraphPage(repository),
+            authority,
+            monotonic=lambda: float(next(clock)),
+        ).execute(_route())
+        runs.append(run)
+        if run.status != "PARTIAL":
+            break
+    assert runs[-1].status == "COMPLETED"
+    assert all(run.pages == 1 for run in runs[:-1])  # each cut run still made progress

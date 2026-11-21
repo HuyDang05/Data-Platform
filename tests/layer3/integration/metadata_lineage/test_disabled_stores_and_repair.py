@@ -4,6 +4,8 @@ SQLite twin of ``layer3_catalog``; stores are simulated by reporting route resul
 """
 
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -265,3 +267,97 @@ def _report_pending(
                 item_root="e" * 64,
             )
         )
+
+
+class TwoTextReader(Reader):
+    def read_exact(
+        self, organization_id: str, manifest_id: str, version: int, checksum: str
+    ) -> ManifestSnapshot:
+        base = super().read_exact(organization_id, manifest_id, version, checksum)
+        extra = ManifestEntry(
+            "text-2", 1, "NORMALIZED_TEXT", "a" * 64, True, True, "L2-M04", ("asset-2",)
+        )
+        return replace(base, entries=(*base.entries, extra))
+
+
+def _compose_with(
+    sessions: sessionmaker[Session], settings: CoordinationSettings
+) -> tuple[MetadataLineageComposition, list[Mapping[str, Any]]]:
+    published: list[Mapping[str, Any]] = []
+    composition = compose_metadata_lineage(
+        CatalogRuntime("AVAILABLE", None, sessions),
+        manifest_reader=TwoTextReader(),
+        authorizer=AllowlistedPurposeAuthorizer(),
+        cursor_signing_key=b"k" * 32,
+        route_publisher=lambda event, payload: published.append(payload),
+        settings=settings,
+    )
+    return composition, published
+
+
+def test_each_store_has_its_own_in_flight_budget(sessions: sessionmaker[Session]) -> None:
+    composition, published = _compose_with(sessions, CoordinationSettings(max_in_flight=1))
+    _register_and_dispatch(composition)
+    assert composition.publish_outbox and composition.record_route_result
+    first = composition.publish_outbox.execute()
+    # M01 is capped at one of its two routes; M02 is not starved by M01's backlog.
+    assert first["published"] == 2
+    stores = sorted(MaterializationRouteV1.model_validate(p).target_module for p in published)
+    assert stores == ["L3-M01", "L3-M02"]
+    throttled = composition.publish_outbox.execute()
+    assert (throttled["status"], throttled["published"], throttled["more_work"]) == (
+        "THROTTLED",
+        0,
+        False,
+    )
+    route = next(
+        MaterializationRouteV1.model_validate(p)
+        for p in published
+        if p["target_module"] == "L3-M01"
+    )
+    composition.record_route_result.execute(
+        RouteResultV1(
+            organization_id=ORG,
+            route_id=route.route_id,
+            store_module="L3-M01",
+            attempt=route.attempt,
+            state="VERIFIED",
+            item_count=1,
+            item_root="e" * 64,
+        )
+    )
+    assert composition.publish_outbox.execute()["published"] == 1  # M01's slot freed up
+    assert len(published) == 3
+
+
+def test_reconcile_does_not_time_out_routes_of_a_store_that_is_draining(
+    sessions: sessionmaker[Session],
+) -> None:
+    composition, published = _compose_with(sessions, CoordinationSettings())
+    _register_and_dispatch(composition)
+    assert composition.publish_outbox and composition.record_route_result
+    assert composition.reconcile
+    composition.publish_outbox.execute()
+    long_ago = datetime.now(UTC) - timedelta(hours=2)
+    with sessions.begin() as session:  # every route has sat on the broker for two hours
+        session.execute(update(ROUTES).values(updated_at=long_ago))
+    m01 = [
+        MaterializationRouteV1.model_validate(p)
+        for p in published
+        if p["target_module"] == "L3-M01"
+    ]
+    composition.record_route_result.execute(  # ...but M01 just answered one of them
+        RouteResultV1(
+            organization_id=ORG,
+            route_id=m01[0].route_id,
+            store_module="L3-M01",
+            attempt=m01[0].attempt,
+            state="VERIFIED",
+            item_count=1,
+            item_root="e" * 64,
+        )
+    )
+    assert composition.reconcile.execute()["timed_out_routes"] == 1  # only silent M02's
+    states = {(store, state) for store, state, _ in _routes(sessions)}
+    assert ("L3-M01", "DISPATCHED") in states
+    assert ("L3-M02", "FAILED_RETRYABLE") in states

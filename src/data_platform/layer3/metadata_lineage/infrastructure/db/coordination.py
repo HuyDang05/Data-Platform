@@ -482,6 +482,28 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         ).scalars()
         return frozenset(str(value) for value in rows)
 
+    def route_group_states(
+        self, job_id: str, *, exclude_pending_of: frozenset[str] = frozenset()
+    ) -> frozenset[tuple[str, RouteState]]:
+        """Distinct (group, state) pairs of a job, minus pending routes of excluded stores."""
+        pending = sorted(state.value for state in PENDING_ROUTE_STATES)
+        skip = (
+            (
+                ~and_(
+                    ROUTES.c.store_module.in_(sorted(exclude_pending_of)),
+                    ROUTES.c.state.in_(pending),
+                ),
+            )
+            if exclude_pending_of
+            else ()
+        )
+        rows = self._session.execute(
+            select(ROUTES.c.group_kind, ROUTES.c.state)
+            .where(ROUTES.c.job_id == job_id, *skip)
+            .distinct()
+        ).all()
+        return frozenset((str(group), RouteState(str(state))) for group, state in rows)
+
     def queue_routes(
         self, routes: tuple[RouteRecord, ...], outbox: tuple[OutboxEntry, ...], now: datetime
     ) -> None:
@@ -551,10 +573,18 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         item_count: int | None = None,
         item_root: str | None = None,
         safe_error_code: str | None = None,
-    ) -> None:
-        self._session.execute(
+        expected_attempt: int | None = None,
+        unless_states: frozenset[RouteState] = frozenset(),
+    ) -> bool:
+        """Set a route outcome; with conditions it is an atomic compare-and-set on the row."""
+        conditions = [ROUTES.c.route_key == route_key]
+        if expected_attempt is not None:
+            conditions.append(ROUTES.c.attempt == expected_attempt)
+        if unless_states:
+            conditions.append(ROUTES.c.state.not_in(sorted(s.value for s in unless_states)))
+        result = self._session.execute(
             update(ROUTES)
-            .where(ROUTES.c.route_key == route_key)
+            .where(*conditions)
             .values(
                 state=state.value,
                 item_count=item_count,
@@ -563,6 +593,7 @@ class SqlCoordinationRepository(SqlCatalogRepository):
                 updated_at=now,
             )
         )
+        return _rowcount(result) == 1
 
     def routes_of_job(self, job_id: str) -> tuple[RouteRecord, ...]:
         rows = self._session.execute(
@@ -647,15 +678,20 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         return {str(group): int(count) for group, count in rows}
 
     # -- recovery and outbox ---------------------------------------------------------
-    def stale_dispatched_routes(self, cutoff: datetime, limit: int) -> tuple[tuple[str, str], ...]:
+    def stale_dispatched_routes(
+        self, cutoff: datetime, limit: int, *, exclude_stores: frozenset[str] = frozenset()
+    ) -> tuple[tuple[str, str], ...]:
+        conditions = [
+            ROUTES.c.state == RouteState.DISPATCHED.value,
+            ROUTES.c.updated_at < cutoff,
+            JOBS.c.state == JobState.RUNNING.value,
+        ]
+        if exclude_stores:
+            conditions.append(ROUTES.c.store_module.not_in(sorted(exclude_stores)))
         rows = self._session.execute(
             select(ROUTES.c.job_id, ROUTES.c.route_key)
             .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
-            .where(
-                ROUTES.c.state == RouteState.DISPATCHED.value,
-                ROUTES.c.updated_at < cutoff,
-                JOBS.c.state == JobState.RUNNING.value,
-            )
+            .where(*conditions)
             .order_by(ROUTES.c.updated_at)
             .limit(limit)
         ).all()
@@ -689,13 +725,39 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         ).scalars()
         return tuple(str(value) for value in rows)
 
-    def pending_outbox(self, now: datetime, limit: int) -> tuple[OutboxEntry, ...]:
+    def dispatched_counts_by_store(self) -> dict[str, int]:
+        """Routes handed to the broker and not yet answered, per store (all jobs)."""
         rows = self._session.execute(
-            select(OUTBOX)
-            .where(OUTBOX.c.state == "PENDING", OUTBOX.c.available_at <= now)
-            .order_by(OUTBOX.c.available_at, OUTBOX.c.event_id)
+            select(ROUTES.c.store_module, func.count())
+            .where(ROUTES.c.state == RouteState.DISPATCHED.value)
+            .group_by(ROUTES.c.store_module)
+        ).all()
+        return {str(store): int(count) for store, count in rows}
+
+    def stores_with_results_since(self, since: datetime) -> frozenset[str]:
+        """Stores that answered a route recently (a timeout is not a store result)."""
+        rows = self._session.execute(
+            select(ROUTES.c.store_module)
+            .where(
+                ROUTES.c.state.in_([RouteState.VERIFIED.value, RouteState.FAILED_INTEGRITY.value]),
+                ROUTES.c.updated_at >= since,
+            )
+            .distinct()
+        ).scalars()
+        return frozenset(str(value) for value in rows)
+
+    def pending_outbox(
+        self, now: datetime, limit: int, *, store_module: str | None = None
+    ) -> tuple[OutboxEntry, ...]:
+        statement = select(OUTBOX).where(OUTBOX.c.state == "PENDING", OUTBOX.c.available_at <= now)
+        if store_module is not None:  # every dispatch row's aggregate is its route key
+            statement = statement.join(ROUTES, ROUTES.c.route_key == OUTBOX.c.aggregate_id).where(
+                ROUTES.c.store_module == store_module
+            )
+        rows = self._session.execute(
+            statement.order_by(OUTBOX.c.available_at, OUTBOX.c.event_id)
             .limit(limit)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=True, of=OUTBOX)
         ).mappings()
         return tuple(
             OutboxEntry(
@@ -718,6 +780,24 @@ class SqlCoordinationRepository(SqlCatalogRepository):
             update(ROUTES)
             .where(
                 ROUTES.c.route_key == entry.aggregate_id,
+                ROUTES.c.state == RouteState.QUEUED.value,
+            )
+            .values(state=RouteState.DISPATCHED.value, updated_at=now)
+        )
+
+    def mark_outbox_published_many(self, entries: Sequence[OutboxEntry], now: datetime) -> None:
+        """``mark_outbox_published`` for a whole relay batch in two statements."""
+        if not entries:
+            return
+        self._session.execute(
+            update(OUTBOX)
+            .where(OUTBOX.c.event_id.in_([entry.event_id for entry in entries]))
+            .values(state="PUBLISHED", published_at=now)
+        )
+        self._session.execute(
+            update(ROUTES)
+            .where(
+                ROUTES.c.route_key.in_([entry.aggregate_id for entry in entries]),
                 ROUTES.c.state == RouteState.QUEUED.value,
             )
             .values(state=RouteState.DISPATCHED.value, updated_at=now)

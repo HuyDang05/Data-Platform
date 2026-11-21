@@ -126,7 +126,9 @@ class MaterializeVectorRoute:
             or route.producer_module != "L2-M07"
         ):
             return self._failed(route, "FAILED_INTEGRITY", "L3-M02-ROUTE-NOT-VECTOR", 0, 0, "NONE")
-        started = self._monotonic()
+        # Reading the source and skipping committed pages never consumes the write budget,
+        # and every run commits at least one new page, so a route always progresses.
+        started: float | None = None
         pages = items = 0
         state = "MATERIALIZING"
         try:
@@ -134,7 +136,10 @@ class MaterializeVectorRoute:
             progress = self._authority.checkpoint(route)
             chain, items = progress.chain_root, progress.item_count
             for request in self._pages.pages(target, start_page=max(1, progress.last_page)):
-                if self._monotonic() - started > self._deadline:
+                now = self._monotonic()
+                if started is None:
+                    started = now  # the write budget starts at the first new page of this run
+                elif now - started > self._deadline:
                     return VectorRouteRun("PARTIAL", route.route_id, pages, items, state)
                 replay = request.page_number <= progress.last_page
                 if not replay:

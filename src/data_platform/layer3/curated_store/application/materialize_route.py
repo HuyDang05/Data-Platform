@@ -102,7 +102,9 @@ class MaterializeCuratedRoute:
     def execute(self, route: MaterializationRouteV1) -> CuratedRouteRun:
         if route.target_module != "L3-M01" or route.group_kind not in _CURATED_GROUPS:
             return self._failed(route, "FAILED_INTEGRITY", "L3-M01-ROUTE-NOT-CURATED", 0, 0, 0)
-        started = self._monotonic()
+        # Reading the source and skipping committed pages never consumes the write budget,
+        # and every run commits at least one new page, so a route always progresses.
+        started: float | None = None
         pages = items = skipped = 0
         try:
             progress = self._authority.checkpoint(route)
@@ -110,7 +112,10 @@ class MaterializeCuratedRoute:
             for draft in self._source.pages(route):
                 if draft.page_number <= progress.last_page:
                     continue  # committed and acknowledged by an earlier run of this route
-                if self._monotonic() - started > self._deadline:
+                now = self._monotonic()
+                if started is None:
+                    started = now  # the write budget starts at the first new page of this run
+                elif now - started > self._deadline:
                     return CuratedRouteRun("PARTIAL", route.route_id, pages, items, skipped)
                 skipped += draft.skipped_items
                 if not draft.items:

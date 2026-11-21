@@ -30,7 +30,6 @@ from ...domain.routing import (
     StreamingRoot,
     entry_state_for,
     evaluate_routes,
-    has_releasable_routes,
     held_groups,
     plan_entries,
     retry_delay,
@@ -58,6 +57,14 @@ class CoordinationSettings:
     outbox_batch: int = 200
     outbox_retry: timedelta = timedelta(seconds=60)
     reconcile_batch: int = 200
+    #: Backpressure: at most this many routes sit on the broker (DISPATCHED) at once. A
+    #: route's timeout clock starts when it is published, so relaying faster than the
+    #: stores drain would make queued-but-healthy routes time out and be re-run.
+    #: Applied per store, so a saturated store never starves another one's routes.
+    max_in_flight: int = 1200
+    #: A store that recorded a result this recently is draining its queue, not losing
+    #: messages: its DISPATCHED routes are not timed out (only a silent store's are).
+    progress_window: timedelta = timedelta(minutes=10)
     #: Stores deliberately not run here (``enable_layer3_*_runtime`` off). Never a store
     #: that is merely down: those routes must wait, not be dropped.
     disabled_stores: frozenset[str] = frozenset()
@@ -70,6 +77,8 @@ class CoordinationSettings:
             and 1 <= self.max_attempts <= 20
             and self.route_timeout > timedelta(0)
             and 1 <= self.outbox_batch <= 1000
+            and self.max_in_flight >= 1
+            and self.progress_window > timedelta(0)
         ):
             raise ValueError("INVALID_COORDINATION_SETTINGS")
 
@@ -113,15 +122,22 @@ def evaluate_job(
     job = repository.job_snapshot(job_id, for_update=True)
     if job.state != JobState.RUNNING or job.phase != JobPhase.WAITING:
         return job.phase
+    # Cheap summary first: this runs after every route result, and loading every route of a
+    # 20k-route job each time made result recording quadratic (seconds per result).
+    summary = repository.route_group_states(job_id, exclude_pending_of=disabled_stores)
+    pending = {group for group, state in summary if state in PENDING_ROUTE_STATES}
+    held = held_groups(pending)
+    if any(state == RouteState.PLANNED and group not in held for group, state in summary):
+        # A prerequisite group finished: dispatch the routes that were held behind it.
+        repository.set_phase(job_id, JobPhase.DISPATCHING, now)
+        return JobPhase.DISPATCHING
+    if pending:
+        return JobPhase.WAITING
     routes = tuple(
         route
         for route in repository.routes_of_job(job_id)
         if not (route.store_module in disabled_stores and route.state in PENDING_ROUTE_STATES)
     )
-    if has_releasable_routes(routes):
-        # A prerequisite group finished: dispatch the routes that were held behind it.
-        repository.set_phase(job_id, JobPhase.DISPATCHING, now)
-        return JobPhase.DISPATCHING
     outcome = evaluate_routes((route.state for route in routes), job.attempt, max_attempts)
     if outcome == JobOutcome.WAITING:
         return JobPhase.WAITING
@@ -414,17 +430,22 @@ class RecordRouteResult:
         self._clock = clock
 
     def execute(self, result: RouteResultV1) -> RouteResultAckV1:
+        """Record one store outcome without holding the job lock on the hot path.
+
+        Each result is an atomic compare-and-set on its route row (same attempt, not yet
+        terminal), so REPAIR (which bumps the attempt) and reconcile timeouts stay correct while
+        results of one job are recorded in parallel. It commits before the job is looked at, so
+        no transaction holds a route row while waiting for the job row (the coordinator locks
+        job → routes). Only a result that may close the job takes the job lock.
+        """
         now = self._clock()
         with self._uow() as repository:
-            # Lock order is job → route everywhere (the coordinator holds the job row while it
-            # updates routes), so the first route lookup must not take a row lock.
             route = repository.route_for_update(result.organization_id, result.route_id, lock=False)
             if route is None:
                 raise LookupError("L3_M04_ROUTE_NOT_FOUND")
             if route.store_module != result.store_module:
                 raise IntegrityError("ROUTE_STORE_MISMATCH")
-            job = repository.job_snapshot(route.job_id, for_update=True)
-            route = repository.route_for_update(result.organization_id, result.route_id) or route
+            job = repository.job_snapshot(route.job_id)
             if result.attempt != route.attempt:
                 return self._ack(result, "STALE", job.phase)
             if route.state == RouteState.VERIFIED:
@@ -436,28 +457,42 @@ class RecordRouteResult:
                 raise IntegrityError("ROUTE_RESULT_CONFLICT")
             if route.state == RouteState.FAILED_INTEGRITY:
                 return self._ack(result, "IGNORED", job.phase)
+            terminal = frozenset({RouteState.VERIFIED, RouteState.FAILED_INTEGRITY})
             if result.state == "VERIFIED":
-                repository.record_route(
+                recorded = repository.record_route(
                     route.route_key,
                     RouteState.VERIFIED,
                     now,
                     item_count=result.item_count,
                     item_root=result.item_root,
+                    expected_attempt=result.attempt,
+                    unless_states=terminal,
                 )
-                repository.add_materialized_lineage(job, route, result.item_count, now)
+                if recorded:
+                    repository.add_materialized_lineage(job, route, result.item_count, now)
             else:
-                repository.record_route(
+                recorded = repository.record_route(
                     route.route_key,
                     RouteState(result.state),
                     now,
                     safe_error_code=result.safe_error_code,
+                    expected_attempt=result.attempt,
+                    unless_states=terminal,
                 )
+            if not recorded:  # a concurrent REPAIR/reconcile/duplicate won the row
+                return self._ack(result, "STALE", job.phase)
+        with self._uow() as repository:
+            disabled = self._settings.disabled_stores
+            summary = repository.route_group_states(route.job_id, exclude_pending_of=disabled)
+            pending = {group for group, state in summary if state in PENDING_ROUTE_STATES}
+            held = held_groups(pending)
+            releasable = any(
+                state == RouteState.PLANNED and group not in held for group, state in summary
+            )
+            if pending and not releasable:
+                return self._ack(result, "ACCEPTED", JobPhase.WAITING)
             phase = evaluate_job(
-                repository,
-                route.job_id,
-                now,
-                self._settings.max_attempts,
-                self._settings.disabled_stores,
+                repository, route.job_id, now, self._settings.max_attempts, disabled
             )
             return self._ack(result, "ACCEPTED", phase)
 
@@ -489,7 +524,10 @@ class ReconcileJobs:
         now = self._clock()
         cutoff = now - self._settings.route_timeout
         with self._uow() as repository:
-            stale = repository.stale_dispatched_routes(cutoff, self._settings.reconcile_batch)
+            draining = repository.stores_with_results_since(now - self._settings.progress_window)
+            stale = repository.stale_dispatched_routes(
+                cutoff, self._settings.reconcile_batch, exclude_stores=draining
+            )
         by_job: dict[str, list[str]] = defaultdict(list)
         for job_id, key in stale:
             by_job[job_id].append(key)
@@ -551,9 +589,33 @@ class PublishOutbox:
         if self._publisher is None:
             return {"status": "NO_PUBLISHER", "published": 0, "deferred": 0, "more_work": False}
         now = self._clock()
-        published = deferred = 0
+        deferred = 0
+        sent: list[OutboxEntry] = []
+        more_work = False
         with self._uow() as repository:
-            entries = repository.pending_outbox(now, self._settings.outbox_batch)
+            in_flight = repository.dispatched_counts_by_store()
+            entries: list[OutboxEntry] = []
+            for store in STORE_MODULES:
+                if store in self._settings.disabled_stores:
+                    continue
+                # Each store drains its own queue: a backlog in one never blocks another.
+                budget = min(
+                    self._settings.outbox_batch,
+                    self._settings.max_in_flight - in_flight.get(store, 0),
+                )
+                if budget <= 0:
+                    continue
+                batch = repository.pending_outbox(now, budget, store_module=store)
+                more_work |= len(batch) >= budget == self._settings.outbox_batch
+                entries.extend(batch)
+            if not entries:
+                return {
+                    "status": "THROTTLED" if in_flight else "IDLE",
+                    "published": 0,
+                    "deferred": 0,
+                    "in_flight": in_flight,
+                    "more_work": False,
+                }
             for entry in entries:
                 try:
                     self._publisher(entry.event_type, entry.payload)
@@ -561,13 +623,16 @@ class PublishOutbox:
                     repository.defer_outbox(entry.event_id, now + self._settings.outbox_retry)
                     deferred += 1
                     continue
-                repository.mark_outbox_published(entry, now)
-                published += 1
+                sent.append(entry)
+            # Same transaction as before, two statements instead of two per message.
+            repository.mark_outbox_published_many(sent, now)
+        published = len(sent)
         return {
             "status": "PUBLISHED",
             "published": published,
             "deferred": deferred,
-            "more_work": len(entries) >= self._settings.outbox_batch,
+            "in_flight": in_flight,
+            "more_work": more_work,
         }
 
 

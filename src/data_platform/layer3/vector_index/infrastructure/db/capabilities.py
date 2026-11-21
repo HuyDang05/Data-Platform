@@ -136,7 +136,8 @@ def probe_capabilities(engine: Engine) -> CapabilityReport:
                             nnz = connection.execute(
                                 text(
                                     "SELECT '{1:1.5,3:2.5}/4000'::sparsevec IS NOT NULL, "
-                                    "('{' || string_agg(i || ':1', ',') || '}/5000')::sparsevec "
+                                    # ``\:`` keeps SQLAlchemy from reading ':1' as a bind.
+                                    "('{' || string_agg(i || '\\:1', ',') || '}/5000')::sparsevec "
                                     "IS NOT NULL FROM generate_series(1, 1000) i"
                                 )
                             ).one()
