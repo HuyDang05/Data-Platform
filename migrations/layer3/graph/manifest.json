@@ -4,7 +4,17 @@
   "ledger_label": "L3M03Migration",
   "forward_only": true,
   "versions": [
-    {"version": "l3m03_0001_graph_core", "checksum": "sha256:source-file"},
-    {"version": "l3m03_0002_graph_content", "checksum": "sha256:source-file"}
+    {
+      "version": "l3m03_0001_graph_core",
+      "checksum": "sha256:source-file"
+    },
+    {
+      "version": "l3m03_0002_graph_content",
+      "checksum": "sha256:source-file"
+    },
+    {
+      "version": "l3m03_0003_membership_keys",
+      "checksum": "sha256:source-file"
+    }
   ]
 }
