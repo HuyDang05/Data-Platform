@@ -221,6 +221,10 @@ from .graph_retriever.composition import (  # noqa: E402
     GraphRetrieverFacade,
     build_graph_retriever,
 )
+from .metadata_lineage_retriever.composition import (  # noqa: E402
+    MetadataLineageRetrieverFacade,
+    build_metadata_lineage_retriever,
+)
 from .semantic_retriever.composition import (  # noqa: E402
     SemanticRetrieverFacade,
     build_semantic_retriever,
@@ -232,10 +236,12 @@ from .structured_retriever.composition import (  # noqa: E402
 
 __all__ = [
     "GraphRetrieverFacade",
+    "MetadataLineageRetrieverFacade",
     "RetrievalPlannerFacade",
     "SemanticRetrieverFacade",
     "StructuredRetrieverFacade",
     "build_graph_retriever",
+    "build_metadata_lineage_retriever",
     "build_retrieval_planner",
     "build_semantic_retriever",
     "build_structured_retriever",

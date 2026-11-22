@@ -1,4 +1,8 @@
-"""Read-only Layer 4 boundary for completed heads and bounded lineage."""
+"""Deprecated compatibility shim for the pre-M06 read-only boundary.
+
+New callers use :mod:`data_platform.layer4.metadata_lineage_retriever`. This shim deliberately
+retains the old DRAFT L3 DTO behavior until callers migrate; it never enables new M06 capabilities.
+"""
 
 from typing import Protocol
 
