@@ -1,0 +1,40 @@
+{
+  "contract": "data-platform.l4.m05.graph-execution.v1",
+  "schema_version": "1.0",
+  "request_id": "req-graph-001",
+  "correlation_id": "corr-graph-001",
+  "organization_id": "org-a",
+  "plan_id": "plan-graph-001",
+  "step": {"step_id": "graph-01", "necessity": "REQUIRED", "on_failure": "FAIL_PLAN"},
+  "authorization": {
+    "principal_id": "support-1", "organization_id": "org-a", "roles": ["GRAPH_READ"],
+    "purpose_code": "case-review",
+    "policy": {"id": "policy-support", "version": "7", "checksum": "1111111111111111111111111111111111111111111111111111111111111111"},
+    "permitted_scope_keys": ["customer-360"], "obligation_codes": ["TENANT_SCOPE"]
+  },
+  "binding": {
+    "mode": "CURRENT", "binding_ref": "binding-v2", "organization_id": "org-a",
+    "scope_key": "customer-360", "manifest_id": "manifest-v2", "manifest_version": 2,
+    "manifest_checksum": "2222222222222222222222222222222222222222222222222222222222222222",
+    "receipt_id": "receipt-v2", "receipt_checksum": "3333333333333333333333333333333333333333333333333333333333333333",
+    "head_token": "opaque-head-token-v2", "graph_projection_version": 2,
+    "attestation": {"id": "graph-binding-attestation", "version": "1", "checksum": "4444444444444444444444444444444444444444444444444444444444444444"}
+  },
+  "directive": {
+    "query_family": "NEIGHBORS", "anchor": {"entity_type": "CUSTOMER", "stable_id": "customer-C"},
+    "entity_types": ["CUSTOMER", "ORDER"], "relation_types": ["PLACED"], "direction": "OUTGOING"
+  },
+  "filter_proofs": [
+    {"dimension": "ORGANIZATION", "state": "SUPPORTED_PRE_TRAVERSAL", "producer_contract_checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+    {"dimension": "SCOPE", "state": "SUPPORTED_PRE_TRAVERSAL", "producer_contract_checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+    {"dimension": "ENTITY_TYPE", "state": "SUPPORTED_PRE_TRAVERSAL", "producer_contract_checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+    {"dimension": "RELATION_TYPE", "state": "SUPPORTED_PRE_TRAVERSAL", "producer_contract_checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+    {"dimension": "DIRECTION", "state": "SUPPORTED_PRE_TRAVERSAL", "producer_contract_checksum": "5555555555555555555555555555555555555555555555555555555555555555"}
+  ],
+  "capability": {
+    "producer": {"id": "data-platform.l3.m03.graph-read.v1", "version": "1.0", "checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+    "state": "AVAILABLE", "binding_proof": "REQUEST_SCOPED_PRODUCER_GUARANTEE",
+    "edge_evidence": "MISSING", "cursor_profile": "DISABLED"
+  },
+  "budget": {"max_depth": 1, "limit": 10, "timeout_ms": 1000, "remaining_deadline_ms": 2000, "max_transient_retries": 0, "cursor": null}
+}

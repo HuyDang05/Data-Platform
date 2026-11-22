@@ -27,6 +27,28 @@ L3-M03/M04 CURRENT token mapping, heterogeneous filter pushdown and the absent
 M03 runtime availability is disabled. Registration records implemented schemas only; it does not
 mean that M02, M08, or L3-M01 accepted the dependency decision.
 
+## L4-M05 DRAFT additions
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m05.graph-execution.v1` | L4-M01/M02/M08 composition | L4-M05 | DRAFT | `47be44c7d9218c5af6c9547dd3d527df2cf05586c4cc3b47cf34e7b63323080e`; `tests/layer4/contract/graph_retriever/` |
+| `data-platform.l4.m05.graph-result.v1` | L4-M05 | L4-M01/M06/M07/M08 | DRAFT | `11a8a6a305426e4facc6acfd4e05ecc3910ef839e184cbef135909be46c0a4c7`; topology/evidence/handoff fixtures |
+
+M05 capability is disabled by default. Registration records implemented strict schemas and local
+compatibility evidence only. It does not mean M02/M08/L3-M03/L3-M04 contracts or real Neo4j serving
+are accepted or available.
+
+## L4-M05 DRAFT additions
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m05.graph-execution.v1` | L4-M01/M02/M08 composition | L4-M05 | DRAFT | `47be44c7d9218c5af6c9547dd3d527df2cf05586c4cc3b47cf34e7b63323080e`; `tests/layer4/contract/graph_retriever/` |
+| `data-platform.l4.m05.graph-result.v1` | L4-M05 | L4-M01/M06/M07/M08 | DRAFT | `11a8a6a305426e4facc6acfd4e05ecc3910ef839e184cbef135909be46c0a4c7`; topology/evidence/handoff fixtures |
+
+M05 capability is disabled by default. Registration records implemented strict schemas and local
+compatibility evidence only. It does not mean M02/M08/L3-M03/L3-M04 contracts or real Neo4j serving
+are accepted or available.
+
 ## L4-M04 DRAFT additions
 
 | Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |

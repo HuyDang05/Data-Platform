@@ -1,0 +1,17 @@
+{
+  "contract": "data-platform.l4.m05.graph-result.v1", "schema_version": "1.0",
+  "request_id": "req-graph-002", "correlation_id": "corr-graph-002", "organization_id": "org-a",
+  "plan_id": "plan-graph-002", "step_id": "graph-02", "status": "SUCCEEDED", "query_family": "PATH",
+  "policy_checksum": "1111111111111111111111111111111111111111111111111111111111111111", "binding_ref": "binding-v2",
+  "candidates": [{
+    "candidate_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nodes": [
+      {"stable_id": "order-O", "entity_type": "ORDER", "snapshot_checksum": "6666666666666666666666666666666666666666666666666666666666666666", "artifact_id": "snap-O", "artifact_version": null, "artifact_checksum": "7777777777777777777777777777777777777777777777777777777777777777", "membership_state": "CURRENT", "evidence_reference_ids": ["ev-O"]},
+      {"stable_id": "ticket-T", "entity_type": "TICKET_COMPLAINT", "snapshot_checksum": "8888888888888888888888888888888888888888888888888888888888888888", "artifact_id": "snap-T", "artifact_version": null, "artifact_checksum": "9999999999999999999999999999999999999999999999999999999999999999", "membership_state": "CURRENT", "evidence_reference_ids": ["ev-T"]}
+    ],
+    "edges": [{"relation_id": "relation-concerns-1", "relation_type": "CONCERNS_ORDER", "relation_version": 1, "relation_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "source_stable_id": "ticket-T", "source_type": "TICKET_COMPLAINT", "target_stable_id": "order-O", "target_type": "ORDER", "membership_state": "CURRENT", "traversal_orientation": "REVERSE", "evidence_reference_ids": []}],
+    "evidence_completeness": "EDGE_POINTER_MISSING"
+  }],
+  "outcome": {"producer_status": "READY", "attempt_count": 1, "graph_call_count": 1, "safe_code": null},
+  "graph_call_count": 1, "next_cursor": null, "warning_codes": ["L4-M05-EDGE-EVIDENCE-GAP"], "error": null
+}

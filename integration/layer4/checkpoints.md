@@ -20,6 +20,24 @@ Status recorded 2026-11-21. Local evidence never promotes a real integration che
 | L4-CP05 | M03 + M01/M06/M07/M08 | BLOCKED | Run real required/optional and citation handoff slice | After CP02 real lane |
 | L4-CP06 | Platform + M03 | BLOCKED | Clear ruff/write issue, run full coverage and real race/performance lanes on one immutable SHA | Next candidate |
 
+## L4-M05 status
+
+| Checkpoint | Owner | L4-M05 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M05 + M02/M08/L3-M03/M04 | BLOCKED (DRAFT schemas verified) | Producers accept tagged directive, exact binding/response proof, total PRE_TRAVERSAL mapping, PINNED audit, evidence and denial rules | After producer acceptance |
+| L4-CP04 | M05 + L3-M03/M04/Neo4j | BLOCKED (local PASS: 50 tests, 86.05% M05 coverage) | Run T045-T048 real producer, Neo4j isolation/recovery/race and locked latency lanes on one immutable SHA | On L3-CP05 and producer publication |
+| L4-CP05 | M05 + M01/M02/M06/M07/M08 | BLOCKED | Run T049 real required/optional, evidence-gap/full-lineage, revoke and bounded-latency composition slice | After real CP04 |
+| L4-CP06 | Platform + M05 | BLOCKED | Run repository-wide quality/coverage and all real lanes from a clean immutable SHA | Next clean candidate |
+
+## L4-M05 status
+
+| Checkpoint | Owner | L4-M05 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M05 + M02/M08/L3-M03/M04 | BLOCKED (DRAFT schemas verified) | Producers accept tagged directive, exact binding/response proof, total PRE_TRAVERSAL mapping, PINNED audit, evidence and denial rules | After producer acceptance |
+| L4-CP04 | M05 + L3-M03/M04/Neo4j | BLOCKED (local PASS: 50 tests, 86.05% M05 coverage) | Run T045-T048 real producer, Neo4j isolation/recovery/race and locked latency lanes on one immutable SHA | On L3-CP05 and producer publication |
+| L4-CP05 | M05 + M01/M02/M06/M07/M08 | BLOCKED | Run T049 real required/optional, evidence-gap/full-lineage, revoke and bounded-latency composition slice | After real CP04 |
+| L4-CP06 | Platform + M05 | BLOCKED | Run repository-wide quality/coverage and all real lanes from a clean immutable SHA | Next clean candidate |
+
 ## L4-M04 status
 
 | Checkpoint | Owner | L4-M04 status | Blocker / corrective task | Retest |

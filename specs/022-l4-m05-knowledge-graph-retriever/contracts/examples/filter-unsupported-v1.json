@@ -1,0 +1,9 @@
+{
+  "contract": "data-platform.l4.m05.graph-result.v1", "schema_version": "1.0",
+  "request_id": "req-graph-003", "correlation_id": "corr-graph-003", "organization_id": "org-a",
+  "plan_id": "plan-graph-003", "step_id": "graph-03", "status": "POLICY_FILTER_UNSUPPORTED", "query_family": "PATH",
+  "policy_checksum": "1111111111111111111111111111111111111111111111111111111111111111", "binding_ref": "binding-v2",
+  "candidates": [], "outcome": {"producer_status": "NOT_CALLED", "attempt_count": 0, "graph_call_count": 0, "safe_code": "L4-M05-FILTER-UNSUPPORTED"},
+  "graph_call_count": 0, "next_cursor": null, "warning_codes": [],
+  "error": {"code": "L4-M05-FILTER-UNSUPPORTED", "retryable": false, "safe_message": "required pre-traversal policy filter is unsupported"}
+}

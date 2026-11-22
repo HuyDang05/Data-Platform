@@ -1,0 +1,9 @@
+{
+  "contract": "data-platform.l4.m05.graph-result.v1", "schema_version": "1.0",
+  "request_id": "req-graph-004", "correlation_id": "corr-graph-004", "organization_id": "org-a",
+  "plan_id": "plan-graph-004", "step_id": "graph-04", "status": "EVIDENCE_GAP", "query_family": "NEIGHBORS",
+  "policy_checksum": "1111111111111111111111111111111111111111111111111111111111111111", "binding_ref": "binding-v2",
+  "candidates": [], "outcome": {"producer_status": "READY", "attempt_count": 1, "graph_call_count": 1, "safe_code": "L4-M05-EDGE-EVIDENCE-GAP"},
+  "graph_call_count": 1, "next_cursor": null, "warning_codes": ["L4-M05-EDGE-EVIDENCE-GAP"],
+  "error": {"code": "L4-M05-EDGE-EVIDENCE-GAP", "retryable": false, "safe_message": "relation evidence pointer is unavailable"}
+}
