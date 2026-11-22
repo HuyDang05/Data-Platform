@@ -195,6 +195,47 @@ def test_a_fully_skipped_route_costs_no_checkpoint_read() -> None:
     assert authority.calls == []
 
 
+class _ResumeAuthority(_Authority):
+    def checkpoint(self, route: Any) -> RouteCheckpointV1:
+        self.calls.append("checkpoint")
+        return RouteCheckpointV1(last_page=8, chain_root="9" * 64, item_count=4000)
+
+
+@pytest.mark.parametrize("group_kind", ["NORMALIZED_RECORDS", "SEMANTIC_ARTIFACTS"])
+def test_a_resumed_route_always_adds_a_page_however_slow_the_skip_is(group_kind: str) -> None:
+    """Regression: a resumed run rewrote page 1, started its budget, then spent it skipping
+    pages 2..8 (each re-read from Layer 2) and returned PARTIAL with no new page, forever."""
+    clock = [0.0]
+    item = SimpleNamespace(item_type="CURATED_RECORD")
+
+    class SlowSource(_Source):
+        def pages(self, route: Any) -> Iterator[CuratedPageDraft]:
+            for number in range(1, 11):
+                clock[0] += 5.0  # re-reading one Layer 2 page
+                yield CuratedPageDraft(f"{number:06}.000", number, "a" * 64, (item,))  # type: ignore[arg-type]
+
+    authority = _ResumeAuthority()
+    executor = MaterializeCuratedRoute(
+        SlowSource([]), object(), authority,  # type: ignore[arg-type]
+        deadline_seconds=20.0, monotonic=lambda: clock[0],
+    )  # fmt: skip
+    written: list[int] = []
+
+    def write(route: Any, draft: CuratedPageDraft, chain: str) -> str:
+        written.append(draft.page_number)
+        clock[0] += 1.0
+        return chain
+
+    executor._write = write  # type: ignore[method-assign]
+    route = _m01_route()
+    route.group_kind = group_kind
+    run = executor.execute(route)
+    assert written[-1] == 10 and 9 in written  # progress past the checkpoint
+    assert run.item_count == 4000 + 2  # resumed from the checkpoint, not recounted
+    if group_kind == "NORMALIZED_RECORDS":
+        assert written == [9, 10]  # page 1 is never replayed by a multi-page group
+
+
 # -- D: which relationship claims are projections of an L2-M05 relation ------------------------
 def test_only_claims_with_an_exact_m05_upstream_relation_are_projections() -> None:
     projection = RelationshipClaimV1.model_construct(

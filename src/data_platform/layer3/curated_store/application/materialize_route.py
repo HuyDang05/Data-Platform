@@ -42,6 +42,8 @@ _CURATED_GROUPS = {
     "ENTITY_RESOLUTION",
     "SEMANTIC_ARTIFACTS",
 }
+#: Groups whose routes span many source pages and resume across runs.
+_MULTI_PAGE_GROUPS = frozenset({"NORMALIZED_RECORDS", "NORMALIZED_TEXT", "ENTITY_RESOLUTION"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,12 +125,19 @@ class MaterializeCuratedRoute:
                     chain = chain_route_root(chain, page_root)
                     items += count
                 return self._verified(route, len(carried), items, 0, chain, carried=True)
-            # The checkpoint is read only once a second page exists (a single-page route never
-            # needs it: its chain restarts from the seed deterministically), and a written page
-            # is acknowledged only when another page follows: the final page travels with the
-            # route result. A crash in between replays the page as UNCHANGED.
+            # Multi-page groups read their checkpoint up front, so a resumed run never rewrites
+            # page 1 and never starts its write budget before the skip. Semantic artifacts
+            # (single-page) read it only once a second page exists: their chain restarts from
+            # the seed deterministically. A written page is acknowledged only when another page
+            # follows: the final page travels with the route result. A crash in between
+            # replays the page as UNCHANGED.
             skip_through = 0
             pending: tuple[int, str, int] | None = None
+            if route.group_kind in _MULTI_PAGE_GROUPS:
+                progress = self._authority.checkpoint(route)
+                skip_through = progress.last_page
+                if skip_through:
+                    chain, items = progress.chain_root, progress.item_count
             for draft in self._source.pages(route):
                 if not draft.items:  # nothing to write (e.g. every item skipped with a count)
                     skipped += draft.skipped_items
@@ -138,6 +147,9 @@ class MaterializeCuratedRoute:
                     if progress.last_page >= draft.page_number:  # resume an earlier run
                         skip_through = progress.last_page
                         chain, items, pending = progress.chain_root, progress.item_count, None
+                        # The rewrite of page 1 was a replay: the write budget and page count
+                        # restart at the first page this run really adds.
+                        started, pages = None, 0
                 if draft.page_number <= skip_through:
                     continue  # committed and acknowledged by an earlier run of this route
                 now = self._monotonic()
