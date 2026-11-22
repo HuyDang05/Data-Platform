@@ -1,0 +1,13 @@
+{
+  "contract": "data-platform.l4.m07.compose-request.v1",
+  "schema_version": "1.0",
+  "request_id": "req-hybrid-001",
+  "correlation_id": "corr-hybrid-001",
+  "plan": {"contract": "data-platform.l4.m02.retrieval-plan.v1", "schema_version": "1.0", "plan_id": "plan-hybrid-001", "fingerprint": "sha256:1010101010101010101010101010101010101010101010101010101010101010", "organization_id": "org-qh", "policy": {"id": "support-access", "version": 1, "checksum": "sha256:1111111111111111111111111111111111111111111111111111111111111111"}, "step_ids": ["semantic-hybrid", "lineage-chunk"], "planner_status": "PLANNED"},
+  "authorization": {"principal_id": "principal-support", "organization_id": "org-qh", "purpose_code": "CUSTOMER_SUPPORT", "policy": {"id": "support-access", "version": 1, "checksum": "sha256:1111111111111111111111111111111111111111111111111111111111111111"}, "permitted_scope_keys": ["documents"], "obligation_codes": ["MASK_PII"]},
+  "bindings": [{"binding_ref": "binding-docs-v2", "organization_id": "org-qh", "scope_key": "documents", "selector_mode": "CURRENT", "manifest_id": "manifest-docs", "manifest_version": 2, "manifest_checksum": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "receipt_id": "receipt-docs", "receipt_checksum": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}],
+  "branch_outcomes": [{"step_id": "semantic-hybrid", "ordinal": 1, "modality": "HYBRID", "necessity": "REQUIRED", "on_failure": "FAIL_PLAN", "binding_ref": "binding-docs-v2", "producer_contract": "data-platform.l4.m04.semantic-result.v1", "producer_schema_version": "1.0", "producer_contract_checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444", "status": "SUCCEEDED", "safe_code": null, "result": {"fusion": {"owner": "L4_M04_RRF_V1", "algorithm": "RECIPROCAL_RANK_FUSION", "k": 60, "applied_once": true}}}],
+  "rule_profile": {"id": "claim-support", "version": 1, "checksum": "sha256:5555555555555555555555555555555555555555555555555555555555555555"},
+  "template_profile": {"id": "finite-statements", "version": 1, "checksum": "sha256:6666666666666666666666666666666666666666666666666666666666666666"},
+  "remaining_deadline_ms": 2500
+}

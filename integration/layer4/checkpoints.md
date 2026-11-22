@@ -20,6 +20,20 @@ Status recorded 2026-11-21. Local evidence never promotes a real integration che
 | L4-CP05 | M03 + M01/M06/M07/M08 | BLOCKED | Run real required/optional and citation handoff slice | After CP02 real lane |
 | L4-CP06 | Platform + M03 | BLOCKED | Clear ruff/write issue, run full coverage and real race/performance lanes on one immutable SHA | Next candidate |
 
+## L4-M07 status
+
+Status recorded 2026-11-22 against dirty candidate baseline
+`7f9385f698d9cd7f9002d3ef952c309006b8fe61`.
+
+| Checkpoint | Owner | L4-M07 status | Blocker / corrective task | Retest |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M07 + M01/M08/M03-M06 | BLOCKED (DRAFT schemas verified; local tests PASS) | Owners accept exact authority, producer envelope, support/status, and POST handoff V1 contracts | After D-02–D-07 owner acceptance |
+| L4-CP02 | M07 + M03/M06/real stores | BLOCKED (local candidate PASS) | Run accepted structured+lineage CURRENT/PINNED/PARTIAL/revoke lane on real targets | After D-04/D-07/D-08 close |
+| L4-CP03 | M07 + M04 | BLOCKED (local no-refusion PASS) | Run accepted pointer-only M04 handoff on locked real corpus/profile | After D-02/D-08 close |
+| L4-CP04 | M07 + M05/M06/L3 graph | BLOCKED (local missing-edge PASS) | Publish edge evidence and run real directed Neo4j evidence lane | After D-03/D-04/D-08 close |
+| L4-CP05 | M07 + M01/M03-M08 | BLOCKED (local compound PASS) | Accept M08 authority/POST and run mask/drop, failure, conflict, and revalidation races | After D-05–D-08 close |
+| L4-CP06 | Platform + M07 | BLOCKED (33 focused and 377 Layer 4 tests PASS) | Raise repository coverage 80.19%→85%, clear 9 non-M07 mypy errors, then run real four-modality one-SHA lane | Clean immutable candidate |
+
 ## L4-M05 status
 
 | Checkpoint | Owner | L4-M05 status | Blocker / corrective task | Retest |

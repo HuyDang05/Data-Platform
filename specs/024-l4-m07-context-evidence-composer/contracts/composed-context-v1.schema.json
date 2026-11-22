@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m07/composed-context-v1.schema.json",
+  "title": "L4-M07 ComposedContextV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "plan_id", "policy", "bindings", "rule_profile", "template_profile", "content_status", "execution_disposition", "evidence", "assertions", "support_links", "conflicts", "redaction_addresses", "warning_codes", "output_fingerprint"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m07.composed-context.v1"}, "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/text"}, "correlation_id": {"$ref": "#/$defs/text"}, "plan_id": {"$ref": "#/$defs/text"},
+    "policy": {"$ref": "#/$defs/versionedRef"},
+    "bindings": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/binding"}},
+    "rule_profile": {"$ref": "#/$defs/versionedRef"}, "template_profile": {"$ref": "#/$defs/versionedRef"},
+    "content_status": {"enum": ["ANSWERED", "PARTIAL", "NO_MATCH", "INSUFFICIENT_EVIDENCE", "NEEDS_DISAMBIGUATION", "NOT_APPLICABLE"]},
+    "execution_disposition": {"enum": ["COMPOSED", "REQUIRED_DEPENDENCY_BLOCKED", "INTEGRITY_REJECTED", "POLICY_CONCEAL_REQUIRED", "DEADLINE_EXCEEDED"]},
+    "evidence": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/evidence"}},
+    "assertions": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/assertion"}},
+    "support_links": {"type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/supportLink"}},
+    "conflicts": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/conflict"}},
+    "redaction_addresses": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/redaction"}},
+    "warning_codes": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "pattern": "^L4-M07-[A-Z0-9-]+$"}},
+    "safe_error": {"anyOf": [{"$ref": "#/$defs/safeError"}, {"type": "null"}]},
+    "output_fingerprint": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "versionedRef": {"type": "object", "additionalProperties": false, "required": ["id", "version", "checksum"], "properties": {"id": {"$ref": "#/$defs/text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/sha256"}}},
+    "binding": {"type": "object", "additionalProperties": false, "required": ["binding_ref", "organization_id", "scope_key", "selector_mode", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum"], "properties": {"binding_ref": {"$ref": "#/$defs/text"}, "organization_id": {"$ref": "#/$defs/text"}, "scope_key": {"$ref": "#/$defs/text"}, "selector_mode": {"enum": ["CURRENT", "PINNED_MANIFEST"]}, "manifest_id": {"$ref": "#/$defs/text"}, "manifest_version": {"type": "integer", "minimum": 1}, "manifest_checksum": {"$ref": "#/$defs/sha256"}, "receipt_id": {"$ref": "#/$defs/text"}, "receipt_checksum": {"$ref": "#/$defs/sha256"}}},
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["evidence_id", "kind", "step_id", "step_ordinal", "binding_ref", "public_id", "public_version", "public_checksum", "artifact_id", "artifact_version", "artifact_checksum", "classification", "payload"],
+      "properties": {
+        "evidence_id": {"$ref": "#/$defs/sha256"}, "kind": {"enum": ["STRUCTURED_ITEM", "SEMANTIC_FACT", "SEMANTIC_CHUNK", "GRAPH_NODE", "GRAPH_RELATION", "GRAPH_PATH", "LINEAGE_CHAIN", "CITATION_SOURCE"]},
+        "step_id": {"$ref": "#/$defs/text"}, "step_ordinal": {"type": "integer", "minimum": 1, "maximum": 16}, "binding_ref": {"$ref": "#/$defs/text"},
+        "public_id": {"$ref": "#/$defs/text"}, "public_version": {"type": "integer", "minimum": 1}, "public_checksum": {"$ref": "#/$defs/sha256"},
+        "artifact_id": {"$ref": "#/$defs/text"}, "artifact_version": {"type": "integer", "minimum": 1}, "artifact_checksum": {"$ref": "#/$defs/sha256"},
+        "classification": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}, "payload": {"type": "object"}
+      }
+    },
+    "assertion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["assertion_id", "step_id", "binding_ref", "claim_kind", "subject_id", "predicate", "statement", "wording_strength", "support_ids", "citation_ids", "source_ids", "lineage_completeness", "gap_codes", "conflict_group_ids"],
+      "properties": {
+        "assertion_id": {"$ref": "#/$defs/sha256"}, "step_id": {"$ref": "#/$defs/text"}, "binding_ref": {"$ref": "#/$defs/text"},
+        "claim_kind": {"enum": ["STRUCTURED_FIELD", "ACCEPTED_FACT", "DOCUMENT_STATEMENT", "SEMANTIC_RELEVANCE", "GRAPH_RELATION", "CATALOG_METADATA", "CONDITIONAL_POLICY"]},
+        "subject_id": {"$ref": "#/$defs/text"}, "predicate": {"$ref": "#/$defs/text"}, "statement": {"$ref": "#/$defs/text"},
+        "typed_value": {}, "wording_strength": {"enum": ["FACTUAL", "CONDITIONAL", "RELEVANCE_ONLY", "GAP_ONLY"]},
+        "support_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}},
+        "citation_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}},
+        "source_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}},
+        "lineage_completeness": {"enum": ["COMPLETE", "PARTIAL", "MISSING", "NOT_APPLICABLE"]},
+        "gap_codes": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "conflict_group_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}
+      }
+    },
+    "supportLink": {"type": "object", "additionalProperties": false, "required": ["assertion_id", "evidence_id", "role"], "properties": {"assertion_id": {"$ref": "#/$defs/sha256"}, "evidence_id": {"$ref": "#/$defs/sha256"}, "role": {"enum": ["PROVES", "CITES", "SOURCES", "CONTEXT_ONLY"]}}},
+    "conflict": {"type": "object", "additionalProperties": false, "required": ["conflict_id", "binding_ref", "subject_id", "predicate", "reason", "material", "assertion_ids", "evidence_ids"], "properties": {"conflict_id": {"$ref": "#/$defs/sha256"}, "binding_ref": {"$ref": "#/$defs/text"}, "subject_id": {"$ref": "#/$defs/text"}, "predicate": {"$ref": "#/$defs/text"}, "reason": {"enum": ["VALUE_MISMATCH", "FIELD_STATE_MISMATCH", "WORDING_MISMATCH", "VERSION_HISTORY"]}, "material": {"type": "boolean"}, "assertion_ids": {"type": "array", "minItems": 2, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}, "evidence_ids": {"type": "array", "minItems": 2, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}}},
+    "redaction": {"type": "object", "additionalProperties": false, "required": ["address_id", "target_kind", "target_id", "json_pointer", "classification", "action_domain"], "properties": {"address_id": {"$ref": "#/$defs/sha256"}, "target_kind": {"enum": ["EVIDENCE", "ASSERTION", "CITATION", "SOURCE", "WARNING", "ERROR"]}, "target_id": {"$ref": "#/$defs/text"}, "json_pointer": {"type": "string", "pattern": "^/"}, "classification": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}, "obligation_code": {"type": ["string", "null"], "maxLength": 128}, "action_domain": {"const": "MASK_OR_DROP"}}},
+    "safeError": {"type": "object", "additionalProperties": false, "required": ["code", "retryable", "owner_category"], "properties": {"code": {"type": "string", "pattern": "^L4-M07-[A-Z0-9-]+$"}, "retryable": {"type": "boolean"}, "owner_category": {"enum": ["L4_M01", "L4_M02", "L4_M03", "L4_M04", "L4_M05", "L4_M06", "L4_M07", "L4_M08", "PLATFORM"]}}}
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "contract": "data-platform.l4.m07.composed-context.v1",
+  "schema_version": "1.0",
+  "request_id": "req-graph-gap",
+  "correlation_id": "corr-graph-gap",
+  "plan_id": "plan-graph-gap",
+  "policy": {"id": "support-access", "version": 1, "checksum": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+  "bindings": [{"binding_ref": "binding-graph-v1", "organization_id": "org-qh", "scope_key": "customer-360", "selector_mode": "CURRENT", "manifest_id": "manifest-graph", "manifest_version": 1, "manifest_checksum": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "receipt_id": "receipt-graph", "receipt_checksum": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}],
+  "rule_profile": {"id": "claim-support", "version": 1, "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444"},
+  "template_profile": {"id": "finite-statements", "version": 1, "checksum": "sha256:5555555555555555555555555555555555555555555555555555555555555555"},
+  "content_status": "INSUFFICIENT_EVIDENCE",
+  "execution_disposition": "COMPOSED",
+  "evidence": [{"evidence_id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "kind": "GRAPH_RELATION", "step_id": "graph-path", "step_ordinal": 2, "binding_ref": "binding-graph-v1", "public_id": "relation-ticket-order", "public_version": 1, "public_checksum": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "artifact_id": "artifact-graph", "artifact_version": 1, "artifact_checksum": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "classification": "INTERNAL", "payload": {"source": "ticket-t", "target": "order-o", "direction": "OUTGOING", "edge_evidence_ids": []}}],
+  "assertions": [{"assertion_id": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "step_id": "graph-path", "binding_ref": "binding-graph-v1", "claim_kind": "GRAPH_RELATION", "subject_id": "ticket-t", "predicate": "CONCERNS_ORDER", "statement": "The relation lacks required public edge evidence.", "wording_strength": "GAP_ONLY", "support_ids": [], "citation_ids": [], "source_ids": [], "lineage_completeness": "MISSING", "gap_codes": ["EDGE_EVIDENCE_MISSING"], "conflict_group_ids": []}],
+  "support_links": [{"assertion_id": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "evidence_id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "role": "CONTEXT_ONLY"}],
+  "conflicts": [],
+  "redaction_addresses": [],
+  "warning_codes": ["L4-M07-EDGE-EVIDENCE-MISSING"],
+  "safe_error": null,
+  "output_fingerprint": "sha256:abababababababababababababababababababababababababababababababab"
+}

@@ -1,0 +1,21 @@
+{
+  "contract": "data-platform.l4.m07.composed-context.v1",
+  "schema_version": "1.0",
+  "request_id": "req-order-001",
+  "correlation_id": "corr-order-001",
+  "plan_id": "plan-order-001",
+  "policy": {"id": "support-access", "version": 1, "checksum": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+  "bindings": [{"binding_ref": "binding-orders-v2", "organization_id": "org-qh", "scope_key": "orders", "selector_mode": "CURRENT", "manifest_id": "manifest-orders", "manifest_version": 2, "manifest_checksum": "sha256:2222222222222222222222222222222222222222222222222222222222222222", "receipt_id": "receipt-orders-v2", "receipt_checksum": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}],
+  "rule_profile": {"id": "claim-support", "version": 1, "checksum": "sha256:4444444444444444444444444444444444444444444444444444444444444444"},
+  "template_profile": {"id": "finite-statements", "version": 1, "checksum": "sha256:5555555555555555555555555555555555555555555555555555555555555555"},
+  "content_status": "ANSWERED",
+  "execution_disposition": "COMPOSED",
+  "evidence": [{"evidence_id": "sha256:6666666666666666666666666666666666666666666666666666666666666666", "kind": "SEMANTIC_FACT", "step_id": "structured-order", "step_ordinal": 1, "binding_ref": "binding-orders-v2", "public_id": "fact-order-status", "public_version": 1, "public_checksum": "sha256:7777777777777777777777777777777777777777777777777777777777777777", "artifact_id": "artifact-order-o", "artifact_version": 2, "artifact_checksum": "sha256:8888888888888888888888888888888888888888888888888888888888888888", "classification": "INTERNAL", "payload": {"fact_key": "order.status", "value": "RECORDED", "disposition": "ACCEPTED"}}],
+  "assertions": [{"assertion_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999", "step_id": "structured-order", "binding_ref": "binding-orders-v2", "claim_kind": "ACCEPTED_FACT", "subject_id": "order-o", "predicate": "order.status", "statement": "Order O is recorded.", "typed_value": "RECORDED", "wording_strength": "FACTUAL", "support_ids": ["sha256:6666666666666666666666666666666666666666666666666666666666666666"], "citation_ids": [], "source_ids": [], "lineage_completeness": "COMPLETE", "gap_codes": [], "conflict_group_ids": []}],
+  "support_links": [{"assertion_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999", "evidence_id": "sha256:6666666666666666666666666666666666666666666666666666666666666666", "role": "PROVES"}],
+  "conflicts": [],
+  "redaction_addresses": [{"address_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "target_kind": "ASSERTION", "target_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999", "json_pointer": "/assertions/0/typed_value", "classification": "INTERNAL", "obligation_code": null, "action_domain": "MASK_OR_DROP"}],
+  "warning_codes": [],
+  "safe_error": null,
+  "output_fingerprint": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

@@ -27,6 +27,21 @@ L3-M03/M04 CURRENT token mapping, heterogeneous filter pushdown and the absent
 M03 runtime availability is disabled. Registration records implemented schemas only; it does not
 mean that M02, M08, or L3-M01 accepted the dependency decision.
 
+## L4-M07 DRAFT additions
+
+Recorded 2026-11-22 against implementation baseline `7f9385f698d9cd7f9002d3ef952c309006b8fe61`
+with a dirty worktree containing the M07 candidate.
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m07.compose-request.v1` | L4-M01 orchestration from M02/M08/M03-M06 | L4-M07 | DRAFT | `f9220fde5615256a62e950d0e7c41d4447666f72c68856d52260d0a30b21422e`; `tests/layer4/contract/context_evidence_composer/` |
+| `data-platform.l4.m07.composed-context.v1` | L4-M07 | L4-M08 POST and L4-M01 | DRAFT | `009b95ff1a024359da23a73c9c6041aa28fe2961f1002d3418e4b3c7ef8aa2c9`; schema parity, POST-address, and handoff candidate tests |
+
+M07 is disabled by default. Registration records strict schemas and local compatibility evidence;
+it does not publish a client response, accept the missing M08 context/POST contract, close D-02
+through D-08, or promote CP00/CP02-CP06. Changes to identity, support/citation, score, status,
+disposition, redaction-address, or locator semantics require V2.
+
 ## L4-M05 DRAFT additions
 
 | Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |

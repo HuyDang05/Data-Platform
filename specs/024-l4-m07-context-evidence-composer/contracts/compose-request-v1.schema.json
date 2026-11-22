@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://data-platform.local/contracts/l4/m07/compose-request-v1.schema.json",
+  "title": "L4-M07 ComposeEvidenceRequestV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "plan", "authorization", "bindings", "branch_outcomes", "rule_profile", "template_profile", "remaining_deadline_ms"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m07.compose-request.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/text"},
+    "correlation_id": {"$ref": "#/$defs/text"},
+    "plan": {"$ref": "#/$defs/planRef"},
+    "authorization": {"$ref": "#/$defs/authorization"},
+    "bindings": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/binding"}},
+    "branch_outcomes": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/branchOutcome"}},
+    "rule_profile": {"$ref": "#/$defs/versionedRef"},
+    "template_profile": {"$ref": "#/$defs/versionedRef"},
+    "remaining_deadline_ms": {"type": "integer", "minimum": 1}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "versionedRef": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "version", "checksum"],
+      "properties": {"id": {"$ref": "#/$defs/text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/sha256"}}
+    },
+    "planRef": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "schema_version", "plan_id", "fingerprint", "organization_id", "policy", "step_ids"],
+      "properties": {
+        "contract": {"const": "data-platform.l4.m02.retrieval-plan.v1"},
+        "schema_version": {"const": "1.0"},
+        "plan_id": {"$ref": "#/$defs/text"},
+        "fingerprint": {"$ref": "#/$defs/sha256"},
+        "organization_id": {"$ref": "#/$defs/text"},
+        "policy": {"$ref": "#/$defs/versionedRef"},
+        "step_ids": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "planner_status": {"enum": ["PLANNED", "NEEDS_DISAMBIGUATION"]}
+      }
+    },
+    "authorization": {
+      "type": "object", "additionalProperties": false,
+      "required": ["principal_id", "organization_id", "purpose_code", "policy", "permitted_scope_keys", "obligation_codes"],
+      "properties": {
+        "principal_id": {"$ref": "#/$defs/text"}, "organization_id": {"$ref": "#/$defs/text"}, "purpose_code": {"$ref": "#/$defs/text"},
+        "policy": {"$ref": "#/$defs/versionedRef"},
+        "permitted_scope_keys": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "obligation_codes": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["binding_ref", "organization_id", "scope_key", "selector_mode", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum"],
+      "properties": {
+        "binding_ref": {"$ref": "#/$defs/text"}, "organization_id": {"$ref": "#/$defs/text"}, "scope_key": {"$ref": "#/$defs/text"},
+        "selector_mode": {"enum": ["CURRENT", "PINNED_MANIFEST"]}, "manifest_id": {"$ref": "#/$defs/text"}, "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/sha256"}, "receipt_id": {"$ref": "#/$defs/text"}, "receipt_checksum": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "branchOutcome": {
+      "type": "object", "additionalProperties": false,
+      "required": ["step_id", "ordinal", "modality", "necessity", "on_failure", "binding_ref", "producer_contract", "producer_schema_version", "producer_contract_checksum", "status", "result"],
+      "properties": {
+        "step_id": {"$ref": "#/$defs/text"}, "ordinal": {"type": "integer", "minimum": 1, "maximum": 16},
+        "modality": {"enum": ["STRUCTURED", "LEXICAL", "DENSE", "HYBRID", "GRAPH", "LINEAGE"]},
+        "necessity": {"enum": ["REQUIRED", "OPTIONAL"]}, "on_failure": {"enum": ["FAIL_PLAN", "EMIT_PARTIAL_WARNING"]},
+        "binding_ref": {"$ref": "#/$defs/text"}, "producer_contract": {"enum": ["data-platform.l4.m03.structured-result.v1", "data-platform.l4.m04.semantic-result.v1", "data-platform.l4.m05.graph-result.v1", "data-platform.l4.m06.metadata-lineage-result.v1"]},
+        "producer_schema_version": {"const": "1.0"}, "producer_contract_checksum": {"$ref": "#/$defs/sha256"},
+        "status": {"type": "string", "minLength": 1, "maxLength": 128},
+        "safe_code": {"type": ["string", "null"], "maxLength": 128},
+        "result": {"type": ["object", "null"]}
+      }
+    }
+  }
+}
