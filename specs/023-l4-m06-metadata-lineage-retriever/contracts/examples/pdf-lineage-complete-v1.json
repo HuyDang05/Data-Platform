@@ -1,0 +1,42 @@
+{
+  "contract": "data-platform.l4.m06.metadata-lineage-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-pdf-1",
+  "correlation_id": "corr-pdf-1",
+  "plan_id": "plan-1",
+  "step_id": "step-lineage-1",
+  "operation": "TRACE_LINEAGE",
+  "status": "SUCCEEDED_COMPLETE",
+  "policy_ref": {"id": "policy-support", "version": 7, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "binding_ref": "binding-v2",
+  "catalog_items": [],
+  "chains": [{
+    "chain_id": "chain-pdf-1",
+    "anchor": {"kind": "CITATION", "public_id": "citation-1", "version": 1, "checksum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
+    "claim_kind": "PDF_CITATION",
+    "completeness": "COMPLETE",
+    "rule_profile_ref": {"id": "pdf-citation-completeness", "version": 1, "checksum": "2222222222222222222222222222222222222222222222222222222222222222"},
+    "nodes": [{"reference": {"kind": "DOCUMENT_ELEMENT", "public_id": "element-1", "version": 1, "checksum": "3333333333333333333333333333333333333333333333333333333333333333"}, "state": "VERIFIED", "producer_ref": {"id": "l3-m04-lineage", "version": 2, "checksum": "1111111111111111111111111111111111111111111111111111111111111111"}, "classification": "INTERNAL"}],
+    "edges": [{"edge_id": "edge-citation-element", "kind": "CITES", "from_ref": {"kind": "CITATION", "public_id": "citation-1", "version": 1, "checksum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}, "to_ref": {"kind": "DOCUMENT_ELEMENT", "public_id": "element-1", "version": 1, "checksum": "3333333333333333333333333333333333333333333333333333333333333333"}, "checksum": "4444444444444444444444444444444444444444444444444444444444444444", "state": "VERIFIED", "required": true, "missing_reason": null}],
+    "locator": {
+      "source_kind": "PDF",
+      "document_id": {"availability": "PRESENT", "value": "document-1"},
+      "page": {"availability": "PRESENT", "value": "12"},
+      "line": {"availability": "NOT_PROVIDED", "value": null},
+      "span": {"availability": "PRESENT", "value": "120-178"},
+      "citation_map_ref": {"availability": "PRESENT", "value": "citation-map-1"},
+      "file_id": {"availability": "NOT_APPLICABLE", "value": null},
+      "revision": {"availability": "NOT_APPLICABLE", "value": null},
+      "collection": {"availability": "NOT_APPLICABLE", "value": null},
+      "document_key": {"availability": "NOT_APPLICABLE", "value": null}
+    },
+    "missing_link_codes": [],
+    "m07_instruction": "USE_COMPLETE_SUPPORT"
+  }],
+  "next_cursor": null,
+  "warning_code": null,
+  "safe_error": null,
+  "attempt_count": 1,
+  "port_call_count": 2,
+  "page_count": 1
+}

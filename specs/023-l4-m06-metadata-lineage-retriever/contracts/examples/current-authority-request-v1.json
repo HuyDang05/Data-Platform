@@ -1,0 +1,27 @@
+{
+  "contract": "data-platform.l4.m06.snapshot-authority-request.v1",
+  "schema_version": "1.0",
+  "request_id": "req-current-1",
+  "correlation_id": "corr-current-1",
+  "operation": "RESOLVE_CURRENT",
+  "authorization": {
+    "principal_id": "support-1",
+    "organization_id": "org-a",
+    "purpose_code": "case-review",
+    "policy": {"policy_id": "policy-support", "version": 7, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "permitted_scope_keys": ["run-lineage-1"],
+    "filters": {"asset_ids": [], "source_ids": [], "document_ids": [], "classifications": ["INTERNAL"], "allowed_field_ids": []},
+    "obligation_codes": ["CATALOG_METADATA_ONLY"]
+  },
+  "intent": {"mode": "CURRENT", "scope_key": "run-lineage-1"},
+  "capability": {
+    "producer_contract": "data-platform.l3.m04.head-read.v2",
+    "producer_version": "2.0",
+    "producer_checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "state": "AVAILABLE",
+    "supported_operations": ["RESOLVE_CURRENT", "REVALIDATE"],
+    "supported_selector_modes": ["CURRENT"],
+    "receipt_attestation": "COMPLETE"
+  },
+  "budget": {"remaining_deadline_ms": 1000, "port_timeout_ms": 500, "max_attempts": 1, "max_calls": 1}
+}

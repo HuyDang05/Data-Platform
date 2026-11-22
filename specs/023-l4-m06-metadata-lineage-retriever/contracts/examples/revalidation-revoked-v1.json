@@ -1,0 +1,13 @@
+{
+  "contract": "data-platform.l4.m06.snapshot-authority-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-revalidate-1",
+  "correlation_id": "corr-revalidate-1",
+  "operation": "REVALIDATE",
+  "status": "REVOKED",
+  "policy_ref": {"id": "policy-support", "version": 8, "checksum": "5555555555555555555555555555555555555555555555555555555555555555"},
+  "binding": null,
+  "safe_error": {"code": "L4-M06-SNAPSHOT-REVOKED", "retryability": "RETRY_AFTER_CONTEXT_CHANGE", "owner_category": "L3_M04", "safe_detail_code": "HEAD_REVOKED_AFTER_READ"},
+  "attempt_count": 1,
+  "port_call_count": 1
+}

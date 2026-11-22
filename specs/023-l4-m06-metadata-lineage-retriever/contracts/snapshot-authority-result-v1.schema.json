@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l4-m06:snapshot-authority-result:v1",
+  "title": "L4-M06 SnapshotAuthorityResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "operation", "status", "policy_ref", "binding", "safe_error", "attempt_count", "port_call_count"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m06.snapshot-authority-result.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/Text"},
+    "correlation_id": {"$ref": "#/$defs/Text"},
+    "operation": {"enum": ["RESOLVE_CURRENT", "VERIFY_PINNED", "REVALIDATE"]},
+    "status": {"enum": ["SUCCEEDED", "STILL_ELIGIBLE", "RETRY_WHOLE_REQUEST", "NOT_FOUND", "NOT_READY", "DENIED", "STALE_PIN", "REVOKED", "RECEIPT_NOT_COMPLETED", "CHECKSUM_MISMATCH", "STORE_UNAVAILABLE", "DEADLINE_EXCEEDED", "BUDGET_EXHAUSTED"]},
+    "policy_ref": {"$ref": "#/$defs/VersionedRef"},
+    "binding": {"oneOf": [{"$ref": "#/$defs/Binding"}, {"type": "null"}]},
+    "safe_error": {"oneOf": [{"$ref": "#/$defs/SafeError"}, {"type": "null"}]},
+    "attempt_count": {"type": "integer", "minimum": 0, "maximum": 3},
+    "port_call_count": {"type": "integer", "minimum": 0, "maximum": 3}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"enum": ["SUCCEEDED", "STILL_ELIGIBLE"]}}}, "then": {"properties": {"binding": {"$ref": "#/$defs/Binding"}, "safe_error": {"type": "null"}}}},
+    {"if": {"properties": {"status": {"not": {"enum": ["SUCCEEDED", "STILL_ELIGIBLE"]}}}}, "then": {"properties": {"binding": {"type": "null"}, "safe_error": {"$ref": "#/$defs/SafeError"}}}}
+  ],
+  "$defs": {
+    "Text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "Sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "VersionedRef": {
+      "type": "object", "additionalProperties": false, "required": ["id", "version", "checksum"],
+      "properties": {"id": {"$ref": "#/$defs/Text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/Sha256"}}
+    },
+    "Binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["binding_ref", "organization_id", "scope_key", "selector_mode", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum", "eligibility", "head_token", "store_projection_versions", "attestation_ref"],
+      "properties": {
+        "binding_ref": {"$ref": "#/$defs/Text"}, "organization_id": {"$ref": "#/$defs/Text"}, "scope_key": {"$ref": "#/$defs/Text"},
+        "selector_mode": {"enum": ["CURRENT", "PINNED_MANIFEST"]}, "manifest_id": {"$ref": "#/$defs/Text"}, "manifest_version": {"type": "integer", "minimum": 1},
+        "manifest_checksum": {"$ref": "#/$defs/Sha256"}, "receipt_id": {"$ref": "#/$defs/Text"}, "receipt_checksum": {"$ref": "#/$defs/Sha256"},
+        "eligibility": {"const": "SERVING_ELIGIBLE"}, "head_token": {"$ref": "#/$defs/Text"},
+        "store_projection_versions": {"type": "object", "minProperties": 1, "maxProperties": 3, "additionalProperties": {"type": "integer", "minimum": 1}},
+        "attestation_ref": {"$ref": "#/$defs/Text"}
+      }
+    },
+    "SafeError": {
+      "type": "object", "additionalProperties": false, "required": ["code", "retryability", "owner_category"],
+      "properties": {"code": {"type": "string", "pattern": "^L4-M06-[A-Z0-9-]+$", "maxLength": 128}, "retryability": {"enum": ["NOT_RETRYABLE", "RETRY_AFTER_CONTEXT_CHANGE", "RETRY_AFTER_DEPENDENCY_READY"]}, "owner_category": {"enum": ["L4_M01", "L4_M06", "L4_M08", "L3_M04", "PLATFORM"]}, "safe_detail_code": {"type": "string", "maxLength": 128}}
+    }
+  }
+}

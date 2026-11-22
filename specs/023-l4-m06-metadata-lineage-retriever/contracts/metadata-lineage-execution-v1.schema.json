@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l4-m06:metadata-lineage-execution:v1",
+  "title": "L4-M06 MetadataLineageExecutionV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "plan_id", "step_id", "necessity", "on_failure", "operation", "authorization", "binding", "directive", "filter_proofs", "capability", "budget"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m06.metadata-lineage-execution.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/Text"}, "correlation_id": {"$ref": "#/$defs/Text"},
+    "plan_id": {"$ref": "#/$defs/Text"}, "step_id": {"$ref": "#/$defs/Text"},
+    "necessity": {"enum": ["REQUIRED", "OPTIONAL"]},
+    "on_failure": {"enum": ["FAIL_PLAN", "EMIT_PARTIAL_WARNING"]},
+    "operation": {"enum": ["TRACE_LINEAGE", "READ_CATALOG"]},
+    "authorization": {"$ref": "#/$defs/Authorization"},
+    "binding": {"$ref": "#/$defs/Binding"},
+    "directive": {"oneOf": [{"$ref": "#/$defs/LineageDirective"}, {"$ref": "#/$defs/CatalogDirective"}]},
+    "filter_proofs": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/FilterProof"}},
+    "capability": {"$ref": "#/$defs/Capability"},
+    "budget": {"$ref": "#/$defs/Budget"}
+  },
+  "allOf": [
+    {"if": {"properties": {"necessity": {"const": "REQUIRED"}}}, "then": {"properties": {"on_failure": {"const": "FAIL_PLAN"}}}},
+    {"if": {"properties": {"operation": {"const": "TRACE_LINEAGE"}}}, "then": {"properties": {"directive": {"$ref": "#/$defs/LineageDirective"}}}},
+    {"if": {"properties": {"operation": {"const": "READ_CATALOG"}}}, "then": {"properties": {"directive": {"$ref": "#/$defs/CatalogDirective"}}}}
+  ],
+  "$defs": {
+    "Text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "Sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "VersionedRef": {"type": "object", "additionalProperties": false, "required": ["id", "version", "checksum"], "properties": {"id": {"$ref": "#/$defs/Text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/Sha256"}}},
+    "Filters": {
+      "type": "object", "additionalProperties": false,
+      "required": ["asset_ids", "source_ids", "document_ids", "document_types", "classifications", "allowed_field_ids"],
+      "properties": {
+        "asset_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}},
+        "source_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}},
+        "document_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}},
+        "document_types": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}},
+        "classifications": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}},
+        "allowed_field_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}},
+        "row_policy_checksum": {"$ref": "#/$defs/Sha256"}
+      }
+    },
+    "Authorization": {
+      "type": "object", "additionalProperties": false,
+      "required": ["principal_id", "organization_id", "purpose_code", "policy", "permitted_scope_keys", "filters", "obligation_codes"],
+      "properties": {"principal_id": {"$ref": "#/$defs/Text"}, "organization_id": {"$ref": "#/$defs/Text"}, "purpose_code": {"$ref": "#/$defs/Text"}, "policy": {"$ref": "#/$defs/VersionedRef"}, "permitted_scope_keys": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}}, "filters": {"$ref": "#/$defs/Filters"}, "obligation_codes": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}}}
+    },
+    "Binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["binding_ref", "organization_id", "scope_key", "selector_mode", "manifest_id", "manifest_version", "manifest_checksum", "receipt_id", "receipt_checksum", "eligibility", "head_token", "store_projection_versions", "attestation_ref"],
+      "properties": {"binding_ref": {"$ref": "#/$defs/Text"}, "organization_id": {"$ref": "#/$defs/Text"}, "scope_key": {"$ref": "#/$defs/Text"}, "selector_mode": {"enum": ["CURRENT", "PINNED_MANIFEST"]}, "manifest_id": {"$ref": "#/$defs/Text"}, "manifest_version": {"type": "integer", "minimum": 1}, "manifest_checksum": {"$ref": "#/$defs/Sha256"}, "receipt_id": {"$ref": "#/$defs/Text"}, "receipt_checksum": {"$ref": "#/$defs/Sha256"}, "eligibility": {"const": "SERVING_ELIGIBLE"}, "head_token": {"$ref": "#/$defs/Text"}, "store_projection_versions": {"type": "object", "minProperties": 1, "maxProperties": 3, "additionalProperties": {"type": "integer", "minimum": 1}}, "attestation_ref": {"$ref": "#/$defs/Text"}}
+    },
+    "TypedReference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "public_id", "version", "checksum", "artifact_id", "artifact_version", "artifact_checksum", "evidence_reference_ids", "source_reference_ids"],
+      "properties": {"kind": {"enum": ["ARTIFACT", "RECORD", "FACT", "CHUNK", "DOCUMENT_ELEMENT", "GRAPH_NODE", "GRAPH_RELATION", "CITATION", "CATALOG_OBJECT", "SOURCE_REFERENCE"]}, "public_id": {"$ref": "#/$defs/Text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/Sha256"}, "artifact_id": {"$ref": "#/$defs/Text"}, "artifact_version": {"type": "integer", "minimum": 1}, "artifact_checksum": {"$ref": "#/$defs/Sha256"}, "evidence_reference_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}}, "source_reference_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}}}
+    },
+    "LineageDirective": {
+      "type": "object", "additionalProperties": false,
+      "required": ["directive_kind", "reference", "claim_kind", "direction", "max_depth", "max_edges", "limit"],
+      "properties": {"directive_kind": {"const": "LINEAGE"}, "reference": {"$ref": "#/$defs/TypedReference"}, "claim_kind": {"enum": ["PDF_CITATION", "MONGO_RECORD", "SEMANTIC_FACT", "VECTOR_CHUNK", "GRAPH_NODE", "GRAPH_RELATION", "CATALOG_METADATA"]}, "direction": {"enum": ["UPSTREAM", "DOWNSTREAM", "BOTH"]}, "max_depth": {"type": "integer", "minimum": 1, "maximum": 12}, "max_edges": {"type": "integer", "minimum": 1, "maximum": 12}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "cursor": {"type": "string", "minLength": 1, "maxLength": 4096}}
+    },
+    "CatalogDirective": {
+      "type": "object", "additionalProperties": false,
+      "required": ["directive_kind", "object_kinds", "field_projection", "limit"],
+      "properties": {"directive_kind": {"const": "CATALOG"}, "object_kinds": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"enum": ["ASSET", "SOURCE", "MANIFEST", "ARTIFACT"]}}, "field_projection": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/Text"}}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "cursor": {"type": "string", "minLength": 1, "maxLength": 4096}}
+    },
+    "FilterProof": {
+      "type": "object", "additionalProperties": false, "required": ["dimension", "state", "producer_ref"],
+      "properties": {"dimension": {"enum": ["ORGANIZATION", "SCOPE", "ASSET", "SOURCE", "DOCUMENT", "DOCUMENT_TYPE", "CLASSIFICATION", "FIELD", "ROW_POLICY", "PURPOSE"]}, "state": {"enum": ["SUPPORTED_PRE_READ", "UNSUPPORTED", "UNPROVEN", "NOT_READY"]}, "producer_ref": {"$ref": "#/$defs/VersionedRef"}, "safe_detail_code": {"type": "string", "maxLength": 128}}
+    },
+    "Capability": {
+      "type": "object", "additionalProperties": false,
+      "required": ["producer_ref", "state", "supported_operations", "supported_selector_modes", "supported_anchor_kinds", "cursor_profile"],
+      "properties": {"producer_ref": {"$ref": "#/$defs/VersionedRef"}, "state": {"enum": ["AVAILABLE", "DEGRADED", "NOT_READY", "UNSUPPORTED"]}, "supported_operations": {"type": "array", "uniqueItems": true, "items": {"enum": ["TRACE_LINEAGE", "READ_CATALOG"]}}, "supported_selector_modes": {"type": "array", "uniqueItems": true, "items": {"enum": ["CURRENT", "PINNED_MANIFEST"]}}, "supported_anchor_kinds": {"type": "array", "uniqueItems": true, "items": {"enum": ["ARTIFACT", "RECORD", "FACT", "CHUNK", "DOCUMENT_ELEMENT", "GRAPH_NODE", "GRAPH_RELATION", "CITATION", "CATALOG_OBJECT", "SOURCE_REFERENCE"]}}, "cursor_profile": {"enum": ["DISABLED", "FULL_CONTEXT_SIGNED"]}, "safe_detail_code": {"type": "string", "maxLength": 128}}
+    },
+    "Budget": {
+      "type": "object", "additionalProperties": false, "required": ["remaining_deadline_ms", "port_timeout_ms", "max_attempts", "max_calls", "max_pages"],
+      "properties": {"remaining_deadline_ms": {"type": "integer", "minimum": 1}, "port_timeout_ms": {"type": "integer", "minimum": 10, "maximum": 5000}, "max_attempts": {"type": "integer", "minimum": 1, "maximum": 3}, "max_calls": {"type": "integer", "minimum": 1, "maximum": 3}, "max_pages": {"type": "integer", "minimum": 1, "maximum": 1}}
+    }
+  }
+}

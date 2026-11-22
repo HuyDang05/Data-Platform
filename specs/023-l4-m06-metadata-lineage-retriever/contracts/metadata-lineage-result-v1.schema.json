@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l4-m06:metadata-lineage-result:v1",
+  "title": "L4-M06 MetadataLineageResultV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "schema_version", "request_id", "correlation_id", "plan_id", "step_id", "operation", "status", "policy_ref", "binding_ref", "catalog_items", "chains", "next_cursor", "warning_code", "safe_error", "attempt_count", "port_call_count", "page_count"],
+  "properties": {
+    "contract": {"const": "data-platform.l4.m06.metadata-lineage-result.v1"},
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/Text"}, "correlation_id": {"$ref": "#/$defs/Text"},
+    "plan_id": {"$ref": "#/$defs/Text"}, "step_id": {"$ref": "#/$defs/Text"},
+    "operation": {"enum": ["TRACE_LINEAGE", "READ_CATALOG"]},
+    "status": {"enum": ["SUCCEEDED_COMPLETE", "SUCCEEDED_PARTIAL", "NOT_FOUND", "DENIED", "POLICY_FILTER_UNSUPPORTED", "SNAPSHOT_MISMATCH", "STALE_PIN", "REVOKED", "RECEIPT_NOT_COMPLETED", "REFERENCE_MISSING", "CHECKSUM_MISMATCH", "STORE_UNAVAILABLE", "DEADLINE_EXCEEDED", "BUDGET_EXHAUSTED"]},
+    "policy_ref": {"$ref": "#/$defs/VersionedRef"},
+    "binding_ref": {"$ref": "#/$defs/Text"},
+    "catalog_items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/CatalogItem"}},
+    "chains": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/EvidenceChain"}},
+    "next_cursor": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 4096}, {"type": "null"}]},
+    "warning_code": {"oneOf": [{"type": "string", "pattern": "^L4-M06-[A-Z0-9-]+$", "maxLength": 128}, {"type": "null"}]},
+    "safe_error": {"oneOf": [{"$ref": "#/$defs/SafeError"}, {"type": "null"}]},
+    "attempt_count": {"type": "integer", "minimum": 0, "maximum": 3},
+    "port_call_count": {"type": "integer", "minimum": 0, "maximum": 3},
+    "page_count": {"type": "integer", "minimum": 0, "maximum": 1}
+  },
+  "$defs": {
+    "Text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "Sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "VersionedRef": {"type": "object", "additionalProperties": false, "required": ["id", "version", "checksum"], "properties": {"id": {"$ref": "#/$defs/Text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/Sha256"}}},
+    "ExactRef": {"type": "object", "additionalProperties": false, "required": ["kind", "public_id", "version", "checksum"], "properties": {"kind": {"$ref": "#/$defs/Text"}, "public_id": {"$ref": "#/$defs/Text"}, "version": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/Sha256"}}},
+    "AvailabilityValue": {"type": "object", "additionalProperties": false, "required": ["availability", "value"], "properties": {"availability": {"enum": ["PRESENT", "NOT_PROVIDED", "NOT_APPLICABLE"]}, "value": {"oneOf": [{"type": "string", "maxLength": 1024}, {"type": "null"}]}}},
+    "Locator": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source_kind", "document_id", "page", "line", "span", "citation_map_ref", "file_id", "revision", "collection", "document_key"],
+      "properties": {"source_kind": {"enum": ["PDF", "GOOGLE_DRIVE", "MONGODB", "OTHER"]}, "document_id": {"$ref": "#/$defs/AvailabilityValue"}, "page": {"$ref": "#/$defs/AvailabilityValue"}, "line": {"$ref": "#/$defs/AvailabilityValue"}, "span": {"$ref": "#/$defs/AvailabilityValue"}, "citation_map_ref": {"$ref": "#/$defs/AvailabilityValue"}, "file_id": {"$ref": "#/$defs/AvailabilityValue"}, "revision": {"$ref": "#/$defs/AvailabilityValue"}, "collection": {"$ref": "#/$defs/AvailabilityValue"}, "document_key": {"$ref": "#/$defs/AvailabilityValue"}}
+    },
+    "Node": {"type": "object", "additionalProperties": false, "required": ["reference", "state", "producer_ref", "classification"], "properties": {"reference": {"$ref": "#/$defs/ExactRef"}, "state": {"enum": ["VERIFIED", "PARTIAL", "MISSING", "REVOKED"]}, "producer_ref": {"$ref": "#/$defs/VersionedRef"}, "classification": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}}},
+    "Edge": {"type": "object", "additionalProperties": false, "required": ["edge_id", "kind", "from_ref", "to_ref", "checksum", "state", "required", "missing_reason"], "properties": {"edge_id": {"$ref": "#/$defs/Text"}, "kind": {"$ref": "#/$defs/Text"}, "from_ref": {"$ref": "#/$defs/ExactRef"}, "to_ref": {"$ref": "#/$defs/ExactRef"}, "checksum": {"$ref": "#/$defs/Sha256"}, "state": {"enum": ["VERIFIED", "BROKEN", "REVOKED"]}, "required": {"type": "boolean"}, "missing_reason": {"oneOf": [{"type": "string", "maxLength": 128}, {"type": "null"}]}}},
+    "EvidenceChain": {
+      "type": "object", "additionalProperties": false,
+      "required": ["chain_id", "anchor", "claim_kind", "completeness", "rule_profile_ref", "nodes", "edges", "locator", "missing_link_codes", "m07_instruction"],
+      "properties": {"chain_id": {"$ref": "#/$defs/Text"}, "anchor": {"$ref": "#/$defs/ExactRef"}, "claim_kind": {"enum": ["PDF_CITATION", "MONGO_RECORD", "SEMANTIC_FACT", "VECTOR_CHUNK", "GRAPH_NODE", "GRAPH_RELATION", "CATALOG_METADATA"]}, "completeness": {"enum": ["COMPLETE", "PARTIAL", "MISSING"]}, "rule_profile_ref": {"$ref": "#/$defs/VersionedRef"}, "nodes": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Node"}}, "edges": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Edge"}}, "locator": {"oneOf": [{"$ref": "#/$defs/Locator"}, {"type": "null"}]}, "missing_link_codes": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"type": "string", "maxLength": 128}}, "m07_instruction": {"enum": ["USE_COMPLETE_SUPPORT", "USE_PARTIAL_TRACE", "DO_NOT_SUPPORT_ASSERTION"]}}
+    },
+    "CatalogItem": {
+      "type": "object", "additionalProperties": false,
+      "required": ["object_ref", "organization_id", "scope_key", "manifest_ref", "artifact_ref", "producer_ref", "classification", "completeness", "safe_metadata"],
+      "properties": {"object_ref": {"$ref": "#/$defs/ExactRef"}, "organization_id": {"$ref": "#/$defs/Text"}, "scope_key": {"$ref": "#/$defs/Text"}, "manifest_ref": {"$ref": "#/$defs/ExactRef"}, "artifact_ref": {"$ref": "#/$defs/ExactRef"}, "producer_ref": {"$ref": "#/$defs/VersionedRef"}, "classification": {"enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]}, "completeness": {"enum": ["COMPLETE", "PARTIAL"]}, "safe_metadata": {"type": "object", "maxProperties": 32, "additionalProperties": {"type": ["string", "integer", "number", "boolean", "null"]}}}
+    },
+    "SafeError": {"type": "object", "additionalProperties": false, "required": ["code", "retryability", "owner_category"], "properties": {"code": {"type": "string", "pattern": "^L4-M06-[A-Z0-9-]+$", "maxLength": 128}, "retryability": {"enum": ["NOT_RETRYABLE", "RETRY_AFTER_CONTEXT_CHANGE", "RETRY_AFTER_DEPENDENCY_READY"]}, "owner_category": {"enum": ["L4_M01", "L4_M02", "L4_M06", "L4_M08", "L3_M04", "PLATFORM"]}, "safe_detail_code": {"type": "string", "maxLength": 128}}}
+  }
+}

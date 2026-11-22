@@ -1,0 +1,27 @@
+{
+  "contract": "data-platform.l4.m06.snapshot-authority-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-current-1",
+  "correlation_id": "corr-current-1",
+  "operation": "RESOLVE_CURRENT",
+  "status": "SUCCEEDED",
+  "policy_ref": {"id": "policy-support", "version": 7, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "binding": {
+    "binding_ref": "binding-v2",
+    "organization_id": "org-a",
+    "scope_key": "run-lineage-1",
+    "selector_mode": "CURRENT",
+    "manifest_id": "manifest-v2",
+    "manifest_version": 2,
+    "manifest_checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "receipt_id": "receipt-v2",
+    "receipt_checksum": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "eligibility": "SERVING_ELIGIBLE",
+    "head_token": "head-token-v2",
+    "store_projection_versions": {"L3-M01": 2, "L3-M02": 2, "L3-M03": 2},
+    "attestation_ref": "head-attestation-v2"
+  },
+  "safe_error": null,
+  "attempt_count": 1,
+  "port_call_count": 1
+}

@@ -1,0 +1,20 @@
+{
+  "contract": "data-platform.l4.m06.metadata-lineage-result.v1",
+  "schema_version": "1.0",
+  "request_id": "req-catalog-1",
+  "correlation_id": "corr-catalog-1",
+  "plan_id": "plan-2",
+  "step_id": "step-catalog-1",
+  "operation": "READ_CATALOG",
+  "status": "POLICY_FILTER_UNSUPPORTED",
+  "policy_ref": {"id": "policy-support", "version": 7, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "binding_ref": "binding-v2",
+  "catalog_items": [],
+  "chains": [],
+  "next_cursor": null,
+  "warning_code": "L4-M06-POLICY-FILTER-UNSUPPORTED",
+  "safe_error": {"code": "L4-M06-POLICY-FILTER-UNSUPPORTED", "retryability": "RETRY_AFTER_DEPENDENCY_READY", "owner_category": "L3_M04", "safe_detail_code": "DOCUMENT_TYPE_PRE_READ_FILTER_MISSING"},
+  "attempt_count": 0,
+  "port_call_count": 0,
+  "page_count": 0
+}
