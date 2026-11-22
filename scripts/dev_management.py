@@ -25,9 +25,13 @@ PROCESS_LOG_ROOT = ROOT / ".runtime" / "logs"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
 LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
-# 8 Layer 2 + 11 Layer 3 solo workers. Layer 3 routes are latency-bound (~45 ms per Supabase
-# round trip), so they scale with consumers; peak Redis clients stay ~82 of 256.
-MAX_LOCAL_WORKER_PROCESSES = 20
+# 8 Layer 2 + 6 Layer 3 solo workers. Every solo worker is a full Python process (~230 MB
+# resident, ~0.2 GB committed with OpenBLAS pinned to one thread in data_platform/__init__),
+# so the cap is set by a 16 GB development machine, not by Redis: 19 workers with the old
+# ~0.7 GB commit each exhausted its commit limit (MemoryError in large Mongo routes). M01
+# semantic routes travel in bundles of 100, so 4 store consumers keep Layer 3 throughput.
+# Peak Redis clients stay ~62 of 256.
+MAX_LOCAL_WORKER_PROCESSES = 16
 SUPABASE_SESSION_POOLER_PORT = "5432"
 SUPABASE_TRANSACTION_POOLER_PORT = "6543"
 LAUNCHER_DATABASE_KEYS = frozenset(
@@ -79,13 +83,13 @@ LOCAL_WORKER_GROUPS: tuple[tuple[str, str, int], ...] = (
     ("maintenance", "layer2.maintenance.v1,layer2.recovery.v1", 1),
     # L3-M04 coordination (route results, outbox relay, sync, heads) on its own consumers so
     # store work never starves it; results and the relay are safe to run concurrently.
-    ("layer3_control", "layer3.m04.v1", 3),
+    ("layer3_control", "layer3.m04.v1", 2),
     # Store route queues (M01 curated, M02 vector, M03 graph). A queue whose store is not
     # composed simply stays empty; M04 holds such routes.
     (
         "layer3",
         "layer3.m01.routes.v1,layer3.m02.routes.v1,layer3.m03.routes.v1,layer3.materialization.v1",
-        8,
+        4,
     ),
 )
 
