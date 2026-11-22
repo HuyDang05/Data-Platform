@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, insert, select, update
+from sqlalchemy import and_, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -166,23 +166,36 @@ class SqlVisibilityRepository:
                 )
                 if getattr(result, "rowcount", 0) != 1:
                     raise VisibilityConflict()
+            # Grouped by new values, chunked keys: one UPDATE per ~1000 memberships.
+            groups: dict[tuple[object, ...], list[tuple[str, str, int]]] = {}
             for membership in memberships:
-                self._session.execute(
-                    update(MEMBERSHIPS)
-                    .where(
-                        MEMBERSHIPS.c.organization_id == membership.organization_id,
-                        MEMBERSHIPS.c.manifest_id == membership.manifest_id,
-                        MEMBERSHIPS.c.manifest_version == membership.manifest_version,
-                        MEMBERSHIPS.c.item_kind == membership.item_kind,
-                        MEMBERSHIPS.c.item_id == membership.item_id,
-                        MEMBERSHIPS.c.item_version == membership.item_version,
-                    )
-                    .values(
-                        state=membership.state.value,
-                        valid_from=membership.valid_from,
-                        tombstoned_at=membership.tombstoned_at,
-                    )
+                group = (
+                    membership.organization_id,
+                    membership.manifest_id,
+                    membership.manifest_version,
+                    membership.state.value,
+                    membership.valid_from,
+                    membership.tombstoned_at,
                 )
+                groups.setdefault(group, []).append(
+                    (membership.item_kind, membership.item_id, membership.item_version)
+                )
+            for (org, manifest_id, version, state, valid_from, tomb), keys in groups.items():
+                for start in range(0, len(keys), 1000):
+                    self._session.execute(
+                        update(MEMBERSHIPS)
+                        .where(
+                            MEMBERSHIPS.c.organization_id == org,
+                            MEMBERSHIPS.c.manifest_id == manifest_id,
+                            MEMBERSHIPS.c.manifest_version == version,
+                            tuple_(
+                                MEMBERSHIPS.c.item_kind,
+                                MEMBERSHIPS.c.item_id,
+                                MEMBERSHIPS.c.item_version,
+                            ).in_(keys[start : start + 1000]),
+                        )
+                        .values(state=state, valid_from=valid_from, tombstoned_at=tomb)
+                    )
             self._session.execute(
                 insert(VISIBILITY_COMMANDS).values(
                     command_id=command_id,

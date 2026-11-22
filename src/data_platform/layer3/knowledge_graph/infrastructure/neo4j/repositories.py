@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, cast
@@ -13,6 +14,7 @@ from neo4j import ManagedTransaction, unit_of_work
 from neo4j.exceptions import Neo4jError
 
 from data_platform.layer3.knowledge_graph.domain.integrity import classify_replay, graph_root
+from data_platform.layer3.knowledge_graph.domain.relations import ALLOWED_ENDPOINTS
 from data_platform.layer3.knowledge_graph.public.v1.common import MembershipState, SafeErrorV1
 from data_platform.layer3.knowledge_graph.public.v1.read import (
     GraphEdgeV1,
@@ -35,6 +37,7 @@ from .driver import Neo4jRuntime
 from .queries import (
     ACTIVATE_MEMBERSHIPS,
     ADVANCE_PROJECTION,
+    DEFERRED_OUTCOMES,
     MANIFEST_MATERIALIZED,
     NEIGHBORS,
     PINNED_VISIBLE,
@@ -44,8 +47,10 @@ from .queries import (
     READ_PROJECTION,
     READ_RELATION_DETAILS,
     READ_VISIBILITY_COMMAND,
+    RESOLVE_DEFERRED,
     RETIRE_CURRENT_MEMBERSHIPS,
     REVOKE_MEMBERSHIPS,
+    UPSERT_DEFERRED_RELATIONS,
     UPSERT_ENTITIES,
     UPSERT_MANIFEST,
     UPSERT_MEMBERSHIPS,
@@ -54,6 +59,8 @@ from .queries import (
     WRITE_VISIBILITY_COMMAND,
     path_query,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -138,7 +145,7 @@ class InMemoryGraphRepository:
                         safe_message="stable entity type is immutable",
                     ),
                 )
-        count = len(page.entities) + len(page.relations) + len(page.semantic_bindings)
+        count = page.item_count
         root = graph_root(page.model_dump(mode="json"))
         receipt = GraphPageReceiptV1(
             organization_id=page.organization_id,
@@ -434,6 +441,32 @@ class Neo4jGraphRepository:
             relations,
             "relation",
         )
+        if page.deferred_relations:
+            _require_rows(
+                transaction.run(
+                    UPSERT_DEFERRED_RELATIONS,
+                    rows=[
+                        {
+                            "relation_id": relation.relation_id,
+                            "relation_type": relation.relation_type,
+                            "relation_version": relation.relation_version,
+                            "relation_checksum": relation.relation_checksum,
+                            "source_stable_id": relation.source_stable_id,
+                            "target_stable_id": relation.target_stable_id,
+                            "materialized_checksum": relation.materialized_checksum,
+                            "evidence_root": relation.evidence.evidence_root,
+                        }
+                        for relation in page.deferred_relations
+                    ],
+                    scope_key=page.scope_key,
+                    manifest_id=page.manifest_id,
+                    manifest_version=page.manifest_version,
+                    manifest_checksum=page.manifest_checksum,
+                    **org,
+                ),
+                {item.relation_id: item.relation_checksum for item in page.deferred_relations},
+                "deferred relation",
+            )
         memberships = [
             {"object_key": key, "object_kind": "ENTITY_VERSION", "object_checksum": checksum}
             for key, checksum in entities.items()
@@ -455,7 +488,7 @@ class Neo4jGraphRepository:
             "membership",
         )
         root = graph_root(page.model_dump(mode="json"))
-        count = len(page.entities) + len(page.relations) + len(page.semantic_bindings)
+        count = page.item_count
         transaction.run(
             WRITE_PAGE_RECEIPT,
             organization_id=page.organization_id,
@@ -560,7 +593,9 @@ class Neo4jGraphRepository:
         if advanced is None:
             return _stale(version, "STALE_PROJECTION", retryable=True)
         changed = 0
+        deferred: dict[str, int] = {}
         if command.action == "ACTIVATE":
+            deferred = _resolve_deferred(transaction, command)
             for query in (RETIRE_CURRENT_MEMBERSHIPS, ACTIVATE_MEMBERSHIPS):
                 record = transaction.run(query, manifest_id=command.manifest_id, **keys)
                 changed += int(record.single(strict=True)["changed"])
@@ -575,7 +610,17 @@ class Neo4jGraphRepository:
             command_checksum=command.command_checksum,
             projection_version=projection_version,
             changed_membership_count=changed,
+            deferred_resolved=deferred.get("RESOLVED", 0),
+            deferred_skipped_outside_manifest=deferred.get("SKIPPED_OUTSIDE_MANIFEST", 0),
+            deferred_skipped_endpoint_type=deferred.get("SKIPPED_ENDPOINT_TYPE", 0),
         ).single(strict=True)
+        if deferred:
+            LOGGER.info(
+                "l3_m03_deferred_relations manifest=%s@%s %s",
+                command.manifest_id,
+                command.manifest_version,
+                ",".join(f"{state}={count}" for state, count in sorted(deferred.items())),
+            )
         return GraphVisibilityResultV1(
             status="APPLIED",
             projection_version=projection_version,
@@ -761,6 +806,28 @@ class Neo4jGraphRepository:
 
 class _GraphIntegrityError(Exception):
     """A membership points at a version that is not stored; never retried as transient."""
+
+
+def _resolve_deferred(
+    transaction: ManagedTransaction, command: GraphVisibilityCommandV1
+) -> dict[str, int]:
+    """Turn the manifest's deferred cross-batch relations into relations, or record a skip."""
+    keys: dict[str, Any] = {
+        "organization_id": command.organization_id,
+        "scope_key": command.scope_key,
+        "manifest_id": command.manifest_id,
+        "manifest_version": command.manifest_version,
+        "manifest_checksum": command.manifest_checksum,
+    }
+    allowed = [
+        {"relation_type": kind.value, "source_type": ends[0].value, "target_type": ends[1].value}
+        for kind, ends in ALLOWED_ENDPOINTS.items()
+    ]
+    transaction.run(RESOLVE_DEFERRED, allowed=allowed, **keys).consume()
+    return {
+        str(record["state"]): int(record["count"])
+        for record in transaction.run(DEFERRED_OUTCOMES, **keys)
+    }
 
 
 def _require_rows(result: Any, expected: dict[str, str], kind: str) -> None:

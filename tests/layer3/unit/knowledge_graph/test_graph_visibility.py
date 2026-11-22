@@ -62,6 +62,9 @@ class Tx:
         self.manifest_found = manifest_found
         self.command: dict[str, Any] | None = None
         self.ran: list[str] = []
+        self.deferred: list[dict[str, Any]] = []
+        self.receipt: dict[str, Any] = {}
+        self.resolve_params: dict[str, Any] = {}
 
     def run(self, query: str, **params: Any) -> Any:
         name = next(key for key in dir(queries) if getattr(queries, key) is query)
@@ -83,13 +86,26 @@ class Tx:
         elif name in {"RETIRE_CURRENT_MEMBERSHIPS", "ACTIVATE_MEMBERSHIPS", "REVOKE_MEMBERSHIPS"}:
             record = {"changed": 3}
         elif name == "WRITE_VISIBILITY_COMMAND":
+            self.receipt = params
             record = {"projection_version": params["projection_version"]}
+        elif name == "RESOLVE_DEFERRED":
+            self.resolve_params = params
+            record = {"resolved": 2}
+        elif name == "DEFERRED_OUTCOMES":
+            return _Result(None, rows=self.deferred)
         return _Result(record)
 
 
 class _Result:
-    def __init__(self, record: Any) -> None:
+    def __init__(self, record: Any, rows: list[dict[str, Any]] | None = None) -> None:
         self._record = record
+        self._rows = rows or []
+
+    def __iter__(self) -> Any:
+        return iter(self._rows)
+
+    def consume(self) -> None:
+        return None
 
     def single(self, strict: bool = False) -> Any:
         if strict and self._record is None:
@@ -128,8 +144,10 @@ def test_neo4j_activation_is_a_projection_cas_with_membership_swap() -> None:
         5,
         6,
     )
-    assert tx.ran[-4:] == [
+    assert tx.ran[-6:] == [
         "ADVANCE_PROJECTION",
+        "RESOLVE_DEFERRED",  # cross-batch relations resolve before the membership swap
+        "DEFERRED_OUTCOMES",
         "RETIRE_CURRENT_MEMBERSHIPS",
         "ACTIVATE_MEMBERSHIPS",
         "WRITE_VISIBILITY_COMMAND",
@@ -168,3 +186,24 @@ def test_neo4j_replayed_command_is_unchanged_or_rejected_on_checksum_drift() -> 
     assert _apply(tx, _command()).status == "UNCHANGED"
     drift = _apply(tx, _command(command_checksum="f" * 64))
     assert (drift.status, drift.error.code) == ("REJECTED", "COMMAND_CHECKSUM_CONFLICT")
+
+
+def test_activation_records_resolved_and_skipped_cross_batch_relations() -> None:
+    tx = Tx(projection={"version": 4, "manifest_version": 1})
+    tx.deferred = [
+        {"state": "RESOLVED", "count": 7},
+        {"state": "SKIPPED_OUTSIDE_MANIFEST", "count": 2},
+        {"state": "SKIPPED_ENDPOINT_TYPE", "count": 1},
+    ]
+    assert _apply(tx, _command()).status == "APPLIED"
+    assert (
+        tx.receipt["deferred_resolved"],
+        tx.receipt["deferred_skipped_outside_manifest"],
+        tx.receipt["deferred_skipped_endpoint_type"],
+    ) == (7, 2, 1)
+    allowed = {
+        (a["relation_type"], a["source_type"], a["target_type"])
+        for a in tx.resolve_params["allowed"]
+    }
+    assert ("PLACED", "CUSTOMER", "ORDER") in allowed  # the same allowlist as same-batch pages
+    assert ("MENTIONS", "DOCUMENT_MENTION", "ORDER") not in allowed

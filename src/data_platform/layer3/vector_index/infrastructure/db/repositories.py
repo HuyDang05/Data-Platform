@@ -341,8 +341,12 @@ class SqlVectorRepository:
             self._session.rollback()
             raise
         except IntegrityError as error:
+            # Differing checksums are caught by the read-before-insert comparison above, so a
+            # unique violation here is a concurrent writer inserting the same shared row (e.g.
+            # the manifest binding of a new manifest). That is retryable: the retry reads the
+            # row and compares it. Treating it as a conflict poisoned the artifact forever.
             self._session.rollback()
-            raise IntegrityConflict("concurrent or conflicting immutable write") from error
+            raise RetryableStoreError() from error
         except OperationalError as error:
             self._session.rollback()
             raise RetryableStoreError() from error

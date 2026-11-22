@@ -18,13 +18,16 @@ from typing import Any, cast
 from celery import Celery
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.layer2.semantic_enrichment.public.v1 import SemanticArtifactLookupRequestV1
 from data_platform.layer3.composition import Layer3Composition, build_layer3_composition
 from data_platform.layer3.curated_store.application.materialize_route import (
+    MaterializeCuratedBundle,
     MaterializeCuratedRoute,
 )
 from data_platform.layer3.curated_store.composition import compose_curated_store
 from data_platform.layer3.curated_store.infrastructure.adapters.layer2_pages import (
     Layer2CuratedPageSource,
+    is_m05_relation_projection,
 )
 from data_platform.layer3.curated_store.infrastructure.adapters.m04_metadata import (
     M04ReferenceValidationAdapter,
@@ -99,6 +102,8 @@ from data_platform.layer3.workers.routes import (
     CeleryRoutePublisher,
     RouteExecutor,
     celery_route_result_reporter,
+    celery_route_results_reporter,
+    register_store_bundle_task,
     register_store_route_task,
 )
 
@@ -196,6 +201,41 @@ def curated_cursor_key(catalog_secret: bytes) -> bytes:
     return hmac.new(catalog_secret, CURATED_CURSOR_CONTEXT, sha256).digest()
 
 
+def m05_projection_claims(lookup: Any | None) -> Any | None:
+    """Planning filter: SEMANTIC_ARTIFACTS entries that only project an L2-M05 relation.
+
+    One bulk L2-M06 read per planning batch; those entries get no M01 route (the relation is
+    already curated by the ENTITY_RESOLUTION route and materialized in the L3-M03 graph).
+    """
+    if lookup is None or not hasattr(lookup, "lookup_artifacts"):
+        return None
+
+    def unrouted(job: Any, entries: tuple[Any, ...]) -> frozenset[tuple[str, str, int]]:
+        semantic = [e for e in entries if e.group_kind == "SEMANTIC_ARTIFACTS"]
+        if not semantic:
+            return frozenset()
+        found = lookup.lookup_artifacts(
+            job.organization_id,
+            [
+                SemanticArtifactLookupRequestV1(
+                    organization_id=job.organization_id,
+                    consumer_module="L3-M01",
+                    artifact_id=entry.artifact_id,
+                    checksum=entry.artifact_checksum,
+                )
+                for entry in semantic
+            ],
+        )
+        return frozenset(
+            entry.key
+            for entry in semantic
+            if not isinstance(found.get(entry.artifact_id, "missing"), str)
+            and is_m05_relation_projection(found[entry.artifact_id].artifact)
+        )
+
+    return unrouted
+
+
 def _register(
     celery: Celery,
     publisher: CeleryRoutePublisher,
@@ -218,8 +258,8 @@ def _curated(
     cursor_key: bytes | None,
     runtime: Layer3Runtime,
     sessions: Any | None,
-) -> tuple[Any, Any] | None:
-    """Returns ``(session_factory, executor)`` when M01 can be composed."""
+) -> tuple[Any, Any, Any] | None:
+    """Returns ``(session_factory, executor, bundle_executor)`` when M01 is composed."""
     if not settings.enable_layer3_curated_runtime:
         runtime.stores["L3-M01"] = "NOT_CONFIGURED"
         return None
@@ -250,9 +290,19 @@ def _curated(
         entities=readers.entity_batch,
         semantics=readers.semantic_lookup,
     )
-    executor = MaterializeCuratedRoute(source, store.write, RouteAuthorityAdapter(authority))
+    route_authority = RouteAuthorityAdapter(authority)
+    executor = MaterializeCuratedRoute(source, store.write, route_authority, carry=store.carry)
+    bundle = None
+    if store.bundle is not None:
+        bundle = MaterializeCuratedBundle(
+            executor,
+            source,
+            route_authority,
+            write_many=store.bundle.write_many,
+            carry_many=store.bundle.carry_many,
+        )
     runtime.visibility.append(CuratedStoreVisibility(sessions, store.visibility))
-    return sessions, executor
+    return sessions, executor, bundle
 
 
 def _graph(
@@ -400,6 +450,7 @@ def build_layer3_runtime(
         store_visibility=runtime.visibility,
         store_health=runtime.store_health,
         settings=CoordinationSettings(disabled_stores=disabled_stores(settings)),
+        unrouted_entries=m05_projection_claims(layer2_readers.semantic_lookup),
     )
     if catalog_runtime.engine is not None:
         runtime._engines.append(catalog_runtime.engine)
@@ -424,6 +475,14 @@ def build_layer3_runtime(
     vector, vector_execute = _vector(settings, metadata, layer2_readers, runtime, vector_runtime)
     if curated is not None:
         _register(celery, publisher, runtime, "L3-M01", curated[1].execute)
+        if curated[2] is not None:
+            register_store_bundle_task(
+                celery,
+                "L3-M01",
+                curated[2].execute,
+                report=celery_route_results_reporter(celery),
+            )
+            publisher.enable_bundles("L3-M01")
     if vector_execute is not None:
         _register(celery, publisher, runtime, "L3-M02", vector_execute)
     if graph_execute is not None:

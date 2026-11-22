@@ -138,6 +138,7 @@ class WriteCuratedPage:
             artifact = self._repository.get_artifact(
                 request.organization_id, request.artifact_id, request.artifact_version
             )
+            known = artifact is not None
             if artifact is None:
                 artifact = CuratedArtifactVersion(
                     request.organization_id,
@@ -151,8 +152,17 @@ class WriteCuratedPage:
                 )
             else:
                 owner_checksum_binding(artifact.artifact_checksum, request.artifact_checksum)
-            committed = self._repository.commit_page(artifact, receipt, request)
-            result = self._result(
+            committed = self._repository.commit_page(
+                artifact,
+                receipt,
+                request,
+                artifact_exists=known,
+                # Recorded inside the page transaction, so the audit row commits with it.
+                before_commit=lambda counts: self._append_audit(
+                    request, "COMMITTED", counts.inserted_count, counts.unchanged_count
+                ),
+            )
+            return self._result(
                 request,
                 status="COMMITTED",
                 item_root=item_root,
@@ -160,10 +170,6 @@ class WriteCuratedPage:
                 unchanged=committed.unchanged_count,
                 committed_at=committed_at,
             )
-            self._append_audit(
-                request, "COMMITTED", committed.inserted_count, committed.unchanged_count
-            )
-            return result
         except Exception as error:
             code = getattr(error, "code", "L3-M01-RETRYABLE-STORE")
             allowed = {

@@ -5,7 +5,9 @@ validated against the job's REFERENCE receipt (issued when planning ends), never
 completion receipt, which only exists after every store has verified its routes.
 """
 
-from collections.abc import Callable, Iterator
+import threading
+from collections import OrderedDict
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -30,6 +32,9 @@ from .db.models import (
 )
 
 _CHUNK = 1000
+_REFERENCE_KINDS = ("EVIDENCE", "SOURCE", "CLASSIFICATION")
+_MEMO_RECEIPTS = 8
+_MEMO_IDS_PER_RECEIPT = 200_000
 
 
 class CatalogAuthorityClient:
@@ -41,6 +46,30 @@ class CatalogAuthorityClient:
     ) -> None:
         self._source = sessions
         self._clock = clock or (lambda: datetime.now(UTC))
+        # References this process registered (committed) per ISSUED receipt. A page writer
+        # validates exactly the references its route registered a moment before, so that
+        # answer is known without another round trip; anything else still asks the database.
+        self._registered: OrderedDict[tuple[str, str, str], tuple[str, set[str]]] = OrderedDict()
+        self._memo_lock = threading.Lock()
+
+    def _remember(self, key: tuple[str, str, str], root: str, ids: set[str]) -> None:
+        with self._memo_lock:
+            entry = self._registered.get(key)
+            if entry is None or entry[0] != root:
+                entry = (root, set())
+            entry[1].update(ids)
+            if len(entry[1]) > _MEMO_IDS_PER_RECEIPT:
+                self._registered.pop(key, None)
+                return
+            self._registered[key] = entry
+            self._registered.move_to_end(key)
+            while len(self._registered) > _MEMO_RECEIPTS:
+                self._registered.popitem(last=False)
+
+    def _known(self, key: tuple[str, str, str], root: str, wanted: set[str]) -> bool:
+        with self._memo_lock:
+            entry = self._registered.get(key)
+            return entry is not None and entry[0] == root and wanted <= entry[1]
 
     @contextmanager
     def _tx(self) -> Iterator[Session]:
@@ -93,6 +122,9 @@ class CatalogAuthorityClient:
                 "safe_code": code,
             }
 
+        memo_key = (organization_id, receipt_id, receipt_checksum)
+        if self._known(memo_key, reference_set_root, set(reference_ids)):
+            return answer(tuple(sorted(set(reference_ids))), None)
         with self._tx() as session:
             receipt = self._reference_receipt(
                 session, organization_id, receipt_id, receipt_checksum
@@ -129,10 +161,31 @@ class CatalogAuthorityClient:
         The receipt root stays the declared root; late references are ``declared=False``.
         ``kind`` labels them (EVIDENCE, SOURCE, CLASSIFICATION); only evidence gets a pointer.
         """
-        if kind not in {"EVIDENCE", "SOURCE", "CLASSIFICATION"}:
+        if kind not in _REFERENCE_KINDS:
             raise ValueError("INVALID_REFERENCE_KIND")
-        if any(not value or len(value) > 512 for value in evidence_ids):
+        return self.register_references(
+            organization_id=organization_id,
+            receipt_id=receipt_id,
+            receipt_checksum=receipt_checksum,
+            references={kind: evidence_ids},
+        )
+
+    def register_references(
+        self,
+        *,
+        organization_id: str,
+        receipt_id: str,
+        receipt_checksum: str,
+        references: Mapping[str, tuple[str, ...]],
+    ) -> int:
+        """``register_evidence`` for several reference kinds in ONE transaction."""
+        if any(kind not in _REFERENCE_KINDS for kind in references):
+            raise ValueError("INVALID_REFERENCE_KIND")
+        if any(not value or len(value) > 512 for ids in references.values() for value in ids):
             raise ValueError("INVALID_EVIDENCE_ID")
+        wanted = {kind: sorted(set(ids)) for kind, ids in references.items() if ids}
+        if not wanted:
+            return 0
         now = self._clock()
         with self._tx() as session:
             receipt = self._reference_receipt(
@@ -140,7 +193,7 @@ class CatalogAuthorityClient:
             )
             if receipt is None:
                 raise LookupError("REFERENCE_RECEIPT_NOT_FOUND")
-            unique = sorted(set(evidence_ids))
+            evidence = wanted.get("EVIDENCE", [])
             insert_ignore(
                 session,
                 EVIDENCE,
@@ -160,9 +213,11 @@ class CatalogAuthorityClient:
                         "state": "REFERENCED",
                         "missing_codes": [],
                     }
-                    for value in (unique if kind == "EVIDENCE" else ())
+                    for value in evidence
                 ],
             )
+            # One reference id may be registered under several kinds; the first kind wins
+            # exactly as the per-kind calls did (insert-ignore on the job reference key).
             insert_ignore(
                 session,
                 JOB_REFERENCES,
@@ -175,10 +230,16 @@ class CatalogAuthorityClient:
                         "declared": False,
                         "registered_at": now,
                     }
-                    for value in unique
+                    for kind in _REFERENCE_KINDS
+                    for value in wanted.get(kind, ())
                 ],
             )
-        return len(unique)
+        self._remember(
+            (organization_id, receipt_id, receipt_checksum),
+            str(receipt["reference_root"]),
+            {value for ids in wanted.values() for value in ids},
+        )
+        return sum(len(ids) for ids in wanted.values())
 
     def read_reference_receipt(self, *, organization_id: str, job_id: str) -> dict[str, Any] | None:
         with self._tx() as session:

@@ -229,3 +229,56 @@ def test_catalog_runtime_needs_the_exact_head() -> None:
 
     assert CATALOG_HEAD == "l3m04_0002"
     assert catalog_head(create_engine("sqlite://")) is None  # no schema → NOT_MIGRATED
+
+
+def test_bundles_publish_only_to_stores_that_accept_them() -> None:
+    from data_platform.layer3.metadata_lineage.application.commands import ROUTE_BUNDLE_EVENT
+    from data_platform.layer3.workers.routes import STORE_BUNDLE_TASKS
+
+    celery = MagicMock()
+    publisher = CeleryRoutePublisher(celery)
+    publisher.enable("L3-M01")
+    bundle = {"target_module": "L3-M01", "routes": [_route().model_dump(mode="json")]}
+    with pytest.raises(StoreNotRegistered):  # deferred until the bundle task exists
+        publisher(ROUTE_BUNDLE_EVENT, bundle)
+    publisher.enable_bundles("L3-M01")
+    publisher(ROUTE_BUNDLE_EVENT, bundle)
+    task = STORE_BUNDLE_TASKS["L3-M01"]
+    celery.send_task.assert_called_once_with(
+        task.task_name, args=[bundle], queue=task.queue, ignore_result=True
+    )
+    with pytest.raises(ValueError):
+        publisher.enable_bundles("L3-M03")
+
+
+def test_bundle_task_reports_all_results_at_once_and_continues_partial_routes_alone() -> None:
+    from data_platform.layer3.workers.routes import register_store_bundle_task
+
+    celery = Celery("t", set_as_current=False)
+    reported: list[list[RouteResultV1]] = []
+    first, second = _route(), _route().model_copy(update={"route_id": "9" * 64})
+
+    def execute(routes: list[MaterializationRouteV1]) -> list[Any]:
+        return [Run("COMPLETED", _verified(routes[0])), Run("PARTIAL", None)]
+
+    task = register_store_bundle_task(celery, "L3-M01", execute, report=reported.append)
+    celery.send_task = MagicMock()  # type: ignore[method-assign]
+    raw = {
+        "target_module": "L3-M01",
+        "routes": [
+            first.model_dump(mode="json"),
+            second.model_dump(mode="json"),
+            _route("L3-M03").model_dump(mode="json"),  # foreign: rejected, never executed
+            {"bad": 1},
+        ],
+    }
+    summary = celery.tasks[task.task_name].run(raw)
+    assert summary == {"routes": 2, "statuses": {"COMPLETED": 1, "PARTIAL": 1}, "continued": 1}
+    assert reported == [[_verified(first)]]
+    single = STORE_ROUTE_TASKS["L3-M01"]
+    celery.send_task.assert_called_once_with(
+        single.task_name,
+        args=[second.model_dump(mode="json")],
+        queue=single.queue,
+        ignore_result=True,
+    )

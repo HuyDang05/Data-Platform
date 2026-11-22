@@ -17,9 +17,16 @@ from typing import Any, Protocol
 from celery import Celery
 from pydantic import ValidationError
 
-from data_platform.layer3.metadata_lineage.application.commands import ROUTE_DISPATCH_EVENT
+from data_platform.layer3.metadata_lineage.application.commands import (
+    ROUTE_BUNDLE_EVENT,
+    ROUTE_DISPATCH_EVENT,
+)
 from data_platform.layer3.metadata_lineage.public.v1 import MaterializationRouteV1, RouteResultV1
-from data_platform.layer3.metadata_lineage.workers.tasks import M04_QUEUE, ROUTE_RESULT_TASK
+from data_platform.layer3.metadata_lineage.workers.tasks import (
+    M04_QUEUE,
+    ROUTE_RESULT_TASK,
+    ROUTE_RESULTS_TASK,
+)
 
 LOGGER = logging.getLogger("data_platform.layer3.workers.routes")
 
@@ -36,6 +43,10 @@ STORE_ROUTE_TASKS: dict[str, StoreRouteTask] = {
     "L3-M02": StoreRouteTask("L3-M02", "layer3.m02.route.v1", "layer3.m02.routes.v1"),
     "L3-M03": StoreRouteTask("L3-M03", "layer3.m03.route.v1", "layer3.m03.routes.v1"),
 }
+#: Stores that accept route bundles (many single-page routes in one task).
+STORE_BUNDLE_TASKS: dict[str, StoreRouteTask] = {
+    "L3-M01": StoreRouteTask("L3-M01", "layer3.m01.route-bundle.v1", "layer3.m01.routes.v1"),
+}
 ROUTE_TASK_PAYLOAD = "data-platform.l3.m04.materialization-route.v1"
 
 
@@ -50,7 +61,9 @@ class RouteRun(Protocol):
 
 
 RouteExecutor = Callable[[MaterializationRouteV1], RouteRun]
+BundleExecutor = Callable[[list[MaterializationRouteV1]], list[Any]]
 RouteResultReporter = Callable[[RouteResultV1], None]
+RouteResultsReporter = Callable[[list[RouteResultV1]], None]
 
 
 class StoreNotRegistered(RuntimeError):
@@ -65,6 +78,12 @@ class CeleryRoutePublisher:
     def __init__(self, celery: Celery) -> None:
         self._celery = celery
         self._enabled: set[str] = set()
+        self._bundles: set[str] = set()
+
+    def enable_bundles(self, store_module: str) -> None:
+        if store_module not in STORE_BUNDLE_TASKS:
+            raise ValueError("store does not accept route bundles")
+        self._bundles.add(store_module)
 
     def enable(self, store_module: str) -> None:
         if store_module not in STORE_ROUTE_TASKS:
@@ -76,11 +95,19 @@ class CeleryRoutePublisher:
         return frozenset(self._enabled)
 
     def __call__(self, event_type: str, payload: Mapping[str, Any]) -> None:
-        if event_type != ROUTE_DISPATCH_EVENT:
+        if event_type not in {ROUTE_DISPATCH_EVENT, ROUTE_BUNDLE_EVENT}:
             raise ValueError("unsupported Layer 3 outbox event")
         target = str(payload.get("target_module"))
         if target not in self._enabled:
             raise StoreNotRegistered(target)
+        if event_type == ROUTE_BUNDLE_EVENT:
+            if target not in self._bundles:
+                raise StoreNotRegistered(target)  # the outbox row is deferred, never dropped
+            bundle = STORE_BUNDLE_TASKS[target]
+            self._celery.send_task(
+                bundle.task_name, args=[dict(payload)], queue=bundle.queue, ignore_result=True
+            )
+            return
         task = STORE_ROUTE_TASKS[target]
         self._celery.send_task(
             task.task_name, args=[dict(payload)], queue=task.queue, ignore_result=True
@@ -97,6 +124,84 @@ def celery_route_result_reporter(celery: Celery) -> RouteResultReporter:
         )
 
     return report
+
+
+def celery_route_results_reporter(celery: Celery) -> RouteResultsReporter:
+    def report(results: list[RouteResultV1]) -> None:
+        if results:
+            celery.send_task(
+                ROUTE_RESULTS_TASK,
+                args=[[result.model_dump(mode="json") for result in results]],
+                queue=M04_QUEUE,
+                ignore_result=True,
+            )
+
+    return report
+
+
+def register_store_bundle_task(
+    celery: Celery,
+    store_module: str,
+    execute: BundleExecutor,
+    *,
+    report: RouteResultsReporter,
+    max_retries: int = 5,
+) -> StoreRouteTask:
+    """Register the store's bundle task: one message, many routes, one results message."""
+    if store_module not in STORE_BUNDLE_TASKS:
+        raise ValueError("store does not accept route bundles")
+    task = STORE_BUNDLE_TASKS[store_module]
+    single = STORE_ROUTE_TASKS[store_module]
+
+    @celery.task(  # type: ignore[untyped-decorator]
+        name=task.task_name,
+        shared=False,
+        queue=task.queue,
+        acks_late=True,
+        ignore_result=True,
+        autoretry_for=(Exception,),
+        retry_backoff=True,
+        retry_kwargs={"max_retries": max_retries},
+        # A bundle falls back to the single path route by route when needed: allow for it.
+        soft_time_limit=280.0,
+        time_limit=300.0,
+    )
+    def run_bundle(raw: Mapping[str, Any]) -> dict[str, object]:
+        routes: list[MaterializationRouteV1] = []
+        rejected = 0
+        for item in raw.get("routes", ()) or ():
+            try:
+                route = MaterializationRouteV1.model_validate(item)
+            except ValidationError:
+                rejected += 1
+                continue
+            if route.target_module != store_module:
+                rejected += 1
+                continue
+            routes.append(route)
+        if rejected:
+            LOGGER.warning("l3_bundle_routes_rejected store=%s count=%s", store_module, rejected)
+        runs = execute(routes)
+        results: list[RouteResultV1] = []
+        continued = 0
+        for route, run in zip(routes, runs, strict=True):
+            if run.status == "PARTIAL":  # resumes alone from its checkpoint
+                celery.send_task(
+                    single.task_name,
+                    args=[route.model_dump(mode="json")],
+                    queue=single.queue,
+                    ignore_result=True,
+                )
+                continued += 1
+            elif run.result is not None:
+                results.append(run.result)
+        report(results)
+        statuses: dict[str, int] = {}
+        for run in runs:
+            statuses[run.status] = statuses.get(run.status, 0) + 1
+        return {"routes": len(routes), "statuses": statuses, "continued": continued}
+
+    return task
 
 
 def register_store_route_task(
@@ -153,13 +258,18 @@ def register_store_route_task(
 
 __all__ = [
     "ROUTE_TASK_PAYLOAD",
+    "STORE_BUNDLE_TASKS",
     "STORE_ROUTE_TASKS",
+    "BundleExecutor",
     "CeleryRoutePublisher",
     "RouteExecutor",
     "RouteResultReporter",
+    "RouteResultsReporter",
     "RouteRun",
     "StoreNotRegistered",
     "StoreRouteTask",
     "celery_route_result_reporter",
+    "celery_route_results_reporter",
+    "register_store_bundle_task",
     "register_store_route_task",
 ]

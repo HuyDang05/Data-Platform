@@ -43,6 +43,24 @@ class GraphRelationV1(StrictContract):
     evidence: EvidencePointerV1
 
 
+class GraphDeferredRelationV1(StrictContract):
+    """A relation with an endpoint outside its source batch.
+
+    It is stored with the manifest and resolved when the manifest is activated, once every batch
+    of the manifest is materialized: it becomes a relation if both endpoints are members of the
+    manifest with an allowed type pair, otherwise it is recorded as skipped (never coerced).
+    """
+
+    relation_id: NonEmptyString
+    relation_version: int = Field(ge=1)
+    relation_checksum: Sha256
+    relation_type: RelationType
+    source_stable_id: NonEmptyString
+    target_stable_id: NonEmptyString
+    materialized_checksum: Sha256
+    evidence: EvidencePointerV1
+
+
 class SemanticBindingV1(StrictContract):
     artifact_id: NonEmptyString
     logical_id: NonEmptyString
@@ -76,10 +94,22 @@ class GraphWritePageV1(StrictContract):
     entities: tuple[GraphEntityV1, ...] = Field(default=(), max_length=MAX_PAGE_ITEMS)
     relations: tuple[GraphRelationV1, ...] = Field(default=(), max_length=MAX_PAGE_ITEMS)
     semantic_bindings: tuple[SemanticBindingV1, ...] = Field(default=(), max_length=MAX_PAGE_ITEMS)
+    deferred_relations: tuple[GraphDeferredRelationV1, ...] = Field(
+        default=(), max_length=MAX_PAGE_ITEMS
+    )
+
+    @property
+    def item_count(self) -> int:
+        return (
+            len(self.entities)
+            + len(self.relations)
+            + len(self.semantic_bindings)
+            + len(self.deferred_relations)
+        )
 
     @model_validator(mode="after")
     def complete_and_bounded(self) -> Self:
-        if not 1 <= len(self.entities) + len(self.relations) + len(self.semantic_bindings) <= 500:
+        if not 1 <= self.item_count <= 500:
             raise ValueError("graph page must contain 1-500 items")
         entity_types = {item.stable_id: item.entity_type for item in self.entities}
         if len(entity_types) != len(self.entities):
@@ -122,6 +152,7 @@ class GraphWritePortV1(Protocol):
 
 
 __all__ = [
+    "GraphDeferredRelationV1",
     "GraphEntityV1",
     "GraphPageReceiptV1",
     "GraphRelationV1",

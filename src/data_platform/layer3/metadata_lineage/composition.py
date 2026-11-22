@@ -21,6 +21,7 @@ from .application.commands import (
     PublishOutbox,
     ReconcileJobs,
     RecordRouteResult,
+    RecordRouteResults,
     RegisterManifest,
     ResyncManifest,
     SyncPublishedManifests,
@@ -89,6 +90,7 @@ class MetadataLineageComposition:
     resync_manifest: Any = None
     coordinate: CoordinateMaterialization | None = None
     record_route_result: RecordRouteResult | None = None
+    record_route_results: RecordRouteResults | None = None
     reconcile: ReconcileJobs | None = None
     publish_outbox: PublishOutbox | None = None
     apply_lifecycle: ApplyManifestLifecycle | None = None
@@ -118,6 +120,7 @@ def compose_metadata_lineage(
     audit: AuditSink | None = None,
     metrics: MetricsSink | None = None,
     settings: CoordinationSettings | None = None,
+    unrouted_entries: Any | None = None,
 ) -> MetadataLineageComposition:
     if runtime.capability != "AVAILABLE" or runtime.sessions is None:
         return MetadataLineageComposition(runtime.capability)
@@ -143,8 +146,11 @@ def compose_metadata_lineage(
         read_lineage=transactional(lambda repo: ReadLineage(repo, allow)),
         read_status=transactional(lambda repo: ReadStatus(repo, allow, "AVAILABLE", health)),
         resync_manifest=transactional(lambda repo: ResyncManifest(repo, allow)),
-        coordinate=CoordinateMaterialization(unit_of_work, coordination),
+        coordinate=CoordinateMaterialization(
+            unit_of_work, coordination, unrouted_entries=unrouted_entries
+        ),
         record_route_result=RecordRouteResult(unit_of_work, coordination),
+        record_route_results=RecordRouteResults(unit_of_work, coordination),
         reconcile=ReconcileJobs(unit_of_work, coordination),
         publish_outbox=PublishOutbox(unit_of_work, route_publisher, coordination),
         apply_lifecycle=lifecycle,

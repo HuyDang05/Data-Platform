@@ -9,7 +9,7 @@ import logging
 import os
 import socket
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, cast
 
 from celery import Celery
 
@@ -26,6 +26,7 @@ LIFECYCLE_TASK = "layer3.m04.lifecycle.v1"
 OUTBOX_TASK = "layer3.m04.outbox.v1"
 RESYNC_TASK = "layer3.m04.resync.v1"
 ROUTE_RESULT_TASK = "layer3.m04.route-result.v1"
+ROUTE_RESULTS_TASK = "layer3.m04.route-results.v1"
 SYNC_TASK = "layer3.m04.manifest-sync.v1"
 RESYNC_PROCESS_TASK = "layer3.m04.resync-process.v1"
 PUBLISH_HEADS_TASK = "layer3.m04.publish-heads.v1"
@@ -78,6 +79,7 @@ def register_metadata_lineage_tasks(
     resync_manifest = composition.resync_manifest
     coordinate = composition.coordinate
     record_route_result = composition.record_route_result
+    record_route_results = composition.record_route_results
     reconcile_jobs = composition.reconcile
     outbox = composition.publish_outbox
     apply_lifecycle = composition.apply_lifecycle
@@ -128,6 +130,19 @@ def register_metadata_lineage_tasks(
         elif ack.job_phase == "DONE" and ack.status == "ACCEPTED":
             kick(PUBLISH_HEADS_TASK)  # a completed receipt may advance the scope head
         return dict(ack.model_dump(mode="json"))
+
+    if record_route_results is not None:
+        bulk = record_route_results
+
+        @celery.task(name=ROUTE_RESULTS_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+        def route_results_task(raw: list[Mapping[str, object]]) -> dict[str, object]:
+            outcome = bulk.execute([RouteResultV1.model_validate(item) for item in raw])
+            phases = set(cast(dict[str, str], outcome["phases"]).values())
+            if "DISPATCHING" in phases:
+                kick(MATERIALIZE_TASK)
+            if "DONE" in phases:
+                kick(PUBLISH_HEADS_TASK)
+            return outcome
 
     @celery.task(name=RECONCILE_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
     def reconcile_task(raw: Mapping[str, object] | None = None) -> object:
@@ -225,6 +240,7 @@ __all__ = [
     "RECONCILE_TASK",
     "RESYNC_PROCESS_TASK",
     "RESYNC_TASK",
+    "ROUTE_RESULTS_TASK",
     "ROUTE_RESULT_TASK",
     "SYNC_TASK",
     "layer3_beat_schedule",

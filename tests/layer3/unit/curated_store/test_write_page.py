@@ -44,12 +44,21 @@ class _Repository:
         return self.artifact
 
     def commit_page(
-        self, artifact: CuratedArtifactVersion, receipt: PageReceipt, request: CuratedWriteRequestV1
+        self,
+        artifact: CuratedArtifactVersion,
+        receipt: PageReceipt,
+        request: CuratedWriteRequestV1,
+        *,
+        artifact_exists: bool | None = None,
+        before_commit: Any = None,
     ) -> PageCommitResult:
-        del request
+        del request, artifact_exists
         self.artifact, self.receipt = artifact, receipt
+        result = PageCommitResult(receipt.item_count, 0)
+        if before_commit is not None:
+            before_commit(result)  # the audit row joins the page transaction
         self.commits += 1
-        return PageCommitResult(receipt.item_count, 0)
+        return result
 
 
 class _Audit:

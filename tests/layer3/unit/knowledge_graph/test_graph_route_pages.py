@@ -157,12 +157,26 @@ def test_a_deadline_cut_run_resumes_from_the_checkpoint() -> None:
     assert done.item_count == full.item_count
 
 
-def test_endpoint_outside_the_batch_fails_closed() -> None:
+def test_an_endpoint_in_another_batch_defers_the_relation_instead_of_failing() -> None:
+    source = M05GraphPageSource(_batch(missing_endpoint=True))
+    drafts = list(source.pages(_route()))
+    deferred = [item for draft in drafts for item in draft.page.deferred_relations]
+    assert [(d.relation_type, d.source_stable_id, d.target_stable_id) for d in deferred] == [
+        ("CONCERNS_ORDER", "ticket-1", "order-404")
+    ]
+    assert all(
+        item.relation_id != deferred[0].relation_id
+        for draft in drafts
+        for item in draft.page.relations
+    )
     run = _executor(
         M05GraphPageSource(_batch(missing_endpoint=True)), Authority(), InMemoryGraphRepository()
     ).execute(_route())
-    assert (run.status, run.error_code) == ("FAILED_INTEGRITY", "L3-M03-ENDPOINT-OUTSIDE-BATCH")
-    assert run.result is not None and run.result.state == "FAILED_INTEGRITY"
+    assert run.status == "COMPLETED" and run.result is not None
+    complete = _executor(
+        M05GraphPageSource(_batch()), Authority(), InMemoryGraphRepository()
+    ).execute(_route())
+    assert run.item_count == complete.item_count + 1  # the deferred relation is accounted for
 
 
 @pytest.mark.parametrize(

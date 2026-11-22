@@ -224,11 +224,14 @@ def plan_entries(
     job: CoordinatedJob,
     entries: tuple[EntryRecord, ...],
     disabled_stores: frozenset[str] = frozenset(),
+    unrouted: frozenset[EntryKey] = frozenset(),
 ) -> PlanBatch:
     """Fan entries out to store routes and declare their references and lineage.
 
     ``disabled_stores`` are stores this deployment deliberately does not run: they get
-    no route, so the job's receipt reports them ``NOT_APPLICABLE``.
+    no route, so the job's receipt reports them ``NOT_APPLICABLE``. ``unrouted`` entries are
+    planned (references, lineage, accounting) but materialized by no store: e.g. relationship
+    claims that only re-state an L2-M05 relation already curated and graphed.
     """
     routes: list[RouteRecord] = []
     references: dict[str, PlannedReference] = {}
@@ -254,7 +257,7 @@ def plan_entries(
                 job.attempt,
             )
             for store in target_stores(entry.group_kind)
-            if store not in disabled_stores
+            if store not in disabled_stores and entry.key not in unrouted
         )
         artifact_ref = ("L2_ARTIFACT", artifact_node(entry.artifact_id, entry.artifact_version))
         references.setdefault(entry.artifact_id, PlannedReference(entry.artifact_id, "ARTIFACT"))

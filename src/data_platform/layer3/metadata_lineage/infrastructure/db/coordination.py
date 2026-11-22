@@ -564,6 +564,123 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         row = self._session.execute(query).mappings().one_or_none()
         return None if row is None else _route(row)
 
+    def routes_by_keys(self, keys: set[tuple[str, str]]) -> dict[tuple[str, str], RouteRecord]:
+        """Route rows by (organization, route key), tenant-checked through the job."""
+        found: dict[tuple[str, str], RouteRecord] = {}
+        by_org: dict[str, list[str]] = {}
+        for org, key in keys:
+            by_org.setdefault(org, []).append(key)
+        for org, route_keys in by_org.items():
+            for start in range(0, len(route_keys), _CHUNK):
+                rows = self._session.execute(
+                    select(ROUTES)
+                    .join(JOBS, JOBS.c.job_id == ROUTES.c.job_id)
+                    .where(
+                        ROUTES.c.route_key.in_(route_keys[start : start + _CHUNK]),
+                        JOBS.c.organization_id == org,
+                    )
+                ).mappings()
+                for row in rows:
+                    found[(org, str(row["route_key"]))] = _route(row)
+        return found
+
+    def record_routes(
+        self,
+        outcomes: Sequence[tuple[str, RouteState, int | None, str | None, str | None, int]],
+        now: datetime,
+        *,
+        unless_states: frozenset[RouteState] = frozenset(),
+    ) -> set[str]:
+        """``record_route`` as one CAS batch; returns the route keys actually recorded.
+
+        Each row only changes while it still has the expected attempt and is not terminal; the
+        rows stamped with this ``now`` afterwards are exactly the recorded ones.
+        """
+        if not outcomes:
+            return set()
+        statement = (
+            update(ROUTES)
+            .where(
+                ROUTES.c.route_key == bindparam("b_key"),
+                ROUTES.c.attempt == bindparam("b_attempt"),
+                # explicit inequalities: an expanding NOT IN cannot run as executemany
+                *(ROUTES.c.state != state.value for state in sorted(unless_states)),
+            )
+            .values(
+                state=bindparam("b_state"),
+                item_count=bindparam("b_count"),
+                item_root=bindparam("b_root"),
+                safe_error_code=bindparam("b_error"),
+                updated_at=now,
+            )
+        )
+        self._session.execute(
+            statement,
+            [
+                {
+                    "b_key": key,
+                    "b_state": state.value,
+                    "b_count": count,
+                    "b_root": root,
+                    "b_error": error,
+                    "b_attempt": attempt,
+                }
+                for key, state, count, root, error, attempt in outcomes
+            ],
+        )
+        wanted = {key: (state.value, attempt) for key, state, _, _, _, attempt in outcomes}
+        recorded: set[str] = set()
+        keys = sorted(wanted)
+        for start in range(0, len(keys), _CHUNK):
+            for row in self._session.execute(
+                select(ROUTES.c.route_key, ROUTES.c.state, ROUTES.c.attempt).where(
+                    ROUTES.c.route_key.in_(keys[start : start + _CHUNK]),
+                    ROUTES.c.updated_at == now,
+                )
+            ):
+                if (row.state, row.attempt) == wanted[str(row.route_key)]:
+                    recorded.add(str(row.route_key))
+        return recorded
+
+    def add_materialized_lineage_many(
+        self, job: CoordinatedJob, items: Sequence[tuple[RouteRecord, int]], now: datetime
+    ) -> None:
+        """``add_materialized_lineage`` for many routes of one job (two statements)."""
+        del now
+        if not items:
+            return
+        org = job.organization_id
+        insert_ignore(
+            self._session,
+            LINEAGE_EDGES,
+            [_edge_row(org, materialized_edge(org, route)) for route, _ in items],
+        )
+        insert_ignore(
+            self._session,
+            CATALOG,
+            [
+                {
+                    "organization_id": org,
+                    "catalog_object_id": store_object_node(
+                        route.store_module,
+                        route.group_kind,
+                        route.artifact_id,
+                        route.artifact_version,
+                    ),
+                    "store_module": route.store_module,
+                    "object_kind": route.group_kind,
+                    "public_object_id": route.artifact_id,
+                    "object_version": route.artifact_version,
+                    "object_checksum": route.artifact_checksum,
+                    "manifest_id": job.manifest_id,
+                    "manifest_version": job.manifest_version,
+                    "state": "MATERIALIZED",
+                    "safe_metadata": {"item_count": count, "route_key": route.route_key},
+                }
+                for route, count in items
+            ],
+        )
+
     def record_route(
         self,
         route_key: str,
@@ -786,9 +903,17 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         )
 
     def mark_outbox_published_many(self, entries: Sequence[OutboxEntry], now: datetime) -> None:
-        """``mark_outbox_published`` for a whole relay batch in two statements."""
+        """``mark_outbox_published`` for a whole relay batch in two statements.
+
+        A bundle row dispatches every route it carries, not only its aggregate route.
+        """
         if not entries:
             return
+        route_keys: list[str] = []
+        for entry in entries:
+            route_keys.append(entry.aggregate_id)
+            for message in entry.payload.get("routes", ()) or ():
+                route_keys.append(str(message["route_id"]))
         self._session.execute(
             update(OUTBOX)
             .where(OUTBOX.c.event_id.in_([entry.event_id for entry in entries]))
@@ -797,7 +922,7 @@ class SqlCoordinationRepository(SqlCatalogRepository):
         self._session.execute(
             update(ROUTES)
             .where(
-                ROUTES.c.route_key.in_([entry.aggregate_id for entry in entries]),
+                ROUTES.c.route_key.in_(sorted(set(route_keys))),
                 ROUTES.c.state == RouteState.QUEUED.value,
             )
             .values(state=RouteState.DISPATCHED.value, updated_at=now)

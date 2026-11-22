@@ -106,6 +106,77 @@ MERGE (rv)-[:TARGET]->(target)
 RETURN row.relation_id AS key, rv.relation_checksum AS checksum
 """
 
+# A cross-batch relation waits on its manifest until activation (see RESOLVE_DEFERRED).
+UPSERT_DEFERRED_RELATIONS = """
+MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, manifest_version: $manifest_version,
+      manifest_checksum: $manifest_checksum})
+UNWIND $rows AS row
+MERGE (d:GraphDeferredRelation {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, manifest_version: $manifest_version,
+      relation_id: row.relation_id})
+ON CREATE SET d.relation_type = row.relation_type, d.relation_version = row.relation_version,
+              d.relation_checksum = row.relation_checksum,
+              d.source_stable_id = row.source_stable_id,
+              d.target_stable_id = row.target_stable_id,
+              d.materialized_checksum = row.materialized_checksum,
+              d.evidence_root = row.evidence_root, d.state = 'PENDING'
+MERGE (m)-[:DEFERS]->(d)
+RETURN row.relation_id AS key, d.relation_checksum AS checksum
+"""
+
+# At activation every batch of the manifest is materialized: a deferred relation becomes a real
+# relation (+ membership) when both endpoints are members of this manifest with an allowed type
+# pair; otherwise it is kept, marked with why it was skipped. Idempotent (only PENDING rows).
+RESOLVE_DEFERRED = """
+MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, manifest_version: $manifest_version,
+      manifest_checksum: $manifest_checksum})-[:DEFERS]->(d:GraphDeferredRelation)
+WHERE d.state = 'PENDING'
+OPTIONAL MATCH (sm:GraphMembership {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, object_key: d.source_stable_id})
+OPTIONAL MATCH (tm:GraphMembership {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, object_key: d.target_stable_id})
+OPTIONAL MATCH (source:GraphEntity {organization_id: $organization_id,
+      stable_id: d.source_stable_id})
+OPTIONAL MATCH (target:GraphEntity {organization_id: $organization_id,
+      stable_id: d.target_stable_id})
+WITH m, d, source, target,
+     sm IS NOT NULL AND tm IS NOT NULL AND source IS NOT NULL AND target IS NOT NULL AS inside
+WITH m, d, source, target, inside,
+     inside AND any(a IN $allowed WHERE a.relation_type = d.relation_type
+                    AND a.source_type = source.entity_type
+                    AND a.target_type = target.entity_type) AS typed
+SET d.state = CASE WHEN typed THEN 'RESOLVED'
+                   WHEN inside THEN 'SKIPPED_ENDPOINT_TYPE'
+                   ELSE 'SKIPPED_OUTSIDE_MANIFEST' END
+WITH m, d, source, target, typed WHERE typed
+MERGE (r:GraphRelationIdentity {organization_id: $organization_id, relation_id: d.relation_id})
+ON CREATE SET r.relation_type = d.relation_type, r.source_stable_id = d.source_stable_id,
+              r.target_stable_id = d.target_stable_id
+MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
+      relation_id: d.relation_id, relation_version: d.relation_version,
+      relation_checksum: d.relation_checksum})
+ON CREATE SET rv.materialized_checksum = d.materialized_checksum,
+              rv.evidence_root = d.evidence_root
+MERGE (r)-[:HAS_VERSION]->(rv)
+MERGE (rv)-[:SOURCE]->(source)
+MERGE (rv)-[:TARGET]->(target)
+MERGE (membership:GraphMembership {organization_id: $organization_id,
+      scope_key: $scope_key, manifest_id: $manifest_id, object_key: d.relation_id})
+ON CREATE SET membership.object_kind = 'RELATION_VERSION', membership.state = 'MATERIALIZED',
+              membership.object_checksum = d.relation_checksum
+MERGE (m)-[:CONTAINS]->(membership)
+RETURN count(d) AS resolved
+"""
+
+DEFERRED_OUTCOMES = """
+MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
+      manifest_id: $manifest_id, manifest_version: $manifest_version,
+      manifest_checksum: $manifest_checksum})-[:DEFERS]->(d:GraphDeferredRelation)
+RETURN d.state AS state, count(d) AS count
+"""
+
 UPSERT_MEMBERSHIPS = """
 MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
       manifest_id: $manifest_id, manifest_version: $manifest_version,
@@ -179,7 +250,11 @@ WRITE_VISIBILITY_COMMAND = """
 CREATE (c:VisibilityCommandReceipt {organization_id: $organization_id,
         command_id: $command_id, command_checksum: $command_checksum,
         projection_version: $projection_version,
-        changed_membership_count: $changed_membership_count, applied_at: datetime()})
+        changed_membership_count: $changed_membership_count,
+        deferred_resolved: $deferred_resolved,
+        deferred_skipped_outside_manifest: $deferred_skipped_outside_manifest,
+        deferred_skipped_endpoint_type: $deferred_skipped_endpoint_type,
+        applied_at: datetime()})
 RETURN c.projection_version AS projection_version
 """
 
@@ -321,6 +396,7 @@ RETURN m.state AS state LIMIT 1
 __all__ = [
     "ACTIVATE_MEMBERSHIPS",
     "ADVANCE_PROJECTION",
+    "DEFERRED_OUTCOMES",
     "MANIFEST_MATERIALIZED",
     "NEIGHBORS",
     "PATH_QUERIES",
@@ -331,8 +407,10 @@ __all__ = [
     "READ_PROJECTION",
     "READ_RELATION_DETAILS",
     "READ_VISIBILITY_COMMAND",
+    "RESOLVE_DEFERRED",
     "RETIRE_CURRENT_MEMBERSHIPS",
     "REVOKE_MEMBERSHIPS",
+    "UPSERT_DEFERRED_RELATIONS",
     "UPSERT_ENTITIES",
     "UPSERT_ENTITY",
     "UPSERT_MANIFEST",

@@ -4,7 +4,9 @@ The whole sealed batch is read first (snapshots and relations may sit on differe
 then pages are packed deterministically: each relation travels with its two typed endpoint
 entities (re-stating an entity on several pages is an idempotent MERGE), followed by pages of the
 remaining entities. A relation whose typed endpoints are outside the graph allowlist is skipped
-and counted, never coerced; a relation whose endpoint is absent from the batch fails closed.
+and counted, never coerced. A relation with an endpoint in another batch (M05 links entities
+across batches and sources) is deferred: it is stored with the manifest and resolved, or
+recorded as skipped, when the manifest is activated.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from data_platform.layer3.knowledge_graph.public.v1.common import (
     ReferenceValidationReceiptV1,
 )
 from data_platform.layer3.knowledge_graph.public.v1.write import (
+    GraphDeferredRelationV1,
     GraphEntityV1,
     GraphRelationV1,
     GraphWritePageV1,
@@ -70,6 +73,29 @@ def _relation(relation: Any, source_type: str, target_type: str) -> GraphRelatio
         source_type=source_type,  # type: ignore[arg-type]
         target_stable_id=relation.target_entity_id,
         target_type=target_type,  # type: ignore[arg-type]
+        materialized_checksum=graph_root(
+            [
+                relation.relation_id,
+                relation_type,
+                relation.source_entity_id,
+                relation.target_entity_id,
+            ]
+        ),
+        evidence=EvidencePointerV1(
+            evidence_root=relation.evidence_root, reference_ids=(relation.relation_id,)
+        ),
+    )
+
+
+def _deferred(relation: Any) -> GraphDeferredRelationV1:
+    relation_type = str(relation.relation_type.value)
+    return GraphDeferredRelationV1(
+        relation_id=relation.relation_id,
+        relation_version=1,
+        relation_checksum=relation.relation_checksum,
+        relation_type=relation_type,  # type: ignore[arg-type]
+        source_stable_id=relation.source_entity_id,
+        target_stable_id=relation.target_entity_id,
         materialized_checksum=graph_root(
             [
                 relation.relation_id,
@@ -134,12 +160,14 @@ class M05GraphPageSource:
         snapshots, relations = self._read_batch(route)
         entities = {key: _entity(value) for key, value in sorted(snapshots.items())}
         kept: list[GraphRelationV1] = []
+        deferred: list[GraphDeferredRelationV1] = []
         for relation_id in sorted(relations):
             relation = relations[relation_id]
             source = entities.get(relation.source_entity_id)
             target = entities.get(relation.target_entity_id)
             if source is None or target is None:
-                raise GraphSourceError("L3-M03-ENDPOINT-OUTSIDE-BATCH")
+                deferred.append(_deferred(relation))
+                continue
             allowed = ALLOWED_ENDPOINTS.get(RelationType(str(relation.relation_type.value)))
             if allowed != (EntityType(source.entity_type), EntityType(target.entity_type)):
                 self.skipped_relations += 1
@@ -174,9 +202,18 @@ class M05GraphPageSource:
                 yield self._draft(route, number, page_entities, page_relations)
                 page_entities, page_relations = {}, []
             page_entities[key] = entity
-        if page_entities or page_relations:
+        page_deferred: list[GraphDeferredRelationV1] = []
+        for relation in deferred:
+            if len(page_entities) + len(page_relations) + len(page_deferred) + 1 > (
+                self._page_items
+            ):
+                number += 1
+                yield self._draft(route, number, page_entities, page_relations, page_deferred)
+                page_entities, page_relations, page_deferred = {}, [], []
+            page_deferred.append(relation)
+        if page_entities or page_relations or page_deferred:
             number += 1
-            yield self._draft(route, number, page_entities, page_relations)
+            yield self._draft(route, number, page_entities, page_relations, page_deferred)
 
     @staticmethod
     def _draft(
@@ -184,17 +221,20 @@ class M05GraphPageSource:
         number: int,
         entities: dict[str, GraphEntityV1],
         relations: list[GraphRelationV1],
+        deferred: list[GraphDeferredRelationV1] | None = None,
     ) -> GraphPageDraft:
         body_entities = tuple(entities.values())
         body_relations = tuple(relations)
+        body_deferred = tuple(deferred or ())
         page_key = f"{number:06d}"
         receipt = route.reference_validation_receipt
-        checksum = graph_root(
-            {
-                "entities": [item.model_dump(mode="json") for item in body_entities],
-                "relations": [item.model_dump(mode="json") for item in body_relations],
-            }
-        )
+        body: dict[str, Any] = {
+            "entities": [item.model_dump(mode="json") for item in body_entities],
+            "relations": [item.model_dump(mode="json") for item in body_relations],
+        }
+        if body_deferred:  # pages without deferred relations keep their earlier checksum
+            body["deferred_relations"] = [item.model_dump(mode="json") for item in body_deferred]
+        checksum = graph_root(body)
         return GraphPageDraft(
             number,
             GraphWritePageV1(
@@ -218,6 +258,7 @@ class M05GraphPageSource:
                 ),
                 entities=body_entities,
                 relations=body_relations,
+                deferred_relations=body_deferred,
             ),
         )
 

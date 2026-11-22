@@ -185,7 +185,7 @@ def _routes(
         if composition.coordinate.execute("worker-a").status == "IDLE":
             break
     composition.publish_outbox.execute()
-    return composition, [MaterializationRouteV1.model_validate(item) for _, item in published]
+    return composition, _expand(item for _, item in published)
 
 
 def _executor(
@@ -281,7 +281,9 @@ def test_every_curated_group_materializes_and_completes_the_m04_job(
         route_id=records_route.route_id, organization_id=ORG
     )
     assert checkpoint is not None
-    assert (checkpoint["last_committed_page"], checkpoint["accumulated_count"]) == (2, 2)
+    # Every page but the last is acknowledged; the final page travels with the route result
+    # (a crash before the result replays it as UNCHANGED).
+    assert (checkpoint["last_committed_page"], checkpoint["accumulated_count"]) == (1, 1)
 
 
 def test_owner_mismatch_fails_closed_and_blocks_the_completion_receipt(
@@ -299,3 +301,12 @@ def test_owner_mismatch_fails_closed_and_blocks_the_completion_receipt(
     other = next(route for route in routes if route.group_kind == "NORMALIZED_TEXT")
     wrong = other.model_copy(update={"target_module": "L3-M02"})
     assert executor.execute(wrong).error_code == "L3-M01-ROUTE-NOT-CURATED"
+
+
+def _expand(payloads: Any) -> list[MaterializationRouteV1]:
+    """Outbox payloads → routes (a bundle row carries several single-page routes)."""
+    routes: list[MaterializationRouteV1] = []
+    for payload in payloads:
+        for item in payload.get("routes", [payload]):
+            routes.append(MaterializationRouteV1.model_validate(item))
+    return routes

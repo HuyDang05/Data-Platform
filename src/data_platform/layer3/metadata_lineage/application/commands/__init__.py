@@ -2,6 +2,7 @@ from .advance_head import AdvanceHead
 from .apply_lifecycle import ApplyLifecycle
 from .claim_job import ClaimJob
 from .coordinate import (
+    ROUTE_BUNDLE_EVENT,
     ROUTE_DISPATCH_EVENT,
     CoordinateMaterialization,
     CoordinationSettings,
@@ -9,6 +10,7 @@ from .coordinate import (
     PublishOutbox,
     ReconcileJobs,
     RecordRouteResult,
+    RecordRouteResults,
 )
 from .finalize_receipt import FinalizeReceipt
 from .manifest_sync import (
@@ -26,6 +28,7 @@ from .resync_manifest import ResyncManifest
 
 __all__ = [
     "FEED_CURSOR_KIND",
+    "ROUTE_BUNDLE_EVENT",
     "ROUTE_DISPATCH_EVENT",
     "AdvanceHead",
     "ApplyLifecycle",
@@ -42,6 +45,7 @@ __all__ = [
     "ReconcileJobs",
     "RecordPage",
     "RecordRouteResult",
+    "RecordRouteResults",
     "RegisterManifest",
     "ResyncManifest",
     "SyncPublishedManifests",

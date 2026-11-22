@@ -111,6 +111,38 @@ class SemanticBatchReader:
             raise ValueError("semantic artifact is not accepted")
         return value
 
+    def lookup_artifacts(
+        self, organization_id: str, requests: Sequence[SemanticArtifactLookupRequestV1]
+    ) -> dict[str, SemanticArtifactReadResponseV1 | str]:
+        """``lookup_artifact`` for many artifacts in one bulk read (Layer 3 bundles).
+
+        Every request is checked exactly like the single lookup; a request that would raise
+        there maps to its safe error text instead, so one bad artifact never hides the rest.
+        """
+        if any(item.organization_id != organization_id for item in requests):
+            raise PermissionError("semantic artifact organization mismatch")
+        found = self._queries.get_many(
+            "artifacts", organization_id, tuple(dict.fromkeys(r.artifact_id for r in requests))
+        )
+        result: dict[str, SemanticArtifactReadResponseV1 | str] = {}
+        for request in requests:
+            value = _as(SemanticArtifactReadResponseV1, found.get(request.artifact_id))
+            if value is None:
+                result[request.artifact_id] = "semantic artifact not found"
+                continue
+            reference = value.reference
+            if (
+                reference.organization_id != request.organization_id
+                or reference.artifact_id != request.artifact_id
+                or reference.checksum != request.checksum
+            ):
+                result[request.artifact_id] = "semantic artifact binding mismatch"
+            elif reference.disposition != "ACCEPTED":
+                result[request.artifact_id] = "semantic artifact is not accepted"
+            else:
+                result[request.artifact_id] = value
+        return result
+
     def read_artifacts(
         self, organization_id: str, references: Sequence[ExactSemanticArtifactRefV1]
     ) -> tuple[SemanticArtifactReadResponseV1, ...]:

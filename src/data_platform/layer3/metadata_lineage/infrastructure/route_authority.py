@@ -12,15 +12,12 @@ class RouteAuthorityAdapter:
         self, route: MaterializationRouteV1, references: dict[str, tuple[str, ...]]
     ) -> None:
         receipt = route.reference_validation_receipt
-        for kind, values in references.items():
-            if values:
-                self._client.register_evidence(
-                    organization_id=route.organization_id,
-                    receipt_id=receipt.receipt_id,
-                    receipt_checksum=receipt.receipt_checksum,
-                    evidence_ids=values,
-                    kind=kind,
-                )
+        self._client.register_references(  # every kind in one transaction
+            organization_id=route.organization_id,
+            receipt_id=receipt.receipt_id,
+            receipt_checksum=receipt.receipt_checksum,
+            references=references,
+        )
 
     def validate(self, route: MaterializationRouteV1, reference_ids: tuple[str, ...]) -> bool:
         receipt = route.reference_validation_receipt

@@ -1,5 +1,6 @@
 """Persistence protocols owned by the L3-M01 application boundary."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -41,6 +42,9 @@ class CuratedWriteRepository(Protocol):
         artifact: CuratedArtifactVersion,
         receipt: PageReceipt,
         request: CuratedWriteRequestV1,
+        *,
+        artifact_exists: bool | None = None,
+        before_commit: Callable[[PageCommitResult], None] | None = None,
     ) -> PageCommitResult: ...
 
 

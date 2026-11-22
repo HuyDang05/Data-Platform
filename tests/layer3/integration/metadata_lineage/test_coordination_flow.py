@@ -232,7 +232,7 @@ def test_manifest_flows_from_intake_to_completed_receipt(
     assert composition.publish_outbox is not None
     relay = composition.publish_outbox.execute()
     assert relay["published"] == 3
-    messages = [MaterializationRouteV1.model_validate(payload) for _, payload in published]
+    messages = _expand(payload for _, payload in published)
     assert {message.reference_validation_receipt.receipt_id for message in messages} == {
         reference["receipt_id"]
     }
@@ -445,3 +445,12 @@ def test_lease_is_fenced_and_expired_planning_is_resumed(
     phases = _run_coordinator(resumed)
     assert phases[-1] == "WAITING"
     assert len(_routes(sessions)) == 3
+
+
+def _expand(payloads: Any) -> list[MaterializationRouteV1]:
+    """Outbox payloads → routes (a bundle row carries several single-page routes)."""
+    routes: list[MaterializationRouteV1] = []
+    for payload in payloads:
+        for item in payload.get("routes", [payload]):
+            routes.append(MaterializationRouteV1.model_validate(item))
+    return routes

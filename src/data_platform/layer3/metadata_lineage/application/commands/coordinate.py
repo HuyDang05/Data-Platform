@@ -5,9 +5,10 @@ lease fence. A crashed worker leaves the job claimable once its lease expires, a
 replay-safe, so a manifest of tens of thousands of entries is processed in resumable batches.
 """
 
+import logging
 import time
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -23,6 +24,7 @@ from ...domain.routing import (
     STORE_MODULES,
     CoordinatedJob,
     EntryKey,
+    EntryRecord,
     JobOutcome,
     JobPhase,
     RouteRecord,
@@ -43,7 +45,15 @@ from ...public.v1.route import (
 )
 
 ROUTE_DISPATCH_EVENT = "layer3.m04.route-dispatch.v1"
+#: Many single-page routes of one job in one message (each route keeps its own row/result).
+ROUTE_BUNDLE_EVENT = "layer3.m04.route-bundle.v1"
+ROUTE_BUNDLE_CONTRACT = "data-platform.l3.m04.route-bundle.v1"
+#: (store, group) pairs whose routes are one small single-page artifact each.
+BUNDLED_GROUPS = frozenset({("L3-M01", "SEMANTIC_ARTIFACTS")})
 Clock = Callable[[], datetime]
+LOGGER = logging.getLogger(__name__)
+#: Entries of a planning batch that no store materializes (see ``plan_entries``).
+UnroutedEntries = Callable[[CoordinatedJob, tuple[EntryRecord, ...]], frozenset[EntryKey]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +75,8 @@ class CoordinationSettings:
     #: A store that recorded a result this recently is draining its queue, not losing
     #: messages: its DISPATCHED routes are not timed out (only a silent store's are).
     progress_window: timedelta = timedelta(minutes=10)
+    #: Routes per bundle message (1 disables bundling).
+    bundle_size: int = 100
     #: Stores deliberately not run here (``enable_layer3_*_runtime`` off). Never a store
     #: that is merely down: those routes must wait, not be dropped.
     disabled_stores: frozenset[str] = frozenset()
@@ -79,6 +91,7 @@ class CoordinationSettings:
             and 1 <= self.outbox_batch <= 1000
             and self.max_in_flight >= 1
             and self.progress_window > timedelta(0)
+            and 1 <= self.bundle_size <= 500
         ):
             raise ValueError("INVALID_COORDINATION_SETTINGS")
 
@@ -252,11 +265,24 @@ class CoordinateMaterialization:
         *,
         clock: Clock = _utc_now,
         monotonic: Callable[[], float] = time.monotonic,
+        unrouted_entries: UnroutedEntries | None = None,
     ) -> None:
         self._uow = unit_of_work
         self._settings = settings or CoordinationSettings()
         self._clock = clock
         self._monotonic = monotonic
+        self._unrouted = unrouted_entries
+
+    def _unrouted_keys(
+        self, job: CoordinatedJob, entries: tuple[EntryRecord, ...]
+    ) -> frozenset[EntryKey]:
+        if self._unrouted is None:
+            return frozenset()
+        try:
+            return self._unrouted(job, entries)
+        except Exception:  # never block planning: the store path still skips them
+            LOGGER.warning("l3_m04_unrouted_entry_lookup_failed job=%s", job.job_id)
+            return frozenset()
 
     def execute(self, owner: str) -> CoordinationSummary:
         settings = self._settings
@@ -322,7 +348,10 @@ class CoordinateMaterialization:
         if not entries:
             repository.set_phase(job.job_id, JobPhase.ISSUING, now, planned=True)
             return JobPhase.ISSUING
-        repository.save_plan(job, plan_entries(job, entries, self._settings.disabled_stores), now)
+        unrouted = self._unrouted_keys(job, entries)
+        repository.save_plan(
+            job, plan_entries(job, entries, self._settings.disabled_stores, unrouted), now
+        )
         return JobPhase.PLANNING
 
     def _issue(
@@ -375,9 +404,39 @@ class CoordinateMaterialization:
                 self._settings.max_attempts,
                 self._settings.disabled_stores,
             ), 0
-        outbox = tuple(_route_message(job, route, reference) for route in routes)
+        singles = [r for r in routes if (r.store_module, r.group_kind) not in BUNDLED_GROUPS]
+        bundled = [r for r in routes if (r.store_module, r.group_kind) in BUNDLED_GROUPS]
+        size = self._settings.bundle_size
+        if size == 1:
+            singles, bundled = list(routes), []
+        outbox = tuple(_route_message(job, route, reference) for route in singles) + tuple(
+            _bundle_message(job, tuple(bundled[start : start + size]), reference)
+            for start in range(0, len(bundled), size)
+        )
         repository.queue_routes(routes, outbox, now)
         return JobPhase.DISPATCHING, len(routes)
+
+
+def _bundle_message(
+    job: CoordinatedJob, routes: tuple[RouteRecord, ...], reference: ReferenceReceipt
+) -> OutboxEntry:
+    """One outbox row for many routes of one store; its aggregate is the first route."""
+    messages = [_route_message(job, route, reference).payload for route in routes]
+    return OutboxEntry(
+        canonical_hash(
+            "L3-M04-ROUTE-BUNDLE-V1", [(route.route_key, route.attempt) for route in routes]
+        ),
+        job.organization_id,
+        ROUTE_BUNDLE_EVENT,
+        routes[0].route_key,
+        {
+            "contract": ROUTE_BUNDLE_CONTRACT,
+            "target_module": routes[0].store_module,
+            "organization_id": job.organization_id,
+            "job_id": job.job_id,
+            "routes": messages,
+        },
+    )
 
 
 def _route_message(
@@ -565,6 +624,93 @@ class ReconcileJobs:
 RoutePublisher = Callable[[str, Mapping[str, Any]], None]
 
 
+class RecordRouteResults:
+    """``RecordRouteResult`` for a whole bundle: one CAS update batch, one job evaluation."""
+
+    def __init__(
+        self,
+        unit_of_work: UnitOfWorkFactory,
+        settings: CoordinationSettings | None = None,
+        *,
+        clock: Clock = _utc_now,
+    ) -> None:
+        self._uow = unit_of_work
+        self._settings = settings or CoordinationSettings()
+        self._clock = clock
+
+    def execute(self, results: Sequence[RouteResultV1]) -> dict[str, object]:
+        now = self._clock()
+        counts: dict[str, int] = defaultdict(int)
+        jobs: set[str] = set()
+        terminal = frozenset({RouteState.VERIFIED, RouteState.FAILED_INTEGRITY})
+        with self._uow() as repository:
+            routes = repository.routes_by_keys({(r.organization_id, r.route_id) for r in results})
+            accepted: list[tuple[RouteResultV1, RouteRecord]] = []
+            for result in results:
+                route = routes.get((result.organization_id, result.route_id))
+                if route is None or route.store_module != result.store_module:
+                    counts["REJECTED"] += 1
+                elif result.attempt != route.attempt:
+                    counts["STALE"] += 1
+                elif route.state == RouteState.VERIFIED:
+                    same = result.state == "VERIFIED" and (route.item_count, route.item_root) == (
+                        result.item_count,
+                        result.item_root,
+                    )
+                    counts["UNCHANGED" if same else "CONFLICT"] += 1
+                elif route.state == RouteState.FAILED_INTEGRITY:
+                    counts["IGNORED"] += 1
+                else:
+                    accepted.append((result, route))
+            recorded = repository.record_routes(
+                [
+                    (
+                        route.route_key,
+                        RouteState(result.state),
+                        result.item_count if result.state == "VERIFIED" else None,
+                        result.item_root if result.state == "VERIFIED" else None,
+                        None if result.state == "VERIFIED" else result.safe_error_code,
+                        result.attempt,
+                    )
+                    for result, route in accepted
+                ],
+                now,
+                unless_states=terminal,
+            )
+            lineage: dict[str, list[tuple[RouteRecord, int]]] = defaultdict(list)
+            for result, route in accepted:
+                if route.route_key not in recorded:
+                    counts["STALE"] += 1  # a concurrent REPAIR/reconcile/duplicate won the row
+                    continue
+                counts["ACCEPTED"] += 1
+                jobs.add(route.job_id)
+                if result.state == "VERIFIED":
+                    lineage[route.job_id].append((route, result.item_count or 0))
+            for job_id, items in lineage.items():
+                repository.add_materialized_lineage_many(
+                    repository.job_snapshot(job_id), items, now
+                )
+        phases: dict[str, str] = {}
+        disabled = self._settings.disabled_stores
+        for job_id in sorted(jobs):
+            with self._uow() as repository:
+                summary = repository.route_group_states(job_id, exclude_pending_of=disabled)
+                pending = {group for group, state in summary if state in PENDING_ROUTE_STATES}
+                held = held_groups(pending)
+                releasable = any(
+                    state == RouteState.PLANNED and group not in held for group, state in summary
+                )
+                if pending and not releasable:
+                    phases[job_id] = JobPhase.WAITING.value
+                    continue
+                phases[job_id] = evaluate_job(
+                    repository, job_id, now, self._settings.max_attempts, disabled
+                ).value
+        if counts.get("CONFLICT"):
+            LOGGER.warning("l3_m04_bundle_result_conflicts count=%s", counts["CONFLICT"])
+        return {"counts": dict(counts), "phases": phases}
+
+
 class PublishOutbox:
     """Relay committed dispatch messages; publishing marks the route DISPATCHED."""
 
@@ -637,6 +783,7 @@ class PublishOutbox:
 
 
 __all__ = [
+    "ROUTE_BUNDLE_EVENT",
     "ROUTE_DISPATCH_EVENT",
     "CoordinateMaterialization",
     "CoordinationSettings",
@@ -644,6 +791,7 @@ __all__ = [
     "PublishOutbox",
     "ReconcileJobs",
     "RecordRouteResult",
+    "RecordRouteResults",
     "RoutePublisher",
     "evaluate_job",
 ]
