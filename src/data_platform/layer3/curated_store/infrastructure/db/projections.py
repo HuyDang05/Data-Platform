@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 from hashlib import sha256
-from typing import assert_never
+from typing import Any, assert_never, cast
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
 from data_platform.layer3.curated_store.ports import ReadPage
@@ -94,6 +94,45 @@ def _matches(body: dict[str, object], request: CuratedReadRequestV1) -> bool:
     assert_never(query)
 
 
+#: Rows scanned per round trip while collecting one page of matches.
+_SCAN_BATCH = 500
+
+#: The stored ``object_kind`` each query reads (it equals the body's ``item_type``).
+_QUERY_OBJECT_KIND = {
+    "GET_ENTITY": "CANONICAL_ENTITY",
+    "LIST_RECORDS": "CURATED_RECORD",
+    "LIST_FACTS": "SEMANTIC_FACT",
+    "LIST_DOCUMENT_ELEMENTS": "DOCUMENT_ELEMENT",
+    "LIST_MEMBERS": "ENTITY_MEMBER",
+    "LIST_RELATIONS": "ENTITY_RELATION",
+}
+
+
+def _body_text(field: str) -> ColumnElement[str]:
+    return cast(ColumnElement[str], CURATED_OBJECTS.c.body[field].as_string())
+
+
+def _pushdown(request: CuratedReadRequestV1) -> list[ColumnElement[bool]]:
+    """Exact-equality filters evaluated in SQL; ``_matches`` stays the final guard."""
+    query = request.query
+    if isinstance(query, GetEntityQueryV1 | ListMembersQueryV1):
+        return [_body_text("entity_id") == query.entity_id]
+    if isinstance(query, ListRecordsQueryV1):
+        return [_body_text("collection") == query.collection]
+    if isinstance(query, ListFactsQueryV1):
+        return [] if query.fact_key is None else [_body_text("fact_key") == query.fact_key]
+    if isinstance(query, ListDocumentElementsQueryV1):
+        return [_body_text("document_id") == query.document_id]
+    if isinstance(query, ListRelationsQueryV1):
+        sides = []
+        if query.direction in {"OUTBOUND", "BOTH"}:
+            sides.append(_body_text("subject_id") == query.entity_id)
+        if query.direction in {"INBOUND", "BOTH"}:
+            sides.append(_body_text("object_id") == query.entity_id)
+        return [or_(*sides)]
+    assert_never(query)
+
+
 class SqlCuratedProjectionReader:
     def __init__(self, session: Session, cursor_codec: CursorCodec) -> None:
         self._session = session
@@ -138,34 +177,46 @@ class SqlCuratedProjectionReader:
                 query_fingerprint=query_fingerprint,
                 visibility_fingerprint=visibility_fingerprint,
             ).offset
-        rows = (
-            self._session.execute(
-                select(CURATED_OBJECTS, MEMBERSHIPS)
-                .join(
-                    MEMBERSHIPS,
-                    (MEMBERSHIPS.c.organization_id == CURATED_OBJECTS.c.organization_id)
-                    & (MEMBERSHIPS.c.object_kind == CURATED_OBJECTS.c.object_kind)
-                    & (MEMBERSHIPS.c.object_identity == CURATED_OBJECTS.c.object_identity)
-                    & (MEMBERSHIPS.c.object_version == CURATED_OBJECTS.c.object_version),
-                )
-                .where(
-                    CURATED_OBJECTS.c.organization_id == request.organization_id,
-                    MEMBERSHIPS.c.manifest_id == visibility.manifest_id,
-                    MEMBERSHIPS.c.manifest_version == visibility.manifest_version,
-                    MEMBERSHIPS.c.state.in_(allowed_states),
-                )
-                .order_by(
-                    CURATED_OBJECTS.c.object_kind,
-                    CURATED_OBJECTS.c.object_identity,
-                    CURATED_OBJECTS.c.object_version,
-                )
-                .limit(501)
+        # The cursor offset is a position in this ordered, kind-filtered scan, so pages stay
+        # exact however many objects of other kinds (or non-matching rows) the manifest holds.
+        scan = (
+            select(CURATED_OBJECTS, MEMBERSHIPS)
+            .join(
+                MEMBERSHIPS,
+                (MEMBERSHIPS.c.organization_id == CURATED_OBJECTS.c.organization_id)
+                & (MEMBERSHIPS.c.object_kind == CURATED_OBJECTS.c.object_kind)
+                & (MEMBERSHIPS.c.object_identity == CURATED_OBJECTS.c.object_identity)
+                & (MEMBERSHIPS.c.object_version == CURATED_OBJECTS.c.object_version),
             )
-            .mappings()
-            .all()
+            .where(
+                CURATED_OBJECTS.c.organization_id == request.organization_id,
+                MEMBERSHIPS.c.manifest_id == visibility.manifest_id,
+                MEMBERSHIPS.c.manifest_version == visibility.manifest_version,
+                MEMBERSHIPS.c.state.in_(allowed_states),
+                MEMBERSHIPS.c.object_kind == _QUERY_OBJECT_KIND[request.query.query_kind],
+                *_pushdown(request),
+            )
+            .order_by(
+                CURATED_OBJECTS.c.object_kind,
+                CURATED_OBJECTS.c.object_identity,
+                CURATED_OBJECTS.c.object_version,
+            )
         )
-        matched = [row for row in rows if _matches(row["body"], request)]
-        selected = matched[offset : offset + request.limit]
+        selected: list[Any] = []
+        resume_at: int | None = None
+        position = offset
+        while resume_at is None:
+            batch = self._session.execute(scan.offset(position).limit(_SCAN_BATCH)).mappings().all()
+            for index, row in enumerate(batch):
+                if not _matches(row["body"], request):
+                    continue
+                if len(selected) == request.limit:
+                    resume_at = position + index
+                    break
+                selected.append(row)
+            if len(batch) < _SCAN_BATCH:
+                break
+            position += len(batch)
         items = tuple(
             CuratedReadItemV1.model_validate(
                 {
@@ -185,13 +236,10 @@ class SqlCuratedProjectionReader:
             for row in selected
         )
         next_cursor = None
-        if offset + request.limit < len(matched):
+        if resume_at is not None:
             next_cursor = self._cursor_codec.encode(
                 CursorPosition(
-                    request.organization_id,
-                    query_fingerprint,
-                    visibility_fingerprint,
-                    offset + request.limit,
+                    request.organization_id, query_fingerprint, visibility_fingerprint, resume_at
                 )
             )
         return ReadPage(items, next_cursor)

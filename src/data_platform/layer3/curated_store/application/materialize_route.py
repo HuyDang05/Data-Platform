@@ -160,7 +160,18 @@ class MaterializeCuratedRoute:
             return self._failed(
                 route, "FAILED_INTEGRITY", "L3-M01-SOURCE-INVALID", pages, items, skipped
             )
-        except Exception:
+        except Exception as error:
+            # Classes, SQLSTATE and the driver's first message line (pooler errors such as
+            # checkout timeouts carry no SQLSTATE); never the statement or its parameters.
+            origin = getattr(error, "orig", None)
+            LOGGER.warning(
+                "l3_m01_route_retryable error=%s origin=%s sqlstate=%s pages=%s detail=%s",
+                type(error).__name__,
+                type(origin).__name__ if origin is not None else None,
+                getattr(origin, "sqlstate", None),
+                pages,
+                (str(origin).splitlines() or [""])[0][:160] if origin is not None else None,
+            )
             return self._failed(
                 route, "FAILED_RETRYABLE", "L3-M01-RETRYABLE-STORE", pages, items, skipped
             )
