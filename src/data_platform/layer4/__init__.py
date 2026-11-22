@@ -1,6 +1,18 @@
 """Layer 4 analytical consumers of reviewed lower-layer public contracts."""
 
-from . import retrieval_planner
-from .composition import RetrievalPlannerFacade, build_retrieval_planner
+from . import context_evidence_composer, retrieval_planner
+from .composition import (
+    ContextEvidenceComposerFacade,
+    RetrievalPlannerFacade,
+    build_context_evidence_composer,
+    build_retrieval_planner,
+)
 
-__all__ = ["RetrievalPlannerFacade", "build_retrieval_planner", "retrieval_planner"]
+__all__ = [
+    "ContextEvidenceComposerFacade",
+    "RetrievalPlannerFacade",
+    "build_context_evidence_composer",
+    "build_retrieval_planner",
+    "context_evidence_composer",
+    "retrieval_planner",
+]
