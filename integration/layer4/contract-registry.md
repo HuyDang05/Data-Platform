@@ -173,3 +173,25 @@ fetches.
   original page/line is not published; pointer-only candidates stay `SEMANTIC_RELEVANCE`.
 - L4-M01 projection: one `SPAN` citation per quoted span (`document_id = chunk:<id>@<version>`,
   `offset_unit = UNICODE_CODE_POINT`).
+
+### Graph lane errata (2026-11-23)
+
+- L4-M05 `CurrentGraphBindingV1.graph_projection_version` is optional/informational: L3-M03 binds
+  CURRENT reads to the manifest checksum, and the L4-M05 adapter now sends
+  `current_token = manifest_checksum` (it sent the M04 head token, which L3-M03 never accepts).
+- L4-M07 GRAPH_RELATION assertions use the relation id as subject (one claim per stored edge).
+- L4-M07 relays producer warning codes as `L4-M07-UPSTREAM-<code without L4->` (its public
+  `warning_codes` pattern admits only its own namespace).
+- L3-M03 `GraphEdgeV1.evidence_reference_ids` (additive, default `()`): the relation's
+  `EvidencePointerV1.reference_ids` (the L2-M05 relation record), stored since graph migration
+  `l3m03_0004` (which backfilled earlier rows). L4-M05 maps it; wiring declares
+  `edge_evidence = PUBLIC_POINTERS`; an empty tuple is still an `EDGE_POINTER_MISSING` gap.
+
+### Identity lookup errata (2026-11-23, step 6)
+
+- L3-M01 read adds `LookupEntityQueryV1` (`LOOKUP_ENTITY`: key_kind NAME/CODE/EMAIL/PHONE, match
+  EXACT/PREFIX, entity_types) returning `CANONICAL_ENTITY` items of the bound manifest.
+- L3-M01 write adds `CuratedWriteRequestV1.member_output_refs` (`MemberOutputRefV1`; additive,
+  default empty, outside the item root). Curated head is now `l3m01_0003`.
+- L4-M01 `RetrievalPlan.needs_disambiguation` (default False); an empty plan composes as
+  `NO_MATCH` (`L4_IDENTITY_NOT_FOUND`) or `NEEDS_DISAMBIGUATION` (`L4_IDENTITY_AMBIGUOUS`).
