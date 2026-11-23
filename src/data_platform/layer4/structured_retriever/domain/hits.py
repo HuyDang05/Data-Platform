@@ -141,6 +141,7 @@ class DocumentElement:
     parent_element_id: str | None = None
     heading_path: tuple[str, ...] = ()
     page_number: int | None = None
+    text: str = ""
 
     def __post_init__(self) -> None:
         if not all((self.document_id, self.element_id, self.role, self.text_checksum)):
@@ -233,6 +234,8 @@ class StructuredHit:
     locator: str | None = None
     evidence_reference_ids: tuple[str, ...] = ()
     source_reference_ids: tuple[str, ...] = ()
+    #: Lossless public projection built by the producer adapter (opaque to the domain).
+    public: Any = None
 
     def __post_init__(self) -> None:
         if not self.organization_id or not self.scope_key:

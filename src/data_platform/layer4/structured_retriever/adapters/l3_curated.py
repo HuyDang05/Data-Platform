@@ -1,8 +1,16 @@
-"""Translation for the public L3-M01 V1 curated-read port; no L3 internals are imported."""
+"""Translation for the public L3-M01 V1 curated-read port; no L3 internals are imported.
+
+Each L3 item is translated twice: into the domain hit the application validates, and losslessly
+into the public ``StructuredEvidenceHitV1`` (the L4-M03 result contract mirrors the L3 item
+shapes), which is carried on the domain hit so nothing the store returned is dropped — including
+document element text, item/artifact versions and per-field classification bindings.
+"""
 
 from __future__ import annotations
 
 from typing import Any
+
+from pydantic import ValidationError
 
 from data_platform.layer3.curated_store.public.v1 import (
     AuthorizationContextV1,
@@ -17,6 +25,7 @@ from data_platform.layer3.curated_store.public.v1 import (
     ListRecordsQueryV1,
     ListRelationsQueryV1,
 )
+from data_platform.layer3.curated_store.public.v1.read import PinnedManifestVisibilityV1
 
 from ..application.ports import (
     CuratedCallOutcome,
@@ -38,6 +47,7 @@ from ..domain.hits import (
     StructuredHit,
 )
 from ..domain.values import ArtifactReference, Classification, ItemIdentity
+from ..public.v1.retrieval import StructuredEvidenceHitV1
 
 _QUERY_TYPES = {
     "GET_ENTITY": GetEntityQueryV1,
@@ -55,6 +65,27 @@ _EXPECTED_ITEM = {
     "LIST_MEMBERS": "ENTITY_MEMBER",
     "LIST_RELATIONS": "ENTITY_RELATION",
 }
+#: The L3 error code is more specific than its status (a stale CURRENT tuple is a snapshot
+#: mismatch for the caller to re-resolve, not a store outage).
+_ERROR_STATUS = {
+    "L3-M01-VISIBILITY-MISMATCH": CuratedCallStatus.SNAPSHOT_MISMATCH,
+    "L3-M01-CURSOR-INVALID": CuratedCallStatus.CURSOR_INVALID,
+    "L3-M01-FORBIDDEN": CuratedCallStatus.ACCESS_DENIED,
+    "L3-M01-TENANT-MISMATCH": CuratedCallStatus.ACCESS_DENIED,
+    "L3-M01-NOT-READY": CuratedCallStatus.NOT_READY,
+}
+#: Item-level fields of the L3 body that the public hit carries outside the payload.
+_ITEM_LEVEL = frozenset(
+    {
+        "row_key",
+        "item_version",
+        "item_checksum",
+        "classification",
+        "evidence_reference_ids",
+        "source_reference_ids",
+        "source_asset_id",
+    }
+)
 
 
 class L3CuratedReadAdapter:
@@ -67,7 +98,26 @@ class L3CuratedReadAdapter:
     def read(self, request: CuratedPortRequest) -> CuratedCallOutcome:
         if not self._accepted:
             raise RuntimeError("L3-M01 producer contract is not accepted for M03 execution")
-        return from_l3_response(request, self._port.read(to_l3_request(request)))
+        try:
+            response = self._port.read(to_l3_request(request))
+        except (PermissionError, ValueError) as error:
+            # The owner signals refusals by raising its public error code; anything else is a
+            # dependency failure and propagates to the use case unchanged.
+            code = str(error.args[0]) if error.args else ""
+            status = _ERROR_STATUS.get(code)
+            if status is None:
+                raise
+            return CuratedCallOutcome(
+                status,
+                request.request_id,
+                request.correlation_id,
+                request.organization_id,
+                request.scope_key,
+                (),
+                code,
+                "curated read was refused",
+            )
+        return from_l3_response(request, response)
 
 
 def to_l3_request(request: CuratedPortRequest) -> CuratedReadRequestV1:
@@ -77,6 +127,25 @@ def to_l3_request(request: CuratedPortRequest) -> CuratedReadRequestV1:
     query_type = _QUERY_TYPES.get(request.query_kind)
     if query_type is None:
         raise ValueError("structured query family is unsupported")
+    visibility: CurrentVisibilityV1 | PinnedManifestVisibilityV1
+    if request.selector_mode == "PINNED_MANIFEST":
+        visibility = PinnedManifestVisibilityV1(
+            scope_key=request.scope_key,
+            manifest_id=request.manifest_id,
+            manifest_version=request.manifest_version,
+            manifest_checksum=request.manifest_checksum,
+            historical_access_reason=request.historical_access_reason,
+        )
+    else:
+        visibility = CurrentVisibilityV1(
+            scope_key=request.scope_key,
+            manifest_id=request.manifest_id,
+            manifest_version=request.manifest_version,
+            manifest_checksum=request.manifest_checksum,
+            receipt_id=request.receipt_id,
+            receipt_checksum=request.receipt_checksum,
+            projection_version=request.projection_version,
+        )
     return CuratedReadRequestV1(
         organization_id=request.organization_id,
         correlation_id=request.correlation_id,
@@ -87,15 +156,7 @@ def to_l3_request(request: CuratedPortRequest) -> CuratedReadRequestV1:
             purpose_code=auth.purpose_code,
             policy_version=auth.policy_version,
         ),
-        visibility=CurrentVisibilityV1(
-            scope_key=request.scope_key,
-            manifest_id=request.manifest_id,
-            manifest_version=request.manifest_version,
-            manifest_checksum=request.manifest_checksum,
-            receipt_id=request.receipt_id,
-            receipt_checksum=request.receipt_checksum,
-            projection_version=request.projection_version,
-        ),
+        visibility=visibility,
         query=query_type(query_kind=request.query_kind, **dict(request.query_params)),
         limit=request.limit,
         cursor=None,
@@ -112,6 +173,8 @@ def from_l3_response(
         "NOT_READY": CuratedCallStatus.NOT_READY,
         "FAILED": CuratedCallStatus.FAILED,
     }[response.status]
+    if response.error is not None and status is not CuratedCallStatus.OK:
+        status = _ERROR_STATUS.get(response.error.code, status)
     translated: list[CuratedPortItem] = []
     for item in response.items:
         if item.membership.state == "REVOKED":
@@ -132,6 +195,12 @@ def from_l3_response(
                 map_l3_item(request.organization_id, item),
             )
         )
+    error = response.error
+    if status is CuratedCallStatus.OK and not translated and response.next_cursor is None:
+        # An empty authorized page is a no-match answer, not an empty success.
+        status = CuratedCallStatus.NOT_FOUND
+    if status is CuratedCallStatus.NOT_FOUND:
+        error = None  # the owner's NOT-FOUND code carries no information beyond the status
     return CuratedCallOutcome(
         status,
         request.request_id,
@@ -139,10 +208,40 @@ def from_l3_response(
         response.organization_id,
         request.scope_key,
         tuple(translated),
-        response.error.code if response.error else None,
-        response.error.safe_message if response.error else None,
+        error.code if error else None,
+        error.safe_message if error else None,
         response.next_cursor,
     )
+
+
+def public_hit(organization_id: str, item: Any) -> StructuredEvidenceHitV1:
+    """Lossless public projection of one L3 curated item (fails closed on drift)."""
+    body = item.body
+    data = body.model_dump(mode="json")
+    payload = {key: value for key, value in data.items() if key not in _ITEM_LEVEL}
+    try:
+        return StructuredEvidenceHitV1.model_validate(
+            {
+                "organization_id": organization_id,
+                "scope_key": item.membership.scope_key,
+                "manifest_id": item.membership.manifest_id,
+                "manifest_version": item.membership.manifest_version,
+                "manifest_checksum": item.membership.manifest_checksum,
+                "item_kind": body.item_type,
+                "item_identity": body.row_key,
+                "item_version": body.item_version,
+                "item_checksum": body.item_checksum,
+                "artifact_id": item.artifact_id,
+                "artifact_version": item.artifact_version,
+                "artifact_checksum": item.artifact_checksum,
+                "classification": data["classification"],
+                "evidence_reference_ids": data["evidence_reference_ids"],
+                "source_reference_ids": data["source_reference_ids"],
+                "payload": payload,
+            }
+        )
+    except ValidationError as error:
+        raise ValueError("L3 item does not fit the public structured hit contract") from error
 
 
 def map_l3_item(organization_id: str, item: Any) -> StructuredHit:
@@ -168,6 +267,7 @@ def map_l3_item(organization_id: str, item: Any) -> StructuredHit:
             body.parent_element_id,
             body.heading_path,
             body.page_number,
+            body.text,
         )
     elif body.item_type == "CANONICAL_ENTITY":
         fields = {key: _field(value) for key, value in body.attributes.items()}
@@ -205,6 +305,7 @@ def map_l3_item(organization_id: str, item: Any) -> StructuredHit:
         str(getattr(body, "citation_locator", "reference-only")),
         tuple(body.evidence_reference_ids),
         tuple(body.source_reference_ids),
+        public_hit(organization_id, item),
     )
 
 
@@ -233,4 +334,10 @@ def _value(value: Any) -> NormalizedValue:
     )
 
 
-__all__ = ["L3CuratedReadAdapter", "from_l3_response", "map_l3_item", "to_l3_request"]
+__all__ = [
+    "L3CuratedReadAdapter",
+    "from_l3_response",
+    "map_l3_item",
+    "public_hit",
+    "to_l3_request",
+]

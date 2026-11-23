@@ -26,6 +26,13 @@ def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
         ):
             continue
         payload = dict(hit.get("payload", {}))
+        # The M03 result carries a classification object {level, binding_ref}.
+        raw_classification = hit.get("classification", "INTERNAL")
+        classification = (
+            raw_classification.get("level", "INTERNAL")
+            if isinstance(raw_classification, dict)
+            else raw_classification
+        )
         kind = "SEMANTIC_FACT" if hit.get("item_kind") == "SEMANTIC_FACT" else "STRUCTURED_ITEM"
         identity = EvidenceIdentity(
             organization_id=org,
@@ -47,7 +54,7 @@ def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
             step_id=outcome.step_id,
             step_ordinal=outcome.ordinal,
             binding_ref=outcome.binding_ref,
-            classification=hit.get("classification", "INTERNAL"),
+            classification=classification,
             payload=payload,
         )
         evidence.append(item)
@@ -56,7 +63,7 @@ def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
                 "EVIDENCE",
                 item.evidence_id,
                 "/payload",
-                hit.get("classification", "INTERNAL"),
+                classification,
                 request.authorization.obligation_codes[0]
                 if request.authorization.obligation_codes
                 else None,
@@ -95,7 +102,7 @@ def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
                     "ASSERTION",
                     assertion.assertion_id,
                     "/typed_value",
-                    hit.get("classification", "INTERNAL"),
+                    classification,
                     request.authorization.obligation_codes[0]
                     if request.authorization.obligation_codes
                     else None,

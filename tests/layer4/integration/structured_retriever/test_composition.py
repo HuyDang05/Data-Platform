@@ -6,12 +6,14 @@ from data_platform.layer4.structured_retriever.application.ports import (
     CuratedCallOutcome,
     CuratedCallStatus,
     CuratedPortRequest,
+    StoreAccessGrant,
 )
 from data_platform.layer4.structured_retriever.composition import build_structured_retriever
 from data_platform.layer4.structured_retriever.domain.errors import RetrievalStatus
 from data_platform.layer4.structured_retriever.public.v1 import StructuredExecutionRequestV1
 
 SHA = "a" * 64
+GRANT = StoreAccessGrant(roles=("curated-reader",), purpose_code="ANALYTICS_READ")
 
 
 class Port:
@@ -93,10 +95,15 @@ def test_default_disabled_is_zero_call_and_all_flags_enable_one_call() -> None:
     port = Port()
     blocked = build_structured_retriever(port).retrieve(execution_request())
     assert blocked.status is RetrievalStatus.DEPENDENCY_NOT_READY and port.calls == 0
-    enabled = build_structured_retriever(
+    facade = build_structured_retriever(
         port,
         m02_contract_accepted=True,
         m08_contract_accepted=True,
         l3_contract_accepted=True,
-    ).retrieve(execution_request())
+    )
+    ungranted = facade.retrieve(execution_request())
+    assert ungranted.status is RetrievalStatus.ACCESS_DENIED and port.calls == 0
+    enabled = facade.retrieve(execution_request(), store_access=GRANT)
     assert enabled.status is RetrievalStatus.NO_MATCH and port.calls == 1
+    public = facade.execute(execution_request(), store_access=GRANT)
+    assert public.status == "NO_MATCH_IN_AUTHORIZED_SNAPSHOT" and public.port_call_count == 1

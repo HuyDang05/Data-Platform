@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
-from typing import cast
+from typing import Any, cast
 
 from ..domain import (
     ConflictGroup,
@@ -57,20 +57,9 @@ class ComposeEvidence:
             for item in request.branch_outcomes
         )
         evidence = deduplicate(item for batch in batches for item in batch.evidence)
-        complete_lineage = any(
-            item.identity.evidence_kind == "LINEAGE_CHAIN"
-            and item.payload.get("completeness") == "COMPLETE"
-            for item in evidence
-        )
         original_assertions = tuple(item for batch in batches for item in batch.assertions)
         assertions_without_conflicts: tuple[Assertion, ...] = tuple(
-            replace(
-                item,
-                lineage_completeness="COMPLETE",
-                gap_codes=tuple(code for code in item.gap_codes if code != "LINEAGE_REQUIRED"),
-            )
-            if complete_lineage and item.lineage_completeness == "MISSING"
-            else item
+            _with_lineage(item, evidence, lineage_planned=_lineage_planned(request))
             for item in original_assertions
         )
         grouped: dict[tuple[str, str, str], list[Assertion]] = {}
@@ -118,9 +107,15 @@ class ComposeEvidence:
         )
         validate_support(evidence, assertions, links)
         supported_ids = {link.assertion_id for link in links if link.role == "PROVES"}
-        supported = any(
+        fully_supported = any(
             item.assertion_id in supported_ids
             and item.lineage_completeness in {"COMPLETE", "NOT_APPLICABLE"}
+            for item in assertions
+        )
+        # AC08: a PARTIAL chain (only optional links missing, per the M06 claim rule) supports a
+        # narrower claim; the content is then PARTIAL, never ANSWERED.
+        partially_supported = any(
+            item.assertion_id in supported_ids and item.lineage_completeness == "PARTIAL"
             for item in assertions
         )
         content_status, disposition = decide(
@@ -128,8 +123,9 @@ class ComposeEvidence:
                 required_blocked=required_blocked,
                 ambiguous=request.plan.planner_status == "NEEDS_DISAMBIGUATION",
                 any_admissible=bool(evidence),
-                any_supported=supported,
-                optional_degraded=optional_degraded,
+                any_supported=fully_supported or partially_supported,
+                optional_degraded=optional_degraded
+                or (partially_supported and not fully_supported),
             )
         )
         warnings = tuple(sorted({code for batch in batches for code in batch.warning_codes}))
@@ -223,6 +219,52 @@ class ComposeEvidence:
                 "data-platform.l4.m07.composed-context.v1", fingerprint_payload
             ),
         )
+
+
+_LINEAGE_RANK = {"COMPLETE": 3, "PARTIAL": 2, "MISSING": 1}
+
+
+def _lineage_planned(request: ComposeEvidenceRequestV1) -> bool:
+    return any(item.modality == "LINEAGE" for item in request.branch_outcomes)
+
+
+def _with_lineage(
+    assertion: Assertion, evidence: tuple[Any, ...], *, lineage_planned: bool
+) -> Assertion:
+    """Bind an assertion's lineage to the chains traced for its *own* support evidence.
+
+    Factual assertions always owe claim-specific lineage (spec matrix): without a lineage step
+    they stay MISSING. With one, the assertion takes the best completeness among the chains whose
+    anchor is one of its supporting evidence items; a chain for another item never upgrades it.
+    """
+    if assertion.lineage_completeness != "MISSING" or not lineage_planned:
+        return assertion
+    gaps = tuple(code for code in assertion.gap_codes if code != "LINEAGE_REQUIRED")
+    supporting = {
+        item.identity.public_id
+        for item in evidence
+        if item.evidence_id in set(assertion.support_ids)
+        and item.identity.evidence_kind != "LINEAGE_CHAIN"
+    }
+    best = "MISSING"
+    for item in evidence:
+        if item.identity.evidence_kind != "LINEAGE_CHAIN":
+            continue
+        anchor = item.payload.get("anchor") or {}
+        state = str(item.payload.get("completeness", "MISSING"))
+        if anchor.get("public_id") in supporting and _LINEAGE_RANK.get(
+            state, 0
+        ) > _LINEAGE_RANK.get(best, 0):
+            best = state
+    if best == "COMPLETE":
+        return replace(assertion, lineage_completeness="COMPLETE", gap_codes=gaps)
+    if best == "PARTIAL":
+        return replace(
+            assertion,
+            lineage_completeness="PARTIAL",
+            gap_codes=tuple(sorted({*gaps, "LINEAGE_PARTIAL"})),
+        )
+    return assertion
 
 
 __all__ = ["ComposeEvidence"]

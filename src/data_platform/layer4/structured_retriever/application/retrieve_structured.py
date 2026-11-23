@@ -18,6 +18,8 @@ from .ports import (
     CuratedReadPort,
 )
 
+MORE_RESULTS_WARNING = "L4-M03-MORE-RESULTS-AVAILABLE"
+
 
 @dataclass(frozen=True, slots=True)
 class RetrievalResult:
@@ -28,6 +30,8 @@ class RetrievalResult:
     error_message: str | None = None
     port_call_count: int = 0
     page_count: int = 0
+    #: The producer has more matching items after this page (initial profile: not resumable).
+    more_available: bool = False
 
 
 class RetrieveStructured:
@@ -72,11 +76,14 @@ class RetrieveStructured:
         if integrity is not None:
             return _failure(context, RetrievalStatus.INTEGRITY_FAILURE, integrity, calls=1)
         if outcome.status is CuratedCallStatus.OK:
+            more = outcome.next_cursor is not None
             return RetrievalResult(
                 RetrievalStatus.SUCCESS,
                 tuple(item.hit for item in outcome.items),
+                warning_code=MORE_RESULTS_WARNING if more else None,
                 port_call_count=1,
                 page_count=1,
+                more_available=more,
             )
         if outcome.status is CuratedCallStatus.NOT_FOUND:
             return RetrievalResult(RetrievalStatus.NO_MATCH, port_call_count=1, page_count=1)
@@ -127,7 +134,11 @@ def _request_coherence_error(
 def _outcome_integrity_error(
     context: ExecutionContext, request: CuratedPortRequest, outcome: CuratedCallOutcome
 ) -> ReasonCode | None:
-    if outcome.next_cursor is not None or len(outcome.items) > request.limit:
+    # A producer cursor only means "more items exist" after a full, valid page; it is never
+    # forwarded (the initial profile is single-page) and never accompanies an empty answer.
+    if len(outcome.items) > request.limit:
+        return ReasonCode.RESPONSE_INTEGRITY
+    if outcome.next_cursor is not None and outcome.status is not CuratedCallStatus.OK:
         return ReasonCode.RESPONSE_INTEGRITY
     if (
         outcome.request_id != request.request_id
@@ -187,4 +198,4 @@ def _failure(
     )
 
 
-__all__ = ["RetrievalResult", "RetrieveStructured"]
+__all__ = ["MORE_RESULTS_WARNING", "RetrievalResult", "RetrieveStructured"]

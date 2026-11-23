@@ -31,13 +31,13 @@ def adapt_m06(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
             (("claim_kind", chain.get("claim_kind", "UNKNOWN")),),
         )
         item = CanonicalEvidence(
-                identity,
-                outcome.step_id,
-                outcome.ordinal,
-                outcome.binding_ref,
-                "INTERNAL",
-                dict(chain),
-            )
+            identity,
+            outcome.step_id,
+            outcome.ordinal,
+            outcome.binding_ref,
+            "INTERNAL",
+            dict(chain),
+        )
         evidence.append(item)
         redactions.append(
             RedactionAddress(

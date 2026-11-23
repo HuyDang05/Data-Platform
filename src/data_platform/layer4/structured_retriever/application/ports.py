@@ -33,6 +33,24 @@ class PortAuthorization:
 
 
 @dataclass(frozen=True, slots=True)
+class StoreAccessGrant:
+    """Server-derived L3-M01 read access for one principal (never taken from the caller).
+
+    ``roles`` are the curated-store read roles the reviewed role mapping grants the principal,
+    ``pii`` whether CONFIDENTIAL/RESTRICTED values may be shown, and ``purpose_code`` the store
+    purpose recorded by the curated store.
+    """
+
+    roles: tuple[str, ...]
+    purpose_code: str
+    pii: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.roles or not self.purpose_code:
+            raise ValueError("store access grant requires roles and a purpose")
+
+
+@dataclass(frozen=True, slots=True)
 class CuratedPortRequest:
     request_id: str
     correlation_id: str
@@ -51,10 +69,14 @@ class CuratedPortRequest:
     timeout_ms: int
     cursor: None = None
     authorization: PortAuthorization | None = None
+    selector_mode: str = "CURRENT"
+    historical_access_reason: str | None = None
 
     def __post_init__(self) -> None:
         if self.limit < 1 or self.limit > 100 or self.timeout_ms < 1 or self.cursor is not None:
             raise ValueError("port request exceeds the initial execution profile")
+        if self.selector_mode not in {"CURRENT", "PINNED_MANIFEST"}:
+            raise ValueError("unsupported snapshot selector")
         object.__setattr__(self, "query_params", MappingProxyType(dict(self.query_params)))
 
 
@@ -106,4 +128,5 @@ __all__ = [
     "CuratedPortRequest",
     "CuratedReadPort",
     "PortAuthorization",
+    "StoreAccessGrant",
 ]
