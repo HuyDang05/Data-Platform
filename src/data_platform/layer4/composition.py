@@ -217,6 +217,7 @@ def build_retrieval_planner(
     return RetrievalPlannerFacade(current_graph_token_compatible=current_graph_token_compatible)
 
 
+from .access_policy.composition import AccessPolicyFacade, build_access_policy  # noqa: E402
 from .context_evidence_composer.composition import (  # noqa: E402
     ContextEvidenceComposerFacade,
     build_context_evidence_composer,
@@ -239,12 +240,14 @@ from .structured_retriever.composition import (  # noqa: E402
 )
 
 __all__ = [
+    "AccessPolicyFacade",
     "ContextEvidenceComposerFacade",
     "GraphRetrieverFacade",
     "MetadataLineageRetrieverFacade",
     "RetrievalPlannerFacade",
     "SemanticRetrieverFacade",
     "StructuredRetrieverFacade",
+    "build_access_policy",
     "build_context_evidence_composer",
     "build_graph_retriever",
     "build_metadata_lineage_retriever",

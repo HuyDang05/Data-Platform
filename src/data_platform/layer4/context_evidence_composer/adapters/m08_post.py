@@ -1,12 +1,20 @@
-"""Provisional typed handoff for an accepted M08 POST consumer."""
+"""Versioned typed handoff to the M08 POST consumer."""
+
+from typing import Protocol
 
 from ..public.v1.context import ComposedContextV1
 
 
-def post_handoff(context: ComposedContextV1, *, accepted: bool = False) -> ComposedContextV1:
-    if not accepted:
-        raise RuntimeError("M08 POST handoff is not accepted")
-    return context
+class M08PostConsumer(Protocol):
+    def enforce(self, context: ComposedContextV1) -> object: ...
 
 
-__all__ = ["post_handoff"]
+def post_handoff(context: ComposedContextV1, *, consumer: M08PostConsumer | None = None) -> object:
+    """Dispatch to a concrete versioned consumer; no acceptance boolean can bypass M08."""
+
+    if consumer is None:
+        raise RuntimeError("M08 POST consumer is required")
+    return consumer.enforce(context)
+
+
+__all__ = ["M08PostConsumer", "post_handoff"]

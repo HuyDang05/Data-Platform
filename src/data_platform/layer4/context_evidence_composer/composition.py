@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from .adapters import adapt_m03, adapt_m04, adapt_m05, adapt_m06, validate_authority
+from .adapters.m08_post import M08PostConsumer, post_handoff
 from .application import AdaptedBatch, ComposeEvidence
 from .domain import CompositionError, namespaced_sha256
 from .public.v1 import ComposedContextV1, ComposeEvidenceRequestV1, SafeErrorV1
@@ -50,6 +51,13 @@ class ContextEvidenceComposerFacade:
                 retryable=error.retryable,
                 owner=cast(OwnerCategory, error.owner_category),
             )
+
+    def compose_for_post(
+        self, request: ComposeEvidenceRequestV1, *, consumer: M08PostConsumer
+    ) -> object:
+        """Compose provisional evidence and require an explicit M08 consumer before handoff."""
+
+        return post_handoff(self.compose(request), consumer=consumer)
 
     @staticmethod
     def _terminal(

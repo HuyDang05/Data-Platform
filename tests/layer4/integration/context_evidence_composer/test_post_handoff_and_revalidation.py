@@ -5,8 +5,13 @@ from data_platform.layer4.context_evidence_composer import build_context_evidenc
 from data_platform.layer4.context_evidence_composer.adapters.m08_post import post_handoff
 
 
-def test_post_handoff_remains_disabled_until_accepted() -> None:
+def test_post_handoff_requires_concrete_consumer() -> None:
     context = build_context_evidence_composer(enabled=True).compose(request())
     with pytest.raises(RuntimeError):
         post_handoff(context)
-    assert post_handoff(context, accepted=True) is context
+
+    class Consumer:
+        def enforce(self, value: object) -> object:
+            return value
+
+    assert post_handoff(context, consumer=Consumer()) is context

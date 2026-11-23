@@ -119,6 +119,8 @@ class ComposedContextV1(StrictContract):
     schema_version: Literal["1.0"] = "1.0"
     request_id: Text
     correlation_id: Text
+    authorization_context_fingerprint: Sha256 | None = None
+    contract_checksum: Sha256 | None = None
     plan_id: Text
     policy: VersionedRefV1
     bindings: tuple[SnapshotBindingV1, ...] = Field(min_length=1, max_length=4)
@@ -153,6 +155,21 @@ class ComposedContextV1(StrictContract):
                 raise ValueError("support link target does not exist")
         if len(set(self.warning_codes)) != len(self.warning_codes):
             raise ValueError("warning codes must be unique")
+        address_ids = {item.address_id for item in self.redaction_addresses}
+        if len(address_ids) != len(self.redaction_addresses):
+            raise ValueError("redaction address IDs must be unique")
+        for address in self.redaction_addresses:
+            if address.target_kind in {"EVIDENCE", "CITATION", "SOURCE"}:
+                if address.target_id not in evidence_ids:
+                    raise ValueError("redaction evidence target does not exist")
+            elif address.target_kind == "ASSERTION":
+                if address.target_id not in assertion_ids:
+                    raise ValueError("redaction assertion target does not exist")
+            elif address.target_kind == "WARNING":
+                if address.target_id not in self.warning_codes:
+                    raise ValueError("redaction warning target does not exist")
+            elif self.safe_error is None or address.target_id != self.safe_error.code:
+                raise ValueError("redaction error target does not exist")
         return self
 
 
