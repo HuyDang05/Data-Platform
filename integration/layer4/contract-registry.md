@@ -129,3 +129,47 @@ acceptance only; real producer/consumer CP02 and measured CP06 remain BLOCKED.
 Evidence: `integration/layer4/evidence/CP00/README.md` and
 `integration/layer4/evidence/CP01/README.md`. Code presence never promotes an upstream
 DRAFT/BLOCKED dependency or publishes an unavailable capability.
+
+### L4-M08 V1 identifier widening (2026-11-23)
+
+The shared M08 identifier pattern now admits `_` (`^[A-Za-z0-9][A-Za-z0-9_.:-]*$`) in the model
+and all four JSON schemas. Reason: L4-M01 purposes are `^[A-Z][A-Z0-9_]*$` (e.g.
+`COMPLAINT_HANDLING`) and principal roles such as `support_agent` were rejected by M08, so the
+M01→M08 handoff could not carry them. The change only accepts previously rejected values (no
+accepted value changes meaning); contracts stay DRAFT V1. The schema SHA-256 values listed above
+predate this change and are informational only.
+
+### Step 4 producer contracts and L4-M04 fusion errata (2026-11-23)
+
+- New DRAFT producer port `data-platform.l2.m07.query-preparation.v2` (L2-M07 public V2,
+  `QueryPreparationPortV2`): question text → prepared lexical weights (pinned analyzer +
+  vocabulary, `NO_KNOWN_TERMS` when no indexed term) or a normalized dense vector (pinned encoder
+  fingerprint). Consumer: L4-M04 via `layer4/wiring`. Refuses rather than prepare in another space.
+- New DRAFT read `data-platform.l3.m02.serving-profiles.v1` (L3-M02 `VectorProfileCatalogPortV1`):
+  profiles with vectors that are visible members of one manifest; same authorization and CURRENT
+  tuple as search; metadata only.
+- L4-M04 INV08 errata: HYBRID fuses on the chunk key `(organization, scope, manifest_id,
+  manifest_version, chunk_id, chunk_version)`. With `profile_root` in the fusion key, a chunk found
+  by the lexical and the dense profile (whose roots always differ) was never merged and HYBRID
+  emitted it twice (M07 then rejected duplicate assertion IDs). The fused candidate keeps the
+  lexical profile identity; per-list identity checks are unchanged.
+
+### Chunk content hydration (2026-11-23)
+
+Owner decision (OQ-03 of L4-M04 / D-02 of L4-M07): **L3-M02 publishes, L4-M04 calls, L4-M07
+consumes**. L4-M06 is not involved (chunk text is not catalog/lineage data) and L4-M07 still never
+fetches.
+
+- New DRAFT read `data-platform.l3.m02.chunk-content.v1` (`ChunkContentPortV1.read_content`): exact
+  `(chunk_id, chunk_version)` keys bound to the hit's citation checksum, same authorization and
+  visibility as search, ≤ 20 chunks, bounded code points. Returns only citation-map `SOURCE` /
+  `MASK_TOKEN` spans of the masked rendering (generated labels/separators are never quotable);
+  the stored text checksum is verified on read. Absent, hidden and stale keys are reported alike.
+- L4-M04 `SemanticCandidateV1`: `hydration_status` adds `HYDRATED` with `content`
+  (`HydratedContentV1`, bound to the candidate's citation checksum). Hydration is additive: a
+  failed or partial read leaves candidates `POINTER_ONLY`.
+- L4-M07 M04 adapter: a hydrated candidate becomes a `DOCUMENT_STATEMENT` quoting the spans
+  verbatim (`PROVES`), lineage `PARTIAL` with `SOURCE_PAGE_LOCATOR_UNAVAILABLE` because the
+  original page/line is not published; pointer-only candidates stay `SEMANTIC_RELEVANCE`.
+- L4-M01 projection: one `SPAN` citation per quoted span (`document_id = chunk:<id>@<version>`,
+  `offset_unit = UNICODE_CODE_POINT`).
