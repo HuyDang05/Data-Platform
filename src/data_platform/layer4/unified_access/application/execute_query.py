@@ -188,6 +188,7 @@ class ExecuteKnowledgeQuery:
             tuple(outcomes),
             evidence_complete=composition.evidence_complete,
             evidence_partial=composition.evidence_partial,
+            needs_disambiguation=plan.needs_disambiguation,
         )
         if expected_status != composition.status:
             raise DependencyUnavailable("composer returned a dishonest status")

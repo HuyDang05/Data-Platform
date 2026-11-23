@@ -25,6 +25,8 @@ class PlanBranch:
 class RetrievalPlan:
     plan_id: str
     branches: tuple[PlanBranch, ...]
+    #: The question names several entities: nothing is retrieved until the caller narrows it.
+    needs_disambiguation: bool = False
 
 
 class PlannerPort(Protocol):

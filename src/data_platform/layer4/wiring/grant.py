@@ -36,6 +36,8 @@ class RequestGrant:
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Text questions only: served profiles, executed text steps and scope warnings.
     text: Any = None
+    #: Typed relationship questions only: the graph directive (anchor + allowlists).
+    graph: Any = None
 
     @property
     def policy_checksum(self) -> str:

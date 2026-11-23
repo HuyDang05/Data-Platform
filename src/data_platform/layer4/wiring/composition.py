@@ -34,6 +34,7 @@ from data_platform.layer4.unified_access.ports.planner import RetrievalPlan
 from data_platform.layer4.unified_access.ports.retrievers import RetrievalOutcome
 
 from .grant import PlannedStep, RequestGrant
+from .graph import GRAPH_CONTRACT
 from .planning import plan_of
 from .retrieval import LINEAGE_CONTRACT, STRUCTURED_CONTRACT
 from .semantic import SEMANTIC_CONTRACT, TEXT_MODALITIES, TextState
@@ -49,6 +50,7 @@ _PRODUCER = {
     "LEXICAL": SEMANTIC_CONTRACT,
     "DENSE": SEMANTIC_CONTRACT,
     "HYBRID": SEMANTIC_CONTRACT,
+    "GRAPH": GRAPH_CONTRACT,
 }
 RULE_PROFILE = {"id": "l4-m07-rules", "version": 1, "checksum": _sha("l4-m07-rules:1")}
 TEMPLATE_PROFILE = {"id": "l4-m07-templates", "version": 1, "checksum": _sha("l4-m07-tpl:1")}
@@ -57,6 +59,7 @@ _EVIDENCE_KIND = {
     "SEMANTIC_FACT": "CURATED",
     "LINEAGE_CHAIN": "LINEAGE",
     "SEMANTIC_CHUNK": "VECTOR",
+    "GRAPH_RELATION": "GRAPH",
 }
 _SAFE_CODE = re.compile(r"[^A-Z0-9_]")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -101,6 +104,8 @@ class M07ComposerPort:
         maximum_response_bytes: int,
     ) -> Composition:
         del snapshots, maximum_response_bytes  # M01 enforces the byte budget on the response
+        if not plan.branches:
+            return _identity_outcome(plan)
         grant = _grant_from(plan, outcomes)
         decision = plan_of(grant)
         public_plan = decision.plan
@@ -199,6 +204,22 @@ class M07ComposerPort:
         )
 
 
+def _identity_outcome(plan: RetrievalPlan) -> Composition:
+    """Nothing was retrieved: the named identity is unknown here, or names several entities."""
+    status = "NEEDS_DISAMBIGUATION" if plan.needs_disambiguation else "NO_MATCH"
+    warning = "L4_IDENTITY_AMBIGUOUS" if plan.needs_disambiguation else "L4_IDENTITY_NOT_FOUND"
+    payload = {
+        "status": status,
+        "results": [],
+        "evidence": [],
+        "citations": [],
+        "warnings": [warning],
+    }
+    return Composition(
+        status=status, payload=payload, result_count=0, evidence_complete=True, warnings=(warning,)
+    )
+
+
 def _grant_from(plan: RetrievalPlan, outcomes: tuple[RetrievalOutcome, ...]) -> RequestGrant:
     del outcomes
     for branch in plan.branches:
@@ -280,6 +301,46 @@ def project(composed: ComposedContextV1, bindings: dict[str, Any]) -> dict[str, 
                     "citation_ids": citation_ids,
                 }
             )
+            continue
+        if assertion.claim_kind == "GRAPH_RELATION":
+            edges = [
+                item
+                for item in composed.evidence
+                if item.kind == "GRAPH_RELATION"
+                and item.binding_ref == assertion.binding_ref
+                and item.payload.get("relation_id") == assertion.subject_id
+            ]
+            ids = sorted({*ids, *(item.evidence_id for item in edges)})
+            used.update(ids)
+            for edge in edges:
+                payload = edge.payload
+                results.append(
+                    {
+                        "result_id": edge.evidence_id,
+                        "result_type": "PATH",
+                        "scope_key": binding.scope_key,
+                        "manifest_id": binding.manifest_id,
+                        "payload": {
+                            "relation_id": payload.get("relation_id"),
+                            "relation_type": payload.get("relation_type"),
+                            "source": {
+                                "stable_id": payload.get("source_stable_id"),
+                                "entity_type": payload.get("source_type"),
+                            },
+                            "target": {
+                                "stable_id": payload.get("target_stable_id"),
+                                "entity_type": payload.get("target_type"),
+                            },
+                            "traversal_orientation": payload.get("traversal_orientation"),
+                            "statement": assertion.statement,
+                            "wording_strength": assertion.wording_strength,
+                            "claim_kind": assertion.claim_kind,
+                            "lineage_completeness": assertion.lineage_completeness,
+                            "gap_codes": list(assertion.gap_codes),
+                        },
+                        "evidence_ids": [edge.evidence_id],
+                    }
+                )
             continue
         used.update(ids)
         results.append(

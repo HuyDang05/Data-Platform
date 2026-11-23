@@ -389,6 +389,7 @@ class Layer4RetrieverRegistry:
         structured: StructuredBranch | None,
         lineage: LineageBranch | None,
         semantic: RetrieverPort | None = None,
+        graph: RetrieverPort | None = None,
     ) -> None:
         self._by_modality: dict[str, RetrieverPort] = {}
         if structured is not None:
@@ -398,6 +399,8 @@ class Layer4RetrieverRegistry:
         if semantic is not None:
             self._by_modality["LEXICAL"] = semantic
             self._by_modality["DENSE"] = semantic
+        if graph is not None:
+            self._by_modality["GRAPH"] = graph
 
     def for_modality(self, modality: str) -> RetrieverPort | None:
         return self._by_modality.get(modality)

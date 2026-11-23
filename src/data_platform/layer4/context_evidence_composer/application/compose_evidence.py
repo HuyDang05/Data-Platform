@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, replace
 from typing import Any, cast
 
@@ -128,7 +129,9 @@ class ComposeEvidence:
                 or (partially_supported and not fully_supported),
             )
         )
-        warnings = tuple(sorted({code for batch in batches for code in batch.warning_codes}))
+        warnings = tuple(
+            sorted({_own_warning(code) for batch in batches for code in batch.warning_codes})
+        )
         error: SafeErrorV1 | None = None
         if disposition != "COMPOSED":
             evidence = ()
@@ -226,6 +229,17 @@ _LINEAGE_RANK = {"COMPLETE": 3, "PARTIAL": 2, "MISSING": 1}
 
 def _lineage_planned(request: ComposeEvidenceRequestV1) -> bool:
     return any(item.modality == "LINEAGE" for item in request.branch_outcomes)
+
+
+def _own_warning(code: str) -> str:
+    """M07 publishes only its own namespace; producer warnings are relayed, never dropped.
+
+    ``L4-M05-EDGE-EVIDENCE-GAP`` becomes ``L4-M07-UPSTREAM-M05-EDGE-EVIDENCE-GAP``.
+    """
+    if code.startswith("L4-M07-"):
+        return code
+    relayed = re.sub(r"[^A-Z0-9-]", "-", code.upper().removeprefix("L4-"))
+    return f"L4-M07-UPSTREAM-{relayed}"[:128]
 
 
 def _with_lineage(

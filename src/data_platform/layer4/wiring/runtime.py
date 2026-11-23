@@ -2,8 +2,9 @@
 
 Only capabilities with a real producer are wired: STRUCTURED (L3-M01), LINEAGE (L3-M04) and, when
 the L3-M02 vector store and the L2-M07 query-preparation port are both present, LEXICAL/DENSE
-(L4-M04). Graph retrieval is absent (the planner is told it does not exist), so a question that
-needs it fails closed instead of degrading silently. Quota and audit are process-local
+(L4-M04), and GRAPH (L4-M05 over L3-M03) when the graph store is AVAILABLE. A capability that
+is absent is never offered to the planner, so a question that needs it fails closed instead of
+degrading silently. Quota and audit are process-local
 development adapters (bounded window; safe structured log) until their owners publish targets.
 """
 
@@ -42,6 +43,8 @@ from data_platform.layer4.unified_access.ports.quota import QuotaReservation
 from data_platform.layer4.unified_access.public.v1 import KnowledgeAccessAuditMetadataV1
 
 from .composition import M07ComposerPort
+from .graph import GraphBranch
+from .identity import EntityResolver
 from .policy import FilePolicyPort
 from .retrieval import Layer4RetrieverRegistry, LineageBranch, StructuredBranch
 from .semantic import SemanticBranch, ServingProfileReader
@@ -155,14 +158,23 @@ def build_layer4_dependencies(
     if vector is not None and query_preparation is not None:
         semantic = SemanticBranch(vector.search, query_preparation)
         text_profiles = ServingProfileReader(vector.search, query_preparation)
+    knowledge_graph = getattr(layer3_composition, "knowledge_graph", None)
+    graph: GraphBranch | None = None
+    if knowledge_graph is not None and getattr(knowledge_graph, "status", None) == "AVAILABLE":
+        graph = GraphBranch(knowledge_graph)
     dependencies = ExecuteDependencies(
         identity=RequestContextIdentityAdapter(),
         quota=SlidingWindowQuota(),
         policy=FilePolicyPort(catalog, clock),
         heads=M06SnapshotPort(authority),
-        planner=_planner(clock, text_profiles),
+        planner=_planner(
+            clock,
+            text_profiles,
+            graph_enabled=graph is not None,
+            resolver=EntityResolver(curated.read),
+        ),
         retrievers=Layer4RetrieverRegistry(
-            StructuredBranch(structured), LineageBranch(authority), semantic
+            StructuredBranch(structured), LineageBranch(authority), semantic, graph
         ),
         composer=M07ComposerPort(build_context_evidence_composer(enabled=True)),
         audit=SafeLogAudit(),
@@ -175,16 +187,30 @@ def build_layer4_dependencies(
             "lineage": ready,
             "policy": ready,
             "semantic": ready if semantic is not None else ReadinessRecord(False),
-            "graph": ReadinessRecord(False),
+            "graph": ready if graph is not None else ReadinessRecord(False),
         }
     )
     return Layer4Wiring(dependencies, readiness, catalog)
 
 
-def _planner(clock: UtcClock, text_profiles: ServingProfileReader | None) -> Any:
+def _planner(
+    clock: UtcClock,
+    text_profiles: ServingProfileReader | None,
+    *,
+    graph_enabled: bool,
+    resolver: EntityResolver,
+) -> Any:
     from .planning import M02PlannerPort
 
-    return M02PlannerPort(build_retrieval_planner(), clock, text_profiles)
+    # L4-M05 now sends the manifest checksum L3-M03 binds CURRENT reads to (not the M04 head
+    # token), which is the compatibility M02 gates CURRENT graph planning on.
+    return M02PlannerPort(
+        build_retrieval_planner(current_graph_token_compatible=graph_enabled),
+        clock,
+        text_profiles,
+        graph_enabled=graph_enabled,
+        resolver=resolver,
+    )
 
 
 __all__ = ["Layer4Wiring", "SafeLogAudit", "SlidingWindowQuota", "build_layer4_dependencies"]
