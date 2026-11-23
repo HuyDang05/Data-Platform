@@ -141,10 +141,15 @@ def standard_error_response(
         correlation_id=correlation_id,
         details=_safe_details(details),
     )
+    return error_envelope_response(envelope=envelope, status_code=status_code)
+
+
+def error_envelope_response(*, envelope: ErrorEnvelope, status_code: int) -> JSONResponse:
+    """Serialize any contract-compatible safe envelope without knowing its owning module."""
     return JSONResponse(
         status_code=status_code,
         content=envelope.model_dump(mode="json"),
-        headers={"X-Correlation-ID": str(correlation_id)},
+        headers={"X-Correlation-ID": str(envelope.correlation_id)},
     )
 
 

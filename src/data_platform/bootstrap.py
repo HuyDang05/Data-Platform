@@ -248,6 +248,15 @@ from data_platform.layer3.metadata_lineage.infrastructure.adapters.m08_manifest 
 )
 from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import build_catalog_runtime
 from data_platform.layer3.runtime import Layer2Readers, Layer3Runtime, build_layer3_runtime
+from data_platform.layer4.unified_access.composition import build_unified_access_runtime
+from data_platform.layer4.unified_access.domain.errors import UnifiedAccessError
+from data_platform.layer4.unified_access.infrastructure.identity import (
+    UnifiedAccessPrincipalMiddleware,
+)
+from data_platform.layer4.unified_access.transport.rest import (
+    create_unified_access_router,
+    unified_access_error_handler,
+)
 from data_platform.layer5.management_gateway.api import (
     create_layer2_quality_v2_router,
     create_management_router,
@@ -1738,6 +1747,15 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.management_gateway = runtime.layer1.management_gateway
     app.state.layer2_management = runtime.layer2_management
     app.state.layer2_quality_runtime = runtime.layer2_quality
+    app.state.unified_access = build_unified_access_runtime(runtime.settings)
+    app.add_exception_handler(UnifiedAccessError, unified_access_error_handler)  # type: ignore[arg-type]
+    app.add_middleware(
+        UnifiedAccessPrincipalMiddleware,
+        settings=runtime.settings,
+        roles=runtime.settings.layer4_unified_access_roles,
+        scopes=runtime.settings.layer4_unified_access_scopes,
+    )
+    app.include_router(create_unified_access_router())
     if (
         runtime.layer3 is not None
         and runtime.layer3.metadata_lineage is not None

@@ -171,6 +171,14 @@ class EnvironmentConfiguration(BaseSettings):
     layer3_graph_transaction_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
     layer3_graph_max_retry_seconds: float = Field(default=15.0, ge=0.0, le=60.0)
     layer3_graph_max_connection_pool_size: int = Field(default=10, ge=1, le=100)
+    # L4-M01 Unified Access. Business ingress is fail-closed until explicit wiring and gates pass.
+    enable_layer4_unified_access_runtime: bool = False
+    layer4_unified_access_cursor_key_file: Path | None = None
+    layer4_unified_access_request_max_bytes: int = Field(default=65_536, ge=1024, le=65_536)
+    layer4_unified_access_response_max_bytes: int = Field(default=1_048_576, ge=1024, le=1_048_576)
+    layer4_unified_access_deadline_seconds: float = Field(default=5.0, gt=0, le=30.0)
+    layer4_unified_access_roles: tuple[str, ...] = ()
+    layer4_unified_access_scopes: tuple[str, ...] = ()
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
@@ -351,6 +359,11 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("enabled Layer 3 graph requires URI, username, and password file")
         if self.enable_layer3_catalog_runtime and self.layer3_catalog_cursor_secret_file is None:
             raise ValueError("enabled Layer 3 catalog requires a cursor secret file")
+        if (
+            self.enable_layer4_unified_access_runtime
+            and self.layer4_unified_access_cursor_key_file is None
+        ):
+            raise ValueError("enabled L4-M01 requires a cursor key file")
         managed_broker = (
             self.broker_host,
             self.broker_port,
@@ -381,6 +394,7 @@ class EnvironmentConfiguration(BaseSettings):
             self.layer2_encryption_master_key_file,
             self.layer3_graph_password_file,
             self.layer3_catalog_cursor_secret_file,
+            self.layer4_unified_access_cursor_key_file,
         ):
             if optional_secret is not None:
                 resolved.append(optional_secret.resolve())
