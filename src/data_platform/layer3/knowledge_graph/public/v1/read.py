@@ -61,6 +61,9 @@ class GraphEdgeV1(StrictContract):
     target_stable_id: NonEmptyString
     target_type: EntityType
     membership_state: MembershipState
+    #: Pointer to what proves this relation version (the sealed L2-M05 relation record). Empty
+    #: only for a version written before ``l3m03_0004`` was applied.
+    evidence_reference_ids: tuple[NonEmptyString, ...] = ()
 
 
 class GraphReadRequestV1(StrictContract):

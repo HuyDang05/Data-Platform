@@ -66,6 +66,8 @@ class Tx:
     def run(self, query: str, **params: Any) -> Any:
         name = next(key for key in dir(queries) if getattr(queries, key) is query)
         self.calls.append(name)
+        self.params = getattr(self, "params", {})
+        self.params[name] = params
         if name == "READ_PAGE_RECEIPT":
             return _Result([])
         if name in {"UPSERT_MANIFEST", "WRITE_PAGE_RECEIPT"}:
@@ -109,6 +111,11 @@ def test_a_page_costs_a_constant_number_of_statements() -> None:
         "UPSERT_MEMBERSHIPS",
         "WRITE_PAGE_RECEIPT",
     ]
+    # Relation versions keep their evidence pointer ids, as entity versions do.
+    relation_rows = tx.params["UPSERT_RELATIONS"]["rows"]
+    assert relation_rows and all(
+        row["evidence_reference_ids"] == ["evidence-1"] for row in relation_rows
+    )
 
 
 @pytest.mark.parametrize(

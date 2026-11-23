@@ -138,13 +138,19 @@ def test_graph_migrations_load_from_the_manifest_with_content_checksums(tmp_path
         "l3m03_0001_graph_core",
         "l3m03_0002_graph_content",
         "l3m03_0003_membership_keys",
+        "l3m03_0004_relation_evidence_refs",
     ]
-    assert expected_graph_head() == "l3m03_0003_membership_keys"
+    assert expected_graph_head() == "l3m03_0004_relation_evidence_refs"
     assert all(item.statements and len(item.checksum) == 64 for item in migrations)
     assert all(
         statement.startswith(("CREATE CONSTRAINT", "CREATE INDEX"))
-        for item in migrations
+        for item in migrations[:3]
         for statement in item.statements
+    )
+    # The evidence backfill only fills an absent property: re-running it rewrites nothing.
+    assert all(
+        "IS NULL" in statement and "evidence_reference_ids" in statement
+        for statement in migrations[3].statements
     )
 
     # CRLF and LF checkouts of the same file yield the same checksum.

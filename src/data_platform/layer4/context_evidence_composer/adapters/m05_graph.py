@@ -47,12 +47,15 @@ def adapt_m05(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
                 step_id=outcome.step_id,
                 binding_ref=outcome.binding_ref,
                 claim_kind="GRAPH_RELATION",
-                subject_id=edge["source_stable_id"],
+                # The claim is about this one stored edge: two edges of the same type from the
+                # same source (a customer with two orders) are two claims, never a conflict.
+                subject_id=edge["relation_id"],
                 predicate=edge["relation_type"],
                 statement=(
-                    "Published typed relation with exact edge evidence."
-                    if has_support
-                    else "The relation lacks required public edge evidence."
+                    f"{edge.get('source_type', 'ENTITY')} {edge['source_stable_id']} "
+                    f"{edge['relation_type']} "
+                    f"{edge.get('target_type', 'ENTITY')} {edge['target_stable_id']}"
+                    + ("" if has_support else " (edge evidence not published)")
                 ),
                 wording_strength="FACTUAL" if has_support else "GAP_ONLY",
                 support_ids=(item.evidence_id,) if has_support else (),

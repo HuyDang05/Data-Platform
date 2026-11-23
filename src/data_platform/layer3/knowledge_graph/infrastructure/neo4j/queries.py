@@ -41,7 +41,8 @@ MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
       relation_id: $relation_id, relation_version: $relation_version,
       relation_checksum: $relation_checksum})
 ON CREATE SET rv.materialized_checksum = $materialized_checksum,
-              rv.evidence_root = $evidence_root
+              rv.evidence_root = $evidence_root,
+              rv.evidence_reference_ids = $evidence_reference_ids
 MERGE (r)-[:HAS_VERSION]->(rv)
 MERGE (rv)-[:SOURCE]->(source)
 MERGE (rv)-[:TARGET]->(target)
@@ -99,7 +100,8 @@ MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
       relation_id: row.relation_id, relation_version: row.relation_version,
       relation_checksum: row.relation_checksum})
 ON CREATE SET rv.materialized_checksum = row.materialized_checksum,
-              rv.evidence_root = row.evidence_root
+              rv.evidence_root = row.evidence_root,
+              rv.evidence_reference_ids = row.evidence_reference_ids
 MERGE (r)-[:HAS_VERSION]->(rv)
 MERGE (rv)-[:SOURCE]->(source)
 MERGE (rv)-[:TARGET]->(target)
@@ -120,7 +122,8 @@ ON CREATE SET d.relation_type = row.relation_type, d.relation_version = row.rela
               d.source_stable_id = row.source_stable_id,
               d.target_stable_id = row.target_stable_id,
               d.materialized_checksum = row.materialized_checksum,
-              d.evidence_root = row.evidence_root, d.state = 'PENDING'
+              d.evidence_root = row.evidence_root,
+              d.evidence_reference_ids = row.evidence_reference_ids, d.state = 'PENDING'
 MERGE (m)-[:DEFERS]->(d)
 RETURN row.relation_id AS key, d.relation_checksum AS checksum
 """
@@ -158,7 +161,8 @@ MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
       relation_id: d.relation_id, relation_version: d.relation_version,
       relation_checksum: d.relation_checksum})
 ON CREATE SET rv.materialized_checksum = d.materialized_checksum,
-              rv.evidence_root = d.evidence_root
+              rv.evidence_root = d.evidence_root,
+              rv.evidence_reference_ids = d.evidence_reference_ids
 MERGE (r)-[:HAS_VERSION]->(rv)
 MERGE (rv)-[:SOURCE]->(source)
 MERGE (rv)-[:TARGET]->(target)
@@ -381,7 +385,8 @@ MATCH (rv)-[:TARGET]->(target:GraphEntity)
 RETURN rv.relation_id AS relation_id, ri.relation_type AS relation_type,
        rv.relation_version AS relation_version, rv.relation_checksum AS relation_checksum,
        source.stable_id AS source_stable_id, source.entity_type AS source_type,
-       target.stable_id AS target_stable_id, target.entity_type AS target_type
+       target.stable_id AS target_stable_id, target.entity_type AS target_type,
+       coalesce(rv.evidence_reference_ids, []) AS evidence_reference_ids
 """
 
 # A pinned read sees only a manifest that was activated at some point and is not revoked.

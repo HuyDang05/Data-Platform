@@ -341,6 +341,7 @@ class InMemoryGraphRepository:
             target_stable_id=value.target_stable_id,
             target_type=value.target_type,
             membership_state="CURRENT",
+            evidence_reference_ids=value.evidence.reference_ids,
         )
 
 
@@ -433,6 +434,7 @@ class Neo4jGraphRepository:
                         "target_stable_id": relation.target_stable_id,
                         "materialized_checksum": relation.materialized_checksum,
                         "evidence_root": relation.evidence.evidence_root,
+                        "evidence_reference_ids": list(relation.evidence.reference_ids),
                     }
                     for relation in page.relations
                 ],
@@ -455,6 +457,7 @@ class Neo4jGraphRepository:
                             "target_stable_id": relation.target_stable_id,
                             "materialized_checksum": relation.materialized_checksum,
                             "evidence_root": relation.evidence.evidence_root,
+                            "evidence_reference_ids": list(relation.evidence.reference_ids),
                         }
                         for relation in page.deferred_relations
                     ],
@@ -932,6 +935,7 @@ def _load_edges(
             target_stable_id=row["target_stable_id"],
             target_type=row["target_type"],
             membership_state=cast(MembershipState, states[relation_id]),
+            evidence_reference_ids=tuple(row.get("evidence_reference_ids") or ()),
         )
     if edges.keys() != states.keys():
         raise _GraphIntegrityError("membership references a missing relation version")

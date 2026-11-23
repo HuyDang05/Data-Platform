@@ -101,7 +101,8 @@ class CurrentGraphBindingV1(StrictContract):
     receipt_id: Text
     receipt_checksum: Sha256
     head_token: Text
-    graph_projection_version: int = Field(ge=1)
+    #: Informational only: L3-M03 binds CURRENT reads to ``manifest_checksum``.
+    graph_projection_version: int | None = Field(default=None, ge=1)
     attestation: VersionedRefV1
 
 

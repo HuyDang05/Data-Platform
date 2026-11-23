@@ -15,6 +15,10 @@
     {
       "version": "l3m03_0003_membership_keys",
       "checksum": "sha256:source-file"
+    },
+    {
+      "version": "l3m03_0004_relation_evidence_refs",
+      "checksum": "sha256:source-file"
     }
   ]
 }

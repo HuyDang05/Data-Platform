@@ -37,13 +37,13 @@ class SnapshotBinding:
                     self.receipt_id,
                     self.receipt_checksum,
                     self.head_token,
-                    self.graph_projection_version,
                     self.attestation,
                 )
             ):
-                raise ValueError("CURRENT requires receipt, head, projection and attestation")
+                raise ValueError("CURRENT requires receipt, head and attestation")
             checksum(str(self.receipt_checksum), "receipt_checksum")
-            if int(self.graph_projection_version or 0) < 1:
+            # L3-M03 binds CURRENT reads to the manifest checksum, not a projection version.
+            if self.graph_projection_version is not None and self.graph_projection_version < 1:
                 raise ValueError("graph_projection_version must be positive")
             if self.historical_access_reason is not None or self.history_permission is not None:
                 raise ValueError("CURRENT cannot carry historical authorization")

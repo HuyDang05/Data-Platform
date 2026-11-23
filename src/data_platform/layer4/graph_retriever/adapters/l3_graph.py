@@ -31,8 +31,10 @@ class L3GraphReadAdapter:
 def to_l3_request(request: GraphReadRequest) -> GraphReadRequestV1:
     binding = request.binding
     if binding.mode is SelectorMode.CURRENT:
-        token = str(binding.head_token)
-        checksum(token, "CURRENT head_token")
+        # L3-M03 owns the CURRENT token: the manifest checksum of its active projection (the
+        # M04 head token is an opaque catalog value the graph store never sees).
+        token = binding.manifest_checksum
+        checksum(token, "CURRENT manifest_checksum")
         selector = GraphSnapshotSelectorV1(
             mode="CURRENT", scope_key=binding.scope_key, current_token=token
         )
@@ -119,6 +121,7 @@ def _edge(value: GraphEdgeV1) -> StoredEdge:
         target_stable_id=value.target_stable_id,
         target_type=EntityType(value.target_type),
         membership_state=_membership(value.membership_state),
+        evidence_reference_ids=value.evidence_reference_ids,
     )
 
 

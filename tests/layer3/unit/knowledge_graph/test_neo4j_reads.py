@@ -81,7 +81,10 @@ class Tx:
                      "source_stable_id": RELATIONS[item["relation_id"]][0],
                      "source_type": ENTITIES[RELATIONS[item["relation_id"]][0]],
                      "target_stable_id": RELATIONS[item["relation_id"]][1],
-                     "target_type": ENTITIES[RELATIONS[item["relation_id"]][1]]}
+                     "target_type": ENTITIES[RELATIONS[item["relation_id"]][1]],
+                     # r2 is a version written before l3m03_0004 backfilled its pointer.
+                     "evidence_reference_ids": [] if item["relation_id"] == "r2"
+                     else [item["relation_id"]]}
                     for item in params["items"]]  # fmt: skip
         if name == "PATH_1":
             return [_path(("c1", "o2"), ("r2",))]
@@ -151,10 +154,12 @@ def test_neighbors_are_scoped_to_the_current_manifest_and_paged_by_cursor() -> N
     assert first.status == "READY" and [e.relation_id for e in first.edges] == ["r1"]
     assert [n.stable_id for n in first.nodes] == ["c1", "o1"]
     assert first.nodes[0].artifact_id == "snap-c1" and first.nodes[0].evidence_reference_ids
+    assert first.edges[0].evidence_reference_ids == ("r1",)
     assert first.next_cursor is not None
 
     second = _read(Tx(), _request(limit=1, direction="OUTGOING", cursor=first.next_cursor))
     assert [e.relation_id for e in second.edges] == ["r2"] and second.next_cursor is None
+    assert second.edges[0].evidence_reference_ids == ()  # absent pointer stays absent
     # The cursor only continues the identical read.
     other = _read(Tx(), _request(limit=1, direction="BOTH", cursor=first.next_cursor))
     assert (other.status, other.error.code) == ("NOT_READY", "CURSOR_MISMATCH")
