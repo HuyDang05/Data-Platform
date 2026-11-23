@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Literal, Protocol, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .common import (
     AuthorizationContextV1,
@@ -82,13 +82,45 @@ class ListRelationsQueryV1(StrictContract):
     direction: Literal["OUTBOUND", "INBOUND", "BOTH"]
 
 
+class LookupEntityQueryV1(StrictContract):
+    """Resolve a business identifier to the canonical entities it names in the manifest.
+
+    ``value`` is the raw name, code, e-mail or phone; the store normalizes it exactly as it
+    indexed the curated records (accent-folded names, upper-case codes, hashed e-mail/phone).
+    Results are ``CANONICAL_ENTITY`` items; several items mean the identifier is ambiguous.
+    """
+
+    query_kind: Literal["LOOKUP_ENTITY"] = "LOOKUP_ENTITY"
+    key_kind: Literal["NAME", "CODE", "EMAIL", "PHONE"]
+    value: Annotated[str, Field(min_length=1, max_length=256)]
+    match: Literal["EXACT", "PREFIX"] = "EXACT"
+    entity_types: tuple[Literal["CUSTOMER", "ORDER", "TICKET_COMPLAINT"], ...] = ()
+
+    @model_validator(mode="after")
+    def searchable(self) -> Self:
+        from data_platform.layer3.curated_store.domain.lookup_keys import (
+            MIN_PREFIX_LENGTH,
+            normalize_key,
+        )
+
+        key = normalize_key(self.key_kind, self.value)
+        if not key:
+            raise ValueError("lookup value has no identifying content")
+        if self.match == "PREFIX" and (self.key_kind != "NAME" or len(key) < MIN_PREFIX_LENGTH):
+            raise ValueError("PREFIX applies to NAME keys of at least two characters")
+        if len(self.entity_types) != len(set(self.entity_types)):
+            raise ValueError("entity_types must be unique")
+        return self
+
+
 type CuratedQueryV1 = Annotated[
     GetEntityQueryV1
     | ListRecordsQueryV1
     | ListFactsQueryV1
     | ListDocumentElementsQueryV1
     | ListMembersQueryV1
-    | ListRelationsQueryV1,
+    | ListRelationsQueryV1
+    | LookupEntityQueryV1,
     Field(discriminator="query_kind"),
 ]
 

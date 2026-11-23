@@ -11,7 +11,7 @@ from data_platform.layer3.curated_store.infrastructure.db.models import Base
 @pytest.mark.integration
 def test_independent_head_and_repeatable_metadata_creation() -> None:
     script = ScriptDirectory.from_config(Config("alembic-layer3-curated.ini"))
-    assert script.get_heads() == ["l3m01_0002"]
+    assert script.get_heads() == ["l3m01_0003"]
     assert all(table.schema == "layer3_curated" for table in Base.metadata.tables.values())
     engine = create_engine("sqlite://")
     with engine.connect().execution_options(
@@ -60,3 +60,19 @@ def test_body_lookup_indexes_cover_every_pushdown_key_and_build_concurrently() -
     assert "(organization_id, object_kind, (body ->> 'entity_id'))" in statement
     source = path.read_text(encoding="utf-8")
     assert "autocommit_block" in source and "forward correction" in source
+
+
+@pytest.mark.integration
+def test_entity_lookup_revision_adds_only_the_two_side_tables() -> None:
+    import importlib.util
+
+    path = Path("migrations/layer3/curated/versions/l3m01_0003_entity_lookup_keys.py")
+    spec = importlib.util.spec_from_file_location("l3m01_0003", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.down_revision == "l3m01_0002"
+    assert "varchar_pattern_ops" in module.PREFIX_INDEX
+    source = path.read_text(encoding="utf-8")
+    assert "tables=[RECORD_LOOKUP_KEYS, MEMBER_OUTPUT_REFS]" in source
+    assert "raise RuntimeError" in source  # forward correction only

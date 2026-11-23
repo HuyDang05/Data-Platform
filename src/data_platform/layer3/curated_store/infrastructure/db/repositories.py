@@ -26,6 +26,7 @@ from data_platform.layer3.curated_store.domain.membership import (
 from data_platform.layer3.curated_store.ports import PageCommitResult
 from data_platform.layer3.curated_store.public.v1 import CuratedWriteRequestV1
 
+from .lookup_index import write_lookup_index
 from .models import (
     ARTIFACT_VERSIONS,
     CURATED_OBJECTS,
@@ -299,6 +300,7 @@ class SqlCuratedRepository:
             self._session.execute(insert(CURATED_OBJECTS), object_values)
         if membership_values:
             self._session.execute(insert(MEMBERSHIPS), membership_values)
+        write_lookup_index(self._session, (request,))
         inserted_count = len(object_values)
 
         self._session.execute(

@@ -177,6 +177,19 @@ type CuratedItemV1 = Annotated[
 ]
 
 
+class MemberOutputRefV1(StrictContract):
+    """The exact M04 output behind one entity member of the page (lookup index input only).
+
+    Carried beside the items, never inside them: the item root of an entity page stays exactly
+    what earlier writes committed.
+    """
+
+    member_version_id: NonEmptyString
+    entity_id: NonEmptyString
+    entity_type: Literal["CUSTOMER", "ORDER", "TICKET_COMPLAINT", "DOCUMENT_MENTION"]
+    output_checksum: Sha256
+
+
 class CuratedWriteRequestV1(StrictContract):
     contract: Literal["data-platform.l3.m01.curated-write.v1"] = (
         "data-platform.l3.m01.curated-write.v1"
@@ -204,11 +217,21 @@ class CuratedWriteRequestV1(StrictContract):
     idempotency_key: str = Field(min_length=16, max_length=512)
     reference_validation_receipt: ReferenceValidationReceiptV1
     items: tuple[CuratedItemV1, ...] = Field(min_length=1, max_length=500)
+    member_output_refs: tuple[MemberOutputRefV1, ...] = Field(default=(), max_length=500)
 
     @model_validator(mode="after")
     def count_matches(self) -> CuratedWriteRequestV1:
         if self.expected_item_count != len(self.items):
             raise ValueError("expected_item_count must equal items length")
+        members = {
+            (item.member_version_id, item.entity_id)
+            for item in self.items
+            if isinstance(item, EntityMemberV1)
+        }
+        if any(
+            (ref.member_version_id, ref.entity_id) not in members for ref in self.member_output_refs
+        ):
+            raise ValueError("member_output_refs must describe entity members of this page")
         return self
 
 

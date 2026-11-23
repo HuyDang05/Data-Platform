@@ -18,7 +18,7 @@ LAYER_MIGRATION_NAMESPACES: dict[str, str] = {
     "layer1_m01": "l1m01_0001",
     "layer1_m03": "l1m03_0002",
     "layer2_processing": "l2w5_0001",
-    "layer3_curated": "l3m01_0002",
+    "layer3_curated": "l3m01_0003",
     "layer3_catalog": "l3m04_0002",
 }
 

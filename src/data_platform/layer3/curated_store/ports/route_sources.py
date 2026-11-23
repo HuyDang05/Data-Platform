@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from data_platform.layer3.curated_store.public.v1.write import CuratedItemV1
+from data_platform.layer3.curated_store.public.v1.write import CuratedItemV1, MemberOutputRefV1
 from data_platform.layer3.metadata_lineage.public.v1 import (
     MaterializationRouteV1,
     RouteCheckpointV1,
@@ -35,6 +35,8 @@ class CuratedPageDraft:
     items: tuple[CuratedItemV1, ...]
     skipped_items: int = 0
     notes: tuple[str, ...] = field(default=())
+    #: Entity pages only: the M04 output behind each member item of this page.
+    member_output_refs: tuple[MemberOutputRefV1, ...] = field(default=())
 
 
 class CuratedPageSource(Protocol):

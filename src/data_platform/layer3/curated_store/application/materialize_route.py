@@ -261,6 +261,7 @@ class MaterializeCuratedRoute:
                 reference_set_root=receipt.reference_set_root,
             ),
             items=draft.items,
+            member_output_refs=draft.member_output_refs,
         )
 
     def _acknowledge(

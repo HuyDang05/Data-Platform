@@ -392,6 +392,44 @@ REFERENCE_BINDINGS = Table(
     Index("ix_m01_reference_lookup", "organization_id", "reference_id"),
 )
 
+#: Identifying keys of a curated record (``domain.lookup_keys``), keyed by its M04 output
+#: checksum. Which entity a key names is decided through ``MEMBER_OUTPUT_REFS``.
+RECORD_LOOKUP_KEYS = Table(
+    "m01_record_lookup_keys",
+    Base.metadata,
+    Integer("row_id", primary_key=True, autoincrement=True),
+    String("organization_id", 64, nullable=False),
+    String("output_checksum", 64, nullable=False),
+    String("field_path", 128, nullable=False),
+    String("key_kind", 16, nullable=False),
+    String("key_value", 256, nullable=False),
+    UniqueConstraint(
+        "organization_id",
+        "output_checksum",
+        "field_path",
+        "key_kind",
+        "key_value",
+        name="uq_m01_record_lookup_key",
+    ),
+    Index("ix_m01_lookup_key", "organization_id", "key_kind", "key_value"),
+)
+
+#: The M04 output (slice) behind each entity member: the join from a record to its entity.
+MEMBER_OUTPUT_REFS = Table(
+    "m01_member_output_refs",
+    Base.metadata,
+    Integer("row_id", primary_key=True, autoincrement=True),
+    String("organization_id", 64, nullable=False),
+    String("member_version_id", 512, nullable=False),
+    String("entity_id", 512, nullable=False),
+    String("entity_type", 32, nullable=False),
+    String("output_checksum", 64, nullable=False),
+    UniqueConstraint(
+        "organization_id", "member_version_id", "entity_id", name="uq_m01_member_output_ref"
+    ),
+    Index("ix_m01_member_output", "organization_id", "output_checksum"),
+)
+
 AUDIT_EVENTS = Table(
     "m01_audit_events",
     Base.metadata,

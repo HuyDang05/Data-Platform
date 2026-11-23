@@ -37,7 +37,7 @@ class _ReadQuery:
 
 
 class ReadEntities(_ReadQuery):
-    query_kinds = frozenset({"GET_ENTITY", "LIST_MEMBERS", "LIST_RELATIONS"})
+    query_kinds = frozenset({"GET_ENTITY", "LIST_MEMBERS", "LIST_RELATIONS", "LOOKUP_ENTITY"})
 
 
 __all__ = ["ReadEntities"]

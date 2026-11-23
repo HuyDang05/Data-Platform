@@ -18,9 +18,11 @@ from data_platform.layer3.curated_store.public.v1.read import (
     ListMembersQueryV1,
     ListRecordsQueryV1,
     ListRelationsQueryV1,
+    LookupEntityQueryV1,
 )
 
 from .cursors import CursorCodec, CursorPosition
+from .lookup_index import matching_entity_ids
 from .models import CURATED_OBJECTS, CURRENT_PROJECTIONS, MEMBERSHIPS
 
 
@@ -91,6 +93,11 @@ def _matches(body: dict[str, object], request: CuratedReadRequestV1) -> bool:
             )
             and (query.predicate is None or body.get("predicate") == query.predicate)
         )
+    if isinstance(query, LookupEntityQueryV1):
+        # Which entities match is decided in SQL (the lookup index); the guard keeps the kind.
+        return body.get("item_type") == "CANONICAL_ENTITY" and (
+            not query.entity_types or body.get("entity_type") in query.entity_types
+        )
     assert_never(query)
 
 
@@ -105,6 +112,7 @@ _QUERY_OBJECT_KIND = {
     "LIST_DOCUMENT_ELEMENTS": "DOCUMENT_ELEMENT",
     "LIST_MEMBERS": "ENTITY_MEMBER",
     "LIST_RELATIONS": "ENTITY_RELATION",
+    "LOOKUP_ENTITY": "CANONICAL_ENTITY",
 }
 
 
@@ -145,6 +153,12 @@ def _pushdown(request: CuratedReadRequestV1) -> list[ColumnElement[bool]]:
         if query.direction in {"INBOUND", "BOTH"}:
             sides.append(_body_text("object_id") == query.entity_id)
         return [or_(*sides)]
+    if isinstance(query, LookupEntityQueryV1):
+        return [
+            _body_text("entity_id").in_(
+                matching_entity_ids(request.organization_id, query).scalar_subquery()
+            )
+        ]
     assert_never(query)
 
 

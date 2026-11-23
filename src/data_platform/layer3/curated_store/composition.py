@@ -164,7 +164,7 @@ class _ReadAdapter:
             kind = request.query.query_kind
             reader = (
                 ReadEntities(repository)
-                if kind in {"GET_ENTITY", "LIST_MEMBERS", "LIST_RELATIONS"}
+                if kind in {"GET_ENTITY", "LIST_MEMBERS", "LIST_RELATIONS", "LOOKUP_ENTITY"}
                 else ReadRecords(repository)
                 if kind == "LIST_RECORDS"
                 else ReadFacts(repository)

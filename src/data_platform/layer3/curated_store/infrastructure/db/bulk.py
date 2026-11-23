@@ -22,6 +22,7 @@ from data_platform.layer3.curated_store.domain.artifacts import ArtifactState
 from data_platform.layer3.curated_store.domain.errors import IntegrityConflict
 from data_platform.layer3.curated_store.domain.integrity import canonical_root
 from data_platform.layer3.curated_store.domain.membership import MembershipState
+from data_platform.layer3.curated_store.infrastructure.db.lookup_index import write_lookup_index
 from data_platform.layer3.curated_store.infrastructure.db.models import (
     ARTIFACT_VERSIONS,
     AUDIT_EVENTS,
@@ -377,6 +378,7 @@ class SqlCuratedBundleWriter:
         ):
             if rows:
                 self._session.execute(insert(table), rows)
+        write_lookup_index(self._session, requests)
         for done in completing:
             self._session.execute(
                 update(ARTIFACT_VERSIONS)

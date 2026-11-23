@@ -59,7 +59,7 @@ from data_platform.layer3.curated_store.public.v1 import (
     SemanticFactV1,
     ValidFieldV1,
 )
-from data_platform.layer3.curated_store.public.v1.write import CuratedItemV1
+from data_platform.layer3.curated_store.public.v1.write import CuratedItemV1, MemberOutputRefV1
 from data_platform.layer3.metadata_lineage.public.v1 import MaterializationRouteV1
 
 PAGE_LIMIT = 500
@@ -396,11 +396,22 @@ class Layer2CuratedPageSource:
                         confidence_bp=M05_ACCEPTED_CONFIDENCE_BP,
                     )
                 )
+            outputs = {
+                (item.member.member_version_id, item.entity_id): item.member
+                for item in page.memberships
+            }
             for page_key, checksum, chunk, chunk_skipped in self._chunks(
                 source_page, page.page_checksum, items, 0
             ):
                 number += 1
-                yield CuratedPageDraft(page_key, number, checksum, chunk, chunk_skipped)
+                yield CuratedPageDraft(
+                    page_key,
+                    number,
+                    checksum,
+                    chunk,
+                    chunk_skipped,
+                    member_output_refs=_member_output_refs(chunk, outputs),
+                )
             cursor = page.next_cursor
             if cursor is None:
                 return
@@ -530,6 +541,27 @@ def semantic_draft(route: MaterializationRouteV1, artifact: Any, value: Any) -> 
         review_receipt_reference=None if receipt is None else receipt.object_id,
     )
     return CuratedPageDraft("000001.000", 1, _checksum(artifact.artifact_checksum, 0), (fact,))
+
+
+def _member_output_refs(
+    chunk: tuple[CuratedItemV1, ...], outputs: dict[tuple[str, str], Any]
+) -> tuple[MemberOutputRefV1, ...]:
+    refs: list[MemberOutputRefV1] = []
+    for item in chunk:
+        if not isinstance(item, EntityMemberV1):
+            continue
+        member = outputs.get((item.member_version_id, item.entity_id))
+        if member is None:
+            continue
+        refs.append(
+            MemberOutputRefV1(
+                member_version_id=item.member_version_id,
+                entity_id=item.entity_id,
+                entity_type=str(member.entity_type.value),  # type: ignore[arg-type]
+                output_checksum=member.normalized_output.checksum,
+            )
+        )
+    return tuple(refs)
 
 
 _PROCESSOR_KINDS = ("RULE", "MODEL")
