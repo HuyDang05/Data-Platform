@@ -5,9 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .adapters import PocPolicyCatalog
 from .application import PreAuthorize, RevalidateAuthority
-from .application.ports import SnapshotAuthorityReader
+from .application.ports import PolicySnapshotReader, SnapshotAuthorityReader
 
 
 class SystemClock:
@@ -30,7 +29,9 @@ class AccessPolicyFacade:
     revalidate: RevalidateAuthority
 
 
-def build_access_policy(*, catalog: PocPolicyCatalog, enabled: bool = False) -> AccessPolicyFacade:
+def build_access_policy(
+    *, catalog: PolicySnapshotReader, enabled: bool = False
+) -> AccessPolicyFacade:
     clock = SystemClock()
     return AccessPolicyFacade(
         enabled=enabled,

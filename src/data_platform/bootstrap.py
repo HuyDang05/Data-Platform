@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import sys
+import threading
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -257,6 +258,7 @@ from data_platform.layer4.unified_access.transport.rest import (
     create_unified_access_router,
     unified_access_error_handler,
 )
+from data_platform.layer4.wiring import build_layer4_dependencies
 from data_platform.layer5.management_gateway.api import (
     create_layer2_quality_v2_router,
     create_management_router,
@@ -284,7 +286,7 @@ from data_platform.shared.observability.logging import configure_logging
 logger = logging.getLogger(__name__)
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
-    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0001", "l3m04_0002"}
+    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0002", "l3m04_0002"}
 )
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (
@@ -1715,6 +1717,30 @@ def build_migration_runtime(
     )
 
 
+def _unified_access(runtime: RuntimeContainer) -> Any:
+    """L4-M01 runtime; real dependencies only when enabled (fail closed otherwise)."""
+    settings = runtime.settings
+    if not settings.enable_layer4_unified_access_runtime:
+        return build_unified_access_runtime(settings)
+    layer3 = _layer3_runtime(runtime)
+    if layer3 is None:
+        raise ValueError("enabled L4-M01 requires the Layer 3 runtime")
+    chunking = None if runtime.layer2 is None else runtime.layer2.chunking_embedding
+    preparation = getattr(chunking, "query_preparation", None)
+    warm = getattr(preparation, "warm", None)
+    if callable(warm):
+        # The dense encoder loads lazily (~30 s on CPU); never on a request's deadline.
+        threading.Thread(target=warm, name="l4-dense-warm-up", daemon=True).start()
+    wiring = build_layer4_dependencies(
+        layer3.composition,
+        settings.layer4_access_policy_file,
+        query_preparation=preparation,
+    )
+    return build_unified_access_runtime(
+        settings, dependencies=wiring.dependencies, readiness=wiring.readiness
+    )
+
+
 def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     """Compose the foundation API process with deterministic cleanup."""
     runtime = container or build_runtime()
@@ -1747,7 +1773,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.management_gateway = runtime.layer1.management_gateway
     app.state.layer2_management = runtime.layer2_management
     app.state.layer2_quality_runtime = runtime.layer2_quality
-    app.state.unified_access = build_unified_access_runtime(runtime.settings)
+    app.state.unified_access = _unified_access(runtime)
     app.add_exception_handler(UnifiedAccessError, unified_access_error_handler)  # type: ignore[arg-type]
     app.add_middleware(
         UnifiedAccessPrincipalMiddleware,

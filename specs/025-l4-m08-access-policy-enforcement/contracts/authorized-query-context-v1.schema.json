@@ -13,5 +13,5 @@
     "historical_access": {"type": "boolean"}, "snapshot_mode": {"enum": ["CURRENT", "PINNED"]}, "manifest_ids": {"$ref": "#/$defs/ids"},
     "obligation_ids": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}, "issued_at": {"type": "string", "format": "date-time"}, "deadline_at": {"type": "string", "format": "date-time"}, "context_fingerprint": {"$ref": "#/$defs/checksum"}
   },
-  "$defs": {"id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"}, "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}}
+  "$defs": {"id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"}, "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}}
 }

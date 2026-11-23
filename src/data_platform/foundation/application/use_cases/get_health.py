@@ -90,9 +90,7 @@ class GetHealth:
         self._layer3_curated_status = layer3_curated_status
         self._layer3_graph_status = layer3_graph_status
         self._layer3_catalog_status = layer3_catalog_status
-        self._layer3_catalog_publish_to_receipt_lag_ms = (
-            layer3_catalog_publish_to_receipt_lag_ms
-        )
+        self._layer3_catalog_publish_to_receipt_lag_ms = layer3_catalog_publish_to_receipt_lag_ms
         self._layer3_catalog_publish_to_current_lag_ms = layer3_catalog_publish_to_current_lag_ms
         self._layer3_catalog_store_health = layer3_catalog_store_health or {}
 

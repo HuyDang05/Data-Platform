@@ -28,3 +28,12 @@ def test_v1_caps_fail_closed(field: str, value: int) -> None:
 def test_impossible_deadline_fails() -> None:
     with pytest.raises(PlannerError):
         PlanningBudget(remaining_deadline_ms=1).allocate(("DENSE",))
+
+
+def test_floor_division_remainder_is_slack_not_an_impossible_allocation() -> None:
+    # 28 879 ms over weights 1,2,1,2 floors to 28 878 ms: one millisecond of slack.
+    allocations = PlanningBudget(remaining_deadline_ms=28_879).allocate(
+        ("STRUCTURED", "LINEAGE", "STRUCTURED", "LINEAGE")
+    )
+    assert sum(allocations) <= 28_879
+    assert allocations == (4813, 9626, 4813, 9626)

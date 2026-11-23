@@ -102,9 +102,7 @@ class RetrieveGraph:
             if outcome is not None and (outcome.status != "UNAVAILABLE" or not outcome.retryable):
                 break
             if attempts > execution.budget.max_transient_retries:
-                retry_error = GraphRetrieverError(
-                    ReasonCode.DEPENDENCY_UNAVAILABLE, retryable=True
-                )
+                retry_error = GraphRetrieverError(ReasonCode.DEPENDENCY_UNAVAILABLE, retryable=True)
                 return self._failure(retry_error, attempts=attempts, calls=calls)
         if self._cancellation.cancelled() or self._deadline_exhausted(execution, started):
             code = (

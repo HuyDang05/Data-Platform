@@ -84,6 +84,7 @@ def aggregate_status(
     *,
     evidence_complete: bool,
     needs_disambiguation: bool = False,
+    evidence_partial: bool = False,
 ) -> str:
     if needs_disambiguation:
         return "NEEDS_DISAMBIGUATION"
@@ -97,6 +98,9 @@ def aggregate_status(
         return "INSUFFICIENT_EVIDENCE"
     if not any(item.result_count for item in outcomes):
         return "NO_MATCH"
+    if evidence_partial:
+        # Supported only by chains whose missing links are optional: a narrower answer.
+        return "PARTIAL"
     if any(
         item.requirement is Requirement.OPTIONAL
         and item.state not in {BranchState.SUCCEEDED, BranchState.EMPTY}

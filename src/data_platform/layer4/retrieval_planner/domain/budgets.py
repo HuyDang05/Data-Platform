@@ -75,7 +75,9 @@ class PlanningBudget:
             delta = min(reducible, overflow)
             allocations[index] -= delta
             overflow -= delta
-        if overflow:
+        # Floor division leaves an unallocated remainder (negative overflow): that is slack, not
+        # an impossible allocation. Only a positive residual overflow cannot be funded.
+        if overflow > 0:
             raise PlannerError(ReasonCode.BUDGET_UNSATISFIABLE, "deadline allocation is impossible")
         return tuple(allocations)
 

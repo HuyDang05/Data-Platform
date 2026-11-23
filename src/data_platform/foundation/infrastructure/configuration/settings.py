@@ -179,6 +179,8 @@ class EnvironmentConfiguration(BaseSettings):
     layer4_unified_access_deadline_seconds: float = Field(default=5.0, gt=0, le=30.0)
     layer4_unified_access_roles: tuple[str, ...] = ()
     layer4_unified_access_scopes: tuple[str, ...] = ()
+    # L4-M08 owner-authored policy file (versioned with the code; see config/layer4).
+    layer4_access_policy_file: Path = Path("config/layer4/access-policy.json")
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")

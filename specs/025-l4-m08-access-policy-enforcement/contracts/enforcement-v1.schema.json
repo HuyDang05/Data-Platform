@@ -4,7 +4,7 @@
   "title": "EnforcementEnvelopeV1",
   "oneOf": [{"$ref": "#/$defs/capabilityProof"}, {"$ref": "#/$defs/hitDecision"}, {"$ref": "#/$defs/postResult"}],
   "$defs": {
-    "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
     "code": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Z][A-Z0-9_:-]*$"},
     "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "capabilityProof": {"type": "object", "additionalProperties": false, "required": ["schema_version", "record_type", "request_id", "attempt_id", "context_fingerprint", "producer_id", "contract_version", "contract_checksum", "dimension", "semantic_version", "stage", "status", "reason_code"], "properties": {"schema_version": {"const": "1.0"}, "record_type": {"const": "FILTER_CAPABILITY_PROOF"}, "request_id": {"$ref": "#/$defs/id"}, "attempt_id": {"$ref": "#/$defs/id"}, "context_fingerprint": {"$ref": "#/$defs/checksum"}, "producer_id": {"$ref": "#/$defs/id"}, "contract_version": {"type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+$"}, "contract_checksum": {"$ref": "#/$defs/checksum"}, "dimension": {"enum": ["SCOPE", "ASSET", "SOURCE", "CLASSIFICATION", "ROW", "FIELD", "MANIFEST"]}, "semantic_version": {"type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+$"}, "stage": {"enum": ["PRE_LIMIT", "PRE_TOP_K", "PRE_PATH"]}, "status": {"enum": ["SUPPORTED", "UNSUPPORTED", "NOT_READY"]}, "reason_code": {"$ref": "#/$defs/code"}}},

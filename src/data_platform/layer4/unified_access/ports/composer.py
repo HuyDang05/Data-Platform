@@ -17,6 +17,8 @@ class Composition:
     result_count: int
     evidence_complete: bool
     warnings: tuple[str, ...] = ()
+    #: Results are supported only by lineage with optional gaps (honest PARTIAL).
+    evidence_partial: bool = False
 
 
 class ComposerPort(Protocol):

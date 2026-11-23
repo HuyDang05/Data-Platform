@@ -187,6 +187,7 @@ class ExecuteKnowledgeQuery:
         expected_status = aggregate_status(
             tuple(outcomes),
             evidence_complete=composition.evidence_complete,
+            evidence_partial=composition.evidence_partial,
         )
         if expected_status != composition.status:
             raise DependencyUnavailable("composer returned a dishonest status")
