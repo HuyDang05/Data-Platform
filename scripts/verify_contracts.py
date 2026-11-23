@@ -84,6 +84,13 @@ from data_platform.layer3.vector_index.public.v1 import (
     VectorWriteRequestV1,
     VectorWriteResultV1,
 )
+from data_platform.layer4.unified_access.public.v1 import (
+    GovernedKnowledgeResponseV1,
+    KnowledgeAccessAuditMetadataV1,
+    KnowledgeCapabilitySnapshotV1,
+    KnowledgeQueryV1,
+    SafeErrorV1,
+)
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +106,7 @@ L2_M03_CONTRACT_ROOT = (
 )
 L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "014-l3-m01-curated-data-store" / "contracts"
 L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "015-l3-m02-vector-index" / "contracts"
+L4_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "018-l4-m01-unified-access" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",
@@ -546,6 +554,33 @@ def _validate_l3_m02_candidates() -> int:
     return len(schemas)
 
 
+def _validate_l4_m01_contracts() -> int:
+    bindings: Mapping[str, type[BaseModel]] = {
+        "knowledge-query-v1": KnowledgeQueryV1,
+        "governed-knowledge-response-v1": GovernedKnowledgeResponseV1,
+        "safe-error-v1": SafeErrorV1,
+        "audit-metadata-v1": KnowledgeAccessAuditMetadataV1,
+        "knowledge-capability-v1": KnowledgeCapabilitySnapshotV1,
+    }
+    for name, model in bindings.items():
+        schema = _json_object(L4_M01_CONTRACT_ROOT / f"{name}.schema.json")
+        example = _json_object(L4_M01_CONTRACT_ROOT / "examples" / f"{name}.json")
+        Draft202012Validator.check_schema(schema)
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(example)
+        model.model_validate(example)
+    openapi = (L4_M01_CONTRACT_ROOT / "openapi-knowledge-v1.yaml").read_text(encoding="utf-8")
+    for token in (
+        "openapi: 3.1.0",
+        "version: 1.0.0",
+        "VerifiedBearer",
+        "executeKnowledgeQuery",
+        "readKnowledgeCapabilities",
+    ):
+        if token not in openapi:
+            raise ContractViolation(f"L4-M01 OpenAPI is missing {token}")
+    return len(bindings)
+
+
 def verify_contracts() -> ContractReport:
     """Validate every registered schema and its foundation runtime surface."""
     for name, model in CONTRACT_REGISTRY.items():
@@ -562,6 +597,7 @@ def verify_contracts() -> ContractReport:
     l2_m03_schema_count = _validate_l2_m03_candidates()
     l3_m01_schema_count = _validate_l3_m01_candidates()
     l3_m02_schema_count = _validate_l3_m02_candidates()
+    l4_m01_schema_count = _validate_l4_m01_contracts()
     document = create_app().openapi()
     paths = _mapping(document.get("paths"), "OpenAPI paths")
     if frozenset(paths) != EXPECTED_PATHS:
@@ -595,6 +631,7 @@ def verify_contracts() -> ContractReport:
             + l2_m03_schema_count
             + l3_m01_schema_count
             + l3_m02_schema_count
+            + l4_m01_schema_count
         ),
     )
 

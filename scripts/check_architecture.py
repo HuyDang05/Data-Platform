@@ -157,6 +157,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     graph_area = logical_parts[2] if knowledge_graph and len(logical_parts) > 2 else None
     metadata_lineage = owner == "layer3" and area == "metadata_lineage"
     catalog_area = logical_parts[2] if metadata_lineage and len(logical_parts) > 2 else None
+    unified_access = owner == "layer4" and area == "unified_access"
+    unified_area = logical_parts[2] if unified_access and len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
         root = imported.split(".", 1)[0]
@@ -214,6 +216,46 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH022_L3_M04_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if unified_access and unified_area == "domain" and root in _FRAMEWORK_ROOTS:
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH030_L4_M01_DOMAIN_FRAMEWORK_FREE", imported
+                )
+            )
+        if (
+            unified_access
+            and imported.startswith("data_platform.layer4.")
+            and not imported.startswith("data_platform.layer4.unified_access")
+            and ".public." not in imported
+        ):
+            violations.append(
+                ArchitectureViolation(relative, line, "ARCH031_L4_M01_PUBLIC_LAYER4_ONLY", imported)
+            )
+        if (
+            unified_access
+            and unified_area == "public"
+            and any(
+                token in imported
+                for token in (
+                    ".application",
+                    ".infrastructure",
+                    ".transport",
+                )
+            )
+        ):
+            violations.append(
+                ArchitectureViolation(relative, line, "ARCH032_L4_M01_PUBLIC_INDEPENDENT", imported)
+            )
+        if (
+            unified_access
+            and unified_area in {"application", "ports"}
+            and imported.startswith("data_platform.layer4.unified_access.infrastructure")
+        ):
+            violations.append(
+                ArchitectureViolation(
+                    relative, line, "ARCH033_L4_M01_APPLICATION_PORTS_INDEPENDENT", imported
                 )
             )
         if (
