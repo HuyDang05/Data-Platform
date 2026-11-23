@@ -1,0 +1,10 @@
+{
+  "classification": "LOCAL_CANDIDATE",
+  "deny": {"decision": "DENY", "reason_code": "POLICY_DENY", "grants": {}, "obligations": []},
+  "context": {"snapshot_mode": "CURRENT", "attempt_number": 0, "server_owned": true},
+  "capability": {"dimension": "SOURCE", "stage": "PRE_TOP_K", "status": "UNSUPPORTED"},
+  "hit": {"decision": "DENY", "reason_code": "HIT_SOURCE_DENIED"},
+  "post": {"final_status": "INSUFFICIENT", "leak_scan_passed": true},
+  "revalidation": {"policy_state": "REVOKED", "outcome": "DENY"},
+  "audit": {"contains_payload": false, "evidence_classification": "LOCAL_CANDIDATE"}
+}

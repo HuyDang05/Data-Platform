@@ -2,6 +2,18 @@
 
 Status recorded 2026-11-21. Local evidence never promotes a real integration checkpoint.
 
+## L4-M08 access policy enforcement candidate (2026-11-22)
+
+| Checkpoint | Owners | Current status | Blocking exit | Next evidence |
+| --- | --- | --- | --- | --- |
+| L4-CP00 | M08 + policy/M01-M07 owners | BLOCKED (DRAFT schemas verified; local tests PASS) | Owners accept policy, context, capability, M07 POST and revalidation contracts | Contract owner review |
+| L4-CP01 | M08 + M01/M07 | LOCAL CANDIDATE PASS | Replace PoC authority and accept public release handoff | Accepted policy/M01/M07 lane |
+| L4-CP02 | M08 + M03/M06/L3-M01/M04 | BLOCKED | Accepted pre-limit filters and real structured/lineage authority | Real target publication |
+| L4-CP03 | M08 + M04/L3-M02 | BLOCKED (unsupported fails closed locally) | Accepted source/field/row pre-top-k capability | Real target publication |
+| L4-CP04 | M08 + M05/L3-M03/M04 | BLOCKED (unsupported fails closed locally) | Accepted asset/source/classification/field/row pre-path capability | Real target publication |
+| L4-CP05 | M08 + M07/M01 | BLOCKED | Accepted complete address graph, support repair and release handoff | Owner acceptance and real composition lane |
+| L4-CP06 | Platform + M08 | BLOCKED | Real Layer 5 policy authority, four stores, races, transport parity and same-SHA performance | Clean immutable candidate |
+
 | Checkpoint | Owner | L4-M02 status | Blocker / corrective task | Retest |
 | --- | --- | --- | --- | --- |
 | L4-CP00 | L4-M02 + contract producers | BLOCKED | M08/L3 owners must accept DRAFT mappings | After producer acceptance |

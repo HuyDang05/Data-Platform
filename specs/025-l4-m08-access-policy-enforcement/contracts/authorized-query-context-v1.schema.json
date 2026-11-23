@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l4:m08:authorized-query-context:v1",
+  "title": "AuthorizedQueryContextV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "attempt_id", "attempt_number", "principal_id", "organization_id", "purpose", "policy_id", "policy_revision", "policy_checksum", "decision", "scopes", "modes", "asset_ids", "source_ids", "classifications", "field_ids", "row_rule_refs", "historical_access", "snapshot_mode", "manifest_ids", "obligation_ids", "issued_at", "deadline_at", "context_fingerprint"],
+  "properties": {
+    "schema_version": {"const": "1.0"}, "request_id": {"$ref": "#/$defs/id"}, "attempt_id": {"$ref": "#/$defs/id"}, "attempt_number": {"type": "integer", "minimum": 0, "maximum": 1},
+    "principal_id": {"$ref": "#/$defs/id"}, "organization_id": {"$ref": "#/$defs/id"}, "purpose": {"$ref": "#/$defs/id"}, "policy_id": {"$ref": "#/$defs/id"},
+    "policy_revision": {"type": "integer", "minimum": 1}, "policy_checksum": {"$ref": "#/$defs/checksum"}, "decision": {"enum": ["ALLOW", "ALLOW_WITH_MASKING"]},
+    "scopes": {"$ref": "#/$defs/ids"}, "modes": {"$ref": "#/$defs/ids"}, "asset_ids": {"$ref": "#/$defs/ids"}, "source_ids": {"$ref": "#/$defs/ids"}, "classifications": {"$ref": "#/$defs/ids"}, "field_ids": {"$ref": "#/$defs/ids"}, "row_rule_refs": {"$ref": "#/$defs/ids"},
+    "historical_access": {"type": "boolean"}, "snapshot_mode": {"enum": ["CURRENT", "PINNED"]}, "manifest_ids": {"$ref": "#/$defs/ids"},
+    "obligation_ids": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}, "issued_at": {"type": "string", "format": "date-time"}, "deadline_at": {"type": "string", "format": "date-time"}, "context_fingerprint": {"$ref": "#/$defs/checksum"}
+  },
+  "$defs": {"id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"}, "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}}
+}

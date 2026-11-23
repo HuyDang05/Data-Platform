@@ -27,6 +27,23 @@ L3-M03/M04 CURRENT token mapping, heterogeneous filter pushdown and the absent
 M03 runtime availability is disabled. Registration records implemented schemas only; it does not
 mean that M02, M08, or L3-M01 accepted the dependency decision.
 
+## L4-M08 DRAFT additions
+
+Recorded 2026-11-22 against source baseline `3604c9ce2c06f9080cc151a811e6aa103a2dd54e`
+with the M08 implementation candidate in a dirty worktree.
+
+| Contract | Producer | Consumers | Maturity | Schema SHA-256 / compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m08.policy-decision.v1` | L5 policy authority or governed PoC/M08 | M01/M08 | DRAFT | `d2155153336fdabd8309e2af80872e21a38867e184112374095a0cd38cd58f7b`; `tests/layer4/contract/access_policy/` |
+| `data-platform.l4.m08.authorized-query-context.v1` | M08 | M01-M07 | DRAFT | `18cdd58d008d881d391d0e8c58095cfd37e3cf3b27dc4be94cee754c83d84b1d`; lossless/fail-closed adapter tests |
+| `data-platform.l4.m08.enforcement.v1` | producer adapters/M08 | M01/M07/M08 | DRAFT | `c06b2ba2c56907b2a587c6bfe4d1796486080a8309251954c5e0666391b3136d`; capability, hit and POST tests |
+| `data-platform.l4.m08.revalidation-audit.v1` | policy/snapshot authorities/M08 | M01/audit owner | DRAFT | `394e5b083d1c1eff6274616837924f89889798e5e658c818e8a2f6c16f429b32`; race, safe-audit and release-gate tests |
+
+V1 normalizes owner checksum spellings only at adapters and rejects unknown fields/states. Changes
+to decision, filter, action, status or retry semantics require V2. The PoC catalog and local tests
+are `LOCAL_CANDIDATE`; registration does not publish the contracts, accept producer capabilities,
+provide Layer 5 policy authority, or promote CP02-CP06. M08 stays disabled by default.
+
 ## L4-M07 DRAFT additions
 
 Recorded 2026-11-22 against implementation baseline `7f9385f698d9cd7f9002d3ef952c309006b8fe61`

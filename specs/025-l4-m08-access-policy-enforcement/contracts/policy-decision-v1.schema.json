@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:data-platform:l4:m08:policy-decision:v1",
+  "title": "PolicyDecisionV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "attempt_id", "policy", "decision", "reason_code", "effective_grants", "obligations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "request_id": {"$ref": "#/$defs/id"},
+    "attempt_id": {"$ref": "#/$defs/id"},
+    "policy": {"$ref": "#/$defs/policy"},
+    "decision": {"enum": ["DENY", "ALLOW", "ALLOW_WITH_MASKING"]},
+    "reason_code": {"$ref": "#/$defs/code"},
+    "effective_grants": {"$ref": "#/$defs/grants"},
+    "obligations": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/obligation"}}
+  },
+  "allOf": [{"if": {"properties": {"decision": {"const": "DENY"}}, "required": ["decision"]}, "then": {"properties": {"effective_grants": {"properties": {"scopes": {"maxItems": 0}, "modes": {"maxItems": 0}, "asset_ids": {"maxItems": 0}, "source_ids": {"maxItems": 0}, "classifications": {"maxItems": 0}, "field_ids": {"maxItems": 0}, "row_rule_refs": {"maxItems": 0}}}, "obligations": {"maxItems": 0}}}}],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "code": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Z][A-Z0-9_:-]*$"},
+    "checksum": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "policy": {"type": "object", "additionalProperties": false, "required": ["policy_id", "revision", "checksum", "organization_id", "effective_from", "effective_until", "active", "revoked_at", "source_kind", "owner_contract_version", "purposes", "grants", "obligations"], "properties": {"policy_id": {"$ref": "#/$defs/id"}, "revision": {"type": "integer", "minimum": 1}, "checksum": {"$ref": "#/$defs/checksum"}, "organization_id": {"$ref": "#/$defs/id"}, "effective_from": {"type": "string", "format": "date-time"}, "effective_until": {"type": "string", "format": "date-time"}, "active": {"type": "boolean"}, "revoked_at": {"type": ["string", "null"], "format": "date-time"}, "source_kind": {"enum": ["OWNER", "POC_FIXTURE"]}, "owner_contract_version": {"type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+$"}, "purposes": {"$ref": "#/$defs/boundedIds"}, "grants": {"$ref": "#/$defs/grants"}, "obligations": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/obligation"}}}},
+    "boundedIds": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+    "grants": {"type": "object", "additionalProperties": false, "required": ["scopes", "modes", "asset_ids", "source_ids", "classifications", "field_ids", "row_rule_refs", "historical_access"], "properties": {"scopes": {"$ref": "#/$defs/boundedIds"}, "modes": {"$ref": "#/$defs/boundedIds"}, "asset_ids": {"$ref": "#/$defs/boundedIds"}, "source_ids": {"$ref": "#/$defs/boundedIds"}, "classifications": {"$ref": "#/$defs/boundedIds"}, "field_ids": {"$ref": "#/$defs/boundedIds"}, "row_rule_refs": {"$ref": "#/$defs/boundedIds"}, "historical_access": {"type": "boolean"}}},
+    "obligation": {"type": "object", "additionalProperties": false, "required": ["obligation_id", "kind", "method_ref", "required"], "properties": {"obligation_id": {"$ref": "#/$defs/id"}, "kind": {"enum": ["MASK", "DROP", "AUDIT"]}, "method_ref": {"type": ["string", "null"], "maxLength": 128}, "required": {"type": "boolean"}}}
+  }
+}
