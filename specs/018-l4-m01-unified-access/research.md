@@ -4,11 +4,11 @@
 
 | Spec question | Phase 0 disposition | Approval/gate status |
 | --- | --- | --- |
-| OQ-01 limits and quotas | R2 supplies bounded contract candidates and an owner-change procedure. | Operations/security approval remains part of L4-CP00; CP06 must confirm production values. |
-| OQ-02 policy authority | R3 selects an L4-M08 public port backed by the Layer 5 owner; M01-owned policy seed is rejected. | Real authority acceptance blocks real L4-CP01; deterministic fake is local evidence only. |
-| OQ-03 snapshot translation | R4 selects one M01 binding plus per-retriever public adapters; incompatible modalities stay disabled. | Curated/lineage producer-consumer evidence blocks CP02; graph reconciliation blocks CP04. |
-| OQ-04 audit failure | R8 selects acknowledge-before-release for allowed content and denial preservation on sink failure. | Audit owner must accept/implement the port for real CP06; CP01 uses a fake. |
-| OQ-05 error envelope | R6 reuses shared `ErrorEnvelope` semantics and underscore codes as `SafeErrorV1`. | Shared-contract/M01 review is part of CP00 contract acceptance. |
+| OQ-01 limits and quotas | R2 supplies bounded contract candidates and an owner-change procedure. | **ACCEPTED for CP00 local baseline** by Huy on 2026-11-23; CP06 must confirm production values. |
+| OQ-02 policy authority | R3 selects an L4-M08 public port backed by the Layer 5 owner; M01-owned policy seed is rejected. | **ACCEPTED architecture decision** by Huy on 2026-11-23; real authority evidence still gates runtime enablement. |
+| OQ-03 snapshot translation | R4 selects one M01 binding plus per-retriever public adapters; incompatible modalities stay disabled. | **ACCEPTED architecture decision** by Huy on 2026-11-23; producer-consumer evidence still gates each modality. |
+| OQ-04 audit failure | R8 selects acknowledge-before-release for allowed content and denial preservation on sink failure. | **ACCEPTED architecture decision** by Huy on 2026-11-23; real audit durability remains a CP06 dependency. |
+| OQ-05 error envelope | R6 reuses shared `ErrorEnvelope` semantics and underscore codes as `SafeErrorV1`. | **ACCEPTED for V1** by Huy on 2026-11-23 and enforced by runtime/schema parity tests. |
 
 These dispositions remove implementation ambiguity without asserting that another owner has accepted
 or shipped its contract. A rejected owner review reopens the affected decision and blocks its gate;

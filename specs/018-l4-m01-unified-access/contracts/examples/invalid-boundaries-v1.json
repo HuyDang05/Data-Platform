@@ -1,0 +1,11 @@
+{
+  "description": "Named negative fixture classes; executable mutations live in test_contract_invariants.py.",
+  "cases": [
+    "TEXT_QUERY_UTF8_OVER_8192_BYTES",
+    "DUPLICATE_SCOPE",
+    "PIN_SCOPE_BIJECTION_MISMATCH",
+    "RESULT_REFERENCES_MISSING_EVIDENCE",
+    "AUDIT_CONTAINS_UNDECLARED_PAYLOAD",
+    "AVAILABLE_CAPABILITY_WITHOUT_ACCEPTED_CHECKPOINT"
+  ]
+}

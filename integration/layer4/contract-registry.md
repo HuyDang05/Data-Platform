@@ -112,3 +112,20 @@ pgvector or M07 composition capabilities are accepted or available.
 
 M03 runtime availability is disabled. Registration records implemented schemas only; it does not
 mean that M02, M08, or L3-M01 accepted the dependency decision.
+
+## L4-M01 ACCEPTED_LOCAL additions
+
+Recorded 2026-11-23 after Huy approved OQ-01 through OQ-05. This is local contract
+acceptance only; real producer/consumer CP02 and measured CP06 remain BLOCKED.
+
+| Contract | Producer | Consumers | Maturity | Compatibility evidence |
+| --- | --- | --- | --- | --- |
+| `data-platform.l4.m01.knowledge-query.v1` | L4-M01 | M01 application | ACCEPTED_LOCAL | CP00 schema/runtime/example/OpenAPI parity |
+| `data-platform.l4.m01.governed-knowledge-response.v1` | L4-M01 | applications and agents | ACCEPTED_LOCAL | CP00 referential and negative contract tests |
+| `data-platform.l4.m01.safe-error.v1` | L4-M01/shared | enabled REST consumers | ACCEPTED_LOCAL | shared `ErrorEnvelope`, concealment and REST mapping tests |
+| `data-platform.l4.m01.audit-metadata.v1` | L4-M01 | audit sink | ACCEPTED_LOCAL | allowlist/redaction tests; real acknowledgement target BLOCKED |
+| `data-platform.l4.m01.capability-snapshot.v1` | L4-M01 | operators and clients | ACCEPTED_LOCAL | fail-closed CP01 projection; real dependency readiness BLOCKED |
+
+Evidence: `integration/layer4/evidence/CP00/README.md` and
+`integration/layer4/evidence/CP01/README.md`. Code presence never promotes an upstream
+DRAFT/BLOCKED dependency or publishes an unavailable capability.

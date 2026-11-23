@@ -1,10 +1,10 @@
-# L4-M01 contract candidates
+# L4-M01 V1 contracts
 
-These contracts are DRAFT planning artifacts for L4-M01 at source baseline
-`d6b22672ce6507909dcd849433b5f59c9a441020`. Schema validity or a passing local fixture does not
-publish the contract, enable a capability or mark a checkpoint PASS.
+These contracts are accepted as the local CP00 V1 baseline by Huy on 2026-11-23. Acceptance fixes
+their compatibility rules and permits CP01 implementation; it does not by itself enable a runtime
+capability or prove CP02/CP06 integration readiness.
 
-Owned candidates:
+Owned contracts:
 
 - `knowledge-query-v1.schema.json` - logical request shared by every future transport;
 - `governed-knowledge-response-v1.schema.json` - governed status, typed result and evidence envelope;

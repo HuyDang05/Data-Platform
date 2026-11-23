@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Governed Knowledge Access API
-  version: 1.0.0-draft
+  version: 1.0.0
 security:
   - VerifiedBearer: []
 paths:
