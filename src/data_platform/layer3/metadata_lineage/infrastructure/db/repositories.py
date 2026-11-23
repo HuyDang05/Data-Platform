@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import and_, func, insert, or_, select, update
 from sqlalchemy.engine import CursorResult, RowMapping
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from ...domain.receipts import MaterializationReceipt
 from ...public.v1.lineage import LineageEdgeV1, LineageNodeV1
 from ...public.v1.resync import ResyncCommandV1
 from .cursors import CursorPayload, SignedCursorCodec
+from .lineage_nodes import lineage_node_type, read_lineage_nodes
 from .models import (
     CHECKPOINTS,
     HEADS,
@@ -509,15 +510,16 @@ class SqlCatalogRepository:
     def lineage_page(
         self, organization_id: str, anchor_id: str, direction: str, limit: int, cursor: str | None
     ) -> tuple[tuple[LineageNodeV1, ...], tuple[LineageEdgeV1, ...], str | None]:
-        condition = (
-            LINEAGE_EDGES.c.from_id == anchor_id
-            if direction == "DOWNSTREAM"
-            else LINEAGE_EDGES.c.to_id == anchor_id
-        )
+        # The typed node prefix selects the (organization, type, id) index on each side.
+        node_type = lineage_node_type(anchor_id)
+        outgoing: Any = LINEAGE_EDGES.c.from_id == anchor_id
+        incoming: Any = LINEAGE_EDGES.c.to_id == anchor_id
+        if node_type is not None:
+            outgoing = and_(LINEAGE_EDGES.c.from_type == node_type, outgoing)
+            incoming = and_(LINEAGE_EDGES.c.to_type == node_type, incoming)
+        condition = outgoing if direction == "DOWNSTREAM" else incoming
         if direction == "BOTH":
-            condition = or_(
-                LINEAGE_EDGES.c.from_id == anchor_id, LINEAGE_EDGES.c.to_id == anchor_id
-            )
+            condition = or_(outgoing, incoming)
         if cursor is not None:
             if self._cursor_codec is None:
                 raise ValueError("SIGNED_CURSOR_NOT_CONFIGURED")
@@ -554,7 +556,7 @@ class SqlCatalogRepository:
             next_cursor = self._cursor_codec.encode(
                 CursorPayload(organization_id, "LINEAGE", str(page[-1]["edge_id"]))
             )
-        return (), edges, next_cursor
+        return read_lineage_nodes(self._session, organization_id, edges), edges, next_cursor
 
 
 __all__ = ["SqlCatalogRepository"]

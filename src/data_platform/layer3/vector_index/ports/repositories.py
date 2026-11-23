@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from data_platform.layer3.vector_index.domain.chunks import ChunkVersion
 from data_platform.layer3.vector_index.domain.dense import DenseProfile, DenseRow
@@ -164,6 +164,26 @@ class HitMetadata:
     membership_state: str
 
 
+@dataclass(frozen=True, slots=True)
+class ChunkContentRow:
+    """Masked rendered text and citation map of one visible chunk member."""
+
+    chunk_id: str
+    chunk_version: int
+    artifact_id: str
+    artifact_version: int
+    classification: str
+    asset_id: str | None
+    document_id: str | None
+    document_type: str | None
+    text_masked: str
+    text_checksum: str
+    citation_map_id: str
+    citation_map_version: int
+    citation_checksum: str
+    citation_map: dict[str, Any]
+
+
 class SearchReadRepository(Protocol):
     def get_projection(
         self, organization_id: str, scope_key: str
@@ -183,9 +203,27 @@ class SearchReadRepository(Protocol):
         keys: tuple[ChunkKey, ...],
     ) -> dict[ChunkKey, HitMetadata]: ...
 
+    def serving_profiles(
+        self,
+        organization_id: str,
+        manifest_id: str,
+        manifest_version: int,
+        membership_states: tuple[str, ...],
+    ) -> tuple[tuple[StoredProfile, int], ...]: ...
+
+    def load_chunk_content(
+        self,
+        organization_id: str,
+        manifest_id: str,
+        manifest_version: int,
+        membership_states: tuple[str, ...],
+        keys: tuple[ChunkKey, ...],
+    ) -> dict[ChunkKey, ChunkContentRow]: ...
+
 
 __all__ = [
     "ArtifactItem",
+    "ChunkContentRow",
     "HitMetadata",
     "PageCommitResult",
     "PageContent",

@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from data_platform.layer3.vector_index.application import (
     ApplyVectorVisibility,
+    DescribeServingProfiles,
+    ReadChunkContent,
     ReconcileArtifact,
     SearchContext,
     SearchDense,
@@ -36,6 +38,10 @@ from data_platform.layer3.vector_index.ports import (
     VectorPageSource,
 )
 from data_platform.layer3.vector_index.public.v1 import (
+    ChunkContentRequestV1,
+    ChunkContentResultV1,
+    ServingProfilesRequestV1,
+    ServingProfilesResultV1,
     VectorSearchRequestV1,
     VectorSearchResponseV1,
     VectorVisibilityCommandV1,
@@ -105,6 +111,22 @@ class _SearchAdapter:
                     strict_iterative=self._capability.dense_mode == "HNSW_STRICT_ITERATIVE",
                 )
             return SearchDense(context, SqlExactDenseSearch(session), approximate).execute(request)
+
+    def describe(self, request: ServingProfilesRequestV1) -> ServingProfilesResultV1:
+        """``VectorProfileCatalogPortV1``: serving profiles of one visible manifest."""
+        with self._sessions() as session:
+            context = SearchContext(
+                SqlVectorRepository(session), self._capability, SqlAuditSink(session)
+            )
+            return DescribeServingProfiles(context).execute(request)
+
+    def read_content(self, request: ChunkContentRequestV1) -> ChunkContentResultV1:
+        """``ChunkContentPortV1``: masked source spans of exact, visible chunks."""
+        with self._sessions() as session:
+            context = SearchContext(
+                SqlVectorRepository(session), self._capability, SqlAuditSink(session)
+            )
+            return ReadChunkContent(context).execute(request)
 
 
 @dataclass(frozen=True, slots=True)

@@ -25,7 +25,12 @@ from data_platform.layer3.vector_index.ports import (
     SearchScope,
     StoredProfile,
 )
-from data_platform.layer3.vector_index.public.v1 import VectorSearchRequestV1
+from data_platform.layer3.vector_index.public.v1 import (
+    AuthorizationContextV1,
+    CurrentVisibilityV1,
+    PinnedManifestVisibilityV1,
+    VectorSearchRequestV1,
+)
 
 _CURRENT_STATES: tuple[str, ...] = ("CURRENT",)
 _PINNED_STATES: tuple[str, ...] = ("MATERIALIZED", "CURRENT", "HISTORICAL")
@@ -54,10 +59,37 @@ class SearchContext:
 
     def resolve(self, request: VectorSearchRequestV1, kind: str) -> ResolvedSearch:
         """Authorize before touching data; then pin visibility and profile exactly."""
+        grant, states = self.authorize_visibility(
+            request.organization_id, request.authorization, request.visibility
+        )
+        visibility = request.visibility
+        profile = self.repository.get_profile(request.organization_id, request.profile_root)
+        if profile is None or profile.kind != kind:
+            raise ProfileMismatch()
+        filters = request.filter
+        scope = SearchScope(
+            organization_id=request.organization_id,
+            manifest_id=visibility.manifest_id,
+            manifest_version=visibility.manifest_version,
+            membership_states=states,
+            profile_root=request.profile_root,
+            limit=request.limit,
+            classifications=effective_classifications(grant, filters.classifications),
+            asset_ids=filters.asset_ids,
+            document_ids=filters.document_ids,
+            document_types=filters.document_types,
+        )
+        return ResolvedSearch(grant, profile, scope)
+
+    def authorize_visibility(
+        self,
+        organization_id: str,
+        authorization: AuthorizationContextV1,
+        visibility: CurrentVisibilityV1 | PinnedManifestVisibilityV1,
+    ) -> tuple[SearchGrant, tuple[str, ...]]:
+        """Role/scope/pin authorization, then the exact CURRENT tuple or the pinned manifest."""
         if not self.capability.ready:
             raise NotReady()
-        authorization = request.authorization
-        visibility = request.visibility
         grant = authorize_search(
             roles=authorization.roles,
             data_scopes=authorization.data_scopes,
@@ -66,9 +98,7 @@ class SearchContext:
             pinned=visibility.mode == "PINNED_MANIFEST",
         )
         if visibility.mode == "CURRENT":
-            projection = self.repository.get_projection(
-                request.organization_id, visibility.scope_key
-            )
+            projection = self.repository.get_projection(organization_id, visibility.scope_key)
             if (
                 projection is None
                 or projection.revoked_at is not None
@@ -93,7 +123,7 @@ class SearchContext:
             states = _CURRENT_STATES
         else:
             manifest = self.repository.get_manifest(
-                request.organization_id, visibility.manifest_id, visibility.manifest_version
+                organization_id, visibility.manifest_id, visibility.manifest_version
             )
             if (
                 manifest is None
@@ -102,23 +132,7 @@ class SearchContext:
             ):
                 raise VisibilityMismatch()
             states = _PINNED_STATES
-        profile = self.repository.get_profile(request.organization_id, request.profile_root)
-        if profile is None or profile.kind != kind:
-            raise ProfileMismatch()
-        filters = request.filter
-        scope = SearchScope(
-            organization_id=request.organization_id,
-            manifest_id=visibility.manifest_id,
-            manifest_version=visibility.manifest_version,
-            membership_states=states,
-            profile_root=request.profile_root,
-            limit=request.limit,
-            classifications=effective_classifications(grant, filters.classifications),
-            asset_ids=filters.asset_ids,
-            document_ids=filters.document_ids,
-            document_types=filters.document_types,
-        )
-        return ResolvedSearch(grant, profile, scope)
+        return grant, states
 
     def record(
         self,

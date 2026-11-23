@@ -11,7 +11,7 @@ from data_platform.layer3.curated_store.infrastructure.db.models import Base
 @pytest.mark.integration
 def test_independent_head_and_repeatable_metadata_creation() -> None:
     script = ScriptDirectory.from_config(Config("alembic-layer3-curated.ini"))
-    assert script.get_heads() == ["l3m01_0001"]
+    assert script.get_heads() == ["l3m01_0002"]
     assert all(table.schema == "layer3_curated" for table in Base.metadata.tables.values())
     engine = create_engine("sqlite://")
     with engine.connect().execution_options(
@@ -34,3 +34,29 @@ def test_core_revision_has_roles_views_constraints_and_no_destructive_downgrade(
         "raise RuntimeError",
     ):
         assert token in source
+
+
+@pytest.mark.integration
+def test_body_lookup_indexes_cover_every_pushdown_key_and_build_concurrently() -> None:
+    import importlib.util
+    import inspect
+
+    from data_platform.layer3.curated_store.infrastructure.db import projections
+
+    path = Path("migrations/layer3/curated/versions/l3m01_0002_body_lookup_indexes.py")
+    spec = importlib.util.spec_from_file_location("l3m01_0002", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.down_revision == "l3m01_0001"
+    indexed = {key for _, keys in module.BODY_LOOKUP_INDEXES for key in keys}
+    pushdown = inspect.getsource(projections._pushdown) + inspect.getsource(
+        projections._optional_equal
+    )
+    for key in ("collection", "source_record_reference", "entity_id", "fact_key", "document_id"):
+        assert f'"{key}"' in pushdown and key in indexed
+    statement = module.index_statement("ix_example", ("entity_id",))
+    assert statement.startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_example")
+    assert "(organization_id, object_kind, (body ->> 'entity_id'))" in statement
+    source = path.read_text(encoding="utf-8")
+    assert "autocommit_block" in source and "forward correction" in source

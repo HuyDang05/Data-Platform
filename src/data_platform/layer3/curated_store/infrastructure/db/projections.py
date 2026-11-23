@@ -112,17 +112,32 @@ def _body_text(field: str) -> ColumnElement[str]:
     return cast(ColumnElement[str], CURATED_OBJECTS.c.body[field].as_string())
 
 
+def _optional_equal(field: str, value: str | None) -> list[ColumnElement[bool]]:
+    return [] if value is None else [_body_text(field) == value]
+
+
 def _pushdown(request: CuratedReadRequestV1) -> list[ColumnElement[bool]]:
     """Exact-equality filters evaluated in SQL; ``_matches`` stays the final guard."""
     query = request.query
     if isinstance(query, GetEntityQueryV1 | ListMembersQueryV1):
         return [_body_text("entity_id") == query.entity_id]
     if isinstance(query, ListRecordsQueryV1):
-        return [_body_text("collection") == query.collection]
+        # Every optional narrowing key is pushed down too: evaluated only in ``_matches``, a
+        # selective key (one record of a 3 000-record collection) forced the reader to page
+        # through the whole collection in Python (~40 s on the Mongo scope).
+        return [
+            _body_text("collection") == query.collection,
+            *_optional_equal("business_key", query.business_key),
+            *_optional_equal("source_record_reference", query.source_record_reference),
+            *_optional_equal("source_asset_id", query.source_asset_id),
+        ]
     if isinstance(query, ListFactsQueryV1):
         return [] if query.fact_key is None else [_body_text("fact_key") == query.fact_key]
     if isinstance(query, ListDocumentElementsQueryV1):
-        return [_body_text("document_id") == query.document_id]
+        return [
+            _body_text("document_id") == query.document_id,
+            *_optional_equal("source_asset_id", query.source_asset_id),
+        ]
     if isinstance(query, ListRelationsQueryV1):
         sides = []
         if query.direction in {"OUTBOUND", "BOTH"}:

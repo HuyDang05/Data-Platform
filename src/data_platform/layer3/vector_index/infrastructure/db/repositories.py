@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, insert, select, tuple_, update
+from sqlalchemy import and_, func, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from data_platform.layer3.vector_index.domain.membership import (
 )
 from data_platform.layer3.vector_index.ports import (
     ArtifactItem,
+    ChunkContentRow,
     HitMetadata,
     PageCommitResult,
     PageContent,
@@ -768,6 +769,35 @@ class SqlVectorRepository:
         )
         return None if row is None else manifest_from_row(row)
 
+    def serving_profiles(
+        self,
+        organization_id: str,
+        manifest_id: str,
+        manifest_version: int,
+        membership_states: tuple[str, ...],
+    ) -> tuple[tuple[StoredProfile, int], ...]:
+        """Profiles with vectors that are visible members of one manifest, with their counts."""
+        root = func.substr(MEMBERSHIPS.c.item_id, 1, 64)
+        rows = self._session.execute(
+            select(MEMBERSHIPS.c.item_kind, root.label("profile_root"), func.count())
+            .where(
+                MEMBERSHIPS.c.organization_id == organization_id,
+                MEMBERSHIPS.c.manifest_id == manifest_id,
+                MEMBERSHIPS.c.manifest_version == manifest_version,
+                MEMBERSHIPS.c.item_kind.in_(("LEXICAL", "DENSE")),
+                MEMBERSHIPS.c.state.in_(membership_states),
+            )
+            .group_by(MEMBERSHIPS.c.item_kind, root)
+            .order_by(MEMBERSHIPS.c.item_kind, root)
+        ).all()
+        found: list[tuple[StoredProfile, int]] = []
+        for kind, profile_root, count in rows:
+            profile = self.get_profile(organization_id, str(profile_root))
+            if profile is None or profile.kind != kind:
+                raise IntegrityConflict("vector membership names an unknown profile")
+            found.append((profile, int(count)))
+        return tuple(found)
+
     def load_hit_metadata(
         self,
         organization_id: str,
@@ -819,6 +849,64 @@ class SqlVectorRepository:
                 row["citation_checksum"],
                 tuple(row["evidence_reference_ids"]),
                 row["state"],
+            )
+            for row in rows
+        }
+
+    def load_chunk_content(
+        self,
+        organization_id: str,
+        manifest_id: str,
+        manifest_version: int,
+        membership_states: tuple[str, ...],
+        keys: tuple[ChunkKey, ...],
+    ) -> dict[ChunkKey, ChunkContentRow]:
+        """Text and citation map of the requested chunks that are visible manifest members."""
+        if not keys:
+            return {}
+        chunk = CHUNK_VERSIONS
+        member = MEMBERSHIPS
+        rows = (
+            self._session.execute(
+                select(chunk)
+                .join(
+                    member,
+                    and_(
+                        member.c.organization_id == chunk.c.organization_id,
+                        member.c.item_kind == "CHUNK",
+                        member.c.item_id == chunk.c.chunk_id,
+                        member.c.item_version == chunk.c.chunk_version,
+                        member.c.manifest_id == manifest_id,
+                        member.c.manifest_version == manifest_version,
+                        member.c.state.in_(membership_states),
+                    ),
+                )
+                .where(
+                    chunk.c.organization_id == organization_id,
+                    tuple_(chunk.c.chunk_id, chunk.c.chunk_version).in_(
+                        [(key.chunk_id, key.chunk_version) for key in keys]
+                    ),
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return {
+            ChunkKey(organization_id, row["chunk_id"], row["chunk_version"]): ChunkContentRow(
+                row["chunk_id"],
+                row["chunk_version"],
+                row["chunk_set_id"],
+                row["artifact_version"],
+                row["classification"],
+                row["asset_id"],
+                row["document_id"],
+                row["document_type"],
+                row["text_masked"],
+                row["text_checksum"],
+                row["citation_map_id"],
+                row["citation_map_version"],
+                row["citation_checksum"],
+                dict(row["citation_map"]),
             )
             for row in rows
         }

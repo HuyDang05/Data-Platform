@@ -11,6 +11,7 @@ from .metadata_authority import (
 )
 from .repositories import (
     ArtifactItem,
+    ChunkContentRow,
     HitMetadata,
     PageCommitResult,
     PageContent,
@@ -36,6 +37,7 @@ __all__ = [
     "AuditSink",
     "CapabilityState",
     "CheckpointPort",
+    "ChunkContentRow",
     "Clock",
     "CompletedReceipt",
     "CompletedReceiptPort",

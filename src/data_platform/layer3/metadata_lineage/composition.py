@@ -27,7 +27,7 @@ from .application.commands import (
     SyncPublishedManifests,
 )
 from .application.commands.coordinate import RoutePublisher
-from .application.queries import ReadLineage, ReadStatus, ResolveHead
+from .application.queries import ReadLineage, ReadStatus, ResolveHead, ResolveServingHead
 from .infrastructure.audit import InMemoryMetrics, SafeAuditLogger
 from .infrastructure.authority import CatalogAuthorityClient
 from .infrastructure.db.coordination import SqlCatalogUnitOfWork, SqlCoordinationRepository
@@ -85,6 +85,7 @@ class MetadataLineageComposition:
     sessions: sessionmaker[Session] | None = None
     register_manifest: Any = None
     resolve_head: Any = None
+    resolve_serving_head: Any = None
     read_lineage: Any = None
     read_status: Any = None
     resync_manifest: Any = None
@@ -143,6 +144,10 @@ def compose_metadata_lineage(
         sessions=sessions,
         register_manifest=register,
         resolve_head=transactional(lambda repo: ResolveHead(repo, allow)),
+        # Head + serving store projection versions (the CURRENT tuple Layer 4 readers present).
+        resolve_serving_head=ResolveServingHead(
+            transactional(lambda repo: ResolveHead(repo, allow)).execute, store_visibility
+        ),
         read_lineage=transactional(lambda repo: ReadLineage(repo, allow)),
         read_status=transactional(lambda repo: ReadStatus(repo, allow, "AVAILABLE", health)),
         resync_manifest=transactional(lambda repo: ResyncManifest(repo, allow)),
