@@ -26,6 +26,22 @@ class CandidateIdentity:
             raise ValueError("identity versions must be positive")
         checksum(self.profile_root, "profile_root")
 
+    @property
+    def chunk_key(self) -> tuple[str, str, str, int, str, int]:
+        """Cross-modality fusion key: the same chunk under one binding, whatever the profile.
+
+        A lexical and a dense profile always have different roots, so fusing on the full identity
+        (with ``profile_root``) could never merge a chunk found by both branches (errata to INV08).
+        """
+        return (
+            self.organization_id,
+            self.scope_key,
+            self.manifest_id,
+            self.manifest_version,
+            self.chunk_id,
+            self.chunk_version,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class CandidateMetadata:
@@ -96,7 +112,7 @@ class SemanticCandidate:
         )
 
     def merge(self, value: ModalityCandidate) -> SemanticCandidate:
-        if self.identity != value.identity or self.metadata != value.metadata:
+        if self.identity.chunk_key != value.identity.chunk_key or self.metadata != value.metadata:
             raise ValueError("cross-list candidate metadata conflicts")
         if value.modality is Modality.LEXICAL:
             if self.lexical_rank is not None:

@@ -13,6 +13,7 @@ from .application.commands.execute_chunk_step import (
     chunk_policy_ref,
     lexical_profile_ref,
 )
+from .application.queries.prepare_query import PrepareQuery
 from .application.queries.read_results import ReadChunkingResults
 from .application.queries.search_chunks import SearchChunks
 from .infrastructure.materialization_reader import build_materialization_reader
@@ -62,6 +63,7 @@ class ChunkingEmbeddingRuntime:
     build_embedding_sets: BuildEmbeddingSets
     search: SearchChunks
     results: ReadChunkingResults
+    query_preparation: PrepareQuery
     dense: DenseEncoderPort | None = None
     dense_unavailable_reason: str | None = None
 
@@ -133,6 +135,7 @@ def build_chunking_embedding_runtime(
         build_embedding_sets=BuildEmbeddingSets(uow_factory, catalog, dense=dense, clock=clock),
         search=SearchChunks(uow_factory, catalog, dense=dense),
         results=ReadChunkingResults(uow_factory),
+        query_preparation=PrepareQuery(uow_factory, catalog, dense=dense),
         dense=dense,
         dense_unavailable_reason=None if dense is not None else dense_unavailable_reason,
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import Literal, Protocol, cast
 
 from .adapters.m02_plan import to_execution_context
 from .application.ports import (
@@ -24,6 +24,7 @@ from .public.v1.retrieval import (
     BranchOutcomeV1,
     EvidencePointerV1,
     FusionProofV1,
+    HydratedContentV1,
     SemanticCandidateV1,
     SemanticExecutionRequestV1,
     SemanticRetrievalResultV1,
@@ -48,6 +49,16 @@ class NullTelemetry:
         self.events.append(dict(values))
 
 
+class ChunkContentPort(Protocol):
+    """Owner hydration of final candidates (masked source spans), keyed by chunk id/version."""
+
+    def hydrate(
+        self,
+        request: SemanticExecutionRequestV1,
+        candidates: tuple[SemanticCandidateV1, ...],
+    ) -> dict[tuple[str, int], HydratedContentV1]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class SemanticRetrieverFacade:
     preparation_ports: Mapping[Modality, QueryPreparationPort]
@@ -58,8 +69,35 @@ class SemanticRetrieverFacade:
     base_contracts_accepted: bool = False
     lexical_preparation_accepted: bool = False
     dense_preparation_accepted: bool = False
+    content_port: ChunkContentPort | None = None
 
     def retrieve(self, request: SemanticExecutionRequestV1) -> SemanticRetrievalResultV1:
+        result = self._retrieve(request)
+        if self.content_port is None or result.status != "SUCCEEDED":
+            return result
+        try:
+            hydrated = self.content_port.hydrate(request, result.candidates)
+        except Exception:  # hydration is additive: the pointer-only answer stays valid
+            self.telemetry.record({"hydration": "UNAVAILABLE"})
+            return result
+        if not hydrated:
+            return result
+        candidates = [
+            {
+                **item.model_dump(),
+                "hydration_status": "HYDRATED",
+                "content": hydrated[(item.chunk_id, item.chunk_version)].model_dump(),
+            }
+            if (item.chunk_id, item.chunk_version) in hydrated
+            else item.model_dump()
+            for item in result.candidates
+        ]
+        # Re-validate: content must stay bound to each candidate's own citation map.
+        return SemanticRetrievalResultV1.model_validate(
+            {**result.model_dump(), "candidates": candidates}
+        )
+
+    def _retrieve(self, request: SemanticExecutionRequestV1) -> SemanticRetrievalResultV1:
         required = {item.modality for item in request.branches}
         preparation_ready = ("LEXICAL" not in required or self.lexical_preparation_accepted) and (
             "DENSE" not in required or self.dense_preparation_accepted
@@ -96,6 +134,7 @@ def build_semantic_retriever(
     clock: Clock | None = None,
     cancellation: Cancellation | None = None,
     telemetry: SafeTelemetry | None = None,
+    content_port: ChunkContentPort | None = None,
 ) -> SemanticRetrieverFacade:
     base_accepted = all(
         (
@@ -114,6 +153,7 @@ def build_semantic_retriever(
         base_accepted,
         lexical_preparation_accepted,
         dense_preparation_accepted,
+        content_port,
     )
 
 
@@ -209,4 +249,4 @@ def _public_result(
     )
 
 
-__all__ = ["SemanticRetrieverFacade", "build_semantic_retriever"]
+__all__ = ["ChunkContentPort", "SemanticRetrieverFacade", "build_semantic_retriever"]

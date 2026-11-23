@@ -1,4 +1,12 @@
-"""Pointer-only M04 adapter; this module never calculates RRF."""
+"""M04 adapter; this module never calculates RRF and never fetches content.
+
+A ``POINTER_ONLY`` candidate is relevance context only. A ``HYDRATED`` candidate carries the
+owner-published masked source spans of its exact citation map (L3-M02 chunk content): it becomes a
+``DOCUMENT_STATEMENT`` that quotes those spans verbatim (generated labels are never quoted). The
+locators are code-point spans of the masked chunk rendering plus the source element references;
+the original page/line is not published, so the quotation's lineage is ``PARTIAL`` with
+``SOURCE_PAGE_LOCATOR_UNAVAILABLE`` (a narrower, honestly labelled answer).
+"""
 
 from ..application.ports import AdaptedBatch
 from ..domain import Assertion, CanonicalEvidence, EvidenceIdentity, RedactionAddress, SupportLink
@@ -52,7 +60,11 @@ def adapt_m04(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
                 "fusion_owner",
                 "hydration_status",
                 "citation",
+                "document_id",
+                "document_type",
+                "content",
             )
+            if candidate.get(key) is not None
         }
         item = CanonicalEvidence(
             identity,
@@ -62,17 +74,34 @@ def adapt_m04(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
             candidate.get("classification", "INTERNAL"),
             payload,
         )
-        assertion = Assertion(
-            step_id=outcome.step_id,
-            binding_ref=outcome.binding_ref,
-            claim_kind="SEMANTIC_RELEVANCE",
-            subject_id=candidate["chunk_id"],
-            predicate="is_relevant_context",
-            statement="Pointer-only semantic candidate is relevant context.",
-            wording_strength="RELEVANCE_ONLY",
-            support_ids=(),
-            lineage_completeness="NOT_APPLICABLE",
-        )
+        quote = _quotation(candidate)
+        if quote is not None:
+            assertion = Assertion(
+                step_id=outcome.step_id,
+                binding_ref=outcome.binding_ref,
+                claim_kind="DOCUMENT_STATEMENT",
+                subject_id=candidate["chunk_id"],
+                predicate="document_states",
+                statement=quote,
+                wording_strength="FACTUAL",
+                support_ids=(item.evidence_id,),
+                lineage_completeness="PARTIAL",
+                gap_codes=("SOURCE_PAGE_LOCATOR_UNAVAILABLE",),
+            )
+            role = "PROVES"
+        else:
+            assertion = Assertion(
+                step_id=outcome.step_id,
+                binding_ref=outcome.binding_ref,
+                claim_kind="SEMANTIC_RELEVANCE",
+                subject_id=candidate["chunk_id"],
+                predicate="is_relevant_context",
+                statement="Pointer-only semantic candidate is relevant context.",
+                wording_strength="RELEVANCE_ONLY",
+                support_ids=(),
+                lineage_completeness="NOT_APPLICABLE",
+            )
+            role = "CONTEXT_ONLY"
         evidence.append(item)
         redactions.append(
             RedactionAddress(
@@ -86,13 +115,53 @@ def adapt_m04(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
             )
         )
         assertions.append(assertion)
-        links.append(SupportLink(assertion.assertion_id, item.evidence_id, "CONTEXT_ONLY"))
+        links.append(SupportLink(assertion.assertion_id, item.evidence_id, role))
     return AdaptedBatch(
-        outcome.step_id, tuple(evidence), tuple(assertions), tuple(links), tuple(redactions),
+        outcome.step_id,
+        tuple(evidence),
+        tuple(assertions),
+        tuple(links),
+        tuple(redactions),
         warning_codes=tuple(result.get("warning_codes", ())),
         successful=outcome.status in {"SUCCEEDED", "NO_MATCH"},
         completed_empty=outcome.status == "NO_MATCH",
     )
+
+
+_MAX_QUOTE = 1000
+_ELLIPSIS = " … "
+_SEPARATOR_GAP = 2
+
+
+def _quotation(candidate: dict[str, object]) -> str | None:
+    """Verbatim quote of the hydrated source spans, bound to the hit's citation checksum."""
+    content = candidate.get("content")
+    citation = candidate.get("citation")
+    if (
+        candidate.get("hydration_status") != "HYDRATED"
+        or not isinstance(content, dict)
+        or not isinstance(citation, dict)
+        or content.get("citation_checksum") != citation.get("citation_checksum")
+    ):
+        return None
+    parts: list[str] = []
+    previous_end: int | None = None
+    for segment in content.get("segments") or ():
+        if segment.get("kind") not in {"SOURCE", "MASK_TOKEN"} or not segment.get("text"):
+            return None  # only owner-published source spans may be quoted
+        if previous_end is not None and segment["start_cp"] != previous_end:
+            # A one/two code-point gap is a generated separator (line break): join with a space;
+            # a wider gap skips rendered text, which the quote marks with an ellipsis.
+            gap = segment["start_cp"] - previous_end
+            parts.append(" " if gap <= _SEPARATOR_GAP else _ELLIPSIS)
+        parts.append(str(segment["text"]))
+        previous_end = segment["end_cp_exclusive"]
+    quote = " ".join("".join(parts).split())
+    if not quote:
+        return None
+    if len(quote) > _MAX_QUOTE or content.get("truncated"):
+        quote = quote[: _MAX_QUOTE - 1].rstrip() + "…"
+    return quote
 
 
 __all__ = ["adapt_m04"]

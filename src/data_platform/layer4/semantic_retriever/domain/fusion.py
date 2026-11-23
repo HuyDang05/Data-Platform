@@ -20,10 +20,12 @@ def reciprocal_rank_fuse(
         raise ValueError("top_k must be in 1..20")
     validate_ranked_list(lexical, Modality.LEXICAL)
     validate_ranked_list(dense, Modality.DENSE)
+    # Lexical first: a chunk found by both branches keeps the lexical profile identity.
     by_identity: dict[object, SemanticCandidate] = {}
     for item in (*lexical, *dense):
-        current = by_identity.get(item.identity)
-        by_identity[item.identity] = (
+        key = item.identity.chunk_key
+        current = by_identity.get(key)
+        by_identity[key] = (
             SemanticCandidate.from_modality(item) if current is None else current.merge(item)
         )
     scored: list[SemanticCandidate] = []

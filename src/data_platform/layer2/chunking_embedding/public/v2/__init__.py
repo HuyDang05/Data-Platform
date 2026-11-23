@@ -1,7 +1,7 @@
 """L2-M07 public V2: the owner review bridge and the Layer 3 materialization reader.
 
 V1 stays unchanged (protected handles only); V2 adds the exact post-mask/dense/lexical
-materialization boundary consumed by L3-M02.
+materialization boundary consumed by L3-M02 and the query-preparation port consumed by L4-M04.
 """
 
 from .chunks import (
@@ -38,6 +38,14 @@ from .lexical import (
     lexical_profile_root,
     vocabulary_root,
 )
+from .query_preparation import (
+    QUERY_PREPARATION_CONTRACT,
+    PreparedQueryV2,
+    PreparedTermWeightV2,
+    QueryPreparationError,
+    QueryPreparationPortV2,
+    QueryPreparationRequestV2,
+)
 from .reader import (
     AuthorizedMaterializationReaderV2,
     ChunkEmbeddingMaterializationReaderV2,
@@ -54,6 +62,7 @@ __all__ = [
     "LEXICAL_ROOT_PROFILE",
     "MATERIALIZATION_CONSUMER",
     "MATERIALIZATION_PURPOSE",
+    "QUERY_PREPARATION_CONTRACT",
     "AppliedReviewReceiptV2",
     "ApplyChunkReviewRequestV2",
     "AuthorizedMaterializationReaderV2",
@@ -71,6 +80,11 @@ __all__ = [
     "MaterializationVerificationReaderV2",
     "MaterializationVerificationRequestV2",
     "MaterializationVerificationResultV2",
+    "PreparedQueryV2",
+    "PreparedTermWeightV2",
+    "QueryPreparationError",
+    "QueryPreparationPortV2",
+    "QueryPreparationRequestV2",
     "TermWeightV2",
     "VocabularyTermV2",
     "chunk_set_root",

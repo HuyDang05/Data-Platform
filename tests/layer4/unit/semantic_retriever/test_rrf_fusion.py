@@ -39,3 +39,23 @@ def test_raw_score_magnitude_does_not_change_rrf_order() -> None:
     dense = (make_candidate(Modality.DENSE, score=-100),)
     result = reciprocal_rank_fuse(lexical, dense, top_k=10)
     assert result[0].fused_score == 2 / 61
+
+
+def test_rrf_fuses_one_chunk_found_under_distinct_lexical_and_dense_profiles() -> None:
+    # A lexical and a dense profile never share a root; the chunk must still fuse once.
+    lexical_root, dense_root = "a" * 64, "b" * 64
+    result = reciprocal_rank_fuse(
+        (
+            make_candidate(Modality.LEXICAL, rank=1, profile_root=lexical_root),
+            make_candidate(
+                Modality.LEXICAL, rank=2, chunk_id="chunk-lex", profile_root=lexical_root
+            ),
+        ),
+        (make_candidate(Modality.DENSE, rank=1, profile_root=dense_root),),
+        top_k=10,
+    )
+    assert [item.identity.chunk_id for item in result] == ["chunk-001", "chunk-lex"]
+    fused = result[0]
+    assert fused.lexical_rank == 1 and fused.dense_rank == 1
+    assert fused.identity.profile_root == lexical_root
+    assert math.isclose(fused.fused_score or 0, 2 / 61)

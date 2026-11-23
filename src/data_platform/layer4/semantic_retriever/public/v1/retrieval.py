@@ -258,6 +258,35 @@ class EvidencePointerV1(StrictContract):
         return _unique(values, "evidence_reference_ids")
 
 
+class HydratedSegmentV1(StrictContract):
+    """One quotable span of the masked chunk rendering (Unicode code points)."""
+
+    start_cp: int = Field(ge=0)
+    end_cp_exclusive: int = Field(ge=1)
+    kind: Literal["SOURCE", "MASK_TOKEN"]
+    source_span_ref: Text
+    text: str = Field(min_length=1, max_length=4000)
+
+    @model_validator(mode="after")
+    def exact_span(self) -> Self:
+        if self.end_cp_exclusive - self.start_cp != len(self.text):
+            raise ValueError("segment text length differs from its code-point span")
+        return self
+
+
+class HydratedContentV1(StrictContract):
+    """Owner-published masked source spans of the candidate's exact citation map (L3-M02)."""
+
+    producer_contract: Literal["data-platform.l3.m02.chunk-content.v1"] = (
+        "data-platform.l3.m02.chunk-content.v1"
+    )
+    text_checksum: Sha256
+    rendered_length_cp: int = Field(ge=0)
+    citation_checksum: Sha256
+    segments: tuple[HydratedSegmentV1, ...] = Field(min_length=1, max_length=10_000)
+    truncated: bool = False
+
+
 class SemanticCandidateV1(StrictContract):
     organization_id: OrganizationId
     scope_key: Text
@@ -285,7 +314,18 @@ class SemanticCandidateV1(StrictContract):
     fused_rank: int | None = Field(default=None, ge=1, le=20)
     fused_score: float | None = Field(default=None, gt=0)
     fusion_owner: Literal["L4_M04_RRF_V1"] | None = None
-    hydration_status: Literal["POINTER_ONLY"] = "POINTER_ONLY"
+    hydration_status: Literal["POINTER_ONLY", "HYDRATED"] = "POINTER_ONLY"
+    content: HydratedContentV1 | None = None
+
+    @model_validator(mode="after")
+    def coherent_hydration(self) -> Self:
+        if (self.hydration_status == "HYDRATED") != (self.content is not None):
+            raise ValueError("only a hydrated candidate carries content")
+        if self.content is not None and (
+            self.content.citation_checksum != self.citation.citation_checksum
+        ):
+            raise ValueError("hydrated content belongs to another citation map")
+        return self
 
     @model_validator(mode="after")
     def coherent_scores(self) -> Self:
