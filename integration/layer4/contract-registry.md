@@ -195,3 +195,21 @@ fetches.
   default empty, outside the item root). Curated head is now `l3m01_0003`.
 - L4-M01 `RetrievalPlan.needs_disambiguation` (default False); an empty plan composes as
   `NO_MATCH` (`L4_IDENTITY_NOT_FOUND`) or `NEEDS_DISAMBIGUATION` (`L4_IDENTITY_AMBIGUOUS`).
+
+### REST readiness errata (2026-11-23)
+
+- `layer4_unified_access_{request,response}_max_bytes` and `..._deadline_seconds` now reach the
+  M01 `BoundaryLimits` (they were declared but unused); the deadline default is 30 s (was 5 s).
+- `layer4_unified_access_organization_id` (default: `tenant_id`) sets the organization of REST
+  principals, so the knowledge tenant (`thesis-org`) can differ from the platform tenant.
+- Results without an admitted assertion (`gap_codes = ["NO_ASSERTION"]`) carry a non-factual
+  `statement` label and `wording_strength = "CONTEXT_ONLY"`.
+- M01 cursors are not issued (no `CursorPort` is wired); the cursor key file stays required.
+- L3-M01 read adds `ListEntityRecordsQueryV1` (`LIST_ENTITY_RECORDS`: the curated records whose M04
+  output checksum is a member slice of the entity); L4-M03 adds the matching directive. The L4
+  structured branch reads GET_ENTITY + LIST_FACTS + LIST_ENTITY_RECORDS (5 records). Curated head
+  is `l3m01_0004` (expression index on `body ->> 'item_checksum'`; 26 s per customer without it).
+- L4-M08 `RedactionActionV1.pointer` accepts multi-token JSON pointers (RFC 6901); the old pattern
+  admitted one token only, so masking a nested e-mail/phone failed the request.
+- M07 structured-field statements render the plain normalized value (``/customer_code =
+  QH-CUST-001139``), the typed value is unchanged.

@@ -67,8 +67,31 @@ The first run performed no write. Afterwards, with user approval, curated revisi
 | e-mail `kh001139@…`, data_steward | `ent_015bbbc9…` → `PARTIAL` | 5.9 s |
 | phone `+84 9000 1138` / `0900 011 38`, data_steward | same customer → `PARTIAL` | 2.8–3.0 s |
 
+## REST journey (2026-11-24)
+
+`python -m data_platform.bootstrap api` with `.env` only (Layer 2/3/4 runtimes on, roles `support_agent`,
+organization `thesis-org`); bearer = local dev token. Curated store at `l3m01_0004`. Timed after the
+dense warm-up finished (~60 s after start).
+
+| Request | Result | Time |
+|---|---|---|
+| `GET /capabilities` | 200 | 70 ms |
+| customer code, both scopes | 200 `PARTIAL`, 36 facts, email/phone masked | 6.3 s |
+| customer relationship | 200 `ANSWERED`, facts + 2 `PATH` | 4.9 s |
+| ticket code | 200 `PARTIAL`, 26 facts, email/phone masked | 5.4 s |
+| text question, file scope | 200 `PARTIAL`, 5 chunks, 85 citations | 3.9 s |
+| repeated name / unknown code | 200 `NEEDS_DISAMBIGUATION` / `NO_MATCH` | 1.4 s |
+| e-mail without PII role / other organization | 403 `L4_ACCESS_DENIED` | 0.6 s / 15 ms |
+| no token / bad token / invalid body | 401 / 401 / 422 | < 10 ms |
+
+Found and fixed through REST: the record `statement` repeated a masked e-mail/phone in clear text
+(the `value` was masked) and `masked_fields` was always empty. `wiring/policy.py` now masks the
+statement beside any masked value and reports the masked pointers; no raw e-mail/phone remains in any
+response. Right after start, requests run ~1.5x slower while bge-m3 loads (the first relationship
+question once hit the 5 s graph step timeout) and the first text question took 27 s.
+
 ## Still open
 
-- REST journey; text questions measured in the API process (dense warm-up).
+- Start-up: wait for the dense warm-up before serving users (UI readiness in Layer 5).
 - One intent per question: compound questions (entity + text in one answer) are not planned.
 - A name alone (no cue word, no quotes) is not recognized as a name.
