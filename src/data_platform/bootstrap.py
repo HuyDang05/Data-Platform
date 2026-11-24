@@ -1780,6 +1780,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         settings=runtime.settings,
         roles=runtime.settings.layer4_unified_access_roles,
         scopes=runtime.settings.layer4_unified_access_scopes,
+        organization_id=runtime.settings.layer4_unified_access_organization_id,
     )
     app.include_router(create_unified_access_router())
     if (

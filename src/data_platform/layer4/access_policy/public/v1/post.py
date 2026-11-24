@@ -9,7 +9,7 @@ from .common import Sha256, StrictContract, Text
 
 class RedactionActionV1(StrictContract):
     target_id: Text
-    pointer: str = Field(max_length=2048, pattern=r"^(|/(?:[^~/]|~[01])*)$")
+    pointer: str = Field(max_length=2048, pattern=r"^(?:/(?:[^~/]|~[01])*)*$")
     action: Literal["MASK", "DROP"]
     method_ref: Text | None = None
     required: bool = True

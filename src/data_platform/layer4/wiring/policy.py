@@ -130,6 +130,9 @@ class FilePolicyPort:
         )
         transformed = result.transformed_output["response"]
         masked = tuple(sorted({item.pointer for item in result.action_receipts}))[:100]
+        if isinstance(transformed, dict):
+            # The response reports what was masked (GovernedKnowledgeResponseV1.masked_fields).
+            transformed = {**transformed, "masked_fields": list(masked)}
         return PostAuthorizedProjection(payload=transformed, masked_fields=masked)
 
     async def revalidate(self, context: AuthorizedContext) -> None:
@@ -153,9 +156,28 @@ def _escape(token: str) -> str:
 
 
 def _mask_actions(payload: Any, obligations: set[str], pointer: str = "") -> list[Any]:
-    """MASK every VALID normalized e-mail/phone value whose obligation the policy imposes."""
+    """MASK every VALID normalized e-mail/phone value whose obligation the policy imposes.
+
+    A rendered ``statement`` beside a masked value repeats it in clear text, so it is masked in
+    full too; the masked ``value`` (with ``predicate``) still carries the displayable answer.
+    """
     actions: list[Any] = []
     if isinstance(payload, dict):
+        statement = payload.get("statement")
+        if isinstance(statement, str) and any(
+            _mask_actions(value, obligations)
+            for key, value in payload.items()
+            if key != "statement"
+        ):
+            actions.append(
+                RedactionActionV1(
+                    target_id="response",
+                    pointer=f"{pointer}/statement",
+                    action="MASK",
+                    method_ref="full-mask-v1",
+                    required=True,
+                )
+            )
         kind = payload.get("kind")
         obligation = _MASKED_KINDS.get(kind) if isinstance(kind, str) else None
         if obligation in obligations and isinstance(payload.get("value"), str):

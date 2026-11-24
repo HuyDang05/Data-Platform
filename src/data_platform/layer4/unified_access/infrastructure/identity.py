@@ -47,6 +47,13 @@ class ServerVerifiedPrincipal:
 
 
 class UnifiedAccessPrincipalMiddleware(BaseHTTPMiddleware):
+    """Local deployment identity for ``/api/knowledge/v1``.
+
+    Every caller with a valid local bearer token gets the same configured roles and knowledge
+    organization (demo deployment). Layer 5 sign-in replaces exactly this step: derive the
+    principal id, roles and organization from the signed-in user instead of settings.
+    """
+
     def __init__(
         self,
         app: object,
@@ -54,11 +61,14 @@ class UnifiedAccessPrincipalMiddleware(BaseHTTPMiddleware):
         settings: LocalAccessConfiguration,
         roles: tuple[str, ...] = (),
         scopes: tuple[str, ...] = (),
+        organization_id: str | None = None,
     ) -> None:
         super().__init__(app)  # type: ignore[arg-type]
         self._settings = settings
         self._roles = roles
         self._scopes = scopes
+        # The knowledge tenant may differ from the platform tenant (one data organization).
+        self._organization_id = organization_id
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.url.path.startswith("/api/knowledge/v1"):
@@ -74,7 +84,7 @@ class UnifiedAccessPrincipalMiddleware(BaseHTTPMiddleware):
                 if principal_id is not None:
                     request.state.verified_principal = ServerVerifiedPrincipal(
                         principal_id=principal_id,
-                        organization_id=self._settings.tenant_id,
+                        organization_id=self._organization_id or self._settings.tenant_id,
                         roles=self._roles,
                         scopes=self._scopes,
                     )

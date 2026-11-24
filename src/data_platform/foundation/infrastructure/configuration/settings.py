@@ -176,8 +176,13 @@ class EnvironmentConfiguration(BaseSettings):
     layer4_unified_access_cursor_key_file: Path | None = None
     layer4_unified_access_request_max_bytes: int = Field(default=65_536, ge=1024, le=65_536)
     layer4_unified_access_response_max_bytes: int = Field(default=1_048_576, ge=1024, le=1_048_576)
-    layer4_unified_access_deadline_seconds: float = Field(default=5.0, gt=0, le=30.0)
+    # Measured: entity questions 3-8 s, text 3-5 s (warm encoder), graph ~6 s.
+    layer4_unified_access_deadline_seconds: float = Field(default=30.0, ge=1.0, le=30.0)
     layer4_unified_access_roles: tuple[str, ...] = ()
+    #: Organization of REST principals (the data tenant, e.g. ``thesis-org``); default tenant_id.
+    layer4_unified_access_organization_id: str | None = Field(
+        default=None, min_length=1, max_length=64
+    )
     layer4_unified_access_scopes: tuple[str, ...] = ()
     # L4-M08 owner-authored policy file (versioned with the code; see config/layer4).
     layer4_access_policy_file: Path = Path("config/layer4/access-policy.json")
