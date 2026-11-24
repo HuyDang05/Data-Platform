@@ -20,6 +20,7 @@ from data_platform.layer3.curated_store.public.v1 import (
     CurrentVisibilityV1,
     GetEntityQueryV1,
     ListDocumentElementsQueryV1,
+    ListEntityRecordsQueryV1,
     ListFactsQueryV1,
     ListMembersQueryV1,
     ListRecordsQueryV1,
@@ -56,6 +57,7 @@ _QUERY_TYPES = {
     "LIST_DOCUMENT_ELEMENTS": ListDocumentElementsQueryV1,
     "LIST_MEMBERS": ListMembersQueryV1,
     "LIST_RELATIONS": ListRelationsQueryV1,
+    "LIST_ENTITY_RECORDS": ListEntityRecordsQueryV1,
 }
 _EXPECTED_ITEM = {
     "GET_ENTITY": "CANONICAL_ENTITY",
@@ -64,6 +66,7 @@ _EXPECTED_ITEM = {
     "LIST_DOCUMENT_ELEMENTS": "DOCUMENT_ELEMENT",
     "LIST_MEMBERS": "ENTITY_MEMBER",
     "LIST_RELATIONS": "ENTITY_RELATION",
+    "LIST_ENTITY_RECORDS": "CURATED_RECORD",
 }
 #: The L3 error code is more specific than its status (a stale CURRENT tuple is a snapshot
 #: mismatch for the caller to re-resolve, not a store outage).

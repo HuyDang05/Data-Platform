@@ -284,3 +284,42 @@ def test_invalid_lookup_values_are_rejected() -> None:
         LookupEntityQueryV1(key_kind="EMAIL", value="no-at-sign")
     with pytest.raises(ValidationError):
         LookupEntityQueryV1(key_kind="NAME", value="!!!")
+
+
+def _records_of(store: tuple[Session, int], entity_id: str) -> list[str]:
+    session, projection = store
+    request = CuratedReadRequestV1.model_validate(
+        {
+            "organization_id": ORG,
+            "correlation_id": "corr-records",
+            "authorization": {
+                "principal_id": "agent",
+                "roles": ["curated-reader"],
+                "data_scopes": [SCOPE],
+                "purpose_code": "COMPLAINT_HANDLING",
+                "policy_version": "1",
+            },
+            "visibility": {
+                "mode": "CURRENT",
+                "scope_key": SCOPE,
+                "manifest_id": MANIFEST,
+                "manifest_version": 1,
+                "manifest_checksum": MANIFEST_SHA,
+                "receipt_id": "receipt-1",
+                "receipt_checksum": "f" * 64,
+                "projection_version": projection,
+            },
+            "query": {"query_kind": "LIST_ENTITY_RECORDS", "entity_id": entity_id},
+            "limit": 10,
+        }
+    )
+    page = SqlCuratedProjectionReader(session, CursorCodec(b"k" * 32)).read(request)
+    return sorted(item.body.source_record_reference for item in page.items)  # type: ignore[union-attr]
+
+
+def test_entity_records_are_the_records_its_members_were_resolved_from(
+    store: tuple[Session, int],
+) -> None:
+    assert _records_of(store, ANNA) == ["c1", "o1"]  # her customer record and her order record
+    assert _records_of(store, ORDER) == ["o1"]
+    assert _records_of(store, "ent_" + "9" * 32) == []

@@ -380,6 +380,9 @@ def project(composed: ComposedContextV1, bindings: dict[str, Any]) -> dict[str, 
                     "item_identity": item.public_id,
                     "classification": item.classification,
                     "record": item.payload,
+                    # Context the answer was built on, not a claim: no assertion was admitted.
+                    "statement": _context_statement(item),
+                    "wording_strength": "CONTEXT_ONLY",
                     "lineage_completeness": "MISSING",
                     "gap_codes": ["NO_ASSERTION"],
                 },
@@ -404,6 +407,16 @@ def project(composed: ComposedContextV1, bindings: dict[str, Any]) -> dict[str, 
         "citations": list(citations.values())[:500],
         "warnings": sorted({safe_code(code) for code in composed.warning_codes})[:50],
     }
+
+
+def _context_statement(item: Any) -> str:
+    """A short, non-factual label for evidence returned without an admitted assertion."""
+    payload = item.payload if isinstance(item.payload, dict) else {}
+    entity_type = payload.get("entity_type")
+    entity_id = payload.get("entity_id")
+    if entity_type and entity_id:
+        return f"{entity_type} {entity_id}"
+    return f"{item.kind} {item.public_id}"
 
 
 def _span_citations(chunk: Any, citations: dict[str, dict[str, Any]]) -> list[str]:

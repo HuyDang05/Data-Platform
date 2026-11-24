@@ -82,6 +82,18 @@ class ListRelationsQueryV1(StrictContract):
     direction: Literal["OUTBOUND", "INBOUND", "BOTH"]
 
 
+class ListEntityRecordsQueryV1(StrictContract):
+    """The curated records whose normalized output is a member slice of one entity.
+
+    Joined through the M04 output checksum each entity member binds (the lookup index), so an
+    order answers with its order/shipment/payment records and a customer with the records that
+    name it. Results are ordinary ``CURATED_RECORD`` items of the bound manifest.
+    """
+
+    query_kind: Literal["LIST_ENTITY_RECORDS"] = "LIST_ENTITY_RECORDS"
+    entity_id: NonEmptyString
+
+
 class LookupEntityQueryV1(StrictContract):
     """Resolve a business identifier to the canonical entities it names in the manifest.
 
@@ -120,6 +132,7 @@ type CuratedQueryV1 = Annotated[
     | ListDocumentElementsQueryV1
     | ListMembersQueryV1
     | ListRelationsQueryV1
+    | ListEntityRecordsQueryV1
     | LookupEntityQueryV1,
     Field(discriminator="query_kind"),
 ]

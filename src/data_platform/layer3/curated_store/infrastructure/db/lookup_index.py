@@ -122,7 +122,20 @@ def matching_entity_ids(organization_id: str, query: LookupEntityQueryV1) -> Sel
     )
 
 
+def entity_output_checksums(organization_id: str, entity_id: str) -> Select[Any]:
+    """The M04 output checksums of every member slice of one entity."""
+    return (
+        select(MEMBER_OUTPUT_REFS.c.output_checksum)
+        .where(
+            MEMBER_OUTPUT_REFS.c.organization_id == organization_id,
+            MEMBER_OUTPUT_REFS.c.entity_id == entity_id,
+        )
+        .distinct()
+    )
+
+
 __all__ = [
+    "entity_output_checksums",
     "insert_ignore",
     "matching_entity_ids",
     "record_key_rows",

@@ -23,6 +23,7 @@ class QueryKind(StrEnum):
     LIST_DOCUMENT_ELEMENTS = "LIST_DOCUMENT_ELEMENTS"
     LIST_MEMBERS = "LIST_MEMBERS"
     LIST_RELATIONS = "LIST_RELATIONS"
+    LIST_ENTITY_RECORDS = "LIST_ENTITY_RECORDS"
 
 
 class Classification(StrEnum):
@@ -87,6 +88,7 @@ _REQUIRED_PARAMS: dict[QueryKind, frozenset[str]] = {
     QueryKind.LIST_DOCUMENT_ELEMENTS: frozenset({"document_id"}),
     QueryKind.LIST_MEMBERS: frozenset({"entity_id"}),
     QueryKind.LIST_RELATIONS: frozenset({"entity_id", "direction"}),
+    QueryKind.LIST_ENTITY_RECORDS: frozenset({"entity_id"}),
 }
 
 

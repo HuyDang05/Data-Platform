@@ -27,6 +27,7 @@ QueryKind = Literal[
     "LIST_DOCUMENT_ELEMENTS",
     "LIST_MEMBERS",
     "LIST_RELATIONS",
+    "LIST_ENTITY_RECORDS",
 ]
 
 
@@ -122,13 +123,19 @@ class ListRelationsDirectiveV1(StrictContract):
     direction: Literal["OUTBOUND", "INBOUND", "BOTH"]
 
 
+class ListEntityRecordsDirectiveV1(StrictContract):
+    query_kind: Literal["LIST_ENTITY_RECORDS"] = "LIST_ENTITY_RECORDS"
+    entity_id: Text
+
+
 StructuredQueryDirectiveV1 = Annotated[
     GetEntityDirectiveV1
     | ListRecordsDirectiveV1
     | ListFactsDirectiveV1
     | ListDocumentElementsDirectiveV1
     | ListMembersDirectiveV1
-    | ListRelationsDirectiveV1,
+    | ListRelationsDirectiveV1
+    | ListEntityRecordsDirectiveV1,
     Field(discriminator="query_kind"),
 ]
 

@@ -132,6 +132,14 @@ def test_a_named_customer_is_resolved_then_answered_with_its_facts() -> None:
     assert "customer.order_count = 2" in [
         item.payload.get("statement") for item in response.results
     ]
+    # The entity itself is context, not a claim: it is labelled, never left blank.
+    context = [
+        item.payload
+        for item in response.results
+        if item.payload.get("gap_codes") == ["NO_ASSERTION"]
+    ]
+    assert context and all(item["wording_strength"] == "CONTEXT_ONLY" for item in context)
+    assert f"CUSTOMER {ENTITY}" in [item["statement"] for item in context]
 
 
 def test_a_relationship_question_reads_the_graph_for_the_resolved_entity() -> None:

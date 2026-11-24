@@ -286,7 +286,7 @@ from data_platform.shared.observability.logging import configure_logging
 logger = logging.getLogger(__name__)
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
-    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0003", "l3m04_0002"}
+    {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0004", "l3m04_0002"}
 )
 LAYER1_RUN_QUEUE = "layer1.m03.runs.v1"
 LAYER2_QUEUES = (

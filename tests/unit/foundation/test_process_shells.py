@@ -310,7 +310,7 @@ def test_profile_advertises_all_independent_migration_heads(tmp_path: Path) -> N
     config = ProfileConfig.for_profile("test", run_id="headset", project_root=tmp_path)
 
     assert config.compose_environment()["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
-        "f000_0001,l1m03_0002,l2w5_0001,l3m01_0003"
+        "f000_0001,l1m03_0002,l2w5_0001,l3m01_0004"
     )
 
 

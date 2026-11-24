@@ -9,6 +9,23 @@ from ..public.v1.request import ComposeEvidenceRequestV1, PlannedBranchOutcomeV1
 from .m02_plan import binding_values
 
 
+def _display(value: object) -> object:
+    """The plain value of a curated normalized value (``{kind, value, currency, ...}``).
+
+    Only the statement text is simplified; the typed value stays exact for redaction/POST.
+    """
+    if not isinstance(value, dict) or "kind" not in value:
+        return value
+    if value.get("value") is not None:
+        suffix = value.get("currency") or value.get("unit")
+        return f"{value['value']} {suffix}" if suffix else value["value"]
+    if value.get("entries"):
+        return {key: _display(item) for key, item in value["entries"].items()}
+    if value.get("items"):
+        return [_display(item) for item in value["items"]]
+    return None
+
+
 def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1) -> AdaptedBatch:
     result = outcome.result or {}
     org, scope, manifest_id, manifest_version, manifest_checksum = binding_values(request, outcome)
@@ -79,7 +96,7 @@ def adapt_m03(request: ComposeEvidenceRequestV1, outcome: PlannedBranchOutcomeV1
                 candidates.append((predicate, field.get("value"), hit["item_identity"]))
         for predicate, value, subject in candidates:
             try:
-                statement, strength = render_statement(predicate, value)
+                statement, strength = render_statement(predicate, _display(value))
             except ValueError:
                 continue
             assertion = Assertion(

@@ -11,7 +11,7 @@ from data_platform.layer3.curated_store.infrastructure.db.models import Base
 @pytest.mark.integration
 def test_independent_head_and_repeatable_metadata_creation() -> None:
     script = ScriptDirectory.from_config(Config("alembic-layer3-curated.ini"))
-    assert script.get_heads() == ["l3m01_0003"]
+    assert script.get_heads() == ["l3m01_0004"]
     assert all(table.schema == "layer3_curated" for table in Base.metadata.tables.values())
     engine = create_engine("sqlite://")
     with engine.connect().execution_options(
@@ -76,3 +76,21 @@ def test_entity_lookup_revision_adds_only_the_two_side_tables() -> None:
     source = path.read_text(encoding="utf-8")
     assert "tables=[RECORD_LOOKUP_KEYS, MEMBER_OUTPUT_REFS]" in source
     assert "raise RuntimeError" in source  # forward correction only
+
+
+@pytest.mark.integration
+def test_record_checksum_index_backs_list_entity_records() -> None:
+    import importlib.util
+    import inspect
+
+    from data_platform.layer3.curated_store.infrastructure.db import projections
+
+    path = Path("migrations/layer3/curated/versions/l3m01_0004_record_checksum_index.py")
+    spec = importlib.util.spec_from_file_location("l3m01_0004", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.down_revision == "l3m01_0003"
+    assert module.INDEX_STATEMENT.startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS")
+    assert "(body ->> 'item_checksum')" in module.INDEX_STATEMENT
+    assert '"item_checksum"' in inspect.getsource(projections._pushdown)

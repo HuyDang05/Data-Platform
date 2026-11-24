@@ -14,6 +14,7 @@ from data_platform.layer3.curated_store.public.v1 import CuratedReadItemV1, Cura
 from data_platform.layer3.curated_store.public.v1.read import (
     GetEntityQueryV1,
     ListDocumentElementsQueryV1,
+    ListEntityRecordsQueryV1,
     ListFactsQueryV1,
     ListMembersQueryV1,
     ListRecordsQueryV1,
@@ -22,7 +23,7 @@ from data_platform.layer3.curated_store.public.v1.read import (
 )
 
 from .cursors import CursorCodec, CursorPosition
-from .lookup_index import matching_entity_ids
+from .lookup_index import entity_output_checksums, matching_entity_ids
 from .models import CURATED_OBJECTS, CURRENT_PROJECTIONS, MEMBERSHIPS
 
 
@@ -93,6 +94,9 @@ def _matches(body: dict[str, object], request: CuratedReadRequestV1) -> bool:
             )
             and (query.predicate is None or body.get("predicate") == query.predicate)
         )
+    if isinstance(query, ListEntityRecordsQueryV1):
+        # Which records belong to the entity is decided in SQL (member output checksums).
+        return body.get("item_type") == "CURATED_RECORD"
     if isinstance(query, LookupEntityQueryV1):
         # Which entities match is decided in SQL (the lookup index); the guard keeps the kind.
         return body.get("item_type") == "CANONICAL_ENTITY" and (
@@ -113,6 +117,7 @@ _QUERY_OBJECT_KIND = {
     "LIST_MEMBERS": "ENTITY_MEMBER",
     "LIST_RELATIONS": "ENTITY_RELATION",
     "LOOKUP_ENTITY": "CANONICAL_ENTITY",
+    "LIST_ENTITY_RECORDS": "CURATED_RECORD",
 }
 
 
@@ -153,6 +158,12 @@ def _pushdown(request: CuratedReadRequestV1) -> list[ColumnElement[bool]]:
         if query.direction in {"INBOUND", "BOTH"}:
             sides.append(_body_text("object_id") == query.entity_id)
         return [or_(*sides)]
+    if isinstance(query, ListEntityRecordsQueryV1):
+        return [
+            _body_text("item_checksum").in_(
+                entity_output_checksums(request.organization_id, query.entity_id)
+            )
+        ]
     if isinstance(query, LookupEntityQueryV1):
         return [
             _body_text("entity_id").in_(

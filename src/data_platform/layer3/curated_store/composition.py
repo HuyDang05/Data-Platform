@@ -166,7 +166,7 @@ class _ReadAdapter:
                 ReadEntities(repository)
                 if kind in {"GET_ENTITY", "LIST_MEMBERS", "LIST_RELATIONS", "LOOKUP_ENTITY"}
                 else ReadRecords(repository)
-                if kind == "LIST_RECORDS"
+                if kind in {"LIST_RECORDS", "LIST_ENTITY_RECORDS"}
                 else ReadFacts(repository)
                 if kind == "LIST_FACTS"
                 else ReadDocuments(repository)

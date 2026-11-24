@@ -88,6 +88,38 @@ FACT_ITEM = _item(
 )
 
 
+RECORD_ITEM = _item(
+    {
+        "item_type": "CURATED_RECORD",
+        "row_key": f"{ARTIFACT}:record-1",
+        "collection": "customers",
+        "source_record_reference": "record-1",
+        "fields": {
+            "/customer_code": {
+                "state": "VALID",
+                "value": {"kind": "TEXT", "value": "QH-CUST-001139"},
+                "classification": {"level": "INTERNAL", "binding_ref": "cls"},
+                "evidence_reference_ids": ["ev-1"],
+                "field_checksum": "8" * 64,
+            },
+            "/email": {
+                "state": "VALID",
+                "value": {"kind": "EMAIL", "value": "kh001139@quanghuy.test"},
+                "classification": {"level": "CONFIDENTIAL", "binding_ref": "cls"},
+                "evidence_reference_ids": ["ev-1"],
+                "field_checksum": "9" * 64,
+            },
+        },
+    }
+)
+#: query kind -> the item kind the fake store answers with.
+_ITEMS = {
+    "GET_ENTITY": ENTITY_ITEM,
+    "LIST_FACTS": FACT_ITEM,
+    "LIST_ENTITY_RECORDS": RECORD_ITEM,
+}
+
+
 class Curated:
     def __init__(self) -> None:
         self.requests: list[CuratedReadRequestV1] = []
@@ -97,7 +129,7 @@ class Curated:
         known = request.query.model_dump().get("entity_id") == ENTITY or (
             request.query.model_dump().get("subject_id") == ENTITY
         )
-        item = ENTITY_ITEM if request.query.query_kind == "GET_ENTITY" else FACT_ITEM
+        item = _ITEMS[request.query.query_kind]
         return CuratedReadResponseV1.model_validate(
             {
                 "organization_id": ORG,
@@ -227,6 +259,12 @@ def test_structured_question_is_answered_partially_with_its_own_lineage() -> Non
     assert response.warnings == ("L4_M07_LINEAGE_INCOMPLETE",)
     statements = [item.payload.get("statement") for item in response.results]
     assert "customer.order_count = 2" in statements
+    # The entity's own source record answers what it is, rendered as a plain value.
+    assert "/customer_code = QH-CUST-001139" in statements
+    # The policy's mask-email obligation hides the value and the statement repeating it.
+    assert "kh001139@quanghuy.test" not in response.model_dump_json()
+    assert any(pointer.endswith("/statement") for pointer in response.masked_fields)
+    assert any(pointer.endswith("/value/value") for pointer in response.masked_fields)
     fact = next(item for item in response.results if item.payload.get("statement"))
     assert fact.payload["lineage_completeness"] == "PARTIAL"
     kinds = {item.evidence_id: item.kind for item in response.evidence}
@@ -238,6 +276,7 @@ def test_structured_question_is_answered_partially_with_its_own_lineage() -> Non
     assert {request.query.query_kind for request in curated.requests} == {
         "GET_ENTITY",
         "LIST_FACTS",
+        "LIST_ENTITY_RECORDS",
     }
 
 

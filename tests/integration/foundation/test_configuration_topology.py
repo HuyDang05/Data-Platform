@@ -29,7 +29,7 @@ def test_compose_exposes_only_foundation_services(tmp_path: Path) -> None:
     )
     environment = compose_environment(config)
     assert environment["DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS"] == (
-        "f000_0001,l1m03_0002,l2w5_0001,l3m01_0003"
+        "f000_0001,l1m03_0002,l2w5_0001,l3m01_0004"
     )
     assert environment["DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME"] == "true"
     completed = subprocess.run(  # noqa: S603

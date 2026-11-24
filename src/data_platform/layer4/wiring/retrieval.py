@@ -1,9 +1,10 @@
 """M01 ``RetrieverRegistry`` over the real L4-M03 structured and L4-M06 lineage retrievers.
 
 STRUCTURED
-    The planned exact anchor (``ent_…``) is read as the canonical entity plus the accepted facts
-    about it (``LIST_FACTS subject_id``): the entity alone carries no business attributes in the
-    curated store. Both calls share the branch; their hits are merged into one public M03 result.
+    The planned exact anchor (``ent_…``) is read as the canonical entity, the accepted facts
+    about it (``LIST_FACTS subject_id``) and the curated source records behind it
+    (``LIST_ENTITY_RECORDS``): the entity alone carries no business attributes in the curated
+    store. The calls share the branch; their hits are merged into one public M03 result.
 LINEAGE
     Depends on its structured step. Each traceable hit (fact, record, document element) of that
     step, up to the planned fan-out, is traced through M06 against the same binding and the chains
@@ -61,6 +62,7 @@ _CURATED_FAMILIES = [
     "LIST_DOCUMENT_ELEMENTS",
     "LIST_MEMBERS",
     "LIST_RELATIONS",
+    "LIST_ENTITY_RECORDS",
 ]
 _STRUCTURED_FAILURES: dict[str, type[Exception]] = {
     "ACCESS_DENIED": AccessDenied,
@@ -79,6 +81,8 @@ _LINEAGE_PRODUCER = {
     "checksum": _sha("data-platform.l3.m04.lineage-read.v1"),
 }
 _DEFAULT_FAN_OUT = 5
+#: Source records read per entity (a customer is named by many order records).
+ENTITY_RECORDS = 5
 
 
 def _step(branch: PlanBranch) -> Any:
@@ -124,6 +128,8 @@ class StructuredBranch:
         queries = (
             ({"query_kind": "GET_ENTITY", "entity_id": entity_id}, min(page, 5)),
             ({"query_kind": "LIST_FACTS", "subject_id": entity_id}, min(max(page, 1), 50)),
+            # The source records behind the entity (status, totals, contact): what it IS.
+            ({"query_kind": "LIST_ENTITY_RECORDS", "entity_id": entity_id}, ENTITY_RECORDS),
         )
         results: list[StructuredRetrievalResultV1] = []
         for query, size in queries:
