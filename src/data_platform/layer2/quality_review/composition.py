@@ -77,12 +77,12 @@ class _UowManifestLookup:
 
 def compose_m08(
     *,
-    profile: Literal["test", "development", "checkpoint", "production_like"] = "test",
+    profile: Literal["test", "ci", "development", "checkpoint", "production_like"] = "test",
     uow_factory: Callable[[], UnitOfWork] | None = None,
     owner_handlers: dict[str, OwnerHandler] | None = None,
 ) -> M08Composition:
     if uow_factory is None:
-        if profile not in {"test", "development"}:
+        if profile not in {"test", "ci", "development"}:
             raise ValueError("durable M08 unit of work is required outside local profiles")
         local_uow = InMemoryUnitOfWork()
 

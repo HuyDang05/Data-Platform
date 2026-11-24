@@ -4,7 +4,6 @@ from sqlalchemy import create_engine, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 
-
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast"}
 APPLICATION_SCHEMAS = {"platform_core", "layer1_integration", "layer2_processing", "public"}
 
@@ -39,4 +38,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

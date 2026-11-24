@@ -99,6 +99,12 @@ markers = [
 [tool.coverage.run]
 branch = true
 source = ["src/data_platform"]
+# Composition root and local demo journeys: they only assemble real services, and are verified
+# by the recorded real-service lanes (integration/*/evidence), not by unit coverage.
+omit = [
+    "src/data_platform/bootstrap.py",
+    "src/data_platform/demo/*",
+]
 
 [tool.coverage.report]
 fail_under = 85

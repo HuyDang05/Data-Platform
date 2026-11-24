@@ -1057,9 +1057,7 @@ class ResolutionRuntimeEngine:
             and head.get("work_manifest_root") == work_root
         )
         version = (
-            int(head["candidate_version"])
-            if same_input
-            else int(head["candidate_version"]) + 1
+            int(head["candidate_version"]) + (0 if same_input else 1)
             if isinstance(head, dict)
             else 1
         )
@@ -1658,13 +1656,9 @@ class ResolutionRuntimeEngine:
                     and candidate_head.get("work_manifest_root") == work_root
                 )
                 candidate_version = (
-                    int(candidate_head["candidate_version"])
-                    if same_candidate_input
-                    else (
-                        int(candidate_head["candidate_version"]) + 1
-                        if isinstance(candidate_head, dict)
-                        else 1
-                    )
+                    int(candidate_head["candidate_version"]) + (0 if same_candidate_input else 1)
+                    if isinstance(candidate_head, dict)
+                    else 1
                 )
                 predecessor_candidate_id = (
                     candidate_id
@@ -1927,11 +1921,11 @@ class ResolutionRuntimeEngine:
                             head
                             for item in grouped
                             if (
-                                entity_id := self._current_entity(
+                                current_id := self._current_entity(
                                     item.member.organization_id, item.member.member_version_id
                                 )
                             )
-                            and (head := self._entity_head(item.member.organization_id, entity_id))
+                            and (head := self._entity_head(item.member.organization_id, current_id))
                         }
                     )
                 )

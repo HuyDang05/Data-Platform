@@ -34,9 +34,9 @@ def main() -> None:
             f"/api/management/v1/layer2/local-business/journeys/{journey}",
             key=f"documented-{journey}-v1",
         )
-    tasks = request(
-        "GET", "/api/management/v2/layer2/review-tasks?organization_id=local-demo"
-    )["items"]
+    tasks = request("GET", "/api/management/v2/layer2/review-tasks?organization_id=local-demo")[
+        "items"
+    ]
     task = next(item for item in tasks if item["root_run_id"] == results["review"]["run_id"])
     if task["state"] == "OPEN":
         task = request(

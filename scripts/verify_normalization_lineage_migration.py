@@ -12,10 +12,7 @@ def main() -> None:
     engine = create_engine(settings.operational_database_url())
     with engine.connect() as connection:
         observation_count = connection.execute(
-            text(
-                "select count(1) "
-                "from layer2_processing.m04_validation_observations"
-            )
+            text("select count(1) from layer2_processing.m04_validation_observations")
         ).scalar_one()
         lineage_columns = connection.execute(
             text(

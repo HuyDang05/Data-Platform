@@ -43,9 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _content_root(settings: EnvironmentConfiguration) -> Path:
-    configured = settings.layer2_content_root or os.environ.get(
-        "DATA_PLATFORM_LAYER2_CONTENT_ROOT"
-    )
+    configured = settings.layer2_content_root or os.environ.get("DATA_PLATFORM_LAYER2_CONTENT_ROOT")
     base = Path(configured) if configured else ROOT / ".runtime" / "layer2"
     return base / "m04"
 

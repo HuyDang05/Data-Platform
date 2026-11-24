@@ -294,14 +294,15 @@ class SqlResolutionStore:
         for start in range(0, len(rows), 5_000):
             chunk = rows[start : start + 5_000]
             identities = tuple(str(row["identity"]) for row in chunk)
-            existing = dict(
-                self._session.execute(
+            existing: dict[str, str] = {
+                str(identity): str(checksum)
+                for identity, checksum in self._session.execute(
                     select(table.c.identity, table.c.checksum).where(
                         table.c.organization_id == organization_id,
                         table.c.identity.in_(identities),
                     )
                 ).all()
-            )
+            }
             pending: list[dict[str, object]] = []
             for row in chunk:
                 identity = str(row["identity"])

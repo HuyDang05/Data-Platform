@@ -1,6 +1,6 @@
 """Project the actual M08 manifest domain through the successor public contract."""
 
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
 from data_platform.layer2.quality_review.domain.manifests import ArtifactManifest, ManifestLifecycle
 from data_platform.layer2.quality_review.public.v2 import (
@@ -50,7 +50,7 @@ class ReadLayer3Manifest:
             scope_key=manifest.scope_key,
             quality_report_id=manifest.quality_report_id,
             lineage_root=manifest.lineage_root,
-            completeness=manifest.completeness,
+            completeness=cast(Literal["COMPLETE", "PARTIAL"], manifest.completeness),
             groups=tuple(
                 PublishedArtifactGroupV2(
                     kind=group.kind,

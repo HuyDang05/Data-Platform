@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     CAPABILITIES as M02_CAPABILITIES,
 )
@@ -142,9 +144,9 @@ def project_layer2_capabilities(
 ) -> dict[str, object]:
     runtime = runtime or {}
     quality = quality or {}
-    m06 = dict(runtime.get("L2-M06", {}))
-    m07 = dict(runtime.get("L2-M07", {}))
-    m08 = dict(runtime.get("L2-M08", {}))
+    m06: dict[str, Any] = dict(runtime.get("L2-M06", {}))
+    m07: dict[str, Any] = dict(runtime.get("L2-M07", {}))
+    m08: dict[str, Any] = dict(runtime.get("L2-M08", {}))
     m07_ready = bool(m07.get("worker_ready", False))
     m08_ready = bool(m08.get("worker_ready", False))
     m07_blocker = m07.get("blocking_reason")
@@ -169,7 +171,7 @@ def project_layer2_capabilities(
             "L2-M03": [item.model_dump(mode="json") for item in M03_CAPABILITIES],
             "L2-M06": m06,
             "L2-M07": {
-                **m07,
+                **m07,  # type: ignore[dict-item]  # mixed-value JSON payload
                 "available": m07_ready,
                 "execution_kind": None,
                 "chunk_counts": {},
@@ -180,7 +182,7 @@ def project_layer2_capabilities(
                 and quality.get("publication_commands_ready", False),
             },
             "L2-M08": {
-                **m08,
+                **m08,  # type: ignore[dict-item]  # mixed-value JSON payload
                 "available": m08_ready,
                 "quality_bundle_configured": bool(m08.get("configured", False))
                 and quality.get("review_commands_ready", False),
