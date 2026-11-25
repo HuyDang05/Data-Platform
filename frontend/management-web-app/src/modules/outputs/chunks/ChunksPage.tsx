@@ -6,13 +6,13 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   chunkQueries, dateText, DOC_LIMIT, fmt, highlight, histogram, MODES, percentBp, rangeOf, ROLE_GLYPH, ROLE_LABEL, scoreText, setOf, usableModes,
   type Chunk, type ChunkedDocument, type ChunksSummary, type SearchHit, type SearchMode,
 } from './chunksModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../entities/entities.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
 import './chunks.css';
 
 function SetCard({title, set, reason, rows}: {title: string; set: ReturnType<typeof setOf>; reason?: string | null; rows: [string, string][]}) {

@@ -52,7 +52,7 @@ describe('Source list', () => {
 
   it('sends Validate with an idempotency key only where allowed, then shows the run', async () => {
     const fetchMock = renderPage(() => json({items: ROWS}));
-    const row = (await screen.findByText('Quang Huy Commerce')).closest('[role="row"]') as HTMLElement;
+    const row = (await screen.findByText('Quang Huy Commerce')).closest('.sl__row') as HTMLElement;
     fireEvent.mouseEnter(row);
     expect(within(row).getByRole('button', {name: /Discover/})).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', {name: /Validate/}));
@@ -61,7 +61,7 @@ describe('Source list', () => {
     expect(String(post[0])).toContain(`/sources/${ID1}/actions/validate`);
     expect(new Headers((post[1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy();
     expect(screen.getByRole('link', {name: 'Theo dõi run'})).toHaveAttribute('href', `/sources/runs/${RUN}`);
-    const other = screen.getByText('CSKH Drive').closest('[role="row"]') as HTMLElement;
+    const other = screen.getByText('CSKH Drive').closest('.sl__row') as HTMLElement;
     fireEvent.mouseEnter(other);
     expect(within(other).queryByRole('button', {name: /Discover/})).toBeNull();
   });
@@ -74,7 +74,7 @@ describe('Source list', () => {
 
   it('shows a failed action without hiding the list', async () => {
     renderPage(() => json({items: ROWS}), () => json({code: 'MANAGEMENT_ACTION_INVALID', detail: 'x'}, 422));
-    const row = (await screen.findByText('Quang Huy Commerce')).closest('[role="row"]') as HTMLElement;
+    const row = (await screen.findByText('Quang Huy Commerce')).closest('.sl__row') as HTMLElement;
     fireEvent.mouseEnter(row);
     fireEvent.click(within(row).getByRole('button', {name: /Validate/}));
     await waitFor(() => expect(screen.getByText(/MANAGEMENT_ACTION_INVALID/)).toBeInTheDocument());

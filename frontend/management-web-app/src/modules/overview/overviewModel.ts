@@ -1,5 +1,7 @@
 import type {z} from 'zod';
-import {healthChecks, isApiError, type AuditPage, type Catalog, type Health, type Layer3Status} from '../../shared/api';
+import {healthChecks, type AuditPage, type Catalog, type Health, type Layer3Status} from '../../shared/api';
+import type {CardFailure} from '../../shared/api/failure';
+import {fmt} from '../../shared/format';
 import type {capabilitiesSchema, dashboardSchema, layer2RunsSchema, overviewSchema} from '../../shared/api/queries';
 import type {StatusVariant} from '../../shared/status/statusMap';
 import type {IconName} from '../../shared/ui/Icon';
@@ -10,33 +12,13 @@ export type Capabilities = z.infer<typeof capabilitiesSchema>;
 export type Layer2Runs = z.infer<typeof layer2RunsSchema>;
 export interface Knowledge {runtime_enabled: boolean; snapshot: {capabilities: Record<string, Record<string, unknown>>}}
 
-/** How one card should render a failed source: not configured / forbidden / generic error. */
-export type CardFailure = {kind: 'not-configured' | 'forbidden' | 'error'; code: string} | null;
-
-export function failureOf(error: unknown): CardFailure {
-  if (!error) return null;
-  if (!isApiError(error)) return {kind: 'error', code: 'UNKNOWN_ERROR'};
-  if (error.kind === 'not-configured') return {kind: 'not-configured', code: error.code};
-  if (error.kind === 'forbidden') return {kind: 'forbidden', code: error.code};
-  return {kind: 'error', code: error.code};
-}
-
-const nf = new Intl.NumberFormat('vi-VN');
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : nf.format(value));
+export {failureOf, type CardFailure} from '../../shared/api/failure';
+export {fmt} from '../../shared/format';
+export {layer3Summary} from '../../shared/api/layer3Summary';
 
 const READY = new Set(['AVAILABLE', 'READY']);
 
-// ---- Layer 3 / Layer 4 summaries --------------------------------------------------------
-export function layer3Summary(status: Layer3Status | undefined) {
-  if (!status) return null;
-  const stores = Object.entries(status.store_health);
-  const up = stores.filter(([, state]) => state === 'UP').length;
-  const code = status.capability !== 'AVAILABLE'
-    ? status.capability
-    : up === stores.length && status.integrity_failures === 0 ? 'AVAILABLE' : 'DEGRADED';
-  const lagMs = status.publish_to_current_lag_ms ?? null;
-  return {code, up, total: stores.length, stores, lagMs, integrity: status.integrity_failures};
-}
+// ---- Layer 4 summary --------------------------------------------------------
 
 export function knowledgeSummary(knowledge: Knowledge | undefined) {
   if (!knowledge) return null;

@@ -9,16 +9,16 @@ import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {describeCommandFailure} from '../../pipeline/runs/processingRunsModel';
-import {failureOf} from '../../overview/overviewModel';
+import {describeCommandFailure} from '../../../shared/api/failure';
+import {failureOf} from '../../../shared/api/failure';
 import {
   appendSamples, capabilityOf, CODE_MESSAGE, codeTone, EMPTY_SAMPLES, HEALTH_TONE, KPI_DEFS, kpiValue, MODES, REASONS, RESULT_NOTE, RESULT_TONE, sparkPoints, SPARK, storeEntries,
   type ResyncMode, type Samples,
 } from './storageModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../../quality/dashboard/quality.css';
-import '../../outputs/semantics/semantics.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
+import '../../../shared/styles/semantics.css';
 import './storage.css';
 
 interface ResyncResult {resync_id: string; state: string; safe_error_code?: string | null; mode: ResyncMode}

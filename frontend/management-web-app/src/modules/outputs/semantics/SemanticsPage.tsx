@@ -7,14 +7,14 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   artifactKindLabel, DISP_CLASS, DISPOSITIONS, donutGradient, fmt, heatmap, isFiltered, isObject, isRuleOnly, KIND_ORDER, NO_FILTERS, PAGE_SIZE, processorsOf, rangeText, scoreText,
   semanticQueries, subjectText, tierSlices, timeText, topKeys, valueText, type ArtifactFilters, type SemanticArtifact,
 } from './semanticsModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../entities/entities.css';
-import './semantics.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/semantics.css';
 
 function Disp({value}: {value: string}) {
   return <span className={`sm-disp sm-disp--${DISP_CLASS[value] ?? 'neutral'}`} title="disposition"><span aria-hidden="true" />{value}</span>;
@@ -104,7 +104,7 @@ export function SemanticsPage() {
           <div className="sm-charts">
             <section className="en-card" aria-label="Loại × Disposition"><div className="en-card__head"><h2>Loại × Disposition</h2><span>by_kind_disposition</span></div>
               <div className="sm-heat" role="table">
-                <span /><span role="columnheader">ACCEPTED</span><span role="columnheader">REVIEW</span><span role="columnheader">REJECTED</span><span role="columnheader">SUPERSEDED</span>
+                <div className="sm-heat__row" role="row"><span role="columnheader"><span className="dp-sr-only">Loại</span></span><span role="columnheader">ACCEPTED</span><span role="columnheader">REVIEW</span><span role="columnheader">REJECTED</span><span role="columnheader">SUPERSEDED</span></div>
                 {heat.map(row => (
                   <div key={row.kind} className="sm-heat__row" role="row"><span role="rowheader">{row.kind}</span>{row.cells.map(cell => (
                     <span key={cell.disposition} role="cell" title={`${row.kind} · ${cell.disposition}: ${cell.n}`} className={cell.pct > 44 ? 'is-strong' : undefined}

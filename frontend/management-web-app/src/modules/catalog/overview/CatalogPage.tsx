@@ -7,12 +7,13 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf, layer3Summary} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
+import {layer3Summary} from '../../../shared/api/layer3Summary';
 import {catalogQueries, fmt, GATE_TONE, groupSlices, groupTotal, history, layer3Chip, monogram, scopeName, scoreText, when} from './catalogModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../../quality/dashboard/quality.css';
-import '../../outputs/semantics/semantics.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
+import '../../../shared/styles/semantics.css';
 import './catalog.css';
 
 export function CatalogPage() {

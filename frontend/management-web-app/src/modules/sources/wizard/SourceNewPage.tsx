@@ -3,12 +3,12 @@ import {useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, 
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {ConnectorLogo} from '../../../features/connectors/ConnectorLogo';
+import {ConnectorLogo} from '../../../shared/ui/connectors/ConnectorLogo';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
-import {canCreate, connectorQueries, displayName, isUsable, STATUS_LABELS, type Connector} from '../../connectors/connectorsModel';
+import {canCreate, connectorQueries, displayName, isUsable, STATUS_LABELS, type Connector} from '../../../shared/connectors/connectorsModel';
 import {runAcceptedSchema, sourceListQuery} from '../sourcesModel';
 import {
   buildRequest, createdSourceSchema, EMPTY_FORM, errorFor, ID_TYPES, LAST_FORM_STEP, MIME_CHOICES, maskEmail, parseServiceAccount,

@@ -8,14 +8,14 @@ import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   buildRequest, clamp, DEADLINE_SECONDS, EMPTY_FORM, errorDef, isStructured, KINDS, locatorText, longText, MAX_FILTERS, MAX_HISTORY, mergePages, OPERATORS, payloadText, pinsFor, QUERY_MODES, RESULT_ICON,
   responseSchema, seconds, STATUS_NOTE, STATUS_TONE, validateForm, type FilterRow, type HistoryItem, type KnowledgeResponse, type QueryForm, type QueryMode,
 } from './queryModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../../outputs/semantics/semantics.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/semantics.css';
 import './query.css';
 
 const clock = {perf: () => performance.now(), deadline: () => new Date(Date.now() + DEADLINE_SECONDS * 1000).toISOString(), uuid: () => crypto.randomUUID()};

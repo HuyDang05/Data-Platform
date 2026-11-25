@@ -1,6 +1,6 @@
 import {z} from 'zod';
-import {apiGet, routes, type SessionIdentity} from '../../shared/api';
-import {POLL, POLLING_DEFAULTS} from '../../shared/api/polling';
+import {apiGet, routes, type SessionIdentity} from '../api';
+import {POLL, POLLING_DEFAULTS} from '../api/polling';
 
 /** `GET /connectors` as published by Layer 1 (objects stay loose: new fields never break the page). */
 export const connectorSchema = z.looseObject({

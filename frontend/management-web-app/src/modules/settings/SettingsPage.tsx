@@ -210,14 +210,14 @@ export function SettingsPage() {
             <div className="st__stack">
               <span className="dp-overline">Quyền cần cho từng lệnh</span>
               <div className="st__table" role="table" aria-label="Quyền cần cho từng lệnh">
-                <div className="st__tr st__tr--head" role="row"><span>Lệnh</span><span>Role cần</span><span>Phiên hiện tại</span></div>
+                <div className="st__tr st__tr--head" role="row"><span role="columnheader">Lệnh</span><span role="columnheader">Role cần</span><span role="columnheader">Phiên hiện tại</span></div>
                 {COMMANDS.map(command => {
                   const ok = hasAnyRole(pseudoSession, command.roles);
                   return (
                     <div key={command.label} className="st__tr" role="row">
-                      <span>{command.label}</span>
-                      <span className="st__mono st__muted">{command.roles.join(' / ')}</span>
-                      <StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Được phép' : 'Thiếu quyền'} size="sm" />
+                      <span role="cell">{command.label}</span>
+                      <span role="cell" className="st__mono st__muted">{command.roles.join(' / ')}</span>
+                      <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Được phép' : 'Thiếu quyền'} size="sm" /></span>
                     </div>
                   );
                 })}

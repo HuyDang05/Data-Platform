@@ -8,15 +8,15 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   decideItem, decidePair, ERROR_VI, fmt, highlightQuote, isMerge, isPending, ITEM_STATE, itemLabel, itemOpen, itemTitle, matchedLabel, monogram, PAIR_STATUS, pairTitle, pctBp, quoteOf,
   reasonText, reconcileItem, REASON_VI, reviewQueries, searchItems, searchPairs, sideTitle, STALE_CODES, STATUS_TONE, timeText, valueJson, valueShort,
   type Queue, type ReviewItem, type ReviewPair,
 } from './reviewModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../dashboard/quality.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
 import './review.css';
 
 function StatusChip({status}: {status: string}) {

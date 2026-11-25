@@ -30,7 +30,33 @@ export const healthQueries = {
     refetchInterval: POLL.health,
     ...POLLING_DEFAULTS,
   }),
+  /** M06 readiness — only the model block (Gemini config) is shown here. */
+  semantic: (session: SessionIdentity) => ({
+    queryKey: ['monitoring', 'semantic-model', ...scopeOf(session)],
+    queryFn: ({signal}: {signal: AbortSignal}) => apiGet(routes.semanticReadiness, {schema: semanticModelSchema, signal}),
+    refetchInterval: POLL.running,
+    ...POLLING_DEFAULTS,
+  }),
+  /** M07 readiness — only the dense profile is shown here. */
+  chunking: (session: SessionIdentity) => ({
+    queryKey: ['monitoring', 'chunking-profile', ...scopeOf(session)],
+    queryFn: ({signal}: {signal: AbortSignal}) => apiGet(routes.chunkingReadiness, {schema: chunkingProfileSchema, signal}),
+    refetchInterval: POLL.running,
+    ...POLLING_DEFAULTS,
+  }),
 };
+
+const semanticModelSchema = z.looseObject({
+  model: z.looseObject({
+    status: z.string().default('DISABLED'), provider: nullable, model: nullable, mode: z.string().default('RULE_ONLY'),
+    requests_per_minute: z.number().optional(), daily_request_limit: z.number().optional(), max_calls_per_step: z.number().optional(),
+  }).optional(),
+});
+const chunkingProfileSchema = z.looseObject({
+  profiles: z.looseObject({
+    dense: z.looseObject({ready: z.boolean().default(false), reason: nullable, dimension: z.number().optional(), device: nullable, dtype: nullable, loaded: z.boolean().optional(), model_id: nullable}).nullable().optional(),
+  }).nullable().optional(),
+});
 
 // ---- overall status -------------------------------------------------------------------------
 export type OverallStatus = 'healthy' | 'degraded' | 'unhealthy';

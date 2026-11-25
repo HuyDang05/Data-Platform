@@ -1,17 +1,14 @@
 import {z} from 'zod';
 import {apiGet, routes, type SessionIdentity} from '../../../shared/api';
-import {blockLabel, conflictLabel, entityTypeLabel, formatValue, reasonLabel, relationLabel, roleLabel, zoneMeta} from '../../../features/layer2/m05/labels';
+import {cardSchema, type Card} from '../../../shared/api/entityCard';
+import {blockLabel, conflictLabel, entityTypeLabel, formatValue, reasonLabel, relationLabel, roleLabel, zoneMeta} from '../../../shared/labels/entityLabels';
 
 export {blockLabel, conflictLabel, entityTypeLabel, formatValue, reasonLabel, relationLabel, roleLabel, zoneMeta};
 
 const nullable = z.string().nullable().optional();
 const matched = z.looseObject({left_role: z.string(), right_role: z.string(), value: z.string()});
 
-export const cardSchema = z.looseObject({
-  entity_id: z.string(), entity_type: z.string(), title: z.string().default(''), subtitle: nullable, member_count: z.number().default(1),
-  sources: z.array(z.string()).default([]), assets: z.array(z.string()).default([]), in_review: z.boolean().default(false), version: z.number().default(1),
-});
-export type Card = z.infer<typeof cardSchema>;
+export {cardSchema, type Card};
 const decision = z.looseObject({
   zone: z.string(), reason_codes: z.array(z.string()).default([]), score_bp: z.number().nullable().optional(),
   conflicts: z.array(z.looseObject({code: z.string(), severity: z.string().default('')})).default([]), matched: z.array(matched).default([]),

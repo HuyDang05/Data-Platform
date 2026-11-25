@@ -7,11 +7,11 @@ import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {assetsOf, colorOf, filterEntries, fmt, manifestQueries, projection, sankey, sealRows, shortHash, sizeText} from './manifestModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../../quality/dashboard/quality.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
 import './manifest.css';
 
 type Tab = 'groups' | 'omission' | 'json';

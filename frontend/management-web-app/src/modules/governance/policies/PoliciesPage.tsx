@@ -7,13 +7,13 @@ import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   accessDocs, ENFORCEMENT, genericDoc, GROUPS, headOf, listItems, nameOf, STATE_TONE,
   type Cell, type PolicyDoc, type PolicyKey, type Section,
 } from './policiesModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
 import './policies.css';
 
 type Tab = 'struct' | 'json' | 'enf';

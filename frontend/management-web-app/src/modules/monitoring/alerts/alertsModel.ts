@@ -1,8 +1,7 @@
-import type {ModuleStatuses} from '../../pipeline/overview/pipelineModel';
 import type {Health, Layer3Status} from '../../../shared/api';
-import type {RunStep} from '../../pipeline/run-detail/runDetailModel';
-import type {ProcessingRun} from '../../pipeline/runs/processingRunsModel';
-import {moduleCode} from '../../pipeline/runs/processingRunsModel';
+import type {AlertRun as ProcessingRun, AlertStep as RunStep, ModuleStatuses} from './alertsFeeds';
+
+const moduleCode = (module: string) => module.replace(/^L2-/, '');
 
 // ---- model ------------------------------------------------------------------------------------
 export type Severity = 'danger' | 'warning' | 'review' | 'neutral';

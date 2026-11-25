@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {isApiError} from '../../shared/api';
 import {useSession} from '../../shared/api/SessionProvider';
-import {ConnectorLogo} from '../../features/connectors/ConnectorLogo';
+import {ConnectorLogo} from '../../shared/ui/connectors/ConnectorLogo';
 import {Icon} from '../../shared/ui/Icon';
 import {IdChip} from '../../shared/ui/IdChip';
 import {LiveIndicator, PageHeader} from '../../shared/ui/PageHeader';
@@ -12,7 +12,7 @@ import {StatusBadge} from '../../shared/ui/StatusBadge';
 import {
   ACTION_LABELS, ALL_ACTIONS, canCreate, CATEGORY_LABELS, connectorQueries, displayName, filterConnectors, isFiltered,
   isUsable, KIND_LABELS, NO_FILTERS, NOT_USABLE_FALLBACK, SEGMENTS, STATUS_LABELS, type Connector, type Filters,
-} from './connectorsModel';
+} from '../../shared/connectors/connectorsModel';
 import './connectors.css';
 
 const SECTIONS = [
@@ -248,7 +248,7 @@ function DSection({title, children}: {title: string; children: React.ReactNode})
 
 function Skeleton() {
   return (
-    <div className="cc__section" aria-busy="true" aria-label="Đang tải catalog">
+    <div className="cc__section" aria-busy="true" role="status" aria-label="Đang tải catalog">
       <div className="dp-skeleton" style={{height: 16, width: 220}} />
       <div className="cc__grid">
         {Array.from({length: 8}, (_, index) => (

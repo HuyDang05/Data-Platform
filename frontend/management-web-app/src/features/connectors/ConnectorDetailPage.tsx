@@ -5,15 +5,15 @@ import {Link, useParams} from 'react-router-dom';
 import {getConnector} from '../../api/management';
 import {ErrorState, LoadingState} from '../../components/AsyncState';
 import {canCreateSource, labels} from '../management/model';
-import {ConnectorLogo} from './ConnectorLogo';
+import {ConnectorLogo} from '../../shared/ui/connectors/ConnectorLogo';
 
 const {Title, Paragraph, Text} = Typography;
 
 export function ConnectorDetailPage() {
   const {connectorKey = ''} = useParams();
   const query = useQuery({queryKey: ['connector', connectorKey], queryFn: () => getConnector(connectorKey), enabled: Boolean(connectorKey)});
-  if (query.isPending) return <LoadingState label="Đang tải chi tiết connector" />;
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  if (query.isPending) return <><h1 className="dp-sr-only">Chi tiết connector</h1><LoadingState label="Đang tải chi tiết connector" /></>;
+  if (query.isError) return <><h1 className="dp-sr-only">Chi tiết connector</h1><ErrorState error={query.error} retry={() => void query.refetch()} /></>;
   const connector = query.data;
   const creatable = canCreateSource(connector);
   return (

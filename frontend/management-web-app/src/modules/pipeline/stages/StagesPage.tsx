@@ -16,7 +16,7 @@ import {
   runProgressOf, snapshotOf, STAGES, stageMeta, stageQueries, START_ROUTE, startReceiptSchema, TAB_BADGE, tableOf,
   type StageKey, type StageSnapshot,
 } from './stagesModel';
-import '../runs/processingRuns.css';
+import '../../../shared/styles/processingRuns.css';
 import './stages.css';
 
 type Toast = {tone: 'ok' | 'error'; text: string} | null;
@@ -236,7 +236,7 @@ export function StagesPage() {
         <div className="sg-card__head"><h2>C · Tiến độ trực tiếp</h2>{prog ? <span className="sg-state" title="state">{prog.state}</span> : null}<span style={{flex: 1}} /></div>
         <div className="sg-body">
           <div className="sg-bar">
-            <div className="sg-bar__top"><b>{Math.round(prog?.percent ?? 0)}%</b><span role="progressbar" aria-valuenow={Math.round(prog?.percent ?? 0)} aria-valuemin={0} aria-valuemax={100} className="sg-bar__track"><span style={{width: `${Math.min(100, prog?.percent ?? 0)}%`}} /></span></div>
+            <div className="sg-bar__top"><b>{Math.round(prog?.percent ?? 0)}%</b><span role="progressbar" aria-label="Tiến độ giai đoạn" aria-valuenow={Math.round(prog?.percent ?? 0)} aria-valuemin={0} aria-valuemax={100} className="sg-bar__track"><span style={{width: `${Math.min(100, prog?.percent ?? 0)}%`}} /></span></div>
             {segs.length ? <div role="img" aria-label={segs.map(([k, n]) => `${k} ${n}`).join(', ')} className="pr-steps__bar" style={{height: 10}}>{segs.map(([k, n]) => <span key={k} title={`${k}: ${n}`} className={`pr-seg pr-seg--${k === 'succeeded' ? 'done' : k === 'queued' ? 'pending' : k}`} style={{flex: `${n} 0 0`}} />)}</div> : null}
             {segs.length ? <div className="sg-legend">{segs.map(([k, n]) => <span key={k}>{k} <b>{n}</b></span>)}</div> : null}
           </div>
@@ -270,7 +270,7 @@ export function StagesPage() {
           <div className="sg-sub"><div className="sg-sub__title">Từng run</div>
             {runProg.map(item => (
               <div key={item.runId} className="sg-run">
-                <div className="sg-run__top"><b>{item.source}</b><span role="progressbar" aria-valuenow={Math.round(item.percent)} aria-valuemin={0} aria-valuemax={100} className="sg-bar__track"><span style={{width: `${Math.min(100, item.percent)}%`}} /></span><span className="pr-mono-md">{Math.round(item.percent)}%</span><span className="pr-muted">{item.note}</span></div>
+                <div className="sg-run__top"><b>{item.source}</b><span role="progressbar" aria-label={`Tiến độ ${item.source}`} aria-valuenow={Math.round(item.percent)} aria-valuemin={0} aria-valuemax={100} className="sg-bar__track"><span style={{width: `${Math.min(100, item.percent)}%`}} /></span><span className="pr-mono-md">{Math.round(item.percent)}%</span><span className="pr-muted">{item.note}</span></div>
                 {item.running.length ? <div className="pr-mods">{item.running.slice(0, 4).map(text => <span key={text} className="pr-mod"><span aria-hidden="true" className="pr-pulse" />{text}</span>)}</div> : null}
                 {item.failed.slice(0, 3).map(fail => <div key={`${fail.code}-${fail.message}`} role="alert" className="sg-err"><Icon name="alert" size={14} /><div><code>{fail.code}</code><span>{fail.message}</span></div></div>)}
               </div>

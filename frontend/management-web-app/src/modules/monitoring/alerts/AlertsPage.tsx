@@ -7,16 +7,12 @@ import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
-import {approvalQueries} from '../../sources/approvals/approvalsModel';
-import {sourceListQuery} from '../../sources/sourcesModel';
-import {runsQueries} from '../../sources/runs/runsModel';
-import {detailQueries} from '../../pipeline/run-detail/runDetailModel';
-import {processingQueries} from '../../pipeline/runs/processingRunsModel';
+import {alertFeeds} from './alertsFeeds';
 import {
   buildAlerts, byModule, donutGradient, EMPTY_HISTORY, groupByCode, hideAlert, isHidden, loadHistory, observe, resolvedRows, saveHistory, SEVERITY, severityCounts, topCodes,
   type AlertItem, type Severity,
 } from './alertsModel';
-import '../../pipeline/runs/processingRuns.css';
+import '../../../shared/styles/processingRuns.css';
 import './alerts.css';
 
 type TabKey = 'open' | 'code' | 'done';
@@ -30,24 +26,24 @@ const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('vi-VN', {hour: '2-
 
 function Sev({sev, size = 13}: {sev: Severity; size?: number}) {
   const meta = SEVERITY[sev];
-  return <span className={`al-sev al-sev--${sev}${meta.dashed ? ' is-dashed' : ''}`} aria-label={meta.label} title={meta.label}><Icon name={meta.icon as IconName} size={size} /></span>;
+  return <span role="img" className={`al-sev al-sev--${sev}${meta.dashed ? ' is-dashed' : ''}`} aria-label={meta.label} title={meta.label}><Icon name={meta.icon as IconName} size={size} /></span>;
 }
 
 export function AlertsPage() {
   const {session} = useSession();
   const client = useQueryClient();
-  const l2Runs = useQuery(processingQueries.list(session));
+  const l2Runs = useQuery(alertFeeds.l2Runs(session));
   const failed = (l2Runs.data?.items ?? []).filter(run => run.is_latest_attempt && run.state === 'FAILED').slice(0, MAX_FAILED_RUNS);
-  const stepQueries = useQueries({queries: failed.map(run => detailQueries.steps(session, run.run_id, false))});
-  const l1Runs = useQuery(runsQueries.list(session));
-  const sources = useQuery(sourceListQuery(session));
+  const stepQueries = useQueries({queries: failed.map(run => alertFeeds.steps(session, run.run_id))});
+  const l1Runs = useQuery(alertFeeds.l1Runs(session));
+  const sources = useQuery(alertFeeds.sources(session));
   const health = useQuery(queries.health());
   const layer3 = useQuery(queries.layer3Status(session));
   const capabilities = useQuery(queries.layer2Capabilities(session));
   const knowledge = useQuery(queries.knowledgeCapabilities(session));
   const overview = useQuery(queries.layer2Overview(session));
   const reviews = useQuery(queries.m08OpenReviews(session));
-  const candidates = useQuery(approvalQueries.list(session));
+  const candidates = useQuery(alertFeeds.candidates(session));
   const all = [l2Runs, l1Runs, sources, health, layer3, capabilities, knowledge, overview, reviews, candidates, ...stepQueries];
 
   const steps: Record<string, NonNullable<(typeof stepQueries)[number]['data']>['items']> = {};

@@ -19,7 +19,7 @@ import {
   buildGrid, buildPhases, CELL, cellOf, dagAssets, detailQueries, filterRows, finalState, FIELD_STATES, ROW_HEIGHT, topInvalidFields, VIEWPORT, windowOf,
   type GridColumn, type GridRow, type RunOutput, type RunStep,
 } from './runDetailModel';
-import '../runs/processingRuns.css';
+import '../../../shared/styles/processingRuns.css';
 import './runDetail.css';
 
 type TabKey = 'grid' | 'dag' | 'asset' | 'output';
@@ -115,13 +115,13 @@ export function RunDetailPage() {
 
   if (failure && !run) {
     return (
-      <div className="rd"><section className="rd-card rd-pad">
+      <div className="rd"><h1 className="dp-sr-only">Chi tiết Processing Run</h1><section className="rd-card rd-pad">
         <NotConfiguredState title={failure.kind === 'forbidden' ? 'Không có quyền xem run' : failure.kind === 'error' ? 'Không tải được run' : 'Layer 2 runtime chưa bật'} code={failure.code} />
         <div className="rd-actions"><button type="button" className="dp-btn" onClick={() => void runQuery.refetch()}>Thử lại</button><Link className="dp-btn" to="/pipeline/runs">Về danh sách</Link></div>
       </section></div>
     );
   }
-  if (!run) return <div className="rd"><div className="dp-skeleton" style={{height: 120}} /><div className="dp-skeleton" style={{height: 320}} /></div>;
+  if (!run) return <div className="rd"><h1 className="dp-sr-only">Chi tiết Processing Run</h1><div className="dp-skeleton" style={{height: 120}} /><div className="dp-skeleton" style={{height: 320}} /></div>;
 
   const phase = run.workflow_phase ?? 'SOURCE_PROCESSING';
   const deadline = deadlineText(run, now);

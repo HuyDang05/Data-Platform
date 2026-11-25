@@ -8,13 +8,13 @@ import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   actorOf, applyFilters, barsOf, EMPTY_FILTERS, initials, LAYERS, optionsOf, outcomeTone, PAGE_SIZE, presetOf, PRESETS, rangeText, ROW_LIMIT, shortId, SOURCE_NAME, SOURCE_STATE, toCsv, TONE_COLOR, TONE_LABEL, traceOf, verbOf, whenText,
   type AuditEvent, type Filters, type Preset,
 } from './auditModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
 import './audit.css';
 
 const clock = {now: () => Date.now()};
@@ -117,15 +117,15 @@ export function AuditPage() {
           <section className="en-card" aria-label="Sự kiện">
             <div className="au-src">{sourceList.map(([key, state]) => { const info = SOURCE_STATE[state] ?? {label: state, on: false}; return <span key={key} className={info.on ? 'is-on' : undefined}><span aria-hidden="true" />{SOURCE_NAME[key] ?? key} — {info.label}</span>; })}
               <span style={{flex: 1}} /><span className="pr-muted">{rows.length} / {visible.length} sự kiện{audit.hasNextPage ? ' · còn trang chưa tải' : ''}</span></div>
-            <div className="au-table" role="table" aria-label="Danh sách sự kiện"><div className="au-tr au-tr--h" role="row"><span>Thời điểm</span><span>Layer</span><span>Actor</span><span>Action</span><span>Tài nguyên</span><span>Kết quả</span><span>Lý do</span><span>Correlation ID</span></div>
+            <div className="au-table" role="table" aria-label="Danh sách sự kiện"><div className="au-tr au-tr--h" role="row"><span role="columnheader">Thời điểm</span><span role="columnheader">Layer</span><span role="columnheader">Actor</span><span role="columnheader">Action</span><span role="columnheader">Tài nguyên</span><span role="columnheader">Kết quả</span><span role="columnheader">Lý do</span><span role="columnheader">Correlation ID</span></div>
               {rows.map(event => (
                 <div key={event.audit_id} className="au-tr" role="row" tabIndex={0} aria-label={`${event.action} ${event.resource ?? ''}`} onClick={() => setOpen(event)} onKeyDown={key => { if (key.key === 'Enter' || key.key === ' ') { key.preventDefault(); setOpen(event); } }}>
-                  <span>{whenText(event.timestamp)}</span><span className="au-layer">{event.layer}</span>
-                  <span className="au-actor"><span aria-hidden="true">{initials(actorOf(event))}</span>{actorOf(event)}</span>
-                  <span title={event.action}>{event.action}</span>
-                  <span onClick={click => click.stopPropagation()}>{event.resource ? <IdChip value={event.resource} /> : '—'}</span>
-                  <span><OutcomeTag outcome={event.outcome} /></span><span title={event.reason ?? ''}>{event.reason ?? '—'}</span>
-                  <span>{event.correlation_id ? <button type="button" className="au-cid" title="Lọc theo correlation ID này" onClick={click => { click.stopPropagation(); setCorrelation(event.correlation_id!); patch({bucket: -1}); }}>{shortId(event.correlation_id)}</button> : '—'}</span>
+                  <span role="cell">{whenText(event.timestamp)}</span><span role="cell" className="au-layer">{event.layer}</span>
+                  <span role="cell" className="au-actor"><span aria-hidden="true">{initials(actorOf(event))}</span>{actorOf(event)}</span>
+                  <span role="cell" title={event.action}>{event.action}</span>
+                  <span role="cell" onClick={click => click.stopPropagation()}>{event.resource ? <IdChip value={event.resource} /> : '—'}</span>
+                  <span role="cell"><OutcomeTag outcome={event.outcome} /></span><span role="cell" title={event.reason ?? ''}>{event.reason ?? '—'}</span>
+                  <span role="cell">{event.correlation_id ? <button type="button" className="au-cid" title="Lọc theo correlation ID này" onClick={click => { click.stopPropagation(); setCorrelation(event.correlation_id!); patch({bucket: -1}); }}>{shortId(event.correlation_id)}</button> : '—'}</span>
                 </div>
               ))}
               {visible.length === 0 ? (

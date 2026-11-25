@@ -15,7 +15,7 @@ import {
   stepTotal, type Lineage, type ProcessingRun, type RunCommand, type RunFilter,
 } from './processingRunsModel';
 import {RunCommandDialog} from './RunCommandDialog';
-import './processingRuns.css';
+import '../../../shared/styles/processingRuns.css';
 
 type Dialog = {command: Exclude<RunCommand, 'cancel'>; lineage: Lineage} | null;
 type Toast = {tone: 'ok' | 'error'; text: string} | null;

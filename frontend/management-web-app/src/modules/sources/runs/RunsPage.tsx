@@ -121,7 +121,7 @@ export function RunsPage() {
         </div>
       ) : (
         <section aria-label="Danh sách run" className="vr__table">
-          <div className="vr__row vr__row--head" role="row"><span>Loại</span><span>Nguồn</span><span>run_id</span><span>Trạng thái</span><span>Tiến độ</span><span>Bước / mã kết thúc</span><span>Bắt đầu</span><span>Kết thúc</span><span>Thời lượng</span><span /></div>
+          <div className="vr__row vr__row--head"><span>Loại</span><span>Nguồn</span><span>run_id</span><span>Trạng thái</span><span>Tiến độ</span><span>Bước / mã kết thúc</span><span>Bắt đầu</span><span>Kết thúc</span><span>Thời lượng</span><span /></div>
           {runsQuery.isPending ? Array.from({length: 5}, (_, index) => <div key={index} className="vr__row vr__row--skeleton"><div className="dp-skeleton" style={{height: 12, width: '100%'}} /></div>) : null}
           {visible.map(run => {
             const start = timeParts(run.created_at);

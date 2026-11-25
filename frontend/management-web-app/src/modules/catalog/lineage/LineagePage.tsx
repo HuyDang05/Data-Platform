@@ -8,14 +8,14 @@ import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   adjacent, ANCHOR_KINDS, COMPLETENESS_TONE, defaultAnchor, DIRECTIONS, KIND_COLOR, layerOf, layout, linksOf, MAX_DEPTH, mergeTraces, NODE_H, NODE_W, shortId, STATE_TONE, STATUS_TEXT,
   type Direction, type TraceParams,
 } from './lineageModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../../quality/dashboard/quality.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
 import './lineage.css';
 
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];

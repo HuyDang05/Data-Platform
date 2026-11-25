@@ -7,13 +7,12 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
-import {failureOf, type CardFailure} from '../../overview/overviewModel';
-import {stageQueries} from '../../pipeline/stages/stagesModel';
+import {failureOf, type CardFailure} from '../../../shared/api/failure';
 import {
   appendSamples, CHECK_LABEL, checkOk, EMPTY_SAMPLES, healthQueries, INFRA, lagText, MATURITY_DOT, OVERALL, overallWhy, READINESS_VARIANT, sparkPoints, SPARK, STATE_LABEL,
   type Samples,
 } from './healthModel';
-import '../../pipeline/runs/processingRuns.css';
+import '../../../shared/styles/processingRuns.css';
 import './health.css';
 
 function Off({failure, title}: {failure: NonNullable<CardFailure>; title: string}) {
@@ -35,8 +34,8 @@ export function HealthPage() {
   const platform = useQuery(healthQueries.platform(session));
   const layer3 = useQuery(queries.layer3Status(session));
   const knowledge = useQuery(queries.knowledgeCapabilities(session));
-  const semantic = useQuery(stageQueries.readiness(session, 'm06'));
-  const chunking = useQuery(stageQueries.readiness(session, 'm07'));
+  const semantic = useQuery(healthQueries.semantic(session));
+  const chunking = useQuery(healthQueries.chunking(session));
 
   // Measurement history lives only in this browser tab (the health API keeps no history).
   const [samples, setSamples] = useState<Samples>(EMPTY_SAMPLES);

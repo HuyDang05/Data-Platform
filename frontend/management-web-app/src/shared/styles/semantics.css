@@ -13,8 +13,8 @@
 .sm-ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-heat { display: grid; grid-template-columns: minmax(130px, 1.4fr) repeat(4, minmax(0, 1fr)); gap: 3px; padding: 10px 16px 14px; font: 500 11px/16px var(--font-mono); }
 .sm-heat__row { display: contents; }
-.sm-heat > span[role="columnheader"] { text-align: center; color: var(--color-text-tertiary); }
-.sm-heat__row > span:first-child { color: var(--color-text-secondary); align-self: center; font-size: 10.5px; }
+.sm-heat span[role="columnheader"] { text-align: center; color: var(--color-text-tertiary); }
+.sm-heat__row > span[role="rowheader"] { color: var(--color-text-secondary); align-self: center; font-size: 10.5px; }
 .sm-heat__row > span[role="cell"] { display: grid; place-items: center; height: 30px; border-radius: 4px; background: var(--color-surface-subtle); color: var(--color-text-secondary); }
 .sm-heat__row > span.is-strong { color: #fff; }
 .sm-tier { display: flex; align-items: center; gap: 20px; padding: 12px 16px 16px; flex-wrap: wrap; }

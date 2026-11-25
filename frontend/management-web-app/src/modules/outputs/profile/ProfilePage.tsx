@@ -5,14 +5,14 @@ import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
-import {failureOf, type CardFailure} from '../../overview/overviewModel';
+import {failureOf, type CardFailure} from '../../../shared/api/failure';
 import {TYPE_META} from '../entities/entitiesModel';
 import {
   artifactText, conflictLabel, DISPOSITION_LABEL, EGO, egoNodes, entityTypeLabel, formatValue, groupHits, hitPath, profileQueries, provenanceOf, reasonLabel, relationLabel, roleLabel, zoneMeta,
   blockLabel, type Artifact, type EntityDetail, type Member,
 } from './profileModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../entities/entities.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
 import './profile.css';
 
 type TabKey = 'rel' | 'mem' | 'why' | 'rev';
@@ -95,7 +95,7 @@ function EntityView({id}: {id: string}) {
   const [tab, setTab] = useState<TabKey>('rel');
   const entity = detail.data;
   const failure = failureOf(detail.error);
-  if (failure) return <section className="pf-card"><Off failure={failure} title="Explorer chưa sẵn sàng" /></section>;
+  if (failure) return <section className="pf-card"><h1 className="dp-sr-only">Hồ sơ 360</h1><Off failure={failure} title="Explorer chưa sẵn sàng" /></section>;
   if (!entity) return <div className="pf-skel"><div className="dp-skeleton" style={{height: 90}} /><div className="dp-skeleton" style={{height: 260}} /></div>;
   const golden = entity.golden.filter(item => item.role !== 'MENTION_KEY' && item.value);
   const total = entity.relations.reduce((t, group) => t + group.total, 0);
@@ -180,7 +180,7 @@ function DocumentView({id}: {id: string}) {
   const {session} = useSession();
   const query = useQuery(profileQueries.document(session, id));
   const failure = failureOf(query.error);
-  if (failure) return <section className="pf-card"><Off failure={failure} title="M06 chưa được bật" /></section>;
+  if (failure) return <section className="pf-card"><h1 className="dp-sr-only">Hồ sơ tài liệu</h1><Off failure={failure} title="M06 chưa được bật" /></section>;
   const data = query.data;
   if (!data) return <div className="pf-skel"><div className="dp-skeleton" style={{height: 90}} /><div className="dp-skeleton" style={{height: 260}} /></div>;
   const doc = data.document;

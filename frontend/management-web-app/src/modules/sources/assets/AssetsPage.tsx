@@ -121,7 +121,7 @@ export function AssetsPage() {
             </div>
             <div className="ax__table-wrap">
               <div className="ax__table">
-                <div className="ax__row ax__row--head" role="row"><span>Tên / identity</span><span>Kind</span><span>Eligibility</span><span>Lý do</span><span>Fact origin</span><span>Change</span><span>Quan sát lúc</span></div>
+                <div className="ax__row ax__row--head"><span>Tên / identity</span><span>Kind</span><span>Eligibility</span><span>Lý do</span><span>Fact origin</span><span>Change</span><span>Quan sát lúc</span></div>
                 {shownEntries.map(entry => {
                   const asset = entry.asset;
                   const container = entry.children.length > 0;

@@ -4,7 +4,7 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {ConnectorLogo} from '../../../features/connectors/ConnectorLogo';
+import {ConnectorLogo} from '../../../shared/ui/connectors/ConnectorLogo';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
@@ -85,6 +85,7 @@ export function SourceDetailPage() {
     const error = isApiError(source.error) ? source.error : null;
     return (
       <div className="sd">
+        <h1 className="dp-sr-only">Chi tiết nguồn dữ liệu</h1>
         <div role="alert" className="sd__panel">
           <span className="sd__panel-icon"><Icon name="alert" size={20} /></span>
           <strong>{error?.status === 404 ? 'Không tìm thấy nguồn' : 'Không tải được nguồn'}</strong>

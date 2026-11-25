@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {apiGet, apiRequest, routes, type SessionIdentity} from '../../../shared/api';
-import {cardSchema, reasonLabel, roleLabel, type Card} from '../../outputs/profile/profileModel';
+import {cardSchema, type Card} from '../../../shared/api/entityCard';
+import {reasonLabel, roleLabel} from '../../../shared/labels/entityLabels';
 
 const nullable = z.string().nullable().optional();
 

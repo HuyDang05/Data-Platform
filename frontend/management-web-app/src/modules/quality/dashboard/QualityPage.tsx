@@ -7,14 +7,14 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   crossSourcePending, dimensionAverages, fmt, gauge, GATE_META, GATES, latestPerRun, MAX_RUNS, monogram, pct, processorTotals, qualityQueries, RULE_STATUSES, ruleMatrix, ruleTotals, runName, unitsText, when,
   type QualityReportDetail, type QualityRule, type ReportRow,
 } from './qualityModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import './quality.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
 
 function GateBadge({gate, small}: {gate: string; small?: boolean}) {
   const meta = GATE_META[gate] ?? {tone: 'neutral', glyph: 'x' as const};
@@ -114,13 +114,13 @@ export function QualityPage() {
             <section className="en-card" aria-label="Ma trận rule"><div className="en-card__head"><h2>Ma trận rule</h2><span>{rules.length} rule × {details.length} run · rule_summary · rê chuột vào ô để xem số đơn vị theo trạng thái</span></div>
               <div className="qd-matrix__legend"><span>{RULE_STATUSES.map(status => <span key={status.key}><span className="qd-sq" style={{background: status.color}} aria-hidden="true" />{status.label} <b>{fmt(totals[status.key] ?? 0)}</b></span>)}</span><span><Icon name="lock" size={12} />rule blocking / never-waive</span></div>
               <div className="en-scroll"><div className="qd-matrix" role="table">
-                <div className="qd-mrow qd-mrow--head" role="row" style={{gridTemplateColumns: `minmax(220px, 1.4fr) 110px 22px repeat(${details.length}, minmax(180px, 1fr))`}}><span>Rule</span><span>Dimension</span><span /> {details.map(item => <span key={item.row.report_id}>{item.name}</span>)}</div>
+                <div className="qd-mrow qd-mrow--head" role="row" style={{gridTemplateColumns: `minmax(220px, 1.4fr) 110px 22px repeat(${details.length}, minmax(180px, 1fr))`}}><span role="columnheader">Rule</span><span role="columnheader">Dimension</span><span role="columnheader"><span className="dp-sr-only">Chặn</span></span> {details.map(item => <span role="columnheader" key={item.row.report_id}>{item.name}</span>)}</div>
                 {matrix.map(row => (
                   <div key={row.rule.rule_id} className="qd-mrow" role="row" style={{gridTemplateColumns: `minmax(220px, 1.4fr) 110px 22px repeat(${details.length}, minmax(180px, 1fr))`}}>
-                    <span className="qd-mrule"><code>{row.rule.rule_id}</code><span>{row.rule.name}</span></span><span className="qd-dim">{row.rule.dimension}</span>
-                    <span title={row.rule.blocking ? `blocking · ${row.rule.waiver_policy}` : row.rule.waiver_policy}>{row.rule.blocking ? <Icon name="lock" size={13} /> : null}</span>
+                    <span role="cell" className="qd-mrule"><code>{row.rule.rule_id}</code><span>{row.rule.name}</span></span><span role="cell" className="qd-dim">{row.rule.dimension}</span>
+                    <span role="cell" title={row.rule.blocking ? `blocking · ${row.rule.waiver_policy}` : row.rule.waiver_policy}>{row.rule.blocking ? <Icon name="lock" size={13} /> : null}</span>
                     {row.cells.map((cell, index) => (
-                      <div key={index} className="qd-cell" title={cell.tip} aria-label={cell.tip}>
+                      <div key={index} role="cell" className="qd-cell" title={cell.tip} aria-label={cell.tip}>
                         <span className="qd-cell__bar">{RULE_STATUSES.filter(status => cell.counts[status.key]).map(status => <span key={status.key} style={{flexGrow: cell.counts[status.key], background: status.color}} />)}</span>
                         <span>{cell.text}</span>
                       </div>

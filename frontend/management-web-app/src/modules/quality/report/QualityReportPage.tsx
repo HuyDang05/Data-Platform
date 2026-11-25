@@ -8,15 +8,15 @@ import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {GATE_META} from '../dashboard/qualityModel';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   filterUnits, fmt, GATE_FILTERS, measureText, pct, reportQueries, runRuleCount, semanticTotal, sortUnits, STATUS_META, SUMMARY_COLUMNS, summaryRows, unitKindLabel, unitName, when,
   type QualityReport, type QualityUnit, type RuleOutcome,
 } from './reportModel';
-import '../../pipeline/runs/processingRuns.css';
-import '../../outputs/entities/entities.css';
-import '../dashboard/quality.css';
-import '../../outputs/semantics/semantics.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
+import '../../../shared/styles/quality.css';
+import '../../../shared/styles/semantics.css';
 import './report.css';
 
 function GateBadge({gate, small}: {gate: string; small?: boolean}) {

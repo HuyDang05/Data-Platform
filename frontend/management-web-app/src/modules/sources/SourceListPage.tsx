@@ -3,7 +3,7 @@ import {useEffect, useRef, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../shared/api';
 import {useSession} from '../../shared/api/SessionProvider';
-import {ConnectorLogo} from '../../features/connectors/ConnectorLogo';
+import {ConnectorLogo} from '../../shared/ui/connectors/ConnectorLogo';
 import type {IconName} from '../../shared/ui/Icon';
 import {Icon} from '../../shared/ui/Icon';
 import {IdChip} from '../../shared/ui/IdChip';
@@ -154,7 +154,7 @@ export function SourceListPage() {
 
       {!empty && !failed && (loading || visible.length > 0) ? (
         <section aria-label="Danh sách nguồn" className="sl__table">
-          <div className="sl__row sl__row--head" role="row">
+          <div className="sl__row sl__row--head">
             <span>Nguồn</span><span>Lifecycle</span><span>Validation</span><span>Discovery</span><span>Publication</span><span>Technical owner</span><span>Business owner</span><span>Chạy gần nhất</span><span>Cập nhật</span>
           </div>
           {loading ? Array.from({length: 5}, (_, index) => (
@@ -169,7 +169,6 @@ export function SourceListPage() {
               <div
                 key={item.source_id}
                 className={`sl__row${showActions ? ' is-hover' : ''}`}
-                role="row"
                 onMouseEnter={() => setHovered(item.source_id)}
                 onMouseLeave={() => setHovered(current => (current === item.source_id ? null : current))}
                 onFocus={() => setHovered(item.source_id)}

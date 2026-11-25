@@ -3,7 +3,7 @@ import {createMemoryRouter, RouterProvider} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../app/providers';
 import {ConnectorCatalogPage} from './ConnectorCatalogPage';
-import {filterConnectors, NO_FILTERS} from './connectorsModel';
+import {filterConnectors, NO_FILTERS} from '../../shared/connectors/connectorsModel';
 
 const base = {provider: 'P', native_capabilities: ['DATABASE'], accepted_data_kinds: [], adapter_available: false, config_schema_version: null, documentation_summary: 'Mô tả.', allowed_actions: ['VIEW'], disabled_reason: 'Catalog visibility only.'};
 const ITEMS = [

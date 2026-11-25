@@ -5,13 +5,13 @@ import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {failureOf} from '../../overview/overviewModel';
+import {failureOf} from '../../../shared/api/failure';
 import {
   buildPercent, entityQueries, FACETS, fmt, monogram, NO_FILTERS, RELATION_LABEL, readyState, relationText, sizeHistogram, sortedCounts, sum, TYPE_META, TYPE_ORDER, typeLabel, ZONES,
   type EntityCard, type EntityFilters,
 } from './entitiesModel';
-import '../../pipeline/runs/processingRuns.css';
-import './entities.css';
+import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/entities.css';
 
 function SourceBadges({card}: {card: EntityCard}) {
   return <span className="en-srcs">{card.sources.map((name, index) => <span key={`${name}-${index}`} title={card.assets[index] ?? undefined}><span aria-hidden="true">{monogram(name)}</span>{name}</span>)}</span>;

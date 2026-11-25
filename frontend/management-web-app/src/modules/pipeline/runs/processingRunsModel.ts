@@ -134,9 +134,4 @@ export function deadlineText(run: ProcessingRun, now: number): {text: string; ov
 
 // ---- commands ------------------------------------------------------------------------------
 export type RunCommand = 'cancel' | 'retry' | 'restart' | 'delete';
-export function describeCommandFailure(code: string, status: number | null): string {
-  if (status === 403 || code === 'MANAGEMENT_FORBIDDEN') return 'Phiên hiện tại không có quyền OPERATOR.';
-  if (status === 404) return 'Không tìm thấy run — có thể lineage đã bị xóa.';
-  if (status === 409) return 'Run đã thay đổi trạng thái; tải lại danh sách rồi thử lại.';
-  return `Backend từ chối lệnh (${code}${status ? ` · HTTP ${status}` : ''}).`;
-}
+export {describeCommandFailure} from '../../../shared/api/failure';
