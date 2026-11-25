@@ -15,9 +15,9 @@ describe('frontend foundation', () => {
       'src/features/dashboard/DashboardPage.tsx',
       'src/features/operations/OperationalPages.tsx',
       'src/features/sources/RunStatusPanel.tsx',
-      'src/features/sources/SourceCreatePage.tsx',
-      'src/features/sources/SourceDetailPage.tsx',
-      'src/features/sources/SourceListPage.tsx',
+      'src/modules/sources/wizard/SourceNewPage.tsx',
+      'src/modules/sources/detail/SourceDetailPage.tsx',
+      'src/modules/sources/SourceListPage.tsx',
     ].map((path) => readFileSync(resolve(path), 'utf8')).join('\n');
     expect(files).not.toMatch(/<Space[^>]*\bdirection=/);
     expect(files).not.toMatch(/<Alert[^>]*\bmessage=/);
