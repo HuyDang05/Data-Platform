@@ -22,6 +22,7 @@ export const routes = {
   sourceAction: (sourceId: string, kind: 'validate' | 'discover') => `${V1}/sources/${enc(sourceId)}/actions/${kind}`,
   sourceManifests: (sourceId: string) => `${V1}/sources/${enc(sourceId)}/manifests`,
   manifestHandoff: (manifestId: string) => `${V1}/manifests/${enc(manifestId)}/handoff`,
+  layer2ProcessManifest: (manifestId: string) => `${V1}/layer2/manifests/${enc(manifestId)}/actions/process`,
   layer1Runs: `${V1}/runs`,
   layer1Run: (runId: string) => `${V1}/runs/${enc(runId)}`,
   layer1RunCancel: (runId: string) => `${V1}/runs/${enc(runId)}/actions/cancel`,

@@ -1,17 +1,24 @@
+import {getPreferences} from '../preferences/preferences';
+
 /**
  * Polling cadence of the Control Plane (TanStack Query `refetchInterval`), spec §12:
  * running pages 5 s, M08 progress 3 s, M05–M07 progress 5–10 s, static pages 30 s, health
  * 10 s; never in a background tab; stop once the observed state is terminal.
  */
 
+/**
+ * Intervals in ms. Running / progress / static follow the G-03 preferences (read on every
+ * access, so a saved change applies the next time a query's options are built); health stays
+ * fixed at 10 s because the shell status depends on it.
+ */
 export const POLL = {
-  running: 5_000,
-  m08Progress: 3_000,
-  stageProgress: 5_000,
-  slowStageProgress: 10_000,
+  get running() { return getPreferences().runningSeconds * 1000; },
+  get m08Progress() { return getPreferences().progressSeconds * 1000; },
+  get stageProgress() { return getPreferences().runningSeconds * 1000; },
+  get slowStageProgress() { return getPreferences().runningSeconds * 2000; },
   health: 10_000,
-  static: 30_000,
-} as const;
+  get static() { return getPreferences().staticSeconds * 1000; },
+};
 
 export const TERMINAL_STATES = new Set([
   'SUCCEEDED',
@@ -41,5 +48,7 @@ export function pollWhileActive<T>(
   };
 }
 
-/** Shared defaults for every polled query. */
-export const POLLING_DEFAULTS = {refetchIntervalInBackground: false} as const;
+/** Shared defaults for every polled query (spread per call: the getter reads the preference). */
+export const POLLING_DEFAULTS = {
+  get refetchIntervalInBackground() { return !getPreferences().pauseWhenHidden; },
+};

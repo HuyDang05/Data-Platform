@@ -70,6 +70,7 @@
   --size-control-sm: 28px;
   --size-row-compact: 36px;
   --size-row-comfortable: 44px;
+  --size-row: var(--size-row-compact);
   --size-table-header: 36px;
   --size-drawer-md: 560px;
   --size-drawer-lg: 720px;
@@ -191,3 +192,6 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* G-03 density preference (set on <html> by ThemeProvider). */
+:root[data-density="comfortable"] { --size-row: var(--size-row-comfortable); }

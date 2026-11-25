@@ -37,6 +37,16 @@ export const healthSchema = z.looseObject({
   scope: z.looseObject({worker_execution_checked: z.literal(false)}),
 });
 export type Health = z.infer<typeof healthSchema>;
+export type HealthCheck = z.infer<typeof healthCheckSchema>;
+export const HEALTH_CHECKS = ['operational_database', 'migration', 'broker'] as const;
+/** The three fixed dependency checks of the foundation health contract (typed access). */
+export function healthChecks(health: Health): Record<(typeof HEALTH_CHECKS)[number], HealthCheck> {
+  return {
+    operational_database: health.checks.operational_database,
+    migration: health.checks.migration,
+    broker: health.checks.broker,
+  };
+}
 
 // GET /layer3/status
 export const layer3StatusSchema = z.looseObject({

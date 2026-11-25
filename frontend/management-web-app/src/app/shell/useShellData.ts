@@ -1,39 +1,12 @@
 import {useQuery} from '@tanstack/react-query';
 import {useEffect, useMemo, useState, useSyncExternalStore} from 'react';
-import {z} from 'zod';
-import {
-  apiGet, getHealth, getKnowledgeCapabilities, getLayer3Status, isApiError, POLL, POLLING_DEFAULTS, routes,
-  type ApiError, type Health, type Layer3Status,
-} from '../../shared/api';
+import type {z} from 'zod';
+import {isApiError, type ApiError, type Health, type Layer3Status} from '../../shared/api';
+import {capabilitiesSchema, queries} from '../../shared/api/queries';
 import {useSession} from '../../shared/api/SessionProvider';
 import type {StatusVariant} from '../../shared/status/statusMap';
 import type {IconName} from '../../shared/ui/Icon';
 import type {BadgeKey} from './navigation';
-
-// Loose projections of the routes the shell reads (field names = Python projections).
-const capabilitiesSchema = z.looseObject({
-  module_statuses: z.record(z.string(), z.looseObject({
-    module_id: z.string(),
-    display_name: z.string().optional(),
-    runtime_status: z.string(),
-    worker_ready: z.boolean().optional(),
-    blocking_reason: z.string().nullable().optional(),
-    required_action: z.string().nullable().optional(),
-  })),
-});
-const overviewSchema = z.looseObject({
-  running_runs: z.number(),
-  failed_runs: z.number(),
-  attention: z.array(z.looseObject({
-    kind: z.string(),
-    run_id: z.string().optional(),
-    source_display_name: z.string().nullable().optional(),
-    count: z.number().optional(),
-    message: z.string().optional(),
-  })),
-});
-const candidatesSchema = z.looseObject({items: z.array(z.looseObject({state: z.string().optional()}))});
-const reviewQueueSchema = z.looseObject({total: z.number(), counts: z.record(z.string(), z.number()).default({})});
 
 const READY_RUNTIME = new Set(['AVAILABLE', 'READY']);
 const PENDING_CANDIDATE = new Set(['PENDING_APPROVAL', 'READY']);
@@ -138,21 +111,13 @@ export function overallHealth(health: Health | undefined, healthError: unknown, 
 
 export function useShellData() {
   const {session} = useSession();
-  const scope = [session.organizationId, session.principalId, session.roles.join(',')];
-  // Retry policy comes from the QueryClient (never retries not-configured / forbidden).
-  const poll = POLLING_DEFAULTS;
-  const health = useQuery({queryKey: ['shell', 'health'], queryFn: ({signal}) => getHealth(signal), refetchInterval: POLL.health, ...poll});
-  const l2 = useQuery({queryKey: ['shell', 'l2-capabilities', ...scope], queryFn: ({signal}) => apiGet(routes.layer2Capabilities, {schema: capabilitiesSchema, signal}), refetchInterval: POLL.static, ...poll});
-  const l3 = useQuery({queryKey: ['shell', 'l3-status', ...scope], queryFn: ({signal}) => getLayer3Status(signal), refetchInterval: POLL.health, ...poll});
-  const l4 = useQuery({queryKey: ['shell', 'l4-capabilities', ...scope], queryFn: ({signal}) => getKnowledgeCapabilities(signal), refetchInterval: POLL.static, ...poll});
-  const overview = useQuery({queryKey: ['shell', 'l2-overview', ...scope], queryFn: ({signal}) => apiGet(routes.layer2Overview, {schema: overviewSchema, signal}), refetchInterval: POLL.static, ...poll});
-  const candidates = useQuery({queryKey: ['shell', 'candidates', ...scope], queryFn: ({signal}) => apiGet(routes.candidates, {schema: candidatesSchema, signal}), refetchInterval: POLL.static, ...poll});
-  const reviews = useQuery({
-    queryKey: ['shell', 'm08-open', ...scope],
-    queryFn: ({signal}) => apiGet(routes.qualityReviewItems, {schema: reviewQueueSchema, query: {state: 'OPEN', limit: 1}, signal}),
-    refetchInterval: POLL.static,
-    ...poll,
-  });
+  const health = useQuery(queries.health());
+  const l2 = useQuery(queries.layer2Capabilities(session));
+  const l3 = useQuery(queries.layer3Status(session));
+  const l4 = useQuery(queries.knowledgeCapabilities(session));
+  const overview = useQuery(queries.layer2Overview(session));
+  const candidates = useQuery(queries.candidates(session));
+  const reviews = useQuery(queries.m08OpenReviews(session));
 
   const rows = useMemo(() => healthRows({
     health: health.data, healthError: health.error,

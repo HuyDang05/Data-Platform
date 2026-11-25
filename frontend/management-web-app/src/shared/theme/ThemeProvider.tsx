@@ -1,3 +1,4 @@
+import {getPreferences, subscribePreferences, type Density} from '../preferences/preferences';
 import {ConfigProvider, theme as antdTheme, type ThemeConfig} from 'antd';
 import {createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type PropsWithChildren} from 'react';
 
@@ -26,8 +27,10 @@ function systemPrefersDark() {
 }
 
 /** P00 values mirrored into Ant Design tokens so antd components match the CSS variables. */
-function antdConfig(resolved: ResolvedTheme): ThemeConfig {
+function antdConfig(resolved: ResolvedTheme, density: Density): ThemeConfig {
   const dark = resolved === 'dark';
+  // Row height 36 px (compact) / 44 px (comfortable) with a 20 px line + 1 px border.
+  const cellPadding = density === 'compact' ? 8 : 12;
   return {
     algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
@@ -55,7 +58,7 @@ function antdConfig(resolved: ResolvedTheme): ThemeConfig {
     },
     components: {
       Card: {borderRadiusLG: 10, boxShadowTertiary: 'none'},
-      Table: {headerBg: dark ? '#181C25' : '#F1F3F6', cellPaddingBlockSM: 8},
+      Table: {headerBg: dark ? '#181C25' : '#F1F3F6', cellPaddingBlock: cellPadding, cellPaddingBlockSM: cellPadding},
       Modal: {borderRadiusLG: 12},
       Drawer: {borderRadiusLG: 12},
     },
@@ -76,9 +79,14 @@ export function ThemeProvider({children}: PropsWithChildren) {
   const systemDark = useSyncExternalStore(subscribeSystem, systemPrefersDark, () => false);
   const resolved: ResolvedTheme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
 
+  const density = useSyncExternalStore(subscribePreferences, () => getPreferences().density, () => getPreferences().density);
+
   useEffect(() => {
     document.documentElement.dataset.theme = resolved;
   }, [resolved]);
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+  }, [density]);
 
   const setPreference = useCallback((value: ThemePreference) => {
     setPreferenceState(value);
@@ -90,7 +98,7 @@ export function ThemeProvider({children}: PropsWithChildren) {
   }, []);
   const toggle = useCallback(() => setPreference(resolved === 'dark' ? 'light' : 'dark'), [resolved, setPreference]);
   const value = useMemo(() => ({preference, resolved, setPreference, toggle}), [preference, resolved, setPreference, toggle]);
-  const config = useMemo(() => antdConfig(resolved), [resolved]);
+  const config = useMemo(() => antdConfig(resolved, density), [resolved, density]);
 
   return (
     <ThemeContext.Provider value={value}>

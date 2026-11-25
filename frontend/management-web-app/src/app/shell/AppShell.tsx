@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import {Link, Outlet, useLocation} from 'react-router-dom';
+import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {useSession} from '../../shared/api/SessionProvider';
 import {useTheme} from '../../shared/theme/ThemeProvider';
 import {Icon} from '../../shared/ui/Icon';
@@ -7,6 +7,7 @@ import {StatusBadge} from '../../shared/ui/StatusBadge';
 import {CommandPalette} from './CommandPalette';
 import {NAV_GROUPS, routeContext, type NavItem} from './navigation';
 import {NotificationCenter} from './NotificationCenter';
+import {focusPageFilter, shortcutAction} from './shortcuts';
 import {useReadNotifications, useShellData, type HealthLevel, type NavBadge} from './useShellData';
 import './shell.css';
 import '../../shared/ui/ui.css';
@@ -78,19 +79,31 @@ export function AppShell() {
     setOverlay('none');
   }
 
+  const navigate = useNavigate();
   useEffect(() => {
+    let gArmedUntil = 0;
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      const action = shortcutAction(event, Date.now() < gArmedUntil);
+      gArmedUntil = 0;
+      if (!action) return;
+      if (action.kind === 'palette') {
         event.preventDefault();
         setOverlay(current => (current === 'palette' ? 'none' : 'palette'));
-      } else if (event.key === 'Escape') {
+      } else if (action.kind === 'escape') {
         setOverlay('none');
         setDrawerOpen(false);
+      } else if (action.kind === 'arm-g') {
+        gArmedUntil = Date.now() + 1200;
+      } else if (action.kind === 'focus-filter') {
+        if (focusPageFilter()) event.preventDefault();
+      } else {
+        event.preventDefault();
+        void navigate(action.to);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [navigate]);
 
   const toggleCollapse = () => {
     const next = !collapsedPref;
