@@ -229,6 +229,7 @@ def test_source_query_repository_filters_pages_history_and_audit(monkeypatch: An
         credential_type="PASSWORD",
         tls_profile_ref=None,
         adapter_pin={"key": "mongodb"},
+        canonical_hash="a" * 64,
         change_summary="initial",
         created_by="operator",
         created_at=created,

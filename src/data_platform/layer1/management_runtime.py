@@ -287,6 +287,18 @@ class Layer1ManagementFacade:
                 for discovery_row in discoveries:
                     discovery_by_source.setdefault(discovery_row.source_id, discovery_row)
 
+        published_versions: dict[UUID, int] = {}
+        if source_ids:
+            with self._database.session_factory() as session:
+                for source_id, version in session.execute(
+                    select(SourceManifestRow.source_id, SourceManifestRow.manifest_version).where(
+                        SourceManifestRow.organization_id == organization_id,
+                        SourceManifestRow.source_id.in_(source_ids),
+                        SourceManifestRow.status == "CURRENT",
+                    )
+                ).all():
+                    published_versions[source_id] = int(version)
+
         items: list[dict[str, Any]] = []
         for item in page.items:
             validation = validation_by_source.get(item.source_id)
@@ -304,6 +316,10 @@ class Layer1ManagementFacade:
                     "validation_state": validation.state if validation else "NOT_RUN",
                     "discovery_state": discovery.state if discovery else "NOT_RUN",
                     "last_run": self._iso(latest.queued_at) if latest else None,
+                    "publication_state": (
+                        "PUBLISHED" if item.source_id in published_versions else "NOT_PUBLISHED"
+                    ),
+                    "published_version": published_versions.get(item.source_id),
                     "technical_owner_id": item.technical_owner_id,
                     "business_owner_id": item.business_owner_id,
                     "updated_at": item.updated_at.isoformat(),
@@ -359,6 +375,19 @@ class Layer1ManagementFacade:
                     .limit(10)
                 ).scalars()
             )
+            source_ids = [source.source_id for source in sources]
+            manifest_states: dict[str, int] = (
+                {
+                    str(status): int(count)
+                    for status, count in session.execute(
+                        select(SourceManifestRow.status, func.count())
+                        .where(SourceManifestRow.source_id.in_(source_ids))
+                        .group_by(SourceManifestRow.status)
+                    ).all()
+                }
+                if source_ids
+                else {}
+            )
 
         def counts(values: list[Any], field: str) -> dict[str, int]:
             result: dict[str, int] = {}
@@ -380,6 +409,12 @@ class Layer1ManagementFacade:
                 "by_state": counts(run_rows, "state"),
                 "validation_by_state": counts(validation_rows, "state"),
                 "discovery_by_state": counts(discovery_rows, "state"),
+            },
+            "manifest_summary": {
+                "status": "AVAILABLE",
+                "current": int(manifest_states.get("CURRENT", 0)),
+                "total": sum(manifest_states.values()),
+                "by_status": manifest_states,
             },
             "asset_summary": {
                 "status": "AVAILABLE",

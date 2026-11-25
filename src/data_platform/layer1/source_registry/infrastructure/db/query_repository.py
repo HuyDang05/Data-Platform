@@ -124,6 +124,7 @@ class SqlSourceQueryRepository:
                 "credential_type": row.credential_type,
                 "tls_profile_ref": row.tls_profile_ref,
                 "adapter_pin": row.adapter_pin,
+                "canonical_hash": row.canonical_hash,
                 "change_summary": row.change_summary,
                 "created_by": row.created_by,
                 "created_at": row.created_at.isoformat(),

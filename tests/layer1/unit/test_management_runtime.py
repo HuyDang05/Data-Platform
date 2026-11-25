@@ -259,7 +259,7 @@ def test_dashboard_summary_composes_organization_scoped_operational_counts() -> 
     )
     rows = deque(
         [
-            [SimpleNamespace(lifecycle="ACTIVE")],
+            [SimpleNamespace(lifecycle="ACTIVE", source_id=source_id)],
             [SimpleNamespace(state="SUCCEEDED")],
             [SimpleNamespace(state="RUNNING")],
             [candidate],
@@ -273,6 +273,7 @@ def test_dashboard_summary_composes_organization_scoped_operational_counts() -> 
                     correlation_id=uuid4(),
                 )
             ],
+            [("CURRENT", 1), ("SUPERSEDED", 2)],
         ]
     )
 
@@ -281,6 +282,9 @@ def test_dashboard_summary_composes_organization_scoped_operational_counts() -> 
             self.values = values
 
         def scalars(self) -> list[Any]:
+            return self.values
+
+        def all(self) -> list[Any]:
             return self.values
 
     session = SimpleNamespace(execute=lambda _: Result(rows.popleft()))
@@ -293,6 +297,8 @@ def test_dashboard_summary_composes_organization_scoped_operational_counts() -> 
     assert summary["run_summary"]["by_state"] == {"SUCCEEDED": 1, "RUNNING": 1}
     assert summary["asset_summary"]["by_eligibility"] == {"ELIGIBLE": 1}
     assert summary["approval_summary"]["awaiting_review"] == 1
+    assert summary["manifest_summary"]["current"] == 1
+    assert summary["manifest_summary"]["total"] == 3
     # Health is owned by GET /health; the read model must not invent broker/worker states.
     assert summary["platform_health"] == {
         "status": "NOT_OBSERVED",
