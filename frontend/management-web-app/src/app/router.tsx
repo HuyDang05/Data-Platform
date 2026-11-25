@@ -1,39 +1,39 @@
 import type {ReactNode} from 'react';
 import {createBrowserRouter, Link, Navigate, useParams, type RouteObject} from 'react-router-dom';
 import {AppShell} from './shell/AppShell';
-import {NAV_ITEMS} from './shell/navigation';
 import {PageHeader, ScreenPlaceholder} from '../shared/ui/PageHeader';
-import {DashboardPage} from '../features/dashboard/DashboardPage';
-import {ConnectorCatalogPage} from '../features/connectors/ConnectorCatalogPage';
+import {SettingsPage} from '../modules/settings/SettingsPage';
+import {CommandCenterPage} from '../modules/overview/CommandCenterPage';
+import {ConnectorCatalogPage} from '../modules/connectors/ConnectorCatalogPage';
 import {ConnectorDetailPage} from '../features/connectors/ConnectorDetailPage';
-import {SourceListPage} from '../features/sources/SourceListPage';
-import {SourceCreatePage} from '../features/sources/SourceCreatePage';
-import {SourceDetailPage} from '../features/sources/SourceDetailPage';
-import {
-  ApprovalDetailPage, ApprovalListPage, AssetDetailPage, AssetExplorerPage,
-  AuditPage, RunDetailPage, RunListPage,
-} from '../features/operations/OperationalPages';
-import {Layer2OverviewPage, Layer2RunDetailPage, Layer2RunListPage} from '../features/layer2/Layer2Pages';
-import {M05EntityDetailPage} from '../features/layer2/m05/EntityDetailPage';
-import {M05ResultsPage} from '../features/layer2/m05/EntityResultsPage';
-import {M06ResultsPage} from '../features/layer2/m06/SemanticResultsPage';
-import {M07ResultsPage} from '../features/layer2/m07/ChunkingResultsPage';
-import {M08ResultsPage} from '../features/layer2/m08/QualityResultsPage';
-import {Layer2EntityResolutionPage} from '../features/layer2/EntityResolutionPage';
-import {Layer2PlatformHealthPage} from '../features/layer2/PlatformHealthPage';
+import {SourceListPage} from '../modules/sources/SourceListPage';
+import {ApprovalsPage} from '../modules/sources/approvals/ApprovalsPage';
+import {AssetsPage} from '../modules/sources/assets/AssetsPage';
+import {RunsPage} from '../modules/sources/runs/RunsPage';
+import {SourceNewPage} from '../modules/sources/wizard/SourceNewPage';
+import {SourceDetailPage} from '../modules/sources/detail/SourceDetailPage';
+import {AuditPage} from '../modules/monitoring/audit/AuditPage';
+import {AlertsPage} from '../modules/monitoring/alerts/AlertsPage';
+import {HealthPage} from '../modules/monitoring/health/HealthPage';
+import {StagesPage} from '../modules/pipeline/stages/StagesPage';
+import {PipelinePage} from '../modules/pipeline/overview/PipelinePage';
+import {ProcessingRunsPage} from '../modules/pipeline/runs/ProcessingRunsPage';
+import {RunDetailPage} from '../modules/pipeline/run-detail/RunDetailPage';
+import {ProfilePage} from '../modules/outputs/profile/ProfilePage';
+import {EntitiesPage} from '../modules/outputs/entities/EntitiesPage';
+import {SemanticsPage} from '../modules/outputs/semantics/SemanticsPage';
+import {ChunksPage} from '../modules/outputs/chunks/ChunksPage';
+import {QualityPage} from '../modules/quality/dashboard/QualityPage';
+import {QualityReportPage} from '../modules/quality/report/QualityReportPage';
+import {ReviewPage} from '../modules/quality/review/ReviewPage';
+import {CatalogPage} from '../modules/catalog/overview/CatalogPage';
+import {ManifestPage} from '../modules/catalog/manifest/ManifestPage';
+import {LineagePage} from '../modules/catalog/lineage/LineagePage';
+import {StoragePage} from '../modules/catalog/storage/StoragePage';
+import {QueryPage} from '../modules/catalog/query/QueryPage';
+import {PoliciesPage} from '../modules/governance/policies/PoliciesPage';
 import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
 import {Layer2M04OutputPage} from '../features/layer2/M04OutputPage';
-
-/** A route whose new screen is not built yet: page header + honest placeholder. */
-function Pending({screen, title, overline}: {screen: string; title: string; overline?: string}) {
-  const item = NAV_ITEMS.find(candidate => candidate.screen === screen);
-  return (
-    <>
-      <PageHeader overline={overline} title={title} />
-      <ScreenPlaceholder code={screen} title="Màn hình đang được dựng" icon={item?.icon} />
-    </>
-  );
-}
 
 function NotFound() {
   return (
@@ -58,53 +58,53 @@ const page = (path: string, element: ReactNode): RouteObject => ({path, element}
 export const routes: RouteObject[] = [
   {path: '/', element: <AppShell />, children: [
     // G-01 / G-02 / G-03
-    {index: true, element: <DashboardPage />},
-    page('settings', <Pending screen="G-03" title="Thiết lập" />),
+    {index: true, element: <CommandCenterPage />},
+    page('settings', <SettingsPage />),
 
     // L5-M02 — interim: legacy pages on real data until the new screens land
     page('sources', <SourceListPage />),
-    page('sources/new', <SourceCreatePage />),
+    page('sources/new', <SourceNewPage />),
     page('sources/connectors', <ConnectorCatalogPage />),
     page('sources/connectors/:connectorKey', <ConnectorDetailPage />),
-    page('sources/assets', <AssetExplorerPage />),
-    page('sources/assets/:assetId', <AssetDetailPage />),
-    page('sources/runs', <RunListPage />),
-    page('sources/runs/:runId', <RunDetailPage />),
-    page('sources/approvals', <ApprovalListPage />),
-    page('sources/approvals/:candidateId', <ApprovalDetailPage />),
+    page('sources/assets', <AssetsPage />),
+    page('sources/assets/:assetId', <AssetsPage />),
+    page('sources/runs', <RunsPage />),
+    page('sources/runs/:runId', <RunsPage />),
+    page('sources/approvals', <ApprovalsPage />),
+    page('sources/approvals/:candidateId', <ApprovalsPage />),
     page('sources/:sourceId', <SourceDetailPage />),
 
     // L5-M03 — pipeline operations
-    page('pipeline', <Layer2OverviewPage />),
-    page('pipeline/runs', <Layer2RunListPage />),
-    page('pipeline/runs/:runId', <Layer2RunDetailPage />),
-    page('pipeline/stages', <Layer2EntityResolutionPage />),
+    page('pipeline', <PipelinePage />),
+    page('pipeline/runs', <ProcessingRunsPage />),
+    page('pipeline/runs/:runId', <RunDetailPage />),
+    page('pipeline/stages', <StagesPage />),
     page('pipeline/normalization', <Layer2NormalizationPage />),
     page('pipeline/m04-outputs', <Layer2M04OutputPage />),
 
     // L5-M03 — processing outputs
-    page('outputs/entities', <M05ResultsPage />),
-    page('outputs/entities/:entityId', <M05EntityDetailPage />),
-    page('outputs/documents/:assetId', <Pending screen="M03-08" title="Hồ sơ tài liệu" overline="Kết quả xử lý · L2-M05 / L2-M06" />),
-    page('outputs/semantics', <M06ResultsPage />),
-    page('outputs/chunks', <M07ResultsPage />),
+    page('outputs/entities', <EntitiesPage />),
+    page('outputs/entities/:entityId', <ProfilePage />),
+    page('outputs/documents/:assetId', <ProfilePage />),
+    page('outputs/semantics', <SemanticsPage />),
+    page('outputs/chunks', <ChunksPage />),
 
     // L5-M05 — quality & review
-    page('quality', <M08ResultsPage />),
-    page('quality/reports/:reportId', <Pending screen="M05-02" title="Báo cáo chất lượng" overline="L5-M05 · Data Quality & Review" />),
-    page('quality/review', <Pending screen="M05-03" title="Review Workspace" overline="L5-M05 · Data Quality & Review" />),
+    page('quality', <QualityPage />),
+    page('quality/reports/:reportId', <QualityReportPage />),
+    page('quality/review', <ReviewPage />),
 
     // L5-M04 — catalog & retrieval
-    page('catalog', <Pending screen="M04-01" title="Data Catalog" overline="L5-M04 · Data Catalog & Lineage" />),
-    page('catalog/manifests/:manifestId', <Pending screen="M04-02" title="Chi tiết Manifest" overline="L5-M04 · Data Catalog & Lineage" />),
-    page('catalog/lineage', <Pending screen="M04-03" title="Lineage" overline="L5-M04 · Data Catalog & Lineage" />),
-    page('catalog/storage', <Pending screen="M04-04" title="Đồng bộ Layer 3" overline="L5-M04 · Data Catalog & Lineage" />),
-    page('catalog/query', <Pending screen="M04-05" title="Knowledge Query" overline="L5-M04 · Tra cứu qua Layer 4" />),
+    page('catalog', <CatalogPage />),
+    page('catalog/manifests/:manifestId', <ManifestPage />),
+    page('catalog/lineage', <LineagePage />),
+    page('catalog/storage', <StoragePage />),
+    page('catalog/query', <QueryPage />),
 
     // Monitoring & governance
-    page('monitoring/health', <Layer2PlatformHealthPage />),
-    page('monitoring/alerts', <Pending screen="M03-06" title="Cảnh báo & Lỗi" overline="Giám sát" />),
-    page('governance/policies', <Pending screen="M06-01" title="Policy Center" overline="L5-M06 · Governance Policy" />),
+    page('monitoring/health', <HealthPage />),
+    page('monitoring/alerts', <AlertsPage />),
+    page('governance/policies', <PoliciesPage />),
     page('audit', <AuditPage />),
 
     // Legacy routes (README §3) → new routes, kept for one release.
