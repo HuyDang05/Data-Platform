@@ -1,0 +1,44 @@
+/* M07-01 Audit & Activity — measurements from Audit.dc.html. Reuses .en-*, .pr-*, .sm-select atoms. */
+.au-filters { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.au-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--color-border-strong, var(--color-border)); border-radius: 8px; background: var(--color-surface); color: var(--color-text-tertiary); }
+.au-search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-focus); }
+.au-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--color-text); font: 400 13px/20px var(--font-mono); }
+.au-filters__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .au-filters__row select { max-width: 200px; }
+.au-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--color-surface-subtle); }
+.au-seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-secondary); font: 500 12.5px/16px var(--font-sans); cursor: pointer; }
+.au-seg button[aria-checked="true"] { background: var(--color-surface); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-border-strong, var(--color-border)); } .au-seg button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-focus); }
+.au-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 2px 6px 2px 10px; border: 1px solid var(--color-border); border-radius: 999px; font: 400 12px/20px var(--font-mono); color: var(--color-text-secondary); }
+.au-chip button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; } .au-chip button:hover { background: var(--color-surface-hover); }
+.au-range { padding: 0 8px; border-radius: 4px; background: var(--color-selected-row); font: 500 12px/20px var(--font-mono); }
+.au-chart { padding: 8px 16px 14px; }
+.au-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: end; height: 84px; }
+.au-bars button { display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 1px; height: 100%; padding: 0 2px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.au-bars button.is-on { background: var(--color-selected-row); } .au-bars button:hover { background: var(--color-surface-hover); } .au-bars button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-focus); }
+.au-bars button span { display: block; width: 100%; border-radius: 2px; }
+.au-axis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; font: 400 10.5px/14px var(--font-mono); color: var(--color-text-tertiary); text-align: center; } .au-axis span { white-space: nowrap; overflow: visible; }
+.au-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font: 400 11.5px/16px var(--font-sans); color: var(--color-text-secondary); } .au-legend > span { display: inline-flex; align-items: center; gap: 6px; } .au-legend > span > span { width: 10px; height: 10px; border-radius: 2px; }
+.au-src { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--color-border); }
+.au-src > span:not(.pr-muted):not([style]) { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px dashed var(--color-neutral-fg, var(--color-border)); border-radius: 999px; font: 400 11.5px/22px var(--font-sans); color: var(--color-text-secondary); }
+.au-src > span.is-on { border-style: solid; border-color: var(--color-success-border); background: var(--color-success-bg); color: var(--color-text); }
+.au-src > span > span[aria-hidden] { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--color-neutral-fg, var(--color-border)); } .au-src > span.is-on > span[aria-hidden] { background: var(--color-success-fg); border-color: var(--color-success-fg); }
+.au-table { overflow-x: auto; }
+.au-tr { display: grid; grid-template-columns: 130px 44px 150px minmax(150px, 1.2fr) minmax(130px, 1fr) 120px minmax(120px, 1fr) 130px; gap: 10px; align-items: center; min-width: 1040px; padding: 8px 16px; border-top: 1px solid var(--color-border); font: 400 12.5px/18px var(--font-sans); }
+.au-tr:not(.au-tr--h) { cursor: pointer; } .au-tr:not(.au-tr--h):hover { background: var(--color-surface-hover); } .au-tr:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--color-focus); }
+.au-tr--h { border-top: 0; background: var(--color-surface-subtle); font: 600 11.5px/16px var(--font-sans); color: var(--color-text-secondary); }
+.au-tr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .au-tr > span:first-child { font: 400 12px/18px var(--font-mono); color: var(--color-text-secondary); }
+.au-layer { padding: 0 6px; border: 1px solid var(--color-border-strong, var(--color-border)); border-radius: 4px; font: 600 11px/18px var(--font-mono); }
+.au-actor { display: flex; align-items: center; gap: 8px; } .au-actor > span { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--color-surface-subtle); font: 600 10px/1 var(--font-sans); }
+.au-out { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid; border-radius: 4px; font: 600 11px/18px var(--font-mono); }
+.au-out--success { color: var(--color-success-fg); border-color: var(--color-success-border); background: var(--color-success-bg); } .au-out--running { color: var(--color-running-fg); border-color: var(--color-running-border); background: var(--color-running-bg); }
+.au-out--danger { color: var(--color-danger-fg); border-color: var(--color-danger-border); background: var(--color-danger-bg); } .au-out--neutral { color: var(--color-text-secondary); border-color: var(--color-border); border-style: dashed; }
+.au-cid { border: 0; background: none; padding: 0; color: var(--color-link); font: 400 12px/18px var(--font-mono); cursor: pointer; } .au-cid:hover { text-decoration: underline; } .au-cid:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-focus); }
+.au-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px; color: var(--color-text-secondary); } .au-empty b { color: var(--color-text); }
+.au-more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--color-border); }
+.au-drawer { display: flex; flex-direction: column; gap: 14px; }
+.au-drawer__head { display: flex; flex-direction: column; gap: 4px; font: 400 12.5px/20px var(--font-mono); } .au-drawer__head > span:first-child { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.au-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .au-steps li { display: flex; gap: 12px; }
+.au-dot { display: flex; flex-direction: column; align-items: center; width: 14px; flex: none; padding-top: 6px; } .au-dot__d { width: 10px; height: 10px; border-radius: 50%; } .au-dot__d.is-sq { border-radius: 3px; } .au-dot__l { flex: 1; width: 2px; margin: 2px 0; background: var(--color-border-strong, var(--color-border)); }
+.au-steps li > div { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; padding-bottom: 16px; font: 400 12.5px/18px var(--font-sans); }
+.au-step__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .au-step__top b { font: 600 13px/18px var(--font-mono); overflow-wrap: anywhere; }
+.au-meta { border: 1px solid var(--color-border); border-radius: 8px; } .au-meta > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; padding: 4px 10px; border-top: 1px solid var(--color-border); font: 400 12px/18px var(--font-mono); } .au-meta > div:first-child { border-top: 0; } .au-meta > div > span:first-child { color: var(--color-text-tertiary); } .au-meta > div > span:last-child { overflow-wrap: anywhere; }
+.au-foot { display: flex; align-items: center; gap: 6px; padding-top: 4px; }

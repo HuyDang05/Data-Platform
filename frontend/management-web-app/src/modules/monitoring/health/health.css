@@ -1,0 +1,71 @@
+/* G-04 Suc khoe he thong — measurements from Health.dc.html. Reuses .pr-* atoms (chips, notes). */
+.hl { display: flex; flex-direction: column; gap: 16px; }
+.hl code { font: 400 12px/16px var(--font-mono); }
+.hl-h { margin: 0 0 8px; font: 600 11px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.hl-h2 { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.hl-h2 h2 { margin: 0; font: 600 14px/20px var(--font-sans); }
+.hl-sub { font: 400 12px/16px var(--font-sans); color: var(--color-text-tertiary); }
+.hl-pad { padding: 12px 16px; margin: 0; }
+.hl-err { font: 500 12px/16px var(--font-mono); color: var(--color-danger-fg); }
+.hl-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; min-width: 0; overflow: hidden; }
+.hl-card__head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--color-border); }
+.hl-card__head h2, .hl-card__head b { margin: 0; flex: 1; font: 600 14px/20px var(--font-sans); }
+.hl-card__head > svg { color: var(--color-text-secondary); }
+.hl-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.hl-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
+.hl-grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1px; background: var(--color-border); }
+.hl-grid4 > .hl-row, .hl-grid2c > .hl-row { background: var(--color-surface); }
+.hl-grid2c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--color-border); }
+.hl-row { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; }
+.hl-k { font: 500 12px/16px var(--font-sans); color: var(--color-text-secondary); }
+.hl-v { font: 500 13px/18px var(--font-sans); }
+
+.hl-overall { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.hl-overall--success { border-color: var(--color-success-border); background: var(--color-success-bg); }
+.hl-overall--warning { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
+.hl-overall--danger { border-color: var(--color-danger-border); background: var(--color-danger-bg); }
+.hl-overall__icon { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface); }
+.hl-overall--success .hl-overall__icon { color: var(--color-success-fg); }
+.hl-overall--warning .hl-overall__icon { color: var(--color-warning-fg); }
+.hl-overall--danger .hl-overall__icon { color: var(--color-danger-fg); }
+.hl-overall__text { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 2px; }
+.hl-overall__text b { font: 600 18px/26px var(--font-sans); }
+.hl-overall__text span { font: 400 13px/20px var(--font-sans); color: var(--color-text-secondary); }
+.hl-overall__meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
+.hl-overall__meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.hl-overall__meta b { font: 500 12px/16px var(--font-mono); color: var(--color-text); }
+
+.hl-infra { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.hl-infra__top { display: flex; align-items: center; justify-content: space-between; }
+.hl-ms { display: inline-flex; align-items: baseline; gap: 4px; font: 400 12px/16px var(--font-sans); color: var(--color-text-tertiary); }
+.hl-ms b { font: 600 28px/32px var(--font-sans); color: var(--color-text); }
+.hl-heads > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+
+.hl-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1px; background: var(--color-border); }
+.hl-mod { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 12px 16px; background: var(--color-surface); }
+.hl-mod__name { display: flex; align-items: baseline; gap: 8px; min-width: 0; font: 400 13px/18px var(--font-sans); }
+.hl-mod__name b { font: 600 12.5px/18px var(--font-mono); }
+.hl-mod__flags { grid-column: 1 / -1; display: flex; gap: 16px; font: 400 12px/16px var(--font-mono); }
+.hl-mod__flags i { font-style: normal; color: var(--color-text-tertiary); margin-right: 6px; }
+.hl-block { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--color-warning-border); border-radius: 6px; background: var(--color-warning-bg); font: 400 12.5px/18px var(--font-sans); text-wrap: pretty; }
+.hl-block i { font: 500 11px/16px var(--font-mono); font-style: normal; color: var(--color-text-secondary); }
+
+.hl-l3 { display: flex; flex-direction: column; gap: 12px; padding: 12px 0 14px; }
+.hl-l3 > div { padding: 0 16px; }
+.hl-l3 > .hl-grid4 { padding: 0; }
+.hl-stores { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
+.hl-stores > div { display: inline-flex; align-items: center; gap: 8px; }
+.hl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hl-cap { padding: 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+.hl-cap + .hl-cap { border-top: 1px solid var(--color-border); }
+.hl-cap__top { display: flex; align-items: center; gap: 10px; }
+.hl-cap__top b { font: 600 13px/18px var(--font-mono); min-width: 70px; }
+.hl-cap__bottom { display: flex; align-items: center; gap: 16px; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
+.hl-cap__bottom > span { display: inline-flex; align-items: center; gap: 6px; }
+.hl-maturity { display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px/16px var(--font-mono); color: var(--color-text-secondary); }
+.hl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-neutral-fg); }
+.hl-dot--success { background: var(--color-success-fg); }
+.hl-dot--warning { background: var(--color-warning-fg); }
+.hl-dot--danger { background: var(--color-danger-fg); }
+.hl-warn { margin: 12px 16px; }
+@media (max-width: 1200px) { .hl-grid3, .hl-grid2 { grid-template-columns: minmax(0, 1fr); } }
