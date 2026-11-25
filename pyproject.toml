@@ -80,7 +80,7 @@ addopts = [
     "--cov=src/data_platform",
     "--cov-branch",
     "--cov-report=term-missing",
-    "--cov-report=xml:coverage.xml",
+    "--cov-report=xml:.tmp/coverage.xml",
     "--cov-fail-under=85",
 ]
 pythonpath = [".", "src"]
@@ -99,12 +99,9 @@ markers = [
 [tool.coverage.run]
 branch = true
 source = ["src/data_platform"]
-# Composition root and local demo journeys: they only assemble real services, and are verified
-# by the recorded real-service lanes (integration/*/evidence), not by unit coverage.
-omit = [
-    "src/data_platform/bootstrap.py",
-    "src/data_platform/demo/*",
-]
+# Composition root: it only assembles real services and is verified by real-service runs,
+# not by unit coverage.
+omit = ["src/data_platform/bootstrap.py"]
 
 [tool.coverage.report]
 fail_under = 85
@@ -119,7 +116,7 @@ exclude_also = [
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = ["tests/gate_fixtures", ".pytest-*", ".tmp"]
+extend-exclude = [".pytest-*", ".tmp"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -137,7 +134,6 @@ python_version = "3.12"
 strict = true
 files = ["src", "tests"]
 mypy_path = "src"
-exclude = ["tests/gate_fixtures/", "tests/e2e/"]
 plugins = ["pydantic.mypy"]
 pretty = true
 show_error_codes = true
@@ -160,13 +156,5 @@ module = [
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = [
-    "tests.*",
-    "unit.*",
-    "integration.*",
-    "e2e.*",
-    "contract.*",
-    "security.*",
-    "architecture.*",
-]
+module = ["tests.*"]
 ignore_errors = true

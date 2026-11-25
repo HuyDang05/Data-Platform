@@ -2,7 +2,7 @@
 
 As-built 2026-11-20 (uncommitted working tree on base `6f13afd6`). Status: **local candidate;
 L3-CP04 BLOCKED** (no real PostgreSQL/pgvector target, no L3-M04 runtime, no locked real corpus in
-this workspace). See `integration/layer3/evidence/CP04/`.
+this workspace). See `docs/integration/layer3/checkpoints.md`.
 
 M02 materializes exactly the L2-M07 `CHUNK_SETS` and `EMBEDDING_SETS` entries of an M08 published
 manifest, routed by L3-M04, and serves Layer 4 independent lexical (A) and dense (B) top-k. It does
@@ -37,7 +37,7 @@ composition.py  compose_vector_index(...)
 ## Data and migrations
 
 * Schema `layer3_vector`, version table `layer3_vector.alembic_version_l3_m02`,
-  `alembic-layer3-vector.ini`, chain `migrations/layer3/vector/versions/l3m02_0001…0004`
+  `migrations/alembic-layer3-vector.ini`, chain `migrations/layer3/vector/versions/l3m02_0001…0004`
   (core anchors + roles → content → `vector(1024)` + HNSW → optional `sparsevec`).
 * `Layer3VectorMigrationRunner` is **opt-in**: it needs the pgvector extension, so it is not part of
   `OrderedMigrationRunner` and `l3m02_0004` is not in the supported-head set until CP00 passes.

@@ -51,16 +51,4 @@ def local_anchor(partition: StructuralPartition, *, element_id: str, relative_or
     )
 
 
-def partition_by_access(
-    items: tuple[tuple[str, str], ...],
-) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """Group consecutive element IDs by access root without crossing ACL boundaries."""
-    groups: list[tuple[str, list[str]]] = []
-    for element_id, access_root in items:
-        if not groups or groups[-1][0] != access_root:
-            groups.append((access_root, []))
-        groups[-1][1].append(element_id)
-    return tuple((root, tuple(ids)) for root, ids in groups)
-
-
-__all__ = ["PartitionKind", "StructuralPartition", "local_anchor", "partition_by_access"]
+__all__ = ["PartitionKind", "StructuralPartition", "local_anchor"]

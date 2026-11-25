@@ -36,19 +36,4 @@ def canonicalize_vector(
     return CanonicalVector(tuple(stored), payload, sha256(payload).hexdigest())
 
 
-def encode_shard(
-    rows: tuple[tuple[str, CanonicalVector], ...],
-) -> tuple[bytes, tuple[tuple[str, int, str], ...]]:
-    ordered = sorted(rows, key=lambda item: item[0])
-    if len(ordered) > 256:
-        raise ValueError("vector shard is limited to 256 rows")
-    payload = b"".join(vector.payload for _, vector in ordered)
-    if len(payload) > 4 * 1024 * 1024:
-        raise ValueError("vector shard is limited to 4 MiB")
-    sidecar = tuple(
-        (item_id, index, vector.checksum) for index, (item_id, vector) in enumerate(ordered)
-    )
-    return payload, sidecar
-
-
-__all__ = ["CanonicalVector", "canonicalize_vector", "encode_shard"]
+__all__ = ["CanonicalVector", "canonicalize_vector"]

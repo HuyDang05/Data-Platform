@@ -38,8 +38,3 @@ class ReferenceUnavailable(M03DomainError):
 
 class ProhibitedContent(M03DomainError):
     code = "L1-M03-PROHIBITED-CONTENT"
-
-
-class RetryableProviderFailure(M03DomainError):
-    code = "L1-M03-PROVIDER-RETRYABLE"
-    retryable = True

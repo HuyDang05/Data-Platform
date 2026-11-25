@@ -101,7 +101,7 @@ class MigrationRunner:
         self,
         engine: Engine,
         *,
-        alembic_config_path: Path = Path("alembic.ini"),
+        alembic_config_path: Path = Path("migrations/alembic.ini"),
         lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
         overall_timeout_seconds: float = DEFAULT_OVERALL_TIMEOUT_SECONDS,
         version_table: str = VERSION_TABLE,
@@ -359,7 +359,7 @@ class Layer1MigrationRunner(MigrationRunner):
     ) -> None:
         super().__init__(
             engine,
-            alembic_config_path=Path("alembic-layer1.ini"),
+            alembic_config_path=Path("migrations/alembic-layer1.ini"),
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_layer1",
@@ -380,7 +380,7 @@ class Layer2MigrationRunner(MigrationRunner):
     ) -> None:
         super().__init__(
             engine,
-            alembic_config_path=Path("alembic-layer2.ini"),
+            alembic_config_path=Path("migrations/alembic-layer2.ini"),
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_layer2",
@@ -401,7 +401,7 @@ class Layer3CuratedMigrationRunner(MigrationRunner):
     ) -> None:
         super().__init__(
             engine,
-            alembic_config_path=Path("alembic-layer3-curated.ini"),
+            alembic_config_path=Path("migrations/alembic-layer3-curated.ini"),
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_l3_m01",
@@ -426,7 +426,7 @@ class Layer3VectorMigrationRunner(MigrationRunner):
     ) -> None:
         super().__init__(
             engine,
-            alembic_config_path=Path("alembic-layer3-vector.ini"),
+            alembic_config_path=Path("migrations/alembic-layer3-vector.ini"),
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_l3_m02",
@@ -451,7 +451,7 @@ class Layer3CatalogMigrationRunner(MigrationRunner):
     ) -> None:
         super().__init__(
             engine,
-            alembic_config_path=Path("alembic-layer3-catalog.ini"),
+            alembic_config_path=Path("migrations/alembic-layer3-catalog.ini"),
             lock_timeout_seconds=lock_timeout_seconds,
             overall_timeout_seconds=overall_timeout_seconds,
             version_table="alembic_version_l3_m04",

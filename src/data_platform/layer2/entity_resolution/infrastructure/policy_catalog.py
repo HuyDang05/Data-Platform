@@ -794,12 +794,6 @@ DOCUMENT_MENTION_SCHEMA_VERSION = "1.2"
 DEVELOPMENT_RESOLUTION_POLICY_ID = "development-m05-resolution"
 DEVELOPMENT_RESOLUTION_POLICY_VERSION = "1.1"
 
-#: Collections whose records are entities of the canonical model.
-DEVELOPMENT_COMMERCE_ENTITY_TYPES: dict[str, EntityType] = {
-    "channel_customers": EntityType.CUSTOMER,
-    "orders": EntityType.ORDER,
-    "tickets": EntityType.TICKET_COMPLAINT,
-}
 
 #: Collections that are not resolved as entities, with the reason.  They are
 #: transaction facts or reference data that already carry an exact business
@@ -1361,7 +1355,6 @@ def seed_development_resolution_catalog(catalog: Any, organization_id: str) -> N
 
 __all__ = [
     "DEVELOPMENT_COMMERCE_COLLECTIONS",
-    "DEVELOPMENT_COMMERCE_ENTITY_TYPES",
     "DEVELOPMENT_COMMERCE_OUT_OF_SCOPE",
     "InMemoryPolicyCatalog",
     "ResolvedResolutionPolicy",

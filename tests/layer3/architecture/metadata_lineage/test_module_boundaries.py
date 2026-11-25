@@ -28,7 +28,6 @@ def test_layer3_has_exactly_four_business_modules() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        SOURCE / "layer4" / "metadata_lineage.py",
         SOURCE / "layer5" / "management_gateway" / "application.py",
     ],
 )

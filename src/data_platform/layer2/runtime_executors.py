@@ -2309,19 +2309,6 @@ class EntityResolutionExecutor:
         )
 
 
-class SemanticEnrichmentExecutor:
-    """Consume only the role-bound M01 V2 command through the M06 facade."""
-
-    def __init__(self, consume: Any) -> None:
-        self._consume = consume
-
-    def __call__(self, payload: dict[str, object]) -> object:
-        from data_platform.layer2.semantic_enrichment.public.v1 import SemanticStepCommandV1
-
-        command = SemanticStepCommandV1.model_validate(payload)
-        return self._consume(command)
-
-
 class SemanticEnrichmentStepExecutor:
     """Translate an M01 step command into an exact, role-bound M06 RULE_ONLY step.
 
@@ -2494,19 +2481,6 @@ class SemanticEnrichmentStepExecutor:
             artifact_kind="SEMANTIC_BATCH",
             artifact_checksum=batch.collection_root,
         )
-
-
-class ChunkingEmbeddingExecutor:
-    """Consume only an exact M07 V1 step request through the M07 facade."""
-
-    def __init__(self, plan: Any) -> None:
-        self._plan = plan
-
-    def __call__(self, payload: dict[str, object]) -> object:
-        from data_platform.layer2.chunking_embedding.public.v1 import M07StepRequestV1
-
-        command = M07StepRequestV1.model_validate(payload)
-        return self._plan(command)
 
 
 class ChunkingEmbeddingStepExecutor:
@@ -2743,13 +2717,11 @@ class QualityReviewStepExecutor:
 
 
 __all__ = [
-    "ChunkingEmbeddingExecutor",
     "ChunkingEmbeddingStepExecutor",
     "DocumentExtractionExecutor",
     "EntityResolutionExecutor",
     "MongoNormalizationExecutor",
     "QualityReviewStepExecutor",
-    "SemanticEnrichmentExecutor",
     "SemanticEnrichmentStepExecutor",
     "failure_status",
     "stable_uuid",

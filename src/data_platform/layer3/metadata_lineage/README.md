@@ -35,7 +35,7 @@ allowlisted capability, lag and store-state metadata.
 
 ## Runtime and operations
 
-The catalog uses the independent `alembic-layer3-catalog.ini` namespace with head
+The catalog uses the independent `migrations/alembic-layer3-catalog.ini` namespace with head
 `l3m04_0001`. Workers use the `layer3.m04.v1` queue and acknowledge after the catalog transaction
 commits. Registration, reconciliation, coordination, lifecycle, outbox and resync tasks have
 bounded retries/deadlines. Claims use `FOR UPDATE SKIP LOCKED`; leases carry monotonic revision and
@@ -72,5 +72,5 @@ without promoting a new head. If a required manifest, source reference, evidence
 artifact has expired, M04 returns `L3-M04-REBUILD-NOT-POSSIBLE`; it never invents lineage or marks a
 partial reconstruction complete.
 
-Checkpoint evidence is recorded under `integration/layer3/evidence/CP02` and `CP06` only after the
+Checkpoints (`docs/integration/layer3/checkpoints.md`) are marked passed only after the
 real PostgreSQL/store scenarios pass. Unit or static-schema tests are not checkpoint evidence.

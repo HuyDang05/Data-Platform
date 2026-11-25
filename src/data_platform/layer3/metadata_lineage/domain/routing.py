@@ -63,10 +63,6 @@ class JobPhase(StrEnum):
     DONE = "DONE"
 
 
-#: Phases in which the coordinator (not store results) still owes work.
-COORDINATOR_PHASES = frozenset({JobPhase.PLANNING, JobPhase.ISSUING, JobPhase.DISPATCHING})
-
-
 class JobOutcome(StrEnum):
     WAITING = "WAITING"
     COMPLETED = "COMPLETED"
@@ -408,7 +404,6 @@ def retry_delay(attempt: int) -> timedelta:
 
 
 __all__ = [
-    "COORDINATOR_PHASES",
     "EMPTY_ROOT",
     "GROUP_PRODUCER",
     "PENDING_ROUTE_STATES",

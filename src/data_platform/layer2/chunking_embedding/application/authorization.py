@@ -7,11 +7,6 @@ from ..ports.security import SecurityPort
 from .models import AuthorizationContext
 
 
-def require_same_organization(expected: str, actual: str) -> None:
-    if expected != actual:
-        raise M07DomainError(M07ErrorCode.ACCESS_DENIED)
-
-
 def authorize_current(
     context: AuthorizationContext, security: SecurityPort, *, action: str
 ) -> None:
@@ -28,24 +23,4 @@ def authorize_current(
         raise M07DomainError(M07ErrorCode.ACCESS_DENIED)
 
 
-def authorize_outbound(
-    context: AuthorizationContext,
-    security: SecurityPort,
-    *,
-    provider_id: str,
-    external: bool,
-    attestation_ref: str,
-) -> None:
-    authorize_current(context, security, action="embedding.dispatch")
-    if not security.verify_masking_attestation(attestation_ref):
-        raise M07DomainError(M07ErrorCode.ACCESS_DENIED)
-    if not security.allow_provider(
-        organization_id=context.organization_id,
-        provider_id=provider_id,
-        external=external,
-        sensitivity=context.sensitivity,
-    ):
-        raise M07DomainError(M07ErrorCode.ACCESS_DENIED)
-
-
-__all__ = ["authorize_current", "authorize_outbound", "require_same_organization"]
+__all__ = ["authorize_current"]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Protocol, Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -147,17 +147,12 @@ class GraphWriteResultV1(StrictContract):
         return self
 
 
-class GraphWritePortV1(Protocol):
-    def write_page(self, page: GraphWritePageV1) -> GraphWriteResultV1: ...
-
-
 __all__ = [
     "GraphDeferredRelationV1",
     "GraphEntityV1",
     "GraphPageReceiptV1",
     "GraphRelationV1",
     "GraphWritePageV1",
-    "GraphWritePortV1",
     "GraphWriteResultV1",
     "SemanticBindingV1",
 ]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, ClassVar, TypeVar
+from typing import Any, TypeVar
 from uuid import UUID
 
 from uuid6 import uuid7
@@ -43,29 +43,3 @@ class SystemRuntime:
         if timeout_seconds <= 0:
             raise TimeoutError("execution budget expired")
         return operation()
-
-
-class CeleryRuntime(SystemRuntime):
-    """Concrete production task/event transport; it never executes providers inline."""
-
-    TASK_NAMES: ClassVar[dict[str, str]] = {
-        "m03.validation": "layer1.m03.execute_validation",
-        "m03.discovery": "layer1.m03.execute_discovery",
-    }
-
-    def __init__(
-        self, celery: Any, metric_sink: Callable[[str, float, dict[str, str]], None]
-    ) -> None:
-        self._celery = celery
-        super().__init__(wake=self._wake_task, publish=self._publish_event, emit_metric=metric_sink)
-
-    def _wake_task(self, task: str, resource_id: UUID) -> None:
-        task_name = self.TASK_NAMES.get(task)
-        if task_name is None:
-            raise ValueError("unknown Layer 1 task")
-        self._celery.send_task(task_name, args=[str(resource_id)], queue="layer1.m03.runs.v1")
-
-    def _publish_event(self, event: dict[str, Any]) -> None:
-        self._celery.send_task(
-            "layer1.m03.publish_event", args=[event], queue="layer1.m03.events.v1"
-        )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class StrictContract(BaseModel):
@@ -35,14 +35,8 @@ class SafeErrorV1(StrictContract):
     safe_message: Annotated[str, StringConstraints(min_length=1, max_length=256)]
 
 
-class CounterV1(StrictContract):
-    port_call_count: int = Field(ge=0, le=1)
-    page_count: int = Field(ge=0, le=1)
-
-
 __all__ = [
     "ClassificationV1",
-    "CounterV1",
     "OrganizationId",
     "ReasonCode",
     "ReferenceId",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 Identifier = Annotated[str, Field(min_length=1, max_length=512)]
 OrganizationId = Annotated[str, Field(min_length=1, max_length=64)]
@@ -26,17 +26,6 @@ class UtcContract(StrictContract):
         return value.astimezone(UTC)
 
 
-class TraceContextV1(UtcContract):
-    request_id: str
-    correlation_id: str
-    deadline: datetime
-
-    @field_validator("deadline")
-    @classmethod
-    def deadline_is_utc(cls, value: datetime) -> datetime:
-        return cls.require_utc(value)
-
-
 __all__ = [
     "Identifier",
     "OrganizationId",
@@ -44,6 +33,5 @@ __all__ = [
     "SafeCode",
     "Sha256",
     "StrictContract",
-    "TraceContextV1",
     "UtcContract",
 ]

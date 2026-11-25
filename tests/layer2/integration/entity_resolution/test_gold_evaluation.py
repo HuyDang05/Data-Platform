@@ -21,7 +21,7 @@ def test_gold_split_must_not_leak_clusters() -> None:
 
 def test_curated_thesis_fixture_is_cluster_disjoint_and_checksum_bound() -> None:
     payload = json.loads(
-        Path("integration/layer2/fixtures/entity-resolution-gold-v1.json").read_text(
+        Path("tests/layer2/fixtures/gold/entity-resolution-gold-v1.json").read_text(
             encoding="utf-8"
         )
     )

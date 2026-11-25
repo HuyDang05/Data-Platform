@@ -3,19 +3,13 @@
 from __future__ import annotations
 
 import time
-from typing import Literal
 
-from neo4j import Driver
 from pydantic import SecretStr
 from redis import Redis
 from sqlalchemy import Engine, text
 
 from data_platform.foundation.application.ports.health import HealthProbeResult
 from data_platform.foundation.application.use_cases.check_migration import CheckMigration
-
-CatalogCapability = Literal[
-    "NOT_CONFIGURED", "NOT_MIGRATED", "WAITING_FOR_DEPENDENCY", "DEGRADED", "AVAILABLE"
-]
 
 
 def _duration_ms(started: float) -> int:
@@ -80,43 +74,3 @@ class RedisPingProbe:
         finally:
             client.close()
         return HealthProbeResult("up", _duration_ms(started))
-
-
-class Neo4jPingProbe:
-    """Run a bounded connectivity check and expose no URI, credentials, or driver detail."""
-
-    def __init__(self, driver: Driver | None, *, configured: bool) -> None:
-        self._driver = driver
-        self._configured = configured
-
-    def check(self) -> HealthProbeResult:
-        started = time.monotonic()
-        if not self._configured:
-            return HealthProbeResult("unknown", _duration_ms(started), "GRAPH_NOT_CONFIGURED")
-        if self._driver is None:
-            return HealthProbeResult("unknown", _duration_ms(started), "GRAPH_WAITING_FOR_L3_M04")
-        try:
-            self._driver.verify_connectivity()
-        except Exception:
-            return HealthProbeResult("down", _duration_ms(started), "GRAPH_UNAVAILABLE")
-        return HealthProbeResult("up", _duration_ms(started))
-
-
-def catalog_capability(
-    engine: Engine | None, *, configured: bool, migrated: bool
-) -> CatalogCapability:
-    """Return a sanitized M04 capability without leaking connection or schema details."""
-    if not configured:
-        return "NOT_CONFIGURED"
-    if not migrated:
-        return "NOT_MIGRATED"
-    if engine is None:
-        return "WAITING_FOR_DEPENDENCY"
-    started = time.monotonic()
-    try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-    except Exception:
-        return "DEGRADED"
-    _duration_ms(started)
-    return "AVAILABLE"

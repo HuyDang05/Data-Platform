@@ -13,8 +13,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-MATERIALIZATION_READER_CONTRACT = "data-platform.l2.m07.materialization-reader.v2"
-MATERIALIZATION_SCHEMA_VERSION = "2.0"
 MATERIALIZATION_CONSUMER = "L3-M02"
 MATERIALIZATION_PURPOSE = "MATERIALIZE_PUBLISHED_VECTOR_INDEX"
 MAX_PAGE_ITEMS = 500
@@ -155,8 +153,6 @@ def decode_cursor(cursor: str | None, binding: tuple[str, ...]) -> int:
 __all__ = [
     "MATERIALIZATION_CONSUMER",
     "MATERIALIZATION_PURPOSE",
-    "MATERIALIZATION_READER_CONTRACT",
-    "MATERIALIZATION_SCHEMA_VERSION",
     "MAX_PAGE_ITEMS",
     "Classification",
     "MaterializationAuthorizationV2",

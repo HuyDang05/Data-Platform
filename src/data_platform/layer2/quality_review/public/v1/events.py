@@ -8,12 +8,6 @@ from pydantic import Field
 
 from data_platform.layer2.contracts.v1.common import Sha256, StrictContract
 
-ManifestEventTypeV1 = Literal[
-    "layer2.artifact-manifest.published.v1",
-    "layer2.artifact-manifest.superseded.v1",
-    "layer2.artifact-manifest.revoked.v1",
-]
-
 
 def normalize_manifest_event_type(event_type: str) -> str:
     """Normalize the one historical M08 spelling at the public boundary."""
@@ -49,4 +43,4 @@ class M08EventEnvelopeV1(StrictContract):
     payload_checksum: Sha256
 
 
-__all__ = ["M08EventEnvelopeV1", "ManifestEventTypeV1", "normalize_manifest_event_type"]
+__all__ = ["M08EventEnvelopeV1", "normalize_manifest_event_type"]

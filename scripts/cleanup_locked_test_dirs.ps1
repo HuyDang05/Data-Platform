@@ -11,12 +11,12 @@ $ErrorActionPreference = "Continue"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 $rootPatterns = @(".p5-*", ".p7-*", ".pytest-*", ".pytest_cache", "pytest-*", ".tmp", "build",
-    "test-artifacts", ".mypy_cache", ".ruff_cache")
+    "test-artifacts", "artifacts", ".mypy_cache", ".ruff_cache")
 $targets = @()
 foreach ($pattern in $rootPatterns) {
     $targets += Get-ChildItem -LiteralPath $root -Force -Directory -Filter $pattern -ErrorAction SilentlyContinue
 }
-foreach ($sub in @(".runtime", "artifacts", "artifacts\f000")) {
+foreach ($sub in @(".runtime")) {
     $folder = Join-Path $root $sub
     if (Test-Path -LiteralPath $folder) {
         $targets += Get-ChildItem -LiteralPath $folder -Force -Directory -ErrorAction SilentlyContinue |

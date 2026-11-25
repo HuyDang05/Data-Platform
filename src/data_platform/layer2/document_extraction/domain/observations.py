@@ -32,13 +32,6 @@ class ExtractionObservation:
             raise ValueError("element count cannot be negative")
 
 
-SAFE_OBSERVATION_FIELDS = frozenset(ExtractionObservation.__dataclass_fields__)
-PROHIBITED_OBSERVATION_FIELDS = frozenset(
-    {"document_body", "content", "text", "credential", "token", "raw_path"}
-)
-
 __all__ = [
-    "PROHIBITED_OBSERVATION_FIELDS",
-    "SAFE_OBSERVATION_FIELDS",
     "ExtractionObservation",
 ]

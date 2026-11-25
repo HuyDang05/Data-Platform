@@ -45,7 +45,7 @@ Layer 3 and Layer 4 have no package yet.
 ## Layer 2 ownership and order
 
 The eight owners and dependency order are documented in
-[`integration/layer2/dependency-graph.md`](../../integration/layer2/dependency-graph.md):
+[`docs/integration/layer2/dependency-graph.md`](../integration/layer2/dependency-graph.md):
 M01 → M02/M03 → M04 → M05 → M06 → M07 (documents) → M08. The shared Layer 2 contracts contain
 only technical context, error and immutable reference conventions; business contracts remain
 module-owned.

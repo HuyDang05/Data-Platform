@@ -171,16 +171,6 @@ class SemanticArtifactLookupV1(Protocol):
     ) -> dict[str, Any]: ...
 
 
-class SemanticBatchReaderV1(Protocol):
-    def resolve(self, request: SemanticBatchReadRequestV1) -> SemanticBatchReferenceV1: ...
-
-    def read_page(self, request: SemanticBatchReadRequestV1) -> SemanticBatchPageV1: ...
-
-    def read_artifact(
-        self, request: SemanticArtifactReadRequestV1
-    ) -> SemanticArtifactReadResponseV1: ...
-
-
 __all__ = [
     "DispositionCountsV1",
     "ExactSemanticArtifactRefV1",
@@ -190,6 +180,5 @@ __all__ = [
     "SemanticArtifactReadResponseV1",
     "SemanticBatchPageV1",
     "SemanticBatchReadRequestV1",
-    "SemanticBatchReaderV1",
     "SemanticBatchReferenceV1",
 ]

@@ -75,7 +75,3 @@ class SourceManifest:
         if not self.current:
             raise InvalidTransition("a superseded manifest is immutable")
         return replace(self, current=False, superseded_at=at)
-
-
-def next_manifest_version(current: SourceManifest | None) -> int:
-    return 1 if current is None else current.version + 1

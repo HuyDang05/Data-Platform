@@ -172,12 +172,10 @@ release proof covering both live providers and restart/recovery, follow
 [layer1-live-acceptance.md](layer1-live-acceptance.md).
 
 After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
-the sole frontend root. A successful `npm run build` alone does not authorize that switch. Do not
-also mount `frontend/management-console`.
+the sole frontend root. A successful `npm run build` alone does not authorize that switch.
 
 ### Frontend rollback
 
-1. Stop serving `frontend/management-web-app/dist`.
-2. Select `frontend/management-console` as the single previous static root.
-3. Keep both directories; do not delete data, run a downgrade, or alter Layer 1 state.
-4. Record the rollback reason and failed L5-M02 evidence before resuming traffic.
+1. Stop serving `frontend/management-web-app/dist` and redeploy the previous web-app build.
+2. Do not delete data, run a downgrade, or alter Layer 1 state.
+3. Record the rollback reason and failed L5-M02 evidence before resuming traffic.

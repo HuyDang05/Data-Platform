@@ -245,15 +245,17 @@ def _prepare_secrets(config: ProfileConfig) -> None:
 
 def migration_check() -> dict[str, object]:
     """Verify every executable migration namespace and exact supported head."""
-    foundation = ScriptDirectory.from_config(Config(str(PROJECT_ROOT / "alembic.ini"))).get_heads()
+    foundation = ScriptDirectory.from_config(
+        Config(str(PROJECT_ROOT / "migrations" / "alembic.ini"))
+    ).get_heads()
     layer1 = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "alembic-layer1.ini"))
+        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer1.ini"))
     ).get_heads()
     layer2 = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "alembic-layer2.ini"))
+        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer2.ini"))
     ).get_heads()
     layer3_curated = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "alembic-layer3-curated.ini"))
+        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer3-curated.ini"))
     ).get_heads()
     ok = (
         foundation == [FOUNDATION_MIGRATION_HEAD]

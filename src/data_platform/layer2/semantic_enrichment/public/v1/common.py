@@ -1,7 +1,7 @@
 """Strict public primitives owned by L2-M06."""
 
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Self
 
 from pydantic import Field, model_validator
 
@@ -64,14 +64,7 @@ class SemanticPolicyBindingV1(StrictContract):
         return self
 
 
-ContractNameV1 = Literal[
-    "data-platform.l2.m06.semantic-artifact.v1",
-    "data-platform.l2.m06.conflict-record.v1",
-    "data-platform.l2.m06.semantic-batch-reference.v1",
-]
-
 __all__ = [
-    "ContractNameV1",
     "ExactRefV1",
     "ProtectedPayloadRefV1",
     "SemanticArtifactKind",

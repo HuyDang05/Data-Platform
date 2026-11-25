@@ -10,7 +10,7 @@ from data_platform.layer3.curated_store.infrastructure.db.models import Base
 
 @pytest.mark.integration
 def test_independent_head_and_repeatable_metadata_creation() -> None:
-    script = ScriptDirectory.from_config(Config("alembic-layer3-curated.ini"))
+    script = ScriptDirectory.from_config(Config("migrations/alembic-layer3-curated.ini"))
     assert script.get_heads() == ["l3m01_0004"]
     assert all(table.schema == "layer3_curated" for table in Base.metadata.tables.values())
     engine = create_engine("sqlite://")

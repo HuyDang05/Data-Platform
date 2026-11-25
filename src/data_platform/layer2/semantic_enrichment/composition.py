@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
 from uuid import uuid4
 
 from data_platform.layer2.semantic_enrichment.application.commands.apply_review import (
@@ -85,13 +84,7 @@ def build_semantic_enrichment_runtime(
     )
 
 
-def semantic_registry_of(runtime: Any) -> Any:
-    """The registry object (documents and current bindings) of a composed runtime."""
-    return runtime.registry
-
-
 __all__ = [
     "SemanticEnrichmentRuntime",
     "build_semantic_enrichment_runtime",
-    "semantic_registry_of",
 ]

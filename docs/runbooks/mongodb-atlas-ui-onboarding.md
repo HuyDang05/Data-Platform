@@ -48,7 +48,7 @@ continues in the worker. Provider failures are reported using safe codes such as
 
 ## Rollback
 
-Stop the new processes and select `frontend/management-console` as the single legacy frontend root.
+Stop the new processes and redeploy the previous management web-app build.
 Do not delete the encrypted credential directory, source rows or M03 run history. Rollback does not
 require changing Atlas credentials; revoke the Atlas database user separately only when the source
 must lose access.

@@ -83,26 +83,4 @@ def pack_units(units: tuple[AtomicUnit, ...], policy: ChunkPolicy) -> tuple[Pack
     return tuple(groups)
 
 
-def repack_bounded(
-    units: tuple[AtomicUnit, ...], policy: ChunkPolicy, exact_counts: tuple[int, ...]
-) -> tuple[PackedGroup, ...]:
-    if len(units) != len(exact_counts):
-        raise ValueError("exact token counts must match units")
-    rewritten = tuple(
-        AtomicUnit(
-            item.unit_id,
-            item.kind,
-            item.text,
-            count,
-            item.spans,
-            item.dependency_ids,
-            item.important,
-        )
-        for item, count in zip(units, exact_counts, strict=True)
-    )
-    # The caller computes exact rendered counts between passes; this function is
-    # deliberately one deterministic second pass, never an unbounded loop.
-    return pack_units(rewritten, policy)
-
-
-__all__ = ["PackedGroup", "pack_units", "repack_bounded"]
+__all__ = ["PackedGroup", "pack_units"]

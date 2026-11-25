@@ -10,9 +10,7 @@ from data_platform.layer2.cleaning_normalization.public.v1 import (
 )
 from data_platform.layer2.cleaning_normalization.public.v2 import (
     NormalizationBatchPageV2,
-    NormalizationBatchReaderV2,
     NormalizationBatchReadRequestV2,
-    NormalizationBatchReferenceResolverV2,
     NormalizationBatchReferenceV2,
     NormalizationBatchResolveRequestV2,
     OutputKindCountV2,
@@ -29,31 +27,6 @@ from data_platform.layer2.entity_resolution.public.v2 import (
     UpstreamEntityRelationRefV2,
 )
 from data_platform.layer2.processing_workflow.public.v2.references import ExactRefV1
-
-
-class NormalizationPublicAdapter:
-    def __init__(
-        self, resolver: NormalizationBatchReferenceResolverV2, reader: NormalizationBatchReaderV2
-    ) -> None:
-        self._resolver, self._reader = resolver, reader
-
-    def resolve(self, request: NormalizationBatchResolveRequestV2) -> NormalizationBatchReferenceV2:
-        value = self._resolver.resolve(request)
-        if (
-            value.organization_id != request.organization_id
-            or value.root_checksum != request.root_checksum
-        ):
-            raise ValueError("normalization batch binding mismatch")
-        return value
-
-    def read_page(self, request: NormalizationBatchReadRequestV2) -> NormalizationBatchPageV2:
-        value = self._reader.read_page(request)
-        if (
-            value.organization_id != request.organization_id
-            or value.root_checksum != request.root_checksum
-        ):
-            raise ValueError("normalization page binding mismatch")
-        return value
 
 
 class EntityPublicAdapter:
@@ -158,4 +131,4 @@ class NormalizationV1Bridge:
         )
 
 
-__all__ = ["EntityPublicAdapter", "NormalizationPublicAdapter", "NormalizationV1Bridge"]
+__all__ = ["EntityPublicAdapter", "NormalizationV1Bridge"]

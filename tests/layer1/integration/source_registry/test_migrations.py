@@ -9,7 +9,7 @@ pytestmark = pytest.mark.integration
 
 def test_m01_revision_is_reversible_and_isolated() -> None:
     revision = Path("migrations/layer1/versions/l1m01_0001_source_registry.py").read_text()
-    config = Path("alembic-layer1.ini").read_text()
+    config = Path("migrations/alembic-layer1.ini").read_text()
 
     assert 'revision: str = "l1m01_0001"' in revision
     assert 'branch_labels: str | Sequence[str] | None = ("l1_m01",)' in revision
@@ -20,8 +20,8 @@ def test_m01_revision_is_reversible_and_isolated() -> None:
 
 
 def test_foundation_and_layer1_heads_remain_separate() -> None:
-    foundation = Path("alembic.ini").read_text()
-    layer1 = Path("alembic-layer1.ini").read_text()
-    assert "migrations/versions" in foundation
-    assert "migrations/layer1" in layer1
+    foundation = Path("migrations/alembic.ini").read_text()
+    layer1 = Path("migrations/alembic-layer1.ini").read_text()
+    assert "%(here)s/versions" in foundation
+    assert "%(here)s/layer1" in layer1
     assert foundation != layer1

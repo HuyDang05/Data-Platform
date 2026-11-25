@@ -68,73 +68,9 @@ class VectorMaterializationDispatcher:
         return self._submit(route_message)
 
 
-class GraphMaterializationDispatcher:
-    """Send only exact M04 graph routes for M05/M06 to the M03 worker."""
-
-    def __init__(self, submit: Callable[[Mapping[str, object]], object]) -> None:
-        self._submit = submit
-
-    def dispatch(self, route_message: Mapping[str, object]) -> object:
-        group = str(route_message.get("group"))
-        producer = route_message.get("producer_module")
-        allowed = {
-            "ENTITY_RESOLUTION": "L2-M05",
-            "SEMANTIC_ENRICHMENT": "L2-M06",
-        }
-        if allowed.get(group) != producer:
-            raise ValueError("only exact M05/M06 graph routes go to L3-M03")
-        required = {
-            "organization_id",
-            "route_id",
-            "scope_key",
-            "manifest_id",
-            "manifest_version",
-            "manifest_checksum",
-            "artifact_id",
-            "artifact_version",
-            "artifact_checksum",
-            "owner_root",
-            "reference_receipt_id",
-            "reference_receipt_checksum",
-        }
-        if any(route_message.get(name) is None for name in required):
-            raise ValueError("graph route is not exact")
-        return self._submit(route_message)
-
-
-class MetadataAuthorityRouter:
-    """Route exact M04 decisions to one of the existing M01/M02/M03 materializers.
-
-    M04 owns scheduling and checkpoints only. It deliberately has no storage writer of its own.
-    """
-
-    def __init__(
-        self,
-        *,
-        curated: Callable[[Mapping[str, object]], object],
-        vector: Callable[[Mapping[str, object]], object],
-        graph: Callable[[Mapping[str, object]], object],
-    ) -> None:
-        self._curated = curated
-        self._vector = vector
-        self._graph = graph
-
-    def dispatch(self, route_message: Mapping[str, object]) -> object:
-        target = route_message.get("target_module")
-        if target == "L3-M01":
-            return self._curated(route_message)
-        if target == "L3-M02":
-            return self._vector(route_message)
-        if target == "L3-M03":
-            return self._graph(route_message)
-        raise ValueError("M04 route must target exactly one existing Layer 3 materializer")
-
-
 __all__ = [
     "VECTOR_GROUPS",
-    "GraphMaterializationDispatcher",
     "MaterializationRouter",
-    "MetadataAuthorityRouter",
     "VectorMaterializationDispatcher",
     "owning_module",
 ]

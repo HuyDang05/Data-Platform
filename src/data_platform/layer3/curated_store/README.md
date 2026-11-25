@@ -27,7 +27,7 @@ current-head ownership.
 
 ## Migration and roles
 
-Use the independent configuration `alembic-layer3-curated.ini`. Head `l3m01_0001` creates the
+Use the independent configuration `migrations/alembic-layer3-curated.ini`. Head `l3m01_0001` creates the
 `layer3_curated` schema, constraints, indexes, safe projections and module roles. Only the migration
 role owns DDL, the writer receives bounded DML, and Layer 4 receives safe read projection access.
 Never point migration or grant tests at a shared Supabase project; use an isolated PostgreSQL
@@ -42,7 +42,7 @@ must match. For an incident, stop that queue, leave existing rows intact, correc
 migration/manifest version and resume from L3-M04's last durable page receipt. Destructive downgrade
 or deletion of historical memberships is not supported.
 
-Verification commands and sanitized results live in `integration/layer3/evidence/CP03`. Current
+Checkpoint status is tracked in `docs/integration/layer3/checkpoints.md`. Current
 limitations are: no isolated PostgreSQL evidence, no L3-M04 runtime, no Layer 4 consumer, no full
 Quang Huy volume run, and full-repo coverage below 85%. Therefore M01 remains DRAFT and L3-CP03 is
 BLOCKED even though all 52 local L3 tests pass.

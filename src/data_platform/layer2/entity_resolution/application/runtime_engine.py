@@ -142,18 +142,6 @@ def _normalize_mention(value: str, normalization: str) -> str:
     return value
 
 
-def _profile_payload(profile: RuntimeProfile) -> bytes:
-    return json.dumps(
-        {
-            "values": profile.values,
-            "states": profile.states,
-            "evidence": profile.evidence,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode()
-
-
 def _availability(left_state: str | None, right_state: str | None) -> FeatureAvailability:
     states = {left_state, right_state}
     if FieldState.REDACTED.value in states:

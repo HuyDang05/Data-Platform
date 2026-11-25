@@ -132,11 +132,6 @@ class BsonValueV1(StrictContract):
         return self
 
 
-class DigestV1(StrictContract):
-    algorithm: Literal["SHA-256"] = "SHA-256"
-    value: Sha256
-
-
 def utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("datetime must be timezone-aware")
@@ -151,7 +146,6 @@ __all__ = [
     "BsonEntryV1",
     "BsonTag",
     "BsonValueV1",
-    "DigestV1",
     "ProviderObservationV1",
     "SourceBindingV1",
     "utc",

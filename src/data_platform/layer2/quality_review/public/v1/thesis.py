@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
-ModuleName = Literal["L2-M02", "L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M07"]
 UnitKind = Literal["DOCUMENT", "RECORDS"]
 
 

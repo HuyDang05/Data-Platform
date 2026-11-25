@@ -18,8 +18,6 @@ from .application.queries.read_results import ReadChunkingResults
 from .application.queries.search_chunks import SearchChunks
 from .infrastructure.materialization_reader import build_materialization_reader
 from .infrastructure.policy_catalog import StaticM07PolicyCatalog
-from .infrastructure.profile_registry import ProfileRegistration, ProfileRegistry
-from .infrastructure.tokenizer import FakeTokenizer
 from .infrastructure.tokenizer.unicode_word import UnicodeWordTokenizer
 from .infrastructure.upstream import NormalizationChunkingAdapter, SemanticBatchAdapter
 from .ports.pipeline import DenseEncoderPort, PolicyCatalogPort, StoreUnitOfWorkFactory
@@ -34,22 +32,6 @@ class M07Composition:
     registry: M07RegistryV1
     tokenizer: Any
     exact_contracts_composed: bool
-
-
-def compose_m07(
-    *,
-    handlers: dict[str, Any] | None = None,
-    registrations: tuple[ProfileRegistration, ...] = (),
-    tokenizer: Any | None = None,
-    exact_contracts_composed: bool = False,
-) -> M07Composition:
-    registry = ProfileRegistry(registrations)
-    return M07Composition(
-        M07ServiceV1(**(handlers or {})),
-        M07RegistryV1(registry),
-        tokenizer or FakeTokenizer(),
-        exact_contracts_composed,
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,5 +127,4 @@ __all__ = [
     "ChunkingEmbeddingRuntime",
     "M07Composition",
     "build_chunking_embedding_runtime",
-    "compose_m07",
 ]

@@ -33,11 +33,5 @@ class SourceRegistryPort(Protocol):
     ) -> OperationalSourceConfigV1: ...
 
 
-class OperationalSourceRegistryPort(Protocol):
-    def operational_config(
-        self, source_id: UUID, config_version_id: UUID
-    ) -> OperationalSourceConfigV1: ...
-
-
 class SourcePublicationParticipant(Protocol):
     def prepare(self, fact: M03PublicationFactV1, transaction: object) -> object: ...

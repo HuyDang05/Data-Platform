@@ -1,7 +1,7 @@
 # System overview (current state)
 
 Updated: 2026-11-20. This page describes what the code does today. Specifications under `specs/`
-and dated reports under `integration/*/evidence/` record the design or state at the time they were
+and the per-layer registries under `docs/integration/` record the design at the time they were
 written; when they disagree with this page, the code and this page win.
 
 ## 1. Layers and owners

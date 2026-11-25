@@ -17,37 +17,6 @@ RETURN p.page_checksum AS page_checksum, p.graph_root AS graph_root,
        p.accepted_count AS accepted_count
 """
 
-UPSERT_ENTITY = """
-MERGE (e:GraphEntity {organization_id: $organization_id, stable_id: $stable_id})
-ON CREATE SET e.entity_type = $entity_type
-WITH e WHERE e.entity_type = $entity_type
-MERGE (v:GraphEntityVersion {organization_id: $organization_id, stable_id: $stable_id,
-      snapshot_id: $snapshot_id, snapshot_version: $snapshot_version,
-      snapshot_checksum: $snapshot_checksum})
-ON CREATE SET v.materialized_checksum = $materialized_checksum,
-              v.evidence_root = $evidence_root,
-              v.evidence_reference_ids = $evidence_reference_ids
-MERGE (e)-[:HAS_VERSION]->(v)
-RETURN v.snapshot_checksum AS checksum
-"""
-
-UPSERT_RELATION = """
-MATCH (source:GraphEntity {organization_id: $organization_id, stable_id: $source_stable_id})
-MATCH (target:GraphEntity {organization_id: $organization_id, stable_id: $target_stable_id})
-MERGE (r:GraphRelationIdentity {organization_id: $organization_id, relation_id: $relation_id})
-ON CREATE SET r.relation_type = $relation_type, r.source_stable_id = $source_stable_id,
-              r.target_stable_id = $target_stable_id
-MERGE (rv:GraphRelationVersion {organization_id: $organization_id,
-      relation_id: $relation_id, relation_version: $relation_version,
-      relation_checksum: $relation_checksum})
-ON CREATE SET rv.materialized_checksum = $materialized_checksum,
-              rv.evidence_root = $evidence_root,
-              rv.evidence_reference_ids = $evidence_reference_ids
-MERGE (r)-[:HAS_VERSION]->(rv)
-MERGE (rv)-[:SOURCE]->(source)
-MERGE (rv)-[:TARGET]->(target)
-RETURN rv.relation_checksum AS checksum
-"""
 
 UPSERT_MANIFEST = """
 MERGE (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
@@ -56,17 +25,6 @@ MERGE (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key
 RETURN m.manifest_checksum AS checksum
 """
 
-UPSERT_MEMBERSHIP = """
-MATCH (m:GraphManifest {organization_id: $organization_id, scope_key: $scope_key,
-      manifest_id: $manifest_id, manifest_version: $manifest_version,
-      manifest_checksum: $manifest_checksum})
-MERGE (membership:GraphMembership {organization_id: $organization_id,
-      scope_key: $scope_key, manifest_id: $manifest_id, object_key: $object_key})
-ON CREATE SET membership.object_kind = $object_kind, membership.state = 'MATERIALIZED',
-              membership.object_checksum = $object_checksum
-MERGE (m)-[:CONTAINS]->(membership)
-RETURN membership.object_checksum AS checksum
-"""
 
 # --- Batched page writes ------------------------------------------------------------------
 # One page is written with a handful of UNWIND statements instead of one round trip per
@@ -417,11 +375,8 @@ __all__ = [
     "REVOKE_MEMBERSHIPS",
     "UPSERT_DEFERRED_RELATIONS",
     "UPSERT_ENTITIES",
-    "UPSERT_ENTITY",
     "UPSERT_MANIFEST",
-    "UPSERT_MEMBERSHIP",
     "UPSERT_MEMBERSHIPS",
-    "UPSERT_RELATION",
     "UPSERT_RELATIONS",
     "WRITE_PAGE_RECEIPT",
     "WRITE_VISIBILITY_COMMAND",

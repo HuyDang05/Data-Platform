@@ -12,7 +12,13 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
-.pytest_cache/
+.pytest*/
+pytest-*/
+.p[0-9]-*/
+.tmp/
+.runtime/
+build/
+frontend/
 .mypy_cache/
 .ruff_cache/
 .coverage*
@@ -26,7 +32,6 @@ artifacts/
 specs/
 docs/
 tests/
-datasets/
 infra/
 scripts/
 compose*.yml

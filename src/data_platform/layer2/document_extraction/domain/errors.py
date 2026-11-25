@@ -43,30 +43,7 @@ class CheckpointMismatch(ExtractionError):
         super().__init__("L2-M03-CHECKPOINT-MISMATCH")
 
 
-STABLE_FAILURES = frozenset(
-    {
-        "L2-M03-BINDING-MISMATCH",
-        "L2-M03-REFERENCE-INACTIVE",
-        "L2-M03-IMMUTABLE-EVIDENCE-MISSING",
-        "L2-M03-FILE-CHANGED",
-        "L2-M03-UNSUPPORTED-FILE",
-        "L2-M03-SIGNATURE-MISMATCH",
-        "L2-M03-EMPTY-FILE",
-        "L2-M03-OCR-NOT-AVAILABLE",
-        "L2-M03-ENCRYPTED-FILE",
-        "L2-M03-CORRUPT-FILE",
-        "L2-M03-ENCODING-ERROR",
-        "L2-M03-ZIP-BOMB",
-        "L2-M03-MALFORMED-XML",
-        "L2-M03-LIMIT-EXCEEDED",
-        "L2-M03-PARSER-TIMEOUT",
-        "L2-M03-CHECKPOINT-MISMATCH",
-        "L2-M03-DEADLINE-EXCEEDED",
-    }
-)
-
 __all__ = [
-    "STABLE_FAILURES",
     "BindingMismatch",
     "CheckpointMismatch",
     "ExtractionError",

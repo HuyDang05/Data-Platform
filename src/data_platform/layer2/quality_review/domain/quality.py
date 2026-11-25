@@ -48,10 +48,4 @@ def decide_gate(
     return GateOutcome(GateDecision.PASS, ("QUALITY_PASS",))
 
 
-def can_adjudicate(result: RuleResult) -> bool:
-    return result.rule.waiver_policy == WaiverPolicy.AUTHORIZED_REVIEW and bool(
-        result.evidence_refs
-    )
-
-
-__all__ = ["GateDecision", "GateOutcome", "can_adjudicate", "decide_gate"]
+__all__ = ["GateDecision", "GateOutcome", "decide_gate"]

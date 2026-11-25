@@ -30,7 +30,7 @@
 src/data_platform/[layer]/[module]/
 tests/[layer]/[test-type]/
 specs/[module-id]/
-integration/[layer]/
+docs/integration/[layer]/
 ```
 
 ## Design artifacts

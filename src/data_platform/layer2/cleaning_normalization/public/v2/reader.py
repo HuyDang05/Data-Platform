@@ -73,14 +73,9 @@ class ChunkingInputPageV2(StrictContract):
     page_checksum: Sha256
 
 
-class ChunkingInputReaderV2(Protocol):
-    def read_chunking_page(self, request: ChunkingInputReadRequestV2) -> ChunkingInputPageV2: ...
-
-
 __all__ = [
     "ChunkingInputPageV2",
     "ChunkingInputReadRequestV2",
-    "ChunkingInputReaderV2",
     "EvidenceReaderV1",
     "NormalizationBatchReadRequestV2",
     "NormalizationBatchReaderV2",

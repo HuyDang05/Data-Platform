@@ -1,1 +1,0 @@
-"""Protocol-only semantic fixtures."""

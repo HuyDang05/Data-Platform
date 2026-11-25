@@ -21,11 +21,11 @@ VERSIONS = Path("migrations/layer3/vector/versions")
 
 @pytest.mark.integration
 def test_independent_ordered_chain_and_version_table() -> None:
-    script = ScriptDirectory.from_config(Config("alembic-layer3-vector.ini"))
+    script = ScriptDirectory.from_config(Config("migrations/alembic-layer3-vector.ini"))
     assert script.get_heads() == ["l3m02_0004"]
     chain = [revision.revision for revision in script.walk_revisions()]
     assert chain == ["l3m02_0004", "l3m02_0003", "l3m02_0002", "l3m02_0001"]
-    ini = Path("alembic-layer3-vector.ini").read_text(encoding="utf-8")
+    ini = Path("migrations/alembic-layer3-vector.ini").read_text(encoding="utf-8")
     assert "version_table = alembic_version_l3_m02" in ini
     assert "version_table_schema = layer3_vector" in ini
     assert all(table.schema == "layer3_vector" for table in metadata.tables.values())

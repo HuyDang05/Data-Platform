@@ -37,7 +37,7 @@ EVENTS = (
     / "examples"
     / "event-envelope-v1.json"
 )
-FIXTURE_ROOT = Path(__file__).resolve().parents[3] / "integration" / "layer1" / "fixtures"
+FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures"
 ASSET_EXAMPLE = EVENTS.parent / "asset-read-boundary-v1.json"
 
 

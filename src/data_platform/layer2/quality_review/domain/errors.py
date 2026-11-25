@@ -13,10 +13,6 @@ class StaleReviewError(M08Error):
     code = "L2-REVIEW-STALE"
 
 
-class UnauthorizedError(M08Error):
-    code = "L2-REVIEW-UNAUTHORIZED"
-
-
 class QualityConfigurationError(M08Error):
     code = "L2-QUALITY-CONFIGURATION-ERROR"
 
@@ -41,5 +37,4 @@ __all__ = [
     "QualityTechnicalError",
     "ReworkLimitError",
     "StaleReviewError",
-    "UnauthorizedError",
 ]

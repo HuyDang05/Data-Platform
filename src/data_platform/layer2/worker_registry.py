@@ -46,44 +46,6 @@ M08_QUALITY_WORKER_ROUTE = StepWorkerRoute(
 )
 
 
-def semantic_worker_route(*, exact_contracts_composed: bool) -> StepWorkerRoute | None:
-    """Expose M06 only after its exact upstream and registry adapters are composed."""
-    return M06_SEMANTIC_WORKER_ROUTE if exact_contracts_composed else None
-
-
-def chunking_worker_route(
-    *, exact_contracts_composed: bool, profile_available: bool, required_adapters_composed: bool
-) -> StepWorkerRoute | None:
-    """Expose M07 only when contracts, exact profile and adapters are ready."""
-    return (
-        M07_CHUNKING_WORKER_ROUTE
-        if all((exact_contracts_composed, profile_available, required_adapters_composed))
-        else None
-    )
-
-
-def quality_worker_route(
-    *,
-    exact_contracts_composed: bool,
-    rule_bundle_available: bool,
-    publication_bridge_available: bool,
-    required_adapters_composed: bool,
-) -> StepWorkerRoute | None:
-    """Expose M08 only after exact rules, adapters and final bridge are composed."""
-    return (
-        M08_QUALITY_WORKER_ROUTE
-        if all(
-            (
-                exact_contracts_composed,
-                rule_bundle_available,
-                publication_bridge_available,
-                required_adapters_composed,
-            )
-        )
-        else None
-    )
-
-
 BASE_LAYER2_STEP_WORKER_ROUTES: dict[str, StepWorkerRoute] = {
     "L2-M03": StepWorkerRoute(
         "L2-M03",
@@ -161,9 +123,6 @@ __all__ = [
     "M07_CHUNKING_WORKER_ROUTE",
     "M08_QUALITY_WORKER_ROUTE",
     "StepWorkerRoute",
-    "chunking_worker_route",
     "configured_step_worker_routes",
-    "quality_worker_route",
     "register_layer2_step_workers",
-    "semantic_worker_route",
 ]

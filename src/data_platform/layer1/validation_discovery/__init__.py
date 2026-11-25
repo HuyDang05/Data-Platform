@@ -13,10 +13,7 @@ from .contracts.v1 import (
     ValidationResultV1,
 )
 
-PUBLIC_MODULE = "L1-M03"
-
 __all__ = [
-    "PUBLIC_MODULE",
     "ConnectorReadReferenceV1",
     "DiscoveryResultV1",
     "ObservedHealthV1",

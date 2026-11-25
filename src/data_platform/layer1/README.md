@@ -22,6 +22,5 @@ routers, workers, migrations, management projections and provider runtime factor
 is capability-gated: a connector can be visible without being enabled for source creation or live
 execution. MongoDB and Google Drive have exact adapter bindings; other connector states come from
 the runtime catalog. Production completion still requires owner-supplied provider, restart,
-security and recovery evidence. Historical P0 inventories under `integration/layer1` describe the
-state at their recorded checkpoint and are not the current implementation status.
+security and recovery evidence.
 

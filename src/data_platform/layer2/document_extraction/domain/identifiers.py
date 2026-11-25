@@ -30,10 +30,6 @@ def source_binding_id(value: Mapping[str, object]) -> str:
     return digest(DOMAINS["source"], value)
 
 
-def raw_file_id(value: Mapping[str, object]) -> str:
-    return digest(DOMAINS["raw"], value)
-
-
 def parser_policy_id(value: Mapping[str, object]) -> str:
     return digest(DOMAINS["parser"], value)
 
@@ -69,7 +65,6 @@ __all__ = [
     "element_id",
     "locator_id",
     "parser_policy_id",
-    "raw_file_id",
     "root_checksum",
     "source_binding_id",
     "status_id",

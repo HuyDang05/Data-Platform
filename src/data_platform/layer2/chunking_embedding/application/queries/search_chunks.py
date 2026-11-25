@@ -8,7 +8,6 @@ scores only; vectors never leave M07.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from typing import Any
 
 from ...domain.lexical import (
@@ -261,12 +260,4 @@ class SearchChunks:
         )
 
 
-def search_hit_rows(
-    result: ChunkSearchResultV1, load: Callable[[list[str]], dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Hits joined with their chunk text projection (for read models)."""
-    rows = load([hit.chunk_id for hit in result.hits])
-    return [{**hit.model_dump(mode="json"), "chunk": rows.get(hit.chunk_id)} for hit in result.hits]
-
-
-__all__ = ["RRF_K", "SearchChunks", "search_hit_rows"]
+__all__ = ["RRF_K", "SearchChunks"]

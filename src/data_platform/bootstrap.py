@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import threading
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -1860,7 +1861,9 @@ def _worker_arguments(
 
 
 def _scheduler_arguments() -> list[str]:
-    return ["beat", "--loglevel=INFO"]
+    # Keep Celery beat's local state file out of the working directory (repo root in dev).
+    schedule = Path(tempfile.gettempdir()) / "data-platform-celerybeat-schedule"
+    return ["beat", "--loglevel=INFO", f"--schedule={schedule}"]
 
 
 def _print_platform_error(error: PlatformError) -> None:

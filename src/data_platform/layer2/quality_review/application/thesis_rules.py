@@ -29,7 +29,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from hashlib import sha256
@@ -1118,9 +1118,6 @@ def qr018_derived_values(doc: DocumentInputV1, context: RunContextV1) -> RuleOut
         measures={**dict(checked), "unverified_formulas": unverified},
         empty_proof="NO_DERIVED_VALUES",
     )
-
-
-DocumentRule = Callable[..., RuleOutcome]
 
 
 def evaluate_document(

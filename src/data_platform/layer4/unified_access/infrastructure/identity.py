@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
 
 from fastapi import Request
 from fastapi.security import HTTPAuthorizationCredentials
@@ -15,13 +14,6 @@ from data_platform.shared.kernel.errors import PlatformError
 
 from ..domain.errors import AccessDenied
 from ..domain.requests import VerifiedPrincipal
-
-
-class ServerIdentity(Protocol):
-    principal_id: str
-    organization_id: str
-    roles: tuple[str, ...]
-    scopes: tuple[str, ...]
 
 
 class RequestContextIdentityAdapter:
@@ -93,7 +85,6 @@ class UnifiedAccessPrincipalMiddleware(BaseHTTPMiddleware):
 
 __all__ = [
     "RequestContextIdentityAdapter",
-    "ServerIdentity",
     "ServerVerifiedPrincipal",
     "UnifiedAccessPrincipalMiddleware",
 ]

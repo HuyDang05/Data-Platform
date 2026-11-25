@@ -12,13 +12,6 @@ DATA_OWNER = "DATA_OWNER"
 INTEGRATION_WRITE = "integration:write"
 
 
-def require_same_organization(context: AccessContext, organization_id: str) -> None:
-    if context.organization_id != organization_id:
-        raise SourceRegistryError(
-            "L1-FORBIDDEN", "action is not authorized", status=403, safe_details={"scope": "denied"}
-        )
-
-
 def require_write(context: AccessContext) -> None:
     if not context.roles.intersection({PLATFORM_ADMIN, INTEGRATION_ENGINEER, INTEGRATION_WRITE}):
         raise SourceRegistryError("L1-FORBIDDEN", "action is not authorized", status=403)

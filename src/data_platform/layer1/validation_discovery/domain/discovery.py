@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .errors import BudgetExceeded, CorruptReplay, SnapshotMismatch
-from .values import ExecutionBudget, RunSnapshot
+from .errors import BudgetExceeded, CorruptReplay
+from .values import ExecutionBudget
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,12 +72,3 @@ class DiscoveryCheckpoint:
             cursor=cursor,
             cursor_checksum=cursor_checksum,
         )
-
-
-def require_resume_snapshot(original: RunSnapshot, current: RunSnapshot) -> None:
-    try:
-        original.require_same(current)
-    except SnapshotMismatch as error:
-        raise SnapshotMismatch(
-            "partial discovery cannot resume against a changed snapshot"
-        ) from error

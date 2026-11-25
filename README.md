@@ -1,55 +1,42 @@
 # Data Platform
 
-A capability-gated data platform built as a modular monolith. Layer 1 registers and discovers
-sources (MongoDB Atlas, Google Drive); Layer 2 processes the published assets through eight modules
-(M01-M08) into normalized records, resolved entities, semantic results, chunks/embeddings and an
-M08 quality-checked publication manifest; Layer 5 is the management gateway and React console.
-Layers 3 (serving stores) and 4 (serving APIs) are not started yet.
+A capability-gated data platform built as a modular monolith:
+
+* **Layer 1** registers and discovers sources (MongoDB Atlas, Google Drive).
+* **Layer 2** processes published assets through eight modules (M01-M08) into normalized records,
+  resolved entities, semantic results, chunks/embeddings and an M08 quality-checked publication
+  manifest.
+* **Layer 3** materializes M08 manifests into serving stores (curated store, vector index, knowledge
+  graph, metadata/lineage catalog).
+* **Layer 4** serves retrieval (planner, structured/semantic/graph/lineage retrievers, evidence
+  composer) behind one unified access API with policy enforcement.
+* **Layer 5** is the management gateway and the React console.
 
 Start with [docs/architecture/system-overview.md](docs/architecture/system-overview.md) for the
-current end-to-end design, and [docs/module-status.md](docs/module-status.md) for the per-module
-status. The machine-readable status is `GET /api/management/v1/layer2/capabilities`.
+end-to-end design and [docs/module-status.md](docs/module-status.md) for per-module status. The
+machine-readable status is `GET /api/management/v1/layer2/capabilities`.
 
-## Status (2026-11-20)
-
-* **Layer 1** — M01 source registry, M02 connector adapters, M03 validation & discovery are
-  implemented. MongoDB Atlas and Google Drive have exact adapter bindings and run in the development
-  profile (Google Drive stays disabled by default outside development/test). The other connectors
-  are BETA/view-only or catalog-only. CP03-v2 live acceptance is still NOT PASS
-  (`LAYER1_PENDING_COMPLETION`).
-* **Layer 2** — M01-M08 are implemented and run end to end in the development composition (policy
-  `thesis-m01-m08-v1`, M06/M07/M08 behind manual gates). Real runs on the thesis dataset: MongoDB
-  (10 collections, 57 360 records) → manifest COMPLETE; Google Drive (120 PDFs) → manifest PARTIAL
-  with results waiting for human review. Production profiles and live acceptance are pending.
-* **Layer 5** — management gateway (`/api/management/v1`) and React console
-  (`frontend/management-web-app`) cover Layer 1 management and every Layer 2 module.
-
-## Repository shape
+## Repository layout
 
 ```text
 src/data_platform/
-├── foundation/        # configuration, health, migrations, audit, smoke diagnostics
-├── shared/            # stable kernel, contracts, observability
-├── layer1/            # source registry, connector adapters, validation/discovery, management runtime
-├── layer2/            # processing modules M01-M08 + shared publication/object store
-│   ├── processing_workflow/        # M01 orchestrator
-│   ├── database_api_mcp_ingestion/ # M02 record ingestion (MongoDB route)
-│   ├── document_extraction/        # M03 PDF/DOCX/TXT extraction
-│   ├── cleaning_normalization/     # M04
-│   ├── entity_resolution/          # M05
-│   ├── semantic_enrichment/        # M06
-│   ├── chunking_embedding/         # M07
-│   ├── quality_review/             # M08
-│   ├── publication/                # shared object store, encryption, V3 publication port
-│   ├── runtime_executors.py        # M01 step adapters for M02-M08
-│   └── quality_inputs.py           # M08 input reader over the public readers
-├── layer5/management_gateway/      # browser-safe FastAPI gateway
-└── bootstrap.py       # composition root (api / worker / migrate / scheduler)
-frontend/management-web-app/        # React 19 + Ant Design console
-migrations/            # foundation, layer1 and layer2 Alembic chains
-specs/                 # module specifications (design-time, see specs/README.md)
-integration/           # contract registries, checkpoints, dated evidence
-docs/                  # architecture, runbooks, status, ADRs
+├── bootstrap.py       # composition root: api / worker / migrate / scheduler
+├── foundation/        # configuration, health, migrations runner, audit, smoke diagnostics
+├── shared/            # stable kernel, shared contracts, observability
+├── layer1/            # source registry, connector adapters, validation/discovery
+├── layer2/            # processing modules M01-M08 + publication/object store
+├── layer3/            # curated_store, vector_index, knowledge_graph, metadata_lineage
+├── layer4/            # retrieval_planner, *_retriever, context_evidence_composer,
+│                      # access_policy, unified_access, wiring
+└── layer5/management_gateway/   # browser-safe FastAPI gateway
+frontend/management-web-app/     # React 19 + Ant Design console
+migrations/            # Alembic chains (one alembic-*.ini per chain) + layer3 graph migrations
+config/                # runtime policy files (Layer 4 access policy)
+infra/compose.yml      # containerized foundation profile
+scripts/               # developer/ops entry points (see below)
+tests/                 # tests/<foundation|layerN>/<unit|contract|integration|security|e2e|...>
+specs/                 # module specifications (speckit, design-time)
+docs/                  # architecture, ADRs, runbooks, per-layer contract registries/checkpoints
 ```
 
 ## Local commands
@@ -80,9 +67,19 @@ and environment overrides, and
 [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md) for the operator
 flow (Layer 1 publish → Layer 2 run to M04 → M05 cohort → M06 → M07 → M08).
 
-Useful scripts: `scripts/m06_model_check.py` (Gemini configuration check),
-`scripts/preflight_layer2_models.py` (M07 dense model files), `scripts/reset_operational_data.py`
-(explicit operational data reset), `scripts/verify_contracts.py` (contract registry).
+Scripts:
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/dev.py` | doctor / quality / verify / Docker profile up-down |
+| `scripts/dev_management.py` | full local runtime (migrate, API, workers, scheduler, console) |
+| `scripts/check_architecture.py`, `scripts/verify_contracts.py` | quality gates |
+| `scripts/m06_model_check.py`, `scripts/preflight_layer2_models.py` | model configuration checks |
+| `scripts/reset_operational_data.py` | explicit operational data reset |
+| `scripts/offload_m04_batch_pages.py`, `scripts/backfill_l3m01_lookup_keys.py` | one-time data upgrades |
+| `scripts/generate_wave1_contracts.py`, `scripts/l3_m02_contract_examples.py` | regenerate contract examples under `specs/` |
+| `scripts/run_management_gateway_preview.py` | dependency-free gateway for the console E2E tests |
+| `scripts/cleanup_locked_test_dirs.ps1` | remove leftover locked temp directories (run as Administrator) |
 
 ## Quality contract
 
@@ -103,6 +100,3 @@ See [docs/architecture/boundaries.md](docs/architecture/boundaries.md).
 
 * **Layer 2 Wave 4 production-like profile** — durability, reconciliation, retention and
   backup/restore drill: [docs/runbooks/layer2-wave4-production-like.md](docs/runbooks/layer2-wave4-production-like.md).
-* **Demo console** (`scripts/dev_local.py`, `scripts/demo_smoke.py`) — the earlier single-page demo
-  that registers the operational PostgreSQL as a source and reads only `information_schema`
-  metadata. It is kept for reference and is not the management application.

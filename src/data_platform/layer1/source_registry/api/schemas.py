@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -109,11 +109,6 @@ class DisableSourceRequest(StrictRequest):
 
 class ArchiveSourceRequest(StrictRequest):
     confirmation_token: Annotated[str, Field(min_length=20, max_length=512)]
-
-
-class SourcePageResponse(StrictRequest):
-    items: list[dict[str, Any]]
-    next_cursor: str | None
 
 
 def _endpoint(value: ContractEndpoint) -> object:

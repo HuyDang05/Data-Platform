@@ -12,15 +12,6 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ProblemDetails(StrictModel):
-    type: str
-    title: str
-    status: Literal[403, 404, 409, 422, 503]
-    code: str
-    detail: str | None = None
-    correlation_id: UUID
-
-
 class Page(StrictModel):
     items: list[dict[str, Any]]
     next_cursor: str | None = None

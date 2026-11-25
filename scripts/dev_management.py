@@ -1,4 +1,4 @@
-"""Run the selected API/worker profile and React management app from one entry point."""
+"""Run the API, workers, scheduler and React management app from one entry point."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ FRONTEND = ROOT / "frontend" / "management-web-app"
 PROCESS_LOG_ROOT = ROOT / ".runtime" / "logs"
 MANAGEMENT_PORTS = (8000, 5173)
 MIGRATION_TIMEOUT_SECONDS = 120
-LOCAL_BUSINESS_TOKEN = "local-business-token"  # noqa: S105 - documented local-only credential
 # 8 Layer 2 + 6 Layer 3 solo workers. Every solo worker is a full Python process (~230 MB
 # resident, ~0.2 GB committed with OpenBLAS pinned to one thread in data_platform/__init__),
 # so the cap is set by a 16 GB development machine, not by Redis: 19 workers with the old
@@ -199,13 +198,8 @@ def _hydrate_launcher_database_environment(
     return hydrated
 
 
-def commands(profile: str = "default") -> tuple[tuple[str, ...], ...]:
+def commands() -> tuple[tuple[str, ...], ...]:
     npm = shutil.which("npm") or "npm"
-    if profile == "local-business":
-        return (
-            (sys.executable, "-m", "data_platform.demo.local_business_api"),
-            (npm, "run", "dev"),
-        )
     return (
         (sys.executable, "-m", "data_platform.bootstrap", "migrate"),
         (sys.executable, "-m", "data_platform.bootstrap", "api"),
@@ -353,14 +347,14 @@ def _spawn(
     tee: bool = True,
 ) -> subprocess.Popen[bytes]:
     if not tee:
-        return subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
+        return subprocess.Popen(  # noqa: S603 - commands are fixed by this launcher
             command, cwd=cwd, env=env, creationflags=creationflags
         )
     PROCESS_LOG_ROOT.mkdir(parents=True, exist_ok=True)
     log_path = PROCESS_LOG_ROOT / f"{_process_label(command)}.log"
     with log_path.open("ab") as log:
         log.write(f"\n===== started {datetime.now(UTC).isoformat()} =====\n".encode())
-    process = subprocess.Popen(  # noqa: S603 - commands are fixed by the selected profile
+    process = subprocess.Popen(  # noqa: S603 - commands are fixed by this launcher
         command,
         cwd=cwd,
         env=env,
@@ -433,9 +427,9 @@ def _supervise(
         sleep(poll_seconds)
 
 
-def run(profile: str = "default") -> None:
+def run() -> None:
     _require_free_management_ports()
-    selected_commands = commands(profile)
+    selected_commands = commands()
     environment = _hydrate_launcher_database_environment(os.environ.copy())
     git = shutil.which("git")
     revision = ""
@@ -455,58 +449,37 @@ def run(profile: str = "default") -> None:
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
     environment.setdefault("DATA_PLATFORM_BROKER_VISIBILITY_TIMEOUT_SECONDS", "14400")
-    process_commands: tuple[tuple[str, ...], ...]
-    if profile == "local-business":
-        api, frontend = selected_commands
-        environment.setdefault(
-            "DATA_PLATFORM_LOCAL_BUSINESS_DB",
-            str(ROOT / ".runtime" / "local-business" / "local-business.db"),
-        )
-        print("[startup 1/3] SQLite local-business store ready.", flush=True)
-        process_commands = (api, frontend)
-    else:
-        migration = selected_commands[0]
-        api = selected_commands[1]
-        frontend = selected_commands[-1]
-        _run_migration(migration, environment)
-        process_commands = (api, *selected_commands[2:-1], frontend)
-    process_label = (
-        "local API and inline workers"
-        if profile == "local-business"
-        else f"API, {len(process_commands) - 3} bounded queue workers, and scheduler"
+    migration = selected_commands[0]
+    api = selected_commands[1]
+    frontend = selected_commands[-1]
+    _run_migration(migration, environment)
+    process_commands = (api, *selected_commands[2:-1], frontend)
+    workers = len(process_commands) - 3
+    print(
+        f"[startup 2/3] Starting API, {workers} bounded queue workers, and scheduler...", flush=True
     )
-    print(f"[startup 2/3] Starting {process_label}...", flush=True)
     backend_commands = process_commands[:-1]
     frontend_command = process_commands[-1]
     process_group_flags = (
         getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
     )
-    if profile != "local-business":
-        workers = len(process_commands) - 3
-        print(
-            f"[startup 2/3] Redis client budget: {broker_client_estimate(workers)} peak / "
-            f"{broker_max_clients()} max",
-            flush=True,
-        )
+    print(
+        f"[startup 2/3] Redis client budget: {broker_client_estimate(workers)} peak / "
+        f"{broker_max_clients()} max",
+        flush=True,
+    )
     managed = [
         _launch(command, ROOT, _command_environment(command, environment), process_group_flags)
         for command in backend_commands
     ]
     try:
         print("[startup 3/3] Waiting for API before starting frontend...", flush=True)
-        ready_url = (
-            "http://127.0.0.1:8000/health"
-            if profile == "local-business"
-            else "http://127.0.0.1:8000/api/management/v1/connectors"
-        )
-        _wait_ready(ready_url)
+        _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
         # Vite keeps its interactive console; only backend output is persisted.
         managed.append(
             _launch(frontend_command, FRONTEND, environment, process_group_flags, tee=False)
         )
         print("Management runtime ready: http://127.0.0.1:5173/layer2")
-        if profile == "local-business":
-            print(f"Development token: {LOCAL_BUSINESS_TOKEN}")
         _supervise(managed)
     except KeyboardInterrupt:
         pass
@@ -518,17 +491,13 @@ def run(profile: str = "default") -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Print the five commands only")
-    parser.add_argument("--profile", choices=("default", "local-business"), default="default")
     arguments = parser.parse_args(argv)
     if arguments.dry_run:
-        for command in commands(arguments.profile):
+        for command in commands():
             print(" ".join(command))
         return 0
     try:
-        if arguments.profile == "default":
-            run()
-        else:
-            run(arguments.profile)
+        run()
     except KeyboardInterrupt:
         print("Startup cancelled by user; child processes have been stopped.", file=sys.stderr)
         return 130

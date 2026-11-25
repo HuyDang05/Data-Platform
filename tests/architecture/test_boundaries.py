@@ -50,23 +50,6 @@ def test_public_contract_fixture_is_allowed() -> None:
 @pytest.mark.architecture
 def test_layer1_has_a_gated_production_composition() -> None:
     root = Path("src/data_platform/layer1")
-    required = {
-        "domain",
-        "application",
-        "application/ports",
-        "adapters/postgresql",
-        "adapters/mongodb",
-        "adapters/s3",
-        "adapters/google_drive",
-        "adapters/rest_openapi",
-        "adapters/mcp",
-        "infrastructure",
-        "api",
-        "workers",
-        "contracts/v1",
-    }
-    assert all((root / item / "README.md").is_file() for item in required)
-    assert all((root / item / "__init__.py").is_file() for item in required)
     composition = (root / "composition.py").read_text(encoding="utf-8")
     assert "build_layer1_composition" in composition
     assert "DemoManagementService" not in composition
@@ -91,14 +74,12 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             (root / module / area / "__init__.py").is_file()
             for area in ("domain", "application", "ports", "infrastructure", "public")
         )
-        assert (root / module / "infrastructure/adapters/__init__.py").is_file()
         for area in (
             "",
             ".domain",
             ".application",
             ".ports",
             ".infrastructure",
-            ".infrastructure.adapters",
             ".public",
         ):
             package = import_module(f"data_platform.layer2.{module}{area}")
@@ -150,13 +131,11 @@ def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() ->
     application = "\n".join(
         path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
     )
-    workers = (root / "workers/registration.py").read_text(encoding="utf-8")
     assert all(
         name not in domain for name in ("sqlalchemy", "pymongo", "googleapiclient", "celery")
     )
     assert "document_extraction.domain" not in application
     assert all(name not in domain.lower() for name in ("openai", "llm", "entity_resolution"))
-    assert "REGISTERED_BY_DEFAULT = False" in workers
 
 
 @pytest.mark.architecture

@@ -29,7 +29,7 @@ from data_platform.layer2.contracts.v1 import (
 )
 from data_platform.layer2.infrastructure.local_artifacts import LocalArtifactSinkError
 
-FIXTURES = Path("integration/layer2/fixtures/gold-v1")
+FIXTURES = Path("tests/layer2/fixtures/gold/gold-v1")
 
 
 def _stage_request(content: bytes) -> StageArtifactRequestV1:
@@ -166,7 +166,7 @@ def test_shared_drive_gold_files_are_readable_and_checksum_verified() -> None:
 
 @pytest.mark.architecture
 def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> None:
-    config = Path("alembic-layer2.ini").read_text(encoding="utf-8")
+    config = Path("migrations/alembic-layer2.ini").read_text(encoding="utf-8")
     environment = Path("migrations/layer2/env.py").read_text(encoding="utf-8")
     revisions = tuple(Path("migrations/layer2/versions").glob("*.py"))
     assert "version_table = alembic_version_layer2" in config

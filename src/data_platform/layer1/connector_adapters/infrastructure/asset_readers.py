@@ -77,21 +77,6 @@ class MongoDocumentClient(Protocol):
     def close(self) -> None: ...
 
 
-class MongoKeysetClient(Protocol):
-    def read_documents_keyset(
-        self,
-        database: str,
-        collection: str,
-        *,
-        after_id: object | None,
-        limit: int,
-    ) -> tuple[Mapping[str, Any], ...]: ...
-
-    def observation_boundary(self) -> str: ...
-
-    def close(self) -> None: ...
-
-
 class DriveContentClient(Protocol):
     def file_metadata(self, file_id: str) -> Mapping[str, Any]: ...
     def read_range(self, file_id: str, start: int, end_exclusive: int) -> bytes: ...

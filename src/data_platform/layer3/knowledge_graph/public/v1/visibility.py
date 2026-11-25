@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Protocol, Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -41,8 +41,4 @@ class GraphVisibilityResultV1(StrictContract):
         return self
 
 
-class GraphVisibilityPortV1(Protocol):
-    def apply(self, command: GraphVisibilityCommandV1) -> GraphVisibilityResultV1: ...
-
-
-__all__ = ["GraphVisibilityCommandV1", "GraphVisibilityPortV1", "GraphVisibilityResultV1"]
+__all__ = ["GraphVisibilityCommandV1", "GraphVisibilityResultV1"]

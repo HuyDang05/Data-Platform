@@ -209,14 +209,9 @@ class StaticM07PolicyCatalog:
         return deepcopy(self._document)
 
 
-def default_policy_document() -> dict[str, Any]:
-    return deepcopy(_DOCUMENT)
-
-
 __all__ = [
     "POLICY_ID",
     "POLICY_VERSION",
     "PolicyBinding",
     "StaticM07PolicyCatalog",
-    "default_policy_document",
 ]

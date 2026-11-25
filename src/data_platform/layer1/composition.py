@@ -7,11 +7,11 @@ execution remains unavailable. This module never imports the legacy demo service
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, cast
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from celery import Celery
 
@@ -59,16 +59,12 @@ from data_platform.layer1.management_runtime import (
     Layer1ManagementFacade,
 )
 from data_platform.layer1.source_registry.application.models import (
-    AccessContext,
     ConfigurationInput,
 )
 from data_platform.layer1.source_registry.application.ports.facts import (
     AdapterDescriptorFact,
     ConnectorActionDecisionFact,
 )
-from data_platform.layer1.source_registry.application.ports.persistence import UnitOfWorkFactory
-from data_platform.layer1.source_registry.application.projections import SourceFilter
-from data_platform.layer1.source_registry.application.queries.sources import ListSources
 from data_platform.layer1.source_registry.domain.configuration import AdapterPin as M01AdapterPin
 from data_platform.layer1.source_registry.domain.endpoints import (
     GoogleDriveEndpoint,
@@ -80,7 +76,6 @@ from data_platform.layer1.source_registry.infrastructure.credentials import (
     EncryptedFileCredentialVault,
     ServiceAccountMaterial,
 )
-from data_platform.layer1.source_registry.infrastructure.db.unit_of_work import SqlUnitOfWork
 from data_platform.layer1.validation_discovery.application.durable_workflow import (
     DurableRunCoordinator,
     RunDispatcher,
@@ -380,31 +375,6 @@ def _parse_google_drive_configuration(body: Any) -> ConfigurationInput:
         ),
         credential_ref_id=UUID(str(body["credential_ref"])),
     )
-
-
-class SourceRegistryQueryFacade:
-    """Assembly adapter mapping M01 application projections to public gateway values."""
-
-    def __init__(self, database: DatabaseRuntime) -> None:
-        def new_uow() -> SqlUnitOfWork:
-            return SqlUnitOfWork(database.session_factory)
-
-        self._list = ListSources(cast(UnitOfWorkFactory, new_uow))
-
-    def list_sources(
-        self,
-        organization_id: str,
-        principal_id: str,
-        roles: frozenset[str],
-        page_size: int,
-        cursor: str | None = None,
-    ) -> tuple[list[dict[str, Any]], str | None]:
-        context = AccessContext(organization_id, principal_id, roles, uuid4(), uuid4())
-        page = self._list.execute(
-            SourceFilter(organization_id=organization_id, page_size=page_size, cursor=cursor),
-            context,
-        )
-        return [asdict(item) for item in page.items], page.next_cursor
 
 
 __all__ = ["Layer1Composition", "build_layer1_composition"]

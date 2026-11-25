@@ -11,7 +11,6 @@ from data_platform.layer2.quality_review.public.v1 import (
 )
 from data_platform.layer2.quality_review.public.v2 import (
     AppliedReviewReceiptV2,
-    ReviewOutcomeV2,
 )
 
 
@@ -31,15 +30,8 @@ class ApplyEntityReviewRequestV2(StrictContract):
         return self
 
 
-class ApplyEntityReviewRequestV3(ReviewOutcomeV2):
-    """Exact V2 M08 bridge, separately versioned from the existing request wrapper."""
-
-    owner_module: Literal["L2-M05"] = "L2-M05"
-
-
 __all__ = [
     "AppliedReviewReceiptV1",
     "AppliedReviewReceiptV2",
     "ApplyEntityReviewRequestV2",
-    "ApplyEntityReviewRequestV3",
 ]

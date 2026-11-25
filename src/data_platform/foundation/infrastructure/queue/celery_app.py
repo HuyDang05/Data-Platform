@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from uuid import UUID
-
 from celery import Celery
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
@@ -45,19 +42,3 @@ def create_celery_app(settings: EnvironmentConfiguration) -> Celery:
         worker_prefetch_multiplier=1,
     )
     return app
-
-
-class CeleryPublisher:
-    """Adapter that publishes only validated foundation smoke messages."""
-
-    def __init__(self, app: Celery) -> None:
-        self._app = app
-
-    def publish(self, message: Mapping[str, object], *, task_id: UUID) -> None:
-        self._app.send_task(
-            SMOKE_TASK_NAME,
-            args=[dict(message)],
-            task_id=str(task_id),
-            queue=FOUNDATION_QUEUE,
-            ignore_result=True,
-        )

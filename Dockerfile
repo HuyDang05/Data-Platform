@@ -21,7 +21,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
-COPY alembic.ini alembic-layer1.ini ./
 COPY migrations ./migrations
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
@@ -57,8 +56,6 @@ RUN groupadd --gid "${APP_GID}" app \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder --chown=app:app /build/alembic.ini /app/alembic.ini
-COPY --from=builder --chown=app:app /build/alembic-layer1.ini /app/alembic-layer1.ini
 COPY --from=builder --chown=app:app /build/migrations /app/migrations
 
 USER app

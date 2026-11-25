@@ -8,8 +8,6 @@ from typing import Any
 from ...ports.pipeline import StoreUnitOfWorkFactory
 from ..commands.build_embedding_sets import CURRENT_DOC, CURRENT_SET
 
-_HIDDEN = frozenset({"lexical"})
-
 
 def chunk_projection(row: dict[str, Any], *, full: bool = False) -> dict[str, Any]:
     chunk = row.get("chunk", {})
