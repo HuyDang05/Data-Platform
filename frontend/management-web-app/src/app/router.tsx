@@ -1,39 +1,11 @@
-import type {ReactNode} from 'react';
+import type {ComponentType} from 'react';
 import {createBrowserRouter, Link, Navigate, useParams, type RouteObject} from 'react-router-dom';
 import {AppShell} from './shell/AppShell';
 import {PageHeader, ScreenPlaceholder} from '../shared/ui/PageHeader';
-import {SettingsPage} from '../modules/settings/SettingsPage';
-import {CommandCenterPage} from '../modules/overview/CommandCenterPage';
-import {ConnectorCatalogPage} from '../modules/connectors/ConnectorCatalogPage';
-import {ConnectorDetailPage} from '../features/connectors/ConnectorDetailPage';
-import {SourceListPage} from '../modules/sources/SourceListPage';
-import {ApprovalsPage} from '../modules/sources/approvals/ApprovalsPage';
-import {AssetsPage} from '../modules/sources/assets/AssetsPage';
-import {RunsPage} from '../modules/sources/runs/RunsPage';
-import {SourceNewPage} from '../modules/sources/wizard/SourceNewPage';
-import {SourceDetailPage} from '../modules/sources/detail/SourceDetailPage';
-import {AuditPage} from '../modules/monitoring/audit/AuditPage';
-import {AlertsPage} from '../modules/monitoring/alerts/AlertsPage';
-import {HealthPage} from '../modules/monitoring/health/HealthPage';
-import {StagesPage} from '../modules/pipeline/stages/StagesPage';
-import {PipelinePage} from '../modules/pipeline/overview/PipelinePage';
-import {ProcessingRunsPage} from '../modules/pipeline/runs/ProcessingRunsPage';
-import {RunDetailPage} from '../modules/pipeline/run-detail/RunDetailPage';
-import {ProfilePage} from '../modules/outputs/profile/ProfilePage';
-import {EntitiesPage} from '../modules/outputs/entities/EntitiesPage';
-import {SemanticsPage} from '../modules/outputs/semantics/SemanticsPage';
-import {ChunksPage} from '../modules/outputs/chunks/ChunksPage';
-import {QualityPage} from '../modules/quality/dashboard/QualityPage';
-import {QualityReportPage} from '../modules/quality/report/QualityReportPage';
-import {ReviewPage} from '../modules/quality/review/ReviewPage';
-import {CatalogPage} from '../modules/catalog/overview/CatalogPage';
-import {ManifestPage} from '../modules/catalog/manifest/ManifestPage';
-import {LineagePage} from '../modules/catalog/lineage/LineagePage';
-import {StoragePage} from '../modules/catalog/storage/StoragePage';
-import {QueryPage} from '../modules/catalog/query/QueryPage';
-import {PoliciesPage} from '../modules/governance/policies/PoliciesPage';
-import {Layer2NormalizationPage} from '../features/layer2/NormalizationPage';
-import {Layer2M04OutputPage} from '../features/layer2/M04OutputPage';
+
+function RouteFallback() {
+  return <p role="status" aria-live="polite" style={{padding: 24}}>Đang tải…</p>;
+}
 
 function NotFound() {
   return (
@@ -53,59 +25,68 @@ function RedirectWith({to}: {to: (params: Record<string, string | undefined>) =>
 
 const redirect = (path: string, to: string): RouteObject => ({path, element: <Navigate to={to} replace />});
 const redirectWith = (path: string, to: (params: Record<string, string | undefined>) => string): RouteObject => ({path, element: <RedirectWith to={to} />});
-const page = (path: string, element: ReactNode): RouteObject => ({path, element});
+
+/**
+ * Every screen is its own chunk (recharts / @xyflow / elkjs are only pulled in by the few screens
+ * that draw charts or graphs). React Router keeps the current screen on display while the next
+ * chunk loads, so the shell never flashes empty.
+ */
+const lazyRoute = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K): Pick<RouteObject, 'lazy'> => ({
+  lazy: async () => ({Component: (await load())[name]}),
+});
+const lazyPage = <K extends string>(path: string, load: () => Promise<Record<K, ComponentType>>, name: K): RouteObject => ({path, ...lazyRoute(load, name)});
 
 export const routes: RouteObject[] = [
-  {path: '/', element: <AppShell />, children: [
+  {path: '/', element: <AppShell />, HydrateFallback: RouteFallback, children: [
     // G-01 / G-02 / G-03
-    {index: true, element: <CommandCenterPage />},
-    page('settings', <SettingsPage />),
+    {index: true, ...lazyRoute(() => import('../modules/overview/CommandCenterPage'), 'CommandCenterPage')},
+    lazyPage('settings', () => import('../modules/settings/SettingsPage'), 'SettingsPage'),
 
-    // L5-M02 — interim: legacy pages on real data until the new screens land
-    page('sources', <SourceListPage />),
-    page('sources/new', <SourceNewPage />),
-    page('sources/connectors', <ConnectorCatalogPage />),
-    page('sources/connectors/:connectorKey', <ConnectorDetailPage />),
-    page('sources/assets', <AssetsPage />),
-    page('sources/assets/:assetId', <AssetsPage />),
-    page('sources/runs', <RunsPage />),
-    page('sources/runs/:runId', <RunsPage />),
-    page('sources/approvals', <ApprovalsPage />),
-    page('sources/approvals/:candidateId', <ApprovalsPage />),
-    page('sources/:sourceId', <SourceDetailPage />),
+    // L5-M02 — sources & connectors
+    lazyPage('sources', () => import('../modules/sources/SourceListPage'), 'SourceListPage'),
+    lazyPage('sources/new', () => import('../modules/sources/wizard/SourceNewPage'), 'SourceNewPage'),
+    lazyPage('sources/connectors', () => import('../modules/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
+    lazyPage('sources/connectors/:connectorKey', () => import('../features/connectors/ConnectorDetailPage'), 'ConnectorDetailPage'),
+    lazyPage('sources/assets', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
+    lazyPage('sources/assets/:assetId', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
+    lazyPage('sources/runs', () => import('../modules/sources/runs/RunsPage'), 'RunsPage'),
+    lazyPage('sources/runs/:runId', () => import('../modules/sources/runs/RunsPage'), 'RunsPage'),
+    lazyPage('sources/approvals', () => import('../modules/sources/approvals/ApprovalsPage'), 'ApprovalsPage'),
+    lazyPage('sources/approvals/:candidateId', () => import('../modules/sources/approvals/ApprovalsPage'), 'ApprovalsPage'),
+    lazyPage('sources/:sourceId', () => import('../modules/sources/detail/SourceDetailPage'), 'SourceDetailPage'),
 
     // L5-M03 — pipeline operations
-    page('pipeline', <PipelinePage />),
-    page('pipeline/runs', <ProcessingRunsPage />),
-    page('pipeline/runs/:runId', <RunDetailPage />),
-    page('pipeline/stages', <StagesPage />),
-    page('pipeline/normalization', <Layer2NormalizationPage />),
-    page('pipeline/m04-outputs', <Layer2M04OutputPage />),
+    lazyPage('pipeline', () => import('../modules/pipeline/overview/PipelinePage'), 'PipelinePage'),
+    lazyPage('pipeline/runs', () => import('../modules/pipeline/runs/ProcessingRunsPage'), 'ProcessingRunsPage'),
+    lazyPage('pipeline/runs/:runId', () => import('../modules/pipeline/run-detail/RunDetailPage'), 'RunDetailPage'),
+    lazyPage('pipeline/stages', () => import('../modules/pipeline/stages/StagesPage'), 'StagesPage'),
+    lazyPage('pipeline/normalization', () => import('../features/layer2/NormalizationPage'), 'Layer2NormalizationPage'),
+    lazyPage('pipeline/m04-outputs', () => import('../features/layer2/M04OutputPage'), 'Layer2M04OutputPage'),
 
     // L5-M03 — processing outputs
-    page('outputs/entities', <EntitiesPage />),
-    page('outputs/entities/:entityId', <ProfilePage />),
-    page('outputs/documents/:assetId', <ProfilePage />),
-    page('outputs/semantics', <SemanticsPage />),
-    page('outputs/chunks', <ChunksPage />),
+    lazyPage('outputs/entities', () => import('../modules/outputs/entities/EntitiesPage'), 'EntitiesPage'),
+    lazyPage('outputs/entities/:entityId', () => import('../modules/outputs/profile/ProfilePage'), 'ProfilePage'),
+    lazyPage('outputs/documents/:assetId', () => import('../modules/outputs/profile/ProfilePage'), 'ProfilePage'),
+    lazyPage('outputs/semantics', () => import('../modules/outputs/semantics/SemanticsPage'), 'SemanticsPage'),
+    lazyPage('outputs/chunks', () => import('../modules/outputs/chunks/ChunksPage'), 'ChunksPage'),
 
     // L5-M05 — quality & review
-    page('quality', <QualityPage />),
-    page('quality/reports/:reportId', <QualityReportPage />),
-    page('quality/review', <ReviewPage />),
+    lazyPage('quality', () => import('../modules/quality/dashboard/QualityPage'), 'QualityPage'),
+    lazyPage('quality/reports/:reportId', () => import('../modules/quality/report/QualityReportPage'), 'QualityReportPage'),
+    lazyPage('quality/review', () => import('../modules/quality/review/ReviewPage'), 'ReviewPage'),
 
     // L5-M04 — catalog & retrieval
-    page('catalog', <CatalogPage />),
-    page('catalog/manifests/:manifestId', <ManifestPage />),
-    page('catalog/lineage', <LineagePage />),
-    page('catalog/storage', <StoragePage />),
-    page('catalog/query', <QueryPage />),
+    lazyPage('catalog', () => import('../modules/catalog/overview/CatalogPage'), 'CatalogPage'),
+    lazyPage('catalog/manifests/:manifestId', () => import('../modules/catalog/manifest/ManifestPage'), 'ManifestPage'),
+    lazyPage('catalog/lineage', () => import('../modules/catalog/lineage/LineagePage'), 'LineagePage'),
+    lazyPage('catalog/storage', () => import('../modules/catalog/storage/StoragePage'), 'StoragePage'),
+    lazyPage('catalog/query', () => import('../modules/catalog/query/QueryPage'), 'QueryPage'),
 
     // Monitoring & governance
-    page('monitoring/health', <HealthPage />),
-    page('monitoring/alerts', <AlertsPage />),
-    page('governance/policies', <PoliciesPage />),
-    page('audit', <AuditPage />),
+    lazyPage('monitoring/health', () => import('../modules/monitoring/health/HealthPage'), 'HealthPage'),
+    lazyPage('monitoring/alerts', () => import('../modules/monitoring/alerts/AlertsPage'), 'AlertsPage'),
+    lazyPage('governance/policies', () => import('../modules/governance/policies/PoliciesPage'), 'PoliciesPage'),
+    lazyPage('audit', () => import('../modules/monitoring/audit/AuditPage'), 'AuditPage'),
 
     // Legacy routes (README §3) → new routes, kept for one release.
     redirect('dashboard', '/'),
