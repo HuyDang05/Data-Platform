@@ -674,3 +674,20 @@ Lệch so với mẫu:
 - Bảng hiện tối đa 100 dòng mới nhất sau lọc (số "x / y" nêu rõ); xuất CSV xuất toàn bộ y dòng đã tải.
 - Cột "Tài nguyên" dùng `resource` (không có `resource_kind` trong ô); `resource_kind`, `module`, `request_id`, `audit_id` hiện trong drawer. L4 lưu vòng đệm 500 sự kiện, mất khi restart (ghi ở §28 ở trên).
 - Thiếu quyền (403) / nguồn chưa bật (503) hiện trạng thái riêng.
+
+## 36. Dọn dẹp frontend, cô lập module, a11y, bundle (25/11)
+
+Phạm vi: chỉ frontend `frontend/management-web-app`; không đụng backend.
+
+| Việc | Kết quả |
+|---|---|
+| Xóa code cũ | Xóa 31 file không còn route trong `src/features/*` (Dashboard, Layer2Pages, QualityPages, EntityResolution*, PlatformHealth, m05/m06/m07/m08 cũ, OperationalPages, ConnectorAssetExplorer, RunStatusPanel, layer2Reasons) cùng test. Giữ lại thứ router/module còn import: `ConnectorDetailPage`, `NormalizationPage`, `M04OutputPage` (đặc tả bảo bỏ hai trang sau, chưa xóa vì còn route) và các model. Test hỏng `M08Pages.test.tsx` được xử lý bằng việc xóa cùng trang. |
+| Cô lập module (README quy tắc 9) | Rule `no-restricted-imports` trong `eslint.config.js`, sinh theo thư mục `src/modules/*`: module không import module khác, không import `src/features`. Đã dời về `shared/`: `shared/api/failure.ts` (`failureOf`, `describeCommandFailure`), `shared/format.ts` (`fmt`), `shared/api/layer3Summary.ts`, `shared/api/entityCard.ts`, `shared/labels/entityLabels.ts`, `shared/connectors/connectorsModel.ts`, `shared/ui/connectors/*` (ConnectorLogo + icon data), `shared/styles/{processingRuns,entities,quality,semantics}.css`. |
+| Alerts và Health | Là màn tổng hợp nên trước đây mượn model của Pipeline/Sources. Nay có feed riêng với schema lỏng và query key riêng: `monitoring/alerts/alertsFeeds.ts`, `healthQueries.semantic/chunking`. Hệ quả: mở Alerts sau Pipeline gọi lại các route đó một lần nữa (không dùng chung cache). |
+| Code splitting | Mọi màn trong `router.tsx` dùng `lazy` của React Router. Chunk chính 2,04 MB → 784 KB (gzip 253 KB); recharts/@xyflow chỉ tải ở màn dùng. |
+| a11y | `src/test/accessibility.test.tsx` chạy axe trên 31 route × 2 trạng thái (503 và 200 rỗng), bỏ `color-contrast` (jsdom không đo được). Đã sửa các lỗi thật: `role=row` thiếu ô/parent (Settings, Audit, Quality, Semantics, Sources, Assets, Runs), `aria-label` trên phần tử không role (Alerts, Connector), progressbar thiếu tên (Stages), trang chi tiết ở trạng thái lỗi/đang tải không có `h1` (Run, Source, Profile, Connector → `h1.dp-sr-only`). |
+| e2e | `e2e/management.spec.ts` viết lại theo route mới (smoke 23 màn + redirect + connector + wizard + 404, axe, không có request ghi). Bỏ `scripts/run-e2e.mjs` (script cũ gắn với `/dashboard` và thư mục `integration/` đã xóa); `npm run test:e2e` = `playwright test`; kết quả vào `test-results/`. **Chưa chạy** vì cần khởi động gateway preview + `vite preview`. |
+
+Lệch/ghi chú:
+- Bảng dạng lưới `div` không có `role=table` (danh sách Nguồn, Asset, Run L1) bỏ `role=row` ở dòng tiêu đề; chỉ các bảng đã có `role=table` mới có `columnheader`/`cell`.
+- Test axe trong jsdom không thay thế kiểm bằng mắt (màu, tương phản, dark mode).
