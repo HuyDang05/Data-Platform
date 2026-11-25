@@ -12,9 +12,7 @@ describe('frontend foundation', () => {
     const files = [
       'src/app/shell/AppShell.tsx',
       'src/components/AsyncState.tsx',
-      'src/features/dashboard/DashboardPage.tsx',
-      'src/features/operations/OperationalPages.tsx',
-      'src/features/sources/RunStatusPanel.tsx',
+      'src/features/connectors/ConnectorDetailPage.tsx',
       'src/modules/sources/wizard/SourceNewPage.tsx',
       'src/modules/sources/detail/SourceDetailPage.tsx',
       'src/modules/sources/SourceListPage.tsx',
