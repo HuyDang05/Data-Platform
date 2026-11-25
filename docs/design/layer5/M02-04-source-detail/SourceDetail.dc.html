@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tokens.css">
+<style>
+*{box-sizing:border-box}
+@keyframes ds-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+@keyframes ds-spin{to{transform:rotate(360deg)}}
+@keyframes ds-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes ds-dash{to{stroke-dashoffset:-16}}
+@keyframes ds-shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+@keyframes ds-slide{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</helmet>
+<div data-shell="1" ref="{{ setRoot }}" data-theme="{{ theme }}" style="position:relative;display:flex;width:{{ width }}px;height:{{ height }}px;overflow:hidden;background:var(--color-canvas);color:var(--color-text);font-family:var(--font-sans);font-size:14px;line-height:20px;font-variant-numeric:tabular-nums">
+
+  <!-- SIDEBAR -->
+  <aside aria-label="Điều hướng chính" style="position:{{ sbPos }};left:0;top:0;bottom:0;z-index:45;flex:none;width:{{ sbW }}px;display:flex;flex-direction:column;background:var(--color-surface);border-right:1px solid var(--color-border);transform:{{ sbTf }};visibility:{{ sbVis }};box-shadow:{{ sbSh }};transition:width 200ms cubic-bezier(.2,0,0,1),transform 200ms cubic-bezier(.2,0,0,1)">
+    <div style="flex:none;height:56px;display:flex;align-items:center;gap:10px;padding:0 {{ sbPadX }}px;justify-content:{{ headJ }}">
+      <span style="width:28px;height:28px;flex:none;border-radius:6px;background:var(--color-primary-600);color:#fff;display:grid;place-items:center"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.logo }}"></svg></span>
+      <sc-if value="{{ labels }}" hint-placeholder-val="{{ true }}">
+        <span style="display:flex;flex-direction:column;min-width:0;flex:1"><span style="font:600 14px/18px var(--font-sans);white-space:nowrap">Data Platform</span><span style="font:400 12px/14px var(--font-sans);color:var(--color-text-tertiary);white-space:nowrap">Control Plane</span></span>
+      </sc-if>
+      <sc-if value="{{ isDrawer }}" hint-placeholder-val="{{ false }}">
+        <button aria-label="Đóng menu" onClick="{{ closeDrawer }}" style="flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.x }}"></svg></button>
+      </sc-if>
+    </div>
+    <div style="flex:none;padding:0 {{ sbPadX }}px 12px">
+      <button aria-label="Tổ chức: thesis-org" title="thesis-org" style="width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 {{ orgPad }}px;justify-content:{{ headJ }};border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);font:500 13px/18px var(--font-sans);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;color:var(--color-text-secondary);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.building }}"></svg>
+        <sc-if value="{{ labels }}" hint-placeholder-val="{{ true }}">
+          <span style="flex:1;text-align:left;white-space:nowrap">thesis-org</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;color:var(--color-text-tertiary);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.chevUD }}"></svg>
+        </sc-if>
+      </button>
+    </div>
+    <nav aria-label="Menu" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:{{ sbScroll }};padding:4px {{ sbPadX }}px 12px;display:flex;flex-direction:column;gap:{{ groupGap }}px">
+      <sc-for list="{{ groups }}" as="g" hint-placeholder-count="8">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <sc-if value="{{ g.showHead }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:baseline;gap:6px;padding:0 10px;height:20px;white-space:nowrap"><span style="font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">{{ g.title }}</span><span style="font:400 10.5px/16px var(--font-mono);color:var(--color-text-disabled)">{{ g.code }}</span></div>
+          </sc-if>
+          <sc-if value="{{ g.showRule }}" hint-placeholder-val="{{ false }}">
+            <div style="height:1px;margin:2px 8px 6px;background:var(--color-border)"></div>
+          </sc-if>
+          <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+            <a href="#" data-key="{{ it.key }}" onClick="{{ noop }}" onMouseEnter="{{ it.enter }}" onMouseLeave="{{ it.leave }}" aria-current="{{ it.cur }}" aria-label="{{ it.label }}" style="position:relative;height:32px;display:flex;align-items:center;gap:10px;padding:0 {{ rowPad }}px;justify-content:{{ headJ }};border-radius:6px;background:{{ it.bg }};color:{{ it.fg }};font:{{ it.fw }} 13px/18px var(--font-sans);text-decoration:none;white-space:nowrap;cursor:pointer" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+              <sc-if value="{{ it.active }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:-{{ sbPadX }}px;top:0;bottom:0;width:2px;border-radius:0 2px 2px 0;background:var(--color-primary-600)"></span></sc-if>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ it.ic }}"></svg>
+              <sc-if value="{{ labels }}" hint-placeholder-val="{{ true }}">
+                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">{{ it.label }}</span>
+                <sc-if value="{{ it.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="flex:none;display:inline-flex;align-items:center;gap:5px;height:18px;min-width:18px;padding:0 6px;justify-content:center;border-radius:999px;border:1px solid var(--color-{{ it.bk }}-border);background:var(--color-{{ it.bk }}-bg);color:var(--color-{{ it.bk }}-fg);font:600 11px/1 var(--font-sans)"><sc-if value="{{ it.pulse }}" hint-placeholder-val="{{ false }}"><span style="width:5px;height:5px;border-radius:50%;background:currentColor;animation:ds-pulse 1.6s ease-in-out infinite"></span></sc-if>{{ it.bt }}</span></sc-if>
+              </sc-if>
+              <sc-if value="{{ collapsed }}" hint-placeholder-val="{{ false }}">
+                <sc-if value="{{ it.hasBadge }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position:absolute;top:6px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--color-{{ it.bk }}-fg);box-shadow:0 0 0 2px var(--color-surface);animation:{{ it.dotAnim }}"></span></sc-if>
+              </sc-if>
+            </a>
+          </sc-for>
+        </div>
+      </sc-for>
+    </nav>
+    <div style="flex:none;border-top:1px solid var(--color-border);padding:10px {{ sbPadX }}px;display:flex;flex-direction:{{ footDir }};align-items:{{ footAlign }};gap:8px">
+      <sc-if value="{{ labels }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;padding-left:2px">
+          <span style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--color-warning-border);background:var(--color-warning-bg);color:var(--color-warning-fg);font:500 11.5px/1 var(--font-sans)"><span aria-hidden="true" style="width:6px;height:6px;border-radius:1px;background:currentColor"></span>development</span>
+          <span style="font:400 12px/16px var(--font-mono);color:var(--color-text-tertiary);white-space:nowrap">v0.1.0 · aaefcdb</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{ collapsed }}" hint-placeholder-val="{{ false }}">
+        <span title="Môi trường: development" style="display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;border:1px solid var(--color-warning-border);background:var(--color-warning-bg);color:var(--color-warning-fg);font:500 10.5px/1 var(--font-mono)">dev</span>
+      </sc-if>
+      <sc-if value="{{ canCollapse }}" hint-placeholder-val="{{ true }}">
+        <button aria-label="{{ colLabel }}" title="{{ colLabel }}" onClick="{{ toggleCollapse }}" style="flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover);color:var(--color-text)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ colIc }}"></svg></button>
+      </sc-if>
+    </div>
+  </aside>
+
+  <!-- MAIN COLUMN -->
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <header style="position:relative;z-index:30;flex:none;height:56px;display:flex;align-items:center;gap:16px;padding:0 {{ topPad }}px;background:var(--color-surface);border-bottom:1px solid var(--color-border)">
+      <sc-if value="{{ isDrawer }}" hint-placeholder-val="{{ false }}">
+        <button aria-label="Mở menu" onClick="{{ openDrawer }}" style="flex:none;width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface);color:var(--color-text);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.menu }}"></svg></button>
+      </sc-if>
+      <nav aria-label="Breadcrumb" style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;font:400 13px/18px var(--font-sans);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden">
+        <span>Nguồn dữ liệu</span><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.chevRight }}"></svg><span style="font:500 13px/18px var(--font-sans);color:var(--color-text);font-family:var(--font-mono);font-size:12.5px">qh-commerce-mongo</span>
+      </nav>
+      <button onClick="{{ openPalette }}" aria-label="Tìm kiếm — mở Command Palette" style="flex:0 1 {{ searchW }}px;min-width:200px;height:32px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-surface-subtle);color:var(--color-text-tertiary);font:400 13px/18px var(--font-sans);text-align:left;cursor:pointer" style-hover="border-color:var(--color-border-strong)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.search }}"></svg>
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Tìm trang, run, manifest, correlation ID…</span>
+        <kbd style="flex:none;height:20px;padding:0 6px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono);color:var(--color-text-secondary)">⌘K</kbd>
+      </button>
+      <div style="flex:none;display:flex;align-items:center;gap:8px">
+        <div style="position:relative">
+          <button onClick="{{ toggleStatus }}" aria-haspopup="dialog" aria-expanded="{{ statusOpen }}" aria-label="Trạng thái hệ thống: {{ hl.label }}" title="Trạng thái hệ thống" style="height:28px;display:inline-flex;align-items:center;gap:7px;padding:0 8px 0 10px;border-radius:999px;border:1px solid var(--color-{{ hl.k }}-border);background:var(--color-{{ hl.k }}-bg);color:var(--color-{{ hl.k }}-fg);font:500 12.5px/1 var(--font-sans);white-space:nowrap;cursor:pointer" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+            <span aria-hidden="true" style="width:7px;height:7px;border-radius:{{ hl.r }};transform:{{ hl.t }};background:currentColor"></span>{{ hl.label }}
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.chevDown }}"></svg>
+          </button>
+          <sc-if value="{{ statusOpen }}" hint-placeholder-val="{{ false }}">
+            <div role="dialog" aria-label="Trạng thái hệ thống" style="position:absolute;top:calc(100% + 8px);right:0;z-index:50;width:360px;background:var(--color-surface-raised);border:1px solid var(--color-border);border-radius:12px;box-shadow:var(--shadow-overlay);animation:ds-in 200ms cubic-bezier(.2,0,0,1);overflow:hidden">
+              <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)">
+                <div style="flex:1;display:flex;flex-direction:column"><span style="font:600 14px/20px var(--font-sans)">Quan sát lúc 10:32:05</span><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">Trạng thái hệ thống · tự làm mới mỗi 10 giây</span></div>
+                <span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--color-{{ hl.k }}-border);background:var(--color-{{ hl.k }}-bg);color:var(--color-{{ hl.k }}-fg);font:500 12px/1 var(--font-sans)"><span aria-hidden="true" style="width:6px;height:6px;border-radius:{{ hl.r }};transform:{{ hl.t }};background:currentColor"></span>{{ hl.label }}</span>
+              </div>
+              <div style="padding:6px 8px;display:flex;flex-direction:column">
+                <sc-for list="{{ healthRows }}" as="r" hint-placeholder-count="7">
+                  <div style="display:flex;align-items:flex-start;gap:10px;padding:8px;border-radius:6px">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;margin-top:2px;color:var(--color-text-tertiary);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ r.ic }}"></svg>
+                    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                      <span style="display:flex;align-items:baseline;gap:8px;font:500 13px/20px var(--font-sans)">{{ r.name }}<span style="font:400 12px/16px var(--font-mono);color:var(--color-text-tertiary)">{{ r.ms }}</span></span>
+                      <sc-if value="{{ r.hasSub }}" hint-placeholder-val="{{ false }}"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-secondary);text-wrap:pretty">{{ r.sub }}</span></sc-if>
+                    </div>
+                    <dc-import name="StatusBadge" code="{{ r.code }}" label="{{ r.label }}" size="sm" hover-code="{{ false }}" hint-size="72px,20px"></dc-import>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="padding:10px 16px 12px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);display:flex;flex-direction:column;gap:8px">
+                <span style="font:400 12px/16px var(--font-sans);color:var(--color-text-secondary);text-wrap:pretty">Health API không kiểm tra worker (<span style="font-family:var(--font-mono);font-size:11.5px">worker_execution_checked = false</span>).</span>
+                <a href="#" onClick="{{ noop }}" style="display:inline-flex;align-items:center;gap:4px;font:500 13px/18px var(--font-sans);align-self:flex-start">Mở trang Sức khỏe hệ thống<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.arrow }}"></svg></a>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+        <button onClick="{{ openNotif }}" aria-label="Thông báo{{ bellLabel }}" style="position:relative;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover);color:var(--color-text)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.bell }}"></svg>
+          <sc-if value="{{ unread }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:2px;right:1px;min-width:16px;height:16px;padding:0 4px;display:grid;place-items:center;border-radius:999px;background:var(--color-danger-solid);color:#fff;font:600 10.5px/1 var(--font-sans);box-shadow:0 0 0 2px var(--color-surface)">{{ unread }}</span></sc-if>
+        </button>
+        <button onClick="{{ toggleTheme }}" aria-label="Chuyển giao diện Light/Dark" title="Light / Dark" style="width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover);color:var(--color-text)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ themeIc }}"></svg></button>
+        <div style="width:1px;height:24px;background:var(--color-border);margin:0 4px"></div>
+        <button aria-label="Tài khoản operator" style="display:flex;align-items:center;gap:8px;padding:2px 4px 2px 2px;border:0;border-radius:6px;background:transparent;color:var(--color-text);text-align:left;cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+          <span style="width:28px;height:28px;flex:none;border-radius:50%;background:var(--color-selected-row);color:var(--color-link);display:grid;place-items:center;font:600 11px/1 var(--font-sans)">OP</span>
+          <span style="display:flex;flex-direction:column;gap:2px"><span style="font:500 13px/14px var(--font-sans)">operator</span><span style="align-self:flex-start;font:500 10px/14px var(--font-mono);letter-spacing:.02em;padding:0 5px;border-radius:4px;border:1px solid var(--color-border);background:var(--color-surface-subtle);color:var(--color-text-secondary)">PLATFORM_ADMIN</span></span>
+        </button>
+      </div>
+    </header>
+
+    <main style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:{{ pagePad }}px;display:flex;flex-direction:column;gap:16px">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:14px;min-width:0"><span aria-hidden="true" style="width:40px;height:40px;flex:none;border-radius:10px;border:1px solid var(--color-border);background:var(--color-surface-subtle);color:var(--color-text-secondary);display:grid;place-items:center;font:600 15px/1 var(--font-mono);letter-spacing:-.02em">Mg</span>
+      <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">L5-M02 · Source &amp; Connector</span><h1 style="margin:0;font:600 22px/30px var(--font-sans)">Quang Huy Commerce — MongoDB Atlas</h1>
+        <span style="display:flex;align-items:center;gap:8px;font:400 12.5px/20px var(--font-mono);color:var(--color-text-secondary)">qh-commerce-mongo<span aria-hidden="true" style="color:var(--color-text-disabled)">·</span><span style="color:var(--color-text-tertiary)">source_id</span><dc-import name="IdChip" value="0193f2c17a4b7e0e8c3d5a91b2f6e470" hint-size="150px,24px"></dc-import></span></div></div>
+    <div style="display:flex;align-items:center;gap:8px;position:relative" onMouseEnter="{{ D.tipOn }}" onMouseLeave="{{ D.tipOff }}">
+      <button type="button" onClick="{{ D.doValidate }}" disabled="{{ D.busy }}" aria-disabled="{{ D.busy }}" style="height:32px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;border:1px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:500 14px/20px var(--font-sans);white-space:nowrap;cursor:pointer;opacity:{{ D.btnOp }};cursor:{{ D.btnCur }}" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.ok }}"></svg>Validate</button>
+      <button type="button" onClick="{{ D.doDiscover }}" disabled="{{ D.busy }}" aria-disabled="{{ D.busy }}" style="height:32px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;border:1px solid transparent;background:var(--color-primary);color:var(--color-on-primary);font:500 14px/20px var(--font-sans);white-space:nowrap;cursor:pointer;opacity:{{ D.btnOp }};cursor:{{ D.btnCur }}" style-hover="background:var(--color-primary-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.scan }}"></svg>Discover</button>
+      <sc-if value="{{ D.tip }}" hint-placeholder-val="{{ false }}"><div role="tooltip" style="position:absolute;top:calc(100% + 6px);right:0;z-index:20;height:28px;padding:0 10px;display:flex;align-items:center;border-radius:6px;background:var(--color-tooltip-bg);color:var(--color-tooltip-fg);font:500 12.5px/16px var(--font-sans);white-space:nowrap;box-shadow:var(--shadow-overlay);pointer-events:none">Đang có run chạy</div></sc-if>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:-4px">
+    <sc-for list="{{ D.badges }}" as="b" hint-placeholder-count="4"><span style="display:inline-flex;align-items:center;gap:8px"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ b.k }}</span><dc-import name="StatusBadge" code="{{ b.code }}" label="{{ b.label }}" variant="{{ b.v }}" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></span></sc-for>
+  </div>
+
+  <sc-if value="{{ D.run }}" hint-placeholder-val="{{ false }}">
+    <section aria-live="polite" style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;border-color:{{ D.run.bd }};background:{{ D.run.bg }};padding:14px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <span style="width:32px;height:32px;flex:none;border-radius:8px;border:1px solid {{ D.run.bd }};background:var(--color-surface);color:{{ D.run.fg }};display:grid;place-items:center"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:{{ D.run.spin }}" dangerouslySetInnerHTML="{{ D.run.ic }}"></svg></span>
+      <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:6px">
+        <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font:600 14px/20px var(--font-sans)">{{ D.run.title }}</span><dc-import name="IdChip" value="{{ D.run.id }}" hint-size="150px,24px"></dc-import><sc-if value="{{ D.run.hasCode }}" hint-placeholder-val="{{ false }}"><span style="font:400 11.5px/16px var(--font-mono);padding:1px 6px;border-radius:4px;border:1px solid var(--color-danger-border);background:var(--color-surface);color:var(--color-danger-fg)">{{ D.run.code }}</span></sc-if></span>
+        <sc-if value="{{ D.run.live }}" hint-placeholder-val="{{ false }}"><span style="display:flex;align-items:center;gap:8px"><span role="progressbar" aria-valuenow="{{ D.run.pct }}" aria-valuemin="0" aria-valuemax="100" style="flex:1;height:6px;border-radius:3px;background:var(--color-neutral-bg);box-shadow:inset 0 0 0 1px var(--color-neutral-border);overflow:hidden"><span style="display:block;height:100%;width:{{ D.run.pct }}%;background:{{ D.run.color }};transition:width 300ms linear"></span></span><span style="width:36px;text-align:right;font:500 12px/16px var(--font-mono)">{{ D.run.pct }}%</span></span><span style="display:flex;gap:16px;font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)"><span>current_step: <span style="font-family:var(--font-mono);color:var(--color-text)">{{ D.run.step }}</span></span><span>Đã chạy {{ D.run.elapsed }}</span></span></sc-if>
+        <sc-if value="{{ D.run.done }}" hint-placeholder-val="{{ false }}"><span style="font:400 13px/18px var(--font-sans);color:var(--color-text-secondary)">{{ D.run.detail }}</span></sc-if>
+      </div>
+      <sc-if value="{{ D.run.live }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ D.cancel }}" style="height:28px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;border:1px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:500 13px/18px var(--font-sans);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.x }}"></svg>Hủy</button></sc-if>
+      <sc-if value="{{ D.run.done }}" hint-placeholder-val="{{ false }}"><span style="display:flex;gap:8px"><button type="button" onClick="{{ D.viewResult }}" style="height:28px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;border:1px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:500 13px/18px var(--font-sans);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">Xem kết quả</button><button type="button" onClick="{{ D.dismiss }}" aria-label="Đóng" style="width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.x }}"></svg></button></span></sc-if>
+    </section>
+  </sc-if>
+
+  <div role="tablist" aria-label="Chi tiết nguồn" style="display:flex;gap:4px;border-bottom:1px solid var(--color-border);overflow-x:auto;scrollbar-width:none">
+    <sc-for list="{{ D.tabs }}" as="t" hint-placeholder-count="6"><button role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" style="height:38px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;margin-bottom:-1px;border:0;border-bottom:2px solid {{ t.bd }};background:transparent;color:{{ t.fg }};font:500 13px/18px var(--font-sans);cursor:pointer;white-space:nowrap" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">{{ t.label }}<span style="font:500 11px/1 var(--font-mono);padding:2px 5px;border-radius:999px;background:var(--color-surface-subtle);color:var(--color-text-secondary)">{{ t.n }}</span></button></sc-for>
+  </div>
+
+  <sc-if value="{{ D.t1 }}" hint-placeholder-val="{{ true }}">
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start">
+      <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Nhận diện</h2></div><sc-for list="{{ D.ident }}" as="r" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;min-height:38px;align-items:center;padding:6px 16px;border-top:{{ r.bt }}"><span style="font:400 12.5px/18px var(--font-mono);color:var(--color-text-tertiary)">{{ r.k }}</span><span style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;font:400 13px/18px {{ r.font }};word-break:break-word">{{ r.v }}<sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ r.subText }}</span></sc-if></span></div></sc-for></section>
+      <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Sức khỏe kết nối</h2><dc-import name="StatusBadge" code="SUCCEEDED" label="Thành công" variant="" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></div>
+        <div style="padding:12px 16px;border-top:1px solid var(--color-border);display:flex;flex-direction:column;gap:2px"><span style="font:400 12.5px/18px var(--font-mono);color:var(--color-text-tertiary)">validation_state · lần validate gần nhất</span><span style="font:500 13px/18px var(--font-sans)">2026-11-24 10:12:40 <span style="color:var(--color-text-tertiary);font-weight:400">· 12 phút trước · 3,4 s</span></span></div>
+        <sc-for list="{{ D.checks }}" as="c" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;border-top:1px solid var(--color-border)"><span style="color:var(--color-success-fg);display:grid"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.ok }}"></svg></span><span style="flex:1;font:400 13px/18px var(--font-sans)">{{ c.name }}</span><span style="font:400 12px/16px var(--font-mono);color:var(--color-text-tertiary)">{{ c.ms }}</span></div></sc-for>
+      </section>
+      <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Discovery gần nhất</h2><dc-import name="StatusBadge" code="SUCCEEDED" label="Thành công" variant="" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></div>
+        <div style="display:flex;align-items:center;gap:24px;padding:16px;border-top:1px solid var(--color-border)">
+          <span style="position:relative;width:112px;height:112px;flex:none"><svg viewBox="0 0 100 100" width="112" height="112" role="img" aria-label="Phân bố eligibility: 130 đủ điều kiện, 3 cần review, 1 ngoài phạm vi"><circle cx="50" cy="50" r="36" fill="none" stroke="var(--color-neutral-bg)" stroke-width="14"></circle><sc-for list="{{ D.donut }}" as="g" hint-placeholder-count="3"><circle cx="50" cy="50" r="36" fill="none" stroke="{{ g.c }}" stroke-width="14" stroke-dasharray="{{ g.dash }}" stroke-dashoffset="{{ g.off }}" transform="rotate(-90 50 50)"></circle></sc-for></svg><span style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font:600 20px/24px var(--font-sans)">134</span><span style="font:400 11px/14px var(--font-sans);color:var(--color-text-tertiary)">asset</span></span></span>
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px"><sc-for list="{{ D.legend }}" as="l" hint-placeholder-count="3"><span style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:10px;height:10px;flex:none;border-radius:{{ l.r }};transform:{{ l.t }};background:{{ l.bg }};box-shadow:inset 0 0 0 1.5px {{ l.c }}"></span><span style="flex:1;font:500 12.5px/16px var(--font-mono)">{{ l.k }}</span><span style="font:600 14px/20px var(--font-sans)">{{ l.n }}</span></span></sc-for></div>
+        </div>
+        <div style="padding:8px 16px;border-top:1px solid var(--color-border);font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">Chạy lúc 2026-11-24 10:13:02 · 12,6 s</div>
+      </section>
+      <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Bàn giao Layer 2</h2><dc-import name="StatusBadge" code="CURRENT" label="Hiện hành" variant="" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></div><sc-for list="{{ D.handoff }}" as="r" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;min-height:38px;align-items:center;padding:6px 16px;border-top:{{ r.bt }}"><span style="font:400 12.5px/18px var(--font-mono);color:var(--color-text-tertiary)">{{ r.k }}</span><span style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;font:400 13px/18px {{ r.font }};word-break:break-word">{{ r.v }}<sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ r.subText }}</span></sc-if></span></div></sc-for></section>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ D.t2 }}" hint-placeholder-val="{{ false }}">
+    <div style="display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start">
+      <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Phiên bản cấu hình</h2><button type="button" onClick="{{ D.toggleDiff }}" style="height:28px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;border:1px solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);font:500 13px/18px var(--font-sans);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.merge }}"></svg>{{ D.diffBtn }}</button></div>
+        <div style="padding:16px;display:flex;flex-direction:column">
+          <sc-for list="{{ D.versions }}" as="v" hint-placeholder-count="4">
+            <button type="button" onClick="{{ v.pick }}" aria-pressed="{{ v.on }}" style="position:relative;display:flex;gap:12px;padding:0 0 {{ v.pb }}px;border:0;background:transparent;text-align:left;color:var(--color-text);cursor:pointer" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+              <span style="width:14px;flex:none;display:flex;flex-direction:column;align-items:center;padding-top:4px"><span style="width:12px;height:12px;border-radius:{{ v.r }};border:2px solid {{ v.dc }};background:{{ v.dbg }};transform:{{ v.dt }}"></span><sc-if value="{{ v.line }}" hint-placeholder-val="{{ true }}"><span style="flex:1;width:2px;margin-top:2px;background:var(--color-border)"></span></sc-if></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px;margin:-4px 0 0;border:1px solid {{ v.bd }};border-radius:8px;background:{{ v.bg }}"><span style="display:flex;align-items:center;gap:8px"><span style="font:600 14px/20px var(--font-mono)">{{ v.v }}</span><dc-import name="StatusBadge" code="{{ v.code }}" label="{{ v.label }}" variant="{{ v.var }}" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></span><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ v.at }} · {{ v.by }}</span><dc-import name="IdChip" kind="checksum" value="{{ v.hash }}" hint-size="150px,24px"></dc-import></span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+      <sc-if value="{{ D.noDiff }}" hint-placeholder-val="{{ true }}">
+        <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden;min-width:0"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)"><span style="font:500 13px/18px var(--font-mono)">{{ D.cfgFile }}</span></h2><span style="font:500 11.5px/1 var(--font-sans);padding:3px 8px;border-radius:999px;border:1px solid var(--color-success-border);background:var(--color-success-bg);color:var(--color-success-fg)">đã sanitize</span></div>
+          <div style="padding:12px 0;background:var(--color-surface-subtle);font:400 12.5px/20px var(--font-mono);overflow-x:auto"><sc-for list="{{ D.code }}" as="l" hint-placeholder-count="14"><div style="display:flex;min-width:max-content"><span aria-hidden="true" style="width:44px;flex:none;padding-right:12px;text-align:right;color:var(--color-text-disabled);user-select:none">{{ l.n }}</span><span style="white-space:pre;display:flex;align-items:center"><sc-for list="{{ l.segs }}" as="g" hint-placeholder-count="3"><span style="color:{{ g.c }}">{{ g.t }}</span></sc-for><sc-if value="{{ l.chip }}" hint-placeholder-val="{{ false }}"><dc-import name="IdChip" value="9a3e1d70c2b84f56b8e0d41a7c6f2e93" hint-size="150px,24px"></dc-import></sc-if></span></div></sc-for></div>
+          <div style="display:flex;gap:8px;align-items:flex-start;padding:10px 16px;border-top:1px solid var(--color-border);font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)"><span style="color:var(--color-text-tertiary);display:grid;margin-top:1px"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.lock }}"></svg></span>Chỉ hiển thị endpoint và scope; credential chỉ có credential_ref.</div>
+        </section>
+      </sc-if>
+      <sc-if value="{{ D.diff }}" hint-placeholder-val="{{ false }}">
+        <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden;min-width:0"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">So sánh phiên bản</h2><span style="display:flex;align-items:center;gap:6px"><select aria-label="Từ" value="{{ D.dFrom }}" onChange="{{ D.setFrom }}" style="height:28px;padding:0 6px;border:1px solid var(--color-border-strong);border-radius:6px;background:var(--color-surface);color:var(--color-text);font:500 12.5px/16px var(--font-mono)"><sc-for list="{{ D.vOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.v }}</option></sc-for></select><span aria-hidden="true" style="display:grid;color:var(--color-text-tertiary)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.arrow }}"></svg></span><select aria-label="Đến" value="{{ D.dTo }}" onChange="{{ D.setTo }}" style="height:28px;padding:0 6px;border:1px solid var(--color-border-strong);border-radius:6px;background:var(--color-surface);color:var(--color-text);font:500 12.5px/16px var(--font-mono)"><sc-for list="{{ D.vOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.v }}</option></sc-for></select></span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--color-surface-subtle);font:400 12.5px/20px var(--font-mono);overflow-x:auto"><sc-for list="{{ D.drows }}" as="r" hint-placeholder-count="14">
+            <div style="display:flex;min-width:0;background:{{ r.lbg }}"><span aria-hidden="true" style="width:36px;flex:none;text-align:right;padding-right:6px;color:var(--color-text-disabled)">{{ r.ln }}</span><span aria-hidden="true" style="width:16px;flex:none;color:{{ r.lc }}">{{ r.ls }}</span><span style="white-space:pre;color:var(--color-text)">{{ r.lt }}</span></div>
+            <div style="display:flex;min-width:0;background:{{ r.rbg }};border-left:1px solid var(--color-border)"><span aria-hidden="true" style="width:36px;flex:none;text-align:right;padding-right:6px;color:var(--color-text-disabled)">{{ r.rn }}</span><span aria-hidden="true" style="width:16px;flex:none;color:{{ r.rc }}">{{ r.rs }}</span><span style="white-space:pre;color:var(--color-text)">{{ r.rt }}</span></div>
+          </sc-for></div>
+          <div style="padding:8px 16px;border-top:1px solid var(--color-border);display:flex;gap:16px;font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)"><span><b style="color:var(--color-success-fg)">+</b> {{ D.dAdd }} dòng thêm</span><span><b style="color:var(--color-danger-fg)">−</b> {{ D.dDel }} dòng bỏ</span></div>
+        </section>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ D.t3 }}" hint-placeholder-val="{{ false }}">
+    <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow-x:auto">
+      <div style="min-width:900px"><div style="display:grid;grid-template-columns:minmax(190px,1.4fr) 112px 150px minmax(150px,1.2fr) 148px 148px 80px;gap:8px;align-items:center;height:36px;padding:0 12px;background:var(--color-surface-subtle);border-bottom:1px solid var(--color-border);border-radius:10px 10px 0 0;font:600 12px/16px var(--font-sans);color:var(--color-text-secondary);white-space:nowrap"><span>Run</span><span>Trạng thái</span><span>Tiến độ</span><span>Bước / mã kết thúc</span><span>Tạo lúc</span><span>Hoàn tất</span><span>Thời lượng</span></div>
+      <sc-for list="{{ D.runs }}" as="r" hint-placeholder-count="6"><div style="display:grid;grid-template-columns:minmax(190px,1.4fr) 112px 150px minmax(150px,1.2fr) 148px 148px 80px;gap:8px;align-items:center;height:40px;padding:0 12px;border-top:{{ r.bt }}" style-hover="background:var(--color-surface-hover)"><span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="font:600 13px/18px var(--font-sans);width:72px">{{ r.kind }}</span><dc-import name="IdChip" value="{{ r.id }}" hint-size="140px,24px"></dc-import></span><dc-import name="StatusBadge" code="{{ r.code }}" label="{{ r.label }}" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import><span style="display:flex;align-items:center;gap:8px"><span role="progressbar" aria-valuenow="{{ r.pct }}" aria-valuemin="0" aria-valuemax="100" style="flex:1;height:6px;border-radius:3px;background:var(--color-neutral-bg);box-shadow:inset 0 0 0 1px var(--color-neutral-border);overflow:hidden"><span style="display:block;height:100%;width:{{ r.pct }}%;background:{{ r.color }};transition:width 300ms linear"></span></span><span style="width:36px;text-align:right;font:500 12px/16px var(--font-mono)">{{ r.pct }}%</span></span><span style="font:400 12px/16px var(--font-mono);color:{{ r.tc }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ r.term }}">{{ r.term }}</span><span style="font:400 12px/16px var(--font-mono);color:var(--color-text-secondary)">{{ r.at }}</span><span style="font:400 12px/16px var(--font-mono);color:var(--color-text-secondary)">{{ r.done }}</span><span style="font:400 12px/16px var(--font-mono)">{{ r.dur }}</span></div></sc-for></div>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{ D.t4 }}" hint-placeholder-val="{{ false }}">
+    <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Cây asset · DATABASE → COLLECTION</h2><span style="display:flex;gap:12px;font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)"><sc-for list="{{ D.legend }}" as="l" hint-placeholder-count="3"><span style="display:inline-flex;align-items:center;gap:6px"><span aria-hidden="true" style="width:9px;height:9px;border-radius:{{ l.r }};transform:{{ l.t }};background:{{ l.bg }};box-shadow:inset 0 0 0 1.5px {{ l.c }}"></span>{{ l.k }}</span></sc-for></span></div>
+      <sc-for list="{{ D.tree }}" as="n" hint-placeholder-count="8"><div role="button" tabindex="0" onClick="{{ n.open }}" onKeyDown="{{ n.onKey }}" style="display:flex;align-items:center;gap:10px;height:40px;padding:0 16px 0 {{ n.pad }}px;border-top:{{ n.bt }};background:{{ n.bg }};cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">
+        <sc-if value="{{ n.exp }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ n.toggle }}" aria-label="{{ n.tLabel }}" aria-expanded="{{ n.isOpen }}" style="width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--color-text-secondary);cursor:pointer;transform:rotate({{ n.rot }}deg)" style-hover="background:var(--color-surface-hover)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.chevRight }}"></svg></button></sc-if><sc-if value="{{ n.leaf }}" hint-placeholder-val="{{ true }}"><span style="width:22px;flex:none"></span></sc-if>
+        <span style="color:var(--color-text-tertiary);display:grid"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ n.ic }}"></svg></span><span style="font:{{ n.fw }} 13px/18px var(--font-mono)">{{ n.name }}</span><span style="font:500 10.5px/16px var(--font-mono);padding:0 5px;border-radius:4px;border:1px solid var(--color-border);color:var(--color-text-tertiary)">{{ n.type }}</span><span style="flex:1"></span><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ n.meta }}</span>
+        <sc-if value="{{ n.hasElig }}" hint-placeholder-val="{{ false }}"><dc-import name="StatusBadge" code="{{ n.elig }}" label="{{ n.eligL }}" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import></sc-if>
+      </div></sc-for>
+      <div style="display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);border-radius:0 0 10px 10px;font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)">Hiển thị {{ D.treeShown }} / 134 asset · bấm một dòng để xem chi tiết</div>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{ D.t5 }}" hint-placeholder-val="{{ false }}">
+    <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow-x:auto">
+      <div style="min-width:900px"><div style="display:grid;grid-template-columns:36px 90px 130px 150px 110px 150px minmax(160px,1fr);gap:8px;align-items:center;height:36px;padding:0 12px;background:var(--color-surface-subtle);border-bottom:1px solid var(--color-border);border-radius:10px 10px 0 0;font:600 12px/16px var(--font-sans);color:var(--color-text-secondary);white-space:nowrap"><span></span><span>Phiên bản</span><span>Trạng thái</span><span>Publish lúc</span><span>Eligible assets</span><span>Integrity checksum</span><span>Adapter pin</span></div>
+      <sc-for list="{{ D.manifests }}" as="m" hint-placeholder-count="3">
+        <div style="border-top:{{ m.bt }}"><div role="button" tabindex="0" aria-expanded="{{ m.open }}" onClick="{{ m.toggle }}" style="display:grid;grid-template-columns:36px 90px 130px 150px 110px 150px minmax(160px,1fr);gap:8px;align-items:center;height:44px;padding:0 12px;cursor:pointer;background:{{ m.bg }}" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><span style="color:var(--color-text-secondary);display:grid;transform:rotate({{ m.rot }}deg)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.chevRight }}"></svg></span><span style="font:600 13px/18px var(--font-mono)">{{ m.v }}</span><dc-import name="StatusBadge" code="{{ m.code }}" label="{{ m.label }}" size="sm" hover-code="{{ false }}" hint-size="100px,20px"></dc-import><span style="font:400 12px/16px var(--font-mono);color:var(--color-text-secondary)">{{ m.at }}</span><span style="font:500 13px/18px var(--font-sans)">{{ m.n }}</span><dc-import name="IdChip" kind="checksum" value="{{ m.hash }}" hint-size="150px,24px"></dc-import><span style="font:400 12px/16px var(--font-mono)">{{ m.pin }}</span></div>
+          <sc-if value="{{ m.open }}" hint-placeholder-val="{{ false }}"><div style="padding:4px 12px 16px 48px;background:var(--color-surface-subtle);border-top:1px solid var(--color-border)"><span style="display:block;padding:10px 0 6px;font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">Bàn giao (handoff)</span><div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:var(--color-surface)"><sc-for list="{{ m.handoff }}" as="r" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;min-height:38px;align-items:center;padding:6px 16px;border-top:{{ r.bt }}"><span style="font:400 12.5px/18px var(--font-mono);color:var(--color-text-tertiary)">{{ r.k }}</span><span style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;font:400 13px/18px {{ r.font }};word-break:break-word">{{ r.v }}<sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ r.subText }}</span></sc-if></span></div></sc-for></div></div></sc-if></div>
+      </sc-for></div>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{ D.t6 }}" hint-placeholder-val="{{ false }}">
+    <section style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--color-border)"><h2 style="margin:0;flex:1;font:600 14px/20px var(--font-sans)">Hoạt động của nguồn</h2><a href="#" onClick="{{ noop }}" style="font:500 13px/18px var(--font-sans)">Mở Audit</a></div>
+      <div style="padding:8px 16px 12px"><sc-for list="{{ D.acts }}" as="a" hint-placeholder-count="8">
+        <div style="display:grid;grid-template-columns:132px 16px minmax(0,1fr);gap:12px;min-height:56px"><span style="font:400 12px/20px var(--font-mono);color:var(--color-text-tertiary);padding-top:10px">{{ a.at }}</span>
+          <span style="display:flex;flex-direction:column;align-items:center;padding-top:14px"><span style="width:9px;height:9px;border-radius:{{ a.r }};transform:{{ a.t }};background:{{ a.bg }};box-shadow:inset 0 0 0 1.5px {{ a.c }}"></span><sc-if value="{{ a.line }}" hint-placeholder-val="{{ true }}"><span style="flex:1;width:2px;margin-top:4px;background:var(--color-border)"></span></sc-if></span>
+          <div style="padding:8px 0 12px;display:flex;flex-direction:column;gap:4px;min-width:0"><span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font:600 12.5px/20px var(--font-mono)">{{ a.action }}</span><dc-import name="StatusBadge" code="{{ a.code }}" label="{{ a.label }}" size="sm" hover-code="{{ false }}" hint-size="90px,20px"></dc-import></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)">{{ a.actor }}<span aria-hidden="true">·</span>{{ a.detail }}<span aria-hidden="true">·</span><span style="font-family:var(--font-mono);color:var(--color-text-tertiary)">corr {{ a.corr }}</span></span></div></div>
+      </sc-for></div>
+    </section>
+  </sc-if>
+</main>
+<sc-if value="{{ D.drawer }}" hint-placeholder-val="{{ false }}">
+  <div onClick="{{ D.closeDrawer }}" style="position:absolute;inset:0;z-index:60;background:var(--color-backdrop);display:flex;justify-content:flex-end">
+    <aside role="dialog" aria-label="Chi tiết asset" onClick="{{ stop }}" style="width:560px;max-width:100%;height:100%;display:flex;flex-direction:column;background:var(--color-surface);border-left:1px solid var(--color-border);box-shadow:var(--shadow-overlay);animation:ds-slide 200ms cubic-bezier(.2,0,0,1)">
+      <div style="flex:none;display:flex;align-items:center;gap:12px;padding:16px 16px 16px 24px;border-bottom:1px solid var(--color-border)"><span style="width:36px;height:36px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface-subtle);color:var(--color-text-secondary);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ D.drawer.ic }}"></svg></span><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font:600 16px/24px var(--font-mono)">{{ D.drawer.name }}</span><span style="font:400 12px/16px var(--font-mono);color:var(--color-text-tertiary)">{{ D.drawer.path }}</span></div><button onClick="{{ D.closeDrawer }}" aria-label="Đóng" style="width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;" dangerouslySetInnerHTML="{{ ic.x }}"></svg></button></div>
+      <div style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:20px 24px;display:flex;flex-direction:column;gap:20px">
+        <div style="display:flex;flex-direction:column;gap:10px"><span style="font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">Eligibility</span><div style="display:flex;align-items:center;gap:10px"><dc-import name="StatusBadge" code="{{ D.drawer.elig }}" label="{{ D.drawer.eligL }}" with-code="{{ true }}" hover-code="{{ false }}" hint-size="170px,22px"></dc-import></div><span style="font:400 13px/20px var(--font-sans);color:var(--color-text-secondary);text-wrap:pretty">{{ D.drawer.reason }}</span></div>
+        <div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden"><sc-for list="{{ D.drawer.rows }}" as="r" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;min-height:38px;align-items:center;padding:6px 16px;border-top:{{ r.bt }}"><span style="font:400 12.5px/18px var(--font-mono);color:var(--color-text-tertiary)">{{ r.k }}</span><span style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;font:400 13px/18px {{ r.font }};word-break:break-word">{{ r.v }}<sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ r.subText }}</span></sc-if></span></div></sc-for></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><span style="font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">Schema mẫu (lấy mẫu 32 tài liệu)</span><div style="border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface-subtle);padding:10px 0;font:400 12.5px/20px var(--font-mono)"><sc-for list="{{ D.drawer.schema }}" as="f" hint-placeholder-count="6"><div style="display:flex;gap:12px;padding:0 14px"><span style="flex:1">{{ f.k }}</span><span style="color:var(--color-running-fg)">{{ f.t }}</span><span style="width:44px;text-align:right;color:var(--color-text-tertiary)">{{ f.p }}</span></div></sc-for></div></div>
+      </div>
+    </aside>
+  </div>
+</sc-if>
+  </div>
+
+  <!-- COLLAPSED TOOLTIP -->
+  <sc-if value="{{ tip }}" hint-placeholder-val="{{ false }}">
+    <div role="tooltip" style="position:absolute;left:72px;top:{{ tip.top }}px;z-index:70;height:28px;padding:0 10px;display:flex;align-items:center;border-radius:6px;background:var(--color-tooltip-bg);color:var(--color-tooltip-fg);font:500 12.5px/16px var(--font-sans);white-space:nowrap;box-shadow:var(--shadow-overlay);pointer-events:none">{{ tip.label }}</div>
+  </sc-if>
+
+  <!-- DRAWER BACKDROP (1024) -->
+  <sc-if value="{{ showDrawer }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeDrawer }}" style="position:absolute;inset:0;z-index:40;background:var(--color-backdrop)"></div>
+  </sc-if>
+
+  <!-- STATUS CLICK-CATCHER -->
+  <sc-if value="{{ statusOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeOverlay }}" style="position:absolute;inset:0;z-index:25"></div>
+  </sc-if>
+
+  <!-- COMMAND PALETTE -->
+  <sc-if value="{{ paletteOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeOverlay }}" style="position:absolute;inset:0;z-index:60;background:var(--color-backdrop);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;justify-content:center;align-items:flex-start;padding-top:{{ palTop }}px">
+      <div role="dialog" aria-label="Command Palette" onClick="{{ stop }}" style="width:640px;max-width:calc(100% - 32px);background:var(--color-surface-raised);border:1px solid var(--color-border);border-radius:12px;box-shadow:var(--shadow-overlay);overflow:hidden;animation:ds-in 200ms cubic-bezier(.2,0,0,1)">
+        <div style="display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border-bottom:1px solid var(--color-border)">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex:none;color:var(--color-text-tertiary);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.search }}"></svg>
+          <input ref="{{ setInp }}" value="{{ query }}" onChange="{{ onQuery }}" onKeyDown="{{ onKey }}" placeholder="Tìm trang, hành động, hoặc dán ID…" aria-label="Command Palette" style="flex:1;min-width:0;height:40px;border:0;outline:0;background:transparent;color:var(--color-text);font:400 16px/24px var(--font-sans)">
+          <kbd style="flex:none;height:20px;padding:0 6px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface-subtle);font:500 11px/1 var(--font-mono);color:var(--color-text-secondary)">Esc</kbd>
+        </div>
+        <div style="max-height:{{ palMax }}px;overflow-y:auto;padding:4px 0 8px;scrollbar-width:thin">
+          <sc-if value="{{ palEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:32px 16px;text-align:center;color:var(--color-text-tertiary)">Không có kết quả cho “{{ query }}”</div></sc-if>
+          <sc-for list="{{ palGroups }}" as="pg" hint-placeholder-count="2">
+            <div style="padding-top:8px">
+              <div style="padding:4px 20px;font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">{{ pg.title }}</div>
+              <sc-for list="{{ pg.rows }}" as="r" hint-placeholder-count="4">
+                <div onMouseEnter="{{ r.hover }}" style="display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;margin:0 8px;border-radius:6px;background:{{ r.bg }};cursor:pointer">
+                  <span style="width:28px;height:28px;flex:none;border-radius:6px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text-secondary);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ r.ic }}"></svg></span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font:500 14px/20px var(--font-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</span><span style="font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.desc }}</span></span>
+                  <span style="flex:none;display:flex;gap:4px"><sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="2"><kbd style="min-width:20px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono);color:var(--color-text-secondary)">{{ k }}</kbd></sc-for></span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display:flex;align-items:center;gap:16px;height:40px;padding:0 16px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);font:400 12px/16px var(--font-sans);color:var(--color-text-secondary)">
+          <span style="display:inline-flex;align-items:center;gap:6px"><kbd style="height:18px;padding:0 5px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono)">↑</kbd><kbd style="height:18px;padding:0 5px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono)">↓</kbd>Chọn</span>
+          <span style="display:inline-flex;align-items:center;gap:6px"><kbd style="height:18px;padding:0 5px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono)">Enter</kbd>Mở</span>
+          <span style="display:inline-flex;align-items:center;gap:6px"><kbd style="height:18px;padding:0 5px;display:inline-flex;align-items:center;border:1px solid var(--color-border);border-radius:4px;background:var(--color-surface);font:500 11px/1 var(--font-mono)">Esc</kbd>Đóng</span>
+          <span style="flex:1"></span><span style="color:var(--color-text-tertiary)">Mẹo: dán UUID để đi tới theo ID</span>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- NOTIFICATION CENTER -->
+  <sc-if value="{{ notifOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeOverlay }}" style="position:absolute;inset:0;z-index:60;background:var(--color-backdrop);display:flex;justify-content:flex-end">
+      <aside role="dialog" aria-label="Trung tâm thông báo" onClick="{{ stop }}" style="width:400px;max-width:100%;height:100%;display:flex;flex-direction:column;background:var(--color-surface);border-left:1px solid var(--color-border);box-shadow:var(--shadow-overlay);animation:ds-slide 200ms cubic-bezier(.2,0,0,1)">
+        <div style="flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px 0 20px">
+          <h2 style="margin:0;flex:1;font:600 16px/24px var(--font-sans)">Thông báo</h2>
+          <button onClick="{{ markAll }}" style="height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--color-link);font:500 13px/18px var(--font-sans);cursor:pointer;white-space:nowrap" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.checkAll }}"></svg>Đánh dấu đã đọc tất cả</button>
+          <button onClick="{{ closeOverlay }}" aria-label="Đóng" style="width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--color-text-secondary);cursor:pointer" style-hover="background:var(--color-surface-hover)" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ ic.x }}"></svg></button>
+        </div>
+        <div role="tablist" style="flex:none;display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--color-border)">
+          <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+            <button role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" style="height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;margin-bottom:-1px;border:0;border-bottom:2px solid {{ t.bd }};background:transparent;color:{{ t.fg }};font:500 13px/18px var(--font-sans);cursor:pointer;white-space:nowrap" style-focus="outline:none;box-shadow:0 0 0 2px var(--color-focus)">{{ t.label }}<span style="font:500 11px/1 var(--font-mono);padding:2px 5px;border-radius:999px;background:var(--color-surface-subtle);color:var(--color-text-secondary)">{{ t.n }}</span></button>
+          </sc-for>
+        </div>
+        <div style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:4px 0 8px">
+          <sc-for list="{{ nGroups }}" as="ng" hint-placeholder-count="2">
+            <div style="padding-top:12px">
+              <div style="padding:0 20px 6px;font:600 11px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)">{{ ng.title }}</div>
+              <sc-for list="{{ ng.items }}" as="n" hint-placeholder-count="3">
+                <div style="position:relative;display:flex;gap:12px;padding:12px 20px;border-bottom:1px solid var(--color-border);background:{{ n.bg }}" style-hover="background:var(--color-surface-hover)">
+                  <span style="width:28px;height:28px;flex:none;border-radius:6px;border:1px solid var(--color-{{ n.k }}-border);background:var(--color-{{ n.k }}-bg);color:var(--color-{{ n.k }}-fg);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" dangerouslySetInnerHTML="{{ n.ic }}"></svg></span>
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <span style="font:600 13px/18px var(--font-sans);text-wrap:pretty">{{ n.title }}</span>
+                    <span style="font:400 12px/16px var(--font-sans);color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ n.detail }}</span>
+                    <span style="display:flex;align-items:center;gap:8px;margin-top:4px;font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">{{ n.time }}<span aria-hidden="true">·</span><a href="#" onClick="{{ noop }}" style="font-weight:500">{{ n.link }}</a></span>
+                  </div>
+                  <sc-if value="{{ n.unread }}" hint-placeholder-val="{{ false }}"><span title="Chưa đọc" style="position:absolute;right:20px;top:18px;width:8px;height:8px;border-radius:50%;background:var(--color-primary)"></span></sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+          <sc-if value="{{ nEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:48px 20px;text-align:center;color:var(--color-text-tertiary)">Không có thông báo trong mục này</div></sc-if>
+        </div>
+        <div style="flex:none;padding:10px 20px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);font:400 12px/16px var(--font-sans);color:var(--color-text-tertiary)">Thông báo được tổng hợp từ trạng thái hệ thống mỗi 10 giây</div>
+      </aside>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;tab&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;overview&quot;,&quot;config&quot;,&quot;runs&quot;,&quot;assets&quot;,&quot;manifest&quot;,&quot;activity&quot;],&quot;default&quot;:&quot;overview&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;run&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;&quot;,&quot;running&quot;,&quot;success&quot;,&quot;failed&quot;],&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;diff&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;asset&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;open&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;tip&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;mode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;expanded&quot;,&quot;collapsed&quot;,&quot;drawer&quot;],&quot;default&quot;:&quot;expanded&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;height&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:900,&quot;tsType&quot;:&quot;number&quot;},&quot;overlay&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;status&quot;,&quot;palette&quot;,&quot;notif&quot;,&quot;drawer&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+const P = {
+  xc:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  eye:'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  minus:'<path d="M5 12h14"/>',
+  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  kbd:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  logo:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  building:'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+  chevUD:'<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  chevL:'<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  chevR:'<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>',
+  chevRight:'<path d="m9 18 6-6-6-6"/>',
+  chevDown:'<path d="m6 9 6 6 6-6"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  menu:'<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  checkAll:'<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+  dash:'<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+  plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  pkg:'<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  ok:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/>',
+  workflow:'<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  playc:'<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
+  branch:'<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  network:'<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  sparkles:'<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+  gauge:'<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  clip:'<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  pulse:'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  tri:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  history:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  sliders:'<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+  zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  hash:'<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  alert:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>'
+};
+const H = k => ({ __html: P[k] });
+const ic = {}; Object.keys(P).forEach(k => { ic[k] = H(k); });
+const GROUPS = [
+  ['Tổng quan', '', [['overview','Tổng quan hệ thống','dash']]],
+  ['Nguồn & Connector', 'L5-M02', [['sources','Nguồn dữ liệu','db'],['connectors','Connector','plug'],['assets','Asset','pkg'],['publish','Duyệt & Publish','ok'],['validation','Validation & Discovery','scan']]],
+  ['Pipeline', 'L5-M03', [['pipeline','Tổng quan pipeline','workflow'],['runs','Processing Runs','playc'],['stages','Điều phối giai đoạn','branch']]],
+  ['Kết quả xử lý', '', [['entities','Thực thể (M05)','network'],['semantic','Ngữ nghĩa (M06)','sparkles'],['chunks','Chunks & Tìm kiếm (M07)','search']]],
+  ['Chất lượng & Review', 'L5-M05', [['quality','Quality Dashboard','gauge'],['review','Review Workspace','clip']]],
+  ['Catalog & Truy xuất', 'L5-M04', [['catalog','Data Catalog','book'],['lineage','Lineage','merge'],['sync','Đồng bộ Layer 3','refresh'],['query','Knowledge Query','chat']]],
+  ['Giám sát', '', [['health','Sức khỏe hệ thống','pulse'],['alerts','Cảnh báo & Lỗi','tri']]],
+  ['Quản trị', '', [['policy','Policy Center (L5-M06)','shield'],['audit','Audit & Activity (L5-M07)','history'],['settings','Thiết lập','sliders']]]
+];
+const BADGES = { stages:['running','1 đang chạy',true], review:['review','773',false], alerts:['danger','3',false] };
+const HEALTH = {
+  healthy:{ label:'Ổn định', k:'success', r:'50%', t:'none' },
+  degraded:{ label:'Suy giảm', k:'warning', r:'1px', t:'none' },
+  unhealthy:{ label:'Sự cố', k:'danger', r:'1px', t:'rotate(45deg) scale(.9)' }
+};
+const HROWS = [
+  { ic:'plug', name:'API', ms:'', sub:'', code:'healthy', label:'' },
+  { ic:'db', name:'PostgreSQL vận hành', ms:'42 ms', sub:'', code:'UP', label:'up' },
+  { ic:'merge', name:'Migration', ms:'18 ms', sub:'', code:'UP', label:'compatible' },
+  { ic:'zap', name:'Broker Redis', ms:'9 ms', sub:'', code:'UP', label:'up' },
+  { ic:'logo', name:'Layer 2', ms:'', sub:'7/8 module sẵn sàng', code:'PARTIAL', label:'7/8' },
+  { ic:'pkg', name:'Layer 3', ms:'', sub:'L3-M01 UP · L3-M02 UP · L3-M03 NOT_CONFIGURED', code:'DEGRADED', label:'DEGRADED' },
+  { ic:'sparkles', name:'Layer 4', ms:'', sub:'4/5 năng lực AVAILABLE', code:'PARTIAL', label:'4/5' }
+];
+const PAGES = [['Tổng quan hệ thống','L5-M01 · Tổng quan','G O','dash'],['Processing Runs','L5-M03 · Pipeline Operations','G R','playc'],['Data Catalog','L5-M04 · Catalog & Truy xuất','G C','book'],['Sức khỏe hệ thống','Giám sát','G H','pulse']];
+const ACTS = [['Tạo nguồn mới','L5-M02 · Nguồn & Connector','N S','plus'],['Bắt đầu Entity Resolution','L5-M03 · chọn nguồn đầu vào','⇧ E','sparkles'],['Chạy M08 cho run…','Chọn một run đã hoàn tất','','play'],['Mở Review Workspace','773 mục đang chờ review','G V','clip']];
+const NOTES = [
+  { id:1, g:0, k:'danger', ic:'alert', title:'Run thất bại — Google Drive (120 PDF)', detail:'Processing Run 3f2a…8b90 · lỗi tại bước parse', time:'2 phút trước', link:'Mở run', act:true, sys:false, unread:true },
+  { id:2, g:0, k:'success', ic:'ok', title:'Entity Resolution hoàn tất — 2 nguồn, 100%', detail:'Run 91c0…e2d4 · 1.248 thực thể đã gộp', time:'18 phút trước', link:'Xem kết quả', act:false, sys:false, unread:false },
+  { id:3, g:0, k:'review', ic:'clip', title:'332 kết quả M06 chờ duyệt', detail:'Ngữ nghĩa · 41 mục ưu tiên cao', time:'1 giờ trước', link:'Mở Review Workspace', act:true, sys:false, unread:true },
+  { id:4, g:1, k:'danger', ic:'alert', title:'Layer 3: integrity_failures = 2', detail:'Đồng bộ Layer 3 · L3-M02', time:'Hôm qua, 17:40', link:'Mở Đồng bộ Layer 3', act:true, sys:true, unread:true },
+  { id:5, g:1, k:'warning', ic:'tri', title:'Gemini còn 37/200 lượt gọi hôm nay', detail:'Hạn mức đặt lại lúc 00:00 UTC', time:'Hôm qua, 09:12', link:'Xem Policy Center', act:false, sys:true, unread:false }
+];
+const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+class Component extends DCLogic {
+  state = {
+    theme: this.props.theme || 'light',
+    collapsed: this.props.mode === 'collapsed',
+    drawerOpen: this.props.overlay === 'drawer',
+    overlay: ['status', 'palette', 'notif'].includes(this.props.overlay) ? this.props.overlay : 'none',
+    query: this.props.query || '', sel: 0, tab: 'all', read: false, hoverKey: null, tip: null, ...this.dInit(), ago: 3, spin: false
+  };
+  componentDidMount() {
+    this.iv = setInterval(() => this.setState(s => ({ ago: s.ago + 1 })), 1000);
+    if (this.props.tipKey) setTimeout(() => {
+      const el = this.rootEl && this.rootEl.querySelector('[data-key="' + this.props.tipKey + '"]');
+      if (el) this.measure(el, this.props.tipKey);
+    }, 80);
+  }
+  componentWillUnmount() { clearInterval(this.iv); clearInterval(this.rt); clearTimeout(this.st); }
+  measure(el, key) {
+    const root = el.closest('[data-shell]'); this.rootEl = root;
+    const rr = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const sc = rr.width / root.offsetWidth || 1;
+    const lab = GROUPS.flatMap(g => g[2]).find(i => i[0] === key)[1];
+    this.setState({ tip: { label: lab, top: (r.top - rr.top) / sc + 2 } });
+  }
+  setOv = (o) => this.setState({ overlay: o, sel: 0 }, () => { if (o === 'palette' && this.inp) this.inp.focus(); });
+  palette() {
+    const q = this.state.query.trim();
+    let groups = [];
+    if (UUID.test(q)) {
+      const s = q.slice(0, 4) + '…' + q.slice(-4);
+      groups = [{ title: 'Đi tới theo ID', rows: [['Mở Run ' + s, 'Processing Run · ' + q.toLowerCase(), '↵', 'playc'], ['Mở Manifest ' + s, 'Manifest · checksum khớp', '', 'pkg'], ['Tra correlation ID trong Audit', 'L5-M07 · Audit & Activity', '', 'hash']] }];
+    } else {
+      const f = a => a.filter(r => !q || (r[0] + ' ' + r[1]).toLowerCase().includes(q.toLowerCase()));
+      groups = [{ title: 'Trang', rows: f(PAGES) }, { title: 'Hành động', rows: f(ACTS) }].filter(g => g.rows.length);
+    }
+    let i = 0;
+    return [groups.map(g => ({ title: g.title, rows: g.rows.map(r => { const idx = i++; return { name: r[0], desc: r[1], keys: r[2] ? r[2].split(' ') : [], ic: H(r[3]), bg: idx === this.state.sel ? 'var(--color-selected-row)' : 'transparent', hover: () => this.setState({ sel: idx }) }; }) })), i];
+  }
+  dInit() {
+    const p = this.props, tab = ['overview', 'config', 'runs', 'assets', 'manifest', 'activity'].includes(p.tab) ? p.tab : 'overview';
+    const R = { running: { kind: 'Discovery', id: '7e1b94c0a2d34f58b6c1e903d7a25f84', progress: 62, status: 'running', frozen: true }, success: { kind: 'Discovery', id: '7e1b94c0a2d34f58b6c1e903d7a25f84', progress: 100, status: 'success', frozen: true }, failed: { kind: 'Validation', id: 'a4c80b6e31d94f27b5e9c07d12f3a8b6', progress: 58, status: 'failed', frozen: true, code: 'VALIDATION_AUTH_FAILED' } };
+    return { dz: { tab, run: R[p.run] || null, diff: !!p.diff, from: 'v2', to: 'v3', cfg: 'v3', asset: p.asset || '', open: { db: true }, mOpen: p.open || '', tip: !!p.tip } };
+  }
+  startRun(kind) {
+    clearInterval(this.rt);
+    const id = kind === 'Discovery' ? '7e1b94c0a2d34f58b6c1e903d7a25f85' : 'a4c80b6e31d94f27b5e9c07d12f3a8b7';
+    this.setState({ dz: { ...this.state.dz, run: { kind, id, progress: 0, status: 'running', frozen: false } } });
+    this.rt = setInterval(() => {
+      const r = this.state.dz.run;
+      if (!r || r.status !== 'running' || r.frozen) { clearInterval(this.rt); return; }
+      const pr = Math.min(100, r.progress + (kind === 'Discovery' ? 2.5 : 5));
+      this.setState({ dz: { ...this.state.dz, run: { ...r, progress: pr, status: pr >= 100 ? 'success' : 'running' } } });
+      if (pr >= 100) clearInterval(this.rt);
+    }, 300);
+  }
+  ov() {
+    const st = this.state, z = st.dz, dark = st.theme === 'dark';
+    const upd = (o) => this.setState({ dz: { ...z, ...o } });
+    const VAR = { PUBLISHED: 'success', VALIDATED: 'success', DELIVERED: 'success' };
+    const mkv = (code) => VAR[code] || '';
+    const LBL = { PUBLISHED: 'Đã publish', VALIDATED: 'Đã xác thực', DELIVERED: 'Đã bàn giao', DRAFT: 'Bản nháp', SUPERSEDED: 'Đã thay thế', REJECTED: 'Bị từ chối', SUCCEEDED: 'Thành công', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', RUNNING: 'Đang chạy', CURRENT: 'Hiện hành', ELIGIBLE: 'Đủ điều kiện', NEEDS_REVIEW: 'Chờ review', OUT_OF_SCOPE: 'Ngoài phạm vi' };
+    const Kv = (rows) => rows.map((r, i) => ({ k: r[0], v: r[1], font: r[2] ? 'var(--font-mono)' : 'var(--font-sans)', sub: !!r[3], subText: r[3] || '', bt: i ? '1px solid var(--color-border)' : '0' }));
+    // run
+    const run = z.run;
+    const DUR = run ? (run.kind === 'Discovery' ? 14 : 6) : 0;
+    const STEPS = { Discovery: ['Liệt kê database', 'Liệt kê collection', 'Lấy mẫu _id', 'Phân loại eligibility', 'Ghi kết quả'], Validation: ['Phân giải DNS SRV', 'Bắt tay TLS', 'Xác thực credential', 'Kiểm tra quyền đọc'] };
+    const busy = !!run && run.status === 'running';
+    let runV = null;
+    if (run) {
+      const stp = STEPS[run.kind], idx = Math.min(stp.length - 1, Math.floor(run.progress / 100 * stp.length)), sec = Math.round(run.progress / 100 * DUR);
+      const m = { running: ['running', 'var(--color-running-fg)', 'refresh', 'ds-spin 1.2s linear infinite'], success: ['success', 'var(--color-success-fg)', 'ok', 'none'], failed: ['danger', 'var(--color-danger-fg)', 'xc', 'none'], cancelled: ['neutral', 'var(--color-neutral-fg)', 'xc', 'none'] }[run.status];
+      runV = { title: run.status === 'running' ? run.kind + ' đang chạy' : run.status === 'success' ? run.kind + ' hoàn tất' : run.status === 'failed' ? run.kind + ' thất bại' : run.kind + ' đã hủy', id: run.id, pct: Math.round(run.progress), color: 'var(--color-running-fg)', step: stp[idx], elapsed: '0:' + String(sec).padStart(2, '0'),
+        bd: 'var(--color-' + m[0] + '-border)', bg: 'var(--color-' + m[0] + '-bg)', fg: m[1], ic: H(m[2]), spin: m[3], live: run.status === 'running', done: run.status !== 'running',
+        detail: run.status === 'success' ? (run.kind === 'Discovery' ? 'Đã khám phá 134 asset: 130 đủ điều kiện, 3 chờ review, 1 ngoài phạm vi.' : 'Kết nối hợp lệ: DNS, TLS, xác thực và quyền đọc đều đạt.') : run.status === 'failed' ? 'Xác thực credential thất bại ở bước ' + stp[2] + '. Kiểm tra lại credential_ref rồi chạy lại.' : 'Run đã bị hủy bởi operator; không có kết quả nào được ghi.', hasCode: run.status === 'failed', code: run.code || '',
+        };
+    }
+    const rs = run ? ({ running: 'RUNNING', success: 'SUCCEEDED', failed: 'FAILED', cancelled: 'CANCELLED' })[run.status] : '';
+    const bdg = (k, code, base) => ({ k, code, label: LBL[code] || code, v: mkv(code) });
+    const isV = run && run.kind === 'Validation', isD = run && run.kind === 'Discovery';
+    const badges = [bdg('Lifecycle', 'ACTIVE'), bdg('Validation', isV ? rs : 'SUCCEEDED'), bdg('Discovery', isD ? rs : 'SUCCEEDED'), { k: 'Publication', code: 'PUBLISHED', label: 'Đã publish v3', v: 'success' }];
+    // tabs
+    const TABS = [['overview', 'Tổng quan', '4'], ['config', 'Cấu hình & phiên bản', '4'], ['runs', 'Runs', run ? '7' : '6'], ['assets', 'Asset', '134'], ['manifest', 'Manifest & bàn giao', '3'], ['activity', 'Hoạt động', '8']];
+    const tabs = TABS.map(t => { const on = z.tab === t[0]; return { label: t[1], n: t[2], on, bd: on ? 'var(--color-primary)' : 'transparent', fg: on ? 'var(--color-text)' : 'var(--color-text-secondary)', pick: () => upd({ tab: t[0] }) }; });
+    // overview
+    const ident = Kv([['source_key', 'qh-commerce-mongo', 1], ['display_name', 'Quang Huy Commerce — MongoDB Atlas'], ['connector', 'MongoDB Atlas', 0, 'mongodb'], ['Technical owner', 'Nguyễn Minh Khoa'], ['Business owner', 'Trần Thu Hà'], ['updated_at', '2026-11-24 08:30:11', 1, '2 giờ trước']]);
+    const checks = [['Phân giải DNS SRV', '38 ms'], ['Bắt tay TLS', '112 ms'], ['Xác thực credential', '204 ms'], ['Kiểm tra quyền đọc', '96 ms']].map(c => ({ name: c[0], ms: c[1] }));
+    const DN = [['ELIGIBLE', 130, 'var(--color-success-fg)', '50%', 'none', 'currentColor'], ['NEEDS_REVIEW', 3, 'var(--color-review-fg)', '1px', 'rotate(45deg) scale(.9)', 'currentColor'], ['OUT_OF_SCOPE', 1, 'var(--color-neutral-fg)', '50%', 'none', 'transparent']];
+    const C = 2 * Math.PI * 36; let acc = 0;
+    const donut = DN.map(d => { const len = d[1] / 134 * C, o = { c: d[2], dash: Math.max(0.01, len - (d[1] < 134 ? 1.5 : 0)) + ' ' + C, off: -acc }; acc += len; return o; });
+    const legend = DN.map(d => ({ k: d[0], n: d[1], r: d[3], t: d[4], bg: d[5] === 'transparent' ? 'transparent' : d[2], c: d[2] }));
+    const handoff = Kv([['manifest_version', 'v3', 1, 'CURRENT'], ['delivery_state', 'DELIVERED', 1, 'Đã bàn giao'], ['audience', 'layer2-ingestion', 1], ['published_at', '2026-11-24 09:41:20', 1], ['Processing Run', '3f2a9c1e…8b90', 1, 'Mở run →']]);
+    // config
+    const CFG = {
+      v4: { schema_version: '1.0', connector: 'mongodb', endpoint: { host: 'cluster0.qh7x2.mongodb.net', database: 'qh_commerce', auth_database: 'admin' }, scope: { include_collections: ['orders', 'customers', 'products', 'order_items'], exclude_collections: ['system.*', 'sessions'], id_type: 'auto' }, credential_ref: 'cred_9a3e1d70' },
+      v3: { schema_version: '1.0', connector: 'mongodb', endpoint: { host: 'cluster0.qh7x2.mongodb.net', database: 'qh_commerce', auth_database: 'admin' }, scope: { include_collections: ['orders', 'customers', 'products'], exclude_collections: ['system.*'], id_type: 'auto' }, credential_ref: 'cred_9a3e1d70' },
+      v2: { schema_version: '1.0', connector: 'mongodb', endpoint: { host: 'cluster0.qh7x2.mongodb.net', database: 'qh_commerce', auth_database: 'admin' }, scope: { include_collections: ['orders', 'customers'], exclude_collections: ['system.*'], id_type: 'objectid' }, credential_ref: 'cred_9a3e1d70' },
+      v1: { schema_version: '1.0', connector: 'mongodb', endpoint: { host: 'cluster0.qh7x2.mongodb.net', database: 'qh_commerce', auth_database: 'admin' }, scope: { include_collections: [], exclude_collections: [], id_type: 'objectid' }, credential_ref: 'cred_41b7c2e9' }
+    };
+    const VER = [['v4', 'DRAFT', '2026-11-24 10:20:05', 'Nguyễn Minh Khoa', 'b81f2c90e4a7d35160c8a9f2e7b14d03'], ['v3', 'PUBLISHED', '2026-11-24 09:38:44', 'Nguyễn Minh Khoa', '3d9a7e15c0b24f86a1e5d7c9028b4f61'], ['v2', 'SUPERSEDED', '2026-11-22 15:02:19', 'Nguyễn Minh Khoa', '7c04e9b2a15d4836b0f1e8c3d92a7f50'], ['v1', 'REJECTED', '2026-11-22 14:11:57', 'Phạm Đức Anh', 'e2a56f08c9d14b73a8e0b5d1f4c7a392']];
+    const versions = VER.map((v, i) => { const on = z.cfg === v[0]; return { v: v[0], code: v[1], label: LBL[v[1]], var: mkv(v[1]), at: v[2], by: v[3], hash: v[4], on, pb: i < 3 ? 14 : 0, line: i < 3, bd: on ? 'var(--color-primary)' : 'var(--color-border)', bg: on ? 'var(--color-selected-row)' : 'var(--color-surface)', dc: v[1] === 'PUBLISHED' ? 'var(--color-success-fg)' : v[1] === 'REJECTED' ? 'var(--color-danger-fg)' : 'var(--color-border-strong)', dbg: v[1] === 'PUBLISHED' ? 'var(--color-success-fg)' : 'var(--color-surface)', r: v[1] === 'REJECTED' ? '2px' : '50%', dt: v[1] === 'REJECTED' ? 'rotate(45deg) scale(.85)' : 'none', pick: () => upd({ cfg: v[0] }) }; });
+    const jl = (v) => JSON.stringify(CFG[v], null, 2).split('\n');
+    const tok = (line) => {
+      const out = []; const re = /("(?:[^"\\]|\\.)*")(\s*:)?|([\[\]{},])|(-?\d+(?:\.\d+)?|true|false|null)|(\s+)/g; let m;
+      while ((m = re.exec(line))) { if (m[1]) out.push({ t: m[1], c: m[2] ? 'var(--color-text)' : 'var(--color-success-fg)' }, ...(m[2] ? [{ t: m[2], c: 'var(--color-text-tertiary)' }] : [])); else if (m[3]) out.push({ t: m[3], c: 'var(--color-text-tertiary)' }); else if (m[4]) out.push({ t: m[4], c: 'var(--color-running-fg)' }); else out.push({ t: m[5], c: 'inherit' }); }
+      return out;
+    };
+    const code = jl(z.cfg).map((l, i) => { const cr = l.includes('"credential_ref"'); return { n: i + 1, chip: cr, segs: cr ? [{ t: '  "credential_ref": ', c: 'var(--color-text)' }] : tok(l) }; });
+    const lcs = (A, B) => { const n = A.length, m = B.length, T = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0)); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = A[i] === B[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]); const ops = []; let i = 0, j = 0; while (i < n && j < m) { if (A[i] === B[j]) { ops.push(['s', A[i], B[j]]); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) { ops.push(['d', A[i]]); i++; } else { ops.push(['a', null, B[j]]); j++; } } while (i < n) ops.push(['d', A[i++]]); while (j < m) ops.push(['a', null, B[j++]]); return ops; };
+    const ops = lcs(jl(z.from), jl(z.to)); let ln = 0, rn = 0, add = 0, del = 0;
+    const drows = ops.map(o => { const r = { ln: '', ls: '', lt: '', lbg: 'transparent', lc: 'inherit', rn: '', rs: '', rt: '', rbg: 'transparent', rc: 'inherit' };
+      if (o[0] === 's') { r.ln = ++ln; r.lt = o[1]; r.rn = ++rn; r.rt = o[2]; } else if (o[0] === 'd') { del++; r.ln = ++ln; r.ls = '−'; r.lt = o[1]; r.lbg = 'var(--color-danger-bg)'; r.lc = 'var(--color-danger-fg)'; } else { add++; r.rn = ++rn; r.rs = '+'; r.rt = o[2]; r.rbg = 'var(--color-success-bg)'; r.rc = 'var(--color-success-fg)'; }
+      return r; });
+    // runs
+    const RUNS = [['Discovery', '7e1b94c0a2d34f58b6c1e903d7a25f84', 'SUCCEEDED', 100, 'COMPLETED', '2026-11-24 10:13:02', '2026-11-24 10:13:15', '12,6 s'], ['Validation', 'c3d85a1f07e24b69a4f0e2b7d815c9a3', 'SUCCEEDED', 100, 'COMPLETED', '2026-11-24 10:12:40', '2026-11-24 10:12:43', '3,4 s'], ['Discovery', '5b0e7a92d1c84f36b9a2e4c8f07d1b53', 'FAILED', 62, 'DISCOVERY_TIMEOUT', '2026-11-23 16:40:10', '2026-11-23 16:42:11', '2 m 01 s'], ['Validation', 'a4c80b6e31d94f27b5e9c07d12f3a8b6', 'FAILED', 58, 'VALIDATION_AUTH_FAILED', '2026-11-22 14:09:30', '2026-11-22 14:09:34', '4,1 s'], ['Discovery', '19f6c3e08a7b4d52b1c9e0a4d8f2b765', 'CANCELLED', 31, 'CANCELLED_BY_OPERATOR', '2026-11-22 14:20:01', '2026-11-22 14:20:09', '8,0 s'], ['Validation', '90a2e5b7c4d1486fa3e8c0d95b17f2a4', 'SUCCEEDED', 100, 'COMPLETED', '2026-11-22 15:01:50', '2026-11-22 15:01:53', '3,2 s']];
+    const PC = { SUCCEEDED: 'var(--color-success-fg)', FAILED: 'var(--color-danger-fg)', CANCELLED: 'var(--color-neutral-fg)', RUNNING: 'var(--color-running-fg)' };
+    const rr = RUNS.map(r => ({ kind: r[0], id: r[1], code: r[2], label: LBL[r[2]], pct: r[3], color: PC[r[2]], term: r[4], tc: r[2] === 'FAILED' ? 'var(--color-danger-fg)' : 'var(--color-text-secondary)', at: r[5], done: r[6], dur: r[7] }));
+    if (run && run.status !== 'success' || run && run.status === 'success') rr.unshift({ kind: run.kind, id: run.id, code: rs, label: LBL[rs], pct: Math.round(run.progress), color: PC[rs], term: runV.step, tc: 'var(--color-text-secondary)', at: '2026-11-24 10:34:20', done: run.status === 'running' ? '—' : '2026-11-24 10:34:34', dur: runV.elapsed });
+    rr.forEach((r, i) => { r.bt = i ? '1px solid var(--color-border)' : '0'; });
+    // assets
+    const COLS = [['orders', 'ELIGIBLE', '2,41 triệu tài liệu', 'Có khóa _id ObjectId ổn định; schema nhất quán (96%).', [['_id', 'ObjectId', '100%'], ['customer_id', 'ObjectId', '100%'], ['status', 'string', '100%'], ['total', 'double', '99%'], ['placed_at', 'date', '100%']]], ['customers', 'ELIGIBLE', '318 nghìn tài liệu', 'Đủ điều kiện sau khi áp chính sách che trường PII.', [['_id', 'ObjectId', '100%'], ['full_name', 'string', '100%'], ['email', 'string', '98%'], ['created_at', 'date', '100%']]], ['products', 'ELIGIBLE', '12,4 nghìn tài liệu', 'Schema ổn định, không chứa dữ liệu nhạy cảm.', [['_id', 'ObjectId', '100%'], ['sku', 'string', '100%'], ['name', 'string', '100%'], ['price', 'double', '100%']]], ['order_items', 'ELIGIBLE', '6,92 triệu tài liệu', 'Khóa tham chiếu tới orders và products hợp lệ.', [['_id', 'ObjectId', '100%'], ['order_id', 'ObjectId', '100%'], ['product_id', 'ObjectId', '100%'], ['qty', 'int', '100%']]], ['reviews', 'NEEDS_REVIEW', '87 nghìn tài liệu', 'Phát hiện trường free-text có thể chứa PII chưa phân loại; cần người duyệt.', [['_id', 'ObjectId', '100%'], ['product_id', 'ObjectId', '100%'], ['body', 'string', '100%'], ['author_phone', 'string', '4%']]], ['sessions', 'OUT_OF_SCOPE', '1,2 triệu tài liệu', 'Dữ liệu phiên tạm thời, nằm ngoài phạm vi đã khai báo.', [['_id', 'string', '100%'], ['expires_at', 'date', '100%']]], ['system.profile', 'OUT_OF_SCOPE', '—', 'Collection hệ thống của MongoDB; luôn bị loại trừ.', [['_id', 'ObjectId', '100%']]]];
+    const open = z.open.db !== false;
+    const nodes = [{ key: 'db', name: 'qh_commerce', type: 'DATABASE', depth: 0, exp: true }, ...(open ? COLS.map(c => ({ key: c[0], name: c[0], type: 'COLLECTION', depth: 1, c })) : [])];
+    const selA = COLS.find(c => c[0] === z.asset);
+    const tree = nodes.map((n, i) => ({ name: n.name, type: n.type, pad: 16 + n.depth * 24, exp: !!n.exp, leaf: !n.exp, isOpen: open, rot: open ? 90 : 0, tLabel: open ? 'Thu gọn' : 'Mở rộng', fw: n.depth ? 500 : 600, ic: H(n.depth ? 'clip' : 'db'),
+      meta: n.exp ? '7 collection hiển thị' : n.c[2], hasElig: !n.exp, elig: n.c ? n.c[1] : '', eligL: n.c ? LBL[n.c[1]] : '', bt: i ? '1px solid var(--color-border)' : '0', bg: z.asset === n.key ? 'var(--color-selected-row)' : 'transparent',
+      toggle: (e) => { e.stopPropagation(); upd({ open: { db: !open } }); }, open: () => { if (n.exp) upd({ open: { db: !open } }); else upd({ asset: n.key }); }, onKey: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (n.exp) upd({ open: { db: !open } }); else upd({ asset: n.key }); } } }));
+    const drawer = selA ? { name: selA[0], path: 'qh_commerce.' + selA[0], ic: H('clip'), elig: selA[1], eligL: LBL[selA[1]], reason: selA[3], schema: selA[4].map(f => ({ k: f[0], t: f[1], p: f[2] })),
+      rows: Kv([['asset_type', 'COLLECTION', 1], ['estimated_documents', selA[2]], ['sampled _id', 'ObjectId · 32/32', 1], ['last_discovered_at', '2026-11-24 10:13:15', 1], ['discovery_run', '7e1b94c0…5f84', 1]]) } : null;
+    // manifest
+    const HAND = (v, run_, cfg_) => Kv([['read_reference', 'ref://layer2/qh-commerce-mongo/' + v, 1], ['audience', 'layer2-ingestion', 1], ['delivery_state', v === 'v3' ? 'DELIVERED' : 'SUPERSEDED', 1], ['provenance.run', run_, 1], ['provenance.config', cfg_, 1]]);
+    const MF = [['v3', 'CURRENT', '2026-11-24 09:41:20', '130', '3d9a7e15c0b24f86a1e5d7c9028b4f61', 'mongodb@1.4.2', '7e1b94c0…5f84', 'config v3'], ['v2', 'SUPERSEDED', '2026-11-22 15:20:08', '96', '7c04e9b2a15d4836b0f1e8c3d92a7f50', 'mongodb@1.4.0', '5b0e7a92…b753', 'config v2'], ['v1', 'SUPERSEDED', '2026-11-22 14:40:33', '41', 'a09c5e3b71d24f68b2e0c4a9d7f1b835', 'mongodb@1.3.9', '19f6c3e0…b765', 'config v1']];
+    const manifests = MF.map((m, i) => { const o = z.mOpen === m[0]; return { v: m[0], code: m[1], label: LBL[m[1]], at: m[2], n: m[3] + ' asset', hash: m[4], pin: m[5], open: o, rot: o ? 90 : 0, bt: i ? '1px solid var(--color-border)' : '0', bg: o ? 'var(--color-surface-subtle)' : 'transparent', handoff: HAND(m[0], m[6], m[7]), toggle: () => upd({ mOpen: o ? '' : m[0] }) }; });
+    // activity
+    const ACT = [['2026-11-24 10:13:15', 'DISCOVERY_COMPLETED', 'SUCCEEDED', 'operator', '134 asset được khám phá'], ['2026-11-24 10:12:43', 'VALIDATION_COMPLETED', 'SUCCEEDED', 'operator', 'Kết nối hợp lệ'], ['2026-11-24 09:41:20', 'MANIFEST_PUBLISHED', 'SUCCEEDED', 'k.nguyen', 'Manifest v3 · 130 asset'], ['2026-11-24 09:38:44', 'CREATE_CONFIG_VERSION', 'SUCCEEDED', 'k.nguyen', 'Cấu hình v3'], ['2026-11-23 16:42:11', 'DISCOVERY_COMPLETED', 'FAILED', 'operator', 'DISCOVERY_TIMEOUT sau 2 m 01 s'], ['2026-11-22 15:20:08', 'MANIFEST_PUBLISHED', 'SUCCEEDED', 'k.nguyen', 'Manifest v2 · 96 asset'], ['2026-11-22 14:09:34', 'VALIDATION_COMPLETED', 'FAILED', 'operator', 'VALIDATION_AUTH_FAILED'], ['2026-11-22 14:08:12', 'SOURCE_CREATED', 'SUCCEEDED', 'k.nguyen', 'Cấu hình v1 ở trạng thái DRAFT']];
+    const hx = (n) => { let x = n * 2654435761 % 4294967296, o = ''; while (o.length < 8) { x = (x * 1664525 + 1013904223) % 4294967296; o += x.toString(16).padStart(8, '0'); } return o.slice(0, 4) + '…' + o.slice(4, 8); };
+    const acts = ACT.map((a, i) => ({ at: a[0], action: a[1], code: a[2], label: LBL[a[2]], actor: a[3], detail: a[4], corr: hx(i + 11), line: i < ACT.length - 1, r: a[2] === 'FAILED' ? '1px' : '50%', t: a[2] === 'FAILED' ? 'rotate(45deg) scale(.9)' : 'none', bg: a[2] === 'FAILED' ? 'var(--color-danger-fg)' : 'var(--color-success-fg)', c: a[2] === 'FAILED' ? 'var(--color-danger-fg)' : 'var(--color-success-fg)' }));
+    return { D: {
+      run: runV, busy, btnOp: busy ? 0.5 : 1, btnCur: busy ? 'not-allowed' : 'pointer', tip: busy && z.tip, tipOn: () => { if (busy) upd({ tip: true }); }, tipOff: () => upd({ tip: false }),
+      doValidate: () => { if (!busy) this.startRun('Validation'); }, doDiscover: () => { if (!busy) this.startRun('Discovery'); },
+      cancel: () => { clearInterval(this.rt); upd({ run: { ...run, status: 'cancelled' } }); }, dismiss: () => upd({ run: null }),
+      viewResult: () => upd({ tab: run && run.status === 'success' && run.kind === 'Discovery' ? 'assets' : 'runs' }),
+      badges, tabs, t1: z.tab === 'overview', t2: z.tab === 'config', t3: z.tab === 'runs', t4: z.tab === 'assets', t5: z.tab === 'manifest', t6: z.tab === 'activity',
+      ident, checks, donut, legend, handoff,
+      versions, cfgFile: 'config.' + z.cfg + '.json', code, noDiff: !z.diff, diff: z.diff, diffBtn: z.diff ? 'Đóng so sánh' : 'So sánh 2 phiên bản', toggleDiff: () => upd({ diff: !z.diff }),
+      dFrom: z.from, dTo: z.to, vOpts: ['v1', 'v2', 'v3', 'v4'].map(v => ({ v })), setFrom: (e) => upd({ from: e.target.value }), setTo: (e) => upd({ to: e.target.value }), drows, dAdd: add, dDel: del,
+      runs: rr, tree, treeShown: nodes.length, drawer, closeDrawer: () => upd({ asset: '' }), manifests, acts
+    } };
+  }
+  renderVals() {
+    const st = this.state, p = this.props;
+    const isDrawer = p.mode === 'drawer';
+    const collapsed = !isDrawer && st.collapsed;
+    const labels = !collapsed;
+    const dark = st.theme === 'dark';
+    const width = p.width ? +p.width : (isDrawer ? 1024 : 1440);
+    const padX = collapsed ? 12 : 8;
+    const showDrawer = isDrawer && st.drawerOpen;
+    const groups = GROUPS.map((g, gi) => ({
+      title: g[0], code: g[1],
+      showHead: labels && true, showRule: collapsed && gi > 0,
+      items: g[2].map(it => {
+        const key = it[0], active = key === 'sources', hov = st.hoverKey === key, b = BADGES[key];
+        return {
+          key, label: it[1], ic: H(it[2]), active, cur: active ? 'page' : undefined,
+          bg: active ? 'var(--color-selected-row)' : hov ? 'var(--color-surface-hover)' : 'transparent',
+          fg: active ? (dark ? 'var(--color-primary-300)' : 'var(--color-primary-700)') : 'var(--color-text-secondary)',
+          fw: active ? 600 : 500,
+          hasBadge: !!b, bk: b ? b[0] : 'neutral', bt: b ? b[1] : '', pulse: b ? b[2] : false,
+          dotAnim: b && b[2] ? 'ds-pulse 1.6s ease-in-out infinite' : 'none',
+          enter: (e) => { this.setState({ hoverKey: key }); if (collapsed) this.measure(e.currentTarget, key); },
+          leave: () => this.setState({ hoverKey: null, tip: p.tipKey ? null : null })
+        };
+      })
+    }));
+    const hl = HEALTH[p.health] || HEALTH.degraded;
+    const unread = st.read ? 0 : NOTES.filter(n => n.unread).length;
+    const [palGroups, palCount] = st.overlay === 'palette' ? this.palette() : [[], 0];
+    const tabsDef = [['all', 'Tất cả', NOTES.length], ['act', 'Cần xử lý', NOTES.filter(n => n.act).length], ['sys', 'Hệ thống', NOTES.filter(n => n.sys).length]];
+    const vis = NOTES.filter(n => st.tab === 'all' || (st.tab === 'act' ? n.act : n.sys));
+    const nGroups = ['Hôm nay', 'Trước đó'].map((title, gi) => ({
+      title, items: vis.filter(n => n.g === gi).map(n => ({ ...n, ic: H(n.ic), unread: n.unread && !st.read, bg: n.unread && !st.read ? 'var(--color-selected-row)' : 'transparent' }))
+    })).filter(g => g.items.length);
+    return {
+      sbScroll: collapsed ? 'none' : 'thin', setRoot: (el) => { if (el) this.rootEl = el; },
+      ...this.ov(), height: p.height ? +p.height : 900, theme: st.theme, width, ic, isDrawer, collapsed, labels, showDrawer,
+      sbPos: isDrawer ? 'absolute' : 'relative',
+      sbW: collapsed ? 64 : 248, sbPadX: padX, rowPad: collapsed ? 0 : 10, orgPad: collapsed ? 0 : 10, headJ: collapsed ? 'center' : 'flex-start',
+      sbTf: isDrawer && !st.drawerOpen ? 'translateX(-100%)' : 'none',
+      sbVis: isDrawer && !st.drawerOpen ? 'hidden' : 'visible',
+      sbSh: showDrawer ? 'var(--shadow-overlay)' : 'none',
+      groupGap: collapsed ? 4 : 16,
+      footDir: collapsed ? 'column' : 'row', footAlign: collapsed ? 'center' : 'flex-end',
+      canCollapse: !isDrawer, colLabel: collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên',
+      colIc: H(collapsed ? 'chevR' : 'chevL'),
+      groups, noop: (e) => e.preventDefault(), stop: (e) => e.stopPropagation(),
+      toggleCollapse: () => this.setState({ collapsed: !st.collapsed, tip: null }),
+      openDrawer: () => this.setState({ drawerOpen: true }),
+      closeDrawer: () => this.setState({ drawerOpen: false }),
+      tip: collapsed ? st.tip : null,
+      topPad: isDrawer ? 16 : 24, pagePad: isDrawer ? 16 : 24, searchW: 420,
+      hl, statusOpen: st.overlay === 'status', healthRows: HROWS.map(r => ({ ...r, ic: H(r.ic), hasSub: !!r.sub })),
+      toggleStatus: () => this.setOv(st.overlay === 'status' ? 'none' : 'status'),
+      closeOverlay: () => this.setOv('none'),
+      openPalette: () => this.setOv('palette'), openNotif: () => this.setOv('notif'),
+      unread, bellLabel: unread ? ' — ' + unread + ' chưa đọc' : '',
+      themeIc: H(dark ? 'sun' : 'moon'),
+      toggleTheme: () => this.setState({ theme: dark ? 'light' : 'dark' }),
+      ago: st.ago, spinAnim: st.spin ? 'ds-spin 600ms linear' : 'none',
+      refresh: () => { this.setState({ ago: 0, spin: true }); clearTimeout(this.st); this.st = setTimeout(() => this.setState({ spin: false }), 650); },
+      cols: Array.from({ length: 12 }, (_, i) => i),
+      paletteOpen: st.overlay === 'palette', palTop: p.mode === 'drawer' ? 72 : 96, palMax: 440,
+      query: st.query, palGroups, palEmpty: palCount === 0,
+      setInp: (el) => { this.inp = el; },
+      onQuery: (e) => this.setState({ query: e.target.value, sel: 0 }),
+      onKey: (e) => {
+        if (e.key === 'Escape') this.setOv('none');
+        else if (e.key === 'ArrowDown') { e.preventDefault(); this.setState({ sel: Math.min(palCount - 1, st.sel + 1) }); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); this.setState({ sel: Math.max(0, st.sel - 1) }); }
+        else if (e.key === 'Enter') this.setOv('none');
+      },
+      notifOpen: st.overlay === 'notif',
+      tabs: tabsDef.map(t => ({ label: t[1], n: t[2], on: st.tab === t[0], bd: st.tab === t[0] ? 'var(--color-primary)' : 'transparent', fg: st.tab === t[0] ? 'var(--color-text)' : 'var(--color-text-secondary)', pick: () => this.setState({ tab: t[0] }) })),
+      nGroups, nEmpty: vis.length === 0,
+      markAll: () => this.setState({ read: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

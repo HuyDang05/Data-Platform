@@ -126,3 +126,551 @@ Code: `frontend/management-web-app/src/app/shell/` (`AppShell`, `CommandPalette`
 | Command Palette | Trang = `NAV_ITEMS`; hành động chỉ điều hướng tới màn sở hữu lệnh; dán UUID → Run / Manifest / Nguồn / Audit theo correlation ID. | Không gọi API. |
 
 Route mới đã gắn vào router; màn chưa dựng mới tạm dùng trang cũ tương ứng (vẫn dữ liệu thật) hoặc placeholder "Màn hình đang được dựng" (không có số giả). Route cũ redirect sang route mới.
+
+## 7. G-02 Command Center (route `/`) — nguồn từng ô (đã dựng, 25/11)
+
+Code: `frontend/management-web-app/src/modules/overview/` (`CommandCenterPage`, `overviewModel.ts`); thiết kế gốc: `docs/design/layer5/G-02-command-center/Overview.dc.html`. Query dùng chung với shell qua `shared/api/queries.ts` (cùng cache, không gọi trùng).
+
+| Ô | Nguồn | Ghi chú |
+| --- | --- | --- |
+| Node L1 Nguồn | `/dashboard.source_summary` (`total`, `by_lifecycle.ACTIVE`), `connector_count`, `available_connector_count` | |
+| Node L1 Manifest | `/dashboard.manifest_summary.current` (**mới**: đếm `m03_source_manifests` theo `status`), `approval_summary.awaiting_review` | |
+| Node L2 Xử lý | `/layer2/overview` (`total_runs`, `running_runs`, `failed_runs`) | 503 → NotConfiguredState trong node |
+| Node L2 Quality gate | `/catalog/manifests` → `current.gate` theo từng nguồn | Viền warning nếu có gate ≠ PASS |
+| Node L3 Lưu trữ | `/layer3/status` (`capability`, `store_health`, `publish_to_current_lag_ms`) | lag luôn null hiện nay → "lag —" |
+| Node L4 Truy xuất | `/knowledge/capabilities` | Liệt kê năng lực thiếu |
+| KPI Nguồn / Asset / Chờ phê duyệt | `/dashboard` (`source_summary`, `asset_summary.by_eligibility.ELIGIBLE`/`total`, `approval_summary`) | |
+| KPI Run Layer 2 + spark | `/layer2/overview` + `/layer2/runs?page_size=50` (14 run hiện hành gần nhất, màu theo `state`) | |
+| KPI Chờ người duyệt | M08 `review-items?state=OPEN` | Chỉ M08 (lý do như shell) |
+| KPI Độ trễ L3 | `publish_to_current_lag_ms` | "—" + "L3-M04 chưa đo" |
+| Cần chú ý | `overview.attention`, check health down, L3 `integrity_failures`/store DOWN/NOT_CONFIGURED, M08 OPEN, candidate chờ duyệt, module L2 có `blocking_reason`, năng lực L4 thiếu | Sắp xếp danger → warning → review → neutral; rỗng → empty state |
+| Sức khỏe nền tảng | `/health.checks`, `module_statuses[*].worker_ready`, `store_health`, năng lực L4 | |
+| Kết quả đầu ra | `/layer2/overview` (`processed_assets`, `normalized_outputs`, `entity_outputs`, `needs_review`, `quarantined_assets`) + tổng `module_progress` của run hiện hành | Thiết kế có IdChip 1 run; số liệu backend là tổng nhiều run → bỏ IdChip |
+| Hoạt động gần đây | `/audit?page_size=10` | |
+
+Khác thiết kế: banner mất kết nối nằm ở shell (dùng chung mọi trang) thay vì riêng trang này; "cập nhật N giây trước" tính từ lần tải thật (overview poll 30 s vì projection nặng).
+
+## 8. G-03 Thiết lập (`/settings`)
+
+Mã: `src/modules/settings/`, store `src/shared/preferences/preferences.ts`, phím tắt `src/app/shell/shortcuts.ts`.
+
+| Mục | Nguồn thật |
+|---|---|
+| Thông tin hệ thống, migration heads, 3 kiểm tra phụ thuộc | `GET /health` (cùng cache với shell) |
+| Organization / Principal / Roles | `shared/api/session.ts` (localStorage); lưu → `update()` và invalidate mọi query |
+| Bảng "Quyền cần cho từng lệnh" | `COMMAND_ROLES` (phản chiếu `api.py`) + `hasAnyRole` trên roles đang chỉnh |
+| Tần suất làm mới, tạm dừng khi ẩn tab | `POLL` / `POLLING_DEFAULTS` đọc từ preferences (áp dụng cho query tạo sau khi lưu; health cố định 10 s) |
+| Mật độ bảng | `data-density` trên `<html>` + token `--size-row` + antd Table padding |
+| Theme | `ThemeProvider` (xem trước ngay, "Hoàn tác" khôi phục) |
+
+Lệch so với thiết kế: thêm role `APPROVER` (gateway có dùng); thêm nút "Đặt về mặc định"; chặn lưu khi không còn role hoặc principal trống; phím tắt `?` mở `/settings#keys`; `G→P`/`G→R`/`/`/Ctrl+K chạy thật ở mọi trang. Chưa có trang dùng `--size-row` nên mật độ chỉ hiện rõ ở antd Table và khối xem trước.
+
+## 9. M02-01 Connector (`/sources/connectors`)
+
+Mã: `src/modules/connectors/` (thay `features/connectors/ConnectorCatalogPage` + `ConnectorCard`; `ConnectorDetailPage` giữ cho deep link `/sources/connectors/:key`).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Lưới card, bộ lọc, số trên segmented | `GET /connectors` (`runtime_status`, `project_scope`, `native_category`, `allowed_actions`, `disabled_reason`) |
+| "Tạo nguồn" | chỉ khi `allowed_actions` có `CREATE_SOURCE`; link `/sources/new?connector=<key>` |
+| Drawer "Nguồn đang dùng" | `GET /sources` lọc theo `connector_key` |
+
+Lệch so với thiết kế: logo dùng bộ logo thật đã có (`ConnectorLogo`, fallback chữ cái) thay vì monogram; số "Hiển thị x/N" lấy N từ catalog thật (không cố định 15); lưới `auto-fill` thay vì 4 cột cố định; cảnh báo drawer dùng `disabled_reason` của backend nếu có.
+
+## 10. M02-02 Nguồn dữ liệu (`/sources`)
+
+Mã: `src/modules/sources/` (thay `features/sources/SourceListPage`; Create/Detail cũ giữ nguyên).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Bảng, bộ lọc, KPI | `GET /sources?page_size=200` (L1-M01) |
+| Cột Publication, KPI "Đã publish manifest" | **Bổ sung backend:** `/sources` trả thêm `publication_state` (`PUBLISHED`/`NOT_PUBLISHED`) và `published_version` (manifest `CURRENT` của L1) |
+| Validate / Discover | `POST /sources/{id}/actions/{validate\|discover}` + `Idempotency-Key`; chỉ hiện khi role OPERATOR **và** `allowed_actions` cho phép |
+
+Lệch so với thiết kế: owner là `technical_owner_id` / `business_owner_id` (mã principal, backend không có tên hiển thị); không có phân trang (tối đa 200 nguồn/lần); KPI "Validation lỗi gần nhất" là nguồn có validation FAILED mới nhất; sau khi gửi lệnh hiện thông báo kèm link `/sources/runs/{run_id}` thay vì toast; thao tác copy source_id báo ngay chân bảng.
+
+## 11. M02-03 Wizard tạo nguồn (`/sources/new`)
+
+Mã: `src/modules/sources/wizard/` (thay `features/sources/SourceCreatePage`).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Tile connector chọn được / tile mờ | `GET /connectors`: chọn được khi `allowed_actions` có `CREATE_SOURCE` (và là `mongodb`/`google-drive`); còn lại hiển thị mờ kèm trạng thái runtime. `?connector=<key>` chọn sẵn |
+| Kiểm tra trùng `source_key` | `GET /sources` (cùng cache với trang danh sách); backend vẫn là nơi quyết định cuối |
+| Đăng ký | `POST /sources` + `Idempotency-Key` (cùng body như trang cũ: `credential`, `endpoint`, `scope`, owner). Phản hồi `credential_receipt` dùng cho thẻ receipt |
+| Lỗi bước 6 | map theo `code`: `MANAGEMENT_CREDENTIAL_INVALID` → bước 3, `MANAGEMENT_SOURCE_OWNER_REQUIRED` → bước 2, `MANAGEMENT_CREDENTIAL_STORE_FAILED` → bước 5; mã khác → thông điệp chung quay về bước 5 |
+| "Chạy Validate ngay" | `POST /sources/{id}/actions/validate` (role OPERATOR) rồi chuyển tới `/sources/runs/{run_id}` |
+
+Bảo mật: password / nội dung Service Account JSON chỉ nằm trong state trình duyệt tới khi POST thành công thì xóa; không ghi localStorage; tóm tắt luôn hiện "•••••• sẽ được lưu vào vault", Drive chỉ hiện `client_email` đã che.
+
+Lệch so với thiết kế: tệp JSON được đọc thật (kiểm tra `type`, `client_email`, `private_key`, `token_uri`); MIME "DOCX" gửi đúng chuỗi `application/vnd.openxmlformats-officedocument.wordprocessingml.document`; kiểu `_id` theo hợp đồng gateway (Int32/Int64/UUID binary…); thiếu Business owner **không** chặn bước 2 (đúng thiết kế: cảnh báo, máy chủ từ chối ở bước gửi); bước gửi cần role OPERATOR (nút bị khóa kèm cảnh báo); owner là mã principal, không có danh bạ tên.
+
+## 12. M02-04 Chi tiết nguồn (`/sources/:sourceId?tab=…`)
+
+Mã: `src/modules/sources/detail/` (thay `features/sources/SourceDetailPage`; `RunStatusPanel` và `ConnectorAssetExplorer` cũ còn đó cho M02-05/M02-06). Tab nằm trên URL (`overview|config|runs|assets|manifests|activity`).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Header, badge, Tổng quan, Cấu hình, Asset, Hoạt động | `GET /sources/{id}` (`configuration_versions`, `assets`, `activity`, `credential_ref`, `allowed_actions`) |
+| Runs, panel tiến độ | `GET /runs` lọc theo `source_id`; theo dõi 1 run bằng `GET /runs/{id}` (2 s tới khi kết thúc); Hủy = `POST /runs/{id}/actions/cancel` (OPERATOR) |
+| Validate / Discover | `POST /sources/{id}/actions/{kind}` + Idempotency-Key; khóa khi có run QUEUED/RUNNING hoặc thiếu OPERATOR / `allowed_actions` |
+| Manifest, handoff | `GET /sources/{id}/manifests`, `GET /manifests/{id}/handoff` (mở hàng mới gọi) |
+| "Bàn giao Layer 2" | manifest CURRENT + handoff `delivery_state` + `GET /layer2/runs` khớp `manifest_id`/`source_id` → link `/pipeline/runs/{id}` |
+| Xếp hàng xử lý Layer 2 | `POST /layer2/manifests/{id}/actions/process` (giữ lại từ trang cũ) |
+
+**Bổ sung backend:** mỗi phiên bản cấu hình trong `configuration_versions` trả thêm `canonical_hash` (cột đã có ở `ConfigVersionRow`).
+
+Lệch so với thiết kế: tiến độ run là 0/50/100 vì backend chỉ báo QUEUED/RUNNING/kết thúc (không có % thật hơn); card "Sức khỏe kết nối" không có danh sách check theo từng bước (backend không công bố) — chỉ trạng thái, lần validate gần nhất, mã kết thúc; donut tính từ asset của candidate gần nhất; "asset trong manifest" là số item trong manifest đã publish; cây asset dựng từ `identity`/`parent`, hiển thị tối đa 600 dòng; metadata kỹ thuật là các thuộc tính backend trả (không bịa schema mẫu) và lọc khóa nhạy cảm; so sánh phiên bản dùng diff dòng trên JSON đã sanitize (endpoint, scope, adapter pin).
+
+## 13. M02-05 Validation & Discovery (`/sources/runs`, `/sources/runs/:runId`)
+
+Mã: `src/modules/sources/runs/` (thay `RunListPage`/`RunDetailPage` ở route; hai component cũ vẫn nằm trong `OperationalPages.tsx`). `/sources/runs/:runId` là cùng trang với drawer mở sẵn — link "Theo dõi run" từ trang Nguồn và Wizard trỏ vào đây.
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Bảng, bộ lọc, phân bố trạng thái, 3 số | `GET /runs` (tối đa 100 run mỗi loại, mới nhất trước); tên nguồn ghép từ `GET /sources` theo `source_id` |
+| Polling | 5 s (`POLL.running`) khi còn run QUEUED/RUNNING, ngược lại theo nhịp trang tĩnh; chỉnh được ở Thiết lập |
+| Hủy / Thử lại | `POST /runs/{id}/actions/cancel|retry`; chỉ hiện khi OPERATOR **và** `allowed_actions` có `CANCEL`/`RETRY` |
+| "Đã tạo candidate — chờ duyệt" | `GET /candidates` có candidate `READY`/`PENDING_APPROVAL` của cùng nguồn → link `/sources/approvals/{candidate_id}` |
+
+Lệch so với thiết kế: **không có timeline từng bước** (backend chỉ có `current_step = terminal_code | state` và 3 mốc created/completed) — drawer hiện PhaseStepper QUEUED→RUNNING→kết quả và 3 mốc thời gian thật, mốc "bắt đầu chạy" ghi rõ là backend không ghi; tiến độ 0/50/100; "thất bại 24h" và "thời lượng trung vị" tính từ chính danh sách đã tải (không phải toàn bộ lịch sử); gợi ý hành động suy từ **ý nghĩa mã kết thúc** (AUTH/TIMEOUT/EXPIRED/CANCEL…) chứ không cố định theo mã vì backend trả mã tự do; số candidate cụ thể không hiển thị (candidate summary không gắn run).
+
+## 14. M02-06 Asset (`/sources/assets`, `/sources/assets/:assetId`)
+
+Mã: `src/modules/sources/assets/` (thay `AssetExplorerPage`/`AssetDetailPage` ở route; hai component cũ còn trong `OperationalPages.tsx`). `/sources/assets/:assetId` = cùng trang với drawer 720px mở sẵn (link từ tab Asset của trang chi tiết nguồn).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Cây, bảng, 3 số + stacked bar | `GET /assets` (tất cả asset của mọi candidate) → **chỉ giữ candidate mới nhất của từng nguồn**; tên nguồn từ `GET /sources`; cây dựng từ `identity`/`parent` |
+| Drawer: Kỹ thuật / Provenance / Candidate / Cảnh báo | `technical_metadata`, `provenance` (lọc khóa nhạy cảm), `candidate_*`, `policy_version`; "Mở candidate để duyệt" khi `NEEDS_REVIEW` → `/sources/approvals/{candidate_id}` |
+
+Lệch so với thiết kế (do backend không có dữ liệu): **bỏ cột "Tin cậy"** (không có confidence); cột **Change** hiện `candidate_version` của candidate (Ban đầu / Không đổi / Đổi cấu hình / Không phá vỡ / Phá vỡ), không phải ADDED/CHANGED/REMOVED theo từng asset; "Quan sát lúc" = `candidate_created_at`; tab Cảnh báo dựa trên `warnings` của asset nếu có, cộng lý do eligibility khi asset không ELIGIBLE (backend không công bố cảnh báo theo asset); không có bảng `observed_schema` riêng — thuộc tính kỹ thuật hiện nguyên như backend trả; `/assets` không phân trang nên trang tải toàn bộ asset của tổ chức một lần.
+
+## 15. M02-07 Duyệt & Publish (`/sources/approvals`, `/sources/approvals/:candidateId`)
+
+Mã: `src/modules/sources/approvals/` (thay `ApprovalListPage`/`ApprovalDetailPage` ở route; hai component cũ còn trong `OperationalPages.tsx`). Candidate chọn nằm trên URL (link từ Asset/Runs/Wizard trỏ thẳng vào đây).
+
+| Khu vực | Nguồn thật |
+|---|---|
+| Danh sách + 4 tab | `GET /candidates?page_size=200` gom theo `state`: Chờ duyệt = READY/PENDING_APPROVAL, Đã duyệt = APPROVED, Đã publish = PUBLISHED, Từ chối = REJECTED/NEEDS_CHANGES/EXPIRED/SUPERSEDED; tên nguồn từ `GET /sources` |
+| Chi tiết, bảng asset, 3 số | `GET /candidates/{id}` (`assets`, `decision_version`, `expected_manifest_version`, `publication_gate`, `publication_blockers`, `allowed_actions`) |
+| HITL | `POST /candidates/{id}/assets/{assetId}/review` `{decision: ELIGIBLE|OUT_OF_SCOPE, reason, expected_version: decision_version}` (lý do nhập inline) |
+| Quyết định | `POST /candidates/{id}/actions/{approve|reject|request-changes}` `{reason, expected_version: decision_version}`; Phê duyệt bị khóa khi `allowed_actions` không có `APPROVE` (còn NEEDS_REVIEW) |
+| Publish | `POST /candidates/{id}/actions/publish` + Idempotency-Key, `expected_version = expected_manifest_version`, nhãn nút "Publish manifest v{expected+1}"; biên nhận lấy từ phản hồi (`receipt_id`, `manifest_id`, `handoff.delivery_state`, `replayed`) |
+| Biên nhận của candidate đã publish | dựng lại từ `GET /sources/{id}/manifests` (khớp `candidate_id`) — không có `receipt_id`/`replayed` vì backend không lưu lại |
+| Lỗi 409 | `M03-STALE-CANDIDATE` → banner "Candidate đã thay đổi bởi người khác" + nút Tải lại; các mã M03-* khác có thông điệp tiếng Việt |
+
+Quyền: gateway yêu cầu `APPROVER` hoặc `DATA_STEWARD` (PLATFORM_ADMIN luôn qua) — UI khóa nút và nói rõ khi phiên thiếu quyền.
+
+Lệch so với thiết kế: **không có "Added / Changed / Removed" theo từng asset** (backend chỉ có `change_type` của cả candidate) — khối này hiện 3 số eligibility (đủ điều kiện / cần review / ngoài phạm vi) cùng `change_type` ở header; danh sách không có số asset (list projection cố ý không tải asset); cột Change theo asset bị bỏ; popover HITL là form mở ngay dưới dòng; "Sửa owner" dẫn tới trang chi tiết nguồn (chưa có API sửa owner).
+
+## 16. L5-M03-01 — Tổng quan pipeline (`/pipeline`)
+
+Code: `frontend/management-web-app/src/modules/pipeline/overview/` (`pipelineModel.ts`, `PipelinePage.tsx`, `pipeline.css`, test). Thiết kế: `M03-01-pipeline-overview/Pipeline.dc.html`.
+
+| Khối | Nguồn |
+| --- | --- |
+| KPI, "Cần chú ý" | `GET /layer2/overview` (`attention` giữ nguyên `kind`, link `/pipeline/runs/:runId`) |
+| Bảng "Trạng thái module" | `GET /layer2/capabilities` → `module_statuses` (implementation/runtime/worker/production, `blocking_reason`, `required_action`) |
+| "Năng lực theo route" | `GET /layer2/capabilities` → `modules` (`L2-M02` theo provider, `L2-M03` theo capability) |
+| Sơ đồ | `GET /layer2/runs` (chỉ `is_latest_attempt`, tối đa 6 run) + `GET /layer2/runs/{id}/steps?page_size=200` cho từng run |
+| Chính sách đang dùng | `policy_id`/`policy_version` của các run hiện hành |
+
+Sơ đồ: lane "Bản ghi" = asset có bước L2-M02, lane "Tài liệu" = asset có bước L2-M03. Mỗi node gộp các bước cùng module trong lane (đang chạy > lỗi > thành công; chưa chạy thì lấy `runtime_status` của module). Cổng MANUAL vẽ trước module nào có `activation_mode = MANUAL` (M05–M07, M08). Khi không có run, hiện cả hai lane với trạng thái runtime.
+
+Khác thiết kế (backend không có dữ liệu):
+- Không có thẻ "Chính sách dự phòng" và `completion` (backend không công bố danh mục chính sách) — chỉ hiện chính sách run đang tham chiếu, số run và số cổng MANUAL.
+- Cột "Production" là `production_status` thật (`PENDING_LIVE_EVIDENCE` → "Chờ bằng chứng live").
+- Run có >200 bước: sơ đồ chỉ tổng hợp 200 bước đầu (có ghi chú trên màn).
+- Lỗi `not-configured` từ overview/capabilities → trạng thái "Layer 2 runtime chưa bật" + lệnh `python scripts/dev_management.py` (nút sao chép).
+- Legacy `Layer2OverviewPage` vẫn còn trong `features/layer2/Layer2Pages.tsx` (không còn route).
+
+## 17. L5-M03-02 — Processing Runs (`/pipeline/runs`)
+
+Code: `modules/pipeline/runs/` (`processingRunsModel.ts`, `ProcessingRunsPage.tsx`, `processingRuns.css`, test). Thiết kế: `M03-02-processing-runs/ProcessingRuns.dc.html`.
+
+- Danh sách: `GET /layer2/runs?page_size=200` (mọi attempt), gom theo `root_run_id`; attempt hiện hành = `is_latest_attempt`. Poll theo `POLL.running`.
+- Cột: tiến độ bước từ `step_counts`; module đang chạy từ `current_modules`; asset từ `completed/failed/in_progress_assets`; giai đoạn từ `workflow_phase`; deadline chỉ hiện cho run còn sống (`deadline_at`).
+- Lệnh (role OPERATOR, `COMMAND_ROLES.runControl`, có Idempotency-Key): Hủy `POST /layer2/runs/{id}/actions/cancel` (không hỏi xác nhận); Retry (`REUSE_COMMITTED`) và Restart (`FROM_SCRATCH`, cảnh báo chi phí theo `asset_count`) qua hộp xác nhận; Xóa lineage `DELETE /layer2/runs/{id}` phải gõ lại 8 ký tự đầu run_id. Quy tắc bật/tắt: Hủy khi run còn sống, Retry khi FAILED/CANCELLED, Restart khi không còn sống. Sau retry/restart: toast + hàng lineage được highlight 2 giây và mở rộng.
+- Dòng "M04 hoàn tất…" + nút "Mở cổng M05" (→ `/pipeline/stages`) chỉ hiện khi run SUCCEEDED ở phase `READY_FOR_ENTITY_RESOLUTION`, dùng `completion_label` của backend.
+
+Khác thiết kế:
+- Trạng thái dùng giá trị thật (`PLANNED` hiện "Xếp hàng"); không có dòng lỗi dưới badge (projection không có mã lỗi cấp run — xem chi tiết lỗi ở trang run).
+- Công tắc "Hiển thị lịch sử replay": backend không đánh dấu lineage "replay"; công tắc bật = mở sẵn mọi attempt cũ và gắn nhãn REPLAY cho lineage có >1 attempt; tắt = mở từng lineage bằng mũi tên.
+- Mã run chi tiết `/pipeline/runs/:runId` vẫn dùng trang cũ (`Layer2RunDetailPage`); `Layer2RunListPage` cũ không còn route.
+
+## 18. L5-M03-03 — Chi tiết Processing Run (`/pipeline/runs/:runId`)
+
+Code: `modules/pipeline/run-detail/` (`runDetailModel.ts`, `RunDetailPage.tsx`, `runDetail.css`, test) + hộp xác nhận dùng chung `modules/pipeline/runs/RunCommandDialog.tsx`. Thiết kế: `M03-03-run-detail/RunDetail.dc.html`.
+
+| Khối | Nguồn |
+| --- | --- |
+| Header, meta, phase | `GET /layer2/runs/{id}` (poll `POLL.running` khi run còn sống, dừng khi kết thúc; toast khi vừa kết thúc) |
+| Lưới bước / DAG / Asset | `GET /layer2/runs/{id}/steps` (đọc hết các trang 200, tối đa 15 trang → có cảnh báo cắt) + `GET /layer2/runs/{id}/assets` (loại asset) |
+| Output, drawer bước | `GET /layer2/runs/{id}/outputs` (lọc theo `step_run_id`) |
+| Tóm tắt chuẩn hóa | `GET /layer2/runs/{id}/outputs/{artifactId}/normalized-summary` (quét cả batch, có skeleton + lỗi) |
+| Lệnh | cùng route với danh sách: cancel / retry / restart / xóa lineage (OPERATOR). Retry/restart điều hướng sang run mới; xóa về `/pipeline/runs`. |
+
+Lưới bước: cột = module có bước (theo `pipeline_order`), hàng = asset, cuộn ảo (28 px/hàng); mỗi trạng thái có hình + glyph riêng; tooltip (node_key, state, attempt, output_count); "Chỉ bước lỗi" = FAILED/QUARANTINED/RETRY_WAIT. Drawer bước 560 px hiển thị `safe_error_code/message`, "bị chặn bởi" (nhảy sang bước chặn qua `blocked_by_step_run_id`), operation, activation_mode, attempt, fencing_token, checkpoint, effect_receipt, dependency_node_keys, output.
+
+Khác thiết kế:
+- Giai đoạn "Nhận manifest/Đọc nguồn/Chuẩn hóa/M05" suy ra từ số bước SUCCEEDED theo module; "M06/M07/M08" luôn là bước gạch nét ("mở rộng bằng replay").
+- Meta: backend chỉ có `config_version_id` (không có số version cấu hình) nên hiển thị chip id; Revision lấy từ `revision`.
+- DAG: tối đa 12 asset (ưu tiên asset lỗi/đang chạy), mũi tên theo `dependency_node_keys`, zoom 50–140%, minimap là lưới trạng thái thu nhỏ (không kéo khung nhìn).
+- Cột "Upstream" của Output chỉ lấy `upstream_artifact_ids[0]`. Tóm tắt chuẩn hóa chỉ hiện top-10 field có INVALID (backend trả đủ `state_counts`).
+- Run lịch sử có banner trỏ tới attempt hiện hành. `Layer2RunDetailPage` cũ không còn route (vẫn nằm trong `Layer2Pages.tsx`).
+
+## 19. L5-M03-04 — Điều phối giai đoạn (`/pipeline/stages`)
+
+Code: `modules/pipeline/stages/` (`stagesModel.ts`, `StagesPage.tsx`, `stages.css`, test). Thiết kế: `M03-04-stages/Stages.dc.html` (cùng nguồn cho "Stages Page 2": M07/M08, khóa, xác nhận).
+
+Bốn giai đoạn M05 → M06 → M07 → M08, mỗi giai đoạn có A (điều kiện & chọn run), B (hành động), C (tiến độ trực tiếp):
+
+| Giai đoạn | Readiness | Progress | Bắt đầu (OPERATOR, Idempotency-Key) |
+| --- | --- | --- | --- |
+| M05 | `/layer2/entity-resolution/readiness` | `/progress` | `/actions/start` `{run_ids}` (cần ≥ `minimum_sources`, mặc định 2) |
+| M06 | `/layer2/semantic-enrichment/readiness` (model, bindings) | `/progress` | `/actions/start` `{run_ids, refresh_entity_resolution?}` |
+| M07 | `/layer2/chunking-embedding/readiness` (policy, profiles) | `/progress` | `/actions/start`; nút phụ `/actions/build-index` |
+| M08 | `/layer2/quality-review/readiness` (bundle, ngưỡng) | không có route riêng — dùng `items[].progress` | `/actions/start` |
+
+- Lý do chưa sẵn sàng: `blocking_reason` được dịch bằng `reason_messages_vi` của `/layer2/capabilities` (nếu thiếu thì hiện mã).
+- Khóa tab: giai đoạn n bị khóa khi giai đoạn n-1 chưa SUCCEEDED/đang chạy **và** không có run nào `ready`; mỗi run vẫn bị chặn theo `ready` của backend. Hộp xác nhận liệt kê các run đã chọn; sau khi gửi hiện toast `outcome` của backend, tiến độ lấy từ polling (`POLL.stageProgress`).
+- M08: 9 pha (READ_RUN … PUBLISH) theo `phase` của tiến độ; cổng chất lượng + "Xem báo cáo" (→ `/quality`) từ `evaluation` của từng run; thanh ngưỡng từ `bundle.thresholds`.
+
+Khác thiết kế (backend không có dữ liệu):
+- M06: không có bộ đếm hạn mức/ngày ("còn 163/200") — backend chỉ công bố giới hạn (`daily_request_limit`…) và thống kê gọi của các run hiện có (`usage.calls/cache_hits/skipped_budget/failures`), nên hiển thị các số đó thay cho thanh hạn mức.
+- "Thời gian đã chạy" bị bỏ; "Tốc độ" chỉ hiện khi M05 trả `records_per_minute`; "Ước tính còn lại" từ `estimate.remaining_seconds`.
+- Bảng M05 không có cột `start_mode` (readiness M05 không trả); thay bằng `Resumable`.
+- `Layer2EntityResolutionPage` cũ không còn route (các bảng governed collections của trang cũ không thuộc màn này).
+
+## 20. G-04 — Sức khỏe hệ thống (`/monitoring/health`)
+
+Code: `modules/monitoring/health/` (`healthModel.ts`, `HealthPage.tsx`, `health.css`, test). Thiết kế: `G-04-health/Health.dc.html`.
+
+Mỗi thẻ có query riêng nên một endpoint 503 chỉ làm thẻ đó hiện `NotConfiguredState` (các thẻ còn lại vẫn chạy):
+
+| Thẻ | Nguồn |
+| --- | --- |
+| Trạng thái tổng, Hạ tầng (DB / migration / broker) | `GET /health` (chấp nhận 503; poll 10 s) — nhãn "vì sao" dựng từ các check không đạt |
+| Layer 2 runtime | `GET /layer2/capabilities` → `module_statuses` (configured, worker_ready, blocking_reason, required_action) |
+| Lưu trữ & mã hóa L2 | `GET /layer2/platform-health` |
+| Layer 3 | `GET /layer3/status` |
+| Layer 4 | `GET /knowledge/capabilities` |
+| Gemini (M06) / M07 dense | `readiness` của M06 (`model`) và M07 (`profiles.dense`) |
+
+Sparkline: 20 lần đo `duration_ms` gần nhất, **chỉ lưu trong tab trình duyệt** (API không có lịch sử); mỗi lần polling thêm một mẫu.
+
+Khác thiết kế (backend không có dữ liệu):
+- Không có thanh "Usage hôm nay 37/200": backend chỉ công bố giới hạn (`requests_per_minute`, `daily_request_limit`, `max_calls_per_step`), không có bộ đếm trong ngày.
+- Không có khối "Hàng đợi worker": không có API cấu hình/heartbeat của queue.
+- Màn cũ `Layer2PlatformHealthPage` còn các lệnh có kiểm soát (reconciliation dry-run/ghi nhận, tạo backup manifest, restore drill) và danh sách publication artifacts; màn mới theo thiết kế không có các lệnh này nên chúng **không còn lối vào trên UI** (API vẫn còn). Cần quyết định có giữ trong màn Cài đặt/Audit không.
+
+## 21. M03-06 — Cảnh báo & Lỗi (`/monitoring/alerts`)
+
+Code: `modules/monitoring/alerts/` (`alertsModel.ts`, `AlertsPage.tsx`, `alerts.css`, test). Thiết kế: `M03-06-alerts/Alerts.dc.html`.
+
+Backend **không có alert store**: màn tổng hợp cảnh báo từ các API trạng thái (như thiết kế ghi), mỗi cảnh báo có id ổn định:
+
+| Cảnh báo | Nguồn / quy tắc |
+| --- | --- |
+| Bước L2 lỗi / chờ retry, bước bị chặn | `/layer2/runs` (attempt hiện hành FAILED, tối đa 4 run) + `/runs/{id}/steps`; gom theo (state, `safe_error_code`, module). Không có bước lỗi → "RUN_FAILED" |
+| Run L1 validate/discover | `/runs`: chỉ **run mới nhất** của mỗi (nguồn, kind) và chỉ khi FAILED/PARTIAL (run cũ đã được run sau thay thế thì không còn cảnh báo) |
+| Asset cách ly | `/layer2/overview.quarantined_assets` |
+| Layer 3 | `/layer3/status`: `integrity_failures`, store không UP (NOT_CONFIGURED → neutral), `safe_error_codes` |
+| Hạ tầng | `/health` check down/incompatible |
+| Chưa cấu hình | `/layer2/capabilities` (module có `blocking_reason`), `/knowledge/capabilities` (runtime tắt / năng lực không AVAILABLE) |
+| Chờ người xử lý | `/quality-review/review-items` (OPEN), `/candidates` (PENDING_APPROVAL/READY); candidate thiếu Business owner → cảnh báo (warning) |
+
+Mức độ có hình + glyph riêng (vuông/tròn, nét liền/đứt). KPI, top-10 mã lỗi (không gồm hàng đợi review), donut theo module, 3 tab (Đang mở / Theo mã lỗi / Đã xử lý), drawer 560 px (mô tả, bằng chứng, correlation_id nếu có, dòng thời gian quan sát, "Ẩn 1 giờ", link hành động).
+
+Lưu phía trình duyệt (`dp.control-plane.alerts.v1`): lần đầu/lần cuối **quan sát** (không phải thời điểm lỗi xảy ra), cảnh báo đã hết xuất hiện (giữ 24 giờ → tab "Đã xử lý"), cảnh báo đã ẩn 1 giờ. Chỉ ghi nhận khi mọi query đã tải xong, tránh cảnh báo nhấp nháy sang "Đã xử lý" lúc đang tải.
+
+Khác thiết kế (backend không có dữ liệu):
+- Không có cảnh báo hạn mức Gemini (backend không có bộ đếm trong ngày) và "Lần đầu/Lần cuối" là thời điểm quan sát của trình duyệt.
+- "Mở Audit theo correlation ID" chỉ hiện khi cảnh báo có correlation_id (run L2 / health).
+- Badge "Cảnh báo & Lỗi" trên sidebar vẫn tính từ `useShellData` (chưa dùng chung bộ quy tắc này).
+
+## 22. M03-07 — Thực thể (M05) (`/outputs/entities`)
+
+Code: `modules/outputs/entities/` (`entitiesModel.ts`, `EntitiesPage.tsx`, `entities.css`, test). Thiết kế: `M03-07-entities/Entities.dc.html`.
+
+- Nguồn dữ liệu: `GET /layer2/entity-resolution/explorer/summary` (nguồn tham gia, đếm theo loại, quan hệ, vùng quyết định + lý do, phân bố kích thước, review, liên kết chéo nguồn) và `GET .../explorer/entities?entity_type&facet&q&offset&limit=24` (thẻ/bảng, "Tải thêm" theo `next_offset`, nối các trang đã tải).
+- Trạng thái chỉ mục explorer (`status.state`): BUILDING → thanh tiến độ bước `done/total` + giây (poll 3 s), ERROR → thông báo lỗi + "Dựng lại", IDLE → hướng dẫn chạy M05 ở Điều phối giai đoạn, READY → toàn bộ nội dung (poll 60 s). Không có endpoint "dựng chỉ mục" riêng: nút "Dựng lại/Dựng ddựng chỉ mục/Làm mới" chỉ gọi lại `summary` (backend tự dựng khi được đọc).
+- Thẻ thực thể dẫn tới `/outputs/entities/:id` (trang chi tiết cũ `M05EntityDetailPage` vẫn dùng).
+
+Khác thiết kế:
+- Bộ lọc "Chỉ đa nguồn / Đang review" thay bằng 4 facet của backend (chọn một): Gộp từ nhiều hồ sơ (`merged`), Được nhắc trong PDF (`in_documents`), Đang review (`review`), Bị chặn gộp nhầm (`conflicts`) — backend chỉ nhận một `facet` mỗi lần.
+- Ghi chú "Auto-link theo điểm đang tắt (9000/7000 bp)" thay bằng câu mô tả chung (backend không công bố ngưỡng).
+- Màn cũ `M05ResultsPage` còn các khối **không có trong thiết kế** và không còn lối vào: tab "Cần người duyệt" (danh sách cặp + duyệt APPROVE/REJECT qua `/entity-resolution/reviews/{id}/decision`), tab "Ngoài phạm vi ER" và khối "Xem thử vài kết quả tiêu biểu". Hàng đợi duyệt dự kiến thuộc Review Workspace (L5-M05-03).
+
+## 23. M03-08 — Hồ sơ 360 (`/outputs/entities/:entityId`, `/outputs/documents/:assetId`)
+
+Code: `modules/outputs/profile/` (`profileModel.ts`, `ProfilePage.tsx`, `profile.css`, test). Thiết kế: `M03-08-profile360/Profile360.dc.html`. Nhãn (role, lý do, vùng, xung đột) dùng lại `features/layer2/m05/labels.ts`.
+
+| Khối | Nguồn |
+| --- | --- |
+| Ô tìm hồ sơ (combobox, nhóm Thực thể / Tài liệu) | `GET /layer2/semantic-enrichment/profiles/search?q=` (debounce 250 ms) → chuyển route |
+| Thực thể: header, golden record, quan hệ (ego-network), thành viên, vì sao liên kết, near-miss, review | `GET /layer2/entity-resolution/explorer/entities/{id}` |
+| Thực thể: làm giàu ngữ nghĩa, mentions trong tài liệu | `GET /layer2/semantic-enrichment/profiles/entities/{id}` (M06 tắt chỉ làm khối này hiện NotConfiguredState) |
+| Tài liệu: tóm tắt, chủ đề, claims, mentions → thực thể | `GET /layer2/semantic-enrichment/profiles/documents/{assetId}` |
+
+Sơ đồ ego: thực thể "vào" bên trái, "ra" bên phải (tối đa 4 mỗi phía), bấm node để mở hồ sơ của nó; danh sách đầy đủ + `total` ở bên dưới. Golden record có cảnh báo khi `distinct_values > 1`. Chỉ có dòng bằng chứng ngắn (không có toàn văn tài liệu).
+
+Khác thiết kế (backend không có dữ liệu):
+- Thẻ SLA ("KHÔNG ĐẠT") của ticket và khối "Policy references" của tài liệu: backend không có trường tương ứng → không dựng (không suy diễn từ `semantic_key`). Mỗi fact M06 hiện key, giá trị, disposition, provenance (`processors`, mặc định RULE) và số evidence.
+- "Loại mention" trong bảng mentions của tài liệu: backend không trả loại; hiện dòng, giá trị/identifier và thực thể liên kết. Nút "Mở chunk set (M03-10)" → `/outputs/chunks`.
+- Nút "Mở trong Review Workspace" → `/quality/review` (màn đó chưa được dựng).
+- `M05EntityDetailPage` cũ không còn route; bố cục chi tiết cũ (collapse "Vì sao các hồ sơ là một", highlight ô trùng golden) được thay bằng các tab của thiết kế.
+
+## 24. M03-09 Ngữ nghĩa — `/outputs/semantics`
+
+Module: `modules/outputs/semantics/` (`semanticsModel.ts`, `SemanticsPage.tsx`, `semantics.css`, test). Nguồn thiết kế: `docs/design/layer5/M03-09-semantics/Semantics.dc.html`. Thay `M06ResultsPage` cũ trong router.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Banner Rule+model / RULE_ONLY, KPI, heatmap Loại × Disposition, top 12 semantic_key, donut tier, Policy M06 | `GET /layer2/semantic-enrichment/summary` (`model`, `by_disposition`, `by_kind_disposition`, `by_semantic_key`, `by_tier`, `policy`), poll 30 s |
+| Bảng kết quả + lọc loại / disposition / semantic_key / chủ thể, phân trang 50 | `GET /layer2/semantic-enrichment/artifacts?kind&disposition&key&subject&offset&limit=50` (lọc phía server) |
+| Drawer chi tiết (giá trị object → JSON, chi tiết, reason_codes, evidence, linked_entity) | từ chính hàng đã tải (không gọi thêm) |
+
+Khác thiết kế:
+- Ô "Tìm chủ thể": backend lọc theo `subject_id` chính xác (Enter hoặc blur), không tìm chuỗi con theo mã hiển thị như mẫu (KH-004812…).
+- Donut tier chỉ hiện khi summary có `by_tier`; heatmap/KPI dùng số thật thay cho số cố định 1.553 của mẫu.
+- Ngưỡng SLA lấy từ `policy.first_response_sla` (mọi khóa), không cố định "30 phút".
+- Cột "Tạo lúc" chỉ hiện giờ:phút; "Điểm" = `score_bp/100 %`. Tier của từng hàng chỉ có khi nằm trong `details`.
+- Khởi chạy / tiến độ M06 (StartCard, ProgressCard của trang cũ) không còn ở đây: đã nằm ở Điều phối giai đoạn (§19). Hồ sơ 360 (§23) thay panel hồ sơ cũ.
+
+## 25. M03-10 Chunks & Tìm kiếm — `/outputs/chunks`
+
+Module: `modules/outputs/chunks/` (`chunksModel.ts`, `ChunksPage.tsx`, `chunks.css`, test). Nguồn thiết kế: `docs/design/layer5/M03-10-chunks/Chunks.dc.html`. Thay `M07ResultsPage` cũ trong router.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| 7 KPI, histogram số chunk/tài liệu, thẻ A (SPARSE_BM25) / B (DENSE_FLOAT32_L2), profile dense | `GET /layer2/chunking-embedding/summary` (`chunks_per_document`, `embedding_sets`, `profiles`), poll 30 s |
+| Danh sách tài liệu (tìm theo tên, tối đa 200) | `GET /layer2/chunking-embedding/documents?q&offset&limit=200` |
+| Chunk set: nhãn, từng chunk (dòng P/O/D, header ngữ cảnh, coverage), Exclusions | `GET /layer2/chunking-embedding/chunk-sets/{chunk_set_id}` |
+| Tìm kiếm minh họa LEXICAL/DENSE/HYBRID, unknown_terms, matched_terms, điểm lex/dense | `GET /layer2/chunking-embedding/search?q&mode&limit=10` |
+
+Khác thiết kế:
+- DENSE/HYBRID khóa theo `profiles.dense.ready` + có embedding set dense; sau lần tìm đầu thì theo `available_modes` của backend. Lý do hiển thị lấy từ `reason_message` hoặc `profiles.dense.reason` (không cố định "thiếu bge-m3").
+- Không tự tìm khi mở trang (mẫu điền sẵn truy vấn); chỉ tìm khi Enter / bấm Tìm. Thanh điểm lex/dense chuẩn hoá theo điểm cao nhất của kết quả (BM25 không nằm trong 0–1).
+- Chip "oversized · lý do" / "under_min · lý do": backend chỉ có cờ `oversized` (không có lý do), `under_min_reason` có.
+- Nhãn `policies`, `topics`, `claims` hiện khi chunk set có; thẻ A/B hiện cảnh báo khi chưa có embedding set tương ứng.
+- Nút khởi chạy / dựng chỉ mục của trang M07 cũ nằm ở Điều phối giai đoạn (§19).
+
+## 26. M05-01 Quality Dashboard — `/quality`
+
+Module: `modules/quality/dashboard/` (`qualityModel.ts`, `QualityPage.tsx`, `quality.css`, test). Nguồn thiết kế: `docs/design/layer5/M05-01-quality/Quality.dc.html`. Thay `M08ResultsPage` cũ trong router.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Danh sách run (mỗi root run lấy báo cáo mới nhất, tối đa 4): gate, gauge điểm, mean, completeness, manifest, document_gates | `GET /layer2/quality-review/reports` rồi `GET /layer2/quality-review/reports/{id}` cho từng báo cáo |
+| Tên run | `GET /layer2/quality-review/readiness` (`source_display_name`); thiếu thì `Run <8 ký tự>` |
+| Ma trận rule × run | `rule_summary` của báo cáo chi tiết, danh sách rule từ `readiness.bundle.rules` (hoặc `bundle.rules` của báo cáo) |
+| Điểm theo dimension | trung bình `documents[].dimension_scores` (bp → thang 100) |
+| Kết quả theo nguồn xử lý, Chờ liên kết chéo nguồn | cộng `documents[].by_processor` / `cross_source_pending` |
+| Lịch sử báo cáo (30 gần nhất), Bundle + ngưỡng, drawer rule | danh sách reports, `readiness.bundle` (`thresholds`) |
+| Badge "N kết quả chờ duyệt" | `GET /layer2/quality-review/review-items?state=OPEN&limit=1` (`counts.OPEN`) |
+
+Khác thiết kế:
+- Số kết quả chờ duyệt là tổng toàn hệ thống (header), không tách theo từng run như mẫu: API review-items không lọc theo run.
+- Dimension: mỗi run một thanh (thanh đặc / vằn xen kẽ), không cố định "MongoDB" / "Google Drive"; tên lấy từ nguồn của run.
+- "Chờ liên kết chéo nguồn": mô tả chung, không nêu "QR-017" cố định.
+- Link "Xem báo cáo" → `/quality/reports/:id` và "Xem manifest" → `/catalog/manifests/:id`: hai màn này chưa dựng (đang là Pending).
+- Chỉ hiện tối đa 4 run gần nhất để giới hạn số request; lịch sử báo cáo hiện đủ.
+- Ngưỡng 80% / 95% lấy từ bundle, không cố định.
+
+## 27. M05-02 Báo cáo chất lượng — `/quality/reports/:reportId`
+
+Module: `modules/quality/report/` (`reportModel.ts`, `QualityReportPage.tsx`, `report.css`, test). Nguồn thiết kế: `docs/design/layer5/M05-02-quality-report/QualityReport.dc.html`. Thay trang giữ chỗ trong router; Quality Dashboard (§26) link tới đây.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Header (gate, run_score_bp, mean_score_bp, evaluated_at, policy_id, link Manifest/Run), Đầu vào đã chấm, manifest_stats | `GET /layer2/quality-review/reports/{reportId}` (`input`, `manifest_stats`, ...) |
+| Tên run trong tiêu đề | `GET /layer2/quality-review/readiness` (`source_display_name`); thiếu thì `Run <8 ký tự>` |
+| Tab Đơn vị (lọc gate, điểm có vạch 80/95 từ `thresholds`) | `documents[]` của báo cáo, sắp theo điểm tăng dần (xấu nhất trước) |
+| Drawer 720px: dimension_scores + rule của đơn vị (mở rộng measures / failures / proof) | `GET /layer2/quality-review/reports/{id}/documents/{assetId}` |
+| Tab Rule cấp run | `run_rules` + `receipt_rules` |
+| Tab Tổng hợp rule | `rule_summary` × `bundle.rules` |
+
+Khác thiết kế:
+- Bảng đơn vị hiện toàn bộ `documents` của báo cáo (backend không phân trang), không có chú thích "mẫu"; số đếm là số thật.
+- `manifest_stats`, `input` và danh sách `embedding_sets` hiện theo khóa/giá trị backend trả, không cố định 5 ô như mẫu.
+- Số failure hiển thị theo backend (`failures` có thể ít hơn `failure_count`; có dòng "Hiển thị n/N failure").
+- Nút "Chạy lại M08" → `/pipeline/stages`; không có hành động chạy trực tiếp ở trang này.
+- "Manifest v2 →" → `/catalog/manifests/:id` (màn M04-02 chưa dựng).
+
+## 28. M05-03 Review Workspace — `/quality/review`
+
+Module: `modules/quality/review/` (`reviewModel.ts`, `ReviewPage.tsx`, `review.css`, test). Nguồn thiết kế: `docs/design/layer5/M05-03-review/Review.dc.html`. Thay trang giữ chỗ; đây cũng là nơi dùng lại hàng đợi duyệt APPROVE/REJECT của M05 mà trang Thực thể (§22) đã bỏ.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Hàng đợi **Liên kết thực thể (M05)**: danh sách cặp, hai bên A/B (trích đoạn tài liệu, giá trị, thực thể hiện tại), giá trị khớp | `GET /layer2/entity-resolution/explorer/reviews?status&limit=100` (`sides`, `matched`, `reason_codes`, `status`, `decision`, `counts`) |
+| Quyết định M05 (ghi chú bắt buộc) | `POST /layer2/entity-resolution/reviews/{id}/decision` `{action, note}` (OPERATOR / REVIEWER) |
+| Hàng đợi **Kết quả ngữ nghĩa (M08/M06)**: danh sách, giá trị, mã lý do, điểm | `GET /layer2/quality-review/review-items?state&limit=100` (`counts`, `effects`), poll 3 s khi còn effect PENDING, 15 s còn lại |
+| Dòng bằng chứng từ M04 (tô đậm trích dẫn của mô hình) | `GET /layer2/quality-review/review-items/{id}` (`evidence[].text`, `reading_order`, `support_role`) |
+| Quyết định M08 (lý do bắt buộc), Đối soát lại | `POST …/review-items/{id}/decision` `{action, reason}` (REVIEWER / DATA_STEWARD); `POST …/reconcile` khi `effect_state = FAILED` |
+
+Phím tắt J/K chuyển mục, A chấp nhận, R bác bỏ, E bật/tắt bằng chứng (chỉ nhận khi tiêu điểm nằm trong vùng làm việc, không nhận khi đang gõ ghi chú). Cặp `SAME_ENTITY` chỉ được từ chối (backend không hỗ trợ duyệt gộp). Lỗi `L2-M05-REVIEW-STALE` / `…ALREADY-DECIDED` hiện banner và nút "Tải lại danh sách".
+
+Khác thiết kế:
+- Bộ đếm "Hôm nay bạn đã duyệt N mục" chỉ đếm trong phiên trình duyệt này (backend không có thống kê theo ngày); không có thanh tiến độ mục tiêu 50.
+- Hàng đợi liệt kê tối đa 100 mục đầu (backend phân trang theo offset; chưa có "tải thêm"); số tổng lấy từ `total`/`counts`.
+- Thẻ "Độ tin cậy" / "từ khóa khớp" của M08: backend không có → thay bằng `decision_score`, `support_coverage`, số `reason_codes`. Khối "Trích dẫn của mô hình" chỉ hiện khi `value_details.quote` có.
+- Bảng "Chờ duyệt" và số liệu bên M08 lấy từ cùng `review-items`; trạng thái quyết định M05 hiển thị `decision.action/actor/note` (backend không trả `rows` requirements/created/relations_created cho cặp đã quyết định trong danh sách).
+- Thiếu role (`m05ReviewDecision` và `m08ReviewDecision`) → trạng thái "Bạn không có quyền duyệt" thay vì tải danh sách.
+- Mục đã quyết định là bất biến; không có hành động hoàn tác.
+
+## 29. M04-01 Data Catalog — `/catalog`
+
+Module: `modules/catalog/overview/` (`catalogModel.ts`, `CatalogPage.tsx`, `catalog.css`, test). Nguồn thiết kế: `docs/design/layer5/M04-01-catalog/Catalog.dc.html`. Thay trang giữ chỗ M04-01.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| 4 KPI (scope, manifest hiện hành, entry, omission), scope cards, lịch sử manifest | `GET /catalog/manifests` (`items[].versions/current/head/layer3_head`, `totals`, `layer3`) |
+| KPI "Đồng bộ Layer 3" | `GET /layer3/status` (capability + `store_health` → `store n/m UP`) |
+| Entry theo nhóm + omission của từng scope | `GET /layer2/quality-review/manifests/{current.manifest_id}` (`groups[].count`, `omissions.count`), mỗi scope một request |
+| Link báo cáo gốc / manifest / lineage / truy vấn | `/quality/reports/:id`, `/catalog/manifests/:id`, `/catalog/lineage?scope=`, `/catalog/query?scope=` |
+
+Khác thiết kế:
+- Cột "Checksum" của lịch sử manifest được thay bằng "Gate · điểm": `/catalog/manifests` không trả checksum từng phiên bản (chỉ có ở chi tiết manifest).
+- Scope card thêm chip trạng thái head Layer 3 (`layer3_head.status`, version, "lệch L2" khi `manifest_id` khác head Layer 2); khi không đủ quyền / chưa bật Layer 3 chip nói rõ thay vì ẩn.
+- Phân nhóm entry chỉ hiện nhóm có `count > 0` và nhãn tiếng Việt cố định cho 6 nhóm đã biết; nhóm lạ hiện nguyên mã. Nếu không đọc được manifest, hiện tổng `entries` từ catalog và ghi chú.
+- "Truy vấn scope này" là link tới `/catalog/query?scope=…` (màn M04-05 chưa dựng; mẫu chỉ hiện toast). "Xem manifest" / "Lineage" cũng trỏ tới màn chưa dựng (M04-02, M04-03).
+- Lịch sử manifest sắp theo `evaluated_at` mới nhất trước, trộn mọi scope; phiên bản là head của scope được đánh dấu CURRENT.
+
+## 30. M04-02 Chi tiết Manifest — `/catalog/manifests/:manifestId`
+
+Module: `modules/catalog/manifest/` (`manifestModel.ts`, `ManifestPage.tsx`, `manifest.css`, test). Nguồn thiết kế: `docs/design/layer5/M04-02-manifest/Manifest.dc.html`. Thay trang giữ chỗ M04-02; Data Catalog (§29) và Báo cáo chất lượng (§27) link tới đây.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Tiêu đề, manifest_id / logical_id, lifecycle, completeness, head rev, niêm phong (6 giá trị, sao chép), quality_report_id | `GET /layer2/quality-review/manifests/{id}` |
+| Tên nguồn trong tiêu đề | `GET /catalog/manifests` (`source_display_name` theo `scope_key`); thiếu thì dùng `scope_key` |
+| Sơ đồ định tuyến sang Layer 3 (Sankey) | `groups[].count` + `omissions.count`; bảng group → store là hằng số trong `manifestModel.ts` |
+| Tab Nhóm entry (mở/đóng, tìm trong nhóm đang mở) | `groups[].entries` (backend trả tối đa 50 entry mỗi nhóm) |
+| Tab Omission | `omissions.count`, `by_reason`, `items` (tối đa 100 dòng) |
+| Tab JSON | projection dựng từ chính response (niêm phong, đếm nhóm, omission), không kèm entry |
+
+Bảng định tuyến group → store (lấy từ `layer3/materialization.py` và các `materialize_route`): NORMALIZED_RECORDS / NORMALIZED_TEXT / SEMANTIC_ARTIFACTS → L3-M01; ENTITY_RESOLUTION → L3-M01 + L3-M03 (đồ thị); CHUNK_SETS / EMBEDDING_SETS → L3-M02; mọi nhóm đều ghi nhận ở L3-M04 (catalog/lineage). Gateway không có route trả định tuyến thực tế của từng manifest, nên đây là bảng cố định theo mã nguồn, không phải trạng thái receipt.
+
+Khác thiết kế:
+- Mẫu cho SEMANTIC_ARTIFACTS đi cả L3-M03; theo mã nguồn chỉ ENTITY_RESOLUTION đi đồ thị nên bản này không vẽ nhánh đó.
+- Độ rộng dải co theo tổng entry để sơ đồ không quá cao (hệ số tối đa 0,13 px/entry như mẫu; tối thiểu 2 px).
+- Danh sách entry chỉ có tối đa 50 entry/nhóm; chân bảng ghi rõ giới hạn. Thông báo "(mẫu)" của thiết kế được thay bằng số thật.
+- "head rev … · is_current" lấy từ `head`; manifest không còn là head hiện ghi "không phải head".
+- Cột Asset lấy từ `source[].display_name`, "— (cấp run)" khi không có nguồn.
+- Nút sao chép dùng `navigator.clipboard` (bỏ qua lỗi nếu trình duyệt chặn); thông báo không tự tắt, bấm Đóng.
+
+## 31. M04-03 Lineage — `/catalog/lineage`
+
+Module: `modules/catalog/lineage/` (`lineageModel.ts`, `LineagePage.tsx`, `lineage.css`, test). Nguồn thiết kế: `docs/design/layer5/M04-03-lineage/Lineage.dc.html`. Thay trang giữ chỗ M04-03; Data Catalog (§29) link tới đây qua `?scope=`.
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Form (anchor_kind, anchor_id, hướng, độ sâu), nút Truy vết | `POST /layer3/lineage` `{anchor_kind, anchor_id, direction, depth}` (đọc, không cần Idempotency-Key) |
+| Neo mặc định | `GET /catalog/manifests`: manifest hiện hành của scope (`?scope=`) hoặc scope đầu tiên → `m08-manifest:<id>@<version>`; `?anchor=` / `?kind=` ghi đè |
+| Đồ thị (node theo cột loại, cạnh có nhãn kind, BROKEN đỏ nét đứt, REVOKED xám chấm, required đậm hơn) | `nodes`, `edges` của kết quả; bố cục tính ở client |
+| Thanh trạng thái (status, completeness, node/cạnh, lượt đọc, `missing_links`, chạm giới hạn) | `status`, `completeness`, `budget`, `missing_links` |
+| "Mở rộng thêm" | `next_cursor` → gọi tiếp với `cursor`, gộp node/cạnh vào đồ thị hiện tại |
+| Xem nhanh node (state, checksum, safe_metadata, cạnh vào/ra bấm để nhảy, link mở manifest/nguồn) | node đã tải trong kết quả |
+
+Khác thiết kế:
+- Độ sâu là `depth` 1–4 bước (backend `LineageTraceRequest.depth`), không phải `max_edges` 1–12 (cố định 12 phía gateway).
+- Bỏ phần "Ghim manifest (PINNED_MANIFEST)": L3-M04 lineage chạy theo cả tổ chức, `scope_key` chỉ để ghi audit, nên ghim không đổi kết quả.
+- Bỏ minimap. "Vừa khung" chọn mức zoom lớn nhất còn vừa ~1000 px chiều ngang (6 mức 50–150%).
+- Cột bố trí theo loại node thật của backend: `L1_MANIFEST → SOURCE_REFERENCE → L2_RUN → EVIDENCE → ARTIFACT → MANIFEST → CATALOG_OBJECT → STORE_OBJECT`; chỉ hiện cột có node. Đầu mút không nằm trong catalog (`catalogued = false`, ví dụ `l3:<store>:<group>:…`) vẫn vẽ và ghi "ngoài catalog".
+- Hướng cạnh theo backend: `from_id` dẫn xuất từ `to_id`; trong panel "vào" = node này dẫn xuất từ đầu kia, "ra" = đầu kia dẫn xuất từ node này.
+- Trạng thái "Lineage read chưa mở qua gateway" của mẫu chỉ hiện khi API trả lỗi NOT_CONFIGURED (503); route thật đã có nên mặc định chạy được. Status `NOT_FOUND` hiện "Không tìm thấy neo"; `NOT_READY` / `DENIED` / `FAILED` hiện nhãn tiếng Việt tương ứng.
+- Không tự truy vết khi chưa có neo; ô anchor_id chấp nhận Enter. ARTIFACT/EVIDENCE/ENTITY không có trang đích để mở nên panel không có link cho chúng.
+
+## 32. M04-04 Đồng bộ Layer 3 — `/catalog/storage`
+
+Module: `modules/catalog/storage/` (`storageModel.ts`, `StoragePage.tsx`, `storage.css`, test). Nguồn thiết kế: `docs/design/layer5/M04-04-storage/Storage.dc.html`. Thay trang giữ chỗ M04-04 (link "Đồng bộ Layer 3" từ Catalog / Command Center).
+
+| Khối UI | Nguồn dữ liệu |
+|---|---|
+| Banner capability, 4 thẻ store (health), 5 KPI + sparkline, mã lỗi an toàn | `GET /layer3/status` (`capability`, `store_health`, `queue_depth`, `retryable_jobs`, `integrity_failures`, 2 độ trễ, `safe_error_codes`), poll `POLL.health` |
+| Chọn scope_key | `GET /catalog/manifests` (`items[].scope_key`) |
+| Gửi lệnh resync (mode, reason_code, scope_key, manifest_id) → hộp xác nhận theo mode → kết quả | `POST /layer3/resync` (OPERATOR, `Idempotency-Key` tự sinh) trả `{resync_id, state, safe_error_code}` |
+
+Khác thiết kế:
+- Sparkline là lịch sử đo của riêng tab trình duyệt này (tối đa 20 điểm, mỗi lần poll thêm một điểm); backend không lưu chuỗi thời gian.
+- Backend không có route theo dõi tiến trình resync: kết quả hiện đúng `state` mà lệnh trả về (thường `ACCEPTED`), không có chuyển động giả ACCEPTED → RUNNING → COMPLETED như mẫu. Kết quả cuối xem ở số liệu trạng thái bên trên và Audit theo `resync_id`.
+- `scope_key` là tuỳ chọn (backend cho phép bỏ trống = toàn bộ tổ chức); mẫu bắt buộc chọn. Danh sách scope lấy từ catalog thật, không cố định hai scope.
+- `reason_code` là danh sách gợi ý 3 giá trị của mẫu (backend nhận mọi chuỗi 1–128 ký tự).
+- Không hiện `Idempotency-Key` trên form (khóa sinh ngay khi gửi); hộp xác nhận ghi chú lệnh có khóa riêng.
+- Nội dung mô tả store (PostgreSQL / pgvector / Neo4j …) là hằng số theo mã nguồn cho L3-M01…M04; khóa lạ trong `store_health` vẫn hiện, không có mô tả. Mô tả mã lỗi chỉ có cho 3 mã đã biết, mã khác hiện câu chung.
+- Thiếu quyền xem (403) hoặc runtime catalog chưa bật (503) hiện trạng thái riêng; vai trò không có OPERATOR vẫn xem được nhưng nút gửi bị khóa kèm giải thích.
+
+## 33. M04-05 Knowledge Query — `/catalog/query`
+
+Nguồn thiết kế: `docs/design/layer5/M04-05-query/Query.dc.html`. Code: `frontend/management-web-app/src/modules/catalog/query/`.
+
+| Khối | Dữ liệu thật |
+|---|---|
+| Năng lực L4 | `GET /knowledge/capabilities` → `snapshot.capabilities[*].{state,maturity}`, `observed_at`, `runtime_enabled` |
+| purpose | Hợp các `purposes` của policy đang `active` (`GET /governance/access-policies`); không đọc được thì ô nhập tự do |
+| scope_keys / ghim snapshot | `GET /catalog/manifests`; PINNED lấy `manifest_id / version / checksum` từ `layer3_head` của scope (đúng manifest L4 sẽ gắn) |
+| Chạy truy vấn | `POST /knowledge/query` (body `KnowledgeQueryV1`: `request_id` UUID sinh ở client, `organization_id` từ `principal` của capabilities, `deadline` = now + 30 s) |
+| Kết quả / Bằng chứng / Trích dẫn / JSON | `GovernedKnowledgeResponseV1` thật: `status`, `warnings`, `policy_decision`, `snapshot_bindings`, `masked_fields`, `results`, `evidence`, `citations`, `next_cursor` |
+| Trang kế | gửi lại cùng form kèm `cursor`, nối `results`, gộp trùng evidence/citation |
+
+Lệch so với mẫu (đã cân nhắc):
+- Các bước "Kiểm tra policy → Lập kế hoạch → Truy xuất → Hợp nhất" trong mẫu chỉ minh họa; L4 không báo tiến độ nên bỏ, thay bằng thanh thời gian đã dùng / deadline 30 s và nút **Hủy** (abort request).
+- Thời gian phản hồi (`ms`) đo ở trình duyệt; mẫu để số cố định.
+- Lịch sử 10 truy vấn chỉ giữ trong phiên (không có API lưu); chọn lại một dòng chỉ phục hồi chế độ và text.
+- Khối "Policy từ chối" lúc `L4_ACCESS_DENIED` chỉ hiện purpose/chế độ đang gửi và link sang Trung tâm chính sách; backend không trả `rule` (envelope an toàn chỉ cho `field/dependency/capability/retry_after_seconds`).
+- Bảng lỗi mở rộng ra toàn bộ `SafeErrorCode` của L4 (thêm POLICY_UNAVAILABLE, SNAPSHOT_REVOKED, PIN_STALE, CURSOR_INVALID, FILTER_UNSUPPORTED, EVIDENCE_GAP, AUDIT_UNAVAILABLE, INTERNAL_ERROR); mã lạ vẫn hiện kèm `correlation_id`.
+- Bộ lọc `IN` nhập các giá trị cách nhau dấu phẩy; mỗi dòng phải đủ field + value. Không khóa chế độ theo năng lực (L4 tự trả `warnings`/`L4_STORE_UNAVAILABLE`).
+- Chip `decision_id`, `policy`, `policy_checksum`, `masked_fields`, `receipt_id` lấy từ response, không còn chuỗi cố định.
+- Link từ Catalog "Truy vấn scope này" (`?scope=`) chọn sẵn scope.
+- Quyền: OPERATOR/AUDITOR/DATA_STEWARD/REVIEWER (cầu nối gateway); thiếu quyền (403) hoặc L4 tắt (503) hiện trạng thái riêng. Chưa chạy với API thật.
+
+Khung "Query Page 2" (27g–27n, 8 trạng thái lỗi L4: 401, 403, 400, 422, 429, 503×2, 504) dùng chung bảng `ERRORS` của §33; test `L4 error states` phủ cả 8 mã. Lệch: mẫu ghi cứng "chờ khoảng 12 giây (Retry-After)" cho 429, bản thật chỉ nói "chờ theo Retry-After" vì client chưa đọc `retry_after_seconds`.
+
+## 34. M06-01 Policy Center — `/governance/policies`
+
+Nguồn thiết kế: `docs/design/layer5/M06-01-policies/Policies.dc.html`. Code: `frontend/management-web-app/src/modules/governance/policies/`.
+
+| Mục trong danh mục | Dữ liệu thật |
+|---|---|
+| Truy cập dữ liệu (L4-M08) — mỗi policy một mục | `GET /governance/access-policies`: hiệu lực (timeline), `purposes`, `grants`, `obligations`, `store_access.role_mappings`, `checksum`, `state` |
+| M04 · Chuẩn hóa | `GET /layer2/normalization/policies` + `/assignments` |
+| M05 · Entity Resolution | `GET /layer2/entity-resolution/policies`, `/assignments`, `/promotions`, `/gold-fixtures` |
+| M06 · Ngữ nghĩa | `policy` của `GET /layer2/semantic-enrichment/summary` |
+| M07 · Chunking | `policy` của `GET /layer2/chunking-embedding/readiness` |
+| M08 · Quality bundle | `bundle` của `GET /layer2/quality-review/readiness` |
+| Retention / legal hold | Không gọi API: `NotConfiguredState` `L3_RETENTION_OUT_OF_SCOPE` (đúng mẫu) |
+
+Lệch so với mẫu:
+- Nhóm **Workflow policy** (`thesis-m01-m08-v1` / `m07` / `m06`) **bỏ**: backend không có API danh mục workflow policy (chỉ có `policy_id@version` trên từng run, đã hiện ở Processing Runs).
+- Nhóm Layer 2 dựng bằng bộ hiển thị **chung** (giá trị đơn → bảng khóa/giá trị, danh sách chuỗi → chip, danh sách đối tượng → bảng tối đa 7 cột) thay cho bố cục cố định từng module, vì phản hồi các route này không có schema cố định; nội dung đúng như backend trả. Mục chỉ gọi API khi được chọn (không tải sẵn cả 10 route).
+- Tab JSON bỏ mọi khóa trông như bí mật (`secret/password/credential/api_key/authorization/private_key`), nút "Sao chép JSON" dùng clipboard của trình duyệt.
+- "Hôm nay" trên timeline hiệu lực lấy theo thời điểm tải dữ liệu (không dùng giờ giả).
+- M06/M07/M08 chưa ghim policy hoặc chưa có bundle → trạng thái "Chưa có policy để hiển thị"; nguồn chưa bật (503) hoặc thiếu quyền (403) hiện trạng thái riêng, các nhóm khác vẫn xem được.
+- Các khối tiêu đề, ví dụ "trước → sau che" của obligations và "Ánh xạ vai trò → quyền store" lấy từ `obligations[*]` và `role_mappings` thật; cột "Ví dụ trước → sau che" **bỏ** (không có dữ liệu).
+- Router: không còn route nào dùng placeholder `Pending`, đã gỡ hàm này.
+
+## 35. M07-01 Audit & Activity — `/audit`
+
+Nguồn thiết kế: `docs/design/layer5/M07-01-audit/Audit.dc.html`. Code: `frontend/management-web-app/src/modules/monitoring/audit/`. Thay `AuditPage` cũ của `features/operations`.
+
+| Khối | Dữ liệu thật |
+|---|---|
+| Danh sách, biểu đồ, chip nguồn | `GET /audit` (`useInfiniteQuery`, `page_size=200`, cursor "Tải thêm sự kiện cũ hơn"); `sources` → chip trạng thái từng layer |
+| Preset 1 giờ / 24 giờ / 7 ngày | tham số `since` (mốc = lúc tải/làm mới) |
+| Lọc Layer | tham số `layer` (L1/L2/L4) gửi lên máy chủ |
+| Lọc Actor / Action / Kết quả, ô tìm, chọn cột biểu đồ | lọc **phía trình duyệt** trên các trang đã tải; tuỳ chọn lấy từ chính dữ liệu |
+| Bấm mã correlation | đặt `correlation_id` (lọc ở máy chủ, có chip bỏ lọc); `?correlation_id=` / `?resource=` / `?layer=` trên URL cũng được nhận (link từ Alerts) |
+| Hàng → drawer "Correlation trace" | `GET /audit?correlation_id=…` sắp theo thời gian, offset so với sự kiện đầu |
+| Xuất CSV | tải file thật từ các sự kiện đang hiển thị (đủ cột, escape dấu nháy) |
+
+Lệch so với mẫu:
+- Layer chỉ có **L1 / L2 / L4** (L3 không công bố audit → chip "không công bố audit"; L5 không có nguồn). Mẫu có L3/L5 và 76 sự kiện giả.
+- Sự kiện L2 **không có `correlation_id`**: hàng đó mở drawer chỉ với chính sự kiện đó và ghi chú "không nối được sang layer khác". Chuỗi xuyên layer thật chỉ nối được L1 ↔ L4.
+- Ô tìm lọc trên các trang đã tải (correlation/resource/action/actor/request). Nếu không thấy, nút "Tra … như correlation_id trên máy chủ" gửi bộ lọc đó lên API.
+- Khung biểu đồ phụ thuộc preset: 1 giờ = 12 cột 5 phút, 24 giờ = 24 cột 1 giờ, 7 ngày = 14 cột nửa ngày; màu theo nhóm kết quả (thành công / đã nhận / thất bại / khác) suy từ chuỗi `outcome`.
+- Bảng hiện tối đa 100 dòng mới nhất sau lọc (số "x / y" nêu rõ); xuất CSV xuất toàn bộ y dòng đã tải.
+- Cột "Tài nguyên" dùng `resource` (không có `resource_kind` trong ô); `resource_kind`, `module`, `request_id`, `audit_id` hiện trong drawer. L4 lưu vòng đệm 500 sự kiện, mất khi restart (ghi ở §28 ở trên).
+- Thiếu quyền (403) / nguồn chưa bật (503) hiện trạng thái riêng.
