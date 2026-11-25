@@ -1218,6 +1218,7 @@ class ThesisQualityQueries:
                         "completeness",
                         "evaluated_at",
                         "document_gates",
+                        "manifest_stats",
                     )
                 }
                 | {"report_id": identity}
@@ -1238,6 +1239,13 @@ class ThesisQualityQueries:
     def head(self, organization_id: str, scope_key: str) -> ManifestHead | None:
         with self._uow_factory() as uow:
             return uow.publication.get_head(organization_id, scope_key)  # type: ignore[no-any-return]
+
+    def manifest_states(
+        self, organization_id: str, manifest_ids: tuple[str, ...]
+    ) -> dict[str, tuple[int, str]]:
+        """manifest id -> (revision, lifecycle) from row columns; payloads stay encrypted."""
+        with self._uow_factory() as uow:
+            return uow.publication.manifest_states(organization_id, manifest_ids)  # type: ignore[no-any-return]
 
     def requirement(self, organization_id: str, requirement_id: str) -> dict[str, Any] | None:
         with self._uow_factory() as uow:

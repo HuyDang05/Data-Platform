@@ -2,23 +2,31 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import suppress
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
 
+from data_platform.layer4.unified_access.public.v1 import KnowledgeQueryV1
+
 from .api_v2 import router as layer2_quality_v2_router
 from .application import GatewayService, GatewayUnavailable, Layer3OperationsFacade
+from .audit_view import LAYERS, AuditExplorerFacade
 from .contracts import (
     CommandRequest,
     Layer3ResyncAccepted,
     Layer3ResyncRequest,
     Layer3StatusView,
+    LineageTraceRequest,
     Page,
 )
 from .domain import require_page_size
+from .governance_view import GovernancePolicyFacade
+from .knowledge_proxy import KnowledgeGatewayBridge
 from .layer2_capabilities import project_layer2_capabilities
 from .layer2_quality_runtime import Layer2QualityRuntime
 from .layer2_runtime import Layer2ManagementFacade
@@ -55,6 +63,24 @@ def _layer3_service(request: Request) -> Layer3OperationsFacade:
 
 
 Layer3Service = Annotated[Layer3OperationsFacade, Depends(_layer3_service)]
+
+
+_LAYER3_READ_ROLES = frozenset({"OPERATOR", "AUDITOR", "DATA_STEWARD"})
+_KNOWLEDGE_ROLES = frozenset({"OPERATOR", "AUDITOR", "DATA_STEWARD", "REVIEWER"})
+
+
+def _optional_layer2_events(request: Request) -> Callable[[str], dict[str, Any]] | None:
+    service = getattr(request.app.state, "layer2_management", None)
+    return service.review_decision_events if isinstance(service, Layer2ManagementFacade) else None
+
+
+def _knowledge_bridge(request: Request) -> KnowledgeGatewayBridge:
+    bridge = getattr(request.app.state, "knowledge_gateway", None)
+    if not isinstance(bridge, KnowledgeGatewayBridge):
+        raise GatewayUnavailable(
+            "L4_RUNTIME_UNAVAILABLE", "Layer 4 knowledge bridge is not composed", 503
+        )
+    return bridge
 
 
 def _actor(principal_id: str, roles: str, allowed_roles: frozenset[str]) -> str:
@@ -159,7 +185,8 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         return service.overview(organization_id)
 
-    @router.get("/layer2/semantics", response_model=Page)
+    # Deprecated: always empty; results live under semantic-enrichment / chunking-embedding.
+    @router.get("/layer2/semantics", response_model=Page, deprecated=True)
     def layer2_semantics(
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
@@ -167,7 +194,8 @@ def create_management_router() -> APIRouter:
     ) -> Page:
         return Page(items=service.semantic_artifacts(organization_id, limit=page_size))
 
-    @router.get("/layer2/chunks", response_model=Page)
+    # Deprecated: always empty; results live under semantic-enrichment / chunking-embedding.
+    @router.get("/layer2/chunks", response_model=Page, deprecated=True)
     def layer2_chunks(
         service: Layer2Service,
         organization_id: Annotated[str, Header(alias="X-Organization-ID")],
@@ -1325,12 +1353,114 @@ def create_management_router() -> APIRouter:
     ) -> dict[str, Any]:
         return service.handoff(manifest_id, organization_id)
 
-    @router.get("/audit", response_model=Page)
+    @router.get("/audit")
     def audit(
-        service: Service, organization_id: Annotated[str, Header(alias="X-Organization-ID")]
-    ) -> Page:
-        items, cursor = service.page("audit", organization_id)
-        return Page(items=items, next_cursor=cursor)
+        request: Request,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        correlation_id: Annotated[str | None, Query(max_length=64)] = None,
+        layer: Annotated[str | None, Query(max_length=32, pattern=r"^L[124](,L[124])*$")] = None,
+        resource: Annotated[str | None, Query(max_length=128)] = None,
+        since: Annotated[datetime | None, Query()] = None,
+        cursor: Annotated[str | None, Query(max_length=256)] = None,
+        page_size: Annotated[int, Query(ge=1, le=200)] = 100,
+    ) -> dict[str, Any]:
+        """Newest-first audit across Layer 1, Layer 2 review decisions and Layer 4 access."""
+        explorer = AuditExplorerFacade(
+            getattr(request.app.state, "management_gateway", None),
+            layer2_events=_optional_layer2_events(request),
+            layer4_audit=getattr(request.app.state, "layer4_audit", None),
+        )
+        return explorer.events(
+            organization_id,
+            correlation_id=correlation_id,
+            layers=frozenset(layer.split(",")) if layer else LAYERS,
+            resource=resource,
+            since=since,
+            cursor=cursor,
+            limit=page_size,
+        )
+
+    @router.get("/catalog/manifests")
+    def catalog_manifests(
+        request: Request,
+        service: Layer2Service,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        correlation_id: Annotated[str | None, Header(alias="X-Correlation-ID")] = None,
+    ) -> dict[str, Any]:
+        """Published M08 manifests per scope, with the Layer 2 and Layer 3 (L3-M04) heads."""
+        catalog = service.quality_catalog(organization_id)
+        layer3 = getattr(request.app.state, "layer3_operations", None)
+        role_set = {item.strip() for item in roles.split(",")}
+        layer3_state = "NOT_CONFIGURED"
+        heads: dict[str, dict[str, Any]] = {}
+        if isinstance(layer3, Layer3OperationsFacade):
+            if role_set & (_LAYER3_READ_ROLES | {"ADMINISTRATOR", "PLATFORM_ADMIN"}):
+                heads = layer3.heads(
+                    organization_id=organization_id,
+                    principal_id=principal_id,
+                    correlation_id=correlation_id or str(uuid4()),
+                    scope_keys=tuple(item["scope_key"] for item in catalog["items"]),
+                )
+                layer3_state = "CONNECTED"
+            else:
+                layer3_state = "FORBIDDEN"
+        for item in catalog["items"]:
+            item["layer3_head"] = heads.get(item["scope_key"])
+        return {**catalog, "layer3": layer3_state}
+
+    @router.post("/layer3/lineage")
+    def layer3_lineage(
+        service: Layer3Service,
+        payload: LineageTraceRequest,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+        correlation_id: Annotated[str | None, Header(alias="X-Correlation-ID")] = None,
+    ) -> dict[str, Any]:
+        """Read-only bounded lineage trace over L3-M04 (no store payloads)."""
+        actor = _actor(principal_id, roles, _LAYER3_READ_ROLES)
+        return service.lineage(
+            organization_id=organization_id,
+            principal_id=actor,
+            correlation_id=correlation_id or str(uuid4()),
+            request=payload,
+        )
+
+    @router.get("/governance/access-policies")
+    def governance_access_policies(
+        request: Request,
+        organization_id: Annotated[str, Header(alias="X-Organization-ID")],
+    ) -> dict[str, Any]:
+        """L4-M08 access policy snapshot(s) visible to this organization (read only)."""
+        facade = getattr(request.app.state, "governance_policies", None)
+        if not isinstance(facade, GovernancePolicyFacade):
+            raise GatewayUnavailable(
+                "L4_M08_POLICY_UNAVAILABLE", "access policy reader is not composed", 503
+            )
+        return facade.access_policies(organization_id)
+
+    @router.get("/knowledge/capabilities")
+    def knowledge_capabilities(
+        request: Request,
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        actor = _actor(principal_id, roles, _KNOWLEDGE_ROLES)
+        return _knowledge_bridge(request).capabilities(actor)
+
+    @router.post("/knowledge/query")
+    async def knowledge_query(
+        request: Request,
+        body: KnowledgeQueryV1,
+        principal_id: Annotated[str, Header(alias="X-Principal-ID")],
+        roles: Annotated[str, Header(alias="X-Roles")],
+    ) -> dict[str, Any]:
+        """Governed L4-M01 query on behalf of the Control Plane operator (server principal)."""
+        actor = _actor(principal_id, roles, _KNOWLEDGE_ROLES)
+        response = await _knowledge_bridge(request).query(body, actor)
+        return response.model_dump(mode="json")
 
     @router.get("/{capability:path}")
     def unavailable_query(

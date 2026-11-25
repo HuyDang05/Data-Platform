@@ -32,8 +32,9 @@ class AllowlistedPurposeAuthorizer:
     """Authorize only reviewed public actions for non-empty trusted request identities."""
 
     _PURPOSES: ClassVar[dict[str, frozenset[str]]] = {
-        "READ_HEAD": frozenset({"ANALYTICS_READ", "STORE_VISIBILITY"}),
-        "READ_LINEAGE": frozenset({"ANALYTICS_READ"}),
+        # OPERATIONS_CATALOG: the Layer 5 Control Plane catalog/lineage views (read only).
+        "READ_HEAD": frozenset({"ANALYTICS_READ", "STORE_VISIBILITY", "OPERATIONS_CATALOG"}),
+        "READ_LINEAGE": frozenset({"ANALYTICS_READ", "OPERATIONS_CATALOG"}),
         "READ_STATUS": frozenset({"OPERATIONS_STATUS"}),
         "RESYNC": frozenset({"OPERATIONS_RESYNC"}),
     }

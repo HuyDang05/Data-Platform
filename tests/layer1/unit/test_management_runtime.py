@@ -293,7 +293,12 @@ def test_dashboard_summary_composes_organization_scoped_operational_counts() -> 
     assert summary["run_summary"]["by_state"] == {"SUCCEEDED": 1, "RUNNING": 1}
     assert summary["asset_summary"]["by_eligibility"] == {"ELIGIBLE": 1}
     assert summary["approval_summary"]["awaiting_review"] == 1
-    assert summary["platform_health"]["checks"]["redis"] == "UNAVAILABLE"
+    # Health is owned by GET /health; the read model must not invent broker/worker states.
+    assert summary["platform_health"] == {
+        "status": "NOT_OBSERVED",
+        "source": "/health",
+        "detail": "Platform health is reported by GET /health, not by this read model.",
+    }
     assert summary["recent_activity"][0]["action"] == "DISCOVERY_COMPLETED"
 
 

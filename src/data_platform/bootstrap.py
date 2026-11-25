@@ -250,6 +250,7 @@ from data_platform.layer3.metadata_lineage.infrastructure.adapters.m08_manifest 
 )
 from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import build_catalog_runtime
 from data_platform.layer3.runtime import Layer2Readers, Layer3Runtime, build_layer3_runtime
+from data_platform.layer4.access_policy.adapters import FilePolicyCatalog
 from data_platform.layer4.unified_access.composition import build_unified_access_runtime
 from data_platform.layer4.unified_access.domain.errors import UnifiedAccessError
 from data_platform.layer4.unified_access.infrastructure.identity import (
@@ -269,6 +270,11 @@ from data_platform.layer5.management_gateway.api_v2 import TrustedPrincipalMiddl
 from data_platform.layer5.management_gateway.application import (
     GatewayUnavailable,
     Layer3OperationsFacade,
+)
+from data_platform.layer5.management_gateway.governance_view import GovernancePolicyFacade
+from data_platform.layer5.management_gateway.knowledge_proxy import (
+    KnowledgeGatewayBridge,
+    KnowledgeGatewayConfig,
 )
 from data_platform.layer5.management_gateway.layer2_quality_runtime import Layer2QualityRuntime
 from data_platform.layer5.management_gateway.layer2_runtime import (
@@ -1718,11 +1724,11 @@ def build_migration_runtime(
     )
 
 
-def _unified_access(runtime: RuntimeContainer) -> Any:
-    """L4-M01 runtime; real dependencies only when enabled (fail closed otherwise)."""
+def _unified_access(runtime: RuntimeContainer) -> tuple[Any, Any | None]:
+    """L4-M01 runtime + its safe audit ring; real dependencies only when enabled."""
     settings = runtime.settings
     if not settings.enable_layer4_unified_access_runtime:
-        return build_unified_access_runtime(settings)
+        return build_unified_access_runtime(settings), None
     layer3 = _layer3_runtime(runtime)
     if layer3 is None:
         raise ValueError("enabled L4-M01 requires the Layer 3 runtime")
@@ -1737,9 +1743,32 @@ def _unified_access(runtime: RuntimeContainer) -> Any:
         settings.layer4_access_policy_file,
         query_preparation=preparation,
     )
-    return build_unified_access_runtime(
-        settings, dependencies=wiring.dependencies, readiness=wiring.readiness
+    return (
+        build_unified_access_runtime(
+            settings, dependencies=wiring.dependencies, readiness=wiring.readiness
+        ),
+        wiring.dependencies.audit,
     )
+
+
+def _governance_policies(runtime: RuntimeContainer) -> GovernancePolicyFacade:
+    """L5-M06 read-only view of the L4-M08 policy file (independent of the L4 runtime flag)."""
+    settings = runtime.settings
+    path = Path(settings.layer4_access_policy_file)
+    options: dict[str, Any] = {
+        "source_file": path.as_posix(),
+        "knowledge_principal_roles": tuple(settings.layer4_unified_access_roles),
+        "knowledge_organization_id": settings.layer4_unified_access_organization_id
+        or settings.tenant_id,
+    }
+    try:
+        return GovernancePolicyFacade(FilePolicyCatalog.load(path), **options)
+    except (OSError, ValueError) as error:
+        return GovernancePolicyFacade(
+            None,
+            load_error=f"access policy file could not be loaded ({type(error).__name__})",
+            **options,
+        )
 
 
 def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
@@ -1774,7 +1803,21 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     app.state.management_gateway = runtime.layer1.management_gateway
     app.state.layer2_management = runtime.layer2_management
     app.state.layer2_quality_runtime = runtime.layer2_quality
-    app.state.unified_access = _unified_access(runtime)
+    unified_access, layer4_audit = _unified_access(runtime)
+    app.state.unified_access = unified_access
+    app.state.layer4_audit = layer4_audit
+    app.state.governance_policies = _governance_policies(runtime)
+    app.state.knowledge_gateway = KnowledgeGatewayBridge(
+        unified_access,
+        KnowledgeGatewayConfig(
+            organization_id=runtime.settings.layer4_unified_access_organization_id
+            or runtime.settings.tenant_id,
+            roles=tuple(runtime.settings.layer4_unified_access_roles),
+            scopes=tuple(runtime.settings.layer4_unified_access_scopes),
+            enabled=runtime.settings.enable_layer4_unified_access_runtime,
+        ),
+        runtime.clock,
+    )
     app.add_exception_handler(UnifiedAccessError, unified_access_error_handler)  # type: ignore[arg-type]
     app.add_middleware(
         UnifiedAccessPrincipalMiddleware,
@@ -1793,6 +1836,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
         app.state.layer3_operations = Layer3OperationsFacade(
             runtime.layer3.metadata_lineage.read_status,
             runtime.layer3.metadata_lineage.resync_manifest,
+            head_reader=runtime.layer3.metadata_lineage.resolve_head,
+            lineage_reader=runtime.layer3.metadata_lineage.read_lineage,
         )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
     app.include_router(create_management_router())

@@ -721,6 +721,31 @@ class SqlWorkflowStore:
             grouped[row.run_id].append(_load(_STEP, row.domain_payload))
         return {run_id: tuple(steps) for run_id, steps in grouped.items()}
 
+    def run_timestamps(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, tuple[datetime, datetime]]:
+        """Read-only ``(created_at, updated_at)`` columns for operator views (no payloads)."""
+        if not run_ids:
+            return {}
+        rows = self._session.execute(
+            select(
+                ProcessingRunRow.run_id, ProcessingRunRow.created_at, ProcessingRunRow.updated_at
+            ).where(
+                ProcessingRunRow.organization_id == organization_id,
+                ProcessingRunRow.run_id.in_(run_ids),
+            )
+        ).all()
+        return {run_id: (created_at, updated_at) for run_id, created_at, updated_at in rows}
+
+    def step_timestamps(self, organization_id: str, run_id: UUID) -> dict[UUID, datetime]:
+        """Read-only ``updated_at`` of every step of one run (last state transition)."""
+        rows = self._session.execute(
+            select(StepRunRow.step_run_id, StepRunRow.updated_at).where(
+                StepRunRow.organization_id == organization_id, StepRunRow.run_id == run_id
+            )
+        ).all()
+        return {step_run_id: updated_at for step_run_id, updated_at in rows}
+
     def get_step(self, organization_id: str, step_run_id: UUID) -> StepRun | None:
         row = self._session.get(StepRunRow, step_run_id)
         return (

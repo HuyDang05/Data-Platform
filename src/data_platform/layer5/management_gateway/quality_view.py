@@ -8,6 +8,7 @@ APPROVE / REJECT decisions.  Mixed into :class:`Layer2ManagementFacade`.
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import suppress
 from typing import Any
 from uuid import UUID
 
@@ -305,6 +306,123 @@ class QualityReviewViews:
                 ],
             },
         }
+
+    # -- catalog (published manifests by scope) ------------------------------------
+    def quality_catalog(self, organization_id: str) -> dict[str, Any]:
+        """Every M08 manifest version grouped by scope, from reports + lifecycle columns.
+
+        Built from the quality reports (manifest id/version, completeness, stats) and the
+        manifest lifecycle columns; manifest payloads are never decrypted here, so the
+        per-group entry breakdown stays on the manifest detail route.
+        """
+        runtime = self._require_quality()
+        reports = [
+            item for item in runtime.queries.reports(organization_id) if item.get("manifest_id")
+        ]
+        read_states = getattr(runtime.queries, "manifest_states", None)
+        states: dict[str, tuple[int, str]] = (
+            read_states(organization_id, tuple(str(item["manifest_id"]) for item in reports))
+            if callable(read_states)
+            else {}
+        )
+        scopes: dict[str, dict[str, Any]] = {}
+        for item in reports:
+            root = str(item.get("root_run_id") or "")
+            scope_key = f"run-lineage:{root}"
+            manifest_id = str(item["manifest_id"])
+            stats = dict(item.get("manifest_stats") or {})
+            scope = scopes.setdefault(
+                scope_key,
+                {
+                    "scope_key": scope_key,
+                    "root_run_id": root or None,
+                    **self._lineage_source(organization_id, root),
+                    "versions": [],
+                },
+            )
+            versions: list[dict[str, Any]] = scope["versions"]
+            if any(version["manifest_id"] == manifest_id for version in versions):
+                continue  # a re-evaluation that reused the same manifest
+            versions.append(
+                {
+                    "manifest_id": manifest_id,
+                    "version": item.get("manifest_version"),
+                    "lifecycle": states.get(manifest_id, (None, None))[1],
+                    "completeness": item.get("completeness"),
+                    "report_id": item.get("report_id"),
+                    "run_id": item.get("run_id"),
+                    "gate": item.get("gate"),
+                    "content_score_bp": item.get("content_score_bp"),
+                    "evaluated_at": item.get("evaluated_at"),
+                    "entries": stats.get("entries"),
+                    "omissions": stats.get("omissions"),
+                    "manifest_stats": stats,
+                }
+            )
+        items: list[dict[str, Any]] = []
+        for scope_key, scope in scopes.items():
+            head = runtime.queries.head(organization_id, scope_key)
+            versions = sorted(
+                scope["versions"], key=lambda value: int(value.get("version") or 0), reverse=True
+            )
+            head_id = None if head is None else head.manifest_id
+            current = next(
+                (value for value in versions if value["manifest_id"] == head_id),
+                None,
+            )
+            items.append(
+                {
+                    **scope,
+                    "versions": versions,
+                    "head": None
+                    if head is None
+                    else {"manifest_id": head.manifest_id, "revision": head.revision},
+                    "current": current,
+                }
+            )
+        items.sort(key=lambda value: str(value.get("source_display_name") or value["scope_key"]))
+        current_versions = [item["current"] for item in items if item["current"] is not None]
+        return {
+            "items": items,
+            "totals": {
+                "scopes": len(items),
+                "current_manifests": len(current_versions),
+                "manifest_versions": sum(len(item["versions"]) for item in items),
+                "entries": sum(int(value.get("entries") or 0) for value in current_versions),
+                "omissions": sum(int(value.get("omissions") or 0) for value in current_versions),
+            },
+        }
+
+    def _lineage_source(self, organization_id: str, root_run_id: str) -> dict[str, Any]:
+        """``source_id`` / ``source_display_name`` of a run lineage (cached, one run read)."""
+        cache: dict[tuple[str, str], dict[str, Any]] = self.__dict__.setdefault(
+            "_quality_lineage_sources", {}
+        )
+        key = (organization_id, root_run_id)
+        if key not in cache:
+            found: dict[str, Any] = {"source_id": None, "source_display_name": None}
+            source_projection = getattr(self, "_source_projection", None)
+            with suppress(Exception):
+                with self._workflow.uow_factory() as uow:
+                    run = uow.store.get_run(organization_id, UUID(root_run_id))
+                    snapshot = (
+                        None
+                        if run is None
+                        else uow.store.get_snapshot(organization_id, run.snapshot_id)
+                    )
+                if snapshot is not None:
+                    source_id = str(snapshot.read_reference.source_id)
+                    source = (
+                        source_projection(organization_id, source_id)
+                        if callable(source_projection)
+                        else {}
+                    )
+                    found = {
+                        "source_id": source_id,
+                        "source_display_name": source.get("display_name"),
+                    }
+            cache[key] = found
+        return dict(cache[key])
 
     # -- review queue ---------------------------------------------------------------
     def quality_review_requirements(

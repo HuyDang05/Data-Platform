@@ -467,9 +467,15 @@ def test_read_models_return_runs_assets_candidates_manifests_and_audit() -> None
     manifests, _ = _facade(manifest_session).manifests(str(candidate.source_id), "thesis-org")
     assert manifests[0]["handoff_state"] == "ACTIVE"
 
-    audits, _ = _facade(_Session(executes=[[audit]])).list_audit("thesis-org")
+    # L1-M03 rows first, then L1-M01 source-registry rows (none here); merged newest first.
+    audits, cursor = _facade(_Session(executes=[[audit], []])).list_audit("thesis-org")
     assert audits[0]["actor"] == "reviewer"
     assert audits[0]["reason"] == "verified"
+    assert audits[0]["layer"] == "L1"
+    assert audits[0]["module"] == "L1-M03"
+    assert cursor is None
+    # A malformed correlation filter can never match a UUID column: empty, no query.
+    assert _facade(_Session()).list_audit("thesis-org", correlation_id="not-a-uuid") == ([], None)
 
 
 def test_handoff_requires_active_unexpired_reference() -> None:

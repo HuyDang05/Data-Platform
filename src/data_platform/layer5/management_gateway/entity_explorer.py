@@ -964,6 +964,29 @@ class EntityExplorer:
             "next_offset": offset + limit if offset + limit < len(selected) else None,
         }
 
+    def decided_reviews(self, organization_id: str) -> list[dict[str, Any]] | None:
+        """Recorded M05 review decisions of an already loaded index (``None``: not loaded).
+
+        Never starts a build: the audit explorer must stay cheap.
+        """
+        index = self._indexes.get(organization_id)
+        if index is None:
+            return None
+        events: list[dict[str, Any]] = []
+        for item in index.reviews:
+            for candidate_id, decision in sorted((item.get("decisions") or {}).items()):
+                if not isinstance(decision, dict) or not decision.get("decided_at"):
+                    continue
+                events.append(
+                    {
+                        "candidate_id": candidate_id,
+                        "review_requirement_id": item.get("review_requirement_id"),
+                        "candidate_kind": item.get("candidate_kind"),
+                        **self._decision_view(decision),
+                    }
+                )
+        return events
+
     @staticmethod
     def _decision_view(decision: dict[str, Any]) -> dict[str, Any]:
         return {

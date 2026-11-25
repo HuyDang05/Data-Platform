@@ -53,3 +53,23 @@ class Layer3ResyncAccepted(StrictModel):
     resync_id: str
     state: Literal["ACCEPTED", "RUNNING", "COMPLETED", "FAILED", "REBUILD_NOT_POSSIBLE"]
     safe_error_code: str | None = None
+
+
+class LineageTraceRequest(StrictModel):
+    """Bounded multi-hop lineage trace over L3-M04 one-hop pages (read only)."""
+
+    anchor_kind: Literal[
+        "MANIFEST", "ARTIFACT", "ENTITY", "CHUNK", "CLAIM", "CATALOG_OBJECT", "SOURCE_REFERENCE"
+    ]
+    #: Typed lineage node id, e.g. ``m08-manifest:<id>@<version>`` or ``l2-artifact:<id>@<v>``.
+    anchor_id: str = Field(min_length=1, max_length=512)
+    direction: Literal["UPSTREAM", "DOWNSTREAM", "BOTH"] = "BOTH"
+    #: Hops to expand from the anchor (each hop is one L3-M04 page per frontier node).
+    depth: int = Field(default=1, ge=1, le=4)
+    #: Edges per L3-M04 page (one node, one direction).
+    limit: int = Field(default=100, ge=1, le=500)
+    #: Upper bound on returned nodes; the trace stops expanding once reached.
+    max_nodes: int = Field(default=300, ge=1, le=500)
+    #: Continue the anchor's first-hop page (``next_cursor`` of a previous trace).
+    cursor: str | None = Field(default=None, max_length=4096)
+    scope_key: str | None = Field(default=None, max_length=512)

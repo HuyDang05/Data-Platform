@@ -61,6 +61,33 @@ NORMALIZED_SUMMARY_CACHE_SIZE = 64
 CONSUME_MANIFEST_TASK = "layer2.m01.consume_manifest"
 
 
+_TERMINAL_STEP_STATES = frozenset(
+    {"SUCCEEDED", "FAILED", "SKIPPED", "CANCELLED", "QUARANTINED", "BLOCKED"}
+)
+_TERMINAL_RUN_STATES = frozenset({"SUCCEEDED", "FAILED", "CANCELLED"})
+
+
+def _run_timing(store: Any, organization_id: str, run: Any) -> dict[str, Any]:
+    """Run timing from M01 row columns: created (start), last update and terminal finish.
+
+    Stores without the read (in-memory twins) report ``None`` rather than a guess.
+    """
+    read = getattr(store, "run_timestamps", None)
+    stamps = read(organization_id, (run.run_id,)) if callable(read) else {}
+    created_at, updated_at = stamps.get(run.run_id, (None, None))
+    finished_at = updated_at if updated_at and run.state in _TERMINAL_RUN_STATES else None
+    return {
+        "started_at": created_at.isoformat() if created_at else None,
+        "updated_at": updated_at.isoformat() if updated_at else None,
+        "finished_at": finished_at.isoformat() if finished_at else None,
+        "duration_seconds": (
+            round((finished_at - created_at).total_seconds(), 3)
+            if finished_at and created_at
+            else None
+        ),
+    }
+
+
 class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
     """Safe management projection; document/record bodies never cross this boundary."""
 
@@ -1356,6 +1383,37 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
     def entity_explorer_summary(self, organization_id: str) -> dict[str, Any]:
         return self._require_explorer().summary(organization_id)
 
+    def review_decision_events(self, organization_id: str) -> dict[str, Any]:
+        """Recorded human review decisions (M05 pairs, M08 semantic results) for the audit view.
+
+        M05 decisions come from the explorer index only when it is already loaded; the audit
+        view never triggers an explorer build.
+        """
+        m05 = None if self._explorer is None else self._explorer.decided_reviews(organization_id)
+        m08: list[dict[str, Any]] | None = None
+        if self._quality is not None:
+            m08 = [
+                {
+                    key: item.get(key)
+                    for key in (
+                        "requirement_id",
+                        "decision_id",
+                        "artifact_id",
+                        "asset_id",
+                        "semantic_key",
+                        "action",
+                        "reason",
+                        "actor_id",
+                        "decided_at",
+                        "effect_state",
+                        "receipt_state",
+                    )
+                }
+                for item in self._quality.queries.requirements(organization_id)
+                if item.get("decided_at")
+            ]
+        return {"m05": m05, "m08": m08}
+
     def entity_explorer_entities(
         self,
         organization_id: str,
@@ -2214,9 +2272,14 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
             for edge in snapshot.edges:
                 predecessors[edge.successor].append(edge.predecessor)
             asset_context = self._asset_context(organization_id, snapshot)
+            read_stamps = getattr(uow.store, "step_timestamps", None)
+            stamps: dict[Any, Any] = (
+                read_stamps(organization_id, run.run_id) if callable(read_stamps) else {}
+            )
             projected: list[dict[str, Any]] = []
             for step in steps:
                 node = nodes[step.node_key]
+                updated_at = stamps.get(step.step_run_id)
                 upstream = [
                     artifact
                     for predecessor in predecessors.get(step.node_key, [])
@@ -2273,8 +2336,14 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
                             if getattr(step, "blocked_by_step_run_id", None)
                             else None
                         ),
+                        # M01 persists only the last transition time of a step: no start.
                         "started_at": None,
-                        "finished_at": None,
+                        "updated_at": updated_at.isoformat() if updated_at else None,
+                        "finished_at": (
+                            updated_at.isoformat()
+                            if updated_at and step.state in _TERMINAL_STEP_STATES
+                            else None
+                        ),
                         "duration_seconds": None,
                     }
                 )
@@ -3039,10 +3108,7 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
                 "policy_version": snapshot.policy_version if snapshot else None,
                 "snapshot_checksum": run.snapshot_checksum,
                 "deadline_at": run.deadline_at.isoformat(),
-                "started_at": None,
-                "updated_at": None,
-                "finished_at": None,
-                "duration_seconds": None,
+                **_run_timing(active_uow.store, organization_id, run),
                 "step_counts": counts,
                 "current_modules": sorted(
                     {

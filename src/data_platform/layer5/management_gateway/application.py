@@ -12,12 +12,19 @@ from uuid import UUID
 
 from data_platform.layer1.connector_adapters.application.catalog import ConnectorCatalogService
 from data_platform.layer3.metadata_lineage.public.v1 import (
+    HeadReadRequestV1,
     ResyncCommandV1,
     StatusQueryV1,
 )
 
-from .contracts import Layer3ResyncAccepted, Layer3ResyncRequest, Layer3StatusView
+from .contracts import (
+    Layer3ResyncAccepted,
+    Layer3ResyncRequest,
+    Layer3StatusView,
+    LineageTraceRequest,
+)
 from .domain import sanitize_projection
+from .lineage_trace import trace_lineage
 
 
 def _optional_text(value: object) -> str | None:
@@ -316,6 +323,36 @@ class GatewayService:
         items, next_cursor = result
         return [cast(dict[str, Any], sanitize_projection(item)) for item in items], next_cursor
 
+    def audit_events(
+        self,
+        organization_id: str,
+        *,
+        correlation_id: str | None = None,
+        source_id: str | None = None,
+        since: datetime | None = None,
+        cursor: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """Filtered Layer 1 audit (newest first); the merged cursor is owned by the caller."""
+        method = self._reader_method("list_audit", "audit")
+        parameters = signature(method).parameters
+        try:
+            if "correlation_id" in parameters:
+                items, _cursor = method(
+                    organization_id,
+                    correlation_id=correlation_id,
+                    source_id=source_id,
+                    since=since,
+                    cursor=cursor,
+                    limit=limit + 1,
+                )
+            else:
+                # Readers without filters (isolated managers): newest page, filtered upstream.
+                items, _cursor = method(organization_id) if parameters else method()
+        except Exception as error:
+            self._raise_safe(error)
+        return [cast(dict[str, Any], sanitize_projection(item)) for item in items]
+
     def asset(self, asset_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("asset", "assets")
         args = (asset_id, organization_id) if len(signature(method).parameters) > 1 else (asset_id,)
@@ -435,12 +472,100 @@ class GatewayService:
         ) from error
 
 
-class Layer3OperationsFacade:
-    """Safe L5 projection over the M04 public status/resync use cases."""
+#: L3-M04 purpose for Control Plane catalog reads (heads, lineage); see L3 authorizer.
+LAYER3_CATALOG_PURPOSE = "OPERATIONS_CATALOG"
 
-    def __init__(self, status_reader: Any, resync_writer: Any) -> None:
+
+class Layer3OperationsFacade:
+    """Safe L5 projection over the M04 public status/resync/head/lineage use cases."""
+
+    def __init__(
+        self,
+        status_reader: Any,
+        resync_writer: Any,
+        head_reader: Any | None = None,
+        lineage_reader: Any | None = None,
+    ) -> None:
         self._status_reader = status_reader
         self._resync_writer = resync_writer
+        self._head_reader = head_reader
+        self._lineage_reader = lineage_reader
+
+    @property
+    def lineage_available(self) -> bool:
+        return self._lineage_reader is not None
+
+    def heads(
+        self,
+        *,
+        organization_id: str,
+        principal_id: str,
+        correlation_id: str,
+        scope_keys: tuple[str, ...],
+    ) -> dict[str, dict[str, Any]]:
+        """scope -> safe L3-M04 head (status, manifest id/version/checksum, receipt id)."""
+        if self._head_reader is None:
+            return {}
+        heads: dict[str, dict[str, Any]] = {}
+        for scope_key in scope_keys:
+            try:
+                result = self._head_reader.execute(
+                    HeadReadRequestV1(
+                        organization_id=organization_id,
+                        scope_key=scope_key,
+                        correlation_id=correlation_id,
+                        principal_id=principal_id,
+                        purpose_code=LAYER3_CATALOG_PURPOSE,
+                    )
+                )
+            except Exception as error:
+                code = getattr(error, "code", None)
+                heads[scope_key] = {
+                    "status": "DENIED" if code == "L3-M04-DENIED" else "UNAVAILABLE",
+                    "safe_error_code": code if isinstance(code, str) else "L3_HEAD_READ_FAILED",
+                }
+                continue
+            heads[scope_key] = result.model_dump(
+                mode="json",
+                include={
+                    "status",
+                    "manifest_id",
+                    "manifest_version",
+                    "manifest_checksum",
+                    "receipt_id",
+                    "receipt_checksum",
+                    "safe_error_code",
+                },
+            )
+        return heads
+
+    def lineage(
+        self,
+        *,
+        organization_id: str,
+        principal_id: str,
+        correlation_id: str,
+        request: LineageTraceRequest,
+    ) -> dict[str, Any]:
+        if self._lineage_reader is None:
+            raise GatewayUnavailable(
+                "LAYER3_LINEAGE_UNAVAILABLE", "Layer 3 lineage read is not composed", 503
+            )
+        try:
+            return trace_lineage(
+                self._lineage_reader.execute,
+                organization_id=organization_id,
+                principal_id=principal_id,
+                correlation_id=correlation_id,
+                purpose_code=LAYER3_CATALOG_PURPOSE,
+                request=request,
+            )
+        except Exception as error:
+            if getattr(error, "code", None) == "L3-M04-DENIED":
+                raise GatewayUnavailable(
+                    "MANAGEMENT_FORBIDDEN", "operation is forbidden", 403
+                ) from error
+            GatewayService._raise_safe(error)
 
     def status(
         self, *, organization_id: str, principal_id: str, correlation_id: str

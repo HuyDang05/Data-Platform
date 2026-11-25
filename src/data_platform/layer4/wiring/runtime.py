@@ -90,29 +90,51 @@ class SlidingWindowQuota:
         return QuotaReservation(f"quota:{len(calls)}", accepted=True)
 
 
+_SAFE_AUDIT_FIELDS = frozenset(
+    {
+        "event_id",
+        "request_id",
+        "correlation_id",
+        "principal_id",
+        "organization_id",
+        "purpose",
+        "policy_decision_id",
+        "policy_checksum",
+        "snapshot_refs",
+        "modalities",
+        "outcome",
+        "duration_ms",
+        "mask_count",
+        "denial_reason_code",
+        "occurred_at",
+    }
+)
+
+
 class SafeLogAudit:
-    """Acknowledged audit as a structured log line of the safe audit projection only."""
+    """Acknowledged audit as a structured log line of the safe audit projection only.
+
+    The newest ``capacity`` safe projections also stay in a bounded in-process ring so the
+    Layer 5 audit explorer can show Layer 4 access events; the ring is lost on restart and is
+    never the system of record (the log line is).
+    """
+
+    def __init__(self, capacity: int = 500) -> None:
+        self._recent: deque[dict[str, Any]] = deque(maxlen=capacity)
 
     async def append_and_acknowledge(self, event: KnowledgeAccessAuditMetadataV1) -> None:
         LOGGER.info(
             "l4_knowledge_access %s",
             event.model_dump_json(
-                include={
-                    "event_id",
-                    "request_id",
-                    "correlation_id",
-                    "principal_id",
-                    "organization_id",
-                    "purpose",
-                    "policy_decision_id",
-                    "policy_checksum",
-                    "snapshot_refs",
-                    "outcome",
-                    "mask_count",
-                    "denial_reason_code",
-                }
+                include=set(_SAFE_AUDIT_FIELDS - {"modalities", "duration_ms", "occurred_at"})
             ),
         )
+        self._recent.append(event.model_dump(mode="json", include=set(_SAFE_AUDIT_FIELDS)))
+
+    def recent(self, organization_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Newest-first safe audit projections of one organization (in-process only)."""
+        items = [item for item in self._recent if item.get("organization_id") == organization_id]
+        return list(reversed(items))[: max(0, limit)]
 
 
 @dataclass(frozen=True, slots=True)

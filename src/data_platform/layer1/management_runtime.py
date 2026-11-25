@@ -60,6 +60,9 @@ from data_platform.layer1.source_registry.infrastructure.db.m03_gateway import (
     SqlM03SourceRegistryGateway,
 )
 from data_platform.layer1.source_registry.infrastructure.db.models import (
+    AuditEventRow as SourceAuditEventRow,
+)
+from data_platform.layer1.source_registry.infrastructure.db.models import (
     ConfigVersionRow,
     SourceRow,
 )
@@ -128,6 +131,50 @@ GOOGLE_DRIVE_ADAPTER_CHECKSUM = hashlib.sha256(b"google-drive-metadata-adapter:1
 MONGODB_FACADE_COMPATIBILITY_REMOVAL = "2.0"
 # Compatibility re-export for callers that historically imported this enum from the facade.
 SourceType = AdapterSourceType
+
+
+def _optional_uuid(value: str | None) -> UUID | None:
+    if not value:
+        return None
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
+
+def _audit_position(cursor: str | None) -> tuple[datetime, UUID] | None:
+    if not cursor:
+        return None
+    occurred, separator, event = cursor.rpartition("|")
+    try:
+        if not separator:
+            raise ValueError("cursor separator")
+        return datetime.fromisoformat(occurred), UUID(event)
+    except ValueError as error:
+        raise ValueError("audit cursor is invalid") from error
+
+
+def _audit_projection(row: Any, module: str) -> dict[str, Any]:
+    """Safe audit row: identifiers, action, outcome and the reviewed reason only."""
+    metadata = getattr(row, "metadata_json", None)
+    if metadata is None:
+        metadata = getattr(row, "safe_metadata", None) or {}
+    actor = getattr(row, "principal_id", None) or metadata.get("actor")
+    reason = getattr(row, "reason", None) or metadata.get("reason")
+    return {
+        "audit_id": str(row.event_id),
+        "layer": "L1",
+        "module": module,
+        "actor": actor,
+        "action": row.action,
+        "resource": str(row.source_id or ""),
+        "resource_kind": "SOURCE" if row.source_id else None,
+        "timestamp": row.occurred_at.isoformat(),
+        "correlation_id": str(row.correlation_id),
+        "request_id": str(row.request_id) if getattr(row, "request_id", None) else None,
+        "outcome": row.result,
+        "reason": reason,
+    }
 
 
 class ManagementConflict(ValueError):
@@ -348,18 +395,12 @@ class Layer1ManagementFacade:
                     candidate.state == "APPROVED" for candidate in candidates
                 ),
             },
+            # This read model observes no broker/worker; platform health is owned by GET /health
+            # (and the Layer 2/3/4 readiness routes), never inferred here.
             "platform_health": {
-                "status": "AVAILABLE",
-                "health": "DEGRADED",
-                "checks": {
-                    "postgresql": "AVAILABLE",
-                    "redis": "UNAVAILABLE",
-                    "worker": "UNAVAILABLE",
-                },
-                "detail": (
-                    "Database query succeeded; broker and worker health are not exposed "
-                    "by this read model."
-                ),
+                "status": "NOT_OBSERVED",
+                "source": "/health",
+                "detail": "Platform health is reported by GET /health, not by this read model.",
             },
             "recent_activity": [
                 {
@@ -1146,27 +1187,67 @@ class Layer1ManagementFacade:
             return None
         return reference, asset, snapshot
 
-    def list_audit(self, organization_id: str = "") -> tuple[list[dict[str, Any]], str | None]:
+    def list_audit(
+        self,
+        organization_id: str = "",
+        *,
+        correlation_id: str | None = None,
+        source_id: str | None = None,
+        since: datetime | None = None,
+        cursor: str | None = None,
+        limit: int = 200,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Newest-first Layer 1 audit: L1-M03 (candidates, runs) and L1-M01 (source registry).
+
+        ``cursor`` is the opaque ``<occurred_at ISO>|<event_id>`` of the last item of the
+        previous page; filters never widen the organization boundary.
+        """
+        limit = max(1, min(limit, 500))
+        correlation = _optional_uuid(correlation_id)
+        source = _optional_uuid(source_id)
+        if (correlation_id and correlation is None) or (source_id and source is None):
+            return [], None
+        position = _audit_position(cursor)
+        items: list[dict[str, Any]] = []
         with self._database.session_factory() as session:
-            statement = select(AuditEventRow)
-            if organization_id:
-                statement = statement.where(AuditEventRow.organization_id == organization_id)
-            rows = session.execute(
-                statement.order_by(AuditEventRow.occurred_at.desc()).limit(200)
-            ).scalars()
-            return [
-                {
-                    "audit_id": str(r.event_id),
-                    "actor": r.metadata_json.get("actor"),
-                    "action": r.action,
-                    "resource": str(r.source_id or ""),
-                    "timestamp": r.occurred_at.isoformat(),
-                    "correlation_id": str(r.correlation_id),
-                    "outcome": r.result,
-                    "reason": r.metadata_json.get("reason"),
-                }
-                for r in rows
-            ], None
+            for table, module in (
+                (AuditEventRow, "L1-M03"),
+                (SourceAuditEventRow, "L1-M01"),
+            ):
+                statement = select(table)
+                if organization_id:
+                    statement = statement.where(table.organization_id == organization_id)
+                if correlation is not None:
+                    statement = statement.where(table.correlation_id == correlation)
+                if source is not None:
+                    statement = statement.where(table.source_id == source)
+                if since is not None:
+                    statement = statement.where(table.occurred_at >= since)
+                if position is not None:
+                    occurred, event = position
+                    statement = statement.where(
+                        or_(
+                            table.occurred_at < occurred,
+                            and_(table.occurred_at == occurred, table.event_id < event),
+                        )
+                    )
+                rows = session.execute(
+                    statement.order_by(table.occurred_at.desc(), table.event_id.desc()).limit(
+                        limit + 1
+                    )
+                ).scalars()
+                items.extend(_audit_projection(row, module) for row in rows)
+        items.sort(
+            key=lambda item: (datetime.fromisoformat(item["timestamp"]), item["audit_id"]),
+            reverse=True,
+        )
+        page = items[:limit]
+        next_cursor = (
+            f"{page[-1]['timestamp']}|{page[-1]['audit_id']}"
+            if len(items) > limit and page
+            else None
+        )
+        return page, next_cursor
 
     def review_asset(
         self,
