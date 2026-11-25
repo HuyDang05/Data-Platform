@@ -14,7 +14,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --exclude src/test/accessibility.test.tsx",
     "test:a11y": "vitest run src/test/accessibility.test.tsx",
-    "test:e2e": "node scripts/run-e2e.mjs",
+    "test:e2e": "playwright test",
     "generate:api": "openapi-typescript ../../specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml -o src/api/generated/schema.ts",
     "check:api": "node scripts/check-api.mjs"
   },

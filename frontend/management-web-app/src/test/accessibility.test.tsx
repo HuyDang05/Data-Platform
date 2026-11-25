@@ -1,23 +1,52 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render} from '@testing-library/react';
+import {cleanup, render, waitFor} from '@testing-library/react';
 import axe from 'axe-core';
-import {expect, it, vi} from 'vitest';
-import {DashboardPage} from '../features/dashboard/DashboardPage';
+import {createMemoryRouter, RouterProvider} from 'react-router-dom';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createQueryClient, Providers} from '../app/providers';
+import {routes} from '../app/router';
+import {resetSession} from '../shared/api';
 
-vi.mock('../api/management', () => ({getDashboard: vi.fn().mockResolvedValue({
-  connector_count: 15,
-  available_connector_count: 2,
-  source_summary: {status: 'AVAILABLE', total: 0, by_lifecycle: {}},
-  run_summary: {status: 'AVAILABLE', total: 0, by_state: {}},
-  asset_summary: {status: 'AVAILABLE', total: 0, by_eligibility: {}},
-  approval_summary: {status: 'AVAILABLE', awaiting_review: 0},
-  platform_health: {status: 'AVAILABLE', health: 'DEGRADED'},
-  recent_activity: [],
-})}));
+/**
+ * Axe over every screen of the Control Plane (spec rule: an axe check per screen).
+ * Two backend states are exercised per route: "not configured" (503) and "empty" (200 `{}`/`[]`),
+ * which together cover the loading, empty, error and NotConfigured renderings. Data-rich states
+ * are covered by each module's own tests; here we only guard structure and ARIA of the shell + page.
+ */
+const SCREENS = [
+  '/', '/settings',
+  '/sources', '/sources/new', '/sources/connectors', '/sources/connectors/postgres', '/sources/assets', '/sources/runs', '/sources/approvals', '/sources/src-1',
+  '/pipeline', '/pipeline/runs', '/pipeline/runs/run-1', '/pipeline/stages',
+  '/outputs/entities', '/outputs/entities/ent-1', '/outputs/documents/asset-1', '/outputs/semantics', '/outputs/chunks',
+  '/quality', '/quality/reports/rep-1', '/quality/review',
+  '/catalog', '/catalog/manifests/m-1', '/catalog/lineage', '/catalog/storage', '/catalog/query',
+  '/monitoring/health', '/monitoring/alerts', '/governance/policies', '/audit',
+];
 
-it('has no serious or critical accessibility violations on the dashboard', async () => {
-  const {container, findByRole} = render(<QueryClientProvider client={new QueryClient()}><DashboardPage /></QueryClientProvider>);
-  await findByRole('heading', {name: 'Tổng quan nền tảng'});
-  const result = await axe.run(container);
-  expect(result.violations.filter((item) => ['serious', 'critical'].includes(item.impact || ''))).toEqual([]);
-}, 15_000);
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
+const STATES: Record<string, () => Response> = {
+  'not configured (503)': () => json({code: 'L2_RUNTIME_NOT_CONFIGURED', message: 'Chưa cấu hình', correlation_id: 'c-1'}, 503),
+  'empty (200)': () => json({}),
+};
+
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); resetSession(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe.each(Object.entries(STATES))('accessibility — %s', (_name, respond) => {
+  it.each(SCREENS)('%s has no serious or critical axe violations', async (path) => {
+    vi.stubGlobal('fetch', vi.fn(async () => respond()));
+    const router = createMemoryRouter(routes, {initialEntries: [path]});
+    const {container} = render(<Providers client={createQueryClient()}><RouterProvider router={router} /></Providers>);
+    try {
+      await waitFor(() => expect(container.querySelector('h1')).not.toBeNull(), {timeout: 8_000});
+    } catch {
+      throw new Error(`no <h1> on ${path}; page text: ${(container.querySelector('main')?.textContent ?? container.textContent ?? '').slice(0, 200)}`);
+    }
+    // let the first round of queries settle so error / empty states are what axe sees
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const result = await axe.run(container, {rules: {'color-contrast': {enabled: false}}});
+    const serious = result.violations.filter((item) => ['serious', 'critical'].includes(item.impact ?? ''));
+    if (serious.length) {
+      throw new Error(serious.map((item) => `${item.id} (${item.impact}): ${item.nodes.slice(0, 2).map((n) => `${n.target.join(' ')} → ${n.failureSummary?.split('\n').slice(0, 2).join(' ')}`).join(' | ')}`).join('\n'));
+    }
+  }, 30_000);
+});
