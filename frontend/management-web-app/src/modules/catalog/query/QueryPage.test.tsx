@@ -1,0 +1,164 @@
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router-dom';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createQueryClient, Providers} from '../../../app/providers';
+import {resetSession} from '../../../shared/api';
+import {QueryPage} from './QueryPage';
+import {buildRequest, EMPTY_FORM, errorDef, locatorText, mergePages, pinsFor, responseSchema, validateForm} from './queryModel';
+
+const CAPS = {
+  runtime_enabled: true,
+  snapshot: {observed_at: '2026-11-24T10:32:05Z', capabilities: {CURATED: {state: 'AVAILABLE', maturity: 'ACCEPTED'}, VECTOR: {state: 'AVAILABLE', maturity: 'ACCEPTED'}, GRAPH: {state: 'UNAVAILABLE', maturity: 'BLOCKED'}}},
+  principal: {principal_id: 'operator', organization_id: 'thesis-org', roles: ['support_agent']},
+};
+const POLICY = {
+  source: {kind: 'FILE', file: 'p.json', file_revision: 1, file_checksum: 'x', enforcement_point: 'L4'}, store_access: {store_purpose: null, role_mappings: {}}, knowledge_principal: {organization_id: 'thesis-org', roles: []}, observed_at: '2026-11-24T10:00:00Z',
+  items: [{policy_id: 'thesis-org-knowledge-access', revision: 1, checksum: 'c', organization_id: 'thesis-org', effective_from: 'a', effective_until: 'b', active: true, source_kind: 'FILE', purposes: ['CUSTOMER_SUPPORT', 'ANALYTICS'], grants: {scopes: [], modes: [], classifications: [], historical_access: false}, obligations: [], state: 'ACTIVE', enforcement_point: 'L4'}],
+};
+const CATALOG = {
+  items: [{scope_key: 'run-lineage:r1', root_run_id: 'r1', source_id: 's', source_display_name: 'Google Drive', versions: [], head: null, current: null, layer3_head: {status: 'CURRENT', manifest_id: 'm-1234567890abcdef', manifest_version: 2, manifest_checksum: 'e2a56f08c9d14b73aaaa', receipt_id: 'r'}}],
+  totals: {scopes: 1, current_manifests: 1, manifest_versions: 1, entries: 0, omissions: 0}, layer3: 'CONNECTED',
+};
+const RESPONSE = {
+  status: 'PARTIAL', request_id: 'req-1', correlation_id: 'cor-1',
+  policy_decision: {decision_id: 'dec-1', policy_id: 'thesis-org-knowledge-access', policy_version: '3', policy_checksum: 'abc123abc123'},
+  snapshot_bindings: [{scope_key: 'run-lineage:r1', manifest_id: 'm-1234567890abcdef', manifest_version: 2, manifest_checksum: 'ck', receipt_id: 'rcpt-1'}],
+  results: [
+    {result_id: 'res-1', result_type: 'FACT', scope_key: 'run-lineage:r1', payload: {customer: 'KH-004812', status: 'OPEN'}, evidence_ids: ['E1'], citation_ids: ['C1']},
+    {result_id: 'res-2', result_type: 'CHUNK', scope_key: 'run-lineage:r1', payload: {text: 'Khách hàng đề nghị đổi trả đơn DH-20271.'}, evidence_ids: ['E3'], citation_ids: []},
+  ],
+  evidence: [{evidence_id: 'E1', kind: 'CURATED', artifact_id: 'art-1', artifact_version: 1, artifact_checksum: 'sum1'}, {evidence_id: 'E3', kind: 'VECTOR', artifact_id: 'art-3', artifact_version: 1, artifact_checksum: 'sum3'}],
+  citations: [{citation_id: 'C1', evidence_id: 'E1', locator_type: 'RECORD', locator: {record_id: 'qh_commerce.support_tickets#TK-3115'}}],
+  masked_fields: ['email'], warnings: ['SNAPSHOT_PARTIAL'], next_cursor: 'cur_8f2a1234567890',
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
+
+function renderPage(over: Record<string, (init?: RequestInit) => Response> = {}, entry = '/catalog/query') {
+  const calls: {url: string; body: Record<string, unknown>}[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input).split('?')[0] ?? '';
+    if (init?.method === 'POST') calls.push({url, body: JSON.parse(String(init.body))});
+    const table: Record<string, (init?: RequestInit) => Response> = {
+      '/knowledge/capabilities': () => json(CAPS), '/governance/access-policies': () => json(POLICY), '/catalog/manifests': () => json(CATALOG), '/knowledge/query': () => json(RESPONSE), ...over,
+    };
+    const key = Object.keys(table).sort((a, b) => b.length - a.length).find(path => url.endsWith(path));
+    return key ? table[key]!(init) : json({code: 'NOT_MOCKED'}, 404);
+  }));
+  const router = createMemoryRouter([{path: '/catalog/query', element: <QueryPage />}, {path: '*', element: <p>khác</p>}], {initialEntries: [entry]});
+  render(<Providers client={createQueryClient()}><RouterProvider router={router} /></Providers>);
+  return calls;
+}
+async function fillAndRun() {
+  fireEvent.change(await screen.findByLabelText('purpose'), {target: {value: 'CUSTOMER_SUPPORT'}});
+  fireEvent.change(screen.getByLabelText('text_query'), {target: {value: 'đổi trả đơn'}});
+  fireEvent.click(await screen.findByRole('button', {name: /run-lineage:r1/}));
+  fireEvent.click(screen.getByRole('button', {name: /Chạy truy vấn/}));
+}
+
+beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Knowledge query page', () => {
+  it('shows capabilities, validates the form, then renders the governed response with tabs', async () => {
+    const calls = renderPage();
+    const caps = await screen.findByRole('list', {name: 'Năng lực L4'});
+    expect(within(caps).getByText('CURATED')).toBeInTheDocument();
+    expect(within(caps).getByText(/UNAVAILABLE · BLOCKED/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', {name: /Chạy truy vấn/}));
+    expect(await screen.findByText('Chọn purpose trước khi chạy truy vấn.')).toBeInTheDocument();
+    await fillAndRun();
+    expect(await screen.findByTitle('status')).toHaveTextContent('PARTIAL');
+    expect(screen.getByText('SNAPSHOT_PARTIAL')).toBeInTheDocument();
+    expect(screen.getByText(/email · đã che/)).toBeInTheDocument();
+    expect(screen.getByText('Khách hàng đề nghị đổi trả đơn DH-20271.')).toBeInTheDocument();
+    expect(screen.getByText('KH-004812')).toBeInTheDocument();
+    const body = calls[0]!.body;
+    expect(body).toMatchObject({organization_id: 'thesis-org', purpose: 'CUSTOMER_SUPPORT', query_mode: 'AUTO', text_query: 'đổi trả đơn', scope_keys: ['run-lineage:r1'], snapshot_selector: {mode: 'CURRENT'}, top_k: 5, page_size: 20});
+    expect(typeof body.request_id).toBe('string'); expect(typeof body.deadline).toBe('string');
+    fireEvent.click(screen.getByRole('button', {name: 'E1'}));
+    const evTab = screen.getByRole('tab', {name: /Bằng chứng/});
+    expect(evTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('art-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: /Trích dẫn/}));
+    expect(screen.getByText('qh_commerce.support_tickets#TK-3115')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: /JSON/}));
+    expect(screen.getByText(/"policy_decision"/)).toBeInTheDocument();
+  });
+
+  it('pages with next_cursor and keeps the history', async () => {
+    const calls = renderPage();
+    await fillAndRun();
+    await screen.findByTitle('status');
+    fireEvent.click(screen.getByRole('button', {name: 'Trang kế'}));
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]!.body.cursor).toBe('cur_8f2a1234567890');
+    const history = screen.getByRole('region', {name: 'Lịch sử gần đây'});
+    expect(within(history).getByText('đổi trả đơn')).toBeInTheDocument();
+  });
+
+  it('builds a STRUCTURED request with PINNED snapshot from the Layer 3 head', async () => {
+    const calls = renderPage({}, '/catalog/query?scope=run-lineage%3Ar1');
+    fireEvent.change(await screen.findByLabelText('purpose'), {target: {value: 'ANALYTICS'}});
+    fireEvent.click(screen.getByRole('radio', {name: 'STRUCTURED'}));
+    fireEvent.change(screen.getByLabelText('identifier'), {target: {value: 'QH-CUST-003399'}});
+    fireEvent.click(screen.getByRole('radio', {name: 'PINNED'}));
+    expect(await screen.findByText(/v2 · e2a56f08c9d1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Thêm/}));
+    fireEvent.change(screen.getByLabelText('field'), {target: {value: 'status'}});
+    fireEvent.change(screen.getByLabelText('operator'), {target: {value: 'IN'}});
+    fireEvent.change(screen.getByLabelText('value'), {target: {value: 'OPEN, CLOSED'}});
+    fireEvent.click(screen.getByRole('button', {name: /Chạy truy vấn/}));
+    await screen.findByTitle('status');
+    expect(calls[0]!.body).toMatchObject({
+      query_mode: 'STRUCTURED', structured_query: {kind: 'CUSTOMER', identifier: 'QH-CUST-003399'}, filters: [{field: 'status', operator: 'IN', value: ['OPEN', 'CLOSED']}],
+      snapshot_selector: {mode: 'PINNED', pins: [{scope_key: 'run-lineage:r1', manifest_id: 'm-1234567890abcdef', manifest_version: 2, manifest_checksum: 'e2a56f08c9d14b73aaaa'}]},
+    });
+    expect(calls[0]!.body.text_query).toBeUndefined();
+  });
+
+  it('explains L4 errors with their code and correlation id', async () => {
+    renderPage({'/knowledge/query': () => json({code: 'L4_ACCESS_DENIED', message: 'denied', correlation_id: 'corr-xyz-1234567890'}, 403)});
+    await fillAndRun();
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Policy từ chối truy cập')).toBeInTheDocument();
+    expect(within(alert).getByText('L4_ACCESS_DENIED')).toBeInTheDocument();
+    expect(within(alert).getByText(/purpose: CUSTOMER_SUPPORT/)).toBeInTheDocument();
+  });
+
+  it('shows the not-configured state when Layer 4 is off', async () => {
+    renderPage({'/knowledge/capabilities': () => json({code: 'L4_RUNTIME_DISABLED'}, 503)});
+    expect(await screen.findByText('Runtime Layer 4 chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+  });
+});
+
+describe('query model', () => {
+  it('validates, builds requests, merges pages and formats locators', () => {
+    expect(validateForm(EMPTY_FORM, [])).toMatch(/purpose/);
+    expect(validateForm({...EMPTY_FORM, purpose: 'A', scopes: ['s'], text: 'x', pinned: true}, ['s'])).toMatch(/Chưa có manifest/);
+    expect(validateForm({...EMPTY_FORM, purpose: 'A', scopes: ['s'], mode: 'STRUCTURED'}, [])).toMatch(/identifier/);
+    const {pins, missing} = pinsFor(CATALOG as never, ['run-lineage:r1', 'x']);
+    expect(pins).toHaveLength(1); expect(missing).toEqual(['x']);
+    const request = buildRequest({...EMPTY_FORM, purpose: 'A', scopes: ['s'], text: ' hi '}, 'org', [], 'id', 'now', 'cur');
+    expect(request).toMatchObject({text_query: 'hi', cursor: 'cur', snapshot_selector: {mode: 'CURRENT'}});
+    const first = responseSchema.parse(RESPONSE), next = responseSchema.parse({...RESPONSE, results: [{...RESPONSE.results[0], result_id: 'res-3'}], next_cursor: null});
+    const merged = mergePages(first, next);
+    expect(merged.results.map(item => item.result_id)).toEqual(['res-1', 'res-2', 'res-3']);
+    expect(merged.evidence).toHaveLength(2); expect(merged.next_cursor).toBeNull();
+    expect(locatorText('LINE', {document_id: 'd.pdf', line_start: 15, line_end: 19})).toBe('d.pdf:15–19');
+  });
+});
+
+describe('L4 error states', () => {
+  it.each([
+    ['L4_AUTH_REQUIRED', 401, 'Cần xác thực'], ['L4_ACCESS_DENIED', 403, 'Policy từ chối truy cập'], ['L4_INVALID_REQUEST', 400, 'Yêu cầu không hợp lệ'], ['L4_BUDGET_EXCEEDED', 422, 'Vượt ngân sách truy vấn'],
+    ['L4_RATE_LIMITED', 429, 'Gửi quá nhanh'], ['L4_SNAPSHOT_UNAVAILABLE', 503, 'Snapshot chưa sẵn sàng'], ['L4_STORE_UNAVAILABLE', 503, 'Store tạm thời không khả dụng'], ['L4_DEADLINE_EXCEEDED', 504, 'Quá thời hạn 30 giây'],
+  ])('renders %s with its title and action', async (code, status, title) => {
+    expect(errorDef(code).title).toBe(title);
+    renderPage({'/knowledge/query': () => json({code, message: 'x', correlation_id: 'corr-1234567890abcdef'}, status)});
+    await fillAndRun();
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(title)).toBeInTheDocument();
+    expect(within(alert).getByText(code)).toBeInTheDocument();
+    expect(within(alert).getByRole('button', {name: errorDef(code).action})).toBeInTheDocument();
+  });
+});
