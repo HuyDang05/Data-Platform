@@ -103,3 +103,26 @@ skeleton + LiveIndicator, không timeout ngắn hơn 30 s cho truy vấn Layer 4
 - Đã cài (25/11, ghim chính xác, phát hành ≥ 2 tuần): `recharts@3.10.1` (+ peer `react-is@19.3.1`), `@xyflow/react@12.12.1` (không dùng 13.x vì mới ra 16/11), `elkjs@0.13.0` (dùng `elkjs/lib/elk.bundled.js`). `npm audit --omit=dev`: 0 lỗ hổng.
 - Thư mục `docs/design/layer5/<mã-màn>/` đã tạo sẵn để chứa HTML/CSS + `light.png`/`dark.png` xuất từ Claude Design.
 - API đang chạy phải **restart** để nạp route mới (không tự restart tiến trình của bạn).
+
+## 6. G-01 App Shell — mỗi con số lấy từ đâu (đã dựng, 25/11)
+
+Code: `frontend/management-web-app/src/app/shell/` (`AppShell`, `CommandPalette`, `NotificationCenter`, `navigation.ts`, `useShellData.ts`); thiết kế gốc lưu ở `docs/design/layer5/G-01-shell/AppShell.dc.html`.
+
+| Phần tử | Nguồn | Ghi chú |
+| --- | --- | --- |
+| Pill trạng thái | `GET /health` (`status`) + các dòng Layer 2/3/4 | Healthy chỉ khi `/health` healthy **và** L2 đủ module, L3 store UP và `integrity_failures = 0`, L4 đủ năng lực. Mất kết nối API → "Mất kết nối" + banner. |
+| Popover: API / PostgreSQL / Migration / Broker | `/health.checks.{operational_database,migration,broker}` (`status`, `duration_ms`, `error_code`) | |
+| Popover: Layer 2 | `/layer2/capabilities.module_statuses[*].runtime_status` (AVAILABLE/READY = sẵn sàng) | 503 → `NOT_CONFIGURED`. |
+| Popover: Layer 3 | `/layer3/status` (`capability`, `store_health`) | 403 → "không có quyền" (cần OPERATOR/AUDITOR/DATA_STEWARD). |
+| Popover: Layer 4 | `/knowledge/capabilities` (`snapshot.capabilities[*].state`, `runtime_enabled`) | |
+| Badge "Duyệt & Publish" | `/candidates` — số candidate `PENDING_APPROVAL` + `READY` | |
+| Badge "Processing Runs" | `/layer2/overview.running_runs` ("n đang chạy") | Thiết kế đặt badge ở "Điều phối giai đoạn"; chuyển sang Processing Runs vì số này là run đang chạy, không riêng các cổng M05–M08. |
+| Badge "Review Workspace" | `/layer2/quality-review/review-items?state=OPEN&limit=1` → `counts.OPEN` | **Chỉ M08.** Số chờ duyệt M05 nằm trong explorer M05; gọi nó từ shell sẽ kích hoạt dựng index explorer, nên shell không gọi. |
+| Badge "Cảnh báo & Lỗi" | Số thông báo mức danger | |
+| Thông báo | Tổng hợp phía client từ: `overview.attention` (FAILED_RUN, QUARANTINED_ASSET), M08 OPEN, candidate chờ duyệt, L3 `integrity_failures`/`safe_error_codes`, check health down/incompatible, module L2 có `blocking_reason`, L4 runtime tắt. "Lần đầu thấy" và "đã đọc" lưu `localStorage`. | Không có alert store (§2 mục 8). |
+| Org / principal / role | `shared/api/session.ts` | Bấm vào → `/settings` (G-03). |
+| Version | `/health.application.application_version` + 7 ký tự `source_revision` | |
+| Badge môi trường | `import.meta.env.MODE` (chế độ build giao diện) | Backend không lộ environment profile trong `/health`. |
+| Command Palette | Trang = `NAV_ITEMS`; hành động chỉ điều hướng tới màn sở hữu lệnh; dán UUID → Run / Manifest / Nguồn / Audit theo correlation ID. | Không gọi API. |
+
+Route mới đã gắn vào router; màn chưa dựng mới tạm dùng trang cũ tương ứng (vẫn dữ liệu thật) hoặc placeholder "Màn hình đang được dựng" (không có số giả). Route cũ redirect sang route mới.

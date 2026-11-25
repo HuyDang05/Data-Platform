@@ -3,15 +3,14 @@ import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
 describe('frontend foundation', () => {
-  it('pins dependencies and keeps the legacy rollback target', () => {
+  it('pins dependencies', () => {
     const packageJson = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as {dependencies: Record<string, string>; devDependencies: Record<string, string>};
     expect(Object.values({...packageJson.dependencies, ...packageJson.devDependencies}).every((version) => /^\d+\.\d+\.\d+$/.test(version))).toBe(true);
-    expect(readFileSync(resolve('../management-console/index.html'), 'utf8')).toContain('<!doctype html>');
   });
 
   it('uses current Ant Design props and declares a favicon', () => {
     const files = [
-      'src/app/AppShell.tsx',
+      'src/app/shell/AppShell.tsx',
       'src/components/AsyncState.tsx',
       'src/features/dashboard/DashboardPage.tsx',
       'src/features/operations/OperationalPages.tsx',

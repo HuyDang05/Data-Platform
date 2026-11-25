@@ -1,15 +1,23 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {App, ConfigProvider} from 'antd';
+import {App} from 'antd';
 import type {PropsWithChildren} from 'react';
+import {isApiError} from '../shared/api/errors';
+import {SessionProvider} from '../shared/api/SessionProvider';
+import {ThemeProvider} from '../shared/theme/ThemeProvider';
 
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        retry: 3,
+        // Never retry what a retry cannot fix (not configured, forbidden, invalid, contract drift).
+        retry: (failureCount, error) => {
+          if (isApiError(error) && ['not-configured', 'forbidden', 'unauthorized', 'invalid', 'not-found', 'contract'].includes(error.kind)) return false;
+          return failureCount < 3;
+        },
         retryDelay: attempt => Math.min(500 * 2 ** attempt, 2_000),
         refetchOnWindowFocus: false,
+        refetchIntervalInBackground: false,
       },
       mutations: {retry: false},
     },
@@ -18,22 +26,14 @@ export function createQueryClient() {
 
 const queryClient = createQueryClient();
 
-export function Providers({children}: PropsWithChildren) {
+export function Providers({children, client = queryClient}: PropsWithChildren<{client?: QueryClient}>) {
   return (
-    <ConfigProvider
-      theme={{
-        token: {
-          colorPrimary: '#0877c9', colorInfo: '#0877c9', colorSuccess: '#16825d',
-          colorWarning: '#b86b00', colorError: '#c53f46', colorBgLayout: '#f3f7fb',
-          colorText: '#132238', colorTextSecondary: '#4b5d70', colorTextTertiary: '#526174',
-          colorTextPlaceholder: '#5b6675',
-          colorLink: '#005fa3', colorLinkHover: '#004a80', borderRadius: 10,
-          fontFamily: "Inter, 'Segoe UI', sans-serif",
-        },
-        components: {Card: {headerBg: '#ffffff'}, Button: {controlHeight: 40}},
-      }}
-    >
-      <App><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></App>
-    </ConfigProvider>
+    <ThemeProvider>
+      <App>
+        <QueryClientProvider client={client}>
+          <SessionProvider>{children}</SessionProvider>
+        </QueryClientProvider>
+      </App>
+    </ThemeProvider>
   );
 }
