@@ -691,3 +691,89 @@ Phạm vi: chỉ frontend `frontend/management-web-app`; không đụng backend.
 Lệch/ghi chú:
 - Bảng dạng lưới `div` không có `role=table` (danh sách Nguồn, Asset, Run L1) bỏ `role=row` ở dòng tiêu đề; chỉ các bảng đã có `role=table` mới có `columnheader`/`cell`.
 - Test axe trong jsdom không thay thế kiểm bằng mắt (màu, tương phản, dark mode).
+
+## 37. Lần mở thật đầu tiên trên hệ thống chạy thật (26/11)
+
+Cách làm: trình duyệt headless (Chromium) mở 29 route qua Vite dev (5173) → gateway (8000), dùng id thật lấy từ API; ghi h1, chuỗi lỗi trong trang (`CONTRACT_MISMATCH`, `NaN`, `undefined`…), response ≥ 400, lỗi console. Sau đó parse response thật bằng Zod của UI.
+
+Kết quả: 29/29 màn có h1, không màn trắng. Lỗi contract tìm được và đã sửa:
+- `GET /health`: `application` có `name`, `version`, `source_revision`, `supported_migration_heads`; **không có** `application_name`, `application_version`, `built_at`. UI cũ parse hỏng nên Tổng quan, Sức khỏe và phiên bản ở chân sidebar đều báo `CONTRACT_MISMATCH`. Schema nay dùng `name`/`version` (tuỳ chọn), `built_at` tuỳ chọn.
+- `GET /layer2/quality-review/reports/{id}`: `documents[].semantic` chứa thêm khóa `by_processor` (object) cạnh các số `accepted`/`pending`; schema cũ chỉ cho số nên Báo cáo chất lượng hỏng. Nay `semantic` là `record<unknown>`, `semanticTotal` chỉ cộng giá trị số.
+
+Còn tồn (backend, chưa sửa):
+- `GET /manifests/{id}/handoff` (manifest L1 của nguồn MongoDB `94387ab6…`) trả 500 `INTERNAL_ERROR` ổn định → chi tiết nguồn không có phần handoff.
+- Tải đồng thời (một màn như Điều phối giai đoạn gọi ~8 route) làm vài route trả 500 và `/health` trả 503; gọi lần lượt thì đều 200. Chậm: `layer2/overview` ~11 s, `entity-resolution/readiness` ~8 s, `chunking-embedding/readiness` ~7 s, `catalog/manifests` ~3,6 s, `layer2/runs` ~3,3 s. Màn Điều phối giai đoạn mất ~41 s để yên mạng.
+- Chưa kiểm bằng mắt dark mode và độ rộng 1280/1024; chưa chạy luồng review → manifest v2.
+
+## 38. Sửa backend: handoff 500 và tải đồng thời (26/11)
+
+Nguyên nhân (đọc từ `.runtime/logs/api.log` + profile cProfile trên runtime thật):
+- `GET /manifests/{id}/handoff` trả 500 vì `GatewayService.handoff` không bọc `_raise_safe`: `ManagementConflict("M03-REFERENCE-UNAVAILABLE")` (tham chiếu đọc đã hết hạn/không còn hợp lệ) và `LookupError` thoát thành `INTERNAL_ERROR`. Nay trả 409 `M03-REFERENCE-UNAVAILABLE` / 404 `MANAGEMENT_NOT_FOUND` (test `test_handoff_failures_are_safe_errors_not_internal_errors`). Lưu ý: manifest MongoDB `94387ab6…` vẫn không có handoff (tham chiếu hết hạn); `POST` publication-event mới gia hạn.
+- Chậm + 500/503 khi tải đồng thời: `runs(limit=200)` tải ~8 MB JSON mỗi lần (7 snapshot ≈ 3,5 MB, 3.302 step ≈ 4,9 MB; chỉ 2 truy vấn mất 3–6 s mỗi cái) và 6–7 route (`runs`, `overview`, các `readiness`…) cùng tính lại. Mỗi lần giữ một kết nối trong pool nhỏ (2+4, chờ 30 s) nên các request còn lại hết hạn với `TimeoutError`.
+- Sửa: `layer5/management_gateway/read_cache.py` (`SingleFlightTtlCache`: lời gọi đồng thời dùng chung một lần tính, TTL ngắn, trả bản sao, không lưu lỗi, `invalidate`); facade bọc `runs()` bằng cache 3 s (`RUNS_PROJECTION_CACHE_SECONDS` trong `bootstrap.py`, mặc định của constructor là 0 = tắt) và xóa cache sau `control`, `delete_process`, `process_manifest`, `start_entity_resolution`, `start_semantic_enrichment`; snapshot workflow (bất biến, chỉ thêm) được giữ trong bộ nhớ tối đa 64 cái.
+- Đo (6 lời gọi đồng thời, runtime thật): trước ≈ 8–12 s mỗi lời gọi và lỗi khi tranh pool; sau: tổng 6,2 s lần đầu (19 s khi chưa có cache snapshot), 1,5 s khi nóng, không lỗi.
+- Giới hạn còn lại: tiến độ run hiển thị trễ tối đa 3 s; lệnh bắt đầu M07/M08 (ở `chunking_view`/`quality_view`) chưa gọi `invalidate` nên chờ hết TTL; `semantic_enrichment_readiness` vẫn ~3–15 s, `catalog/manifests` ~3,6 s chưa tối ưu; mỗi lần tính `runs` vẫn tải ~5 MB step (muốn giảm nữa cần truy vấn tóm tắt bằng JSON ở Postgres, kèm nhánh SQLite cho test).
+- Cần khởi động lại API để nạp thay đổi.
+
+### 38a. Đo lại sau khi khởi động lại API (26/11)
+
+- Handoff: trả 409 `M03-REFERENCE-UNAVAILABLE` (hết 500). Chi tiết nguồn mở bình thường.
+- 8 route đồng thời qua curl: tất cả 200, chậm nhất 4,9 s (trước đó 500 + tới 11 s). Điều phối giai đoạn: hết 500.
+- Còn tồn: mở Chi tiết Run ngay sau trang Điều phối vẫn có 500 `steps`/`assets`/`candidates`/`review-items` và `/health` 503. Log: 28 s không có phản hồi rồi bốn request cùng hết hạn chờ pool (30 s) — request của trang trước vẫn chạy phía server và giữ hết 6 kết nối (2 + 4 overflow). Cache chỉ che `runs`; các route `progress`, `readiness`, `steps`, `assets` vẫn giữ kết nối lâu.
+- Sửa thêm: `scripts/dev_management.py` đặt pool riêng cho tiến trình API (`DATA_PLATFORM_DATABASE_POOL_SIZE=8`, `…MAX_OVERFLOW=8`, chỉ khi dùng Supabase transaction pooler; biến đã đặt tay không bị ghi đè; worker giữ mặc định). Cần khởi động lại launcher để có hiệu lực; chưa đo lại.
+
+## 39. Xử lý triệt để chậm và lỗi khi tải đồng thời (26/11)
+
+Thay cho chẩn đoán ở §38/§38a (chỉ đúng một phần). Công cụ đo: kiểm toán 56 route GET trong tiến trình (thời gian, số câu SQL, số lần mượn kết nối, **số kết nối một request giữ cùng lúc**) trên DB thật.
+
+### Nguyên nhân gốc
+1. **Hold-and-wait trên một pool** (nguyên nhân chính của 500): ~14 route gọi `layer1.source()` hoặc resolver M04 trong khi đang giữ unit-of-work Layer 2; Layer 1 và Layer 2 dùng chung engine nên mỗi request chờ kết nối thứ hai → pool tự khóa tới khi hết 30 s (`TimeoutError`). Nới pool chỉ đẩy ngưỡng.
+2. Tải lại ~5 MB step và nhiều truy vấn theo từng run ở mỗi lần đọc.
+3. N+1: một kết nối cho mỗi batch M04 (`progress` 132 lần, `outputs` 119 lần).
+4. `/health`: kiểm tra migration mở 5 kết nối nối tiếp (~20 lượt đi về) trong ngân sách 2 s.
+
+### Sửa
+- Mọi view đọc theo mẫu "đọc workflow → trả kết nối → gọi layer khác"; có `_read_uow`, `_run_states` và test `test_read_views_never_ask_another_layer_while_holding_a_connection`.
+- `run_read_cache.py`: snapshot (bất biến) và step được giữ trong bộ nhớ; step chỉ tải lại khi dấu vân tay `(count, sum(revision), max(updated_at))` đổi (mọi lần ghi step đều CAS tăng `revision`). Chỉ dùng cho đường đọc.
+- Đọc theo lô (chỉ đọc): `get_runs`, `step_fingerprints` (L2-M01); `get_batches` + `resolve_many` (L2-M04), tham chiếu batch niêm phong được cache.
+- `_m06_runs` và projection nguồn Layer 1 được chia sẻ (3 s / 15 s); head M06 và chỉ mục head chỉ một luồng dựng, cột suy ra từ thân artifact bất biến được giữ lại.
+- `CombinedMigrationHeadReader`: 1 kết nối, 2 câu lệnh.
+
+### Kết quả đo (DB thật)
+| | Trước | Sau |
+|---|---|---|
+| Request giữ ≥ 2 kết nối | 14 route | 0 |
+| 18 request đồng thời, pool 2+4 (lạnh / nóng): số 5xx | 12 / 10 | 1 / 1 (`/health`) |
+| Cùng bài, pool 2+4: tổng thời gian | 97 s / 92 s | 13 s / 5,8 s |
+| Cùng bài, pool 8+8 của launcher: số 5xx; tổng thời gian | — | 0 / 0; 14 s / 6,8 s |
+| `entity-resolution/progress` (lạnh / lặp lại) | 27 s | 5,3 s / 1,4 s |
+| `runs/{id}/outputs` (lạnh / lặp lại) | 26 s | ~10 s / 1,5 s |
+| `/health` khi rảnh | ~1,2 s | ~0,25–0,7 s |
+
+Đối chiếu đúng dữ liệu: 22 route đọc, JSON từ mã cũ (HEAD) và mã mới trên cùng DB **giống hệt 22/22**.
+
+### Còn lại (không phải lỗi, nêu để biết)
+- Lần gọi đầu sau khi khởi động API vẫn trả giá nạp cache: hồ sơ thực thể M06 ~30–50 s (head ghi trước khi có cột chỉ mục phải tải thân artifact), `outputs` ~10 s (tóm tắt batch M05), `semantic-enrichment/summary` ~5 s. Muốn bỏ hẳn khoản đầu cần backfill cột chỉ mục của head cũ (ghi dữ liệu, chưa làm) hoặc làm ấm cache khi khởi động.
+- Tiến độ run hiển thị trễ tối đa 3 s; tên/asset nguồn trễ tối đa 15 s.
+- Độ trễ tới Supabase (~0,2 s mỗi lượt) vẫn là sàn: route cần 5 lượt thì không dưới 1 s.
+
+### 39a. Bỏ chi phí lần gọi đầu và lúc cache hết hạn (26/11)
+
+Sau §39, hệ thống thật (trình duyệt, 12 màn liên tiếp): **378 request, 0 lỗi** (trước: 5 lỗi, trang Điều phối 54 s → 14 s, chi tiết Run 54 s → 3,3 s). Còn hai nguồn chậm, nay đã xử lý:
+
+- **Hết TTL 3 s là phải chờ tính lại.** `SingleFlightTtlCache` có thêm chế độ stale-while-revalidate: trong 3 s trả ngay; từ 3 s tới 30 s trả bản đang có và chạy **một** lần làm mới ở nền; quá 30 s hoặc sau một lệnh thì tính đồng bộ. Áp dụng cho `runs`, `_m06_runs` và 10 view nặng (`overview`, readiness/progress M05–M08, summary M06/M07) qua `_share_reads`. Lỗi của lần làm mới nền không bị lưu; bản cũ tiếp tục được trả tới khi quá hạn.
+- **Lệnh ghi xóa cache ngay.** Middleware trong `bootstrap.py`: mọi `POST/PUT/PATCH/DELETE` dưới `/api/management/` (trừ `knowledge/` và `layer3/lineage`, là POST chỉ đọc) gọi `invalidate_reads()`.
+- **Khởi động lại không tải lại dữ liệu bất biến.** `derived_cache.py` lưu xuống `.runtime/layer2/l5-derived/` (chỉ id/số đếm/checksum, không có nội dung): tóm tắt batch M05 đã niêm phong, cột chỉ mục suy ra từ thân artifact M06. Môi trường production-like (S3) không ghi đĩa, chỉ giữ trong bộ nhớ.
+- **Làm ấm lúc khởi động.** Lifespan API chạy `prewarm()` trên một luồng nền cho các org `layer3_sync_organization_ids` + `tenant_id`; không chặn khởi động, lỗi chỉ ghi log.
+
+Đo trong tiến trình trên DB thật:
+
+| | Khởi động lần đầu (chưa có file) | Các lần sau |
+|---|---|---|
+| Làm ấm nền | 128 s (M05 batches 79 s, head M06 29 s; chỉ một lần) | 23 s |
+| Hồ sơ thực thể M06 sau khi làm ấm | 3,6 s | 0,74 s |
+| readiness / progress / summary / overview | 0,01–0,96 s | ~0,01 s |
+
+Dữ liệu: 22 route đọc, JSON mã cũ (HEAD) và mã mới trên cùng DB vẫn **giống hệt 22/22**.
+
+Giới hạn còn lại: số liệu progress có thể trễ một vòng làm mới (≤ 3 s + thời gian tính) khi worker đang chạy; trình duyệt chỉ mở 6 kết nối HTTP/1.1 tới Vite dev, nên màn gọi > 6 route cùng lúc vẫn xếp hàng phía trình duyệt (không phải phía server); nếu API vừa khởi động mà người dùng mở màn trước khi làm ấm xong thì vẫn chịu chi phí như cũ một lần.
