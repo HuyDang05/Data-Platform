@@ -433,7 +433,11 @@ class GatewayService:
             if len(signature(method).parameters) > 1
             else (manifest_id,)
         )
-        return cast(dict[str, Any], sanitize_projection(method(*args)))
+        try:
+            return cast(dict[str, Any], sanitize_projection(method(*args)))
+        except Exception as error:
+            # Unknown manifest -> 404, expired/revoked read reference -> 409 (never a bare 500).
+            self._raise_safe(error)
 
     def publication_event(self, manifest_id: str, organization_id: str) -> bytes:
         """Return the canonical Layer 1 event for an internal Layer 2 handoff."""

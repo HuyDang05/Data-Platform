@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from data_platform.layer1.connector_adapters.composition import build_connector_catalog_service
+from data_platform.layer1.management_runtime import ManagementConflict
 from data_platform.layer1.source_registry.domain.errors import SourceRegistryError
 from data_platform.layer5.management_gateway.application import GatewayService, GatewayUnavailable
 
@@ -246,3 +247,31 @@ def test_publication_precondition_is_returned_as_safe_conflict() -> None:
     assert captured.value.status_code == 409
     assert captured.value.code == "L1-PUBLISH-PRECONDITION-FAILED"
     assert captured.value.detail == "publication requires a business owner"
+
+
+@pytest.mark.parametrize(
+    ("raised", "status", "code"),
+    [
+        (LookupError("manifest was not found"), 404, "MANAGEMENT_NOT_FOUND"),
+        (
+            ManagementConflict("M03-REFERENCE-UNAVAILABLE", "read reference is no longer valid"),
+            409,
+            "M03-REFERENCE-UNAVAILABLE",
+        ),
+    ],
+)
+def test_handoff_failures_are_safe_errors_not_internal_errors(
+    raised: Exception, status: int, code: str
+) -> None:
+    class HandoffReader(SourceReader):
+        def handoff(self, manifest_id: str, organization_id: str = "") -> dict[str, Any]:
+            del manifest_id, organization_id
+            raise raised
+
+    service = GatewayService(build_connector_catalog_service(), HandoffReader())
+
+    with pytest.raises(GatewayUnavailable) as captured:
+        service.handoff("manifest-one", "org-one")
+
+    assert captured.value.status_code == status
+    assert captured.value.code == code
