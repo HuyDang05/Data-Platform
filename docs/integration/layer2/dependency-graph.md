@@ -2,7 +2,7 @@
 
 Updated: 2026-11-20. This graph states runtime data dependencies, not permission to import another
 module's internals. Every edge crosses a versioned `public` contract. For the end-to-end picture see
-[docs/architecture/system-overview.md](../../docs/architecture/system-overview.md).
+[docs/architecture/system-overview.md](../../architecture/system-overview.md).
 
 ```text
 Layer 1 published source manifest (EventEnvelopeV1)
@@ -59,7 +59,7 @@ and `DOCUMENTS_ONLY`; completion is `FINAL_PUBLISH`. Re-running a stage invalida
 
 The M08 manifest (`m08_manifests` + head per scope, exact owner references and omissions) is the
 published view of a run. The shared V3 publication port (`layer2/publication`) exists but is not
-called by the thesis workflow. Layer 3 (designed, not implemented) pulls the M08 manifest through
+called by the thesis workflow. Layer 3 pulls the M08 manifest through
 `quality_review/public/v2/manifests.py`.
 
 ## Historical notes

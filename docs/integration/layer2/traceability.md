@@ -1,5 +1,10 @@
 # Layer 2 pre-implementation traceability
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 | Gate requirement | Owner artifact | Verification | Status |
 | --- | --- | --- | --- |
 | Canonical manifest event | Layer 1 `EventEnvelopeV1` producer | source scan, contract fixture, outbox test | PASS |

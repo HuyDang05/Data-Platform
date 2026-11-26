@@ -1,5 +1,10 @@
 # Layer 1 traceability
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 Status: **L1-M01 verified; L1-M02 BUSINESS_LOGIC_ONLY verified; L1-M03 module-local implemented;
 L1-CP03 remains DRAFT / NOT PASS**.
 

@@ -1,5 +1,10 @@
 # Layer 4 contract registry
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 Status recorded 2026-11-21 at baseline `d6b22672ce6507909dcd849433b5f59c9a441020`.
 Every L4-M02 entry is **DRAFT**; registration is not runtime publication or checkpoint PASS.
 

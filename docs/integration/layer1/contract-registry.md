@@ -1,5 +1,10 @@
 # Layer 1 contract registry
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 Wave S2 reviewed the L1-M01 entries on 2026-10-11. The L1-M02 business shapes were accepted as an
 implementation baseline on 2026-10-12 using clarification choices A/A. `IMPLEMENTATION_BASELINE`
 does not claim a deployed or published runtime. Operational provider contracts remain DRAFT.

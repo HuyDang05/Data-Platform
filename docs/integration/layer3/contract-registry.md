@@ -1,5 +1,10 @@
 # Layer 3 contract registry
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 Status recorded 2026-11-20. All entries remain `DRAFT` until their owning checkpoint and external
 consumer acceptance pass; registration does not imply production readiness.
 

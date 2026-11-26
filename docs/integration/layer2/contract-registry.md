@@ -1,5 +1,10 @@
 # Layer 2 integration contract registry
 
+> **Historical record of formal status, as of the dates written below** (noted 2026-11-26). A `DRAFT`,
+> `BLOCKED` or `PENDING` entry means that formal evidence was not produced, not that the code is missing.
+> Current behaviour: [system-overview](../../architecture/system-overview.md). Links to `evidence/`
+> folders refer to files removed on 2026-11-24 (read them from git history, commit `aaefcdba`).
+
 This registry covers the L1→L2 bridge and Layer 2 foundation. It is not a ninth module or a
 feature spec.
 
