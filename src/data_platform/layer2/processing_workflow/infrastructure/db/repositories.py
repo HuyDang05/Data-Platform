@@ -10,7 +10,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from data_platform.layer2.processing_workflow.domain import (
@@ -528,6 +528,48 @@ class SqlWorkflowStore:
             if row is None or row.organization_id != organization_id
             else _load(_RUN, row.domain_payload)
         )
+
+    def get_runs(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, ProcessingRun]:
+        """Read several runs in one round trip (operator views)."""
+        if not run_ids:
+            return {}
+        rows = self._session.scalars(
+            select(ProcessingRunRow).where(
+                ProcessingRunRow.organization_id == organization_id,
+                ProcessingRunRow.run_id.in_(run_ids),
+            )
+        )
+        return {row.run_id: _load(_RUN, row.domain_payload) for row in rows}
+
+    def step_fingerprints(
+        self, organization_id: str, run_ids: tuple[UUID, ...]
+    ) -> dict[UUID, tuple[int, int, datetime]]:
+        """``(count, sum(revision), max(updated_at))`` of each run's steps, without payloads.
+
+        Every step write is a compare-and-set that increments ``revision``, so an unchanged
+        fingerprint means unchanged steps; read views use it to avoid downloading them again.
+        """
+        if not run_ids:
+            return {}
+        rows = self._session.execute(
+            select(
+                StepRunRow.run_id,
+                func.count(),
+                func.sum(StepRunRow.revision),
+                func.max(StepRunRow.updated_at),
+            )
+            .where(
+                StepRunRow.organization_id == organization_id,
+                StepRunRow.run_id.in_(run_ids),
+            )
+            .group_by(StepRunRow.run_id)
+        ).all()
+        return {
+            run_id: (int(count), int(revisions), updated_at)
+            for run_id, count, revisions, updated_at in rows
+        }
 
     def list_lineage(self, organization_id: str, root_run_id: UUID) -> tuple[ProcessingRun, ...]:
         rows = self._session.scalars(

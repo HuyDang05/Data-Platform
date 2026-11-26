@@ -111,6 +111,11 @@ class NormalizationStore(Protocol):
     def get_batch(
         self, organization_id: str, batch_id: UUID
     ) -> NormalizationBatchReferenceV1 | None: ...
+
+    def get_batches(
+        self, organization_id: str, batch_ids: tuple[UUID, ...]
+    ) -> dict[UUID, NormalizationBatchReferenceV1]: ...
+
     def read_page(
         self, request: NormalizationBatchReadRequestV1
     ) -> NormalizationBatchPageV1 | None: ...

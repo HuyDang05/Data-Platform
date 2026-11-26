@@ -216,6 +216,15 @@ class InMemoryNormalizationStore:
     ) -> NormalizationBatchReferenceV1 | None:
         return self.batches.get((organization_id, batch_id))
 
+    def get_batches(
+        self, organization_id: str, batch_ids: tuple[UUID, ...]
+    ) -> dict[UUID, NormalizationBatchReferenceV1]:
+        return {
+            batch_id: self.batches[(organization_id, batch_id)]
+            for batch_id in batch_ids
+            if (organization_id, batch_id) in self.batches
+        }
+
     def read_page(
         self, request: NormalizationBatchReadRequestV1
     ) -> NormalizationBatchPageV1 | None:
@@ -630,6 +639,25 @@ class SqlNormalizationStore:
             if row is None
             else cast(NormalizationBatchReferenceV1, _restore(_BATCH, row.safe_payload))
         )
+
+    def get_batches(
+        self, organization_id: str, batch_ids: tuple[UUID, ...]
+    ) -> dict[UUID, NormalizationBatchReferenceV1]:
+        """Sealed batch references of several artifacts in one round trip."""
+        if not batch_ids:
+            return {}
+        rows = self._session.execute(
+            select(BATCH_RECEIPTS).where(
+                BATCH_RECEIPTS.c.organization_id == organization_id,
+                BATCH_RECEIPTS.c.identity.in_([str(batch_id) for batch_id in batch_ids]),
+            )
+        ).mappings()
+        return {
+            UUID(str(row["identity"])): cast(
+                NormalizationBatchReferenceV1, _restore(_BATCH, row["safe_payload"])
+            )
+            for row in rows
+        }
 
     def read_page(
         self, request: NormalizationBatchReadRequestV1
