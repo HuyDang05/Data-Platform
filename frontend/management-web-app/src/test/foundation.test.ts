@@ -11,8 +11,7 @@ describe('frontend foundation', () => {
   it('uses current Ant Design props and declares a favicon', () => {
     const files = [
       'src/app/shell/AppShell.tsx',
-      'src/components/AsyncState.tsx',
-      'src/features/connectors/ConnectorDetailPage.tsx',
+      'src/modules/connectors/ConnectorCatalogPage.tsx',
       'src/modules/sources/wizard/SourceNewPage.tsx',
       'src/modules/sources/detail/SourceDetailPage.tsx',
       'src/modules/sources/SourceListPage.tsx',

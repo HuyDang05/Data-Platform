@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {Drawer} from 'antd';
 import {useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link, useNavigate, useParams} from 'react-router-dom';
 import {isApiError} from '../../shared/api';
 import {useSession} from '../../shared/api/SessionProvider';
 import {ConnectorLogo} from '../../shared/ui/connectors/ConnectorLogo';
@@ -25,7 +25,11 @@ export function ConnectorCatalogPage() {
   const catalog = useQuery(connectorQueries.list(session));
   const sources = useQuery(connectorQueries.sources(session));
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The open drawer lives in the URL (/sources/connectors/:connectorKey) so a connector can be linked to.
+  const {connectorKey} = useParams();
+  const navigate = useNavigate();
+  const selectedKey = connectorKey ?? null;
+  const setSelectedKey = (key: string | null) => navigate(key ? `/sources/connectors/${encodeURIComponent(key)}` : '/sources/connectors');
 
   const items = catalog.data?.items ?? [];
   const visible = filterConnectors(items, filters);

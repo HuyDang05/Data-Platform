@@ -46,7 +46,7 @@ export const routes: RouteObject[] = [
     lazyPage('sources', () => import('../modules/sources/SourceListPage'), 'SourceListPage'),
     lazyPage('sources/new', () => import('../modules/sources/wizard/SourceNewPage'), 'SourceNewPage'),
     lazyPage('sources/connectors', () => import('../modules/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
-    lazyPage('sources/connectors/:connectorKey', () => import('../features/connectors/ConnectorDetailPage'), 'ConnectorDetailPage'),
+    lazyPage('sources/connectors/:connectorKey', () => import('../modules/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
     lazyPage('sources/assets', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
     lazyPage('sources/assets/:assetId', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
     lazyPage('sources/runs', () => import('../modules/sources/runs/RunsPage'), 'RunsPage'),
@@ -60,8 +60,10 @@ export const routes: RouteObject[] = [
     lazyPage('pipeline/runs', () => import('../modules/pipeline/runs/ProcessingRunsPage'), 'ProcessingRunsPage'),
     lazyPage('pipeline/runs/:runId', () => import('../modules/pipeline/run-detail/RunDetailPage'), 'RunDetailPage'),
     lazyPage('pipeline/stages', () => import('../modules/pipeline/stages/StagesPage'), 'StagesPage'),
-    lazyPage('pipeline/normalization', () => import('../features/layer2/NormalizationPage'), 'Layer2NormalizationPage'),
-    lazyPage('pipeline/m04-outputs', () => import('../features/layer2/M04OutputPage'), 'Layer2M04OutputPage'),
+    // README §3: the M04 JSON editor and per-record output page are gone; M04 policies are read-only in
+    // Policy Center and the normalization summary lives in the Run detail "Output" tab.
+    redirect('pipeline/normalization', '/governance/policies?policy=m04'),
+    redirect('pipeline/m04-outputs', '/pipeline/runs'),
 
     // L5-M03 — processing outputs
     lazyPage('outputs/entities', () => import('../modules/outputs/entities/EntitiesPage'), 'EntitiesPage'),
@@ -108,8 +110,8 @@ export const routes: RouteObject[] = [
     redirect('layer2/entities', '/outputs/entities'),
     redirectWith('layer2/entities/:entityId', params => `/outputs/entities/${params.entityId ?? ''}`),
     redirect('layer2/platform-health', '/monitoring/health'),
-    redirect('layer2/normalization', '/pipeline/normalization'),
-    redirect('layer2/m04-outputs', '/pipeline/m04-outputs'),
+    redirect('layer2/normalization', '/governance/policies?policy=m04'),
+    redirect('layer2/m04-outputs', '/pipeline/runs'),
     redirect('layer2/semantics', '/outputs/semantics'),
     redirect('layer2/chunks', '/outputs/chunks'),
     redirect('layer2/reviews', '/quality/review'),

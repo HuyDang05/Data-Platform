@@ -13,16 +13,21 @@ const ITEMS = [
 ];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
 
-function renderPage(connectors: () => Response) {
+function renderPage(connectors: () => Response, entry = '/sources/connectors') {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input).split('?')[0] ?? '';
     if (url.endsWith('/connectors')) return connectors();
     if (url.endsWith('/sources')) return json({items: [{source_id: '8c1d5e07a3f24b91b6d0c45e92a7f813', display_name: 'mongo-thesis-corpus', connector_key: 'mongodb', lifecycle: 'ACTIVE'}]});
     return json({code: 'NOT_MOCKED'}, 404);
   }));
-  const router = createMemoryRouter([{path: '/', element: <ConnectorCatalogPage />}, {path: '*', element: <p>khác</p>}], {initialEntries: ['/']});
+  const router = createMemoryRouter([
+    {path: '/sources/connectors', element: <ConnectorCatalogPage />}, {path: '/sources/connectors/:connectorKey', element: <ConnectorCatalogPage />}, {path: '*', element: <p>khác</p>},
+  ], {initialEntries: [entry]});
+  renderPage.router = router;
   return render(<Providers client={createQueryClient()}><RouterProvider router={router} /></Providers>);
 }
+
+renderPage.router = undefined as ReturnType<typeof createMemoryRouter> | undefined;
 
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -56,7 +61,15 @@ describe('Connector catalog', () => {
     fireEvent.click(await screen.findByRole('button', {name: /MongoDB — Khả dụng/}));
     expect(await screen.findByText('mongo-thesis-corpus')).toBeInTheDocument();
     expect(screen.getByText('Tạo nguồn với connector này')).toBeInTheDocument();
+    expect(renderPage.router?.state.location.pathname).toBe('/sources/connectors/mongodb');
     fireEvent.click(screen.getByRole('button', {name: /Close/i}));
+    await vi.waitFor(() => expect(renderPage.router?.state.location.pathname).toBe('/sources/connectors'));
+  });
+
+  it('opens the drawer straight from a /sources/connectors/:key link', async () => {
+    renderPage(() => json({items: ITEMS}), '/sources/connectors/mongodb');
+    expect(await screen.findByText('Tạo nguồn với connector này')).toBeInTheDocument();
+    expect(await screen.findByText('mongo-thesis-corpus')).toBeInTheDocument();
   });
 
   it('shows the view-only alert for a catalog-only connector', async () => {
