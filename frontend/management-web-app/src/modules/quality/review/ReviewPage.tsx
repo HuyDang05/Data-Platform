@@ -18,6 +18,8 @@ import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import './review.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
+import {readDayCount, scopedKey, writeDayCount} from '../../../shared/preferences/localStore';
 
 function StatusChip({status}: {status: string}) {
   const meta = STATUS_TONE[status] ?? {tone: 'neutral', icon: 'check' as const};
@@ -49,8 +51,10 @@ export function ReviewPage() {
   const [err, setErr] = useState('');
   const [staleCode, setStaleCode] = useState('');
   const [evOpen, setEvOpen] = useState(true);
-  const [today, setToday] = useState(0);
+  const todayKey = scopedKey('review-today.v1', session.organizationId, session.principalId);
+  const [today, setToday] = useState(() => readDayCount(todayKey));
   const [toast, setToast] = useState('');
+  useAutoDismiss(toast, setToast, '');
   const m05 = queue === 'm05';
 
   const pairsQuery = useQuery({...reviewQueries.pairs(session, m05 ? filter : ''), enabled: m05});
@@ -84,7 +88,7 @@ export function ReviewPage() {
   const mutation = useMutation({
     mutationFn: ({action}: {action: 'APPROVE' | 'REJECT'}) => (m05 ? decidePair(curId, action, note) : decideItem(curId, action, note)),
     onSuccess: (_result, {action}) => {
-      setNote(''); setErr(''); setToday(count => count + 1);
+      setNote(''); setErr(''); setToday(count => { writeDayCount(todayKey, count + 1); return count + 1; });
       say(`${action === 'APPROVE' ? 'Đã chấp nhận' : 'Đã bác bỏ'} · ghi nhận lúc ${new Date().toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'})}`);
       void client.invalidateQueries({queryKey: ['quality', 'review']});
     },
@@ -203,7 +207,7 @@ export function ReviewPage() {
             </section>
 
             <aside className="en-card rv-decide" aria-label="Quyết định">
-              <div className="rv-today"><span>Hôm nay bạn đã duyệt <b>{today}</b> mục <i>(trong phiên này)</i></span></div>
+              <div className="rv-today"><span>Hôm nay bạn đã duyệt <b>{today}</b> mục <i>(đếm trên trình duyệt này)</i></span></div>
               <div className="rv-decide__body">
                 {!curId ? <span className="pr-muted">Chưa chọn mục nào.</span> : null}
                 {curId && decided ? (

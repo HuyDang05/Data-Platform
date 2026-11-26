@@ -1,5 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
 import {z} from 'zod';
 import {apiGet, getAccessPolicies, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
@@ -15,7 +16,10 @@ import {
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import './policies.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
+/** `?policy=m04` (e.g. the old /pipeline/normalization link) opens that group directly. */
+const POLICY_KEYS = ['access', 'm04', 'm05', 'm06', 'm07', 'm08', 'ret'];
 type Tab = 'struct' | 'json' | 'enf';
 const loose = z.looseObject({});
 
@@ -50,9 +54,11 @@ function SectionView({section}: {section: Section}) {
 
 export function PoliciesPage() {
   const {session} = useSession();
-  const [sel, setSel] = useState<string>('access');
+  const [params] = useSearchParams();
+  const [sel, setSel] = useState<string>(() => (POLICY_KEYS.includes(params.get('policy') ?? '') ? params.get('policy')! : 'access'));
   const [tab, setTab] = useState<Tab>('struct');
   const [toast, setToast] = useState('');
+  useAutoDismiss(toast, setToast, '');
   const access = useQuery({queryKey: ['policy-center', 'access', session.organizationId, session.roles.join(',')], queryFn: ({signal}) => getAccessPolicies(signal), staleTime: 30_000});
   const key = (sel.startsWith('access') ? 'access' : sel) as PolicyKey;
   const on = (k: PolicyKey) => key === k;

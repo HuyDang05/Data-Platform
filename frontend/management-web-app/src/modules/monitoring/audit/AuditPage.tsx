@@ -16,6 +16,7 @@ import {
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import './audit.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 const clock = {now: () => Date.now()};
 const OUT_ICON = {success: 'check', running: 'check', danger: 'x', neutral: 'minus'} as const;
@@ -36,6 +37,7 @@ export function AuditPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [open, setOpen] = useState<AuditEvent | null>(null);
   const [toast, setToast] = useState('');
+  useAutoDismiss(toast, setToast, '');
 
   const since = anchor - presetOf(preset).ms;
   const audit = useInfiniteQuery({

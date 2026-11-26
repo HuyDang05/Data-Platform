@@ -14,6 +14,7 @@ import {
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import './chunks.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 function SetCard({title, set, reason, rows}: {title: string; set: ReturnType<typeof setOf>; reason?: string | null; rows: [string, string][]}) {
   return (
@@ -102,6 +103,7 @@ export function ChunksPage() {
   const result = searchQuery.data;
   const available = usableModes(summary, result);
   const [toast, setToast] = useState('');
+  useAutoDismiss(toast, setToast, '');
   const run = () => { if (typed.trim()) setSubmitted({q: typed.trim(), mode}); };
   const pickMode = (next: SearchMode) => {
     if (!available[next]) { setToast('DENSE/HYBRID không khả dụng — profile dense chưa sẵn sàng'); return; }
@@ -213,7 +215,7 @@ export function ChunksPage() {
           </section>
         </>
       ) : null}
-      {toast ? <div role="status" className="pr-toast" onAnimationEnd={() => setToast('')}><Icon name="info" size={14} />{toast}<button type="button" className="dp-btn dp-btn--sm" onClick={() => setToast('')}>Đóng</button></div> : null}
+      {toast ? <div role="status" className="pr-toast"><Icon name="info" size={14} />{toast}<button type="button" className="dp-btn dp-btn--sm" onClick={() => setToast('')}>Đóng</button></div> : null}
     </div>
   );
 }

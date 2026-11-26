@@ -16,6 +16,7 @@ import {
 } from './processingRunsModel';
 import {RunCommandDialog} from './RunCommandDialog';
 import '../../../shared/styles/processingRuns.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type Dialog = {command: Exclude<RunCommand, 'cancel'>; lineage: Lineage} | null;
 type Toast = {tone: 'ok' | 'error'; text: string} | null;
@@ -76,17 +77,13 @@ export function ProcessingRunsPage() {
   const [menu, setMenu] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<Toast>(null);
+  useAutoDismiss(toast, setToast, null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
   useEffect(() => {
     if (!highlight) return undefined;
     const timer = setTimeout(() => setHighlight(null), 2000);

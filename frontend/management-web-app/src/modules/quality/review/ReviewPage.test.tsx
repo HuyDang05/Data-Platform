@@ -71,6 +71,10 @@ describe('Review workspace — M05 pairs', () => {
     await waitFor(() => expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/reviews/p1/decision') && call.body.includes('"action":"REJECT"') && call.body.includes('Hai người khác nhau'))).toBe(true));
     expect(await screen.findByText(/Đã bác bỏ/)).toBeInTheDocument();
     expect(within(panel).getByText('1')).toBeInTheDocument();
+    cleanup();
+    renderPage();
+    const again = await screen.findByRole('complementary', {name: 'Quyết định'});
+    expect(within(again).getByText('1')).toBeInTheDocument();
   });
 
   it('only allows rejecting a merge pair and moves with the J key', async () => {

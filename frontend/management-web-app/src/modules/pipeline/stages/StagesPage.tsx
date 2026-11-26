@@ -1,6 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Modal} from 'antd';
-import {useEffect, useState, type ReactNode} from 'react';
+import {useState, type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {apiRequest, COMMAND_ROLES, isApiError} from '../../../shared/api';
 import {queries} from '../../../shared/api/queries';
@@ -18,6 +18,7 @@ import {
 } from './stagesModel';
 import '../../../shared/styles/processingRuns.css';
 import './stages.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type Toast = {tone: 'ok' | 'error'; text: string} | null;
 
@@ -33,11 +34,7 @@ export function StagesPage() {
   const [refresh5, setRefresh5] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  useAutoDismiss(toast, setToast, null);
 
   const readiness = {m05: useQuery(stageQueries.readiness(session, 'm05')), m06: useQuery(stageQueries.readiness(session, 'm06')), m07: useQuery(stageQueries.readiness(session, 'm07')), m08: useQuery(stageQueries.readiness(session, 'm08'))};
   const progress = {m05: useQuery(stageQueries.progress(session, 'm05')), m06: useQuery(stageQueries.progress(session, 'm06')), m07: useQuery(stageQueries.progress(session, 'm07'))};

@@ -21,6 +21,7 @@ import {
 } from './runDetailModel';
 import '../../../shared/styles/processingRuns.css';
 import './runDetail.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type TabKey = 'grid' | 'dag' | 'asset' | 'output';
 type Toast = {tone: 'ok' | 'error'; text: string} | null;
@@ -66,16 +67,12 @@ export function RunDetailPage() {
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<Exclude<RunCommand, 'cancel'> | null>(null);
   const [toast, setToast] = useState<Toast>(null);
+  useAutoDismiss(toast, setToast, null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
   const [prevLive, setPrevLive] = useState(false);
   if (live !== prevLive) {
     setPrevLive(live);

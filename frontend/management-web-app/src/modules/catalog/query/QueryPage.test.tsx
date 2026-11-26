@@ -94,6 +94,9 @@ describe('Knowledge query page', () => {
     expect(calls[1]!.body.cursor).toBe('cur_8f2a1234567890');
     const history = screen.getByRole('region', {name: 'Lịch sử gần đây'});
     expect(within(history).getByText('đổi trả đơn')).toBeInTheDocument();
+    cleanup();
+    renderPage();
+    expect(within(await screen.findByRole('region', {name: 'Lịch sử gần đây'})).getByText('đổi trả đơn')).toBeInTheDocument();
   });
 
   it('builds a STRUCTURED request with PINNED snapshot from the Layer 3 head', async () => {

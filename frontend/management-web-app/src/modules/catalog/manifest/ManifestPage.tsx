@@ -13,6 +13,7 @@ import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import './manifest.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type Tab = 'groups' | 'omission' | 'json';
 
@@ -32,6 +33,7 @@ export function ManifestPage() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState('');
   const [toast, setToast] = useState('');
+  useAutoDismiss(toast, setToast, '');
   const scope = catalogQuery.data?.items.find(item => item.scope_key === manifest?.scope_key);
   const name = scope?.source_display_name ?? manifest?.scope_key ?? '';
   const copy = (key: string, value: string) => {

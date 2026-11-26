@@ -18,7 +18,7 @@ const ACCESS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
 
-function renderPage(over: Record<string, () => Response> = {}) {
+function renderPage(over: Record<string, () => Response> = {}, entry = '/governance/policies') {
   const calls: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input).split('?')[0] ?? '';
@@ -35,7 +35,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
     const key = Object.keys(table).sort((a, b) => b.length - a.length).find(path => url.endsWith(path));
     return key ? table[key]!() : json({code: 'NOT_MOCKED'}, 404);
   }));
-  const router = createMemoryRouter([{path: '/governance/policies', element: <PoliciesPage />}], {initialEntries: ['/governance/policies']});
+  const router = createMemoryRouter([{path: '/governance/policies', element: <PoliciesPage />}], {initialEntries: [entry]});
   render(<Providers client={createQueryClient()}><RouterProvider router={router} /></Providers>);
   return calls;
 }
@@ -84,6 +84,11 @@ describe('Policy Center', () => {
     fireEvent.click(screen.getByRole('button', {name: /Retention/}));
     expect(await screen.findByText('Retention / legal hold nằm ngoài phạm vi khóa luận')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', {name: 'Danh mục policy'})).getByText('NGOÀI PHẠM VI')).toBeInTheDocument();
+  });
+
+  it('opens a group from ?policy= (old /pipeline/normalization link)', async () => {
+    renderPage({}, '/governance/policies?policy=m04');
+    expect(await screen.findByRole('heading', {name: 'norm-record-v3'})).toBeInTheDocument();
   });
 
   it('shows the forbidden state for the access policy', async () => {

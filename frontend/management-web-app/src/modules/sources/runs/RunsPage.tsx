@@ -15,6 +15,7 @@ import {
   runStats, runsQueries, STATE_COLOR, stateCounts, timeParts, type RunFilters, type RunItem,
 } from './runsModel';
 import './runs.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type Toast = {tone: 'ok' | 'error'; text: string} | null;
 
@@ -29,6 +30,7 @@ export function RunsPage() {
   const [filters, setFilters] = useState<RunFilters>(NO_FILTERS);
   const [banner, setBanner] = useState(true);
   const [toast, setToast] = useState<Toast>(null);
+  useAutoDismiss(toast, setToast, null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);

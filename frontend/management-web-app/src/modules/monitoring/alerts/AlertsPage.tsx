@@ -14,6 +14,7 @@ import {
 } from './alertsModel';
 import '../../../shared/styles/processingRuns.css';
 import './alerts.css';
+import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 
 type TabKey = 'open' | 'code' | 'done';
 const MODULE_COLORS: Record<string, string> = {
@@ -77,11 +78,7 @@ export function AlertsPage() {
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [toast, setToast] = useState('');
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(''), 3000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  useAutoDismiss(toast, setToast, '');
 
   const open = alerts.filter(alert => !isHidden(history, alert.id, now));
   const counts = severityCounts(open);

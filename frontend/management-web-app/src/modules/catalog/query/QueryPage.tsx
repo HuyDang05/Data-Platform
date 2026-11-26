@@ -17,8 +17,11 @@ import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/semantics.css';
 import './query.css';
+import {readJson, scopedKey, writeJson} from '../../../shared/preferences/localStore';
 
 const clock = {perf: () => performance.now(), deadline: () => new Date(Date.now() + DEADLINE_SECONDS * 1000).toISOString(), uuid: () => crypto.randomUUID()};
+const isHistory = (value: unknown): value is HistoryItem[] =>
+  Array.isArray(value) && value.length <= MAX_HISTORY && value.every(item => !!item && typeof item === 'object' && QUERY_MODES.includes((item as HistoryItem).mode) && typeof (item as HistoryItem).q === 'string' && typeof (item as HistoryItem).status === 'string');
 type Tab = 'res' | 'ev' | 'cit' | 'json';
 interface Outcome {response: KnowledgeResponse; ms: number}
 interface Failure {code: string; status: number | null; correlationId: string | null; retryAfter?: string}
@@ -44,7 +47,9 @@ export function QueryPage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [failed, setFailed] = useState<Failure | null>(null);
   const [formError, setFormError] = useState('');
-  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const historyKey = scopedKey('query-history.v1', session.organizationId, session.principalId);
+  const [history, setHistoryState] = useState<HistoryItem[]>(() => readJson(historyKey, [], isHistory));
+  const setHistory = (update: (items: HistoryItem[]) => HistoryItem[]) => setHistoryState(items => { const next = update(items); writeJson(historyKey, next); return next; });
   const [elapsed, setElapsed] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -167,11 +172,11 @@ export function QueryPage() {
                     {jsonOpen ? <pre className="kq-pre">{JSON.stringify(previewRequest, null, 2)}</pre> : null}</div>
                 </div>
               </section>
-              <section className="en-card" aria-label="Lịch sử gần đây"><div className="en-card__head"><h2>Lịch sử gần đây</h2><span>{history.length} / {MAX_HISTORY} · chỉ trong phiên này</span></div>
+              <section className="en-card" aria-label="Lịch sử gần đây"><div className="en-card__head"><h2>Lịch sử gần đây</h2><span>{history.length} / {MAX_HISTORY} · lưu trên trình duyệt này</span></div>
                 {history.map((item, index) => (
                   <button key={index} type="button" className="kq-hist" onClick={() => patch({mode: item.mode, ...(item.mode === 'STRUCTURED' ? {} : {text: item.q})})}><span>{item.mode}</span><span>{item.q}</span><span className={item.status === 'ANSWERED' ? 'is-ok' : undefined}>{item.status}</span></button>
                 ))}
-                {history.length === 0 ? <div className="en-pad"><span className="pr-muted">Chưa có truy vấn nào trong phiên này.</span></div> : null}
+                {history.length === 0 ? <div className="en-pad"><span className="pr-muted">Chưa có truy vấn nào.</span></div> : null}
               </section>
             </div>
 
