@@ -208,6 +208,8 @@ def _fixture() -> tuple[Layer2ManagementFacade, UUID, UUID]:
             checkpoint_reference_id=None,
             effect_receipt_id=None,
             output_artifacts=outputs,
+            semantic_effect_key=None,
+            terminal_reason_code=None,
         )
 
     replay_steps = (
@@ -353,3 +355,78 @@ def test_tenant_scope_returns_no_cross_organization_runs() -> None:
     facade, _, _ = _fixture()
     runs, _ = facade.runs("org-b")
     assert runs == []
+
+
+def test_read_views_never_ask_another_layer_while_holding_a_connection() -> None:
+    """Layer 1, M04 and the workflow share one pool: nesting them deadlocks it under load."""
+    facade, _, replay_id = _fixture()
+    store = facade._workflow.uow_factory().store
+    held = 0
+    violations: list[str] = []
+
+    class TrackingUow(FakeUow):
+        def __enter__(self) -> Any:
+            nonlocal held
+            held += 1
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            nonlocal held
+            held -= 1
+
+    def guard(name: str, inner: Any) -> Any:
+        def call(*args: Any, **kwargs: Any) -> Any:
+            if held:
+                violations.append(name)
+            return inner(*args, **kwargs)
+
+        return call
+
+    facade._workflow.uow_factory = lambda: TrackingUow(store)  # type: ignore[misc]
+    facade._layer1.source = guard("layer1.source", facade._layer1.source)  # type: ignore[method-assign]
+    facade._normalization_resolver = guard("m04.resolve", facade._normalization_resolver)
+    facade._entity_batch_reader = guard("m05.batch", facade._entity_batch_reader)
+    run_id = str(replay_id)
+
+    facade.runs("org-a")
+    facade.run("org-a", run_id)
+    facade.steps("org-a", run_id)
+    facade.step_page("org-a", run_id, cursor=None, limit=10)
+    facade.asset_page("org-a", run_id, cursor=None, limit=10)
+    facade.output_page("org-a", run_id, cursor=None, limit=10)
+    facade.entity_resolution_readiness("org-a")
+    facade.entity_resolution_progress("org-a")
+    facade._m06_runs("org-a")
+
+    assert violations == []
+    assert held == 0
+
+
+def test_shared_read_views_are_reused_and_invalidated_by_commands() -> None:
+    facade, _, _ = _fixture()
+    shared = Layer2ManagementFacade(
+        facade._workflow,  # type: ignore[arg-type]
+        FakeCelery(),  # type: ignore[arg-type]
+        FakeLayer1(),  # type: ignore[arg-type]
+        runs_cache_ttl_seconds=60.0,
+    )
+    reads = []
+    original = shared._workflow.read_runs
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        reads.append(1)
+        return original(*args, **kwargs)
+
+    shared._workflow.read_runs = counting  # type: ignore[method-assign]
+    first = shared.overview("org-a")
+    assert shared.overview("org-a") == first
+    assert len(reads) == 1
+
+    shared.invalidate_reads()
+    shared.overview("org-a")
+    assert len(reads) == 2
+
+
+def test_prewarm_is_best_effort() -> None:
+    facade, _, _ = _fixture()
+    facade.prewarm(["org-a", "missing-org"])  # optional modules absent: nothing raises

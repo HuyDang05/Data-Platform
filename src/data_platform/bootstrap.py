@@ -11,7 +11,7 @@ import os
 import sys
 import tempfile
 import threading
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 import uvicorn
 from celery import Celery
 from celery.signals import worker_process_init
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool
@@ -291,6 +291,13 @@ from data_platform.shared.kernel.errors import PlatformError
 from data_platform.shared.observability.logging import configure_logging
 
 logger = logging.getLogger(__name__)
+
+#: Seconds the Layer 2 run projection is shared by concurrent management requests (README L5 load).
+RUNS_PROJECTION_CACHE_SECONDS = 3.0
+#: Seconds a Layer 1 source projection (names/assets) is shared between run views.
+SOURCE_PROJECTION_CACHE_SECONDS = 15.0
+#: Beyond the TTL a read view is served for up to this long while one background refresh runs.
+READ_VIEW_STALE_SECONDS = 30.0
 
 DEFAULT_SUPPORTED_MIGRATION_HEADS = frozenset(
     {"f000_0001", "l1m03_0002", "l2w5_0001", "l3m01_0004", "l3m04_0002"}
@@ -1509,6 +1516,10 @@ def _build_layer2_runtime(
         semantic_model=semantic_model,
         chunking_runtime=(chunking_runtime if (all_extended_ready or chunking_ready) else None),
         quality_runtime=quality_runtime if all_extended_ready else None,
+        runs_cache_ttl_seconds=RUNS_PROJECTION_CACHE_SECONDS,
+        source_cache_ttl_seconds=SOURCE_PROJECTION_CACHE_SECONDS,
+        read_stale_seconds=READ_VIEW_STALE_SECONDS,
+        derived_cache_root=None if production_like else cast(Path, root) / "l5-derived",
         explorer_cache_root=None if production_like else cast(Path, root) / "l5-entity-explorer",
         publication_runtime=publication_runtime,
         environment_profile=settings.profile,
@@ -1771,6 +1782,46 @@ def _governance_policies(runtime: RuntimeContainer) -> GovernancePolicyFacade:
         )
 
 
+def _management_organizations(settings: EnvironmentConfiguration) -> tuple[str, ...]:
+    return tuple(dict.fromkeys((*settings.layer3_sync_organization_ids, settings.tenant_id)))
+
+
+def _start_management_prewarm(runtime: RuntimeContainer) -> None:
+    """Warm the heavy Control Plane read views in the background (never blocks start-up)."""
+    management = runtime.layer2_management
+    prewarm = getattr(management, "prewarm", None)
+    if not callable(prewarm):
+        return
+    organizations = _management_organizations(runtime.settings)
+    threading.Thread(
+        target=prewarm, args=(organizations,), name="management-prewarm", daemon=True
+    ).start()
+
+
+def _invalidate_reads_after_commands(app: FastAPI, runtime: RuntimeContainer) -> None:
+    """Any management command may change what the read views show: drop their cache."""
+    management = runtime.layer2_management
+    invalidate = getattr(management, "invalidate_reads", None)
+    if not callable(invalidate):
+        return
+    # POST routes that only read (governed query, lineage trace) keep the cache.
+    read_only = ("/api/management/v1/knowledge/", "/api/management/v1/layer3/lineage")
+
+    @app.middleware("http")
+    async def invalidate_after_command(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        path = request.url.path
+        if (
+            request.method not in {"GET", "HEAD", "OPTIONS"}
+            and path.startswith("/api/management/")
+            and not path.startswith(read_only)
+        ):
+            invalidate()
+        return response
+
+
 def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     """Compose the foundation API process with deterministic cleanup."""
     runtime = container or build_runtime()
@@ -1786,6 +1837,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
                     queue=M01_QUEUE,
                     ignore_result=True,
                 )
+            _start_management_prewarm(runtime)
             yield
         finally:
             _close_runtime(runtime)
@@ -1801,6 +1853,7 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
     )
     app.state.container = runtime
     app.state.management_gateway = runtime.layer1.management_gateway
+    _invalidate_reads_after_commands(app, runtime)
     app.state.layer2_management = runtime.layer2_management
     app.state.layer2_quality_runtime = runtime.layer2_quality
     unified_access, layer4_audit = _unified_access(runtime)
