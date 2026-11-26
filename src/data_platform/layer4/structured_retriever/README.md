@@ -1,5 +1,11 @@
 # L4-M03 Structured Data Retriever
 
+> **Current state (2026-11-26).** Composed for real use by `layer4/wiring/` when `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set
+> (the module-local composition root still defaults to disabled). Reads the L3-M01 curated store.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 M03 owns stateless, bounded execution of one planned structured retrieval step and lossless mapping
 to Layer 4 evidence hits. It does not own HTTP routes, workers, persistence, migrations, retries,
 authorization policy, snapshot resolution, or answer generation.

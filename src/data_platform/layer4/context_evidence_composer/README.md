@@ -1,5 +1,11 @@
 # L4-M07 Context & Evidence Composer
 
+> **Current state (2026-11-26).** Composed for real use by `layer4/wiring/` when `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set
+> (the module-local composition root still defaults to disabled). Used for every released answer.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 M07 owns deterministic, request-local composition of already PRE-authorized M03–M06 public
 results. It publishes the DRAFT `compose-request.v1` and provisional `composed-context.v1`
 contracts. The context is not client-safe until M08 POST review and M01 serialization.

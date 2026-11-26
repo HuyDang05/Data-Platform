@@ -1,5 +1,11 @@
 # L3-M02 Vector Index
 
+> **Current state (2026-11-26).** Committed and composed by `layer3/runtime.py` when enabled; serves Layer 4 lexical and dense search in real
+> development runs. Migration head `l3m02_0004`.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 As-built 2026-11-20 (uncommitted working tree on base `6f13afd6`). Status: **local candidate;
 L3-CP04 BLOCKED** (no real PostgreSQL/pgvector target, no L3-M04 runtime, no locked real corpus in
 this workspace). See `docs/integration/layer3/checkpoints.md`.

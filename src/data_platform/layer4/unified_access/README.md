@@ -1,5 +1,13 @@
 # L4-M01 Unified Access
 
+> **Current state (2026-11-26).** The runtime is wired and served at `/api/knowledge/v1` (and bridged by the Layer 5 gateway) when
+> `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set; the wired composition reports its capabilities as
+> available (checkpoint ref `CP03-LOCAL-REAL-LANE-2026-11-23`), so the "remain unavailable" paragraph below
+> describes the unwired CP01 composition only.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 M01 owns the versioned knowledge-query ingress, governed orchestration lifecycle, public response,
 safe error, audit metadata, cursor binding, and truthful capability projection.
 

@@ -1,5 +1,12 @@
 # L3-M01 Curated Data Store
 
+> **Current state (2026-11-26).** Implemented and composed with the L3-M04 catalog by `layer3/runtime.py`; materializes M04/M05/M06 groups
+> of published M08 manifests and serves Layer 4 reads in real development runs. Migration head `l3m01_0004`
+> (`l3m01_0002`-`0004` add lookup indexes and keys).
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 M01 exposes only the DRAFT Python ports `CuratedWritePortV1`, `CuratedReadPortV1` and
 `CuratedVisibilityPortV1`, plus the idempotent `layer3.materialization.v1` worker. It has no business
 HTTP endpoint.
@@ -27,7 +34,7 @@ current-head ownership.
 
 ## Migration and roles
 
-Use the independent configuration `migrations/alembic-layer3-curated.ini`. Head `l3m01_0001` creates the
+Use the independent configuration `migrations/alembic-layer3-curated.ini`. The chain head is `l3m01_0004`; `l3m01_0001` creates the
 `layer3_curated` schema, constraints, indexes, safe projections and module roles. Only the migration
 role owns DDL, the writer receives bounded DML, and Layer 4 receives safe read projection access.
 Never point migration or grant tests at a shared Supabase project; use an isolated PostgreSQL
@@ -35,7 +42,7 @@ database and run the fresh upgrade, repeated upgrade and role matrix before prom
 
 ## Operations and rollback
 
-The capability is disabled unless `enable_layer3_curated_store` is configured and an L3-M04 adapter
+The capability is disabled unless `DATA_PLATFORM_ENABLE_LAYER3_CURATED_RUNTIME` is set and an L3-M04 adapter
 is provided. Health reports the capability status. The worker queue is
 `layer3.materialization.v1`; page retries are safe because page identity, checksum and canonical root
 must match. For an incident, stop that queue, leave existing rows intact, correct forward with a new

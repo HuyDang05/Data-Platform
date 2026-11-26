@@ -1,5 +1,11 @@
 # L4-M06 Metadata & Lineage Retriever
 
+> **Current state (2026-11-26).** Composed for real use by `layer4/wiring/` when `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set
+> (the module-local composition root still defaults to disabled). Provides the snapshot authority and lineage over the L3-M04 catalog.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 Stateless, framework-free read boundary for exact snapshot authority, producer-filtered catalog metadata, typed lineage, claim-specific completeness, and response-time revalidation.
 
 The module owns no database, migration, cache, API, worker, manifest, receipt, catalog, lineage, or policy truth. It consumes only versioned public contracts through ports. It never falls back to producer tables, repositories, raw sources, names, URLs, text, topology, or implicit latest values.

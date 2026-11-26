@@ -1,5 +1,12 @@
 # L3-M04 Metadata, Evidence & Lineage Store
 
+> **Current state (2026-11-26).** Coordinator, routing, receipts, heads and resync run in development with the Celery queues `layer3.m04.v1`
+> and `layer3.m0{1,2,3}.routes.v1` plus a periodic sync (beat); two real manifests were completed. Migration head
+> `l3m04_0002`. Publish lag figures are not computed yet. Layer 5 shows status, resync, catalog and lineage.
+> The sections below are the module's design and as-built notes; dated statements about readiness
+> describe the day they were written. Formal checkpoint status stays as recorded in
+> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+
 M04 is the Layer 3 catalog authority. It registers exact published M08 manifests, coordinates the
 existing M01/M02/M03 materializers, verifies their durable effects, records receipts and lineage,
 and advances completed heads. It is not a fifth materializer and does not own business payloads.
@@ -36,7 +43,7 @@ allowlisted capability, lag and store-state metadata.
 ## Runtime and operations
 
 The catalog uses the independent `migrations/alembic-layer3-catalog.ini` namespace with head
-`l3m04_0001`. Workers use the `layer3.m04.v1` queue and acknowledge after the catalog transaction
+`l3m04_0002`. Workers use the `layer3.m04.v1` queue and acknowledge after the catalog transaction
 commits. Registration, reconciliation, coordination, lifecycle, outbox and resync tasks have
 bounded retries/deadlines. Claims use `FOR UPDATE SKIP LOCKED`; leases carry monotonic revision and
 fence values. Page checkpoints advance only after an exact store readback verifies count and root.
