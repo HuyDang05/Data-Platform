@@ -14,7 +14,7 @@ export type RuleOutcome = z.infer<typeof outcomeSchema>;
 
 export const unitSchema = z.looseObject({
   asset_id: z.string(), display_name: nullable, score_bp: z.number().default(0), gate: z.string(), reasons: z.array(z.string()).default([]),
-  failed_rules: z.array(z.string()).default([]), dimension_scores: z.record(z.string(), z.number()).default({}), semantic: z.record(z.string(), z.number()).default({}),
+  failed_rules: z.array(z.string()).default([]), dimension_scores: z.record(z.string(), z.number()).default({}), semantic: z.record(z.string(), z.unknown()).default({}),
   chunks: z.number().default(0), unit_kind: nullable, records: z.number().optional(), semantic_results: z.number().optional(), cross_source_pending: z.number().optional(),
 });
 export type QualityUnit = z.infer<typeof unitSchema>;
@@ -70,7 +70,7 @@ export const when = (iso: string) => (iso ? new Date(iso).toLocaleString('vi-VN'
 export const measureText = (value: unknown): string => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value));
 export const unitName = (unit: QualityUnit) => unit.display_name ?? unit.asset_id;
 export const unitKindLabel = (unit: QualityUnit) => (unit.unit_kind === 'RECORDS' ? 'RECORDS' : 'DOCUMENT');
-export const semanticTotal = (unit: QualityUnit) => unit.semantic_results ?? Object.values(unit.semantic).reduce((total, n) => total + n, 0);
+export const semanticTotal = (unit: QualityUnit) => unit.semantic_results ?? Object.values(unit.semantic).reduce<number>((total, n) => total + (typeof n === 'number' ? n : 0), 0);
 
 export const filterUnits = (units: QualityUnit[], gate: string) => units.filter(unit => !gate || unit.gate === gate);
 export const sortUnits = (units: QualityUnit[]) => [...units].sort((a, b) => a.score_bp - b.score_bp || unitName(a).localeCompare(unitName(b)));

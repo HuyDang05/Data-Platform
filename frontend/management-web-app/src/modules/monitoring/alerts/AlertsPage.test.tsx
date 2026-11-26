@@ -8,7 +8,7 @@ import {buildAlerts, byModule, donutGradient, EMPTY_HISTORY, groupByCode, hideAl
 
 const RUN_ID = '91c0e2d4-7b3a-4f6e-8a15-c20d9be4f7a3';
 const HEALTH = {
-  schema_version: '1.0', status: 'healthy', application: {application_name: 'x', application_version: '0.1.0', source_revision: 'a'.repeat(40), built_at: 'x', supported_migration_heads: []},
+  schema_version: '1.0', status: 'healthy', application: {name: 'x', version: '0.1.0', source_revision: 'a'.repeat(40), built_at: 'x', supported_migration_heads: []},
   observed_at: '2026-11-25T03:00:00Z', correlation_id: 'corr-health', checks: {operational_database: {status: 'up', duration_ms: 5}, migration: {status: 'compatible', duration_ms: 5}, broker: {status: 'up', duration_ms: 5}}, scope: {worker_execution_checked: false},
 };
 const STEPS = [

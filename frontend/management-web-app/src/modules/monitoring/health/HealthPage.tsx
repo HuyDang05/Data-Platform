@@ -77,7 +77,7 @@ export function HealthPage() {
             <div className="hl-overall__meta">
               <span>observed_at <b>{new Date(data.observed_at).toLocaleString('vi-VN')}</b></span>
               <span>correlation_id <IdChip value={data.correlation_id} /></span>
-              <span>v{data.application.application_version} · {data.application.source_revision.slice(0, 7)}</span>
+              <span>v{data.application.version ?? '?'} · {data.application.source_revision.slice(0, 7)}</span>
             </div>
           </>
         ) : fails.health ? <Off failure={fails.health} title="Không đọc được /health" /> : <Skeleton />}

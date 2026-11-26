@@ -8,7 +8,7 @@ import {routeContext} from './navigation';
 
 const HEALTH = {
   schema_version: '1.0', producer: 'data-platform-api', status: 'healthy',
-  application: {application_name: 'data-platform', application_version: '0.1.0', source_revision: '4cd6b793aaaabbbbccccddddeeeeffff00001111', built_at: '2026-11-25T00:00:00Z', supported_migration_heads: ['f000_0001']},
+  application: {name: 'data-platform', version: '0.1.0', source_revision: '4cd6b793aaaabbbbccccddddeeeeffff00001111', built_at: '2026-11-25T00:00:00Z', supported_migration_heads: ['f000_0001']},
   observed_at: '2026-11-25T03:32:05Z', correlation_id: 'c',
   checks: {operational_database: {status: 'up', duration_ms: 42}, migration: {status: 'compatible', duration_ms: 18}, broker: {status: 'up', duration_ms: 9}},
   scope: {worker_execution_checked: false},

@@ -37,7 +37,8 @@ describe.each(Object.entries(STATES))('accessibility — %s', (_name, respond) =
     const router = createMemoryRouter(routes, {initialEntries: [path]});
     const {container} = render(<Providers client={createQueryClient()}><RouterProvider router={router} /></Providers>);
     try {
-      await waitFor(() => expect(container.querySelector('h1')).not.toBeNull(), {timeout: 8_000});
+      // screens are lazy chunks: the first import of a heavy one can take several seconds in jsdom
+      await waitFor(() => expect(container.querySelector('h1')).not.toBeNull(), {timeout: 20_000});
     } catch {
       throw new Error(`no <h1> on ${path}; page text: ${(container.querySelector('main')?.textContent ?? container.textContent ?? '').slice(0, 200)}`);
     }
@@ -48,5 +49,5 @@ describe.each(Object.entries(STATES))('accessibility — %s', (_name, respond) =
     if (serious.length) {
       throw new Error(serious.map((item) => `${item.id} (${item.impact}): ${item.nodes.slice(0, 2).map((n) => `${n.target.join(' ')} → ${n.failureSummary?.split('\n').slice(0, 2).join(' ')}`).join(' | ')}`).join('\n'));
     }
-  }, 30_000);
+  }, 40_000);
 });

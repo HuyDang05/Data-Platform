@@ -20,10 +20,10 @@ export const healthSchema = z.looseObject({
   schema_version: z.string(),
   status: z.enum(['healthy', 'degraded', 'unhealthy']),
   application: z.looseObject({
-    application_name: z.string(),
-    application_version: z.string(),
+    name: z.string().optional(),
+    version: z.string().optional(),
     source_revision: z.string(),
-    built_at: z.string(),
+    built_at: z.string().nullable().optional(),
     supported_migration_heads: z.array(z.string()),
   }),
   observed_at: z.string(),

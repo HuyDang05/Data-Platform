@@ -124,7 +124,7 @@ export function AppShell() {
 
   const sidebarClass = ['dp-sidebar', collapsed && 'dp-sidebar--collapsed', drawerMode && 'dp-sidebar--drawer', drawerMode && drawerOpen && 'dp-sidebar--open'].filter(Boolean).join(' ');
   const version = shell.health
-    ? `v${shell.health.application.application_version} · ${shell.health.application.source_revision.slice(0, 7)}`
+    ? `v${shell.health.application.version ?? '?'} · ${shell.health.application.source_revision.slice(0, 7)}`
     : 'phiên bản —';
   const environment = import.meta.env.MODE;
 

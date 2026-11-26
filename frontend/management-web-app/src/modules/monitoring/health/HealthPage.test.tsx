@@ -9,7 +9,7 @@ import {appendSamples, EMPTY_SAMPLES, lagText, MAX_SAMPLES, overallWhy, sparkPoi
 
 const HEALTH = {
   schema_version: '1.0', status: 'degraded',
-  application: {application_name: 'data-platform', application_version: '0.1.0', source_revision: 'aaefcdbb1234', built_at: '2026-11-25T00:00:00Z', supported_migration_heads: ['l2w5_0001']},
+  application: {name: 'data-platform', version: '0.1.0', source_revision: 'aaefcdbb1234', built_at: '2026-11-25T00:00:00Z', supported_migration_heads: ['l2w5_0001']},
   observed_at: '2026-11-25T03:32:05Z', correlation_id: 'e41a07c9b2f34d58a1c6903f7be2d514',
   checks: {operational_database: {status: 'up', duration_ms: 42}, migration: {status: 'compatible', duration_ms: 18}, broker: {status: 'down', duration_ms: 1500, error_code: 'BROKER_TIMEOUT'}},
   scope: {worker_execution_checked: false},
