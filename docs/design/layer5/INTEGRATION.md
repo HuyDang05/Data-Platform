@@ -1,5 +1,9 @@
 # Layer 5 UI — Tích hợp API thật (bổ sung cho README.md)
 
+> **Cách đọc (26/11/2026):** tài liệu được ghi nối theo thời gian. Mục đánh số lớn hơn thay thế điều mâu thuẫn ở
+> mục trước; tên file trong `src/features/`, `src/api/management.ts` và các trang "Layer 2 …" ở mục cũ đã bị xóa
+> (§36, §40). Trạng thái kiểm chứng trên hệ thống thật: §37–§39a.
+
 Cập nhật 25/11/2026, làm trực tiếp trên `main`. Tài liệu này là nguồn sự thật khi
 nối UI: nếu `README.md` (đặc tả màn hình) khác ở đây thì **làm theo tài liệu này** — nó được
 đối chiếu với code ở `src/data_platform/layer5/management_gateway/` và đã chạy thử với dữ liệu thật.
@@ -777,3 +781,16 @@ Sau §39, hệ thống thật (trình duyệt, 12 màn liên tiếp): **378 requ
 Dữ liệu: 22 route đọc, JSON mã cũ (HEAD) và mã mới trên cùng DB vẫn **giống hệt 22/22**.
 
 Giới hạn còn lại: số liệu progress có thể trễ một vòng làm mới (≤ 3 s + thời gian tính) khi worker đang chạy; trình duyệt chỉ mở 6 kết nối HTTP/1.1 tới Vite dev, nên màn gọi > 6 route cùng lúc vẫn xếp hàng phía trình duyệt (không phải phía server); nếu API vừa khởi động mà người dùng mở màn trước khi làm ấm xong thì vẫn chịu chi phí như cũ một lần.
+
+## 40. Hoàn thiện offline trước buổi quay (26/11)
+
+Chỉ frontend và tài liệu; không chạy hệ thống, không đụng backend.
+
+| Việc | Kết quả |
+|---|---|
+| Gỡ 3 route còn dùng code cũ | `/sources/connectors/:connectorKey` → `ConnectorCatalogPage` mở drawer theo URL (đóng drawer quay về `/sources/connectors`, link chia sẻ được). `/pipeline/normalization` → `/governance/policies?policy=m04`; `/pipeline/m04-outputs` → `/pipeline/runs` (tóm tắt chuẩn hóa nằm ở Chi tiết Run). Redirect `/layer2/normalization`, `/layer2/m04-outputs` trỏ thẳng tới đích mới. |
+| Xóa code cũ | `src/features/**` (connectors, layer2, management, operations, sources), `src/api/management.ts` (+ test), `src/api/qualityAuth.ts`, `src/components/AsyncState.tsx`. Giữ `src/api/generated/schema.ts` vì `scripts/check-api.mjs` so nó với OpenAPI. Mất đi các lệnh ghi dạng debug của trang Normalization cũ (tạo/kích hoạt policy M04, tạo assignment, duyệt schema baseline) — đặc tả §3 cho bỏ; muốn dùng lại thì gọi thẳng API hoặc khôi phục từ git. |
+| Policy Center | Nhận `?policy=access|m04|m05|m06|m07|m08|ret` để mở thẳng nhóm. |
+| Toast | `shared/ui/useAutoDismiss.ts`: mọi toast tự ẩn sau 6 s (P00), nút "Đóng" giữ nguyên. Sửa lỗi toast màn Chunks biến mất ngay sau hiệu ứng hiện (`onAnimationEnd`). |
+| Lưu phía trình duyệt | `shared/preferences/localStore.ts` (try/catch, khóa theo org + principal): lịch sử 10 truy vấn Knowledge Query và bộ đếm "hôm nay bạn đã duyệt" (reset lúc 0 giờ theo giờ máy). Sparkline Đồng bộ Layer 3 vẫn chỉ trong tab (là mẫu đo của phiên xem). |
+| Tài liệu | Viết lại `docs/runbooks/management-user-guide.md` theo 30 màn + luồng end-to-end + giới hạn; README phần Layer 5. |

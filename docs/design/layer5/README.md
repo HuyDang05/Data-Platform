@@ -1,5 +1,10 @@
 # Layer 5 — Đặc tả màn hình & prompt thiết kế UI/UX
 
+> **Bản đặc tả gốc ngày 24/11/2026, giữ nguyên để đối chiếu — KHÔNG phải trạng thái hiện tại.** Phần "hiện trạng",
+> "UI cũ", "khoảng trống backend" và prompt tích hợp bên dưới đã được thực hiện hoặc thay đổi. Trạng thái và ánh xạ
+> màn ↔ API đúng nhất: [INTEGRATION.md](INTEGRATION.md) (mục đánh số lớn hơn thay thế mục cũ) và
+> [management-user-guide](../../runbooks/management-user-guide.md).
+
 Nov 24, 2026 · @Huy
 
 ## 1. Tóm tắt và căn cứ
