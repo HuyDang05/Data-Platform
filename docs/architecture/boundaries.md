@@ -1,6 +1,6 @@
 # Architecture boundaries
 
-## Current state (2026-11-20)
+## Current state (2026-11-26)
 
 The runtime is a modular monolith with these owners (see
 [system-overview.md](system-overview.md) for the end-to-end flow):
@@ -13,10 +13,14 @@ The runtime is a modular monolith with these owners (see
   encryption, V3 publication port). Each owner has public contracts, domain, application,
   persistence, migrations and workers; `bootstrap.py` composes all of them in the development
   runtime, and `layer2/runtime_executors.py` adapts M01 step commands to each owner;
+- `layer3`: four owners (curated store, vector index, knowledge graph, metadata/lineage catalog),
+  each with its own schema or graph and public contracts; they pull published M08 manifests through
+  Layer 2 public readers and are composed by `layer3/runtime.py`;
+- `layer4`: eight governed-retrieval modules plus `layer4/wiring`, which composes them over Layer 3
+  public read ports; business ingress is opt-in;
 - `layer5`: browser-safe management gateway plus React/Vite application; no production frontend
-  cutover has been approved.
-
-Layer 3 and Layer 4 have no package yet.
+  cutover has been approved. Frontend modules under `src/modules/<area>` must not import each other
+  (ESLint `no-restricted-imports`); shared code lives in `src/shared`.
 
 ## Dependency rules
 
@@ -51,10 +55,10 @@ only technical context, error and immutable reference conventions; business cont
 module-owned.
 
 Outbound towards Layer 3 there are two boundaries: the M08 publication manifest (exact owner
-references, used by the thesis workflow) and the shared V3 publication port
-(`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog), which the thesis workflow does
-not call. Neither claims Layer 3 ownership or defines Layer 3 catalog/search/vector schemas. Local
-filesystem storage is development/checkpoint-only and rejected by the production profile.
+references, which Layer 3 pulls) and the older shared V3 publication port
+(`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog), which neither the thesis
+workflow nor Layer 3 uses. Layer 3 owns its own catalog, search and vector schemas. Local filesystem
+storage is development/checkpoint-only and rejected by the production profile.
 
 ## Layer 1 build order
 
@@ -78,9 +82,9 @@ Architecture rules are executable in `scripts/check_architecture.py` and
 Business modules depend on injected ports/composition and do not call PostgreSQL or S3 directly.
 V2 artifact contracts extend V1 additively. PostgreSQL owns safe catalog/outbox metadata; encrypted
 content lives in an injected object store. Production-like composition rejects local storage,
-in-memory M05 indexes and test consumers. Nothing reaches Layer 3 without the M08 gate: in the
-development runtime the M08 manifest is the only published view; the production-like profile for
-M06-M08 and a real Layer 3 consumer remain unverified.
+in-memory M05 indexes and test consumers. Nothing reaches Layer 3 without the M08 gate: the M08
+manifest is the only published view and Layer 3 consumes it by pulling. The production-like profile
+for M06-M08 remains unverified.
 
 ## Layer 1 management release boundary
 

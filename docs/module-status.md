@@ -1,8 +1,10 @@
 # Current module status
 
-Updated: 2026-11-20. For the end-to-end design see
+Updated: 2026-11-26. For the end-to-end design see
 [architecture/system-overview.md](architecture/system-overview.md). This is the human-readable status index. The machine-readable source of
-truth is `GET /api/management/v1/layer2/capabilities` (`status_schema_version: 2.0`).
+truth for Layer 2 is `GET /api/management/v1/layer2/capabilities` (`status_schema_version: 2.0`);
+Layer 3 reports through `GET /api/management/v1/layer3/status` and Layer 4 through
+`GET /api/management/v1/knowledge/capabilities`.
 
 Status words are intentionally separate:
 
@@ -29,13 +31,27 @@ Status words are intentionally separate:
 missing. Connector/format sub-capabilities may still legitimately be
 `PLANNED_NOT_IMPLEMENTED`; those route-level states must not be promoted to module-level status.
 
-Layer 3 (Storage) status on 2026-11-20:
+## Layer 3, Layer 4, Layer 5 (2026-11-26)
 
-- **L3-M01 Curated Data Store: DRAFT / CP03 BLOCKED.** Contracts, domain/application services,
-  owned SQL schema/migration, local adapters, worker and synthetic tests exist. Real PostgreSQL
-  migration/grant evidence, L3-M04 integration, immutable evidence commit and the 85% full-repo
-  coverage gate are outstanding.
-- **L3-M02 Vector, L3-M03 Knowledge Graph and L3-M04 Metadata/Evidence/Lineage: not implemented.**
+"Real development runs" means the module has processed or served real thesis data on the development
+stack. It is **not** a formal checkpoint: the checkpoint tables under `integration/` keep their own,
+stricter status (mostly `BLOCKED` / `DRAFT` / `REST_PENDING`) because the isolated-environment,
+immutable-evidence and coverage requirements were not met.
 
-Layer 3 stores only outputs published by M08, never a copy of raw source data. Layer 4 (serving APIs)
-has no implementation yet. Checked tasks or local SQLite tests do not promote a module/checkpoint.
+| Module | Implementation | Default runtime | Verification |
+| --- | --- | --- | --- |
+| L3-M01 Curated Data Store | Implemented | Opt-in setting | Local automated + real development runs |
+| L3-M02 Vector Index (pgvector) | Implemented; lexical + dense search | Opt-in setting | Local automated + real development runs |
+| L3-M03 Knowledge Graph (Neo4j) | Implemented | Opt-in setting | Local automated + real development runs |
+| L3-M04 Metadata, Evidence & Lineage | Implemented; coordinator, receipts, heads, resync | Opt-in setting + scheduler | Local automated + real development runs (two manifests) |
+| L4-M01 Unified Access | Implemented; REST only | Opt-in setting | Local automated + real lanes |
+| L4-M02 Retrieval Planner | Implemented (rule-based) | Composed by L4 wiring | Local automated + real lanes |
+| L4-M03 Structured / M04 Semantic / M05 Graph / M06 Lineage retrievers | Implemented | Composed by L4 wiring | Local automated + real lanes |
+| L4-M07 Context & Evidence Composer | Implemented | Composed by L4 wiring | Local automated + real lanes |
+| L4-M08 Access Policy | Implemented; file policy `config/layer4/access-policy.json` | Composed by L4 wiring | Local automated + real lanes |
+| L5-M01 Management Gateway | Implemented | Management composition | Local automated |
+| L5 Control Plane web app (M02-M07 screens) | Implemented, 30 screens | Vite dev server | Local automated; opened once on the real system; end-to-end browser suite not yet run |
+
+Layer 3 stores only outputs published by M08, never a copy of raw source data. Identity at the
+gateway is development headers (no OIDC). See [architecture/system-overview.md](architecture/system-overview.md)
+section 8 for the known gaps.

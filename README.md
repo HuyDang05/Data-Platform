@@ -10,7 +10,13 @@ A capability-gated data platform built as a modular monolith:
   graph, metadata/lineage catalog).
 * **Layer 4** serves retrieval (planner, structured/semantic/graph/lineage retrievers, evidence
   composer) behind one unified access API with policy enforcement.
-* **Layer 5** is the management gateway and the React console.
+* **Layer 5** is the Control Plane: a browser-safe management gateway (`/api/management/v1`) and the
+  React console with 30 screens across sources & connectors, pipeline operations, processing
+  outputs, quality & review, catalog / lineage / Layer 3 sync / knowledge query, monitoring, policy
+  and audit. The console shows identifiers, versions and checksums only — never credentials, raw
+  records, file content or vectors. Operator flow:
+  [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md); screen ↔ API
+  mapping and known deviations: [docs/design/layer5/INTEGRATION.md](docs/design/layer5/INTEGRATION.md).
 
 Start with [docs/architecture/system-overview.md](docs/architecture/system-overview.md) for the
 end-to-end design and [docs/module-status.md](docs/module-status.md) for per-module status. The

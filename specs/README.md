@@ -40,3 +40,12 @@ cover exactly one of the eight Constitution modules. Do not infer global activat
 completion from
 the presence of `spec.md`, `plan.md`, or `tasks.md`.
 
+## Layer 3 and Layer 4 specifications
+
+`014`-`017` (L3-M01 Curated Store, L3-M02 Vector Index, L3-M03 Knowledge Graph, L3-M04 Metadata /
+Evidence / Lineage) and `018`-`025` (L4-M01 Unified Access ... L4-M08 Access Policy) are design-time
+documents as well. All of those modules now exist under `src/data_platform/layer3` and `layer4`;
+their DRAFT/BLOCKED wording records the formal status when written, not the absence of code. The
+Layer 5 specifications `004`/`005` predate the current Control Plane, which is described in
+[docs/design/layer5/INTEGRATION.md](../docs/design/layer5/INTEGRATION.md). Do not treat any checkbox
+or status in `specs/` as the current state.

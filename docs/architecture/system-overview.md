@@ -1,8 +1,10 @@
 # System overview (current state)
 
-Updated: 2026-11-20. This page describes what the code does today. Specifications under `specs/`
-and the per-layer registries under `docs/integration/` record the design at the time they were
-written; when they disagree with this page, the code and this page win.
+Updated: 2026-11-26. This page describes what the code does today. Specifications under `specs/`
+and the per-layer registries/checkpoints under `docs/integration/` record the design and the formal
+checkpoint status **at the time they were written**; when they disagree with this page, the code and
+this page win. "Implemented" below means code that runs in the development composition; it does not
+mean a formal checkpoint was passed (see section 8).
 
 ## 1. Layers and owners
 
@@ -11,9 +13,9 @@ written; when they disagree with this page, the code and this page win.
 | Foundation / shared | `foundation`, `shared` | configuration, health, migrations, audit, value types | executable |
 | Layer 1 — Integration & Connector | `layer1` | source registry, connector adapters, validation and metadata discovery, candidate review, source manifest publication | implemented, capability-gated; MongoDB Atlas and Google Drive executable |
 | Layer 2 — Processing | `layer2` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
-| Layer 3 — Storage | `layer3` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | L3-M01 implemented locally; CP03 blocked; M02-M04 not implemented |
-| Layer 4 — Serving / APIs | — | business serving on top of Layer 3 | not started |
-| Layer 5 — Management | `layer5`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React console for Layers 1-2 | implemented (development) |
+| Layer 3 — Storage | `layer3` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | all four implemented; each opt-in by setting; real development runs |
+| Layer 4 — Knowledge Access | `layer4` | M01 unified access, M02 retrieval planner, M03-M06 retrievers, M07 context/evidence composer, M08 access policy, `wiring/` | implemented; opt-in; REST `/api/knowledge/v1`; real lanes run |
+| Layer 5 — Management | `layer5`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), 30 screens |
 
 The runtime is a modular monolith: one API process, Celery workers on Redis, one PostgreSQL
 operational database (Supabase in the development setup) and an encrypted object store for content.
@@ -43,7 +45,7 @@ candidate review → publish manifest ─▶   ├─ records:   M02 → M04 →
 (EventEnvelopeV1 / SourceManifestV1)     └─ documents: M03 → M04 → M05 → M06 → M07 ────┤
                                                                                        ▼
                                                      M08 run:quality → report + manifest
-                                                     (exact owner references) → Layer 3 (designed)
+                                                     (exact owner references) → Layer 3 → Layer 4
 ```
 
 M01 builds an immutable workflow snapshot per run: per asset `:read` (M02 or M03), `:normalize`
@@ -108,19 +110,20 @@ M02/M03 and M04 run automatically when Layer 1 publishes a manifest; **every run
 M04**, because the `:entities` node is always `MANUAL`. The operator opens each later stage from the
 console:
 
-1. "Layer 2 / Entity Resolution" — start M05 on a **cohort of at least two distinct sources** whose
-   M04 steps have all succeeded (`L2-M05-MULTI-SOURCE-REQUIRED`, `L2-M05-NORMALIZATION-INCOMPLETE`),
-   e.g. the MongoDB run and the Google Drive run together, so cross-source links are found in one
-   ordered pass.
-2. "Kết quả M06" — start M06 for runs whose M05 steps succeeded; or re-run M06, or M05 + M06.
-3. "Kết quả M07" — start M07 (documents) and build the corpus index.
-4. "Kết quả M08" — start the quality review (judge the MongoDB run first, then the file run).
+All four gates are opened on the Control Plane screen **Điều phối giai đoạn** (`/pipeline/stages`):
+
+1. Start M05 on a **cohort of at least two distinct sources** whose M04 steps have all succeeded
+   (`L2-M05-MULTI-SOURCE-REQUIRED`, `L2-M05-NORMALIZATION-INCOMPLETE`), e.g. the MongoDB run and the
+   Google Drive run together, so cross-source links are found in one ordered pass.
+2. Start M06 for runs whose M05 steps succeeded; or re-run M06, or M05 + M06.
+3. Start M07 (documents) and build the corpus index.
+4. Start the M08 quality review (judge the MongoDB run first, then the file run).
 
 M05 opens the gate on the existing run. M06, M07 and M08 extend a finished run by **REPLAY** on a
 successor snapshot that reuses every earlier effect, so nothing upstream is recomputed. Re-running a
 stage invalidates the stages after it.
 
-Run controls (console "Processing Runs"): cancel; retry (REPLAY of the same immutable manifest that
+Run controls (screen "Processing Runs", `/pipeline/runs`): cancel; retry (REPLAY of the same immutable manifest that
 reuses committed effects); restart (REPLAY from scratch, `L2-M01-OPERATOR-FRESH-RESTART`); and delete
 a process lineage. A replay gets a new run id and the prior run stays for audit. M01 itself also
 supports PAUSE/RESUME through its control contract, but the console does not expose them.
@@ -128,22 +131,33 @@ supports PAUSE/RESUME through its control contract, but the console does not exp
 ## 5. Processes (development)
 
 `scripts/dev_management.py` migrates, then starts the API (`127.0.0.1:8000`), a recovery scheduler,
-the Vite frontend (`127.0.0.1:5173`) and 8 solo Celery workers (Windows-safe, at most 9):
+the Vite frontend (`127.0.0.1:5173`) and 14 solo Celery workers by default (Windows-safe, at most 16):
 
 | Group | Queues |
 | --- | --- |
-| control (1) | Layer 1 validation/discovery runs, M01 workflow and status |
+| control (1) | foundation smoke, Layer 1 validation/discovery runs, M01 workflow and status |
 | nosql_ingestion (1) | M02 |
 | document_extraction (2) | M03 |
 | m04 (1) | M04 normalization and recovery |
-| entity_resolution (1) | M05 — must stay one worker (organization-wide blocking index) |
+| entity_resolution (1) | M05; must stay one worker (organization-wide blocking index) |
 | downstream (1) | M06, M07, M08 |
 | maintenance (1) | maintenance and recovery |
+| layer3_control (2) | L3-M04 coordination (sync, route results, outbox relay, heads) |
+| layer3 (4) | L3-M01/M02/M03 materialization routes |
 
-The launcher checks the Redis client budget (Redis Cloud: 256 connections) and supervises and
-restarts crashed children.
+Group sizes are overridden with `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`. The launcher checks the
+Redis client budget (Redis Cloud: 256 connections) and supervises and restarts crashed children. On
+Supabase it routes runtime processes to the transaction pooler and gives the API process a larger
+client pool (8 + 8).
 
-## 6. Layer 3 handoff
+The API keeps short-lived read caches for the heavy Layer 2 projections (`read_cache.py`,
+`run_read_cache.py`, `derived_cache.py` in `layer5/management_gateway/`: 3 s fresh, up to 30 s
+stale-while-revalidate, cleared by any management write, immutable derived data persisted under
+`.runtime/layer2/l5-derived/`) and warms them in a background thread at startup. Rule for new read
+views: never call another layer while holding a unit of work, because the layers share one
+connection pool (`docs/design/layer5/INTEGRATION.md` section 39).
+
+## 6. Layer 2 → Layer 3
 
 Two outbound boundaries exist in Layer 2:
 
@@ -153,43 +167,63 @@ Two outbound boundaries exist in Layer 2:
 * **V3 publication port** (`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog,
   push with prepare/commit/receipt). It predates the thesis M08 workflow, which does not call it.
 
-Layer 3 design and as-built decisions (2026-11-20):
+Layer 3 **pulls by M08 manifest** and keeps **outputs only** (no raw copy; there is no raw or
+object-store module in Layer 3). L3-M04 registers the published manifest, routes its groups, verifies
+each store's durable effect, records receipts and lineage and advances the completed head. Routing
+(`layer3/metadata_lineage/domain/routing.py`):
 
-* **Pull by M08 manifest.** Layer 3 reads a published manifest through
-  `layer2/quality_review/public/v2/manifests.py` (`PublishedManifestV2.materializable_entries()`),
-  pulls each entry's content from the owner's public reader, verifies the checksum and records a
-  materialization receipt. The V3 push port stays unused (legacy).
-* **Outputs only, no raw copy.** Source data stays in MongoDB/Google Drive and the exact processed
-  copy stays sealed in the Layer 2 object store; Layer 3 keeps only references to them (source id,
-  revision, checksum). There is no raw/object-store module in Layer 3.
-* **Four modules:**
+| M08 group | Stores |
+| --- | --- |
+| NORMALIZED_RECORDS, NORMALIZED_TEXT | L3-M01 |
+| ENTITY_RESOLUTION | L3-M01 and L3-M03 |
+| SEMANTIC_ARTIFACTS | L3-M01 |
+| CHUNK_SETS, EMBEDDING_SETS | L3-M02 |
 
-  | Module | Stores | Technology |
-  | --- | --- | --- |
-  | L3-M01 Curated Data Store | normalized records, canonical entities and relations, normalized document text, accepted M06 results | PostgreSQL (Supabase), schema `layer3_curated` |
-  | L3-M02 Vector Index | chunks, dense `bge-m3` vectors, M07 lexical (BM25) vectors | pgvector (Supabase), schema `layer3_vector` |
-  | L3-M03 Knowledge Graph Store | entity/relation/claim graph | Neo4j AuraDB Free |
-  | L3-M04 Metadata, Evidence & Lineage Store | manifest registry, receipts, catalog, evidence pointers, lineage, quality summary | PostgreSQL (Supabase), schema `layer3_catalog` |
+Every group is also registered in L3-M04.
 
-* Layer 4 reads Layer 3 only through read-only storage ports; Layer 5 shows only the
-  synchronization status.
+| Module | Stores | Technology | Setting (`DATA_PLATFORM_*`) |
+| --- | --- | --- | --- |
+| L3-M01 Curated Data Store | normalized records, canonical entities and relations, normalized document text, accepted M06 results | PostgreSQL, schema `layer3_curated` (head `l3m01_0004`) | `ENABLE_LAYER3_CURATED_RUNTIME` |
+| L3-M02 Vector Index | chunks, dense `bge-m3` vectors, M07 lexical (BM25) vectors | pgvector, schema `layer3_vector` (head `l3m02_0004`) | `ENABLE_LAYER3_VECTOR_RUNTIME` |
+| L3-M03 Knowledge Graph Store | entity and relation graph | Neo4j AuraDB, `migrations/layer3/graph` | `ENABLE_LAYER3_GRAPH_RUNTIME` |
+| L3-M04 Metadata, Evidence & Lineage | manifest registry, receipts, catalog, evidence pointers, lineage, quality summary | PostgreSQL, schema `layer3_catalog` (head `l3m04_0002`) | `ENABLE_LAYER3_CATALOG_RUNTIME` |
 
-L3-M01 now owns `src/data_platform/layer3/curated_store`, schema `layer3_curated`, its independent
-Alembic head `l3m01_0001`, write/read/visibility ports and the `layer3.materialization.v1` queue. The
-composition remains off by default and reports `NOT_CONFIGURED` or `WAITING_FOR_L3_M04`; it cannot
-turn a Layer 2 publication failure/success into another result. M01 uses only public readers and
-reference-validation ports—there are no cross-schema joins or direct imports of private Layer 2
-repositories. M08 manifest/head/receipt/lineage authority remains with L3-M04, which is not yet
-implemented, so CP03 is BLOCKED rather than inferred from the presence of M01 code.
+A store that is not composed (disabled, not migrated or missing a dependency) has no Celery task; the
+catalog keeps its routes `QUEUED` and nothing is fabricated. `DATA_PLATFORM_LAYER3_SYNC_ORGANIZATION_IDS`
+lists the tenants whose manifests are synced (default: the tenant id). Layer 3 computes no publish lag
+figures yet (the fields exist and stay null).
 
-## 7. Known gaps
+## 7. Layer 4 and Layer 5
 
-* Live production acceptance (owner-supplied evidence) is pending for every module.
+**Layer 4** serves governed retrieval. `layer4/wiring/` composes the L4-M01 ports over the real
+M02-M08 modules and Layer 3 reads: a deterministic Vietnamese question reader (no model, no network;
+intent ENTITY / RELATIONSHIP / PROVENANCE / TEXT plus at most one identity), the planner, structured,
+lexical + dense, graph and lineage retrievers, the evidence composer and the file-based access policy
+`config/layer4/access-policy.json` (purposes, grants, PII masking obligations, role to store mapping).
+It is enabled by `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` and needs the L3-M04 catalog
+and the L3-M01 store (text and graph questions also need L3-M02 / L3-M03). REST is the only transport
+(`/api/knowledge/v1`). Roles and organization of REST principals come from server settings, not from
+the browser.
+
+**Layer 5** is the Control Plane: the gateway (`/api/management/v1`) and the React app. The browser
+talks only to the gateway; Layer 4 is reached through the gateway's `/knowledge/*` bridge. Screens,
+routes and operator flow: [runbooks/management-user-guide.md](../runbooks/management-user-guide.md).
+Screen to API mapping and every known deviation:
+[design/layer5/INTEGRATION.md](../design/layer5/INTEGRATION.md). Identity is still the development
+header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`); there is no OIDC.
+
+## 8. Known gaps
+
+* Formal checkpoints are not promoted: Layer 1 live acceptance, Layer 3 CP00-CP06 and Layer 4
+  CP02/CP06 stay as recorded in `docs/integration/` although the code runs in development.
 * Only the MongoDB route of M02 and PDF/DOCX/TXT in M03 are implemented; OCR and other providers are
   planned.
 * M05 score-based auto-link is disabled (`auto_link_enabled = false`, thresholds 9000/7000); only the
   deterministic tiers link automatically.
 * M08: EDIT/REWORK review actions, revoke, legal hold and retention are out of scope.
-* Repository gate at 2026-11-20: 3 known failing tests (`test_configuration_topology`, 2 git tests
-  in `test_process_shells`), branch coverage 79 % (< 85 %), mypy findings in `entity_resolution/*`
-  and `layer2_capabilities.py`.
+* The path "approve review items → re-run M08 → manifest v2 → Layer 3 → Layer 4" has not yet been
+  exercised on the real system.
+* Lineage is PARTIAL because Layer 1 source references are unresolved; audit has no Layer 3 source and
+  the Layer 4 audit is an in-process ring (lost on restart).
+* Repository gate: branch coverage is about 81 % against the configured 85 %, and mypy findings remain
+  in `entity_resolution/*` and `layer2_capabilities.py`.
