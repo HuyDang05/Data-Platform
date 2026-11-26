@@ -73,7 +73,7 @@ M06 invalidates the run's manual M07 steps so stale chunks are never kept.
 
 Layer 5: `/api/management/v1/layer2/chunking-embedding/{readiness,progress,summary,documents,
 chunk-sets/{id},chunks/{id},search,actions/start,actions/build-index}` and the page
-"Layer 2 / Kết quả M07". Vectors and lexical term tables never cross the gateway.
+the Control Plane screens `/outputs/chunks` and `/pipeline/stages`. Vectors and lexical term tables never cross the gateway.
 
 See `specs/012-l2-m07-chunking-embedding/`.
 

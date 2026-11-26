@@ -37,7 +37,7 @@ entity (cross-source linkage). E-mail/phone matches go to review.
 
 ## Runtime
 
-* Started from "Layer 2 / Entity Resolution" for a cohort of at least two distinct sources whose M04
+* Started from "Điều phối giai đoạn" (`/pipeline/stages`) for a cohort of at least two distinct sources whose M04
   steps succeeded (`StartEntityResolution` in M01). Queue `layer2.m05.entity-resolution.v1` with
   **exactly one worker**: parallel consumers would race lookup-before-add on the index and miss
   cross-source pairs.

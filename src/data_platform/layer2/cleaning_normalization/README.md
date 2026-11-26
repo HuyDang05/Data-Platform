@@ -28,7 +28,7 @@ Queue `layer2.m04.normalization.v1` (recovery: `layer2.m04.recovery.v1`): `Consu
 `ResolveInput` (exact M02/M03 reference through their public readers) → `NormalizeNextUnit` (engine
 `domain/engine.py`, normalizers in `infrastructure/normalizers/`) → `SealBatch` → report to M01.
 Normalization policies and assignments are persisted (`l2w2_0001`) and managed from the console
-("Layer 2 / Normalization").
+(read-only policies in Policy Center, `/governance/policies?policy=m04`; normalization summary in the Run detail "Output" tab).
 
 ## Public surface
 

@@ -20,7 +20,7 @@ M07 documents-only (`m07_asset_scope = DOCUMENTS_ONLY`), completion `FINAL_PUBLI
 run**: a document cohort (File, M03 -> M04 -> M05 -> M06 -> M07) and a record cohort (MongoDB,
 M02 -> M04 -> M05 -> M06; no M07). A run is judged per *unit*: one document or one record collection.
 
-1. **Start** — Layer 5 "Layer 2 / Kết quả M08" → `StartQualityReview` (M01). A finished run (M01-M06
+1. **Start** — Layer 5 "Điều phối giai đoạn" (`/pipeline/stages`, tab ④) → `StartQualityReview` (M01). A finished run (M01-M06
    record run or M01-M07 document run) is extended by REPLAY on a successor snapshot that adds one
    MANUAL `run:quality` node (every earlier effect is reused); a run that already has the node re-runs
    M08 only. Re-running M06 or M07 invalidates the quality step (it waits for its gate again).
@@ -90,14 +90,14 @@ manifest v1 `PARTIAL` with 1 390 references and 332 omissions (`REVIEW_PENDING`)
 
 **Progress.** While M08 runs, `ProgressTracker` writes a `progress:<run_id>` record (phases READ_RUN,
 READ_M07, READ_M06, READ_M06_BODIES, READ_M05, READ_M04, INTAKE, EVALUATE, PUBLISH; throttled to one
-write per 3 s, best effort); the "Kết quả M08" page polls it every 3 s.
+write per 3 s, best effort); the stage-gates screen polls it every 3 s.
 
 **Layer 5.** `/api/management/v1/layer2/quality-review/{readiness, actions/start, reports,
 reports/{id}, reports/{id}/documents/{asset}, manifests/{id}, review-items, review-items/{id},
 review-items/{id}/decision, review-items/{id}/reconcile}`. A review item is one M06 result: the list
 shows its label, value and RULE/MODEL provenance with the source file as secondary information; the
 detail (`review-items/{id}`) adds the full value, model quote, keyword match count, confidence, review
-reasons and the cited M04 evidence lines. The page is "Layer 2 / Kết quả M08".
+reasons and the cited M04 evidence lines. The review screen is `/quality/review`; reports are on `/quality`.
 
 Thresholds (8000 / 9500 basis points) and dimension weights are the spec's QUALITY-1 values.
 
