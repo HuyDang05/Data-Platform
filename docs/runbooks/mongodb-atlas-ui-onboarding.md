@@ -24,7 +24,7 @@ then execute:
 ```
 
 The command supplies local build identity automatically, migrates the database, and starts the API,
-durable worker and Vite application. Open `http://127.0.0.1:5173/connectors`.
+durable worker and Vite application. Open `http://127.0.0.1:5173/sources/connectors`.
 
 If port 8000 or 5173 is already occupied, the launcher stops with a clear stale-runtime message.
 Return to the previous `dev_management.py` terminal, press Ctrl+C, and run the command again. Do not
@@ -32,7 +32,7 @@ continue against an older API process because its in-memory code does not update
 
 ## Create and validate the source
 
-1. Open **MongoDB** and choose **Tạo kết nối**, or open **Nguồn dữ liệu → Tạo nguồn**.
+1. Open **Connector → MongoDB → Tạo nguồn với connector này**, or **Nguồn dữ liệu → Tạo nguồn**.
 2. Enter a unique source key, display name and technical owner.
 3. Enter the Atlas database username, password and authentication database (normally `admin`).
 4. Enter the credential-free SRV hostname, target database and optional collection include/exclude
@@ -40,7 +40,7 @@ continue against an older API process because its in-memory code does not update
 5. Review the masked configuration and create the source.
 6. On source detail, choose **Validate**. Wait until the durable run reaches `SUCCEEDED`.
 7. Choose **Discover**. The action is enabled only after successful validation. Collection,
-   validator and index metadata then appears under **Data model / Assets**.
+   validator and index metadata then appears on the source detail asset tab and on **Asset** (`/sources/assets`).
 
 Refreshing a page never launches work. A queued/running operation is read back from PostgreSQL and
 continues in the worker. Provider failures are reported using safe codes such as

@@ -30,7 +30,7 @@ Google Drive is enabled automatically for the local `development`/`test` profile
 CI and production remain fail-closed, and an operator can still explicitly set the flag to `false`.
 In the UI:
 
-1. Open **Connectors → Google Drive → Tạo nguồn**.
+1. Open **Connector** (`/sources/connectors`) **→ Google Drive → Tạo nguồn với connector này**.
 2. Paste or upload the service-account JSON once. The review step must show only masked identity
    information; after submit, the browser must not retain or render the private key.
 3. Enter the root folder IDs, optional Shared Drive ID and optional MIME allow-list.

@@ -85,21 +85,23 @@ feature-flag command is required. CI and production remain fail-closed for Googl
 
 Use `--dry-run` to inspect every command without starting processes. Windows uses
 queue-scoped `pool=solo` worker processes so the expensive stages progress independently. The
-default is 8 workers:
+default is 14 workers:
 
 | Group | Processes | Queues |
 | --- | --- | --- |
-| `CONTROL` | 1 | L1 validation/discovery, M01 workflow and status |
+| `CONTROL` | 1 | foundation smoke, L1 validation/discovery, M01 workflow and status |
 | `NOSQL_INGESTION` | 1 | M02 MongoDB reads |
 | `DOCUMENT_EXTRACTION` | 2 | M03 PDF/DOCX/TXT extraction |
 | `M04` | 1 | M04 normalization and recovery |
 | `ENTITY_RESOLUTION` | 1 | M05 (solo, cohort-ordered) |
 | `DOWNSTREAM` | 1 | M06, M07 and M08 (manual stages) |
 | `MAINTENANCE` | 1 | maintenance and recovery beats |
+| `LAYER3_CONTROL` | 2 | L3-M04 coordination: sync, route results, outbox relay, heads |
+| `LAYER3` | 4 | L3-M01/M02/M03 materialization routes |
 
-Override a group with `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (1-16, at most 9 processes in
-total for the PostgreSQL pooler). The launcher also checks the Redis connection budget: a busy
-solo worker holds 4 broker connections, the API 4 and the scheduler 2 (38 at peak by default), and
+Override a group with `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (1-16, at most 16 processes in
+total; every solo worker is a full Python process of about 230 MB). The launcher also checks the Redis connection budget: a busy
+solo worker holds 4 broker connections, the API 4 and the scheduler 2 (62 at peak by default), and
 the peak must stay below `DATA_PLATFORM_BROKER_MAX_CLIENTS` minus 2 for tooling. The default of
 256 matches the configured Redis Cloud database; set the variable only if the broker plan changes.
 
@@ -120,27 +122,31 @@ Workers disable Celery remote-control/pidbox and cap their broker pool at one co
 features are unused by the application and disabling them preserves Redis Cloud client capacity for
 the task consumers and publishers that the pipeline actually needs.
 
-Start the main API on `127.0.0.1:8000`, then run:
+To run the frontend alone against an already running API on `127.0.0.1:8000`:
 
 ```powershell
 Set-Location frontend/management-web-app
 npm ci
-npm run generate:api
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/layer2` for the Layer 2 operator overview. Processing runs are grouped
-by replay lineage at `/layer2/runs`; expand a lineage to inspect historical attempts. Run detail
-groups steps by published asset and exposes only sanitized artifact metadata/lineage.
-`/layer2/entities` is the M05 entity explorer (canonical entities, relations, reviews). Layer 1 validation/discovery runs remain under
-`/operations/runs` and are never presented as Layer 2 processing runs.
+Open `http://127.0.0.1:5173`. The development server proxies `/api/management` and `/health` to the
+gateway. Screens, routes and the end-to-end operator flow are in
+[management-user-guide.md](management-user-guide.md): sources `/sources`, processing runs
+`/pipeline/runs`, stage gates `/pipeline/stages`, quality `/quality`, catalog `/catalog`.
+
+Layer 3 and Layer 4 are opt-in. Their settings are `DATA_PLATFORM_ENABLE_LAYER3_CURATED_RUNTIME`,
+`..._VECTOR_RUNTIME`, `..._GRAPH_RUNTIME`, `..._CATALOG_RUNTIME` and
+`DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` (with the connection, secret-file, role and
+organization settings declared in `foundation/infrastructure/configuration/settings.py`). Each Layer 3
+store has its own Alembic configuration under `migrations/`; apply it before enabling the store.
 
 The launcher composes M01-M08 in the development profile and stores encrypted content under
 `DATA_PLATFORM_LAYER2_CONTENT_ROOT` (`.runtime/layer2`); PostgreSQL remains authoritative for run,
 step, checkpoint, reference, lineage and review metadata. The workflow policy is
 `thesis-m01-m08-v1` when the M06, M07 and M08 runtimes are ready (otherwise
 `thesis-m01-m07-v1` or `thesis-m01-m06-v1`); `GET /api/management/v1/layer2/capabilities` and the
-"Platform Health" page show why a module is not ready.
+"Sức khỏe hệ thống" screen (`/monitoring/health`) show why a module is not ready.
 
 Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLATFORM_SECRET_ROOT`):
 
@@ -150,18 +156,12 @@ Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLAT
 | `DATA_PLATFORM_M07_MODEL_ROOT`, `DATA_PLATFORM_M07_DENSE_PROFILE=none` | location of the pinned `BAAI/bge-m3` files (`scripts/preflight_layer2_models.py`), or disable profile B |
 | `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`, `DATA_PLATFORM_BROKER_MAX_CLIENTS` | worker counts and Redis budget (see above) |
 
-Operator flow after Layer 1 publication (details in
-[management-user-guide.md](management-user-guide.md)): each published manifest runs automatically
-to M04; then start M05 for a cohort of at least two sources ("Layer 2 / Entity Resolution"), then
-M06 ("Kết quả M06"), M07 for documents ("Kết quả M07") and M08 ("Kết quả M08"; judge the MongoDB run
-before the file run).
+Operator flow after Layer 1 publication: each published manifest runs automatically to M04; then
+open the gates on **Điều phối giai đoạn** (`/pipeline/stages`): M05 for a cohort of at least two
+sources, then M06, M07 for documents and M08 (judge the MongoDB run before the file run).
 
-Open `http://127.0.0.1:5173/dashboard` for Layer 1 management. The development server proxies only
-`/api/management` to L5-M01. Dashboard, Connectors, Sources, Assets, Runs, Approvals and Audit use
-real backend projections. Settings remains unavailable. Source detail exposes sanitized config
-history, validation/discovery history, connector-aware metadata trees, candidate review,
-publication/manifest history, handoff and activity. No page load, refresh or polling request starts
-validation, discovery or publication; commands require an explicit allowed action.
+No page load, refresh or polling request starts validation, discovery or publication; commands
+require an explicit allowed action.
 
 For Atlas onboarding, follow [mongodb-atlas-ui-onboarding.md](mongodb-atlas-ui-onboarding.md).
 The UI accepts the credential once, stores only an encrypted server-side reference, and never

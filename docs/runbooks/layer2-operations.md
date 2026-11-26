@@ -40,8 +40,8 @@ Do not put secret values in commands, reports, JSON profiles, or source control.
 | M06 live model | `M06_REAL_MODEL_PROFILE`, `M06_REAL_MODEL_PROFILE_SHA256` |
 | M07 live embedding | `M07_REAL_EMBEDDING_PROFILE`, `M07_REAL_EMBEDDING_PROFILE_SHA256` |
 
-Use the templates in `integration/layer2/config-examples/p5`. The profile files reference secret
-files below their allowed secret root; they must not contain tokens. See `P5-runbook.md` for exact
+Use the templates in `docs/runbooks/config-examples/`. The profile files reference secret
+files below their allowed secret root; they must not contain tokens. See [layer2-model-profiles.md](layer2-model-profiles.md) for exact
 profile validation and real-model smoke commands.
 
 ## 3. Mode A - local fixture demonstration
@@ -67,8 +67,8 @@ to be a safe development environment:
 .venv\Scripts\python.exe scripts\dev_management.py
 ```
 
-Open `http://127.0.0.1:5173/layer2`. The useful M06-M08 routes are `/layer2/semantics`,
-`/layer2/chunks`, `/layer2/reviews`, `/layer2/reviews/<task-id>`, and `/layer2/publication`.
+Open `http://127.0.0.1:5173`. The useful M06-M08 screens are `/pipeline/stages`,
+`/outputs/semantics`, `/outputs/chunks`, `/quality`, `/quality/review` and `/catalog`.
 The UI must display backend readiness/blockers and must not synthesize semantic, chunk, or receipt
 data when a reader is unavailable.
 
@@ -76,7 +76,7 @@ data when a reader is unavailable.
 
 1. Provision the M06 and M07 profile files and secret references.
 2. Run `scripts/preflight_layer2_models.py`; continue only on exit 0.
-3. Run the M06 and M07 smoke tests documented in `P5-runbook.md`.
+3. Run the M06 and M07 smoke tests documented in [layer2-model-profiles.md](layer2-model-profiles.md).
 4. Publish a test-only MongoDB asset or Drive PDF/DOCX/TXT through the normal source/public API.
 5. Create the run through the management/public entrypoint; do not call owner internals or insert
    outputs directly.

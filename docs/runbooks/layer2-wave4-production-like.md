@@ -51,7 +51,10 @@ acknowledgement cannot turn it into a final Layer 3-visible artifact.
 
 ## Reconciliation, retention and recovery
 
-Use the Management Web App **Layer 2 / Platform Health** page. Start with reconciliation dry-run.
+The console shows the result on "Sức khỏe hệ thống" (`/monitoring/health`) but has no buttons for
+these operations: call the gateway (`POST /api/management/v1/layer2/operations/reconciliation`,
+`/operations/backups`, `/operations/backups/{backup_id}/restore-drill`) with the identity headers, an
+`Idempotency-Key` where required and role `OPERATOR`. Start with a reconciliation dry-run.
 The bounded scan detects missing objects, ciphertext checksum mismatch, orphan objects and stuck
 publication. The confirmed operation records sanitized anomaly codes; it does not delete content.
 

@@ -7,7 +7,7 @@ variable; profiles point to a secret file below their declared `secret_root`.
 
 ## 1. Supply and pin configuration
 
-Create operator-owned profile files from `config-examples/p5`, replace every placeholder, and
+Create operator-owned profile files from `config-examples/`, replace every placeholder, and
 calculate each file checksum after the final edit:
 
 ```powershell
