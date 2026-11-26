@@ -175,6 +175,12 @@ def test_supabase_runtime_uses_transaction_pooler_without_changing_migration() -
     assert worker_environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] == "6543"
     assert api_environment["DATA_PLATFORM_DATABASE_POOL_MODE"] == "transaction"
     assert worker_environment["DATA_PLATFORM_DATABASE_POOL_MODE"] == "transaction"
+    # Only the API fans out concurrent reads, so only it gets the larger client pool.
+    assert api_environment["DATA_PLATFORM_DATABASE_POOL_SIZE"] == "8"
+    assert api_environment["DATA_PLATFORM_DATABASE_MAX_OVERFLOW"] == "8"
+    assert "DATA_PLATFORM_DATABASE_POOL_SIZE" not in worker_environment
+    explicit = module._command_environment(api, {**base, "DATA_PLATFORM_DATABASE_POOL_SIZE": "3"})
+    assert explicit["DATA_PLATFORM_DATABASE_POOL_SIZE"] == "3"
 
 
 def test_non_supabase_runtime_keeps_configured_database_endpoint() -> None:

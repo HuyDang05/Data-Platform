@@ -33,6 +33,11 @@ MIGRATION_TIMEOUT_SECONDS = 120
 MAX_LOCAL_WORKER_PROCESSES = 16
 SUPABASE_SESSION_POOLER_PORT = "5432"
 SUPABASE_TRANSACTION_POOLER_PORT = "6543"
+#: One Control Plane screen fans out ~10 concurrent reads, each holding a pooled connection for
+#: seconds; the shared default (2 + 4) starved them (QueuePool TimeoutError -> 500/503 on /health).
+#: Only the API process gets a larger client pool; Supavisor keeps idle client connections cheap.
+API_TRANSACTION_POOL_SIZE = "8"
+API_TRANSACTION_POOL_OVERFLOW = "8"
 LAUNCHER_DATABASE_KEYS = frozenset(
     {
         "DATA_PLATFORM_OPERATIONAL_IDENTITY__HOST",
@@ -176,6 +181,11 @@ def _command_environment(command: tuple[str, ...], base: dict[str, str]) -> dict
     if host.endswith(".pooler.supabase.com") and port == SUPABASE_SESSION_POOLER_PORT:
         environment["DATA_PLATFORM_OPERATIONAL_IDENTITY__PORT"] = SUPABASE_TRANSACTION_POOLER_PORT
         environment["DATA_PLATFORM_DATABASE_POOL_MODE"] = "transaction"
+        if command and command[-1] == "api":
+            environment.setdefault("DATA_PLATFORM_DATABASE_POOL_SIZE", API_TRANSACTION_POOL_SIZE)
+            environment.setdefault(
+                "DATA_PLATFORM_DATABASE_MAX_OVERFLOW", API_TRANSACTION_POOL_OVERFLOW
+            )
     return environment
 
 

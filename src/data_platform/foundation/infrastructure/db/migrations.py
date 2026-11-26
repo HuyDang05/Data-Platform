@@ -55,6 +55,16 @@ class MigrationRunResult:
         }
 
 
+def _existing_tables(connection: Connection, table_names: tuple[str, ...]) -> tuple[str, ...]:
+    """Which of the version tables exist, resolved in a single statement."""
+    columns = ", ".join(f"to_regclass(:t{index}) IS NOT NULL" for index in range(len(table_names)))
+    row = connection.execute(
+        text(f"SELECT {columns}"),
+        {f"t{index}": name for index, name in enumerate(table_names)},
+    ).one()
+    return tuple(name for name, exists in zip(table_names, row, strict=True) if exists)
+
+
 def _read_heads(
     connection: Connection,
     *,
@@ -92,6 +102,10 @@ class SqlMigrationHeadReader:
                 version_table=self._version_table,
                 version_table_schema=self._version_table_schema,
             )
+
+    @property
+    def qualified_table(self) -> str:
+        return f"{self._version_table_schema}.{self._version_table}"
 
 
 class MigrationRunner:
@@ -327,24 +341,32 @@ class SqlLayer3CatalogMigrationHeadReader(SqlMigrationHeadReader):
 
 
 class CombinedMigrationHeadReader:
-    """Return the exact supported heads across independent namespaces."""
+    """Return the exact supported heads across independent namespaces.
+
+    One connection and two statements: ``/health`` runs this inside a 2 s budget, and one
+    connection per namespace (checkout, pre-ping, two queries each) used most of it.
+    """
 
     def __init__(self, engine: Engine) -> None:
-        self._foundation = SqlMigrationHeadReader(engine)
-        self._layer1 = SqlLayer1MigrationHeadReader(engine)
-        self._layer2 = SqlLayer2MigrationHeadReader(engine)
-        self._layer3_curated = SqlLayer3CuratedMigrationHeadReader(engine)
-        # The supported-head set includes the catalog head, so it must be read here too.
-        self._layer3_catalog = SqlLayer3CatalogMigrationHeadReader(engine)
+        self._engine = engine
+        readers = (
+            SqlMigrationHeadReader(engine),
+            SqlLayer1MigrationHeadReader(engine),
+            SqlLayer2MigrationHeadReader(engine),
+            SqlLayer3CuratedMigrationHeadReader(engine),
+            # The supported-head set includes the catalog head, so it must be read here too.
+            SqlLayer3CatalogMigrationHeadReader(engine),
+        )
+        self._tables = tuple(reader.qualified_table for reader in readers)
 
     def read_current_heads(self) -> frozenset[str]:
-        return (
-            self._foundation.read_current_heads()
-            | self._layer1.read_current_heads()
-            | self._layer2.read_current_heads()
-            | self._layer3_curated.read_current_heads()
-            | self._layer3_catalog.read_current_heads()
-        )
+        with self._engine.connect() as connection:
+            existing = _existing_tables(connection, self._tables)
+            if not existing:
+                return frozenset()
+            # Table names are the constants above, never request data.
+            query = " UNION ALL ".join(f"SELECT version_num FROM {name}" for name in existing)  # noqa: S608
+            return frozenset(str(value) for value in connection.execute(text(query)).scalars())
 
 
 class Layer1MigrationRunner(MigrationRunner):
