@@ -227,7 +227,7 @@ export function ProcessingRunsPage() {
               <label className="pr-switch"><button type="button" role="switch" aria-checked={replay} aria-label="Hiển thị lịch sử replay" className={replay ? 'is-on' : ''} onClick={() => setReplay(!replay)}><span /></button>Hiển thị lịch sử replay</label>
             </div>
             <div className="pr-filters__row">
-              <span className="dp-overline">workflow_phase</span>
+              <span className="dp-overline" title="workflow_phase">Giai đoạn workflow</span>
               {PHASES.map(name => {
                 const on = filter.phases.includes(name);
                 return <button key={name} type="button" aria-pressed={on} className={`pr-pill${on ? ' is-on' : ''}`} onClick={() => setPhase(name)}>{on ? <Icon name="check" size={12} strokeWidth={2.5} /> : null}{name}<span>{phaseCount(name)}</span></button>;

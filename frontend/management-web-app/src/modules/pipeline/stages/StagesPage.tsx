@@ -201,7 +201,7 @@ export function StagesPage() {
 
           {!failure ? (
             <div className="sg-tablewrap"><div style={{minWidth: 760}}>
-              <div className="sg-trow sg-trow--head" style={{gridTemplateColumns: gridTemplate}}><span /><span>Nguồn</span><span>run_id</span>{table.heads.map(head => <span key={head}>{head}</span>)}<span>ready</span><span>blocking_reason</span></div>
+              <div className="sg-trow sg-trow--head" style={{gridTemplateColumns: gridTemplate}}><span /><span>Nguồn</span><span>Run</span>{table.heads.map(head => <span key={head}>{head}</span>)}<span>Sẵn sàng</span><span>Lý do chặn</span></div>
               {table.rows.map(row => {
                 const on = chosen.includes(row.runId);
                 return (
@@ -245,13 +245,13 @@ export function StagesPage() {
 
           {tab === 'm05' ? <div className="sg-sub"><div className="sg-sub__title">Tổng hợp M05{stageProgress?.workload_total != null ? ` · workload ${stageProgress.workload_total.toLocaleString('vi-VN')}` : ''}</div>
             <div className="sg-totals">{totals.map(([k, v]) => <div key={k}><b>{v == null ? '—' : v.toLocaleString('vi-VN')}</b><span>{k}</span></div>)}</div>
-            {runProg.some(item => item.note.startsWith('xếp hàng')) ? <span className="pr-muted sg-pad"><code>queued_behind_other_sources</code> — đang xếp hàng sau nguồn khác.</span> : null}
+            {runProg.some(item => item.note.startsWith('xếp hàng')) ? <span className="pr-muted sg-pad">Đang xếp hàng sau nguồn khác (một worker M05 dùng chung).</span> : null}
             <span className="pr-muted sg-pad">M05 chạy trên 1 worker duy nhất (blocking index toàn tổ chức) — các nguồn chạy tuần tự.</span></div> : null}
           {tab === 'm06' && stageProgress ? <div className="sg-three">{([['artifacts_by_kind', stageProgress.artifacts_by_kind], ['artifacts_by_disposition', stageProgress.artifacts_by_disposition], ['artifacts_by_tier', stageProgress.artifacts_by_tier]] as const).map(([title, values]) => (
             <div key={title} className="sg-sub"><div className="sg-sub__title">{title}</div>{distribution(values).map(item => <div key={item.key} className="sg-dist"><span>{item.key}</span><span><span style={{width: `${item.width}%`}} /></span><b>{item.n.toLocaleString('vi-VN')}</b></div>)}{distribution(values).length === 0 ? <p className="pr-muted sg-pad">Chưa có artifact.</p> : null}</div>
           ))}</div> : null}
           {tab === 'm07' && stageProgress ? <div className="sg-sub"><div className="sg-totals">{Object.entries(stageProgress.totals).map(([k, v]) => <div key={k}><b>{v == null ? '—' : v.toLocaleString('vi-VN')}</b><span>{k}</span></div>)}</div>
-            <div className="sg-sets"><div className="sg-sets__row sg-sets__row--head"><span>embedding_set</span><span>vector_count</span><span>dimension</span><span>sealed_at</span></div>
+            <div className="sg-sets"><div className="sg-sets__row sg-sets__row--head"><span>Bộ vector</span><span>Số vector</span><span>Số chiều</span><span>Niêm phong lúc</span></div>
               {Object.entries(stageProgress.embedding_sets).map(([k, item]) => <div key={k} className="sg-sets__row"><span className="pr-mono-md">{k}</span><span>{item.vector_count.toLocaleString('vi-VN')}</span><span>{item.dimension || '—'}</span><span>{item.sealed_at ?? 'chưa niêm phong'}</span></div>)}
               {Object.keys(stageProgress.embedding_sets).length === 0 ? <div className="pr-empty">Chưa có embedding set — bấm "Xây chỉ mục" sau khi M07 hoàn tất.</div> : null}</div></div> : null}
           {tab === 'm08' ? <div className="sg-sub"><div className="sg-sub__title">Các pha M08{phaseIndex != null ? ` · ${Math.min(phaseIndex, 9)}/9 pha` : ''}</div>

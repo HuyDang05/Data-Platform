@@ -58,7 +58,7 @@ function SearchHitRow({hit, mode, max}: {hit: SearchHit; mode: string; max: {lex
       <div className="ck-hit__body">
         <span className="ck-hit__name"><b>{hit.display_name ?? hit.chunk_id}</b><span>dòng {rangeOf(hit.line_range)}</span></span>
         <span className="ck-hit__text">{highlight(hit.text ?? '', hit.matched_terms).map((part, index) => part.hit ? <mark key={index}>{part.t}</mark> : <span key={index}>{part.t}</span>)}</span>
-        <span className="ck-hit__terms"><span>matched_terms</span>{hit.matched_terms.length ? hit.matched_terms.map(term => <code key={term}>{term}</code>) : <code>—</code>}</span>
+        <span className="ck-hit__terms"><span title="matched_terms">Từ khớp</span>{hit.matched_terms.length ? hit.matched_terms.map(term => <code key={term}>{term}</code>) : <code>—</code>}</span>
       </div>
       <div className="ck-hit__score">
         <span><b>{scoreText(hit.score)}</b><i>score</i></span>
@@ -135,7 +135,7 @@ export function ChunksPage() {
           {summary.documents === 0 ? <section className="en-card en-pad"><b>Chưa có chunk</b><span className="pr-muted">Chạy Chunking & Embedding ở Điều phối giai đoạn để có chunk set.</span><Link className="dp-btn dp-btn--sm" to="/pipeline/stages">Điều phối giai đoạn</Link></section> : null}
 
           <div className="ck-top">
-            <section className="en-card" aria-label="Số chunk / tài liệu"><div className="en-card__head"><h2>Số chunk / tài liệu</h2><span>chunks_per_document</span></div>
+            <section className="en-card" aria-label="Số chunk / tài liệu"><div className="en-card__head"><h2>Số chunk / tài liệu</h2></div>
               <div className="ck-hist"><div className="ck-hist__bars">{hist.map(bucket => <div key={bucket.label} className="ck-hist__col"><span>{fmt(bucket.n)}</span><span style={{height: `${Math.round(bucket.n / histMax * 120)}px`}} /></div>)}</div>
                 <div className="ck-hist__axis">{hist.map(bucket => <span key={bucket.label}>{bucket.label}</span>)}</div>
                 <span className="pr-muted">Trục dưới = số chunk của một tài liệu · cột = số tài liệu.</span></div></section>
@@ -168,7 +168,7 @@ export function ChunksPage() {
               {current ? (
                 <>
                   <div className="ck-sethead">
-                    <div className="ck-sethead__top"><h2>{detail?.display_name ?? current.display_name}</h2><span className="pr-muted">chunk_set_id</span><IdChip value={current.chunk_set_id} /><span className="ck-mode">{detail?.input_mode ?? current.input_mode ?? '—'}</span></div>
+                    <div className="ck-sethead__top"><h2>{detail?.display_name ?? current.display_name}</h2><span className="pr-muted">Mã bộ chunk</span><IdChip value={current.chunk_set_id} /><span className="ck-mode">{detail?.input_mode ?? current.input_mode ?? '—'}</span></div>
                     <div className="ck-labels">{([['document_type', labels?.document_type ? [labels.document_type] : []], ['topics', labels?.topics ?? []], ['claims', labels?.claims ?? []], ['policies', labels?.policies ?? []]] as [string, string[]][]).filter(([, items]) => items.length).map(([key, items]) => <div key={key}><span>{key}</span>{items.map(item => <span key={item}>{item}</span>)}</div>)}</div>
                     <div className="ck-roles">{Object.entries(ROLE_GLYPH).map(([role, glyph]) => <span key={role}><span aria-hidden="true" className={`ck-role ck-role--${role.toLowerCase()}`}>{glyph}</span>{role}</span>)}</div>
                   </div>
@@ -178,7 +178,7 @@ export function ChunksPage() {
                     <div className="ck-chunks">
                       {detail.chunks.map(chunk => <ChunkCard key={chunk.chunk_id} chunk={chunk} />)}
                       <div className="ck-excl"><div>Exclusions ({detail.exclusions.length})</div>
-                        <div className="ck-excl__row ck-excl__row--head"><span>line_number</span><span>reason_code</span><span>character_count</span></div>
+                        <div className="ck-excl__row ck-excl__row--head"><span>Dòng</span><span>Lý do</span><span>Số ký tự</span></div>
                         {detail.exclusions.map((item, index) => <div key={`${item.line_number}-${index}`} className="ck-excl__row"><span>{item.line_number}</span><span>{item.reason_code}</span><span>{item.character_count}</span></div>)}
                         {detail.exclusions.length === 0 ? <div className="ck-empty">Không có dòng bị loại</div> : null}
                       </div>
@@ -207,7 +207,7 @@ export function ChunksPage() {
             {result && !searchQuery.isFetching ? (
               <div className="ck-results">
                 <div className="ck-results__head"><span>{result.hits.length} kết quả · <code>{result.mode}</code></span>
-                  {result.unknown_terms.length ? <><span className="ck-unknown">unknown_terms</span>{result.unknown_terms.map(term => <code key={term} title="Không có trong từ vựng của chỉ mục">{term}</code>)}</> : null}</div>
+                  {result.unknown_terms.length ? <><span className="ck-unknown" title="unknown_terms">Từ không có trong chỉ mục</span>{result.unknown_terms.map(term => <code key={term} title="Không có trong từ vựng của chỉ mục">{term}</code>)}</> : null}</div>
                 {result.hits.map(hit => <SearchHitRow key={hit.chunk_id} hit={hit} mode={result.mode} max={maxima} />)}
                 {result.hits.length === 0 ? <div className="ck-empty">Không có chunk nào khớp truy vấn</div> : null}
               </div>

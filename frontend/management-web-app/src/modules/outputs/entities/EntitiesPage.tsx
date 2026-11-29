@@ -96,9 +96,9 @@ export function EntitiesPage() {
           </div>
 
           <div className="en-charts">
-            <section className="en-card" aria-label="Quan hệ theo loại"><div className="en-card__head"><h2>Quan hệ theo loại</h2><span>relations_by_type</span></div>
+            <section className="en-card" aria-label="Quan hệ theo loại"><div className="en-card__head"><h2>Quan hệ theo loại</h2></div>
               <div className="en-bars">{relations.map(item => <div key={item.key} className="en-bar"><span title={item.key}>{RELATION_LABEL[item.key] ?? item.key}</span><span className="sg-bar__track"><span style={{width: `${item.width}%`}} /></span><b>{fmt(item.n)}</b></div>)}{relations.length === 0 ? <p className="pr-muted">Chưa có quan hệ.</p> : null}</div></section>
-            <section className="en-card" aria-label="Quyết định theo vùng"><div className="en-card__head"><h2>Quyết định theo vùng</h2><span>decisions_by_zone</span></div>
+            <section className="en-card" aria-label="Quyết định theo vùng"><div className="en-card__head"><h2>Quyết định theo vùng</h2></div>
               <div className="en-bars">
                 <div role="img" aria-label={zones.map(([zone, n]) => `${ZONES[zone]?.label ?? zone} ${n}`).join(', ') || 'Chưa có quyết định'} className="pr-steps__bar" style={{height: 12}}>{zones.map(([zone, n]) => <span key={zone} title={`${ZONES[zone]?.label ?? zone}: ${n}`} className="pr-seg" style={{flex: `${n} 0 0`, background: ZONES[zone]?.color ?? 'var(--color-neutral-fg)'}} />)}</div>
                 <div className="en-legend">{zones.map(([zone, n]) => <span key={zone}><span aria-hidden="true" style={{background: ZONES[zone]?.color}} />{ZONES[zone]?.label ?? zone} <b>{fmt(n)}</b>{zoneTotal ? ` (${Math.round(n / zoneTotal * 100)}%)` : ''}</span>)}</div>

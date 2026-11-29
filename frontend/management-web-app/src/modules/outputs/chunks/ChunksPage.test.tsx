@@ -87,7 +87,7 @@ describe('Chunks page', () => {
     fireEvent.keyDown(box, {key: 'Enter'});
     const section = screen.getByRole('region', {name: 'Tìm kiếm minh họa'});
     expect(await within(section).findByText('bluetooth')).toBeInTheDocument();
-    expect(within(section).getByText('unknown_terms')).toBeInTheDocument();
+    expect(within(section).getByText('Từ không có trong chỉ mục')).toBeInTheDocument();
     expect(section.querySelectorAll('mark').length).toBe(2);
     expect(urls.some(url => url.includes('/search') && url.includes('mode=LEXICAL') && url.includes('limit=10'))).toBe(true);
   });

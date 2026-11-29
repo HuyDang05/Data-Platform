@@ -24,6 +24,15 @@ function CopyCommand() {
   return <button type="button" className="dp-btn dp-btn--sm" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={13} />{copied ? 'Đã sao chép' : 'Sao chép'}</button>;
 }
 
+/** Ingestion (M02) and extraction (M03) route codes in plain words; the code stays visible underneath. */
+const ROUTE_LABEL: Record<string, string> = {
+  MONGODB_ATLAS: 'MongoDB Atlas', POSTGRESQL: 'PostgreSQL', REST_OPENAPI: 'REST / OpenAPI', MCP: 'MCP',
+  GOOGLE_DRIVE_PUBLISHED_PDF_TEXT: 'PDF có lớp chữ (Google Drive)', GOOGLE_DRIVE_PUBLISHED_DOCX: 'Word DOCX (Google Drive)',
+  GOOGLE_DRIVE_PUBLISHED_TXT_UTF8: 'Văn bản TXT UTF-8 (Google Drive)', PDF_SCANNED_OR_IMAGE_ONLY_OCR: 'PDF scan / chỉ có ảnh (cần OCR)',
+  PDF_MIXED_TEXT_AND_OCR: 'PDF lẫn chữ và ảnh', IMAGE_EXTRACTION: 'Trích xuất từ ảnh', GOOGLE_NATIVE_DOCUMENT: 'Tài liệu Google gốc (Docs/Sheets)',
+  CSV: 'Tệp CSV', SHAREPOINT: 'SharePoint', S3: 'Amazon S3 / tương thích S3', UNKNOWN_BINARY: 'Tệp nhị phân không rõ loại',
+};
+
 function Card({title, label, extra, children}: {title: string; label?: string; extra?: string; children: React.ReactNode}) {
   return (
     <section className="pl-card" aria-label={label ?? title}>
@@ -174,7 +183,7 @@ export function PipelinePage() {
                 <div key={group.code} className="pl-capgroup" style={{borderTop: index ? '1px solid var(--color-border)' : undefined}}>
                   <span className="pl-caphead"><b>{group.code}</b><span className="dp-overline">{group.title}</span></span>
                   {group.rows.map(row => (
-                    <div key={row.name} className="pl-caprow"><span>{row.name}</span><StatusBadge code={row.status} label={capabilityLabel(row.status)} variant={row.status === 'IMPLEMENTED' ? 'success' : 'neutral'} size="sm" /></div>
+                    <div key={row.name} className="pl-caprow"><span className="pl-capname"><b>{ROUTE_LABEL[row.name] ?? row.name.toLowerCase().replace(/_/g, ' ')}</b><code>{row.name}</code></span><StatusBadge code={row.status} label={capabilityLabel(row.status)} variant={row.status === 'IMPLEMENTED' ? 'success' : 'neutral'} size="sm" /></div>
                   ))}
                 </div>
               ))}
