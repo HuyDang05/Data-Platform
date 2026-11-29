@@ -272,6 +272,7 @@ from data_platform.layer5.management_gateway.application import (
     Layer3OperationsFacade,
 )
 from data_platform.layer5.management_gateway.governance_view import GovernancePolicyFacade
+from data_platform.layer5.management_gateway.identity import ManagementIdentityMiddleware
 from data_platform.layer5.management_gateway.knowledge_proxy import (
     KnowledgeGatewayBridge,
     KnowledgeGatewayConfig,
@@ -1679,6 +1680,7 @@ def build_runtime(
         manifest_reader=m08_manifest_reader,
         manifest_feed=m08_manifest_feed,
         layer2_readers=Layer2Readers.from_layer2(layer2),
+        source_provenance=layer1.asset_provenance,
     )
     layer3 = layer3_runtime.composition
     health = GetHealth(
@@ -1753,6 +1755,7 @@ def _unified_access(runtime: RuntimeContainer) -> tuple[Any, Any | None]:
         layer3.composition,
         settings.layer4_access_policy_file,
         query_preparation=preparation,
+        audit_journal=settings.layer4_audit_journal_file,
     )
     return (
         build_unified_access_runtime(
@@ -1893,6 +1896,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
             lineage_reader=runtime.layer3.metadata_lineage.read_lineage,
         )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
+    # Opt-in server-owned identity for /api/management/v1 (local_token mode).
+    app.add_middleware(ManagementIdentityMiddleware, settings=runtime.settings)
     app.include_router(create_management_router())
     if runtime.layer2_quality is not None:
         app.add_middleware(TrustedPrincipalMiddleware, settings=runtime.settings)

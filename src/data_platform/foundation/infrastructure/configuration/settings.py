@@ -186,6 +186,8 @@ class EnvironmentConfiguration(BaseSettings):
     layer4_unified_access_scopes: tuple[str, ...] = ()
     # L4-M08 owner-authored policy file (versioned with the code; see config/layer4).
     layer4_access_policy_file: Path = Path("config/layer4/access-policy.json")
+    # Append-only journal of the safe Layer 4 audit projection (survives restarts; None: log only).
+    layer4_audit_journal_file: Path | None = Path(".runtime/audit/layer4-knowledge-access.jsonl")
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
     m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
@@ -206,6 +208,16 @@ class EnvironmentConfiguration(BaseSettings):
     management_roles: frozenset[
         Literal["REVIEWER", "OPERATOR", "DATA_STEWARD", "SECURITY_ADMIN"]
     ] = frozenset({"REVIEWER", "OPERATOR"})
+    # /api/management/v1 identity. "development_headers" trusts X-Principal-ID / X-Roles /
+    # X-Organization-ID from the client (safe only on 127.0.0.1). "local_token" requires the
+    # local bearer token (dev_token_file) and makes the identity server-owned: the principal is
+    # replaced and X-Roles may only narrow ``management_v1_roles`` (an admin role grants all).
+    management_identity_mode: Literal["development_headers", "local_token"] = "development_headers"
+    management_v1_principal_id: str = Field(
+        default="local-operator", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:@-]+$"
+    )
+    management_v1_roles: tuple[str, ...] = ("PLATFORM_ADMIN",)
+    management_v1_organization_ids: tuple[str, ...] = ()
 
     @property
     def google_drive_runtime_enabled(self) -> bool:

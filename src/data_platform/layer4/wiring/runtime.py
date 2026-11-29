@@ -10,7 +10,11 @@ development adapters (bounded window; safe structured log) until their owners pu
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+import os
+import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -114,13 +118,58 @@ _SAFE_AUDIT_FIELDS = frozenset(
 class SafeLogAudit:
     """Acknowledged audit as a structured log line of the safe audit projection only.
 
-    The newest ``capacity`` safe projections also stay in a bounded in-process ring so the
-    Layer 5 audit explorer can show Layer 4 access events; the ring is lost on restart and is
-    never the system of record (the log line is).
+    The newest ``capacity`` safe projections also stay in a bounded ring so the Layer 5 audit
+    explorer can show Layer 4 access events. With a ``journal`` file every safe projection is
+    also appended there (one JSON line, flushed before the request is acknowledged) and the
+    ring is reloaded from it at start, so the history survives a restart. The journal holds
+    exactly the safe projection (no question text, values or evidence) and is compacted to
+    the newest ``capacity`` lines once it outgrows ``journal_max_bytes``.
     """
 
-    def __init__(self, capacity: int = 500) -> None:
+    def __init__(
+        self,
+        capacity: int = 500,
+        *,
+        journal: Path | None = None,
+        journal_max_bytes: int = 5 * 1024 * 1024,
+    ) -> None:
         self._recent: deque[dict[str, Any]] = deque(maxlen=capacity)
+        self._journal = journal
+        self._journal_max_bytes = journal_max_bytes
+        self._lock = threading.Lock()
+        if journal is not None:
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            self._recent.extend(self._load(journal))
+
+    def _load(self, journal: Path) -> list[dict[str, Any]]:
+        if not journal.is_file():
+            return []
+        items: list[dict[str, Any]] = []
+        for line in journal.read_text(encoding="utf-8").splitlines():
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue  # a torn last line after a crash is skipped, never fatal
+            if isinstance(value, dict):
+                items.append({k: v for k, v in value.items() if k in _SAFE_AUDIT_FIELDS})
+        return items
+
+    def _record(self, projection: dict[str, Any]) -> None:
+        # One lock for the ring and the journal: compaction iterates the ring.
+        with self._lock:
+            self._recent.append(projection)
+            if self._journal is None:
+                return
+            with self._journal.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(projection, separators=(",", ":"), sort_keys=True) + "\n")
+                stream.flush()
+            if self._journal.stat().st_size > self._journal_max_bytes:
+                lines = [
+                    json.dumps(item, separators=(",", ":"), sort_keys=True) for item in self._recent
+                ]
+                temporary = self._journal.with_suffix(".tmp")
+                temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                os.replace(temporary, self._journal)
 
     async def append_and_acknowledge(self, event: KnowledgeAccessAuditMetadataV1) -> None:
         LOGGER.info(
@@ -129,11 +178,15 @@ class SafeLogAudit:
                 include=set(_SAFE_AUDIT_FIELDS - {"modalities", "duration_ms", "occurred_at"})
             ),
         )
-        self._recent.append(event.model_dump(mode="json", include=set(_SAFE_AUDIT_FIELDS)))
+        projection = event.model_dump(mode="json", include=set(_SAFE_AUDIT_FIELDS))
+        # Acknowledged only after the journal line is flushed (a failure fails the request).
+        await asyncio.to_thread(self._record, projection)
 
     def recent(self, organization_id: str, limit: int = 200) -> list[dict[str, Any]]:
         """Newest-first safe audit projections of one organization (in-process only)."""
-        items = [item for item in self._recent if item.get("organization_id") == organization_id]
+        with self._lock:
+            snapshot = list(self._recent)
+        items = [item for item in snapshot if item.get("organization_id") == organization_id]
         return list(reversed(items))[: max(0, limit)]
 
 
@@ -145,7 +198,11 @@ class Layer4Wiring:
 
 
 def build_layer4_dependencies(
-    layer3_composition: Any, policy_file: Path, query_preparation: Any | None = None
+    layer3_composition: Any,
+    policy_file: Path,
+    query_preparation: Any | None = None,
+    *,
+    audit_journal: Path | None = None,
 ) -> Layer4Wiring:
     """Wire M01 over a composed Layer 3 runtime (``Layer3Runtime.composition``).
 
@@ -199,7 +256,7 @@ def build_layer4_dependencies(
             StructuredBranch(structured), LineageBranch(authority), semantic, graph
         ),
         composer=M07ComposerPort(build_context_evidence_composer(enabled=True)),
-        audit=SafeLogAudit(),
+        audit=SafeLogAudit(journal=audit_journal),
         runtime=SystemRuntime(),
     )
     ready = ReadinessRecord(True, "1.0", CHECKPOINT)
