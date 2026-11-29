@@ -13,6 +13,7 @@ import {
   adjacent, ANCHOR_KINDS, COMPLETENESS_TONE, defaultAnchor, DIRECTIONS, KIND_COLOR, layerOf, layout, linksOf, MAX_DEPTH, mergeTraces, NODE_H, NODE_W, shortId, STATE_TONE, STATUS_TEXT,
   type Direction, type TraceParams,
 } from './lineageModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';

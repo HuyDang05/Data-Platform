@@ -15,6 +15,7 @@ import {
   appendSamples, capabilityOf, CODE_MESSAGE, codeTone, EMPTY_SAMPLES, HEALTH_TONE, KPI_DEFS, kpiValue, MODES, REASONS, RESULT_NOTE, RESULT_TONE, sparkPoints, SPARK, storeEntries,
   type ResyncMode, type Samples,
 } from './storageModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
@@ -109,7 +110,7 @@ export function StoragePage() {
           })}</div>
 
           <div className="sg-bottom">
-            <section className="en-card" aria-label="Mã lỗi an toàn"><div className="en-card__head"><h2>Mã lỗi an toàn</h2><span>safe_error_codes</span></div>
+            <section className="en-card" aria-label="Mã lỗi an toàn"><div className="en-card__head"><h2>Mã lỗi an toàn</h2></div>
               {status.safe_error_codes.map(code => <div key={code} className="sg-code"><span className={`sg-code__tag sg-code__tag--${codeTone(code)}`}>{code}</span><span>{CODE_MESSAGE[code] ?? 'Mã lỗi an toàn do Layer 3 báo cáo; xem Audit để biết chi tiết.'}</span></div>)}
               {status.safe_error_codes.length === 0 ? <div className="en-pad"><span className="pr-muted">Layer 3 không báo mã lỗi nào.</span></div> : null}
             </section>

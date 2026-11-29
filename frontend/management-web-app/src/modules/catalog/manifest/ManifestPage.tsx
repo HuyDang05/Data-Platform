@@ -9,6 +9,7 @@ import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
 import {assetsOf, colorOf, filterEntries, fmt, manifestQueries, projection, sankey, sealRows, shortHash, sizeText} from './manifestModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
@@ -121,13 +122,13 @@ export function ManifestPage() {
             <div className="mf-om">
               <section className="en-card" aria-label="Omission"><div className="en-card__head"><h2>Omission</h2></div>
                 <div className="mf-om__sum"><b>{fmt(manifest.omissions.count)}</b><span>entry không được materialize sang Layer 3</span></div>
-                <div className="mf-om__reasons"><span className="qd-lbl">by_reason</span>{Object.entries(manifest.omissions.by_reason).map(([key, n]) => (
+                <div className="mf-om__reasons"><span className="qd-lbl">Theo lý do</span>{Object.entries(manifest.omissions.by_reason).map(([key, n]) => (
                   <div key={key}><span>{key}</span><span className="sg-bar__track"><span style={{width: `${Math.round(n / Math.max(1, manifest.omissions.count) * 100)}%`}} /></span><b>{n}</b></div>
                 ))}{manifest.omissions.count === 0 ? <span className="pr-muted">Không có omission.</span> : null}</div>
               </section>
               {manifest.omissions.items.length ? (
                 <section className="en-card" aria-label="Chi tiết omission"><div className="en-scroll"><div className="mf-omrows">
-                  <div className="mf-orow mf-orow--head"><span>group_kind</span><span>target_id</span><span>reason_code</span></div>
+                  <div className="mf-orow mf-orow--head"><span>Nhóm</span><span>Đối tượng</span><span>Lý do</span></div>
                   {manifest.omissions.items.map((item, index) => <div key={`${item.target_id}-${index}`} className="mf-orow"><span>{item.group_kind}</span><IdChip value={item.target_id} /><span>{item.reason_code}</span></div>)}
                   {manifest.omissions.count > manifest.omissions.items.length ? <div className="mf-erow__foot">Hiển thị {manifest.omissions.items.length} / {fmt(manifest.omissions.count)} (backend giới hạn 100 dòng)</div> : null}
                 </div></div></section>

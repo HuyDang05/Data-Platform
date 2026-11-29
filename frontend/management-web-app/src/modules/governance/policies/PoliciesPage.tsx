@@ -13,6 +13,7 @@ import {
   accessDocs, ENFORCEMENT, genericDoc, GROUPS, headOf, listItems, nameOf, STATE_TONE,
   type Cell, type PolicyDoc, type PolicyKey, type Section,
 } from './policiesModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import './policies.css';

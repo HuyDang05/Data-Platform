@@ -13,6 +13,7 @@ import {
   actorOf, applyFilters, barsOf, EMPTY_FILTERS, initials, LAYERS, optionsOf, outcomeTone, PAGE_SIZE, presetOf, PRESETS, rangeText, ROW_LIMIT, shortId, SOURCE_NAME, SOURCE_STATE, toCsv, TONE_COLOR, TONE_LABEL, traceOf, verbOf, whenText,
   type AuditEvent, type Filters, type Preset,
 } from './auditModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import './audit.css';

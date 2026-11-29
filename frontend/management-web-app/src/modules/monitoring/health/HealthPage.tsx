@@ -100,7 +100,7 @@ export function HealthPage() {
                         <polyline points={spark.points} fill="none" stroke={tone} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
                         {spark.last ? <circle cx={spark.last.x} cy={spark.last.y} r="3" fill={tone} /> : null}
                       </svg></div>
-                    {item.key === 'migration' && data ? <div className="hl-heads"><span className="hl-sub">supported_migration_heads</span><div>{data.application.supported_migration_heads.map(head => <span key={head} className="pr-chip">{head}</span>)}</div></div> : null}
+                    {item.key === 'migration' && data ? <div className="hl-heads"><span className="hl-sub" title="supported_migration_heads">Migration head được hỗ trợ</span><div>{data.application.supported_migration_heads.map(head => <span key={head} className="pr-chip">{head}</span>)}</div></div> : null}
                     {check.error_code ? <span className="hl-err">{check.error_code}</span> : null}
                     <span className="hl-sub">{values.length} lần đo gần nhất · lưu phía client</span>
                   </div>
@@ -120,7 +120,7 @@ export function HealthPage() {
                 <div key={id} className="hl-mod">
                   <span className="hl-mod__name"><b>{id.replace(/^L2-/, '')}</b><span>{module.display_name ?? id}</span></span>
                   <StatusBadge code={module.runtime_status} label={STATE_LABEL[module.runtime_status] ?? module.runtime_status} size="sm" />
-                  <span className="hl-mod__flags"><span><i>configured</i><b>{String(Boolean(module.configured))}</b></span><span><i>worker_ready</i><b>{String(Boolean(module.worker_ready))}</b></span></span>
+                  <span className="hl-mod__flags"><span title="configured"><i>Đã cấu hình</i><b>{module.configured ? 'Có' : 'Không'}</b></span><span title="worker_ready"><i>Worker sẵn sàng</i><b>{module.worker_ready ? 'Có' : 'Không'}</b></span></span>
                   {module.blocking_reason || module.required_action ? (
                     <div className="hl-block">
                       <span><i>blocking_reason</i><br />{module.blocking_reason ?? '—'}</span>
@@ -158,7 +158,7 @@ export function HealthPage() {
           <div className="hl-card__head"><h2>Layer 3</h2>{l3 ? <StatusBadge code={l3.capability} label={STATE_LABEL[l3.capability] ?? l3.capability} size="sm" /> : null}</div>
           {fails.l3 ? <Off failure={fails.l3} title="Layer 3 chưa bật" /> : !l3 ? <Skeleton /> : (
             <div className="hl-l3">
-              <div><span className="hl-sub">store_health</span><div className="hl-stores">{Object.entries(l3.store_health).map(([store, state]) => <div key={store}><span className="pr-mono-md">{store}</span><StatusBadge code={state} size="sm" /></div>)}</div></div>
+              <div><span className="hl-sub" title="store_health">Tình trạng các store</span><div className="hl-stores">{Object.entries(l3.store_health).map(([store, state]) => <div key={store}><span className="pr-mono-md">{store}</span><StatusBadge code={state} size="sm" /></div>)}</div></div>
               <div className="hl-grid4">
                 <Row k="queue_depth" v={<span className="pr-mono-md">{l3.queue_depth}</span>} />
                 <Row k="retryable_jobs" v={<span className="pr-mono-md">{l3.retryable_jobs}</span>} />
@@ -166,7 +166,7 @@ export function HealthPage() {
                 <Row k="publish → receipt" v={<span className="pr-mono-md">{lagText(l3.publish_to_receipt_lag_ms)}</span>} />
                 <Row k="publish → current" v={<span className="pr-mono-md">{lagText(l3.publish_to_current_lag_ms)}</span>} />
               </div>
-              <div><span className="hl-sub">safe_error_codes</span><div className="hl-chips">{l3.safe_error_codes.length ? l3.safe_error_codes.map(code => <span key={code} className="pr-chip">{code}</span>) : <span className="pr-dash">Không có</span>}</div></div>
+              <div><span className="hl-sub" title="safe_error_codes">Mã lỗi gần đây</span><div className="hl-chips">{l3.safe_error_codes.length ? l3.safe_error_codes.map(code => <span key={code} className="pr-chip">{code}</span>) : <span className="pr-dash">Không có</span>}</div></div>
             </div>
           )}
         </section>

@@ -10,6 +10,7 @@ import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
 import {layer3Summary} from '../../../shared/api/layer3Summary';
 import {catalogQueries, fmt, GATE_TONE, groupSlices, groupTotal, history, layer3Chip, monogram, scopeName, scoreText, when} from './catalogModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
