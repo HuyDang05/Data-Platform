@@ -22,6 +22,11 @@ export interface SessionIdentity {
   organizationId: string;
   principalId: string;
   roles: readonly string[];
+  /**
+   * Local bearer token for a gateway in `local_token` mode (sent as `Authorization`). The gateway
+   * then owns the identity: it replaces the principal and only lets `X-Roles` narrow its roles.
+   */
+  accessToken?: string;
 }
 
 export const DEFAULT_SESSION: SessionIdentity = Object.freeze({
@@ -66,6 +71,7 @@ function isIdentity(value: unknown): value is SessionIdentity {
     typeof candidate.organizationId === 'string' && candidate.organizationId.trim() !== ''
     && typeof candidate.principalId === 'string' && candidate.principalId.trim() !== ''
     && Array.isArray(candidate.roles) && candidate.roles.every(role => typeof role === 'string')
+    && (candidate.accessToken === undefined || typeof candidate.accessToken === 'string')
   );
 }
 
@@ -89,10 +95,12 @@ export function getSession(): SessionIdentity {
 
 export function setSession(next: SessionIdentity): void {
   const roles = [...new Set(next.roles.map(role => role.trim()).filter(Boolean))];
+  const accessToken = next.accessToken?.trim();
   current = {
     organizationId: next.organizationId.trim() || DEFAULT_SESSION.organizationId,
     principalId: next.principalId.trim() || DEFAULT_SESSION.principalId,
     roles: roles.length > 0 ? roles : DEFAULT_SESSION.roles,
+    ...(accessToken ? {accessToken} : {}),
   };
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(current));
@@ -118,5 +126,6 @@ export function identityHeaders(roles?: readonly string[]): Record<string, strin
     'X-Organization-ID': session.organizationId,
     'X-Principal-ID': session.principalId,
     'X-Roles': (roles && roles.length > 0 ? roles : session.roles).join(','),
+    ...(session.accessToken ? {Authorization: `Bearer ${session.accessToken}`} : {}),
   };
 }

@@ -87,6 +87,15 @@ describe('session and helpers', () => {
     expect(identityHeaders(['DATA_STEWARD'])['X-Roles']).toBe('DATA_STEWARD');
   });
 
+  it('sends the access token as a bearer credential only when one is set', () => {
+    setSession({organizationId: 'org', principalId: 'p', roles: ['OPERATOR'], accessToken: ' secret '});
+    expect(getSession().accessToken).toBe('secret');
+    expect(identityHeaders().Authorization).toBe('Bearer secret');
+    setSession({organizationId: 'org', principalId: 'p', roles: ['OPERATOR'], accessToken: '  '});
+    expect(getSession().accessToken).toBeUndefined();
+    expect(identityHeaders().Authorization).toBeUndefined();
+  });
+
   it('classifies statuses and builds urls', () => {
     expect(classify(404, 'MANAGEMENT_NOT_FOUND')).toBe('not-found');
     expect(classify(409, 'M03-STALE-CANDIDATE')).toBe('conflict');

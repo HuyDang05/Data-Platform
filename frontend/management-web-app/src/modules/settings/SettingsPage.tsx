@@ -56,6 +56,7 @@ const DEPENDENCIES = [
 interface Draft extends UiPreferences {
   principalId: string;
   roles: readonly string[];
+  accessToken: string;
 }
 
 function sameRoles(left: readonly string[], right: readonly string[]) {
@@ -67,7 +68,7 @@ export function SettingsPage() {
   const {preference, setPreference} = useTheme();
   const health = useQuery(queries.health());
 
-  const [saved, setSaved] = useState<Draft>(() => ({...getPreferences(), principalId: session.principalId, roles: session.roles}));
+  const [saved, setSaved] = useState<Draft>(() => ({...getPreferences(), principalId: session.principalId, roles: session.roles, accessToken: session.accessToken ?? ''}));
   const [savedTheme, setSavedTheme] = useState<ThemePreference>(preference);
   const [draft, setDraft] = useState<Draft>(saved);
   const [justSaved, setJustSaved] = useState(false);
@@ -76,7 +77,7 @@ export function SettingsPage() {
   const dirty = draft.density !== saved.density || draft.runningSeconds !== saved.runningSeconds
     || draft.progressSeconds !== saved.progressSeconds || draft.staticSeconds !== saved.staticSeconds
     || draft.pauseWhenHidden !== saved.pauseWhenHidden || draft.principalId !== saved.principalId
-    || !sameRoles(draft.roles, saved.roles) || preference !== savedTheme;
+    || !sameRoles(draft.roles, saved.roles) || draft.accessToken !== saved.accessToken || preference !== savedTheme;
 
   const patch = (next: Partial<Draft>) => { setDraft(current => ({...current, ...next})); setJustSaved(false); };
   const toggleRole = (role: string) => patch({
@@ -88,8 +89,8 @@ export function SettingsPage() {
   const save = () => {
     if (noRoles || principalBlank) return;
     setPreferences({density: draft.density, runningSeconds: draft.runningSeconds, progressSeconds: draft.progressSeconds, staticSeconds: draft.staticSeconds, pauseWhenHidden: draft.pauseWhenHidden});
-    if (draft.principalId !== saved.principalId || !sameRoles(draft.roles, saved.roles)) {
-      update({organizationId: session.organizationId, principalId: draft.principalId.trim(), roles: draft.roles});
+    if (draft.principalId !== saved.principalId || !sameRoles(draft.roles, saved.roles) || draft.accessToken !== saved.accessToken) {
+      update({organizationId: session.organizationId, principalId: draft.principalId.trim(), roles: draft.roles, accessToken: draft.accessToken});
     }
     setSaved(draft);
     setSavedTheme(preference);
@@ -181,10 +182,16 @@ export function SettingsPage() {
           <Card id="session" title="Ngữ cảnh phiên" description="Danh tính và quyền mà console gửi kèm mỗi lệnh gọi Management API.">
             <div role="note" className="st__note">
               <Icon name="tri" size={16} />
-              <span><b>Môi trường development:</b> danh tính được gửi bằng header <code>X-Organization-ID</code>, <code>X-Principal-ID</code>, <code>X-Roles</code>; chưa có OIDC. Lưu thay đổi sẽ tải lại mọi dữ liệu theo danh tính mới.</span>
+              <span><b>Môi trường development:</b> danh tính được gửi bằng header <code>X-Organization-ID</code>, <code>X-Principal-ID</code>, <code>X-Roles</code>; chưa có OIDC. Khi gateway bật chế độ <code>local_token</code>, cần nhập access token: máy chủ sẽ quyết định principal và chỉ cho phép thu hẹp vai trò. Lưu thay đổi sẽ tải lại mọi dữ liệu theo danh tính mới.</span>
             </div>
             <Field label="Organization ID" hint="Chỉ đọc">
               <div className="st__input st__input--readonly st__mono"><span style={{flex: 1}}>{session.organizationId}</span><Icon name="lock" size={14} /></div>
+            </Field>
+            <Field label="Access token" hint="Authorization: Bearer (chế độ local_token)" htmlFor="st-token">
+              <div className="st__stack st__stack--tight">
+                <input id="st-token" type="password" autoComplete="off" className="st__input st__mono" value={draft.accessToken} placeholder="Để trống ở chế độ development_headers" onChange={event => patch({accessToken: event.target.value})} />
+                <span className="st__help">Token cục bộ của API (file <code>dev_token_file</code>); chỉ lưu trên trình duyệt này.</span>
+              </div>
             </Field>
             <Field label="Principal" hint="Giá trị X-Principal-ID" htmlFor="st-principal">
               <div className="st__stack st__stack--tight">
