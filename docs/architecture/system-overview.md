@@ -209,8 +209,11 @@ the browser.
 talks only to the gateway; Layer 4 is reached through the gateway's `/knowledge/*` bridge. Screens,
 routes and operator flow: [runbooks/management-user-guide.md](../runbooks/management-user-guide.md).
 Screen to API mapping and every known deviation:
-[design/layer5/INTEGRATION.md](../design/layer5/INTEGRATION.md). Identity is still the development
-header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`); there is no OIDC.
+[design/layer5/INTEGRATION.md](../design/layer5/INTEGRATION.md). Identity defaults to the
+development header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`, trusted only because the
+API binds to 127.0.0.1); `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=local_token` makes it server-owned:
+every `/api/management/v1` call needs the local bearer token (entered in Settings), the principal is
+replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`. There is no OIDC.
 
 ## 8. Known gaps
 
@@ -223,7 +226,19 @@ header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`); there is no OIDC.
 * M08: EDIT/REWORK review actions, revoke, legal hold and retention are out of scope.
 * The path "approve review items → re-run M08 → manifest v2 → Layer 3 → Layer 4" has not yet been
   exercised on the real system.
-* Lineage is PARTIAL because Layer 1 source references are unresolved; audit has no Layer 3 source and
-  the Layer 4 audit is an in-process ring (lost on restart).
-* Repository gate: branch coverage is about 81 % against the configured 85 %, and mypy findings remain
-  in `entity_resolution/*` and `layer2_capabilities.py`.
+* Lineage sources: L3-M04 records source references as UNRESOLVED at planning and the periodic
+  `layer3.m04.resolve-sources.v1` task (every 5 min) resolves them through Layer 1's published-asset
+  provenance (connector, data kind, source and manifest identity), after which the source nodes are
+  VERIFIED. Evidence pointers still carry no page locator for document chunks.
+* Audit: there is no Layer 3 source in the audit explorer. The Layer 4 access audit is a log line
+  plus an append-only journal of the safe projection (`.runtime/audit/layer4-knowledge-access.jsonl`,
+  `DATA_PLATFORM_LAYER4_AUDIT_JOURNAL_FILE`) that reloads the explorer's ring after a restart; it is
+  not a tamper-proof store.
+* Layer 1 read references expire after 24 h by design; "Process manifest" on an expired manifest
+  issues a fresh reference (`publication_event`), so a late run needs that action, not a new publish.
+* Repository gate: line coverage is about 86 %, branch coverage about 62 %, combined about 82 %
+  against the configured 85 %. ruff, format, mypy, architecture and contract checks pass and pytest is
+  green.
+* A fresh run needs the Layer 4 policy scopes updated: `scripts/sync_layer4_policy_scopes.py --apply`
+  writes the scopes Layer 3 serves and raises the revision ([runbooks/fresh-run.md](../runbooks/fresh-run.md));
+  the reset script covers Layers 1-3 and the graph.

@@ -835,3 +835,17 @@ Phản hồi khi dùng thật (7 ảnh). Nguyên tắc chung: màn chính hiển
 | Khác | Nhãn snake_case trên màn chính (Chunks, Entities, Stages, Health, Manifest, Storage, Processing runs, Report). | Đổi sang tiếng Việt, mã trong tooltip. Cột "Lý do" của đơn vị trong báo cáo được xuống dòng. |
 
 Không đổi API hay dữ liệu. Mã kỹ thuật trong drawer/khối "Chi tiết kỹ thuật" (correlation_id, decision_id, checksum…) giữ nguyên có chủ đích.
+
+Bổ sung sau khi chụp màn hình từng trang trên hệ thống thật (§42 lúc đầu chỉ rà bằng đọc code):
+
+| Chỗ | Lỗi | Sửa |
+|---|---|---|
+| Tổng quan hệ thống | Nửa dưới trang mất style: Vite dev server giữ bản `overview.css` bị cắt cụt (4.094/11.561 ký tự), file trên đĩa vẫn đúng. | Cập nhật mtime để Vite đọc lại. Nếu gặp lại: lưu lại file hoặc khởi động lại Vite. |
+| Tổng quan | Ô "Nguồn", "Quality gate" bị cắt chữ. | "2/15 connector"; nhãn gate ngắn (Đạt / Cần duyệt), mã đầy đủ ở tooltip. |
+| Ngữ nghĩa | Chú giải tier chữ chồng lên nhau (lỗi do đợt sửa trước); nhãn biểu đồ cột bị "…". | Sửa cấu trúc chú giải; nhãn cột xuống dòng. |
+| Pipeline | Tên module trong sơ đồ và bảng bị cắt. | Cỡ chữ gọn, tên ngắn "Chunking", "Chất lượng", "Manifest L3"; bảng cho xuống dòng. |
+| Điều phối giai đoạn | Tiêu đề cột đè nhau, "Lý do chặn" bị che. | Cột cố định theo tỷ lệ, tiêu đề được xuống dòng. |
+| Review | Phím tắt trên nút APPROVE là ô trắng trơn. | Đặt màu chữ cho `kbd`. |
+| Asset, Nguồn, Cảnh báo | Cột cuối bị tràn ra ngoài ở màn 1440. | Thu cột. |
+| Thực thể | Mã `ZONE:REASON` tràn khỏi thẻ; `NEEDS_REVIEW` không có nhãn. | `reasonLabel()`, thêm nhãn "Cần duyệt". |
+| Policy Center | `pr-note--info` chưa định nghĩa (viền đen). | Thêm style. |
