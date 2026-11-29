@@ -794,3 +794,44 @@ Chỉ frontend và tài liệu; không chạy hệ thống, không đụng backe
 | Toast | `shared/ui/useAutoDismiss.ts`: mọi toast tự ẩn sau 6 s (P00), nút "Đóng" giữ nguyên. Sửa lỗi toast màn Chunks biến mất ngay sau hiệu ứng hiện (`onAnimationEnd`). |
 | Lưu phía trình duyệt | `shared/preferences/localStore.ts` (try/catch, khóa theo org + principal): lịch sử 10 truy vấn Knowledge Query và bộ đếm "hôm nay bạn đã duyệt" (reset lúc 0 giờ theo giờ máy). Sparkline Đồng bộ Layer 3 vẫn chỉ trong tab (là mẫu đo của phiên xem). |
 | Tài liệu | Viết lại `docs/runbooks/management-user-guide.md` theo 30 màn + luồng end-to-end + giới hạn; README phần Layer 5. |
+
+## 41. Knowledge Query: trình bày kết quả dễ đọc + sửa style dùng chung (29/11)
+
+Phản hồi khi dùng thật: kết quả STRUCTURED (36 FACT) khó đọc — ô "Snapshot đã gắn" vỡ chữ theo cột dọc, tab không có style, bảng bằng chứng đè chữ, kết quả đổ nguyên khóa kỹ thuật (`predicate`, `value` JSON, `claim_kind`…).
+
+| Việc | Kết quả |
+|---|---|
+| Tóm tắt câu trả lời | Trạng thái bằng tiếng Việt ("Trả lời một phần"), câu hỏi đã gửi, đếm theo loại (trường bản ghi / sự thật đã xác nhận / đoạn văn / quan hệ / số nguồn), cảnh báo L4 có giải thích (`L4_M07_LINEAGE_INCOMPLETE` …), ghi chú che dữ liệu theo số kết quả ("#2 (giá trị)") thay cho JSON pointer, ghi chú lineage. |
+| Thẻ ngữ cảnh | "Policy cho phép truy vấn" (policy, phiên bản, mục đích; id/checksum vào "Chi tiết kỹ thuật"); "Dữ liệu đã dùng" theo tên nguồn + link manifest + receipt. |
+| Kết quả | `resultView.ts` gom theo đối tượng: mỗi bản ghi/thực thể/tài liệu/quan hệ là một khối; dòng = nhãn tiếng Việt (`/full_name` → Họ tên, `customer.order_count` → Số đơn hàng…) + giá trị đã định dạng (OBJECT/ENUM/MONEY/PHONE), dấu "đã che"; nút mở chi tiết kỹ thuật từng dòng (loại claim, phát biểu, lineage + gap code, JSON gốc). Bản ghi được đặt tên theo trường tên nếu không bị che. |
+| Bằng chứng/Trích dẫn | Nhãn ngắn E1, E2…/C1… thay sha256; cột "Dùng cho" (#n, bấm để quay lại câu trả lời và tô dòng); loại bằng chứng ghi store Layer 3. |
+| Form | Chip scope hiện tên nguồn + scope rút gọn. |
+| Style dùng chung | `qr-tabs`, `sm-select`, `rv-err` chỉ nằm trong CSS của Báo cáo chất lượng / Ngữ nghĩa / Review nên mất style ở Query, Manifest, Policy Center, Storage, Lineage, Audit sau khi tách bundle (§36). Dời vào `shared/styles/controls.css`, import ở 10 màn; `pr-note--neutral` vào `shared/styles/processingRuns.css`. |
+
+Không đổi dữ liệu: mọi trường gốc vẫn ở "Chi tiết kỹ thuật" và tab "JSON thô". Kiểm: tsc, lint, build sạch; vitest 34 file / 270 test qua.
+
+Bổ sung cùng ngày (phản hồi thứ hai: "kết quả này khác gì tra thẳng MongoDB?"):
+
+| Việc | Kết quả |
+|---|---|
+| Thẻ tóm tắt | `profile()` dựng thẻ "Tóm tắt khách hàng / đơn hàng / ticket" (theo `kind` của form; câu hỏi văn bản → "Tóm tắt đối tượng") trên cùng: tên, mã, trạng thái, liên hệ (giữ dấu "đã che"), địa chỉ… và các sự thật do M06 tính (vd. Số đơn hàng, ghi "do hệ thống tính từ quan hệ"). Bấm một giá trị → tô và cuộn tới dòng kết quả tương ứng. |
+| Trường kỹ thuật | `isTechnicalField()` (source_id, schema_version, dataset_id/version, source_channel…) — các dòng này ẩn mặc định trong khối bản ghi, mở bằng "Xem toàn bộ hồ sơ (+N trường kỹ thuật)". Dòng đang được tô (từ bằng chứng/thẻ tóm tắt) luôn hiện. |
+| Đếm nguồn | "2 nguồn dữ liệu" (đếm snapshot_bindings, tức nguồn **được chọn**) gây hiểu nhầm → "tra trên N nguồn · có kết quả từ M (tên nguồn)" theo `scope_key` của results (`sourceCoverage()`). |
+
+## 42. Rà soát UI toàn hệ thống: dễ đọc, không vỡ chữ (29/11)
+
+Phản hồi khi dùng thật (7 ảnh). Nguyên tắc chung: màn chính hiển thị **nhãn tiếng Việt và tên người đọc được**; mã kỹ thuật (snake_case, mã lỗi, id) vẫn còn trong tooltip (`title`), drawer chi tiết hoặc JSON gốc — không mất dữ liệu.
+
+| Màn / chỗ | Lỗi | Sửa |
+|---|---|---|
+| Toàn ứng dụng | `.dp-shell a` (specificity 0,1,1) đè màu chữ của mọi `<Link>` dạng nút → nút "Tạo nguồn" xanh trên nền xanh, trông như nút trống; 6 màn đã tự vá riêng, `.pl a.dp-btn` còn vá sai (nút primary chữ tối). | Mặc định link chuyển sang `:where(...)` (specificity 0) trong `shell.css`, `global.css`; gỡ 8 bản vá riêng lẻ. |
+| Toàn ứng dụng | Ô lưới mặc định `min-width: auto` → mã dài (CONSISTENCY_REFERENTIAL, sha256, id Drive) tràn sang cột bên. | Lưới an toàn trong `shared/ui/ui.css`: mọi hàng bảng (~40 class) `> * { min-width: 0; overflow-wrap: anywhere }`, specificity 0. |
+| Connector | Nút xanh không chữ; lý do dài bị "…". | Lỗi màu ở trên; thẻ dùng được ghi "✓ Sẵn sàng dùng"; thẻ khác một dòng ngắn ("Chỉ để tham khảo", "Đã kiểm thử · chưa mở tạo nguồn"), lý do đầy đủ trong tooltip và drawer; bỏ `project_scope = …`; khóa trong drawer ghi tiếng Việt. |
+| Asset | Tên = id file Drive, cột Fact origin/Change, mã lý do. | Tên lấy `technical_metadata.name` (Drive) / `collection` (Mongo); dòng phụ "PDF · 245 KB" hoặc "~1.204 bản ghi"; cột: Tên · Loại · Trạng thái · Lý do (tiếng Việt, theo `asset_policy.py`) · Sửa lần cuối (`modified_at`); cây hiện `display_name` của nguồn; drawer có khối tóm tắt (nguồn, vị trí, trạng thái, kích thước…). Dùng lại ở Source detail và Approvals. |
+| Ngữ nghĩa | Giá trị là JSON bị "…"; loại/semantic_key/disposition dạng mã. | `semanticKeyLabel()` ("SLA phản hồi đầu", "Chủ đề · Hoàn tiền"), `readableValue()` ("Đạt SLA — phản hồi sau 2 giờ (ngưỡng 2 giờ, ưu tiên HIGH)"), cột Giá trị được xuống dòng (tối đa 3 dòng); disposition/tier/loại tiếng Việt; JSON gốc trong drawer ("Giá trị gốc"). |
+| Quality dashboard / report | Cột Dimension 110px mono bị đè; rule chỉ có mã. | `DIMENSION_LABEL` (Hợp lệ schema, Nhất quán tham chiếu…), `RULE_TITLE` cho QR-001…018 (tóm từ `thesis_rules.py`); cột 160–170px, được xuống dòng; "Điểm theo khía cạnh"; nhãn `mean_score_bp`, `by_processor`, `run_rules`… đổi sang tiếng Việt. |
+| Review Workspace | 3 cột chật, 2 bên của cặp + cột khớp bị cắt chữ. | Chỉ 2 cột (danh sách + chi tiết). Thanh quyết định gọn trên đầu chi tiết (sticky): APPROVE/REJECT luôn hiện, ô ghi chú mở bằng nút "Thêm ghi chú" (tự mở khi bấm quyết định mà chưa nhập); hai bên A/B chia đôi toàn bộ chiều rộng, giá trị khớp thành dải phía trên; khóa trường tiếng Việt (`roleLabel`), lý do (`reasonLabel`), tiêu đề cặp "Liên kết quan hệ · Đã đặt đơn hàng". |
+| Pipeline · Năng lực theo route | Tên route dài bị cắt trong thẻ 300px cao cố định. | Cột 320–380px, hàng tự cao; tên dễ đọc + mã nhỏ bên dưới. |
+| Khác | Nhãn snake_case trên màn chính (Chunks, Entities, Stages, Health, Manifest, Storage, Processing runs, Report). | Đổi sang tiếng Việt, mã trong tooltip. Cột "Lý do" của đơn vị trong báo cáo được xuống dòng. |
+
+Không đổi API hay dữ liệu. Mã kỹ thuật trong drawer/khối "Chi tiết kỹ thuật" (correlation_id, decision_id, checksum…) giữ nguyên có chủ đích.
