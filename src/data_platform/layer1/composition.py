@@ -6,7 +6,7 @@ execution remains unavailable. This module never imports the legacy demo service
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -102,6 +102,8 @@ class Layer1Composition:
     structured_asset_reader: PublishedStructuredAssetReaderV2
     file_asset_reader: PublishedFileAssetReaderV2
     current_asset_lookup: Callable[[str, object, object], object | None]
+    #: Safe provenance of published assets by asset id (Layer 3 lineage resolution).
+    asset_provenance: Callable[[str, Sequence[str]], dict[str, dict[str, str]]]
 
     @property
     def ready(self) -> bool:
@@ -219,6 +221,7 @@ def build_layer1_composition(
         structured_asset_reader=structured_asset_reader,
         file_asset_reader=file_asset_reader,
         current_asset_lookup=source_reader.resolve_published_asset,
+        asset_provenance=source_reader.asset_provenance,
     )
 
 

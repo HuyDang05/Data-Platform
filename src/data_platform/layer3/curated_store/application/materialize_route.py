@@ -96,15 +96,19 @@ class MaterializeCuratedRoute:
         authority: RouteAuthority,
         *,
         deadline_seconds: float = 20.0,
+        multi_page_deadline_seconds: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
         carry: Callable[[MaterializationRouteV1], tuple[tuple[int, str], ...] | None] | None = None,
     ) -> None:
-        if not 0 < deadline_seconds <= 120:
+        if not 0 < deadline_seconds <= 120 or not 0 < multi_page_deadline_seconds <= 120:
             raise ValueError("invalid curated route deadline")
         self._source = source
         self._writer = writer
         self._authority = authority
         self._deadline = deadline_seconds
+        # A resumed multi-page run first re-reads its committed source pages to skip them, so
+        # a longer write budget means fewer runs and fewer re-reads of the same Layer 2 pages.
+        self._multi_page_deadline = multi_page_deadline_seconds
         self._monotonic = monotonic
         self._carry = carry
 
@@ -133,6 +137,11 @@ class MaterializeCuratedRoute:
             # replays the page as UNCHANGED.
             skip_through = 0
             pending: tuple[int, str, int] | None = None
+            deadline = (
+                self._multi_page_deadline
+                if route.group_kind in _MULTI_PAGE_GROUPS
+                else self._deadline
+            )
             if route.group_kind in _MULTI_PAGE_GROUPS:
                 progress = self._authority.checkpoint(route)
                 skip_through = progress.last_page
@@ -155,7 +164,7 @@ class MaterializeCuratedRoute:
                 now = self._monotonic()
                 if started is None:
                     started = now  # the write budget starts at the first new page of this run
-                elif now - started > self._deadline:
+                elif now - started > deadline:
                     self._acknowledge(route, pending)
                     return CuratedRouteRun("PARTIAL", route.route_id, pages, items, skipped)
                 self._acknowledge(route, pending)

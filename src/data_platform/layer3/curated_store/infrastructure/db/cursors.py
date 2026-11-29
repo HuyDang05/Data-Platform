@@ -1,4 +1,9 @@
-"""Opaque tamper-evident cursors bound to tenant, query and visibility."""
+"""Opaque tamper-evident cursors bound to tenant, query and visibility.
+
+A cursor carries the key of the last returned object (``object_identity``, ``object_version``):
+the next page reads strictly after it (keyset pagination), so a deep page costs the same as the
+first one instead of re-scanning every earlier row as an OFFSET would.
+"""
 
 import base64
 import hmac
@@ -12,7 +17,8 @@ class CursorPosition:
     organization_id: str
     query_fingerprint: str
     visibility_fingerprint: str
-    offset: int
+    after_identity: str
+    after_version: int
 
 
 class CursorCodec:
@@ -27,7 +33,7 @@ class CursorCodec:
                 "organization_id": position.organization_id,
                 "query": position.query_fingerprint,
                 "visibility": position.visibility_fingerprint,
-                "offset": position.offset,
+                "after": [position.after_identity, position.after_version],
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -51,15 +57,19 @@ class CursorCodec:
             if not hmac.compare_digest(supplied, expected):
                 raise ValueError
             value = json.loads(body)
+            identity, version = value["after"]
+            if not isinstance(identity, str) or not identity or isinstance(version, bool):
+                raise ValueError
             position = CursorPosition(
                 str(value["organization_id"]),
                 str(value["query"]),
                 str(value["visibility"]),
-                int(value["offset"]),
+                identity,
+                int(version),
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
             raise ValueError("L3-M01-CURSOR-INVALID") from error
-        if position.offset < 0 or (
+        if position.after_version < 1 or (
             position.organization_id,
             position.query_fingerprint,
             position.visibility_fingerprint,

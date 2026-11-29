@@ -284,6 +284,7 @@ def _curated(
         session_factory=sessions,
         reference_validation=M04ReferenceValidationAdapter(authority),
         cursor_signing_key=cursor_key,
+        read_statement_timeout_seconds=settings.layer3_curated_statement_timeout_seconds,
     )
     source = Layer2CuratedPageSource(
         normalized=readers.curated_batch,
@@ -431,6 +432,7 @@ def build_layer3_runtime(
     curated_sessions: Any | None = None,
     graph_runtime: Neo4jRuntime | None = None,
     vector_runtime: Any | None = None,
+    source_provenance: Any | None = None,
 ) -> Layer3Runtime:
     """Compose Layer 3 and register its Celery tasks (store sessions/drivers may be injected)."""
     secret = (
@@ -451,6 +453,8 @@ def build_layer3_runtime(
         store_health=runtime.store_health,
         settings=CoordinationSettings(disabled_stores=disabled_stores(settings)),
         unrouted_entries=m05_projection_claims(layer2_readers.semantic_lookup),
+        # Layer 1 publication provenance: lineage sources become VERIFIED instead of PARTIAL.
+        source_provenance=source_provenance,
     )
     if catalog_runtime.engine is not None:
         runtime._engines.append(catalog_runtime.engine)
@@ -467,6 +471,7 @@ def build_layer3_runtime(
                     full_sync_seconds=settings.layer3_full_sync_interval_seconds,
                     reconcile_seconds=settings.layer3_reconcile_interval_seconds,
                     outbox_seconds=settings.layer3_outbox_interval_seconds,
+                    resolve_sources_seconds=(None if metadata.resolve_sources is None else 300.0),
                 ),
             }
     cursor_key = None if secret is None else curated_cursor_key(secret)

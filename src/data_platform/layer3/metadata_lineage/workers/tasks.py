@@ -30,6 +30,7 @@ ROUTE_RESULTS_TASK = "layer3.m04.route-results.v1"
 SYNC_TASK = "layer3.m04.manifest-sync.v1"
 RESYNC_PROCESS_TASK = "layer3.m04.resync-process.v1"
 PUBLISH_HEADS_TASK = "layer3.m04.publish-heads.v1"
+RESOLVE_SOURCES_TASK = "layer3.m04.resolve-sources.v1"
 M04_QUEUE = "layer3.m04.v1"
 LOGGER = logging.getLogger("data_platform.layer3.metadata_lineage.workers")
 
@@ -186,6 +187,13 @@ def register_metadata_lineage_tasks(
             raise RuntimeError("L3_M04_HEAD_PUBLISHER_NOT_CONFIGURED")
         return publish_heads.execute()
 
+    resolve_sources = composition.resolve_sources
+    if resolve_sources is not None:
+
+        @celery.task(name=RESOLVE_SOURCES_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
+        def resolve_sources_task(raw: Mapping[str, object] | None = None) -> object:
+            return resolve_sources.execute()
+
     @celery.task(name=SYNC_TASK, **_BASE_OPTIONS)  # type: ignore[untyped-decorator]
     def sync_task(raw: Mapping[str, object] | None = None) -> object:
         if sync_manifests is None:
@@ -207,6 +215,7 @@ def layer3_beat_schedule(
     full_sync_seconds: float = 3600.0,
     reconcile_seconds: float = 60.0,
     outbox_seconds: float = 30.0,
+    resolve_sources_seconds: float | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Periodic M04 recovery: manifest sync, full rescan, reconcile, outbox relay, resyncs."""
 
@@ -217,7 +226,7 @@ def layer3_beat_schedule(
             value["kwargs"] = kwargs
         return value
 
-    return {
+    schedule = {
         "layer3-m04-manifest-sync": entry(SYNC_TASK, sync_seconds),
         "layer3-m04-manifest-full-sync": entry(
             SYNC_TASK, full_sync_seconds, {"raw": {"full": True}}
@@ -228,6 +237,11 @@ def layer3_beat_schedule(
         "layer3-m04-resync-process": entry(RESYNC_PROCESS_TASK, reconcile_seconds),
         "layer3-m04-publish-heads": entry(PUBLISH_HEADS_TASK, reconcile_seconds),
     }
+    if resolve_sources_seconds is not None:  # only where the task is registered (Layer 1 wired)
+        schedule["layer3-m04-resolve-sources"] = entry(
+            RESOLVE_SOURCES_TASK, resolve_sources_seconds
+        )
+    return schedule
 
 
 __all__ = [
@@ -238,6 +252,7 @@ __all__ = [
     "OUTBOX_TASK",
     "PUBLISH_HEADS_TASK",
     "RECONCILE_TASK",
+    "RESOLVE_SOURCES_TASK",
     "RESYNC_PROCESS_TASK",
     "RESYNC_TASK",
     "ROUTE_RESULTS_TASK",

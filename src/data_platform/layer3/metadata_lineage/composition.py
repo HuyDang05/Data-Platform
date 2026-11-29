@@ -27,14 +27,17 @@ from .application.commands import (
     SyncPublishedManifests,
 )
 from .application.commands.coordinate import RoutePublisher
+from .application.commands.resolve_sources import ResolveSourceReferences
 from .application.queries import ReadLineage, ReadStatus, ResolveHead, ResolveServingHead
 from .infrastructure.audit import InMemoryMetrics, SafeAuditLogger
 from .infrastructure.authority import CatalogAuthorityClient
 from .infrastructure.db.coordination import SqlCatalogUnitOfWork, SqlCoordinationRepository
 from .infrastructure.db.cursors import SignedCursorCodec
 from .infrastructure.db.runtime import CatalogRuntime
+from .infrastructure.db.source_references import SqlSourceReferenceStore
 from .ports.audit import AuditSink, Authorizer, MetricsSink
 from .ports.manifest_reader import ManifestFeed, ManifestReader
+from .ports.source_provenance import SourceProvenanceResolver
 from .ports.store_writers import StoreWriter
 from .public.v1.visibility import StoreVisibilityV1
 
@@ -105,6 +108,8 @@ class MetadataLineageComposition:
     audit: AuditSink | None = None
     metrics: MetricsSink | None = None
     settings: CoordinationSettings | None = None
+    #: ``None`` until Layer 1 provenance is wired (sources then stay UNRESOLVED / PARTIAL).
+    resolve_sources: ResolveSourceReferences | None = None
 
 
 def compose_metadata_lineage(
@@ -122,6 +127,7 @@ def compose_metadata_lineage(
     metrics: MetricsSink | None = None,
     settings: CoordinationSettings | None = None,
     unrouted_entries: Any | None = None,
+    source_provenance: SourceProvenanceResolver | None = None,
 ) -> MetadataLineageComposition:
     if runtime.capability != "AVAILABLE" or runtime.sessions is None:
         return MetadataLineageComposition(runtime.capability)
@@ -172,6 +178,11 @@ def compose_metadata_lineage(
         audit=audit or SafeAuditLogger(),
         metrics=metrics or InMemoryMetrics(),
         settings=coordination,
+        resolve_sources=(
+            None
+            if source_provenance is None
+            else ResolveSourceReferences(SqlSourceReferenceStore(sessions), source_provenance)
+        ),
     )
 
 

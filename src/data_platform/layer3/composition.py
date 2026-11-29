@@ -94,6 +94,7 @@ def build_layer3_composition(
         session_factory=session_factory,
         reference_validation=reference_validation,
         cursor_signing_key=cursor_signing_key,
+        read_statement_timeout_seconds=settings.layer3_curated_statement_timeout_seconds,
     )
     return Layer3Composition(
         "AVAILABLE",

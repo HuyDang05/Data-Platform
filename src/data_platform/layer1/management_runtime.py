@@ -6,6 +6,7 @@ import base64
 import binascii
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
@@ -1130,6 +1131,50 @@ class Layer1ManagementFacade:
                 }
             )
             return replay.model_dump_json(exclude_none=False).encode("utf-8")
+
+    def asset_provenance(
+        self, organization_id: str, asset_ids: Sequence[str]
+    ) -> dict[str, dict[str, str]]:
+        """Safe provenance of published assets, for Layer 3 lineage (newest publication wins).
+
+        Only identifiers and kinds the publication event already carries: connector key, data
+        kind, source and manifest identity. Never provider paths, names or credentials. Assets
+        Layer 1 never published are absent from the result.
+        """
+        wanted = {str(item) for item in asset_ids}
+        if not wanted:
+            return {}
+        with self._database.session_factory() as session:
+            payloads = list(
+                session.scalars(
+                    select(OutboxEventRow.payload).where(
+                        OutboxEventRow.event_type == "layer1.source-manifest.published.v1"
+                    )
+                )
+            )
+        found: dict[str, tuple[int, dict[str, str]]] = {}
+        for raw in payloads:
+            envelope = EventEnvelopeV1.model_validate(raw)
+            if envelope.organization_id != organization_id:
+                continue
+            published = ManifestPublishedPayloadV1.model_validate(envelope.payload)
+            for asset in published.published_assets:
+                prior = found.get(asset.asset_id)
+                if asset.asset_id not in wanted or (
+                    prior is not None and prior[0] >= asset.manifest_version
+                ):
+                    continue
+                found[asset.asset_id] = (
+                    asset.manifest_version,
+                    {
+                        "connector": asset.adapter_pin.key,
+                        "data_kind": asset.data_kind,
+                        "source_id": str(asset.source_id),
+                        "manifest_id": str(asset.manifest_id),
+                        "manifest_version": str(asset.manifest_version),
+                    },
+                )
+        return {asset_id: values for asset_id, (_, values) in found.items()}
 
     def resolve_published_asset(
         self, organization_id: str, reference_id: object, asset_id: object

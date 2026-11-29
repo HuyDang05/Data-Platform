@@ -236,6 +236,35 @@ def test_a_resumed_route_always_adds_a_page_however_slow_the_skip_is(group_kind:
         assert written == [9, 10]  # page 1 is never replayed by a multi-page group
 
 
+@pytest.mark.parametrize(
+    ("group_kind", "expected"), [("NORMALIZED_RECORDS", 5), ("SEMANTIC_ARTIFACTS", 2)]
+)
+def test_multi_page_routes_get_a_longer_write_budget(group_kind: str, expected: int) -> None:
+    """Fewer, longer runs for multi-page groups: each resumed run re-reads its committed pages."""
+    clock = [0.0]
+    item = SimpleNamespace(item_type="CURATED_RECORD")
+    drafts = [
+        CuratedPageDraft(f"{n:06}.000", n, "a" * 64, (item,))  # type: ignore[arg-type]
+        for n in range(1, 11)
+    ]
+    executor = MaterializeCuratedRoute(
+        _Source(drafts), object(), _Authority(),  # type: ignore[arg-type]
+        monotonic=lambda: clock[0],
+    )  # fmt: skip
+    written: list[int] = []
+
+    def write(route: Any, draft: CuratedPageDraft, chain: str) -> str:
+        written.append(draft.page_number)
+        clock[0] += 15.0
+        return chain
+
+    executor._write = write  # type: ignore[method-assign]
+    route = _m01_route()
+    route.group_kind = group_kind
+    run = executor.execute(route)
+    assert run.status == "PARTIAL" and len(written) == expected  # 60 s vs 20 s at 15 s/page
+
+
 # -- D: which relationship claims are projections of an L2-M05 relation ------------------------
 def test_only_claims_with_an_exact_m05_upstream_relation_are_projections() -> None:
     projection = RelationshipClaimV1.model_construct(

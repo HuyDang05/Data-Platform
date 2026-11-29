@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from data_platform.layer3.curated_store.application import (
@@ -154,12 +155,30 @@ class _VisibilityAdapter:
 
 
 class _ReadAdapter:
-    def __init__(self, session_factory: Callable[[], Session], cursor_codec: CursorCodec) -> None:
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        cursor_codec: CursorCodec,
+        *,
+        statement_timeout_seconds: float | None = None,
+    ) -> None:
         self._session_factory = session_factory
         self._cursor_codec = cursor_codec
+        self._timeout_ms = (
+            None if statement_timeout_seconds is None else int(statement_timeout_seconds * 1000)
+        )
 
     def read(self, request: CuratedReadRequestV1) -> CuratedReadResponseV1:
         with self._session_factory() as session:
+            if self._timeout_ms is not None and session.get_bind().dialect.name == "postgresql":
+                # Transaction-scoped (is_local=true): valid behind the Supavisor transaction
+                # pooler and never leaks to the next transaction on the shared backend. A read
+                # that outlives its caller's deadline is cancelled by the server instead of
+                # holding a pooled connection; the error propagates as a dependency failure.
+                session.execute(
+                    text("SELECT set_config('statement_timeout', :timeout, true)"),
+                    {"timeout": f"{self._timeout_ms}ms"},
+                )
             repository = SqlCuratedProjectionReader(session, self._cursor_codec)
             kind = request.query.query_kind
             reader = (
@@ -196,12 +215,17 @@ def compose_curated_store(
     session_factory: Callable[[], Session],
     reference_validation: ReferenceValidationPort,
     cursor_signing_key: bytes,
+    read_statement_timeout_seconds: float | None = None,
 ) -> CuratedStoreComposition:
+    """``read_statement_timeout_seconds`` bounds every public read on PostgreSQL; writes,
+    visibility and route materialization keep the server default."""
     codec = CursorCodec(cursor_signing_key)
     return CuratedStoreComposition(
         write=_WriteAdapter(session_factory, reference_validation),
         visibility=_VisibilityAdapter(session_factory),
-        read=_ReadAdapter(session_factory, codec),
+        read=_ReadAdapter(
+            session_factory, codec, statement_timeout_seconds=read_statement_timeout_seconds
+        ),
         carry=_CarryAdapter(session_factory),
         bundle=_BundleAdapter(session_factory, reference_validation),
     )

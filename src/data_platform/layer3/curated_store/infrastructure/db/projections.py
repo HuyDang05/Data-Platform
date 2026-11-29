@@ -6,7 +6,7 @@ import json
 from hashlib import sha256
 from typing import Any, assert_never, cast
 
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, literal, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from data_platform.layer3.curated_store.ports import ReadPage
@@ -209,16 +209,20 @@ class SqlCuratedProjectionReader:
 
         query_fingerprint = _fingerprint(request.query.model_dump(mode="json"))
         visibility_fingerprint = _fingerprint(visibility.model_dump(mode="json"))
-        offset = 0
+        after: tuple[str, int] | None = None
         if request.cursor:
-            offset = self._cursor_codec.decode(
+            position = self._cursor_codec.decode(
                 request.cursor,
                 organization_id=request.organization_id,
                 query_fingerprint=query_fingerprint,
                 visibility_fingerprint=visibility_fingerprint,
-            ).offset
-        # The cursor offset is a position in this ordered, kind-filtered scan, so pages stay
-        # exact however many objects of other kinds (or non-matching rows) the manifest holds.
+            )
+            after = (position.after_identity, position.after_version)
+        # Keyset scan of one object kind in (identity, version) order, which is unique within a
+        # manifest version and served by ``uq_m01_curated_object_identity``: every batch and
+        # every page starts strictly after the last key seen, so depth never adds cost and pages
+        # stay exact however many objects of other kinds (or non-matching rows) exist.
+        key = tuple_(CURATED_OBJECTS.c.object_identity, CURATED_OBJECTS.c.object_version)
         scan = (
             select(CURATED_OBJECTS, MEMBERSHIPS)
             .join(
@@ -243,20 +247,25 @@ class SqlCuratedProjectionReader:
             )
         )
         selected: list[Any] = []
-        resume_at: int | None = None
-        position = offset
-        while resume_at is None:
-            batch = self._session.execute(scan.offset(position).limit(_SCAN_BATCH)).mappings().all()
-            for index, row in enumerate(batch):
+        more = False
+        scanned_after = after
+        while not more:
+            page = (
+                scan
+                if scanned_after is None
+                else scan.where(key > tuple_(literal(scanned_after[0]), literal(scanned_after[1])))
+            )
+            batch = self._session.execute(page.limit(_SCAN_BATCH)).mappings().all()
+            for row in batch:
                 if not _matches(row["body"], request):
                     continue
                 if len(selected) == request.limit:
-                    resume_at = position + index
+                    more = True  # another match exists past this page
                     break
                 selected.append(row)
-            if len(batch) < _SCAN_BATCH:
+            if more or len(batch) < _SCAN_BATCH:
                 break
-            position += len(batch)
+            scanned_after = (str(batch[-1]["object_identity"]), int(batch[-1]["object_version"]))
         items = tuple(
             CuratedReadItemV1.model_validate(
                 {
@@ -276,10 +285,15 @@ class SqlCuratedProjectionReader:
             for row in selected
         )
         next_cursor = None
-        if resume_at is not None:
+        if more:
+            last = selected[-1]
             next_cursor = self._cursor_codec.encode(
                 CursorPosition(
-                    request.organization_id, query_fingerprint, visibility_fingerprint, resume_at
+                    request.organization_id,
+                    query_fingerprint,
+                    visibility_fingerprint,
+                    str(last["object_identity"]),
+                    int(last["object_version"]),
                 )
             )
         return ReadPage(items, next_cursor)

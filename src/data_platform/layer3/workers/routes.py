@@ -211,10 +211,15 @@ def register_store_route_task(
     *,
     report: RouteResultReporter,
     max_retries: int = 5,
-    soft_time_limit: float = 90.0,
-    hard_time_limit: float = 120.0,
+    soft_time_limit: float = 280.0,
+    hard_time_limit: float = 300.0,
 ) -> StoreRouteTask:
-    """Register the store's route task; executors never raise for business outcomes."""
+    """Register the store's route task; executors never raise for business outcomes.
+
+    The limits cap one run, not the write budget: a resumed multi-page M01 run re-reads its
+    committed Layer 2 pages before its 60 s write budget starts, so the cap matches the bundle
+    task (280/300 s) instead of cutting such a run mid-write.
+    """
     if store_module not in STORE_ROUTE_TASKS:
         raise ValueError("unknown Layer 3 store module")
     if not 1 <= max_retries <= 10 or not 0 < soft_time_limit < hard_time_limit <= 300:
