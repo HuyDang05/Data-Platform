@@ -40,7 +40,9 @@ describe('Connector catalog', () => {
     expect(within(core).getByText('+1')).toBeInTheDocument();
     expect(within(core).getByRole('link', {name: /Tạo nguồn/})).toHaveAttribute('href', '/sources/new?connector=mongodb');
     const ref = screen.getByRole('region', {name: 'Chỉ hiển thị catalog'});
-    expect(within(ref).getAllByText('Catalog visibility only.')).toHaveLength(2);
+    expect(within(core).getByText('Sẵn sàng dùng')).toBeInTheDocument();
+    expect(within(ref).getAllByText('Chỉ để tham khảo')).toHaveLength(2);
+    expect(within(ref).queryByText('Catalog visibility only.')).toBeNull();
     expect(within(ref).queryByRole('link', {name: /Tạo nguồn/})).toBeNull();
     expect(screen.getByText('Hiển thị 3/3')).toBeInTheDocument();
   });
@@ -75,7 +77,7 @@ describe('Connector catalog', () => {
   it('shows the view-only alert for a catalog-only connector', async () => {
     renderPage(() => json({items: ITEMS}));
     fireEvent.click(await screen.findByRole('button', {name: /Apache Cassandra — Chưa triển khai/}));
-    expect((await screen.findAllByText('Catalog visibility only.')).length).toBeGreaterThan(2);
+    expect(await within(await screen.findByRole('dialog')).findByText('Catalog visibility only.')).toBeInTheDocument();
     expect(screen.queryByText('Tạo nguồn với connector này')).toBeNull();
     expect(await screen.findByText('Chưa có nguồn nào dùng connector này.')).toBeInTheDocument();
   });

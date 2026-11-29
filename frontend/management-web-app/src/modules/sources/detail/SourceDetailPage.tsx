@@ -16,6 +16,7 @@ import {
   ELIGIBILITY_VARIANT, flatten, formatStamp, isActive, LIFECYCLE, MANIFEST_STATUS, pickLayer2Run, queuedSchema, relativeTime,
   RUN_STATE, sanitize, visibleTree, type Asset, type ConfigVersion, type ManifestItem, type RunItem, type SourceDetail,
 } from './detailModel';
+import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assetsModel';
 import './detail.css';
 
 const TABS = [
@@ -177,7 +178,7 @@ export function SourceDetailPage() {
       {tab === 'manifests' ? <ManifestsTab manifests={manifests.data?.items ?? []} loading={manifests.isPending} failed={manifests.isError} can={can(COMMAND_ROLES.runControl)} /> : null}
       {tab === 'activity' ? <ActivityTab data={data} /> : null}
 
-      <Drawer open={drawerAsset !== null} onClose={() => setDrawerAsset(null)} size={560} destroyOnHidden title={drawerAsset ? <span className="sd__dtitle"><strong>{drawerAsset.identity.split('/').pop() || drawerAsset.identity}</strong><small>{drawerAsset.identity}</small></span> : null}>
+      <Drawer open={drawerAsset !== null} onClose={() => setDrawerAsset(null)} size={560} destroyOnHidden title={drawerAsset ? <span className="sd__dtitle"><strong>{assetTitle(drawerAsset)}</strong><small>{drawerAsset.identity}</small></span> : null}>
         {drawerAsset ? <AssetDrawer asset={drawerAsset} onOpenFull={() => void navigate(`/sources/assets/${drawerAsset.asset_id}`)} /> : null}
       </Drawer>
     </div>
@@ -354,9 +355,9 @@ function AssetsTab({assets, onOpen}: {assets: Asset[]; onOpen: (asset: Asset) =>
         {shown.map(({asset, depth, children, open: isOpen}) => (
           <div key={asset.asset_id} role="treeitem" aria-expanded={children > 0 ? isOpen : undefined} aria-level={depth + 1} tabIndex={0} className="sd__node" style={{paddingLeft: 12 + depth * 20}} onClick={() => onOpen(asset)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(asset); } else if (event.key === 'ArrowRight' && children > 0 && !isOpen) toggle(asset.identity); else if (event.key === 'ArrowLeft' && isOpen) toggle(asset.identity); }}>
             {children > 0 ? <button type="button" className="sd__twisty" aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'} onClick={event => { event.stopPropagation(); toggle(asset.identity); }}><Icon name={isOpen ? 'chevDown' : 'chevRight'} size={14} /></button> : <span className="sd__twisty" />}
-            <span className="sd__kind">{asset.kind}</span>
-            <span className="sd__node-name">{asset.identity.split('/').pop() || asset.identity}</span>
-            <span className="sd__node-meta">{String(asset.technical_metadata?.mime_type ?? (children > 0 ? `${children} mục con` : ''))}</span>
+            <span className="sd__kind">{KIND_LABEL[asset.kind] ?? asset.kind}</span>
+            <span className="sd__node-name" title={asset.identity}>{assetTitle(asset)}</span>
+            <span className="sd__node-meta">{children > 0 ? `${children} mục con` : assetSubtitle(asset)}</span>
             <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" />
           </div>
         ))}
@@ -374,7 +375,7 @@ function AssetDrawer({asset, onOpenFull}: {asset: Asset; onOpenFull: () => void}
       <div className="sd__dsec">
         <span className="dp-overline">Eligibility</span>
         <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" />
-        <span className="sd__muted">{asset.eligibility_reason || 'Chưa có lý do.'}</span>
+        <span className="sd__muted" title={asset.eligibility_reason ?? undefined}>{reasonText(asset.eligibility_reason) || 'Chưa có lý do.'}</span>
       </div>
       <div className="sd__table sd__table--plain">
         <KV k="kind">{asset.kind}</KV>

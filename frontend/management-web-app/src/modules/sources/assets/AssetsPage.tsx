@@ -10,8 +10,8 @@ import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
 import {CONNECTOR_LABELS, sourceListQuery} from '../sourcesModel';
 import {
-  aggregateText, ancestorsOf, assetQueries, buildTree, CHANGE_LABEL, countsOf, descendants, ELIG_COLOR, ELIG_ORDER, ELIGIBILITY,
-  ELIGIBILITY_OPTIONS, ELIGIBILITY_VARIANT, flatten, formatStamp, latestAssets, sanitize, shortName,  treeRows, visibleKeys,
+  aggregateText, ancestorsOf, assetQueries, assetSubtitle, assetTitle, buildTree, CHANGE_LABEL, countsOf, descendants, ELIG_COLOR, ELIG_ORDER, ELIGIBILITY,
+  ELIGIBILITY_OPTIONS, ELIGIBILITY_VARIANT, flatten, formatBytes, formatStamp, KIND_LABEL, latestAssets, reasonText, sanitize, treeRows, visibleKeys,
   type ExplorerAsset, type Tree, type TreeEntry,
 } from './assetsModel';
 import './assets.css';
@@ -32,7 +32,7 @@ export function AssetsPage() {
 
   const sources = useMemo(() => new Map((sourcesQuery.data?.items ?? []).map(source => [source.source_id, source])), [sourcesQuery.data]);
   const latest = useMemo(() => latestAssets(assetsQuery.data?.items ?? []), [assetsQuery.data]);
-  const tree = useMemo(() => buildTree(latest, new Map([...sources].map(([id, source]) => [id, source.source_key]))), [latest, sources]);
+  const tree = useMemo(() => buildTree(latest, new Map([...sources].map(([id, source]) => [id, source.display_name || source.source_key]))), [latest, sources]);
 
   const keep = visibleKeys(tree, query, eligibility);
   const open = expanded ?? new Set(tree.roots);
@@ -114,14 +114,14 @@ export function AssetsPage() {
           <section aria-label="Danh sách asset" className="ax__main">
             <div className="ax__summary">
               <div className="ax__crumbs">{crumbs.map((crumb, index) => <span key={`${crumb}-${index}`}>{index > 0 ? <Icon name="chevRight" size={12} /> : null}<b>{crumb}</b></span>)}</div>
-              <div className="ax__stats">{ELIG_ORDER.map(key => <div key={key}><i aria-hidden="true" style={{background: ELIG_COLOR[key]}} /><b>{counts[key] ?? 0}</b><span>{key}</span></div>)}</div>
-              <div role="img" aria-label={ELIG_ORDER.map(key => `${key} ${counts[key] ?? 0}`).join(', ')} className="ax__stack">
-                {total === 0 ? <span className="ax__stack-empty" /> : ELIG_ORDER.filter(key => (counts[key] ?? 0) > 0).map(key => <span key={key} title={`${key}: ${counts[key]}`} style={{flex: counts[key], background: ELIG_COLOR[key]}} />)}
+              <div className="ax__stats">{ELIG_ORDER.map(key => <div key={key}><i aria-hidden="true" style={{background: ELIG_COLOR[key]}} /><b>{counts[key] ?? 0}</b><span>{ELIGIBILITY[key]}</span></div>)}</div>
+              <div role="img" aria-label={ELIG_ORDER.map(key => `${ELIGIBILITY[key]} ${counts[key] ?? 0}`).join(', ')} className="ax__stack">
+                {total === 0 ? <span className="ax__stack-empty" /> : ELIG_ORDER.filter(key => (counts[key] ?? 0) > 0).map(key => <span key={key} title={`${ELIGIBILITY[key]}: ${counts[key]}`} style={{flex: counts[key], background: ELIG_COLOR[key]}} />)}
               </div>
             </div>
             <div className="ax__table-wrap">
               <div className="ax__table">
-                <div className="ax__row ax__row--head"><span>Tên / identity</span><span>Kind</span><span>Eligibility</span><span>Lý do</span><span>Fact origin</span><span>Change</span><span>Quan sát lúc</span></div>
+                <div className="ax__row ax__row--head"><span>Tên</span><span>Loại</span><span>Trạng thái</span><span>Lý do</span><span>Sửa lần cuối</span></div>
                 {shownEntries.map(entry => {
                   const asset = entry.asset;
                   const container = entry.children.length > 0;
@@ -129,13 +129,12 @@ export function AssetsPage() {
                   const openRow = () => { if (container) { setSelected(entry.key); if (!open.has(entry.key)) toggle(entry.key); } else if (asset) void navigate(`/sources/assets/${asset.asset_id}`); };
                   return (
                     <div key={entry.key} role="button" tabIndex={0} className="ax__row" onClick={openRow} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRow(); } }}>
-                      <span className="ax__ident"><span className="ax__ident-text"><span title={asset?.identity ?? entry.name}>{entry.name}</span>{asset ? <small title={asset.identity}>{asset.identity}</small> : null}</span></span>
-                      <span className="ax__kind">{asset?.kind ?? 'SOURCE'}</span>
+                      <span className="ax__ident"><Icon name={container ? 'pkg' : asset?.kind === 'COLLECTION' ? 'db' : 'file'} size={15} />
+                        <span className="ax__ident-text"><span title={asset?.identity ?? entry.name}>{entry.name}</span>{asset && assetSubtitle(asset) ? <small>{assetSubtitle(asset)}</small> : container ? <small>{entry.children.length} mục con</small> : null}</span></span>
+                      <span className="ax__kind">{KIND_LABEL[asset?.kind ?? 'SOURCE'] ?? asset?.kind}</span>
                       <span>{container && agg ? <span className="ax__agg">{aggregateText(agg)}</span> : asset ? <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" /> : null}</span>
-                      <span className="ax__mono ax__ellipsis" title={asset?.eligibility_reason}>{asset?.eligibility_reason ?? ''}</span>
-                      <span className="ax__mono">{asset?.fact_origin ?? ''}</span>
-                      <span>{asset?.candidate_version ? <span className="ax__chg">{CHANGE_LABEL[asset.candidate_version] ?? asset.candidate_version}</span> : null}</span>
-                      <span className="ax__time">{formatStamp(asset?.candidate_created_at)}</span>
+                      <span className="ax__reason" title={asset?.eligibility_reason}>{reasonText(asset?.eligibility_reason)}</span>
+                      <span className="ax__time">{formatStamp(modifiedAt(asset) ?? asset?.candidate_created_at)}</span>
                     </div>
                   );
                 })}
@@ -151,7 +150,7 @@ export function AssetsPage() {
         onClose={() => void navigate('/sources/assets')}
         size={720}
         destroyOnHidden
-        title={drawerEntry?.asset ? <span className="ax__dtitle"><strong title={drawerEntry.asset.identity}>{shortName(drawerEntry.asset.identity)}</strong><span className="ax__row-inline">{drawerEntry.asset.kind}<StatusBadge code={drawerEntry.asset.eligibility_state} label={ELIGIBILITY[drawerEntry.asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[drawerEntry.asset.eligibility_state]} size="sm" /></span></span> : 'Chi tiết asset'}
+        title={drawerEntry?.asset ? <span className="ax__dtitle"><strong title={drawerEntry.asset.identity}>{assetTitle(drawerEntry.asset)}</strong><span className="ax__row-inline">{KIND_LABEL[drawerEntry.asset.kind] ?? drawerEntry.asset.kind}{assetSubtitle(drawerEntry.asset) ? ` · ${assetSubtitle(drawerEntry.asset)}` : ''}<StatusBadge code={drawerEntry.asset.eligibility_state} label={ELIGIBILITY[drawerEntry.asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[drawerEntry.asset.eligibility_state]} size="sm" /></span></span> : 'Chi tiết asset'}
         footer={drawerEntry?.asset ? (
           <div className="ax__dfoot">
             <button type="button" className="dp-btn" onClick={() => void navigate('/sources/assets')}>Đóng</button>
@@ -166,6 +165,12 @@ export function AssetsPage() {
     </div>
   );
 }
+/** The provider's own modification time (Drive `modified_at`), when discovery recorded one. */
+function modifiedAt(asset: ExplorerAsset | null | undefined): string | undefined {
+  const value = (asset?.technical_metadata as Record<string, unknown> | undefined)?.modified_at;
+  return typeof value === 'string' ? value : undefined;
+}
+
 function KV({k, children}: {k: string; children: React.ReactNode}) {
   return <div className="ax__kv"><code>{k}</code><span>{children}</span></div>;
 }
@@ -178,8 +183,17 @@ function AssetDrawerBody({asset, entry, tree, sourceName}: {asset: ExplorerAsset
   if (asset.eligibility_state !== 'ELIGIBLE' && asset.eligibility_reason) notes.unshift(`${asset.eligibility_state}: ${asset.eligibility_reason}`);
   const path = [...ancestorsOf(tree, entry.key).reverse(), entry.key].map(key => tree.entries.get(key)!.name);
   const tabs: [DrawerTab, string, number | null][] = [['tech', 'Kỹ thuật', null], ['prov', 'Provenance', null], ['cand', 'Candidate', null], ['warn', 'Cảnh báo', notes.length || null]];
+  const m = (asset.technical_metadata ?? {}) as Record<string, unknown>;
   return (
     <div className="ax__drawer">
+      <dl className="ax__facts">
+        <div><dt>Nguồn</dt><dd>{sourceName}</dd></div>
+        <div><dt>Vị trí</dt><dd>{typeof m.path === 'string' ? m.path : path.join(' › ')}</dd></div>
+        <div><dt>Trạng thái</dt><dd><StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" /> {reasonText(asset.eligibility_reason)}</dd></div>
+        {typeof m.size === 'number' ? <div><dt>Kích thước</dt><dd>{formatBytes(m.size)}</dd></div> : null}
+        {modifiedAt(asset) ? <div><dt>Sửa lần cuối</dt><dd>{formatStamp(modifiedAt(asset))}</dd></div> : null}
+        <div><dt>Phát hiện lúc</dt><dd>{formatStamp(asset.candidate_created_at)} · {asset.fact_origin === 'INFERRED' ? 'suy ra từ mẫu' : 'quan sát trực tiếp'}</dd></div>
+      </dl>
       <div role="tablist" aria-label="Chi tiết asset" className="ax__tabs">
         {tabs.map(([key, label, n]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}{n ? <span>{n}</span> : null}</button>)}
       </div>

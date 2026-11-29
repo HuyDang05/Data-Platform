@@ -11,6 +11,7 @@ import {StatusBadge} from '../../../shared/ui/StatusBadge';
 import {shortId} from '../../../app/shell/navigation';
 import {pickLayer2Run, detailQueries} from '../detail/detailModel';
 import {sourceListQuery} from '../sourcesModel';
+import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assetsModel';
 import {
   approvalQueries, describeFailure, eligibilityCounts, ELIGIBILITY, ELIGIBILITY_VARIANT, formatStamp, GATE_LABEL, GATE_VARIANT, GROUPS, groupCounts,
   groupOf, isHitlPending, nextManifestVersion, receiptSchema, relativeTime, STATE_LABEL, wasClassified, candidateDetailSchema,
@@ -269,10 +270,10 @@ function AssetRow({asset, canReview, editing, busy, onOpen, onChange, onCancel, 
   return (
     <div className="ap__asset">
       <div className="ap__arow">
-        <span className="ap__ident" title={asset.identity}>{asset.identity}</span>
-        <span className="ap__kind">{asset.kind}</span>
+        <span className="ap__ident" title={asset.identity}><b>{assetTitle(asset)}</b>{assetSubtitle(asset) ? <small>{assetSubtitle(asset)}</small> : null}</span>
+        <span className="ap__kind">{KIND_LABEL[asset.kind] ?? asset.kind}</span>
         <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" />
-        <span className="ap__mono ap__ellipsis" title={asset.eligibility_reason}>{asset.eligibility_reason}</span>
+        <span className="ap__reason" title={asset.eligibility_reason}>{reasonText(asset.eligibility_reason)}</span>
         <span className="ap__faint">{pending ? 'Cần phân loại' : wasClassified(asset) ? 'Đã phân loại' : 'Tự động'}</span>
       </div>
       {pending ? (

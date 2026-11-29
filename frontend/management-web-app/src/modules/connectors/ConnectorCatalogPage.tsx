@@ -115,7 +115,7 @@ export function ConnectorCatalogPage() {
         if (cards.length === 0) return null;
         return (
           <section key={section.scope} className="cc__section" aria-label={section.title}>
-            <div className="cc__section-head"><span className="dp-overline">{section.title}</span><span className="cc__count">{cards.length}</span><span className="cc__code">project_scope = {section.scope}</span></div>
+            <div className="cc__section-head"><span className="dp-overline">{section.title}</span><span className="cc__count">{cards.length}</span></div>
             <div className="cc__grid">
               {cards.map(connector => <ConnectorCard key={connector.key} connector={connector} onOpen={() => setSelectedKey(connector.key)} />)}
             </div>
@@ -169,15 +169,23 @@ function ConnectorCard({connector, onOpen}: {connector: Connector; onOpen: () =>
       <div className="cc__card-foot">
         {canCreate(connector) ? (
           <>
-            <span className="cc__faint">Schema cấu hình v{connector.config_schema_version ?? '—'}</span>
+            <span className="cc__ready"><Icon name="ok" size={13} />Sẵn sàng dùng</span>
             <Link className="cc__create" to={`/sources/new?connector=${encodeURIComponent(connector.key)}`} onClick={event => event.stopPropagation()}><Icon name="plus" size={13} />Tạo nguồn</Link>
           </>
         ) : (
-          <span className="cc__faint cc__reason" title={connector.disabled_reason ?? NOT_USABLE_FALLBACK}>{connector.disabled_reason ?? NOT_USABLE_FALLBACK}</span>
+          <span className="cc__faint" title={connector.disabled_reason ?? NOT_USABLE_FALLBACK}><Icon name="info" size={12} />{shortReason(connector)}</span>
         )}
       </div>
     </div>
   );
+}
+
+/** One short line for the card; the full backend reason stays in the tooltip and the drawer footer. */
+function shortReason(connector: Connector): string {
+  if (connector.runtime_status === 'NOT_IMPLEMENTED') return 'Chỉ để tham khảo';
+  if (connector.runtime_status === 'DISABLED') return 'Đã tắt';
+  if (isUsable(connector)) return 'Đã kiểm thử · chưa mở tạo nguồn';
+  return 'Chưa dùng được';
 }
 
 function DrawerTitle({connector}: {connector: Connector}) {
@@ -195,9 +203,9 @@ function DrawerBody({connector, sources, sourcesState}: {connector: Connector; s
     <div className="cc__dbody">
       <DSection title="Trạng thái">
         <div className="cc__kv-table">
-          <div className="cc__kv"><code>runtime_status</code><StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" /></div>
-          <div className="cc__kv"><code>adapter_available</code><span className={connector.adapter_available ? 'cc__yes' : 'cc__faint'}><Icon name={connector.adapter_available ? 'ok' : 'x'} size={14} />{connector.adapter_available ? 'Có' : 'Không'}</span></div>
-          <div className="cc__kv"><code>config_schema_version</code><span className="cc__mono">{connector.config_schema_version ?? 'Chưa có'}</span></div>
+          <div className="cc__kv"><span title="runtime_status">Trạng thái</span><StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" /></div>
+          <div className="cc__kv"><span title="adapter_available">Có adapter chạy thật</span><span className={connector.adapter_available ? 'cc__yes' : 'cc__faint'}><Icon name={connector.adapter_available ? 'ok' : 'x'} size={14} />{connector.adapter_available ? 'Có' : 'Không'}</span></div>
+          <div className="cc__kv"><span title="config_schema_version">Phiên bản schema cấu hình</span><span className="cc__mono">{connector.config_schema_version ?? 'Chưa có'}</span></div>
         </div>
       </DSection>
       <DSection title="Năng lực gốc">

@@ -41,6 +41,62 @@ export function latestAssets(assets: readonly ExplorerAsset[]): ExplorerAsset[] 
   return assets.filter(asset => newest.get(asset.source_id)?.candidate === (asset.candidate_id ?? ''));
 }
 
+/** The fields the naming helpers need; any asset projection (explorer, source detail, approval) has them. */
+export interface NamedAsset {identity: string; technical_metadata?: unknown}
+const meta = (asset: NamedAsset): Record<string, unknown> => (asset.technical_metadata && typeof asset.technical_metadata === 'object' ? asset.technical_metadata as Record<string, unknown> : {});
+const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+/** What a person calls the asset: the file name Drive reported, the collection name, else the last identity segment. */
+export function assetTitle(asset: NamedAsset): string {
+  const m = meta(asset);
+  return str(m.name) ?? str(m.collection) ?? str(m.path)?.split('/').filter(Boolean).pop() ?? shortName(asset.identity);
+}
+
+const MIME_LABEL: Record<string, string> = {
+  'application/pdf': 'PDF', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word (DOCX)', 'text/plain': 'Văn bản (TXT)',
+  'application/vnd.google-apps.folder': 'Thư mục', 'application/vnd.google-apps.document': 'Google Docs', 'application/vnd.google-apps.spreadsheet': 'Google Sheets',
+  'application/vnd.google-apps.shortcut': 'Lối tắt', 'image/png': 'Ảnh PNG', 'image/jpeg': 'Ảnh JPEG', 'text/csv': 'CSV', 'application/json': 'JSON',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel (XLSX)',
+};
+export const KIND_LABEL: Record<string, string> = {
+  FILE: 'Tệp', FOLDER: 'Thư mục', ROOT: 'Thư mục gốc', DRIVE: 'Drive', DATABASE: 'Database', COLLECTION: 'Collection', SOURCE: 'Nguồn',
+};
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${new Intl.NumberFormat('vi-VN', {maximumFractionDigits: value < 10 ? 1 : 0}).format(value)} ${units[unit]}`;
+}
+
+/** One short line under the name: file type and size, or the collection's database and document count. */
+export function assetSubtitle(asset: NamedAsset): string {
+  const m = meta(asset);
+  const parts: string[] = [];
+  const mime = str(m.mime_type);
+  if (mime) parts.push(MIME_LABEL[mime] ?? mime.split('/').pop()!.toUpperCase());
+  if (typeof m.size === 'number') parts.push(formatBytes(m.size));
+  if (str(m.database) && str(m.collection)) parts.push(`database ${str(m.database)}`);
+  if (typeof m.document_count_estimate === 'number') parts.push(`~${new Intl.NumberFormat('vi-VN').format(m.document_count_estimate)} bản ghi`);
+  return parts.join(' · ');
+}
+
+/** Layer 1 eligibility reason codes (`asset_policy.py`) in plain words; the code stays in the tooltip/drawer. */
+export const REASON_TEXT: Record<string, string> = {
+  MIME_ALLOWED_FOR_LAYER2_HANDOFF: 'Định dạng được hỗ trợ — sẵn sàng chuyển sang Layer 2',
+  MONGODB_COLLECTION_HANDOFF_READY: 'Collection sẵn sàng chuyển sang Layer 2',
+  MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE: 'Nút kỹ thuật của MongoDB, không chuyển',
+  CONTAINER_NODE_NOT_PUBLISHABLE: 'Thư mục chỉ để chứa, không chuyển',
+  SHORTCUT_REQUIRES_REVIEW: 'Lối tắt — cần người duyệt',
+  MIME_METADATA_MISSING: 'Thiếu thông tin định dạng — cần người duyệt',
+  MIME_TYPE_UNRECOGNIZED: 'Không nhận diện được định dạng — cần người duyệt',
+  GOOGLE_NATIVE_DOCUMENT_UNSUPPORTED_V1: 'Tài liệu Google gốc chưa được hỗ trợ',
+  IMAGE_REQUIRES_LAYER2_OCR_CONTRACT: 'Ảnh — cần OCR, chưa hỗ trợ',
+  STRUCTURED_OR_DUMP_DATA_OUT_OF_SCOPE: 'Dữ liệu dạng bảng/dump, ngoài phạm vi',
+  CONNECTOR_POLICY_NOT_DEFINED: 'Connector chưa có chính sách — cần người duyệt',
+};
+export const reasonText = (code: string | null | undefined) => (code ? REASON_TEXT[code] ?? code.toLowerCase().replace(/_/g, ' ') : '');
+
 export interface TreeEntry {
   key: string;
   kind: 'source' | 'asset';
@@ -69,7 +125,7 @@ export function buildTree(assets: readonly ExplorerAsset[], sourceNames: Readonl
     const keyOf = (identity: string) => `${sourceId}|${identity}`;
     const known = new Set(list.map(asset => asset.identity));
     for (const asset of list) {
-      entries.set(keyOf(asset.identity), {key: keyOf(asset.identity), kind: 'asset', sourceId, asset, name: shortName(asset.identity), children: [], parent: asset.parent && known.has(asset.parent) ? keyOf(asset.parent) : root});
+      entries.set(keyOf(asset.identity), {key: keyOf(asset.identity), kind: 'asset', sourceId, asset, name: assetTitle(asset), children: [], parent: asset.parent && known.has(asset.parent) ? keyOf(asset.parent) : root});
     }
     for (const asset of list) {
       const entry = entries.get(keyOf(asset.identity))!;

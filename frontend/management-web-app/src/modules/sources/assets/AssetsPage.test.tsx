@@ -21,7 +21,7 @@ const ITEMS = [
   asset('b-root', S2, 'gdrive://my-drive/root', 'ROOT', null, 'ELIGIBLE'),
   asset('b-img', S2, 'gdrive://my-drive/root/logo.png', 'FILE', 'gdrive://my-drive/root', 'OUT_OF_SCOPE'),
 ];
-const SOURCES = [S1, S2].map((id, index) => ({source_id: id, source_key: index ? 'qh-cs-drive' : 'qh-commerce-mongo', display_name: 'x', connector_key: index ? 'google-drive' : 'mongodb', lifecycle: 'ACTIVE', validation_state: 'SUCCEEDED', discovery_state: 'SUCCEEDED', updated_at: '2026-11-24T00:00:00Z'}));
+const SOURCES = [S1, S2].map((id, index) => ({source_id: id, source_key: index ? 'qh-cs-drive' : 'qh-commerce-mongo', display_name: index ? 'qh-cs-drive' : 'qh-commerce-mongo', connector_key: index ? 'google-drive' : 'mongodb', lifecycle: 'ACTIVE', validation_state: 'SUCCEEDED', discovery_state: 'SUCCEEDED', updated_at: '2026-11-24T00:00:00Z'}));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
 
 function renderPage(path = '/sources/assets', assets: () => Response = () => json({items: ITEMS})) {
@@ -50,7 +50,8 @@ describe('Asset explorer', () => {
     const table = screen.getByRole('region', {name: 'Danh sách asset'});
     expect((await within(table).findAllByText('qh_commerce.orders')).length).toBeGreaterThan(0);
     expect(within(table).queryAllByText('qh_commerce.legacy')).toHaveLength(0);
-    expect(within(table).getByText('MONGODB_COLLECTION_HANDOFF_READY')).toBeInTheDocument();
+    expect(within(table).getAllByText('Collection sẵn sàng chuyển sang Layer 2').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText('~1.204 bản ghi').length).toBeGreaterThan(0);
   });
 
   it('filters tree and table by eligibility', async () => {
