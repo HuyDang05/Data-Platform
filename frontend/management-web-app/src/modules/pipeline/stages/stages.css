@@ -1,8 +1,6 @@
 /* L5-M03-04 Dieu phoi giai doan — measurements from Stages.dc.html. Reuses .pr-* atoms. */
 .sg { display: flex; flex-direction: column; gap: 16px; position: relative; }
 .sg a, .sg a:hover { text-decoration: none; }
-.pr-note--neutral { border-color: var(--color-neutral-border); background: var(--color-neutral-bg); }
-.pr-note--neutral > svg { color: var(--color-neutral-fg); }
 .sg-pad { padding: 8px 14px; margin: 0; }
 .sg-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .sg-tab { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }

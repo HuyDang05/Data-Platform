@@ -34,13 +34,14 @@
 .qd-gauge > span:nth-of-type(2) { font: 400 11px/16px var(--font-mono); color: var(--color-text-tertiary); }
 .qd-matrix__legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 16px; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 .qd-matrix__legend > span { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-.qd-matrix { min-width: 760px; }
-.qd-mrow { display: grid; gap: 12px; align-items: center; min-height: 40px; padding: 4px 16px; border-top: 1px solid var(--color-border); }
+.qd-matrix { min-width: 860px; }
+.qd-mrow { display: grid; gap: 12px; align-items: center; min-height: 44px; padding: 6px 16px; border-top: 1px solid var(--color-border); }
+.qd-mrow > * { min-width: 0; }
 .qd-mrow--head { min-height: 34px; background: var(--color-surface-subtle); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 .qd-mrule { display: flex; flex-direction: column; min-width: 0; }
-.qd-mrule code { font: 500 11px/14px var(--font-mono); color: var(--color-text-tertiary); }
-.qd-mrule > span { font: 500 12px/16px var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
-.qd-dim { font: 400 11px/16px var(--font-mono); color: var(--color-text-tertiary); }
+.qd-mrule > span { font: 500 13px/18px var(--font-sans); overflow-wrap: anywhere; }
+.qd-mrule code { font: 400 11px/14px var(--font-mono); color: var(--color-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qd-dim { font: 400 12.5px/17px var(--font-sans); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .qd-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .qd-cell__bar { display: flex; gap: 1px; height: 8px; border-radius: 2px; overflow: hidden; background: var(--color-neutral-bg); }
 .qd-cell > span:last-child { font: 400 11px/14px var(--font-mono); color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,7 +49,8 @@
 .qd-side { display: flex; flex-direction: column; gap: 16px; }
 .qd-dims { padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
 .qd-dims__legend { display: flex; gap: 16px; flex-wrap: wrap; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
-.qd-dim-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: center; font: 500 11.5px/16px var(--font-mono); }
+.qd-dim-row { display: grid; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); gap: 12px; align-items: center; font: 500 12.5px/17px var(--font-sans); }
+.qd-dim-row > span { min-width: 0; overflow-wrap: anywhere; }
 .qd-dim-row > div { display: flex; flex-direction: column; gap: 4px; }
 .qd-dbar { display: grid; grid-template-columns: minmax(0, 1fr) 30px; gap: 8px; align-items: center; font: 500 11px/14px var(--font-mono); text-align: right; }
 .qd-fill { background: var(--color-primary) !important; }

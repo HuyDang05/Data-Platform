@@ -62,8 +62,11 @@
 .ap__arow--head { min-height: 34px; background: var(--color-surface-subtle); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 .ap__asset { border-top: 1px solid var(--color-border); }
 .ap__table > .ap__arow--head + .ap__asset { border-top: 0; }
-.ap__ident { font: 500 12.5px/18px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap__kind { font: 500 11.5px/16px var(--font-mono); color: var(--color-text-secondary); }
+.ap__ident { display: flex; flex-direction: column; min-width: 0; }
+.ap__ident b { font: 500 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap__ident small { font: 400 11.5px/16px var(--font-sans); color: var(--color-text-tertiary); }
+.ap__kind { font: 400 12.5px/16px var(--font-sans); color: var(--color-text-secondary); }
+.ap__reason { font: 400 12.5px/17px var(--font-sans); color: var(--color-text-secondary); }
 .ap__hitl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px 10px; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 .ap__hitl > span:first-child { margin-right: auto; }
 .ap__pop { display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-raised, var(--color-surface)); box-shadow: var(--shadow-overlay); }

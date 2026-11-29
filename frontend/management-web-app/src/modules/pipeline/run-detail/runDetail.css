@@ -6,7 +6,6 @@
 .rd-mono { font: 500 12.5px/18px var(--font-mono); }
 .rd-inline { display: inline-flex; align-items: center; gap: 8px; font: 500 12.5px/18px var(--font-mono); }
 .rd-push { margin-left: auto; }
-.rd a.dp-btn, .rd a.dp-btn:hover { color: var(--color-text); text-decoration: none; }
 .rd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 .rd-head__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .rd-head h1 { margin: 0; font: 600 22px/30px var(--font-sans); }

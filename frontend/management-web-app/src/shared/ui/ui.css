@@ -1,4 +1,12 @@
 /* Shared P00 primitives (badge, page header, live indicator, placeholder). */
+
+/* Table-row safety net: a grid cell's default min-width is its longest unbreakable word, so a long
+   code (CONSISTENCY_REFERENTIAL, a sha256, a Drive id) pushed into the next column. Cells may shrink
+   and break anywhere; cells that want one line still set nowrap + ellipsis themselves. Zero specificity. */
+:where(.vr__row, .ck-excl__row, .ck-hit, .au-tr, .mf-erow, .mf-om__reasons > div, .mf-orow, .rd-list__row, .rd-fieldrow, .st__tr,
+  .al-trow, .al-done, .sg-binding, .sg-dist, .sg-sets__row, .sg-trow, .en-bar, .en-trow, .ap__arow, .pl-row, .pr-row, .qd-hrow, .qd-mrow,
+  .sd__trow, .pf-golden, .pf-kvrow, .pf-near > div, .pf-mrow, .cg-hrow, .sl__row, .qr-urow, .qr-srow, .qr-rule__row, .sm-row,
+  .ax__row, .ax__kv, .cc__kv, .rv-kv > div, .rv-facts > div, .kq-tr, .kq-fact) > * { min-width: 0; overflow-wrap: anywhere; }
 .dp-badge { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: var(--radius-pill); border: 1px solid; font: 500 12px/1 var(--font-sans); }
 .dp-badge--md { height: 22px; padding: 0 8px; }
 .dp-badge--sm { height: 20px; padding: 0 7px; font-size: 11.5px; }

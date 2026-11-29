@@ -85,8 +85,6 @@
 .al-dtitle > div { display: flex; flex-direction: column; min-width: 0; }
 .al-dtitle b { font: 600 15px/22px var(--font-sans); text-wrap: pretty; }
 .al-dfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.al-dfoot a.dp-btn { color: var(--color-text); }
-.al-dfoot a.dp-btn--primary { color: var(--color-on-primary); }
 .al-drawer { display: flex; flex-direction: column; gap: 18px; }
 .al-lbl { display: block; margin-bottom: 6px; font: 600 11px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-tertiary); }
 .al-drawer p { margin: 0; font: 400 13px/20px var(--font-sans); text-wrap: pretty; }

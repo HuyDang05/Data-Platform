@@ -79,7 +79,7 @@
 .pr-menu button.is-danger { color: var(--color-danger-fg); }
 .pr-menu button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-focus); }
 .pr-done { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px 268px; color: var(--color-review-fg); font: 500 12.5px/18px var(--font-sans); }
-.pr a.dp-btn, .pr a.dp-btn:hover { color: var(--color-text); text-decoration: none; }
+
 .pr-empty { padding: 40px 24px; text-align: center; border-top: 1px solid var(--color-border); font: 400 13px/18px var(--font-sans); color: var(--color-text-tertiary); }
 
 .pr-dlg { display: flex; flex-direction: column; gap: 12px; }
@@ -108,3 +108,5 @@
 .dp-btn:disabled { opacity: .5; cursor: not-allowed; }
 .pr-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 1100; min-height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--color-tooltip-bg); color: var(--color-tooltip-fg); font: 500 13px/18px var(--font-sans); box-shadow: var(--shadow-overlay); animation: ds-in 200ms cubic-bezier(.2, 0, 0, 1); }
 .pr-toast.is-error { background: var(--color-danger-solid); color: #fff; }
+.pr-note--neutral { border-color: var(--color-neutral-border); background: var(--color-neutral-bg); }
+.pr-note--neutral > svg { color: var(--color-neutral-fg); }

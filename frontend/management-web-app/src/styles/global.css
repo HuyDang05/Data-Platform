@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; margin: 0; }
 body { background: #f3f7fb; }
-a { color: #005fa3; }
+:where(a) { color: #005fa3; }
 a:focus-visible, button:focus-visible, [role='button']:focus-visible, [role='combobox']:focus-visible { outline: 3px solid #62b8ef !important; outline-offset: 3px; }
 .app-layout { min-height: 100vh; }
 .app-sider { position: sticky !important; top: 0; height: 100vh; background: #08284a !important; }
