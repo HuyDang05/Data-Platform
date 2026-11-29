@@ -79,7 +79,7 @@ export const STATUS_TONE: Record<string, {tone: string; icon: 'check' | 'tri' | 
   INSUFFICIENT_EVIDENCE: {tone: 'review', icon: 'scan', label: 'INSUFFICIENT_EVIDENCE'}, NEEDS_DISAMBIGUATION: {tone: 'review', icon: 'search', label: 'NEEDS_DISAMBIGUATION'},
 };
 export const STATUS_NOTE: Record<string, string> = {
-  PARTIAL: 'Một phần snapshot hoặc store chưa đủ; kết quả bên dưới vẫn có bằng chứng.', NO_MATCH: 'Không có bản ghi khớp truy vấn trong snapshot đã gắn.',
+  PARTIAL: 'Layer 4 trả lời được nhưng có phần chưa đầy đủ (xem ghi chú bên dưới). Mọi kết quả hiển thị vẫn có bằng chứng kiểm được.', NO_MATCH: 'Không có bản ghi khớp truy vấn trong snapshot đã gắn.',
   INSUFFICIENT_EVIDENCE: 'Có ứng viên nhưng chưa đủ bằng chứng để trả lời.', NEEDS_DISAMBIGUATION: 'Truy vấn khớp nhiều đối tượng; hãy thu hẹp identifier hoặc bộ lọc.',
 };
 

@@ -10,20 +10,25 @@ import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {failureOf} from '../../../shared/api/failure';
 import {
-  buildRequest, clamp, DEADLINE_SECONDS, EMPTY_FORM, errorDef, isStructured, KINDS, locatorText, longText, MAX_FILTERS, MAX_HISTORY, mergePages, OPERATORS, payloadText, pinsFor, QUERY_MODES, RESULT_ICON,
+  buildRequest, clamp, DEADLINE_SECONDS, EMPTY_FORM, errorDef, isStructured, KINDS, locatorText, MAX_FILTERS, MAX_HISTORY, mergePages, OPERATORS, pinsFor, QUERY_MODES,
   responseSchema, seconds, STATUS_NOTE, STATUS_TONE, validateForm, type FilterRow, type HistoryItem, type KnowledgeResponse, type QueryForm, type QueryMode,
 } from './queryModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/semantics.css';
 import './query.css';
 import {readJson, scopedKey, writeJson} from '../../../shared/preferences/localStore';
+import {CLAIM_LABEL, EVIDENCE_KIND, LINEAGE_LABEL, maskLabel, profile, shortLabels, sourceCoverage, summary, warningText, type ResultGroup} from './resultView';
 
 const clock = {perf: () => performance.now(), deadline: () => new Date(Date.now() + DEADLINE_SECONDS * 1000).toISOString(), uuid: () => crypto.randomUUID()};
 const isHistory = (value: unknown): value is HistoryItem[] =>
   Array.isArray(value) && value.length <= MAX_HISTORY && value.every(item => !!item && typeof item === 'object' && QUERY_MODES.includes((item as HistoryItem).mode) && typeof (item as HistoryItem).q === 'string' && typeof (item as HistoryItem).status === 'string');
+const STATUS_VI: Record<string, string> = {ANSWERED: 'Đã trả lời', PARTIAL: 'Trả lời một phần', NO_MATCH: 'Không tìm thấy', INSUFFICIENT_EVIDENCE: 'Thiếu bằng chứng', NEEDS_DISAMBIGUATION: 'Cần làm rõ'};
+const GROUP_ICON: Record<ResultGroup['kind'], 'db' | 'network' | 'file' | 'merge' | 'info'> = {record: 'db', entity: 'network', chunk: 'file', path: 'merge', other: 'info'};
+const GROUP_KIND: Record<ResultGroup['kind'], string> = {record: 'Bản ghi · Layer 3 Curated', entity: 'Thực thể · M05/M06', chunk: 'Tài liệu · Layer 3 Vector', path: 'Đồ thị', other: 'Khác'};
 type Tab = 'res' | 'ev' | 'cit' | 'json';
-interface Outcome {response: KnowledgeResponse; ms: number}
+interface Outcome {response: KnowledgeResponse; ms: number; asked?: string; kind?: string}
 interface Failure {code: string; status: number | null; correlationId: string | null; retryAfter?: string}
 
 export function QueryPage() {
@@ -44,6 +49,9 @@ export function QueryPage() {
   const [jsonOpen, setJsonOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('res');
   const [hl, setHl] = useState('');
+  const [hlResult, setHlResult] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [fullGroups, setFullGroups] = useState<ReadonlySet<string>>(new Set());
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [failed, setFailed] = useState<Failure | null>(null);
   const [formError, setFormError] = useState('');
@@ -54,6 +62,7 @@ export function QueryPage() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); abort.current?.abort(); }, []);
+  useEffect(() => { if (hlResult !== null && tab === 'res') document.querySelector('.kq-fact.is-hl')?.scrollIntoView?.({block: 'center', behavior: 'smooth'}); }, [hlResult, tab]);
 
   const patch = (change: Partial<QueryForm>) => setForm(current => ({...current, ...change}));
   const setFilter = (index: number, change: Partial<FilterRow>) => patch({filters: form.filters.map((row, i) => (i === index ? {...row, ...change} : row))});
@@ -74,8 +83,9 @@ export function QueryPage() {
     },
     onSuccess: ({response, ms, cursor}) => {
       stopTimer(); setFailed(null);
-      setOutcome(current => ({response: cursor && current ? mergePages(current.response, response) : response, ms}));
-      if (!cursor) { setTab('res'); setHl(''); setHistory(items => [{mode: form.mode, q: isStructured(form.mode) ? `${form.kind} · ${form.identifier}` : form.text, status: response.status}, ...items].slice(0, MAX_HISTORY)); }
+      const asked = isStructured(form.mode) ? `${form.kind} · ${form.identifier.trim()}` : form.text.trim();
+      setOutcome(current => (cursor && current ? {...current, response: mergePages(current.response, response), ms} : {response, ms, asked, kind: isStructured(form.mode) ? form.kind : undefined}));
+      if (!cursor) { setTab('res'); setHl(''); setHlResult(null); setExpanded(null); setFullGroups(new Set());setHistory(items => [{mode: form.mode, q: isStructured(form.mode) ? `${form.kind} · ${form.identifier}` : form.text, status: response.status}, ...items].slice(0, MAX_HISTORY)); }
     },
     onError: error => {
       stopTimer();
@@ -99,12 +109,11 @@ export function QueryPage() {
 
   const response = outcome?.response;
   const status = response ? STATUS_TONE[response.status] ?? {tone: 'neutral', icon: 'info' as const, label: response.status} : null;
-  const evidenceKinds = new Map((response?.evidence ?? []).map(item => [item.evidence_id, item]));
   const jump = (id: string, target: Tab) => { setHl(id); setTab(target); };
   const fail = failed ? errorDef(failed.code) : null;
   const tabs: {key: Tab; label: string; n: string | number}[] = [
-    {key: 'res', label: 'Kết quả', n: response?.results.length ?? 0}, {key: 'ev', label: 'Bằng chứng', n: response?.evidence.length ?? 0},
-    {key: 'cit', label: 'Trích dẫn', n: response?.citations.length ?? 0}, {key: 'json', label: 'JSON', n: '{ }'},
+    {key: 'res', label: 'Câu trả lời', n: response?.results.length ?? 0}, {key: 'ev', label: 'Bằng chứng', n: response?.evidence.length ?? 0},
+    {key: 'cit', label: 'Trích dẫn', n: response?.citations.length ?? 0}, {key: 'json', label: 'JSON thô', n: '{ }'},
   ];
 
   return (
@@ -147,7 +156,7 @@ export function QueryPage() {
                   ) : <label><span>text_query</span><textarea rows={3} aria-label="text_query" value={form.text} onChange={event => patch({text: event.target.value})} onKeyDown={onTextKey} /></label>}
                   <div><span className="kq-lbl">scope_keys <i>({form.scopes.length}/16)</i></span>
                     <div className="kq-chips">{scopeOptions.map(scope => { const on = form.scopes.includes(scope.scope_key); return (
-                      <button key={scope.scope_key} type="button" aria-pressed={on} className={on ? 'is-on' : undefined} onClick={() => patch({scopes: on ? form.scopes.filter(key => key !== scope.scope_key) : [...form.scopes, scope.scope_key].slice(0, 16)})}>{on ? <Icon name="check" size={11} /> : null}{scope.scope_key} · {scope.source_display_name ?? '—'}</button>
+                      <button key={scope.scope_key} type="button" aria-pressed={on} className={on ? 'is-on' : undefined} onClick={() => patch({scopes: on ? form.scopes.filter(key => key !== scope.scope_key) : [...form.scopes, scope.scope_key].slice(0, 16)})}>{on ? <Icon name="check" size={11} /> : null}<span className="kq-scope"><b>{scope.source_display_name ?? 'Nguồn'}</b><i title={scope.scope_key}>{scope.scope_key.slice(0, 24)}…</i></span></button>
                     ); })}{scopeOptions.length === 0 ? <span className="pr-muted">Catalog chưa có scope nào.</span> : null}</div></div>
                   <div><div className="kq-filters__head"><span className="kq-lbl">filters</span><i>{form.filters.length} / {MAX_FILTERS}</i><span style={{flex: 1}} />
                     <button type="button" className="dp-btn dp-btn--sm" onClick={() => form.filters.length < MAX_FILTERS && patch({filters: [...form.filters, {field: '', operator: 'EQ', value: ''}]})}><Icon name="plus" size={12} />Thêm</button></div>
@@ -195,55 +204,134 @@ export function QueryPage() {
                     <div><button type="button" className="dp-btn" onClick={() => run()}><Icon name="refresh" size={13} />{fail.action}</button></div></div>
                 )
               ) : null}
-              {response && status && !send.isPending ? (
-                <div className="kq-ok">
-                  <div className="kq-meta"><span className={`kq-status kq-status--${status.tone}`} title="status"><Icon name={status.icon} size={15} />{status.label}</span><span>{outcome?.ms} ms</span><span style={{flex: 1}} />
-                    {response.request_id ? <span>request_id <IdChip value={response.request_id} /></span> : null}{response.correlation_id ? <span>correlation_id <IdChip value={response.correlation_id} /></span> : null}</div>
-                  {STATUS_NOTE[response.status] ? <p className="pr-muted">{STATUS_NOTE[response.status]}</p> : null}
-                  {response.warnings.length ? <div className="kq-warns">{response.warnings.map(code => <span key={code}><Icon name="tri" size={10} />{code}</span>)}</div> : null}
-                  <div className="kq-cards">
-                    {response.policy_decision ? (
-                      <div className="kq-card"><span className="kq-card__t">Quyết định policy</span>
-                        <div><span>decision_id</span><code>{response.policy_decision.decision_id}</code></div><div><span>policy</span><code>{response.policy_decision.policy_id}@{response.policy_decision.policy_version}</code></div>
-                        <div><span>policy_checksum</span><IdChip value={response.policy_decision.policy_checksum} /></div>
-                        <div><span>masked_fields</span><span className="kq-masks">{response.masked_fields.map(field => <span key={field}><Icon name="lock" size={9} />{field} · đã che</span>)}{response.masked_fields.length === 0 ? <i>không có</i> : null}</span></div></div>
-                    ) : null}
-                    <div className="kq-card"><span className="kq-card__t">Snapshot đã gắn</span>
-                      {response.snapshot_bindings.map(binding => (
-                        <div key={binding.scope_key} className="kq-bind"><div><span>scope_key</span><code>{binding.scope_key}</code></div><div><span>manifest</span><Link to={`/catalog/manifests/${binding.manifest_id}`}>v{binding.manifest_version} · {binding.manifest_id.slice(0, 12)}…</Link></div><div><span>receipt_id</span><IdChip value={binding.receipt_id} /></div></div>
-                      ))}</div>
-                  </div>
-                  <div role="tablist" aria-label="Kết quả" className="qr-tabs">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'is-on' : undefined} onClick={() => setTab(item.key)}>{item.label}<span>{item.n}</span></button>)}</div>
-
-                  {tab === 'res' ? (
-                    <div role="tabpanel" className="kq-list">
-                      {response.results.map((item, index) => {
-                        const long = longText(item.payload);
-                        return (
-                          <div key={item.result_id} className="kq-item"><span className="kq-item__ic"><Icon name={RESULT_ICON[item.result_type] ?? 'file'} size={15} /></span>
-                            <div className="kq-item__body"><span className="kq-item__top"><b>{item.result_type}</b><span>#{index + 1}</span><span>{item.scope_key}</span></span>
-                              {long ? <span className="kq-item__text">{long}</span> : <div className="kq-kv">{Object.entries(item.payload).map(([key, value]) => <div key={key}><span>{key}</span><span>{payloadText(value)}</span></div>)}</div>}
-                              <span className="kq-refs"><span>evidence</span>{item.evidence_ids.map(id => <button key={id} type="button" className={hl === id ? 'is-on' : undefined} onClick={() => jump(id, 'ev')}>{id}</button>)}
-                                {item.citation_ids.length ? <><span>citation</span>{item.citation_ids.map(id => <button key={id} type="button" className={hl === id ? 'is-on' : undefined} onClick={() => jump(id, 'cit')}>{id}</button>)}</> : null}</span></div></div>
-                        );
-                      })}
-                      {response.results.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có kết quả trong trang này.</span></div> : null}
-                      <div className="kq-pager"><span>{response.results.length} kết quả · next_cursor <b>{response.next_cursor ? `${response.next_cursor.slice(0, 14)}…` : '—'}</b></span>
-                        <button type="button" className="dp-btn dp-btn--sm" disabled={!response.next_cursor || send.isPending} onClick={() => run(response.next_cursor ?? null)}>Trang kế</button></div>
+              {response && status && !send.isPending ? (() => {
+                const view = summary(response);
+                const labels = shortLabels(response);
+                const sourceOf = (key: string | undefined) => scopeOptions.find(scope => scope.scope_key === key)?.source_display_name ?? (key ? `${key.slice(0, 22)}…` : '—');
+                const counts = [[view.fields, 'trường của bản ghi'], [view.facts, 'sự thật đã xác nhận'], [view.chunks, 'đoạn văn bản'], [view.paths, 'quan hệ'], [view.other, 'kết quả khác']] as const;
+                const masked = [...view.maskedResults.entries()];
+                const coverage = sourceCoverage(response);
+                const card = profile(view.groups, outcome?.kind);
+                const toggleFull = (key: string) => setFullGroups(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+                return (
+                  <div className="kq-ok">
+                    <div className={`kq-sum kq-sum--${status.tone}`}>
+                      <div className="kq-sum__head"><span className={`kq-status kq-status--${status.tone}`} title={`status: ${response.status}`}><Icon name={status.icon} size={15} />{STATUS_VI[response.status] ?? response.status}</span>
+                        <b>{outcome?.asked ? <>Kết quả cho <q>{outcome.asked}</q></> : 'Kết quả'}</b><span style={{flex: 1}} /><span className="pr-muted">{outcome?.ms} ms</span></div>
+                      {STATUS_NOTE[response.status] ? <p>{STATUS_NOTE[response.status]}</p> : null}
+                      <ul className="kq-sum__counts" aria-label="Tóm tắt kết quả">{counts.filter(([n]) => n > 0).map(([n, label]) => <li key={label}><b>{n}</b> {label}</li>)}
+                        <li title={coverage.answered.map(sourceOf).join(', ')}>tra trên <b>{coverage.searched.length}</b> nguồn · có kết quả từ <b>{coverage.answered.length}</b>{coverage.answered.length ? ` (${coverage.answered.map(sourceOf).join(', ')})` : ''}</li></ul>
+                      {response.warnings.map(code => <div key={code} className="kq-note kq-note--warning"><Icon name="tri" size={14} /><span>{warningText(code)} <code>{code}</code></span></div>)}
+                      {masked.length ? <div className="kq-note"><Icon name="lock" size={14} /><span>Policy đã che dữ liệu cá nhân ở {masked.length} kết quả: {masked.map(([index, fields]) => `#${index + 1} (${maskLabel(fields)})`).join(', ')}.</span></div> : null}
+                      {view.lineageGaps ? <div className="kq-note"><Icon name="info" size={14} /><span>{view.lineageGaps}/{response.results.length} kết quả chưa có chuỗi nguồn gốc đầy đủ — giới hạn đã biết vì Layer 1 chưa cung cấp tham chiếu nguồn.</span></div> : null}
                     </div>
-                  ) : null}
-                  {tab === 'ev' ? (
-                    <div role="tabpanel" className="kq-table"><div className="kq-tr kq-tr--h"><span>id</span><span>kind</span><span>artifact_id</span><span>Ver</span><span>Checksum</span></div>
-                      {response.evidence.map(item => <div key={item.evidence_id} className={`kq-tr${hl === item.evidence_id ? ' is-hl' : ''}`}><span>{item.evidence_id}</span><span>{item.kind}</span><IdChip value={item.artifact_id} /><span>v{item.artifact_version}</span><IdChip value={item.artifact_checksum} /></div>)}
-                      {response.evidence.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có bằng chứng.</span></div> : null}</div>
-                  ) : null}
-                  {tab === 'cit' ? (
-                    <div role="tabpanel" className="kq-table">{response.citations.map(item => <div key={item.citation_id} className={`kq-tr kq-tr--cit${hl === item.citation_id ? ' is-hl' : ''}`}><span>{item.citation_id}</span><span>{item.locator_type}</span><span>{locatorText(item.locator_type, item.locator)}</span><span className="pr-muted">{evidenceKinds.get(item.evidence_id)?.kind ?? item.evidence_id}</span></div>)}
-                      {response.citations.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có trích dẫn.</span></div> : null}</div>
-                  ) : null}
-                  {tab === 'json' ? <pre role="tabpanel" className="kq-pre">{JSON.stringify(response, null, 2)}</pre> : null}
-                </div>
-              ) : null}
+
+                    {card ? (
+                      <section className="kq-profile" aria-label={card.heading}>
+                        <header><span className="kq-profile__t">{card.heading}</span>{card.name ? <b>{card.name}</b> : null}</header>
+                        <dl>{card.items.map(item => (
+                          <div key={item.key} className={item.derived ? 'is-derived' : undefined}>
+                            <dt>{item.label}</dt>
+                            <dd><button type="button" title={`Xem kết quả #${item.index + 1}`} onClick={() => { setTab('res'); setHlResult(item.index); }}>
+                              {item.masked ? <span className="kq-lock"><Icon name="lock" size={11} />đã che</span> : null}{item.value}</button>
+                              {item.derived ? <i>do hệ thống tính từ quan hệ</i> : null}</dd>
+                          </div>
+                        ))}</dl>
+                      </section>
+                    ) : null}
+
+                    <div className="kq-cards">
+                      {response.policy_decision ? (
+                        <div className="kq-card"><span className="kq-card__t"><Icon name="shield" size={13} />Policy cho phép truy vấn</span>
+                          <span><b>{response.policy_decision.policy_id}</b> · phiên bản {response.policy_decision.policy_version} · mục đích <b>{effectivePurpose || '—'}</b></span>
+                          <details className="kq-tech"><summary>Chi tiết kỹ thuật</summary>
+                            <div><span>decision_id</span><IdChip value={response.policy_decision.decision_id} head={14} tail={6} /></div>
+                            <div><span>policy_checksum</span><IdChip value={response.policy_decision.policy_checksum} /></div>
+                            {response.request_id ? <div><span>request_id</span><IdChip value={response.request_id} /></div> : null}
+                            {response.correlation_id ? <div><span>correlation_id</span><IdChip value={response.correlation_id} /></div> : null}
+                            {response.masked_fields.length ? <div><span>masked_fields</span><code>{response.masked_fields.join(', ')}</code></div> : null}
+                          </details></div>
+                      ) : null}
+                      <div className="kq-card"><span className="kq-card__t"><Icon name="db" size={13} />Dữ liệu đã dùng (snapshot Layer 3)</span>
+                        {response.snapshot_bindings.map(binding => (
+                          <div key={binding.scope_key} className="kq-src"><b>{sourceOf(binding.scope_key)}</b>
+                            <Link to={`/catalog/manifests/${binding.manifest_id}`}>manifest v{binding.manifest_version}</Link>
+                            <span className="pr-muted">receipt <IdChip value={binding.receipt_id} /></span></div>
+                        ))}</div>
+                    </div>
+
+                    <div role="tablist" aria-label="Kết quả" className="qr-tabs">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'is-on' : undefined} onClick={() => setTab(item.key)}>{item.label}<span>{item.n}</span></button>)}</div>
+
+                    {tab === 'res' ? (
+                      <div role="tabpanel" className="kq-groups">
+                        {card ? <p className="kq-groups__note">Chi tiết theo từng nguồn — mỗi dòng là một kết quả có đánh số và bằng chứng (E…).</p> : null}
+                        {view.groups.map(group => {
+                          const full = fullGroups.has(group.key);
+                          const hidden = group.rows.filter(row => row.technical && row.index !== hlResult).length;
+                          const rows = full ? group.rows : group.rows.filter(row => !row.technical || row.index === hlResult);
+                          return (
+                          <section key={group.key} className={`kq-group kq-group--${group.kind}`} aria-label={group.title}>
+                            <header><span className="kq-group__ic"><Icon name={GROUP_ICON[group.kind]} size={15} /></span>
+                              <span className="kq-group__t"><b>{group.title}</b><i>{GROUP_KIND[group.kind]}{group.subtitle ? ` · ${group.subtitle}` : ''}</i></span>
+                              <span style={{flex: 1}} /><span className="kq-group__src">{sourceOf(group.scopeKey)}</span></header>
+                            {rows.map(row => {
+                              const open = expanded === row.index;
+                              const payload = row.result.payload;
+                              const lineage = LINEAGE_LABEL[String(payload.lineage_completeness ?? '')];
+                              return (
+                                <div key={row.index} className={`kq-fact${hlResult === row.index ? ' is-hl' : ''}`}>
+                                  <span className="kq-fact__n">#{row.index + 1}</span>
+                                  <span className="kq-fact__l">{row.label}</span>
+                                  <span className="kq-fact__v">{row.masked.length ? <span className="kq-lock" title={`Đã che: ${maskLabel(row.masked)}`}><Icon name="lock" size={11} />đã che</span> : null}{row.value}</span>
+                                  <span className="kq-fact__e">{row.result.evidence_ids.map(id => <button key={id} type="button" title={`Bằng chứng ${labels.evidence.get(id) ?? id}`} className={hl === id ? 'is-on' : undefined} onClick={() => jump(id, 'ev')}>{labels.evidence.get(id) ?? '?'}</button>)}
+                                    {row.result.citation_ids.map(id => <button key={id} type="button" className={hl === id ? 'is-on' : undefined} onClick={() => jump(id, 'cit')}>{labels.citations.get(id) ?? '?'}</button>)}</span>
+                                  <button type="button" className="kq-fact__more" aria-expanded={open} aria-label={`Chi tiết kỹ thuật kết quả #${row.index + 1}`} onClick={() => setExpanded(open ? null : row.index)}><Icon name="chevDown" size={13} /></button>
+                                  {open ? (
+                                    <div className="kq-fact__tech">
+                                      <div><span>Loại</span><span>{CLAIM_LABEL[String(payload.claim_kind ?? '')] ?? String(payload.claim_kind ?? row.result.result_type)} <code>{String(payload.claim_kind ?? row.result.result_type)}</code></span></div>
+                                      {payload.statement ? <div><span>Phát biểu</span><span>{String(payload.statement)}</span></div> : null}
+                                      {lineage ? <div><span>Nguồn gốc</span><span>{lineage.text}{Array.isArray(payload.gap_codes) && payload.gap_codes.length ? <code> {payload.gap_codes.join(', ')}</code> : null}</span></div> : null}
+                                      {payload.wording_strength ? <div><span>Mức khẳng định</span><code>{String(payload.wording_strength)}</code></div> : null}
+                                      <pre className="kq-pre">{JSON.stringify(row.result, null, 2)}</pre>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                            {hidden || full ? (
+                              <button type="button" className="kq-group__more" aria-expanded={full} onClick={() => toggleFull(group.key)}>
+                                <Icon name="chevDown" size={12} />{full ? 'Thu gọn trường kỹ thuật' : `Xem toàn bộ hồ sơ (+${hidden} trường kỹ thuật)`}</button>
+                            ) : null}
+                          </section>
+                          );
+                        })}
+                        {response.results.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có kết quả trong trang này.</span></div> : null}
+                        <div className="kq-pager"><span>{response.results.length} kết quả{response.next_cursor ? ' · còn trang tiếp theo' : ''}</span>
+                          <button type="button" className="dp-btn dp-btn--sm" disabled={!response.next_cursor || send.isPending} onClick={() => run(response.next_cursor ?? null)}>Trang kế</button></div>
+                      </div>
+                    ) : null}
+                    {tab === 'ev' ? (
+                      <div role="tabpanel" className="kq-table"><p className="kq-table__note">Mỗi bằng chứng là một artifact đã niêm phong ở Layer 3 (kiểm được bằng version + checksum). “Dùng cho” là số thứ tự kết quả dựa trên bằng chứng đó.</p>
+                        <div className="kq-tr kq-tr--h"><span>Mã</span><span>Loại</span><span>Dùng cho</span><span>Artifact</span><span>Ver</span><span>Checksum</span></div>
+                        {response.evidence.map(item => (
+                          <div key={item.evidence_id} className={`kq-tr${hl === item.evidence_id ? ' is-hl' : ''}`}>
+                            <span title={item.evidence_id}><b>{labels.evidence.get(item.evidence_id)}</b></span>
+                            <span>{EVIDENCE_KIND[item.kind] ?? item.kind}</span>
+                            <span className="kq-used">{(labels.usedBy.get(item.evidence_id) ?? []).map(n => <button key={n} type="button" onClick={() => { setHlResult(n - 1); setTab('res'); }}>#{n}</button>)}</span>
+                            <IdChip value={item.artifact_id} /><span>v{item.artifact_version}</span><IdChip value={item.artifact_checksum} />
+                          </div>
+                        ))}
+                        {response.evidence.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có bằng chứng.</span></div> : null}</div>
+                    ) : null}
+                    {tab === 'cit' ? (
+                      <div role="tabpanel" className="kq-table">
+                        {response.citations.map(item => <div key={item.citation_id} className={`kq-tr kq-tr--cit${hl === item.citation_id ? ' is-hl' : ''}`}><span title={item.citation_id}><b>{labels.citations.get(item.citation_id)}</b></span><span>{item.locator_type}</span><span>{locatorText(item.locator_type, item.locator)}</span><span className="pr-muted">{labels.evidence.get(item.evidence_id) ?? '—'}</span></div>)}
+                        {response.citations.length === 0 ? <div className="en-pad"><span className="pr-muted">Không có trích dẫn — câu trả lời này đến từ bản ghi có cấu trúc, không phải đoạn văn bản.</span></div> : null}</div>
+                    ) : null}
+                    {tab === 'json' ? <pre role="tabpanel" className="kq-pre">{JSON.stringify(response, null, 2)}</pre> : null}
+                  </div>
+                );
+              })() : null}
             </section>
           </div>
         </>

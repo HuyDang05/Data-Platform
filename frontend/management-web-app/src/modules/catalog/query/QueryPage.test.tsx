@@ -24,12 +24,14 @@ const RESPONSE = {
   policy_decision: {decision_id: 'dec-1', policy_id: 'thesis-org-knowledge-access', policy_version: '3', policy_checksum: 'abc123abc123'},
   snapshot_bindings: [{scope_key: 'run-lineage:r1', manifest_id: 'm-1234567890abcdef', manifest_version: 2, manifest_checksum: 'ck', receipt_id: 'rcpt-1'}],
   results: [
-    {result_id: 'res-1', result_type: 'FACT', scope_key: 'run-lineage:r1', payload: {customer: 'KH-004812', status: 'OPEN'}, evidence_ids: ['E1'], citation_ids: ['C1']},
-    {result_id: 'res-2', result_type: 'CHUNK', scope_key: 'run-lineage:r1', payload: {text: 'Khách hàng đề nghị đổi trả đơn DH-20271.'}, evidence_ids: ['E3'], citation_ids: []},
+    {result_id: 'res-1', result_type: 'FACT', scope_key: 'run-lineage:r1', payload: {subject_id: 'rec-0123456789abcdef', predicate: '/full_name', statement: '/full_name = Lan Vũ', value: {kind: 'TEXT', value: 'Lan Vũ'}, claim_kind: 'STRUCTURED_FIELD', wording_strength: 'FACTUAL', lineage_completeness: 'MISSING', gap_codes: ['LINEAGE_REQUIRED']}, evidence_ids: ['E1'], citation_ids: ['C1']},
+    {result_id: 'res-2', result_type: 'FACT', scope_key: 'run-lineage:r1', payload: {subject_id: 'rec-0123456789abcdef', predicate: '/phone', statement: '***', value: {kind: 'PHONE', value: '***3399'}, claim_kind: 'STRUCTURED_FIELD', wording_strength: 'FACTUAL', lineage_completeness: 'MISSING', gap_codes: ['LINEAGE_REQUIRED']}, evidence_ids: ['E1'], citation_ids: []},
+    {result_id: 'res-3', result_type: 'FACT', scope_key: 'run-lineage:r1', payload: {subject_id: 'ent_d95ceaaa', predicate: 'customer.order_count', statement: 'customer.order_count = 2', value: 2, claim_kind: 'ACCEPTED_FACT', wording_strength: 'FACTUAL', lineage_completeness: 'PARTIAL', gap_codes: ['LINEAGE_PARTIAL']}, evidence_ids: ['E1'], citation_ids: []},
+    {result_id: 'res-4', result_type: 'CHUNK', scope_key: 'run-lineage:r1', payload: {chunk_id: 'ch-1', statement: 'Khách hàng đề nghị đổi trả đơn DH-20271.', document_type: 'BIEN_BAN_DOI_TRA', claim_kind: 'DOCUMENT_STATEMENT', lineage_completeness: 'COMPLETE'}, evidence_ids: ['E3'], citation_ids: []},
   ],
   evidence: [{evidence_id: 'E1', kind: 'CURATED', artifact_id: 'art-1', artifact_version: 1, artifact_checksum: 'sum1'}, {evidence_id: 'E3', kind: 'VECTOR', artifact_id: 'art-3', artifact_version: 1, artifact_checksum: 'sum3'}],
   citations: [{citation_id: 'C1', evidence_id: 'E1', locator_type: 'RECORD', locator: {record_id: 'qh_commerce.support_tickets#TK-3115'}}],
-  masked_fields: ['email'], warnings: ['SNAPSHOT_PARTIAL'], next_cursor: 'cur_8f2a1234567890',
+  masked_fields: ['/results/1/payload/statement', '/results/1/payload/value'], warnings: ['L4_M07_LINEAGE_INCOMPLETE'], next_cursor: 'cur_8f2a1234567890',
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
 
@@ -67,18 +69,34 @@ describe('Knowledge query page', () => {
     fireEvent.click(await screen.findByRole('button', {name: /Chạy truy vấn/}));
     expect(await screen.findByText('Chọn purpose trước khi chạy truy vấn.')).toBeInTheDocument();
     await fillAndRun();
-    expect(await screen.findByTitle('status')).toHaveTextContent('PARTIAL');
-    expect(screen.getByText('SNAPSHOT_PARTIAL')).toBeInTheDocument();
-    expect(screen.getByText(/email · đã che/)).toBeInTheDocument();
+    expect(await screen.findByTitle('status: PARTIAL')).toHaveTextContent('Trả lời một phần');
+    expect(screen.getByText('L4_M07_LINEAGE_INCOMPLETE')).toBeInTheDocument();
+    expect(screen.getByText(/chưa truy được chuỗi nguồn gốc đầy đủ/)).toBeInTheDocument();
+    expect(screen.getByText(/che dữ liệu cá nhân ở 1 kết quả: #2 \(mô tả, giá trị\)/)).toBeInTheDocument();
+    const card = screen.getByRole('region', {name: 'Tóm tắt đối tượng'});
+    expect(within(card).getByText('Lan Vũ')).toBeInTheDocument();
+    expect(within(card).getByText('Số đơn hàng')).toBeInTheDocument();
+    expect(within(card).getByText('do hệ thống tính từ quan hệ')).toBeInTheDocument();
+    expect(screen.getByText(/có kết quả từ/)).toBeInTheDocument();
+    const record = screen.getByRole('region', {name: 'Lan Vũ'});
+    expect(within(record).getByText('Họ tên')).toBeInTheDocument();
+    expect(within(record).getByText('Điện thoại')).toBeInTheDocument();
+    expect(within(record).getByText('***3399')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Thực thể đã hợp nhất'})).getByText('Số đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Khách hàng đề nghị đổi trả đơn DH-20271.')).toBeInTheDocument();
-    expect(screen.getByText('KH-004812')).toBeInTheDocument();
+    fireEvent.click(within(record).getByRole('button', {name: 'Chi tiết kỹ thuật kết quả #1'}));
+    expect(within(record).getByText('Chưa có chuỗi nguồn gốc')).toBeInTheDocument();
     const body = calls[0]!.body;
     expect(body).toMatchObject({organization_id: 'thesis-org', purpose: 'CUSTOMER_SUPPORT', query_mode: 'AUTO', text_query: 'đổi trả đơn', scope_keys: ['run-lineage:r1'], snapshot_selector: {mode: 'CURRENT'}, top_k: 5, page_size: 20});
     expect(typeof body.request_id).toBe('string'); expect(typeof body.deadline).toBe('string');
-    fireEvent.click(screen.getByRole('button', {name: 'E1'}));
+    fireEvent.click(within(record).getAllByRole('button', {name: 'E1'})[0]!);
     const evTab = screen.getByRole('tab', {name: /Bằng chứng/});
     expect(evTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('art-1')).toBeInTheDocument();
+    expect(screen.getByText('Bản ghi đã chuẩn hóa · L3-M01')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', {name: '#3'})[0]!);
+    expect(screen.getByRole('tab', {name: /Câu trả lời/})).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', {name: /Bằng chứng/}));
     fireEvent.click(screen.getByRole('tab', {name: /Trích dẫn/}));
     expect(screen.getByText('qh_commerce.support_tickets#TK-3115')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', {name: /JSON/}));
@@ -88,7 +106,7 @@ describe('Knowledge query page', () => {
   it('pages with next_cursor and keeps the history', async () => {
     const calls = renderPage();
     await fillAndRun();
-    await screen.findByTitle('status');
+    await screen.findByTitle(/^status:/);
     fireEvent.click(screen.getByRole('button', {name: 'Trang kế'}));
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.body.cursor).toBe('cur_8f2a1234567890');
@@ -111,7 +129,7 @@ describe('Knowledge query page', () => {
     fireEvent.change(screen.getByLabelText('operator'), {target: {value: 'IN'}});
     fireEvent.change(screen.getByLabelText('value'), {target: {value: 'OPEN, CLOSED'}});
     fireEvent.click(screen.getByRole('button', {name: /Chạy truy vấn/}));
-    await screen.findByTitle('status');
+    await screen.findByTitle(/^status:/);
     expect(calls[0]!.body).toMatchObject({
       query_mode: 'STRUCTURED', structured_query: {kind: 'CUSTOMER', identifier: 'QH-CUST-003399'}, filters: [{field: 'status', operator: 'IN', value: ['OPEN', 'CLOSED']}],
       snapshot_selector: {mode: 'PINNED', pins: [{scope_key: 'run-lineage:r1', manifest_id: 'm-1234567890abcdef', manifest_version: 2, manifest_checksum: 'e2a56f08c9d14b73aaaa'}]},
@@ -143,9 +161,9 @@ describe('query model', () => {
     expect(pins).toHaveLength(1); expect(missing).toEqual(['x']);
     const request = buildRequest({...EMPTY_FORM, purpose: 'A', scopes: ['s'], text: ' hi '}, 'org', [], 'id', 'now', 'cur');
     expect(request).toMatchObject({text_query: 'hi', cursor: 'cur', snapshot_selector: {mode: 'CURRENT'}});
-    const first = responseSchema.parse(RESPONSE), next = responseSchema.parse({...RESPONSE, results: [{...RESPONSE.results[0], result_id: 'res-3'}], next_cursor: null});
+    const first = responseSchema.parse(RESPONSE), next = responseSchema.parse({...RESPONSE, results: [{...RESPONSE.results[0], result_id: 'res-9'}], next_cursor: null});
     const merged = mergePages(first, next);
-    expect(merged.results.map(item => item.result_id)).toEqual(['res-1', 'res-2', 'res-3']);
+    expect(merged.results.map(item => item.result_id)).toEqual(['res-1', 'res-2', 'res-3', 'res-4', 'res-9']);
     expect(merged.evidence).toHaveLength(2); expect(merged.next_cursor).toBeNull();
     expect(locatorText('LINE', {document_id: 'd.pdf', line_start: 15, line_end: 19})).toBe('d.pdf:15–19');
   });
