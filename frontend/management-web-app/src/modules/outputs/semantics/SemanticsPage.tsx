@@ -9,15 +9,16 @@ import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
 import {
-  artifactKindLabel, DISP_CLASS, DISPOSITIONS, donutGradient, fmt, heatmap, isFiltered, isObject, isRuleOnly, KIND_ORDER, NO_FILTERS, PAGE_SIZE, processorsOf, rangeText, scoreText,
-  semanticQueries, subjectText, tierSlices, timeText, topKeys, valueText, type ArtifactFilters, type SemanticArtifact,
+  artifactKindLabel, DISP_CLASS, DISP_LABEL, DISPOSITIONS, donutGradient, fmt, heatmap, isFiltered, isObject, isRuleOnly, KIND_ORDER, NO_FILTERS, PAGE_SIZE, processorsOf, rangeText, scoreText,
+  readableValue, semanticKeyLabel, semanticQueries, subjectText, TIER_LABEL, tierSlices, timeText, topKeys, valueText, type ArtifactFilters, type SemanticArtifact,
 } from './semanticsModel';
+import '../../../shared/styles/controls.css';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/semantics.css';
 
 function Disp({value}: {value: string}) {
-  return <span className={`sm-disp sm-disp--${DISP_CLASS[value] ?? 'neutral'}`} title="disposition"><span aria-hidden="true" />{value}</span>;
+  return <span className={`sm-disp sm-disp--${DISP_CLASS[value] ?? 'neutral'}`} title={value}><span aria-hidden="true" />{DISP_LABEL[value] ?? value}</span>;
 }
 
 function EvidenceRows({artifact}: {artifact: SemanticArtifact}) {
@@ -38,10 +39,11 @@ function ArtifactDrawer({artifact, onClose}: {artifact: SemanticArtifact | null;
   ] : [];
   return (
     <Drawer open={Boolean(artifact)} onClose={onClose} size={560} destroyOnHidden
-      title={artifact ? <div className="sm-dtitle"><span>{artifactKindLabel(artifact.kind)}</span><b>{artifact.semantic_key}</b><span className="sm-dsub"><Disp value={artifact.disposition} />chủ thể <code>{subjectText(artifact)}</code></span></div> : null}>
+      title={artifact ? <div className="sm-dtitle"><span>{artifactKindLabel(artifact.kind)}</span><b>{semanticKeyLabel(artifact.semantic_key)}</b><span className="sm-dsub"><Disp value={artifact.disposition} />chủ thể <code>{subjectText(artifact)}</code><code>{artifact.semantic_key}</code></span></div> : null}>
       {artifact ? (
         <div className="sm-drawer" role="dialog" aria-label="Chi tiết kết quả">
-          <div><span className="sm-lbl">Giá trị</span>{object ? <pre>{JSON.stringify(artifact.value, null, 2)}</pre> : <div className="sm-text">{valueText(artifact.value)}</div>}</div>
+          <div><span className="sm-lbl">Giá trị</span><div className="sm-text">{readableValue(artifact.semantic_key, artifact.value)}</div>
+            {object ? <details className="sm-raw"><summary>Giá trị gốc (JSON)</summary><pre>{JSON.stringify(artifact.value, null, 2)}</pre></details> : null}</div>
           <div><span className="sm-lbl">Chi tiết</span><dl className="sm-kv">{details.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></div>
           {artifact.linked_entity?.object_id ? <div><span className="sm-lbl">linked_entity</span><Link to={`/outputs/entities/${encodeURIComponent(artifact.linked_entity.object_id)}`}>{artifact.linked_entity.label ?? artifact.linked_entity.object_id}</Link></div> : null}
           <div><span className="sm-lbl">reason_codes</span><div className="sm-chips">{artifact.reason_codes.length ? artifact.reason_codes.map(code => <span key={code}>{code}</span>) : <span className="pr-muted">Không có</span>}</div></div>
@@ -71,7 +73,7 @@ export function SemanticsPage() {
 
   const by = summary?.by_disposition ?? {};
   const kpis = summary ? [
-    {label: 'Tổng kết quả', n: summary.artifacts, cls: 'running'}, ...DISPOSITIONS.filter(d => d !== 'SUPERSEDED').map(d => ({label: d, n: by[d] ?? 0, cls: DISP_CLASS[d]!})),
+    {label: 'Tổng kết quả', n: summary.artifacts, cls: 'running'}, ...DISPOSITIONS.filter(d => d !== 'SUPERSEDED').map(d => ({label: DISP_LABEL[d] ?? d, n: by[d] ?? 0, cls: DISP_CLASS[d]!})),
   ] : [];
   const heat = summary ? heatmap(summary) : [];
   const keys = summary ? topKeys(summary) : [];
@@ -102,23 +104,23 @@ export function SemanticsPage() {
           <div className="sm-kpis">{kpis.map(kpi => <div key={kpi.label} className="en-card sm-kpi"><span className={`sm-dot sm-dot--${kpi.cls}`} aria-hidden="true" /><div><span>{kpi.label}</span><b>{fmt(kpi.n)}</b></div></div>)}</div>
 
           <div className="sm-charts">
-            <section className="en-card" aria-label="Loại × Disposition"><div className="en-card__head"><h2>Loại × Disposition</h2><span>by_kind_disposition</span></div>
+            <section className="en-card" aria-label="Loại × Trạng thái duyệt"><div className="en-card__head"><h2>Loại × Trạng thái duyệt</h2></div>
               <div className="sm-heat" role="table">
-                <div className="sm-heat__row" role="row"><span role="columnheader"><span className="dp-sr-only">Loại</span></span><span role="columnheader">ACCEPTED</span><span role="columnheader">REVIEW</span><span role="columnheader">REJECTED</span><span role="columnheader">SUPERSEDED</span></div>
+                <div className="sm-heat__row" role="row"><span role="columnheader"><span className="dp-sr-only">Loại</span></span>{DISPOSITIONS.map(d => <span key={d} role="columnheader" title={d}>{DISP_LABEL[d]}</span>)}</div>
                 {heat.map(row => (
-                  <div key={row.kind} className="sm-heat__row" role="row"><span role="rowheader">{row.kind}</span>{row.cells.map(cell => (
-                    <span key={cell.disposition} role="cell" title={`${row.kind} · ${cell.disposition}: ${cell.n}`} className={cell.pct > 44 ? 'is-strong' : undefined}
+                  <div key={row.kind} className="sm-heat__row" role="row"><span role="rowheader" title={row.kind}>{artifactKindLabel(row.kind)}</span>{row.cells.map(cell => (
+                    <span key={cell.disposition} role="cell" title={`${artifactKindLabel(row.kind)} · ${DISP_LABEL[cell.disposition] ?? cell.disposition}: ${cell.n}`} className={cell.pct > 44 ? 'is-strong' : undefined}
                       style={cell.n ? {background: `color-mix(in oklab,var(--color-${DISP_CLASS[cell.disposition]}-fg) ${cell.pct}%,var(--color-surface))`} : undefined}>{fmt(cell.n)}</span>
                   ))}</div>
                 ))}
               </div></section>
-            <section className="en-card" aria-label="Theo semantic_key"><div className="en-card__head"><h2>Theo semantic_key</h2><span>top 12</span></div>
-              <div className="en-bars">{keys.map(item => <div key={item.key} className="en-bar"><span title={item.key} className="sm-ellip">{item.key}</span><span className="sg-bar__track"><span style={{width: `${item.width}%`}} /></span><b>{fmt(item.n)}</b></div>)}</div></section>
+            <section className="en-card" aria-label="Theo loại thông tin"><div className="en-card__head"><h2>Theo loại thông tin</h2><span>12 loại nhiều nhất</span></div>
+              <div className="en-bars">{keys.map(item => <div key={item.key} className="en-bar"><span title={item.key} className="sm-ellip">{semanticKeyLabel(item.key)}</span><span className="sg-bar__track"><span style={{width: `${item.width}%`}} /></span><b>{fmt(item.n)}</b></div>)}</div></section>
             {tiers.length ? (
               <section className="en-card" aria-label="Theo tier bằng chứng"><div className="en-card__head"><h2>Theo tier bằng chứng</h2></div>
                 <div className="sm-tier">
-                  <div className="sm-donut" role="img" aria-label={tiers.map(t => `${t.tier} ${t.n}`).join(', ')} style={{background: donutGradient(tiers)}}><span><b>{fmt(tierTotal)}</b><span>kết quả</span></span></div>
-                  <div className="en-legend sm-legend">{tiers.map(t => <span key={t.tier}><span aria-hidden="true" style={{background: t.color}} />{t.tier}<b>{fmt(t.n)}</b></span>)}</div>
+                  <div className="sm-donut" role="img" aria-label={tiers.map(t => `${TIER_LABEL[t.tier] ?? t.tier} ${t.n}`).join(', ')} style={{background: donutGradient(tiers)}}><span><b>{fmt(tierTotal)}</b><span>kết quả</span></span></div>
+                  <div className="en-legend sm-legend">{tiers.map(t => <span key={t.tier}><span aria-hidden="true" style={{background: t.color}} /><span title={t.tier}>{TIER_LABEL[t.tier] ?? t.tier}</span><b>{fmt(t.n)}</b></span>)}</div>
                 </div></section>
             ) : null}
           </div>
@@ -135,28 +137,28 @@ export function SemanticsPage() {
 
           <section className="en-card" aria-label="Kết quả">
             <div className="en-toolbar">
-              <select className="sm-select" aria-label="Loại" value={filters.kind} onChange={event => change({kind: event.target.value})}><option value="">Mọi loại</option>{KIND_ORDER.map(kind => <option key={kind} value={kind}>{kind}</option>)}</select>
-              <select className="sm-select" aria-label="Disposition" value={filters.disposition} onChange={event => change({disposition: event.target.value})}><option value="">Mọi disposition</option>{DISPOSITIONS.map(d => <option key={d} value={d}>{d}</option>)}</select>
-              <select className="sm-select" aria-label="semantic_key" value={filters.key} onChange={event => change({key: event.target.value})}><option value="">Mọi semantic_key</option>{keyOptions.map(key => <option key={key} value={key}>{key}</option>)}</select>
-              <label className="pr-search"><Icon name="search" size={14} /><input aria-label="Tìm chủ thể" placeholder="subject_id của chủ thể (Enter)" value={typed} onChange={event => setTyped(event.target.value)}
+              <select className="sm-select" aria-label="Loại" value={filters.kind} onChange={event => change({kind: event.target.value})}><option value="">Mọi loại</option>{KIND_ORDER.map(kind => <option key={kind} value={kind}>{artifactKindLabel(kind)}</option>)}</select>
+              <select className="sm-select" aria-label="Disposition" value={filters.disposition} onChange={event => change({disposition: event.target.value})}><option value="">Mọi trạng thái duyệt</option>{DISPOSITIONS.map(d => <option key={d} value={d}>{DISP_LABEL[d]}</option>)}</select>
+              <select className="sm-select" aria-label="semantic_key" value={filters.key} onChange={event => change({key: event.target.value})}><option value="">Mọi loại thông tin</option>{keyOptions.map(key => <option key={key} value={key}>{semanticKeyLabel(key)}</option>)}</select>
+              <label className="pr-search"><Icon name="search" size={14} /><input aria-label="Tìm chủ thể" placeholder="Mã chủ thể, vd. QH-TKT-0000552 (Enter)" value={typed} onChange={event => setTyped(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter') change({subject: typed.trim()}); }} onBlur={() => { if (typed.trim() !== filters.subject) change({subject: typed.trim()}); }} /></label>
               {isFiltered(filters) ? <button type="button" className="dp-btn dp-btn--sm" onClick={clear}>Xóa bộ lọc</button> : null}
             </div>
             {pageFailure ? <div className="en-pad"><NotConfiguredState title="Không tải được danh sách kết quả" code={pageFailure.code} /></div> : null}
             <div className="en-scroll"><div className="sm-table">
-              <div className="sm-row sm-row--head"><span>Loại</span><span>semantic_key</span><span>Chủ thể</span><span>Giá trị</span><span>Disposition</span><span>Điểm</span><span>Nguồn xử lý</span><span>Evidence</span><span>Ver</span><span>Tạo lúc</span></div>
+              <div className="sm-row sm-row--head"><span>Thông tin</span><span>Chủ thể</span><span>Giá trị</span><span>Trạng thái</span><span>Điểm</span><span>Xử lý bởi</span><span>Bằng chứng</span><span>Tạo lúc</span></div>
               {rows.map(row => (
                 <div key={row.artifact_id} role="button" tabIndex={0} className={`sm-row${selected?.artifact_id === row.artifact_id ? ' is-on' : ''}`} onClick={() => setSelected(row)}
                   onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(row); } }}>
-                  <span title={row.kind}>{row.kind}</span><span className="sm-mono">{row.semantic_key}</span><span className="sm-mono sm-ellip" title={subjectText(row)}>{subjectText(row)}</span>
-                  <span className="sm-ellip" title={valueText(row.value)}>{valueText(row.value)}</span><Disp value={row.disposition} /><span>{scoreText(row.score_bp)}</span>
+                  <span className="sm-what"><b title={row.semantic_key}>{semanticKeyLabel(row.semantic_key)}</b><i>{artifactKindLabel(row.kind)}</i></span><span className="sm-mono" title={subjectText(row)}>{subjectText(row)}</span>
+                  <span className="sm-val" title={valueText(row.value)}>{readableValue(row.semantic_key, row.value)}</span><Disp value={row.disposition} /><span>{scoreText(row.score_bp)}</span>
                   <span className="sm-procs">{processorsOf(row).map(p => <span key={p} className={p === 'MODEL' ? 'is-model' : undefined}>{p}</span>)}</span>
-                  <span>{row.evidence_count}</span><span>v{row.version}</span><span>{timeText(row.created_at)}</span>
+                  <span>{row.evidence_count}</span><span>{timeText(row.created_at)}</span>
                 </div>
               ))}
               {!pageQuery.isPending && rows.length === 0 ? <div className="sm-empty">Không có kết quả khớp bộ lọc</div> : null}
             </div></div>
-            <div className="en-foot"><span>{rangeText(offset, rows.length, total)} · <code>offset={offset} limit={PAGE_SIZE}</code></span>
+            <div className="en-foot"><span>{rangeText(offset, rows.length, total)}</span>
               <span className="sm-pager"><button type="button" className="dp-btn dp-btn--sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Trước</button>
                 <button type="button" className="dp-btn dp-btn--sm" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>Sau</button></span></div>
           </section>

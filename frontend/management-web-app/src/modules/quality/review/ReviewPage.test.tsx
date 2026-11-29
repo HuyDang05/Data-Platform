@@ -53,7 +53,7 @@ describe('Review workspace — M05 pairs', () => {
   it('lists pairs, shows both sides with the document excerpt and matched values', async () => {
     renderPage();
     const list = await screen.findByRole('complementary', {name: 'Danh sách'});
-    expect(await within(list).findByText('TYPED_RELATION · MENTIONS')).toBeInTheDocument();
+    expect(await within(list).findByText('Liên kết quan hệ · Nhắc đến')).toBeInTheDocument();
     const evidence = screen.getByRole('region', {name: 'Bằng chứng'});
     expect(await within(evidence).findByText(/Anh Nguyễn Văn A phản ánh giao chậm/)).toBeInTheDocument();
     expect(within(evidence).getByText('BÊN A')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('Review workspace — M05 pairs', () => {
     fireEvent.change(within(panel).getByLabelText('Ghi chú'), {target: {value: 'Hai người khác nhau'}});
     fireEvent.click(within(panel).getByRole('button', {name: /REJECT/}));
     await waitFor(() => expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/reviews/p1/decision') && call.body.includes('"action":"REJECT"') && call.body.includes('Hai người khác nhau'))).toBe(true));
-    expect(await screen.findByText(/Đã bác bỏ/)).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(/Đã bác bỏ/);
     expect(within(panel).getByText('1')).toBeInTheDocument();
     cleanup();
     renderPage();
@@ -80,7 +80,7 @@ describe('Review workspace — M05 pairs', () => {
   it('only allows rejecting a merge pair and moves with the J key', async () => {
     renderPage();
     const list = await screen.findByRole('complementary', {name: 'Danh sách'});
-    await within(list).findByText('TYPED_RELATION · MENTIONS');
+    await within(list).findByText('Liên kết quan hệ · Nhắc đến');
     fireEvent.keyDown(list.parentElement!, {key: 'j'});
     const panel = screen.getByRole('complementary', {name: 'Quyết định'});
     expect(await within(panel).findByText(/chưa được hỗ trợ/)).toBeInTheDocument();
@@ -90,7 +90,8 @@ describe('Review workspace — M05 pairs', () => {
   it('shows a reload banner when the pair was re-evaluated (REVIEW-STALE)', async () => {
     renderPage({'/reviews/p1/decision': () => json({code: 'L2-M05-REVIEW-STALE', message: 'stale'}, 409)});
     const panel = await screen.findByRole('complementary', {name: 'Quyết định'});
-    fireEvent.change(await within(panel).findByLabelText('Ghi chú'), {target: {value: 'ok'}});
+    fireEvent.click(await within(panel).findByRole('button', {name: /Thêm ghi chú/}));
+    fireEvent.change(within(panel).getByLabelText('Ghi chú'), {target: {value: 'ok'}});
     fireEvent.click(within(panel).getByRole('button', {name: /REJECT/}));
     expect(await screen.findByText('L2-M05-REVIEW-STALE')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Tải lại danh sách'})).toBeInTheDocument();
@@ -112,11 +113,12 @@ describe('Review workspace — M08 items', () => {
     const calls = renderPage();
     fireEvent.click(await screen.findByRole('radio', {name: /Kết quả ngữ nghĩa/}));
     const panel = screen.getByRole('complementary', {name: 'Quyết định'});
-    fireEvent.change(await within(panel).findByLabelText('Lý do'), {target: {value: 'Đúng nội dung'}});
+    fireEvent.click(await within(panel).findByRole('button', {name: /Thêm lý do/}));
+    fireEvent.change(within(panel).getByLabelText('Lý do'), {target: {value: 'Đúng nội dung'}});
     fireEvent.click(within(panel).getByRole('button', {name: /Chấp nhận kết quả này/}));
     await waitFor(() => expect(calls.some(call => call.url.endsWith('/review-items/q1/decision') && call.body.includes('"reason":"Đúng nội dung"') && call.body.includes('APPROVE'))).toBe(true));
     const list = screen.getByRole('complementary', {name: 'Danh sách'});
-    fireEvent.click(within(list).getByRole('button', {name: /REJECTED/}));
+    fireEvent.click(within(list).getByRole('button', {name: /Đã bác bỏ/}));
     fireEvent.click(await screen.findByRole('button', {name: /Đối soát lại/}));
     await waitFor(() => expect(calls.some(call => call.url.endsWith('/review-items/q3/reconcile') && call.method === 'POST')).toBe(true));
   });

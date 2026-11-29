@@ -9,7 +9,7 @@ import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
 import {
-  crossSourcePending, dimensionAverages, fmt, gauge, GATE_META, GATES, latestPerRun, MAX_RUNS, monogram, pct, processorTotals, qualityQueries, RULE_STATUSES, ruleMatrix, ruleTotals, runName, unitsText, when,
+  crossSourcePending, dimensionAverages, dimensionLabel, fmt, gauge, GATE_META, GATES, latestPerRun, MAX_RUNS, monogram, pct, processorTotals, qualityQueries, RULE_STATUSES, ruleMatrix, ruleTitle, ruleTotals, runName, unitsText, when,
   type QualityReportDetail, type QualityRule, type ReportRow,
 } from './qualityModel';
 import '../../../shared/styles/processingRuns.css';
@@ -27,9 +27,9 @@ function RulesDrawer({rules, open, onClose}: {rules: QualityRule[]; open: boolea
       <div className="qd-rules" role="dialog" aria-label="Danh sách rule">
         {rules.map(rule => (
           <article key={rule.rule_id} className="qd-rule">
-            <div className="qd-rule__head"><code>{rule.rule_id}</code><b>{rule.name}</b>{rule.blocking ? <span className="qd-lock" title={`blocking · ${rule.waiver_policy}`}><Icon name="lock" size={12} />blocking</span> : null}</div>
+            <div className="qd-rule__head"><code>{rule.rule_id}</code><b title={rule.name}>{ruleTitle(rule)}</b>{rule.blocking ? <span className="qd-lock" title={`blocking · ${rule.waiver_policy}`}><Icon name="lock" size={12} />blocking</span> : null}</div>
             <p>{rule.description || '—'}</p>
-            <div className="qd-rule__meta"><span>dimension <b>{rule.dimension}</b></span><span>scope <b>{rule.scope}</b></span><span>weight <b>{rule.weight}</b></span><span>waiver <b>{rule.waiver_policy}</b></span></div>
+            <div className="qd-rule__meta"><span>khía cạnh <b title={rule.dimension}>{dimensionLabel(rule.dimension)}</b></span><span>scope <b>{rule.scope}</b></span><span>weight <b>{rule.weight}</b></span><span>waiver <b>{rule.waiver_policy}</b></span></div>
           </article>
         ))}
       </div>
@@ -92,8 +92,8 @@ export function QualityPage() {
                 <div className="qd-run__main">
                   <span className="qd-run__name"><span className="pr-mono-tile" aria-hidden="true">{monogram(name)}</span><b>{name}</b></span>
                   <GateBadge gate={report.gate} />
-                  <div className="qd-run__meta"><span>mean_score_bp <b>{pct(report.mean_score_bp)}</b></span><span className={`qd-complete qd-complete--${report.completeness === 'COMPLETE' ? 'ok' : 'part'}`}><span aria-hidden="true" /><b>{report.completeness ?? '—'}</b></span>{report.manifest_version != null ? <span>manifest <b>v{report.manifest_version}</b></span> : null}<span>{when(report.evaluated_at)}</span></div>
-                  <span className="qd-lbl">document_gates · {unitsText(report)}</span>
+                  <div className="qd-run__meta"><span title="mean_score_bp">điểm TB <b>{pct(report.mean_score_bp)}</b></span><span className={`qd-complete qd-complete--${report.completeness === 'COMPLETE' ? 'ok' : 'part'}`}><span aria-hidden="true" /><b>{report.completeness ?? '—'}</b></span>{report.manifest_version != null ? <span>manifest <b>v{report.manifest_version}</b></span> : null}<span>{when(report.evaluated_at)}</span></div>
+                  <span className="qd-lbl" title="document_gates">Kết quả theo đơn vị · {unitsText(report)}</span>
                   <span className="qd-stack">{gates.map(item => <span key={item.gate} className={`qd-seg qd-seg--${GATE_META[item.gate]!.tone}`} style={{flexGrow: item.n}} title={`${item.gate}: ${item.n}`} />)}</span>
                   <span className="qd-legend">{gates.map(item => <span key={item.gate}><span className={`qd-sq qd-sq--${GATE_META[item.gate]!.tone}`} aria-hidden="true" />{item.gate} <b>{fmt(item.n)}</b></span>)}</span>
                   <div className="qd-run__links"><Link to={`/quality/reports/${encodeURIComponent(report.report_id)}`}>Xem báo cáo</Link>{report.manifest_id ? <Link to={`/catalog/manifests/${encodeURIComponent(report.manifest_id)}`}>Xem manifest</Link> : null}</div>
@@ -104,20 +104,20 @@ export function QualityPage() {
                     <path d={g.arc} fill="none" stroke={`var(--color-${tone}-fg)`} strokeWidth="12" strokeLinecap="round" />
                     {g.ticks.map(tick => <g key={tick.label}><line x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} stroke="var(--color-text-secondary)" strokeWidth="1.5" /><text x={tick.tx} y={tick.ty} fontSize="9" textAnchor="middle" fill="var(--color-text-tertiary)">{tick.label}</text></g>)}
                   </svg>
-                  <span>{pct(report.content_score_bp)}</span><span>content_score_bp {fmt(report.content_score_bp)}</span>
+                  <span>{pct(report.content_score_bp)}</span><span title={`content_score_bp ${fmt(report.content_score_bp)}`}>điểm nội dung</span>
                 </div>
               </section>
             );
           })}</div>
 
           {rules.length ? (
-            <section className="en-card" aria-label="Ma trận rule"><div className="en-card__head"><h2>Ma trận rule</h2><span>{rules.length} rule × {details.length} run · rule_summary · rê chuột vào ô để xem số đơn vị theo trạng thái</span></div>
+            <section className="en-card" aria-label="Ma trận rule"><div className="en-card__head"><h2>Ma trận rule</h2><span>{rules.length} rule × {details.length} run · rê chuột vào ô để xem số đơn vị theo trạng thái</span></div>
               <div className="qd-matrix__legend"><span>{RULE_STATUSES.map(status => <span key={status.key}><span className="qd-sq" style={{background: status.color}} aria-hidden="true" />{status.label} <b>{fmt(totals[status.key] ?? 0)}</b></span>)}</span><span><Icon name="lock" size={12} />rule blocking / never-waive</span></div>
               <div className="en-scroll"><div className="qd-matrix" role="table">
-                <div className="qd-mrow qd-mrow--head" role="row" style={{gridTemplateColumns: `minmax(220px, 1.4fr) 110px 22px repeat(${details.length}, minmax(180px, 1fr))`}}><span role="columnheader">Rule</span><span role="columnheader">Dimension</span><span role="columnheader"><span className="dp-sr-only">Chặn</span></span> {details.map(item => <span role="columnheader" key={item.row.report_id}>{item.name}</span>)}</div>
+                <div className="qd-mrow qd-mrow--head" role="row" style={{gridTemplateColumns: `minmax(240px, 1.6fr) 170px 22px repeat(${details.length}, minmax(180px, 1fr))`}}><span role="columnheader">Rule</span><span role="columnheader">Khía cạnh</span><span role="columnheader"><span className="dp-sr-only">Chặn</span></span> {details.map(item => <span role="columnheader" key={item.row.report_id}>{item.name}</span>)}</div>
                 {matrix.map(row => (
-                  <div key={row.rule.rule_id} className="qd-mrow" role="row" style={{gridTemplateColumns: `minmax(220px, 1.4fr) 110px 22px repeat(${details.length}, minmax(180px, 1fr))`}}>
-                    <span role="cell" className="qd-mrule"><code>{row.rule.rule_id}</code><span>{row.rule.name}</span></span><span role="cell" className="qd-dim">{row.rule.dimension}</span>
+                  <div key={row.rule.rule_id} className="qd-mrow" role="row" style={{gridTemplateColumns: `minmax(240px, 1.6fr) 170px 22px repeat(${details.length}, minmax(180px, 1fr))`}}>
+                    <span role="cell" className="qd-mrule" title={row.rule.description || row.rule.name}><span>{ruleTitle(row.rule)}</span><code>{row.rule.rule_id} · {row.rule.name}</code></span><span role="cell" className="qd-dim" title={row.rule.dimension}>{dimensionLabel(row.rule.dimension)}</span>
                     <span role="cell" title={row.rule.blocking ? `blocking · ${row.rule.waiver_policy}` : row.rule.waiver_policy}>{row.rule.blocking ? <Icon name="lock" size={13} /> : null}</span>
                     {row.cells.map((cell, index) => (
                       <div key={index} role="cell" className="qd-cell" title={cell.tip} aria-label={cell.tip}>
@@ -132,20 +132,20 @@ export function QualityPage() {
 
           <div className="qd-mid">
             {dimensionKeys.length ? (
-              <section className="en-card" aria-label="Điểm theo dimension"><div className="en-card__head"><h2>Điểm theo dimension</h2><span>trung bình dimension_scores · thang 100</span></div>
+              <section className="en-card" aria-label="Điểm theo khía cạnh"><div className="en-card__head"><h2>Điểm theo khía cạnh</h2><span>điểm trung bình · thang 100</span></div>
                 <div className="qd-dims"><div className="qd-dims__legend">{details.map((item, index) => <span key={item.row.report_id}><span className={`qd-sq qd-sq--bar${index % 2}`} aria-hidden="true" />{item.name}</span>)}</div>
                   {dimensionKeys.map(key => (
-                    <div key={key} className="qd-dim-row"><span>{key}</span><div>{dimensions.map((item, index) => item[key] == null ? null : (
+                    <div key={key} className="qd-dim-row"><span title={key}>{dimensionLabel(key)}</span><div>{dimensions.map((item, index) => item[key] == null ? null : (
                       <span key={index} className="qd-dbar"><span className="sg-bar__track"><span className={`qd-fill qd-fill--${index % 2}`} style={{width: `${Math.min(100, item[key]! / 100)}%`}} /></span><span>{Math.round(item[key]! / 100)}</span></span>
                     ))}</div></div>
                   ))}</div></section>
             ) : null}
             <div className="qd-side">
-              <section className="en-card" aria-label="Kết quả theo nguồn xử lý"><div className="en-card__head"><h2>Kết quả theo nguồn xử lý</h2><span>by_processor</span></div>
+              <section className="en-card" aria-label="Kết quả theo nguồn xử lý"><div className="en-card__head"><h2>Kết quả theo nguồn xử lý</h2><span>rule / model</span></div>
                 {processors.length ? <div className="qd-proc"><span className="qd-stack">{processors.map((item, index) => <span key={item.key} className={`qd-seg qd-seg--p${index % 3}`} style={{flexGrow: item.n}} title={`${item.key}: ${item.n}`} />)}</span>
                   <span className="qd-legend">{processors.map((item, index) => <span key={item.key}><span className={`qd-sq qd-sq--p${index % 3}`} aria-hidden="true" />{item.key} <b>{fmt(item.n)}</b></span>)}</span></div> : <div className="en-pad"><span className="pr-muted">Chưa có kết quả M06 nào được chấm</span></div>}
                 {processorSum ? <span className="qd-note">Tổng {fmt(processorSum)} kết quả</span> : null}</section>
-              <section className="en-card qd-pend"><span>{fmt(pending)}</span><div><b>Chờ liên kết chéo nguồn</b><code>cross_source_pending</code><span className="pr-muted">Kết quả cần run của nguồn còn lại được publish trước.</span></div></section>
+              <section className="en-card qd-pend"><span>{fmt(pending)}</span><div><b title="cross_source_pending">Chờ liên kết chéo nguồn</b><span className="pr-muted">Kết quả cần run của nguồn còn lại được publish trước.</span></div></section>
             </div>
           </div>
         </>

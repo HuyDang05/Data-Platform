@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {apiGet, apiRequest, routes, type SessionIdentity} from '../../../shared/api';
 import {cardSchema, type Card} from '../../../shared/api/entityCard';
-import {reasonLabel, roleLabel} from '../../../shared/labels/entityLabels';
+import {reasonLabel, relationLabel, roleLabel} from '../../../shared/labels/entityLabels';
 
 const nullable = z.string().nullable().optional();
 
@@ -93,6 +93,14 @@ export const isMerge = (pair: ReviewPair) => pair.candidate_kind === 'SAME_ENTIT
 export const isPending = (pair: ReviewPair) => pair.status === 'PENDING';
 export const itemOpen = (item: ReviewItem) => item.state === 'OPEN';
 export const pairTitle = (pair: ReviewPair) => `${pair.candidate_kind ?? 'LINK'}${pair.relation_type ? ` · ${pair.relation_type}` : ''}`;
+const CANDIDATE_LABEL: Record<string, string> = {TYPED_RELATION: 'Liên kết quan hệ', SAME_ENTITY: 'Có phải cùng một thực thể?', MERGE: 'Gộp hai thực thể', LINK: 'Liên kết'};
+/** "Liên kết quan hệ · Đã đặt đơn hàng" — the code form (`pairTitle`) stays in the tooltip. */
+export const pairHeading = (pair: ReviewPair) => {
+  const kind = CANDIDATE_LABEL[pair.candidate_kind ?? 'LINK'] ?? pair.candidate_kind ?? 'Liên kết';
+  return pair.relation_type ? `${kind} · ${relationLabel(pair.relation_type, 'OUT')}` : kind;
+};
+export const STATUS_VI: Record<string, string> = {PENDING: 'Chờ duyệt', OPEN: 'Chờ duyệt', APPROVED: 'Đã chấp nhận', REJECTED: 'Đã bác bỏ', MIXED: 'Kết quả lẫn', DECIDED: 'Đã quyết định'};
+export {roleLabel};
 export const sideTitle = (side: ReviewPair['sides'][number]) => side.entity?.title || side.member.mention?.value || side.member.asset_display_name || side.member.member_id;
 export const monogram = (name: string | null | undefined) => (name ?? '?').split(/[\s_\-.]+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('') || '?';
 export const matchedLabel = (left: string, right: string) => `${roleLabel(left)} ↔ ${roleLabel(right)}`;

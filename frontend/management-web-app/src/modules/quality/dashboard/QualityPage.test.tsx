@@ -53,7 +53,7 @@ describe('Quality dashboard', () => {
     expect(within(run).getByRole('link', {name: 'Xem manifest'})).toHaveAttribute('href', '/catalog/manifests/m1');
     const matrix = screen.getByRole('region', {name: 'Ma trận rule'});
     expect(within(matrix).getByLabelText(/QR-013 CONFIDENCE · Tài liệu CSKH — Google Drive: PASS 90, WARN 21, FAIL 3, N\/A 6, ERROR 0/)).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Điểm theo dimension'})).getByText('EVIDENCE')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Điểm theo khía cạnh'})).getByText('Bằng chứng')).toBeInTheDocument();
     expect(within(screen.getByRole('region', {name: 'Kết quả theo nguồn xử lý'})).getByText('RULE+MODEL')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: /332 kết quả chờ duyệt/})).toHaveAttribute('href', '/quality/review');
     expect(screen.getAllByRole('region', {name: /^Run /})).toHaveLength(1);
@@ -65,7 +65,7 @@ describe('Quality dashboard', () => {
     expect(within(history).getByText('FAIL')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', {name: /Xem 2 rule/}));
     const drawer = await screen.findByRole('dialog', {name: 'Danh sách rule'});
-    expect(within(drawer).getByText('SCHEMA_VALID')).toBeInTheDocument();
+    expect(within(drawer).getByText('Đủ output, đúng schema')).toBeInTheDocument();
     expect(within(drawer).getByText('blocking')).toBeInTheDocument();
   });
 

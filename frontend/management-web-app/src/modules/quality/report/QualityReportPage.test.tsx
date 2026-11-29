@@ -63,7 +63,7 @@ describe('Quality report page', () => {
     const units = await screen.findByRole('region', {name: 'Đơn vị'});
     fireEvent.click(within(units).getByRole('button', {name: /b\.pdf/}));
     const drawer = await screen.findByRole('dialog', {name: 'Kết quả rule của đơn vị'});
-    expect(within(drawer).getByText('dimension_scores')).toBeInTheDocument();
+    expect(within(drawer).getByText('Điểm theo khía cạnh')).toBeInTheDocument();
     fireEvent.click(await within(drawer).findByRole('button', {name: /QR-003/}));
     expect(within(drawer).getByText('failures (5)')).toBeInTheDocument();
     expect(within(drawer).getByText('document.type thiếu ở 3 tài liệu')).toBeInTheDocument();
@@ -72,12 +72,12 @@ describe('Quality report page', () => {
   it('shows run rules and the rule summary tabs', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('tab', {name: /Rule cấp run/}));
-    fireEvent.click(within(screen.getByRole('region', {name: 'run_rules'})).getByRole('button', {name: /QR-012/}));
+    fireEvent.click(within(screen.getByRole('region', {name: 'Rule cấp run'})).getByRole('button', {name: /QR-012/}));
     expect(screen.getByText('Hiển thị 1/5 failure.')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'receipt_rules'})).getByText('Thông điệp QR-010')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Rule cấp biên nhận'})).getByText('Thông điệp QR-010')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', {name: /Tổng hợp rule/}));
     const summary = screen.getByRole('region', {name: 'Tổng hợp rule'});
-    expect(within(summary).getByText('EVIDENCE_RESOLVABLE')).toBeInTheDocument();
+    expect(within(summary).getByText('Trích dẫn, bằng chứng trỏ đúng nguồn')).toBeInTheDocument();
     expect(within(summary).getByText('100')).toBeInTheDocument();
   });
 

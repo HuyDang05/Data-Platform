@@ -49,11 +49,13 @@ describe('Semantics page', () => {
     expect(await screen.findByText(/Rule \+ gemini-2.5-flash/)).toBeInTheDocument();
     expect(screen.getByText('1.553')).toBeInTheDocument();
     expect(screen.getByText('1.180')).toBeInTheDocument();
-    expect(screen.getByRole('img', {name: /CORROBORATED 640/})).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: /Rule \+ model khớp 640/})).toBeInTheDocument();
     const policy = screen.getByRole('region', {name: 'Policy M06'});
     expect(within(policy).getByText('m06-policy-thesis@2')).toBeInTheDocument();
     expect(within(policy).getByText('30 phút')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Theo semantic_key'})).getByText('document.mention')).toBeInTheDocument();
+    const keys = screen.getByRole('region', {name: 'Theo loại thông tin'});
+    expect(within(keys).getByText('Nhắc đến')).toBeInTheDocument();
+    expect(within(keys).getByText('SLA phản hồi đầu')).toBeInTheDocument();
   });
 
   it('says RULE_ONLY when no model is configured and hides the tier chart without tiers', async () => {
@@ -70,7 +72,9 @@ describe('Semantics page', () => {
     await waitFor(() => expect(urls.some(url => url.includes('disposition=REVIEW_REQUIRED') && url.includes('limit=50') && url.includes('offset=0'))).toBe(true));
     fireEvent.click(within(grid).getByRole('button', {name: 'Sau'}));
     await waitFor(() => expect(urls.some(url => url.includes('offset=50'))).toBe(true));
-    fireEvent.click(await within(grid).findByRole('button', {name: /ticket\.first_response_sla/}));
+    const row = await within(grid).findByRole('button', {name: /SLA phản hồi đầu/});
+    expect(within(row).getByText(/phản hồi sau/)).toBeInTheDocument();
+    fireEvent.click(row);
     const drawer = await screen.findByRole('dialog', {name: 'Chi tiết kết quả'});
     expect(within(drawer).getByText(/"threshold_minutes": 30/)).toBeInTheDocument();
     expect(within(drawer).getByText('RULE_MATCH_EXACT')).toBeInTheDocument();

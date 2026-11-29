@@ -63,7 +63,23 @@ export const qualityQueries = {
 };
 
 export const GATES = ['PASS', 'REVIEW_REQUIRED', 'FAIL'] as const;
-export const GATE_META: Record<string, {tone: string; glyph: 'check' | 'scan' | 'x'}> = {PASS: {tone: 'success', glyph: 'check'}, REVIEW_REQUIRED: {tone: 'review', glyph: 'scan'}, FAIL: {tone: 'danger', glyph: 'x'}};
+/** M08 dimensions (`layer2/quality_review/domain`) in plain words; the code stays in the tooltip. */
+export const DIMENSION_LABEL: Record<string, string> = {
+  VALIDITY_SCHEMA: 'Hợp lệ schema', CONSISTENCY_REFERENTIAL: 'Nhất quán tham chiếu', EVIDENCE_SUPPORT: 'Có bằng chứng', TIMELINESS: 'Hiệu lực & miền giá trị',
+  POLICY_CONFIDENCE: 'Tin cậy & chính sách', COMPLETENESS: 'Đầy đủ', LINEAGE: 'Nguồn gốc', UNIQUENESS: 'Không trùng lặp', STRUCTURE: 'Cấu trúc', EVIDENCE: 'Bằng chứng',
+};
+export const dimensionLabel = (code: string | null | undefined) => (code ? DIMENSION_LABEL[code] ?? code.toLowerCase().replace(/_/g, ' ') : '—');
+/** Short titles of the 18 thesis rules (`thesis_rules.py` descriptions, abridged). */
+export const RULE_TITLE: Record<string, string> = {
+  'QR-001': 'Đủ output, đúng schema', 'QR-002': 'Checksum đầu vào khớp', 'QR-003': 'Trích dẫn, bằng chứng trỏ đúng nguồn', 'QR-004': 'Kết quả M06 có bằng chứng chính',
+  'QR-005': 'Chủ thể M05 tồn tại, không chờ duyệt', 'QR-006': 'Chính sách còn hiệu lực', 'QR-007': 'Không lộ email / số điện thoại', 'QR-008': 'Nội dung được phủ đủ',
+  'QR-009': 'Đoạn và vector hợp lệ', 'QR-010': 'Chuỗi nguồn gốc liền mạch', 'QR-011': 'Không trùng mã', 'QR-012': 'Run đủ output và chỉ mục',
+  'QR-013': 'Tỉ lệ kết quả M06 được chấp nhận', 'QR-014': 'Giá trị trong miền hợp lệ', 'QR-015': 'Quyết định review đã áp dụng', 'QR-016': 'Manifest chỉ chứa output đã kiểm định',
+  'QR-017': 'Liên kết chéo nguồn đã publish', 'QR-018': 'Giá trị suy diễn tính lại khớp',
+};
+export const ruleTitle = (rule: {rule_id: string; name: string}) => RULE_TITLE[rule.rule_id] ?? rule.name.toLowerCase().replace(/_/g, ' ').replace(/^./, ch => ch.toUpperCase());
+
+export const GATE_META: Record<string, {tone: string; glyph: 'check' | 'scan' | 'x'}> ={PASS: {tone: 'success', glyph: 'check'}, REVIEW_REQUIRED: {tone: 'review', glyph: 'scan'}, FAIL: {tone: 'danger', glyph: 'x'}};
 export const RULE_STATUSES = [
   {key: 'PASS', label: 'PASS', color: 'var(--color-success-fg)'}, {key: 'WARN', label: 'WARN', color: 'var(--color-warning-fg)'}, {key: 'FAIL', label: 'FAIL', color: 'var(--color-danger-fg)'},
   {key: 'NOT_APPLICABLE', label: 'N/A', color: 'var(--color-neutral-border)'},
