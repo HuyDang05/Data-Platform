@@ -40,4 +40,4 @@ Normalization policies and assignments are persisted (`l2w2_0001`) and managed f
 ## Storage
 
 Normalized content: encrypted object store; `m04_batch_pages` rows hold checksum-verified pointers
-(`scripts/offload_m04_batch_pages.py` converts legacy inline rows, workers stopped). Metadata and lineage: `layer2_processing.m04_*` and the lineage tables.
+(older runtimes stored pages inline; the one-time converter was removed after the 29/11 data reset). Metadata and lineage: `layer2_processing.m04_*` and the lineage tables.

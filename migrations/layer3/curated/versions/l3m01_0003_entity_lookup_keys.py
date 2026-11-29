@@ -6,9 +6,8 @@ Two small side tables (see ``domain.lookup_keys``):
 * ``m01_member_output_refs`` — the M04 output checksum and entity type behind each entity member.
 
 ``LOOKUP_ENTITY`` joins them and returns only entities visible in the requested manifest. New
-pages fill both tables as they are written; rows that existed before this revision are filled
-once by ``scripts/backfill_l3m01_lookup_keys.py`` (records from this store, member checksums read
-back from the sealed L2-M05 batches). Until then a lookup honestly finds nothing.
+pages fill both tables as they are written; rows that existed before this revision were filled
+once by a one-time backfill script (removed after the 29/11 data reset, when no such rows remained).
 
 Revision ID: l3m01_0003
 Revises: l3m01_0002

@@ -82,7 +82,6 @@ Scripts:
 | `scripts/check_architecture.py`, `scripts/verify_contracts.py` | quality gates |
 | `scripts/m06_model_check.py`, `scripts/preflight_layer2_models.py` | model configuration checks |
 | `scripts/reset_operational_data.py` | explicit operational data reset of Layers 1-3, the graph and `.runtime` (keeps models); see `docs/runbooks/fresh-run.md` |
-| `scripts/offload_m04_batch_pages.py`, `scripts/backfill_l3m01_lookup_keys.py` | one-time data upgrades |
 | `scripts/generate_wave1_contracts.py`, `scripts/l3_m02_contract_examples.py` | regenerate contract examples under `specs/` |
 | `scripts/run_management_gateway_preview.py` | dependency-free gateway for the console E2E tests |
 | `scripts/cleanup_locked_test_dirs.ps1` | remove leftover locked temp directories (run as Administrator) |
