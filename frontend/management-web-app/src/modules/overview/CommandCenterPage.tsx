@@ -16,6 +16,9 @@ import {
 } from './overviewModel';
 import './overview.css';
 
+/** Short gate words: the full code does not fit beside the source name in a flow node (it stays in the tooltip). */
+const GATE_SHORT: Record<string, string> = {PASS: 'Đạt', REVIEW_REQUIRED: 'Cần duyệt', FAIL: 'Lỗi', NOT_RUN: 'Chưa chạy'};
+
 function Skeleton({height, width = '100%'}: {height: number; width?: number | string}) {
   return <div className="dp-skeleton" style={{height, width}} aria-hidden="true" />;
 }
@@ -138,7 +141,7 @@ export function CommandCenterPage() {
           <FlowNode layer={1} title="Nguồn" to="/sources" loading={dashboard.isPending} failure={failureOf(dashboard.error)}>
             <span className="cc-node__big">{fmt(d?.source_summary.total)} nguồn</span>
             <span className="cc-node__line">{fmt(d?.source_summary.by_lifecycle.ACTIVE ?? 0)} ACTIVE</span>
-            <span className="cc-node__line">Connector {fmt(d?.available_connector_count)}/{fmt(d?.connector_count)} khả dụng</span>
+            <span className="cc-node__line" title={`Connector ${fmt(d?.available_connector_count)}/${fmt(d?.connector_count)} khả dụng`}>{fmt(d?.available_connector_count)}/{fmt(d?.connector_count)} connector</span>
           </FlowNode>
           <Arrow />
           <FlowNode layer={1} title="Manifest" to="/sources/approvals" loading={dashboard.isPending} failure={failureOf(dashboard.error)}>
@@ -155,7 +158,7 @@ export function CommandCenterPage() {
           <Arrow running={running > 0} />
           <FlowNode layer={2} title="Quality gate" to="/quality" loading={catalog.isPending} failure={failureOf(catalog.error)} tone={gates.some(gate => gate.gate === 'FAIL') ? 'danger' : gates.some(gate => gate.gate !== 'PASS') ? 'warning' : undefined}>
             {gates.length === 0 ? <span className="cc-node__line">Chưa có báo cáo M08</span> : gates.slice(0, 3).map(gate => (
-              <span className="cc-node__line cc-node__line--badge" key={gate.scope}><span className="cc-ellipsis">{gate.name}</span><StatusBadge code={gate.gate ?? 'NOT_RUN'} label={gate.gate ?? 'NOT_RUN'} size="sm" /></span>
+              <span className="cc-node__line cc-node__line--badge" key={gate.scope}><span className="cc-ellipsis" title={gate.name}>{gate.name}</span><span title={gate.gate ?? 'NOT_RUN'}><StatusBadge code={gate.gate ?? 'NOT_RUN'} label={GATE_SHORT[gate.gate ?? 'NOT_RUN'] ?? gate.gate ?? 'NOT_RUN'} size="sm" /></span></span>
             ))}
           </FlowNode>
           <Arrow />

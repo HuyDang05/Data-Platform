@@ -10,6 +10,7 @@ import {
   buildPercent, entityQueries, FACETS, fmt, monogram, NO_FILTERS, RELATION_LABEL, readyState, relationText, sizeHistogram, sortedCounts, sum, TYPE_META, TYPE_ORDER, typeLabel, ZONES,
   type EntityCard, type EntityFilters,
 } from './entitiesModel';
+import {reasonLabel} from '../../../shared/labels/entityLabels';
 import '../../../shared/styles/processingRuns.css';
 import '../../../shared/styles/entities.css';
 
@@ -102,8 +103,8 @@ export function EntitiesPage() {
               <div className="en-bars">
                 <div role="img" aria-label={zones.map(([zone, n]) => `${ZONES[zone]?.label ?? zone} ${n}`).join(', ') || 'Chưa có quyết định'} className="pr-steps__bar" style={{height: 12}}>{zones.map(([zone, n]) => <span key={zone} title={`${ZONES[zone]?.label ?? zone}: ${n}`} className="pr-seg" style={{flex: `${n} 0 0`, background: ZONES[zone]?.color ?? 'var(--color-neutral-fg)'}} />)}</div>
                 <div className="en-legend">{zones.map(([zone, n]) => <span key={zone}><span aria-hidden="true" style={{background: ZONES[zone]?.color}} />{ZONES[zone]?.label ?? zone} <b>{fmt(n)}</b>{zoneTotal ? ` (${Math.round(n / zoneTotal * 100)}%)` : ''}</span>)}</div>
-                <span className="en-lbl">Top decision_reasons</span>
-                {reasons.map(item => <div key={item.key} className="en-reason"><span>{item.key}</span><b>{fmt(item.n)}</b></div>)}
+                <span className="en-lbl" title="decision_reasons">Lý do quyết định nhiều nhất</span>
+                {reasons.map(item => <div key={item.key} className="en-reason" title={item.key}><span>{reasonLabel(item.key.slice(item.key.indexOf(':') + 1))}</span><b>{fmt(item.n)}</b></div>)}
               </div></section>
             <section className="en-card" aria-label="Kích thước thực thể"><div className="en-card__head"><h2>Kích thước thực thể</h2><span>size_distribution · số member/thực thể</span></div>
               <div className="en-hist"><div className="en-hist__bars">{hist.map(bucket => (

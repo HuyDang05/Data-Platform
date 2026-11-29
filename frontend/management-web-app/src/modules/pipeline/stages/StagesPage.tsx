@@ -106,7 +106,8 @@ export function StagesPage() {
   const segs = counts ? ([['succeeded', counts.succeeded], ['running', counts.running], ['queued', counts.queued], ['failed', counts.failed]] as const).filter(([, n]) => n > 0) : [];
   const phaseIndex = m08PhaseIndex(data);
   const totals = Object.entries(stageProgress?.totals ?? {});
-  const gridTemplate = `20px minmax(200px,1.2fr) 150px ${table.heads.map(() => 'minmax(90px,max-content)').join(' ')} 112px minmax(210px,1.2fr)`;
+  // Fixed tracks (header and rows are separate grids, so content-sized tracks would not line up).
+  const gridTemplate = `20px minmax(140px,1.2fr) 124px ${table.heads.map(() => 'minmax(74px,1fr)').join(' ')} 112px minmax(150px,1.3fr)`;
   const thresholds = data?.bundle?.thresholds;
   const failBelow = thresholds ? thresholds.fail_below_bp / 100 : 0;
   const passFrom = thresholds ? thresholds.pass_from_bp / 100 : 0;

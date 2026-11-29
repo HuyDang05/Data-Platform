@@ -97,6 +97,8 @@
 .pr-note--warning > svg { color: var(--color-warning-fg); }
 .pr-note--running { border-color: var(--color-running-border); background: var(--color-running-bg); }
 .pr-note--running > svg { color: var(--color-running-fg); }
+.pr-note--info { border-color: var(--color-running-border); background: var(--color-running-bg); }
+.pr-note--info > svg { color: var(--color-running-fg); }
 .pr-dlg__confirm { display: flex; flex-direction: column; gap: 6px; font: 500 13px/18px var(--font-sans); }
 .pr-dlg__confirm code { font: 400 13px/18px var(--font-mono); color: var(--color-danger-fg); }
 .pr-dlg__confirm input { height: 32px; padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: 6px; background: var(--color-surface); color: var(--color-text); font: 400 14px/20px var(--font-mono); outline: 0; }

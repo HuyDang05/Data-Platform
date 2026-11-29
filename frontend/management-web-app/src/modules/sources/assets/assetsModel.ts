@@ -83,7 +83,7 @@ export function assetSubtitle(asset: NamedAsset): string {
 
 /** Layer 1 eligibility reason codes (`asset_policy.py`) in plain words; the code stays in the tooltip/drawer. */
 export const REASON_TEXT: Record<string, string> = {
-  MIME_ALLOWED_FOR_LAYER2_HANDOFF: 'Định dạng được hỗ trợ — sẵn sàng chuyển sang Layer 2',
+  MIME_ALLOWED_FOR_LAYER2_HANDOFF: 'Sẵn sàng chuyển sang Layer 2',
   MONGODB_COLLECTION_HANDOFF_READY: 'Collection sẵn sàng chuyển sang Layer 2',
   MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE: 'Nút kỹ thuật của MongoDB, không chuyển',
   CONTAINER_NODE_NOT_PUBLISHABLE: 'Thư mục chỉ để chứa, không chuyển',

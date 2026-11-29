@@ -47,7 +47,8 @@
 
 .sg-tablewrap { border: 1px solid var(--color-border); border-radius: 8px; overflow-x: auto; }
 .sg-trow { display: grid; gap: 10px; align-items: center; min-height: 44px; padding: 4px 14px; border-top: 1px solid var(--color-border); font: 400 13px/18px var(--font-sans); }
-.sg-trow--head { min-height: 34px; border-top: 0; background: var(--color-surface-subtle); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); white-space: nowrap; }
+.sg-trow--head { min-height: 34px; border-top: 0; background: var(--color-surface-subtle); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
+.sg-trow > * { overflow-wrap: break-word; }
 .sg-trow.is-on { background: var(--color-selected-row); }
 .sg-trow.is-off { opacity: .8; }
 .sg-src { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }

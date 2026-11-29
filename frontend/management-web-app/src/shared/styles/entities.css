@@ -47,7 +47,8 @@
 .en-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .en-legend > span > span { width: 10px; height: 10px; border-radius: 2px; }
 .en-lbl { font: 600 11px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-tertiary); margin-top: 4px; }
-.en-reason { display: flex; justify-content: space-between; gap: 8px; font: 400 12px/18px var(--font-mono); }
+.en-reason { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 400 12.5px/18px var(--font-sans); }
+.en-reason > span { min-width: 0; overflow-wrap: break-word; } .en-reason > b { flex: none; font: 600 12px/18px var(--font-mono); }
 .en-hist { padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
 .en-hist__bars { display: flex; align-items: flex-end; gap: 14px; height: 140px; }
 .en-hist__col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }

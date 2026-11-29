@@ -67,11 +67,12 @@ describe('Command Center', () => {
     renderPage();
     const flow = await screen.findByRole('region', {name: 'Bản đồ luồng dữ liệu'});
     expect(await within(flow).findByText('2 nguồn')).toBeInTheDocument();
-    expect(within(flow).getByText('Connector 2/15 khả dụng')).toBeInTheDocument();
+    expect(within(flow).getByText('2/15 connector')).toBeInTheDocument();
     expect(await within(flow).findByText('2 manifest')).toBeInTheDocument();
     expect(await within(flow).findByText('2 run hiện hành')).toBeInTheDocument();
     expect(await within(flow).findByText('Mongo-Commerce')).toBeInTheDocument();
-    expect(within(flow).getByText('REVIEW_REQUIRED')).toBeInTheDocument();
+    expect(within(flow).getByText('Cần duyệt')).toBeInTheDocument();
+    expect(within(flow).getAllByTitle('REVIEW_REQUIRED').length).toBeGreaterThan(0);
     expect(await within(flow).findByText('lag —')).toBeInTheDocument();
     const assets = await screen.findByRole('link', {name: /Asset đủ điều kiện/});
     expect(await within(assets).findByText('130')).toBeInTheDocument();

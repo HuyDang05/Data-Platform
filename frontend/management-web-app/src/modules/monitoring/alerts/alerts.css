@@ -51,9 +51,9 @@
 
 .al-scroll { overflow-x: auto; }
 .al-min { min-width: 1180px; }
-.al-trow { display: grid; grid-template-columns: 28px minmax(260px, 1.6fr) 210px minmax(220px, 1.3fr) 110px 110px 70px 130px; gap: 12px; align-items: center; padding: 8px 16px; font: 400 13px/18px var(--font-sans); }
-.al-trow--head { height: 36px; padding-top: 0; padding-bottom: 0; background: var(--color-surface-subtle); border-bottom: 1px solid var(--color-border); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); white-space: nowrap; }
-.al-trow--row { min-height: 52px; border-top: 1px solid var(--color-border); cursor: pointer; }
+.al-trow { display: grid; grid-template-columns: 28px minmax(180px, 1.6fr) minmax(130px, 1fr) minmax(140px, 1.2fr) 82px 82px 52px 106px; gap: 12px; align-items: center; padding: 8px 16px; font: 400 13px/18px var(--font-sans); }
+.al-trow--head { height: 36px; padding-top: 0; padding-bottom: 0; background: var(--color-surface-subtle); border-bottom: 1px solid var(--color-border); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
+.al-trow--row {min-height: 52px; border-top: 1px solid var(--color-border); cursor: pointer; }
 .al-trow--row:first-of-type { border-top: 0; }
 .al-trow--row:hover { background: var(--color-surface-hover); }
 .al-trow--row.is-on { background: var(--color-selected-row); }

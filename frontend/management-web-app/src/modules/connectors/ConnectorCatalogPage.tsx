@@ -160,7 +160,7 @@ function ConnectorCard({connector, onOpen}: {connector: Connector; onOpen: () =>
       </div>
       <div className="cc__card-row">
         <StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" />
-        <span className="cc__pill">{kind ? (KIND_LABELS[kind] ?? kind) : 'Ngoài data kind khóa luận'}</span>
+        <span className="cc__pill">{kind ? (KIND_LABELS[kind] ?? kind) : 'Ngoài phạm vi'}</span>
       </div>
       <div className="cc__caps">
         {caps.slice(0, 3).map(cap => <span key={cap} className="cc__cap">{cap}</span>)}

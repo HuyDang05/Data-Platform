@@ -59,8 +59,8 @@ export const MODULES = [
   {id: 'L2-M04', code: 'M04', name: 'Chuẩn hóa', short: 'Chuẩn hóa', label: 'Chuẩn hóa'},
   {id: 'L2-M05', code: 'M05', name: 'Entity Resolution', short: 'Entity Res.', label: 'Entity Resolution'},
   {id: 'L2-M06', code: 'M06', name: 'Ngữ nghĩa', short: 'Ngữ nghĩa', label: 'Ngữ nghĩa'},
-  {id: 'L2-M07', code: 'M07', name: 'Chunking & Embedding', short: 'Chunk & Embed', label: 'Chunking & Embedding'},
-  {id: 'L2-M08', code: 'M08', name: 'Quality gate', short: 'Quality gate', label: 'Quality gate'},
+  {id: 'L2-M07', code: 'M07', name: 'Chunking & Embedding', short: 'Chunking', label: 'Chunking & Embedding'},
+  {id: 'L2-M08', code: 'M08', name: 'Quality gate', short: 'Chất lượng', label: 'Quality gate'},
 ] as const;
 export const moduleLink = (code: string): string => (
   code === 'M05' ? '/pipeline/stages' : code === 'M06' ? '/outputs/semantics' : code === 'M07' ? '/outputs/chunks' : code === 'M08' ? '/quality' : '/pipeline/runs'
@@ -160,7 +160,7 @@ export function buildDiagram(input: {steps: readonly PipelineStep[]; stepsTrunca
   }
   if (m08Steps.some(step => step.activation_mode === 'MANUAL')) gates.push({id: 'm08', x: 861, y: CENTER.mid});
   edges.push({d: `M${X.m08 + 96} ${CENTER.mid} H${X.out - 2}`, head: head(X.out, CENTER.mid), running: false, dim: false});
-  nodes.push({id: 'out', x: X.out, y: YM, w: 80, code: '', name: 'Manifest → Layer 3', state: 'PENDING', stateLabel: 'Chờ', steps: 'sau M08', running: false, dim: false, to: '/catalog', aria: 'Manifest tới Layer 3'});
+  nodes.push({id: 'out', x: X.out, y: YM, w: 80, code: '', name: 'Manifest L3', state: 'PENDING', stateLabel: 'Chờ', steps: 'sau M08', running: false, dim: false, to: '/catalog', aria: 'Manifest tới Layer 3'});
   return {
     nodes, edges, gates,
     lanes: shown.map(lane => ({x: X.c2, y: lane === 'records' ? 0 : 99, text: lane === 'records' ? 'Bản ghi (MongoDB)' : 'Tài liệu (Google Drive)'})),

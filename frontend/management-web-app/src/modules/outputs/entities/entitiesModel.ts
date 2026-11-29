@@ -70,7 +70,7 @@ export const FACETS = [
   {value: 'merged', label: 'Gộp từ nhiều hồ sơ'}, {value: 'in_documents', label: 'Được nhắc trong PDF'}, {value: 'review', label: 'Đang review'}, {value: 'conflicts', label: 'Bị chặn gộp nhầm'},
 ] as const;
 export const ZONES: Record<string, {label: string; color: string}> = {
-  AUTO_LINK: {label: 'Tự động liên kết', color: 'var(--color-success-fg)'}, REVIEW: {label: 'Cần duyệt', color: 'var(--color-review-fg)'}, NO_LINK: {label: 'Không liên kết', color: 'var(--color-danger-fg)'},
+  AUTO_LINK: {label: 'Tự động liên kết', color: 'var(--color-success-fg)'}, REVIEW: {label: 'Cần duyệt', color: 'var(--color-review-fg)'}, NEEDS_REVIEW: {label: 'Cần duyệt', color: 'var(--color-review-fg)'}, NO_LINK: {label: 'Không liên kết', color: 'var(--color-danger-fg)'},
 };
 
 // ---- derived view data ------------------------------------------------------------------------------

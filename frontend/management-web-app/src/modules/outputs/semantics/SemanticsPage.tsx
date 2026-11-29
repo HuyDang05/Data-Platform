@@ -120,7 +120,7 @@ export function SemanticsPage() {
               <section className="en-card" aria-label="Theo tier bằng chứng"><div className="en-card__head"><h2>Theo tier bằng chứng</h2></div>
                 <div className="sm-tier">
                   <div className="sm-donut" role="img" aria-label={tiers.map(t => `${TIER_LABEL[t.tier] ?? t.tier} ${t.n}`).join(', ')} style={{background: donutGradient(tiers)}}><span><b>{fmt(tierTotal)}</b><span>kết quả</span></span></div>
-                  <div className="en-legend sm-legend">{tiers.map(t => <span key={t.tier}><span aria-hidden="true" style={{background: t.color}} /><span title={t.tier}>{TIER_LABEL[t.tier] ?? t.tier}</span><b>{fmt(t.n)}</b></span>)}</div>
+                  <div className="en-legend sm-legend">{tiers.map(t => <span key={t.tier} title={t.tier}><span aria-hidden="true" style={{background: t.color}} />{TIER_LABEL[t.tier] ?? t.tier}<b>{fmt(t.n)}</b></span>)}</div>
                 </div></section>
             ) : null}
           </div>
