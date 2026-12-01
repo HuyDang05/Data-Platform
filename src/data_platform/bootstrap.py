@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
@@ -23,7 +24,7 @@ import uvicorn
 from celery import Celery
 from celery.signals import worker_process_init
 from fastapi import FastAPI, Request, Response
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool
 
@@ -38,7 +39,6 @@ from data_platform.foundation.application.use_cases.smoke import GetSmoke, Submi
 from data_platform.foundation.contracts.health import migration_namespace_matrix
 from data_platform.foundation.infrastructure.configuration.settings import (
     EnvironmentConfiguration,
-    transaction_pool_connect_args,
 )
 from data_platform.foundation.infrastructure.db.audit_repository import SqlAuditRepository
 from data_platform.foundation.infrastructure.db.migrations import (
@@ -50,6 +50,7 @@ from data_platform.foundation.infrastructure.db.migrations import (
 from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
     create_database_runtime,
+    create_platform_engine,
 )
 from data_platform.foundation.infrastructure.db.smoke_repository import SqlSmokeRepository
 from data_platform.foundation.infrastructure.health.probes import (
@@ -1606,7 +1607,7 @@ def build_runtime(
             runtime_settings.catalog_database_url().render_as_string(hide_password=False),
             pool_size=runtime_settings.layer3_catalog_pool_size,
             max_overflow=runtime_settings.layer3_catalog_max_overflow,
-            connect_args=transaction_pool_connect_args(runtime_settings),
+            engine_factory=partial(create_platform_engine, settings=runtime_settings),
         )
     layer1 = build_layer1_composition(
         database=database,
@@ -1999,10 +2000,8 @@ def _migrate_layer3(settings: EnvironmentConfiguration | None = None) -> int:
         if runtime_settings.enable_layer3_catalog_runtime or (
             runtime_settings.enable_layer3_vector_runtime
         ):
-            engine = create_engine(
-                runtime_settings.operational_database_url(),
-                poolclass=NullPool,
-                hide_parameters=True,
+            engine = create_platform_engine(
+                runtime_settings.operational_database_url(), runtime_settings, poolclass=NullPool
             )
         if runtime_settings.enable_layer3_catalog_runtime and engine is not None:
             report["layer3_catalog"] = Layer3CatalogMigrationRunner(engine).upgrade().as_dict()

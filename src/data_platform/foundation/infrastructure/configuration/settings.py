@@ -519,12 +519,3 @@ class EnvironmentConfiguration(BaseSettings):
         if self.layer3_catalog_cursor_secret_file is None:
             raise ValueError("Layer 3 catalog cursor secret is not configured")
         return self._read_secret(self.layer3_catalog_cursor_secret_file)
-
-
-def transaction_pool_connect_args(settings: EnvironmentConfiguration) -> dict[str, object]:
-    """psycopg connect args for engines built outside the foundation database runtime.
-
-    Supavisor transaction pooling hands each transaction a different backend, so server-side
-    prepared statements must be disabled (``prepared statement "_pg3_N" does not exist``).
-    """
-    return {"prepare_threshold": None} if settings.database_pool_mode == "transaction" else {}

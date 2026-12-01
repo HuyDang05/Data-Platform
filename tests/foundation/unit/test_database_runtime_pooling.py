@@ -108,3 +108,56 @@ def test_connect_timeout_falls_back_to_health_budget_for_legacy_settings(
     session_module.create_database_runtime(settings)
 
     assert captured["connect_args"]["connect_timeout"] == 2  # type: ignore[index]
+
+
+@pytest.mark.unit
+def test_every_platform_engine_gets_a_bounded_connect_and_reachable_address_routing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A secondary engine (Layer 3 stores) once waited forever on a dead pooler address."""
+    routed: list[tuple[object, object]] = []
+    monkeypatch.setattr(
+        session_module,
+        "install_reachable_address_routing",
+        lambda engine, host, port: routed.append((host, port)),
+    )
+    settings = SimpleNamespace(
+        health_check_timeout_seconds=2,
+        database_connect_timeout_seconds=10,
+        database_pool_mode="transaction",
+    )
+    engine = session_module.create_platform_engine(
+        "postgresql+psycopg://user:secret@aws-0-x.pooler.supabase.com:6543/postgres",
+        settings,
+        pool_size=3,
+        connect_args={"application_name": "l3-catalog"},
+    )
+    try:
+        assert routed == [("aws-0-x.pooler.supabase.com", 6543)]
+        assert engine.pool.size() == 3
+    finally:
+        engine.dispose()
+    assert session_module.platform_connect_args(settings) == {
+        "connect_timeout": 10,
+        "prepare_threshold": None,
+        **KEEPALIVES,
+    }
+
+
+@pytest.mark.unit
+def test_catalog_runtime_builds_its_engine_with_the_given_factory() -> None:
+    from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import (
+        build_catalog_runtime,
+    )
+
+    seen: dict[str, object] = {}
+
+    def factory(url: str, **options: object) -> object:
+        seen.update(url=url, **options)
+        raise ConnectionError("unreachable")
+
+    runtime = build_catalog_runtime(
+        "postgresql+psycopg://h/db", pool_size=2, engine_factory=factory
+    )
+    assert runtime.capability == "DEGRADED"
+    assert seen["url"] == "postgresql+psycopg://h/db" and seen["pool_size"] == 2

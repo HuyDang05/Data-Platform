@@ -2,13 +2,11 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from data_platform.foundation.infrastructure.configuration.settings import (
-    EnvironmentConfiguration,
-    transaction_pool_connect_args,
-)
+from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.db.session import create_platform_engine
 
 from .cursors import CursorCodec
 from .projections import SqlCuratedProjectionReader
@@ -45,15 +43,12 @@ def build_curated_database_runtime(
 ) -> CuratedDatabaseRuntime:
     if not settings.enable_layer3_curated_runtime:
         raise ValueError("Layer 3 curated runtime is not configured")
-    engine = create_engine(
+    engine = create_platform_engine(
         settings.curated_database_url(),
+        settings,
         pool_size=settings.layer3_curated_pool_size,
         max_overflow=settings.layer3_curated_max_overflow,
         pool_timeout=settings.database_pool_timeout_seconds,
-        pool_pre_ping=True,
-        hide_parameters=True,
-        # Supavisor transaction pooling cannot keep server-side prepared statements.
-        connect_args=transaction_pool_connect_args(settings),
     )
     return CuratedDatabaseRuntime(
         engine,

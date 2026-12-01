@@ -7,13 +7,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from data_platform.foundation.infrastructure.configuration.settings import (
-    EnvironmentConfiguration,
-    transaction_pool_connect_args,
-)
+from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
+from data_platform.foundation.infrastructure.db.session import create_platform_engine
 
 from .capabilities import CapabilityReport, probe_capabilities
 from .models import LAYER3_VECTOR_SCHEMA
@@ -69,15 +67,12 @@ class VectorDatabaseRuntime:
 def build_vector_database_runtime(settings: EnvironmentConfiguration) -> VectorDatabaseRuntime:
     if not settings.enable_layer3_vector_runtime:
         raise ValueError("Layer 3 vector runtime is not configured")
-    engine = create_engine(
+    engine = create_platform_engine(
         settings.vector_database_url(),
+        settings,
         pool_size=settings.layer3_vector_pool_size,
         max_overflow=settings.layer3_vector_max_overflow,
         pool_timeout=settings.database_pool_timeout_seconds,
-        pool_pre_ping=True,
-        hide_parameters=True,
-        # Supavisor transaction pooling cannot keep server-side prepared statements.
-        connect_args=transaction_pool_connect_args(settings),
     )
     return VectorDatabaseRuntime(
         engine,

@@ -1,5 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -39,11 +40,14 @@ def build_catalog_runtime(
     pool_size: int = 5,
     max_overflow: int = 5,
     connect_args: dict[str, object] | None = None,
+    engine_factory: Callable[..., Engine] | None = None,
 ) -> CatalogRuntime:
+    """``engine_factory`` is the platform's bounded engine factory; plain SQLAlchemy in tests."""
     if not database_url:
         return CatalogRuntime("NOT_CONFIGURED")
+    factory: Callable[..., Any] = engine_factory or create_engine
     try:
-        engine = create_engine(
+        engine = factory(
             database_url,
             pool_pre_ping=True,
             pool_size=pool_size,
