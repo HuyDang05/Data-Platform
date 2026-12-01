@@ -3,8 +3,7 @@
 > **Current state (2026-11-26).** Composed for real use by `layer4/wiring/` when `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set
 > (the module-local composition root still defaults to disabled). Fed by the deterministic question reader in `wiring/understanding.py`.
 > The sections below are the module's design and as-built notes; dated statements about readiness
-> describe the day they were written. Formal checkpoint status stays as recorded in
-> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+> describe the day they were written. Whole-system view: `docs/architecture/system-overview.md`.
 
 L4-M02 owns deterministic planning only. Its public entry point is
 `data_platform.layer4.build_retrieval_planner()` and its reviewed DTOs are under

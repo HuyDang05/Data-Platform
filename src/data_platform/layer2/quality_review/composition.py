@@ -25,9 +25,6 @@ from data_platform.layer2.quality_review.infrastructure.adapters.owners import (
     OwnerHandler,
     OwnerReviewAdapter,
 )
-from data_platform.layer2.quality_review.infrastructure.adapters.publication import (
-    M08PublicationAdapter,
-)
 from data_platform.layer2.quality_review.infrastructure.db import InMemoryUnitOfWork
 from data_platform.layer2.quality_review.ports.persistence import UnitOfWork
 from data_platform.layer2.quality_review.public.v1.service import M08ServiceV1
@@ -40,7 +37,6 @@ class M08Composition:
     uow_factory: Callable[[], UnitOfWork]
     owners: OwnerReviewAdapter
     owner_dispatcher: OwnerOutcomeDispatcher
-    publication: M08PublicationAdapter
     manifest_reader: ReadLayer3Manifest
     #: Published-manifest cursor for L3-M04 reconciliation (``PublishedManifestCursorReaderV2``).
     manifest_cursor: ListLayer3Manifests
@@ -97,7 +93,6 @@ def compose_m08(
         uow_factory=uow_factory,
         owners=owners,
         owner_dispatcher=OwnerOutcomeDispatcher(uow_factory, owners),
-        publication=M08PublicationAdapter(),
         manifest_reader=ReadLayer3Manifest(_UowManifestLookup(uow_factory)),
         manifest_cursor=ListLayer3Manifests(_UowManifestLookup(uow_factory)),
     )

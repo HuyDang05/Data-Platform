@@ -12,7 +12,7 @@ from data_platform.layer4.unified_access.public.v1 import (
     KnowledgeQueryV1,
 )
 
-ROOT = Path("specs/018-l4-m01-unified-access/contracts/examples")
+ROOT = Path("contracts/018-l4-m01-unified-access/examples")
 
 
 def _example(name: str) -> dict[str, object]:

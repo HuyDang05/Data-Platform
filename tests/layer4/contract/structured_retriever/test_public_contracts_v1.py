@@ -12,7 +12,7 @@ from data_platform.layer4.structured_retriever.public.v1 import (
     StructuredRetrievalResultV1,
 )
 
-ROOT = Path("specs/020-l4-m03-structured-data-retriever/contracts/examples")
+ROOT = Path("contracts/020-l4-m03-structured-data-retriever/examples")
 
 
 @pytest.mark.contract
@@ -45,7 +45,7 @@ def test_safe_error_grammar_is_owner_scoped() -> None:
 def test_execution_request_requires_tagged_query_and_projection() -> None:
     schema = json.loads(
         Path(
-            "specs/020-l4-m03-structured-data-retriever/contracts/structured-execution-v1.schema.json"
+            "contracts/020-l4-m03-structured-data-retriever/structured-execution-v1.schema.json"
         ).read_text()
     )
     assert "structured_query" in schema["required"]

@@ -74,7 +74,7 @@ class Ids:
 def test_one_hundred_deliveries_create_one_session() -> None:
     payload = json.loads(
         Path(
-            "specs/006-l2-m01-processing-orchestrator/contracts/examples/processing-step-command-m03-v1.json"
+            "contracts/006-l2-m01-processing-orchestrator/examples/processing-step-command-m03-v1.json"
         ).read_text()
     )
     command = ProcessingStepCommandV1.model_validate(payload)
@@ -90,7 +90,7 @@ def test_one_hundred_deliveries_create_one_session() -> None:
 def test_same_command_identity_with_changed_payload_is_rejected() -> None:
     payload = json.loads(
         Path(
-            "specs/006-l2-m01-processing-orchestrator/contracts/examples/processing-step-command-m03-v1.json"
+            "contracts/006-l2-m01-processing-orchestrator/examples/processing-step-command-m03-v1.json"
         ).read_text()
     )
     command = ProcessingStepCommandV1.model_validate(payload)

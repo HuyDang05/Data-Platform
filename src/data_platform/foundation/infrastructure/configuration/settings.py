@@ -74,7 +74,8 @@ class EnvironmentConfiguration(BaseSettings):
     profile: Literal["development", "test", "ci", "checkpoint", "production_like"]
     environment_id: str
     tenant_id: str
-    compose_project: str
+    #: Deprecated, ignored: accepted only so older local .env files keep loading.
+    compose_project: str | None = None
     bind_host: str
     api_port: int = Field(ge=1, le=65535)
 
@@ -250,7 +251,7 @@ class EnvironmentConfiguration(BaseSettings):
             raise ValueError("Layer 3 graph URI must not contain credentials or query data")
         return value.rstrip("/")
 
-    @field_validator("environment_id", "tenant_id", "compose_project")
+    @field_validator("environment_id", "tenant_id")
     @classmethod
     def validate_scoped_identifier(cls, value: str) -> str:
         normalized = value.strip().lower()

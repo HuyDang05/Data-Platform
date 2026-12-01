@@ -3,7 +3,7 @@ from pathlib import Path
 
 import jsonschema
 
-ROOT = Path("specs/013-l2-m08-quality-review-publication/contracts")
+ROOT = Path("contracts/013-l2-m08-quality-review-publication")
 
 
 def test_all_planning_schemas_are_valid_draft_2020_12() -> None:

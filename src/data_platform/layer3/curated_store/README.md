@@ -4,8 +4,7 @@
 > of published M08 manifests and serves Layer 4 reads in real development runs. Migration head `l3m01_0004`
 > (`l3m01_0002`-`0004` add lookup indexes and keys).
 > The sections below are the module's design and as-built notes; dated statements about readiness
-> describe the day they were written. Formal checkpoint status stays as recorded in
-> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+> describe the day they were written. Whole-system view: `docs/architecture/system-overview.md`.
 
 M01 exposes only the DRAFT Python ports `CuratedWritePortV1`, `CuratedReadPortV1` and
 `CuratedVisibilityPortV1`, plus the idempotent `layer3.materialization.v1` worker. It has no business
@@ -49,7 +48,6 @@ must match. For an incident, stop that queue, leave existing rows intact, correc
 migration/manifest version and resume from L3-M04's last durable page receipt. Destructive downgrade
 or deletion of historical memberships is not supported.
 
-Checkpoint status is tracked in `docs/integration/layer3/checkpoints.md`. Current
-limitations are: no isolated PostgreSQL evidence, no L3-M04 runtime, no Layer 4 consumer, no full
+Current limitations are: no isolated PostgreSQL evidence, no L3-M04 runtime, no Layer 4 consumer, no full
 Quang Huy volume run, and full-repo coverage below 85%. Therefore M01 remains DRAFT and L3-CP03 is
 BLOCKED even though all 52 local L3 tests pass.

@@ -1,4 +1,4 @@
-/* M07-01 Audit & Activity — measurements from Audit.dc.html. Reuses .en-*, .pr-*, .sm-select atoms. */
+/* M07-01 Audit & Activity. Reuses .en-*, .pr-*, .sm-select atoms. */
 .au-filters { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
 .au-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--color-border-strong, var(--color-border)); border-radius: 8px; background: var(--color-surface); color: var(--color-text-tertiary); }
 .au-search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-focus); }

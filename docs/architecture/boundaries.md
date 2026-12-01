@@ -10,7 +10,7 @@ The runtime is a modular monolith with these owners (see
 - `layer1`: implemented module slices with capability-gated composition; MongoDB Atlas and Google
   Drive (development/test, or explicit activation) are executable; CP03-v2 live acceptance is NOT PASS;
 - `layer2`: eight business owners M01-M08 plus the shared `publication` package (object store,
-  encryption, V3 publication port). Each owner has public contracts, domain, application,
+  encryption, artifact catalog). Each owner has public contracts, domain, application,
   persistence, migrations and workers; `bootstrap.py` composes all of them in the development
   runtime, and `layer2/runtime_executors.py` adapts M01 step commands to each owner;
 - `layer3`: four owners (curated store, vector index, knowledge graph, metadata/lineage catalog),
@@ -48,16 +48,14 @@ The runtime is a modular monolith with these owners (see
 
 ## Layer 2 ownership and order
 
-The eight owners and dependency order are documented in
-[`docs/integration/layer2/dependency-graph.md`](../integration/layer2/dependency-graph.md):
+The eight owners run in this dependency order:
 M01 → M02/M03 → M04 → M05 → M06 → M07 (documents) → M08. The shared Layer 2 contracts contain
 only technical context, error and immutable reference conventions; business contracts remain
 module-owned.
 
-Outbound towards Layer 3 there are two boundaries: the M08 publication manifest (exact owner
-references, which Layer 3 pulls) and the older shared V3 publication port
-(`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog), which neither the thesis
-workflow nor Layer 3 uses. Layer 3 owns its own catalog, search and vector schemas. Local filesystem
+Outbound towards Layer 3 there is one boundary: the M08 publication manifest (exact owner
+references, which Layer 3 pulls). The older V3 push publication port was removed on 2026-12-01.
+Layer 3 owns its own catalog, search and vector schemas. Local filesystem
 storage is development/checkpoint-only and rejected by the production profile.
 
 ## Layer 1 build order
@@ -66,12 +64,11 @@ For each approved module the order is:
 
 ```text
 Contract → Domain → Application/Ports → Infrastructure/Adapters
-         → API/Worker → Tests → Checkpoint evidence
+         → API/Worker → Tests
 ```
 
 The canonical modules are source registry, connector adapters, validation/discovery, management
-gateway and management web application. Their generated artifacts and status are indexed by
-[specs/README.md](../../specs/README.md).
+gateway and management web application. Their public contracts are under `contracts/`.
 
 Architecture rules are executable in `scripts/check_architecture.py` and
 `tests/architecture/test_boundaries.py`.

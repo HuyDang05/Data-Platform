@@ -435,8 +435,6 @@ def _runtime_text_violations() -> tuple[ArchitectureViolation, ...]:
     roots = (
         PROJECT_ROOT / "src",
         PROJECT_ROOT / "scripts",
-        PROJECT_ROOT / "infra",
-        PROJECT_ROOT / ".github",
     )
     violations: list[ArchitectureViolation] = []
     for root in roots:

@@ -217,10 +217,8 @@ def test_m08_domain_is_framework_free_and_owner_access_uses_public_contracts() -
     root = Path("src/data_platform/layer2/quality_review")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
     owners = (root / "infrastructure/adapters/owners.py").read_text(encoding="utf-8")
-    publication = (root / "infrastructure/adapters/publication.py").read_text(encoding="utf-8")
     assert all(name not in domain for name in ("fastapi", "sqlalchemy", "pymongo", "celery"))
     assert ".domain" not in owners and ".infrastructure" not in owners
-    assert "contracts.v2" not in publication
 
 
 @pytest.mark.architecture

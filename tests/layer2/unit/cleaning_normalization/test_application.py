@@ -22,7 +22,7 @@ class Ids:
 
 def command() -> ProcessingStepCommandV1:
     path = Path(
-        "specs/006-l2-m01-processing-orchestrator/contracts/examples/processing-step-command-v1.json"
+        "contracts/006-l2-m01-processing-orchestrator/examples/processing-step-command-v1.json"
     )
     payload = json.loads(path.read_text("utf-8"))
     payload["input_artifacts"][0]["artifact_kind"] = "RAW_ENVELOPE_BATCH"

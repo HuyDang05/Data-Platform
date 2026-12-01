@@ -11,7 +11,7 @@ from tests.layer3.vector_index_support import Pipeline, all_pages, build_pipelin
 
 from data_platform.layer3.vector_index.public.v1 import VectorWriteRequestV1
 
-EXAMPLES = Path("specs/015-l3-m02-vector-index/contracts/examples/vector-write-v1.json")
+EXAMPLES = Path("contracts/015-l3-m02-vector-index/examples/vector-write-v1.json")
 
 
 @pytest.fixture(scope="module")

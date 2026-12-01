@@ -1,4 +1,4 @@
-/* G-01 App Shell — measurements from `AppShell.dc.html` (sidebar 248/64, topbar 56, page pad 24/16). */
+/* G-01 App Shell (sidebar 248/64, topbar 56, page pad 24/16). */
 .dp-shell { position: relative; display: flex; min-height: 100vh; height: 100vh; overflow: hidden; background: var(--color-canvas); color: var(--color-text); font: var(--font-body); font-variant-numeric: tabular-nums; }
 /* Zero specificity: link defaults must never beat a component class (a primary <Link> button kept link-blue text on a blue fill). */
 :where(.dp-shell a) { color: var(--color-link); text-decoration: none; }

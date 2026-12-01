@@ -27,8 +27,8 @@ const redirect = (path: string, to: string): RouteObject => ({path, element: <Na
 const redirectWith = (path: string, to: (params: Record<string, string | undefined>) => string): RouteObject => ({path, element: <RedirectWith to={to} />});
 
 /**
- * Every screen is its own chunk (recharts / @xyflow / elkjs are only pulled in by the few screens
- * that draw charts or graphs). React Router keeps the current screen on display while the next
+ * Every screen is its own chunk (recharts is only pulled in by the few screens
+ * that draw charts). React Router keeps the current screen on display while the next
  * chunk loads, so the shell never flashes empty.
  */
 const lazyRoute = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K): Pick<RouteObject, 'lazy'> => ({
@@ -60,7 +60,7 @@ export const routes: RouteObject[] = [
     lazyPage('pipeline/runs', () => import('../modules/pipeline/runs/ProcessingRunsPage'), 'ProcessingRunsPage'),
     lazyPage('pipeline/runs/:runId', () => import('../modules/pipeline/run-detail/RunDetailPage'), 'RunDetailPage'),
     lazyPage('pipeline/stages', () => import('../modules/pipeline/stages/StagesPage'), 'StagesPage'),
-    // README §3: the M04 JSON editor and per-record output page are gone; M04 policies are read-only in
+    // The former M04 JSON editor and per-record output page are gone; M04 policies are read-only in
     // Policy Center and the normalization summary lives in the Run detail "Output" tab.
     redirect('pipeline/normalization', '/governance/policies?policy=m04'),
     redirect('pipeline/m04-outputs', '/pipeline/runs'),
@@ -90,7 +90,7 @@ export const routes: RouteObject[] = [
     lazyPage('governance/policies', () => import('../modules/governance/policies/PoliciesPage'), 'PoliciesPage'),
     lazyPage('audit', () => import('../modules/monitoring/audit/AuditPage'), 'AuditPage'),
 
-    // Legacy routes (README §3) → new routes, kept for one release.
+    // Legacy routes → new routes, kept for one release.
     redirect('dashboard', '/'),
     redirect('connectors', '/sources/connectors'),
     redirectWith('connectors/:connectorKey', params => `/sources/connectors/${params.connectorKey ?? ''}`),

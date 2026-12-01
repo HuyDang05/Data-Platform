@@ -13,5 +13,5 @@ def test_locked_contract_ids_and_examples_have_not_drifted() -> None:
         PlanningDecisionV1.model_fields["contract"].default
         == "data-platform.l4.m02.planning-decision.v1"
     )
-    for path in Path("specs/019-l4-m02-retrieval-planner/contracts/examples").glob("*.json"):
+    for path in Path("contracts/019-l4-m02-retrieval-planner/examples").glob("*.json"):
         PlanningDecisionV1.model_validate(json.loads(path.read_text(encoding="utf-8")))

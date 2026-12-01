@@ -16,7 +16,7 @@ from data_platform.layer1.contracts.v2 import (
     FileReadHandleV2,
 )
 
-ROOT = Path("specs/003-l1-m03-validation-discovery/contracts/examples")
+ROOT = Path("contracts/003-l1-m03-validation-discovery/examples")
 
 
 def _fixture() -> dict[str, object]:

@@ -7,7 +7,7 @@ import {routes} from '../app/router';
 import {resetSession} from '../shared/api';
 
 /**
- * Axe over every screen of the Control Plane (spec rule: an axe check per screen).
+ * Axe over every screen of the Control Plane (one axe check per screen).
  * Two backend states are exercised per route: "not configured" (503) and "empty" (200 `{}`/`[]`),
  * which together cover the loading, empty, error and NotConfigured renderings. Data-rich states
  * are covered by each module's own tests; here we only guard structure and ARIA of the shell + page.

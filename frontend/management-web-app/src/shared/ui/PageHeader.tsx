@@ -5,7 +5,7 @@ import './ui.css';
 interface PageHeaderProps {
   title: string;
   description?: ReactNode;
-  /** At most one primary + two secondary buttons (P00 page header rule). */
+  /** At most one primary + two secondary buttons. */
   actions?: ReactNode;
   live?: ReactNode;
 }

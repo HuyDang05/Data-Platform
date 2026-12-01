@@ -8,7 +8,6 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from time import perf_counter
 
 from data_platform.shared.observability.redaction import redact
 
@@ -59,30 +58,3 @@ def configure_logging(*, level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level)
-
-
-@contextmanager
-def log_operation(logger: logging.Logger, operation: str) -> Iterator[None]:
-    """Log a bounded operation duration and a normalized completion state."""
-    started = perf_counter()
-    try:
-        yield
-    except Exception:
-        logger.exception(
-            "operation failed",
-            extra={
-                "operation": operation,
-                "state": "failed",
-                "duration_ms": (perf_counter() - started) * 1000,
-            },
-        )
-        raise
-    else:
-        logger.info(
-            "operation completed",
-            extra={
-                "operation": operation,
-                "state": "succeeded",
-                "duration_ms": (perf_counter() - started) * 1000,
-            },
-        )

@@ -313,7 +313,7 @@ def test_reader_and_seal_failure_edges() -> None:
     with pytest.raises(NotFoundOrUnauthorized):
         require_consumer("L2-M06")
 
-    root = Path("specs/008-l2-m03-document-content-extraction/contracts/examples")
+    root = Path("contracts/008-l2-m03-document-content-extraction/examples")
     request = DocumentExtractionBatchReadRequestV1.model_validate(
         json.loads((root / "document-extraction-batch-read-request-v1.json").read_text())
     )

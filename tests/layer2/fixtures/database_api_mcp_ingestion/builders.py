@@ -42,9 +42,8 @@ class FakeReader:
 def command() -> ProcessingStepCommandV1:
     path = (
         ROOT
-        / "specs"
-        / "006-l2-m01-processing-orchestrator"
         / "contracts"
+        / "006-l2-m01-processing-orchestrator"
         / "examples"
         / "processing-step-command-m02-resume-v1.json"
     )

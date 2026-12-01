@@ -1,8 +1,8 @@
 # Local development
 
-The default production profile keeps incomplete connector capabilities fail-closed. The current
-Layer 1 release candidate composes MongoDB and feature-gated Google Drive metadata runtimes plus
-the management UI; this does not by itself authorize production activation.
+The development profile composes the MongoDB and Google Drive connectors, Layers 1-4 (Layer 3 and
+Layer 4 opt-in by setting) and the management console. CI and production-like profiles keep
+incomplete connector capabilities fail-closed.
 
 ## Inspect and verify
 
@@ -10,35 +10,16 @@ the management UI; this does not by itself authorize production activation.
 uv run python scripts/dev.py doctor
 uv run python scripts/dev.py migration-check
 uv run python scripts/dev.py quality
-uv run python scripts/dev.py verify
 ```
 
-`doctor` is read-only. `migration-check` expects foundation head `f000_0001` and Layer 1 head
-`l1m03_0002`, and Layer 2 head `l2w5_0001`. `quality` and `verify` run the same complete
-deterministic repository gate; neither
-performs live provider acceptance.
-
-## Start and stop
-
-```bash
-uv run python scripts/dev.py up
-uv run python scripts/dev.py down
-```
-
-`up` creates only missing local secret files, validates Compose, starts PostgreSQL and Redis,
-runs the forward foundation migration, then starts API and worker. `down` is scoped to the
-validated Compose project and never passes `--volumes`.
-
-Provider credentials are encrypted in the separate durable `credential-data` volume. Docker
-secrets remain read-only under `/run/secrets`; the runtime never writes vault keys or encrypted
-credential records into that mount. `down` preserves both operational and credential volumes.
-
-The active services are exactly `operational-db`, `redis`, `api`, and `worker`.
-Existing volumes from the superseded architecture are not adopted or deleted.
+`doctor` is read-only (Python, uv, Node and the safety of `.env`). `migration-check` expects
+foundation head `f000_0001`, Layer 1 head `l1m03_0002`, Layer 2 head `l2w5_0001` and the Layer 3
+curated head `l3m01_0004`. `quality` runs the complete deterministic repository gate; it performs no
+live provider acceptance.
 
 ## Run against managed PostgreSQL and Redis
 
-The API and worker can run directly on the host without Docker. Configure the existing
+The API and workers run directly on the host. Configure the existing
 `DATA_PLATFORM_OPERATIONAL_IDENTITY__*` fields for PostgreSQL and keep its password in
 `DATA_PLATFORM_OPERATIONAL_PASSWORD_FILE`.
 
@@ -59,17 +40,10 @@ $env:PGSSLMODE = "require"
 ```
 
 On native Windows, the bootstrap selects Celery's `solo` pool because the prefork pool relies
-on process primitives that are not reliable there. Linux and container runtimes retain Celery's
-default pool.
+on process primitives that are not reliable there. Linux keeps Celery's default pool.
 
 No Redis or PostgreSQL credential is placed in a URL in `.env`; the runtime resolves each
 secret only from its configured file.
-
-## Failure handling
-
-If Docker is unavailable, local static gates remain usable but container build, fresh migration,
-health and smoke verification are blocked. Do not report the reset baseline as complete until
-those external gates pass. See [troubleshooting.md](troubleshooting.md).
 
 ## L5-M02 management web application
 
@@ -153,7 +127,7 @@ Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLAT
 | Setting | Effect |
 | --- | --- |
 | `DATA_PLATFORM_M06_MODEL_*` | Gemini assist for M06 documents (`SINGLE_AGENT`); check with `scripts/m06_model_check.py`; without it M06 runs rules only |
-| `DATA_PLATFORM_M07_MODEL_ROOT`, `DATA_PLATFORM_M07_DENSE_PROFILE=none` | location of the pinned `BAAI/bge-m3` files (`scripts/preflight_layer2_models.py`), or disable profile B |
+| `DATA_PLATFORM_M07_MODEL_ROOT`, `DATA_PLATFORM_M07_DENSE_PROFILE=none` | location of the pinned `BAAI/bge-m3` files (verified by SHA-256 when M07 loads them), or disable profile B |
 | `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`, `DATA_PLATFORM_BROKER_MAX_CLIENTS` | worker counts and Redis budget (see above) |
 
 Operator flow after Layer 1 publication: each published manifest runs automatically to M04; then
@@ -167,15 +141,4 @@ For Atlas onboarding, follow [mongodb-atlas-ui-onboarding.md](mongodb-atlas-ui-o
 The UI accepts the credential once, stores only an encrypted server-side reference, and never
 requires editing `.env` or a source file.
 
-For Google Drive setup, follow [google-drive-setup.md](google-drive-setup.md). For the owner-run
-release proof covering both live providers and restart/recovery, follow
-[layer1-live-acceptance.md](layer1-live-acceptance.md).
-
-After—and only after—an approved cutover, production serves `frontend/management-web-app/dist` as
-the sole frontend root. A successful `npm run build` alone does not authorize that switch.
-
-### Frontend rollback
-
-1. Stop serving `frontend/management-web-app/dist` and redeploy the previous web-app build.
-2. Do not delete data, run a downgrade, or alter Layer 1 state.
-3. Record the rollback reason and failed L5-M02 evidence before resuming traffic.
+For Google Drive setup, follow [google-drive-setup.md](google-drive-setup.md).

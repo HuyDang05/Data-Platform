@@ -31,7 +31,7 @@ interface NotificationCenterProps {
   onClose: () => void;
 }
 
-/** Aggregated client-side from live status (no alert store / push exists — README §11 #8). */
+/** Aggregated client-side from live status (no alert store / push exists). */
 export function NotificationCenter({items, firstSeen, read, onMarkAll, onClose}: NotificationCenterProps) {
   const [tab, setTab] = useState<Tab>('all');
   // Opening the drawer mounts it: relative times are computed against that moment.

@@ -3,8 +3,7 @@
 > **Current state (2026-11-26).** Composed by `layer3/runtime.py` when enabled (Neo4j AuraDB); materializes ENTITY_RESOLUTION groups and serves
 > Layer 4 graph questions in real development runs.
 > The sections below are the module's design and as-built notes; dated statements about readiness
-> describe the day they were written. Formal checkpoint status stays as recorded in
-> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+> describe the day they were written. Whole-system view: `docs/architecture/system-overview.md`.
 
 L3-M03 owns the Neo4j graph projection, graph migration ledger, immutable page receipts,
 manifest memberships and current-scope projection. It consumes exact routes and visibility

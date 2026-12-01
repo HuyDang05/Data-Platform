@@ -11,7 +11,7 @@ from data_platform.layer4.unified_access.public.v1 import KnowledgeAccessAuditMe
 
 def event() -> KnowledgeAccessAuditMetadataV1:
     payload = json.loads(
-        Path("specs/018-l4-m01-unified-access/contracts/examples/audit-metadata-v1.json").read_text(
+        Path("contracts/018-l4-m01-unified-access/examples/audit-metadata-v1.json").read_text(
             encoding="utf-8"
         )
     )

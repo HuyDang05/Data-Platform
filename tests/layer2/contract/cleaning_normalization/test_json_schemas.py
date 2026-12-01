@@ -3,7 +3,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-ROOT = Path("specs/009-data-cleaning-normalization/contracts")
+ROOT = Path("contracts/009-data-cleaning-normalization")
 
 
 def test_contract_schemas_are_draft_2020_12_and_examples_validate() -> None:

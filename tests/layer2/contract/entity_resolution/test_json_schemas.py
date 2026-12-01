@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
-ROOT = Path("specs/010-entity-resolution-linkage/contracts")
+ROOT = Path("contracts/010-entity-resolution-linkage")
 
 
 def load(name: str) -> dict[str, object]:

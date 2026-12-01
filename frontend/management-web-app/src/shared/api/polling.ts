@@ -1,7 +1,7 @@
 import {getPreferences} from '../preferences/preferences';
 
 /**
- * Polling cadence of the Control Plane (TanStack Query `refetchInterval`), spec §12:
+ * Polling cadence of the Control Plane (TanStack Query `refetchInterval`):
  * running pages 5 s, M08 progress 3 s, M05–M07 progress 5–10 s, static pages 30 s, health
  * 10 s; never in a background tab; stop once the observed state is terminal.
  */

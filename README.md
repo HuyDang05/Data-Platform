@@ -219,10 +219,9 @@ A complete description of the current design is in
 | Document processing | pypdf, python-docx, phonenumbers |
 | Embeddings | `BAAI/bge-m3` (pinned revision, verified by SHA-256) via sentence-transformers on CPU PyTorch |
 | Language model (optional) | Google Gemini for M06 document reading, with quota pacing and an answer cache |
-| Security | `cryptography` (encrypted credential vault and content store), file-based secrets, detect-secrets |
-| Frontend | React 19, TypeScript 5.9, Vite 7, Ant Design 6, TanStack Query, React Router 7, React Flow + ELK, Recharts |
-| Frontend testing | Vitest, Testing Library, Playwright, axe-core |
-| Containers | Docker Compose profile with digest-pinned PostgreSQL and Redis images |
+| Security | `cryptography` (encrypted credential vault and content store), file-based secrets |
+| Frontend | React 19, TypeScript 5.9, Vite 7, Ant Design 6, TanStack Query, React Router 7, Zod, Recharts |
+| Frontend testing | Vitest, Testing Library, axe-core |
 
 Exact pins are in [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) and
 [`frontend/management-web-app/package.json`](frontend/management-web-app/package.json); a summary is in
@@ -246,13 +245,11 @@ Exact pins are in [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) and
 ├── frontend/management-web-app/  # React Control Plane (screens in src/modules/, shared code in src/shared/)
 ├── migrations/                   # Alembic chains (one alembic-*.ini per chain) and Neo4j graph migrations
 ├── config/layer4/                # Layer 4 access policy (purposes, grants, masking obligations)
-├── infra/compose.yml             # containerized foundation profile
-├── scripts/                      # developer and operations entry points (see §6.4)
+├── contracts/                    # versioned public contracts per module (JSON Schema, OpenAPI, examples)
+├── scripts/                      # developer and operations entry points (see §6.3)
 ├── tests/                        # tests/<foundation|layer1..5|architecture>/<unit|contract|integration|security|e2e|…>
-├── docs/                         # architecture, runbooks, design, version matrix, ADRs
-├── specs/                        # design-time module specifications (historical, not current state)
+├── docs/                         # architecture, runbooks, version matrix, ADRs
 ├── .env.example                  # documented configuration template (no secrets)
-├── Dockerfile                    # immutable application image
 └── pyproject.toml / uv.lock      # Python project and locked dependencies
 ```
 
@@ -273,7 +270,6 @@ are shown for PowerShell; the `uv run …` commands are identical on Linux and m
 | Git | any recent | clone the repository |
 | uv | **0.12.7** (enforced by `pyproject.toml`) | Python toolchain; installs Python 3.12.11 itself |
 | Node.js | `^20.19`, `^22.13` or `>=24` (Node 23 is not supported) | Control Plane console |
-| Docker Desktop | optional | containerized foundation profile, or local PostgreSQL/Redis/Neo4j |
 
 **External services**
 
@@ -420,8 +416,7 @@ Source credentials (the MongoDB password and the Google service-account JSON) ar
 files: they are entered once in the console and stored encrypted in the credential vault under
 `DATA_PLATFORM_CREDENTIAL_STORE_ROOT`.
 
-> **Never commit** `.env`, `.secrets/` or `.runtime/`. They are listed in `.gitignore`, and the
-> repository carries a `detect-secrets` baseline.
+> **Never commit** `.env`, `.secrets/` or `.runtime/`. They are listed in `.gitignore`.
 
 ### 5.5 Install the dense embedding model (optional, recommended)
 
@@ -538,30 +533,16 @@ uv run python -m data_platform.bootstrap scheduler
 cd frontend/management-web-app; npm run dev
 ```
 
-### 6.3 Containerized foundation profile (Docker)
-
-The Compose profile builds the immutable application image and runs the **foundation** services
-`operational-db` (PostgreSQL 17), `redis`, `api` and `worker`. It is used by CI for the health and
-smoke checks; the full five-layer demonstration uses the runtime of §6.1.
-
-```powershell
-uv run python scripts/dev.py up      # creates missing local secrets, migrates, starts the services
-uv run python scripts/dev.py down    # stops the project; volumes are never removed
-```
-
-### 6.4 Helper scripts
+### 6.3 Helper scripts
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/dev.py` | `doctor`, `migration-check`, `quality`, `verify`, Docker `up` / `down` |
+| `scripts/dev.py` | `doctor` (toolchain and `.env` safety), `migration-check`, `quality` |
 | `scripts/dev_management.py` | full local runtime (migrate, API, workers, scheduler, console) |
 | `scripts/reset_operational_data.py` | dry-run-first reset of all run data in Layers 1–3, the graph and `.runtime` (keeps models) |
 | `scripts/sync_layer4_policy_scopes.py` | points the Layer 4 access policy at the scopes Layer 3 currently serves |
 | `scripts/m06_model_check.py` | validates the Gemini configuration with one request |
-| `scripts/preflight_layer2_models.py` | fail-closed check of operator-supplied model profiles |
 | `scripts/check_architecture.py`, `scripts/verify_contracts.py` | architecture and contract-registry gates |
-| `scripts/run_management_gateway_preview.py` | dependency-free gateway used by the console's end-to-end tests |
-| `scripts/cleanup_locked_test_dirs.ps1` | removes leftover locked temporary test directories (Administrator) |
 
 ---
 
@@ -730,13 +711,7 @@ npm run lint
 npm run test          # Vitest unit and component tests
 npm run test:a11y     # accessibility checks (axe-core)
 npm run build         # type-check and production build into dist/
-npm run test:e2e      # Playwright, against the dependency-free gateway preview
 ```
-
-### 8.3 Continuous integration
-
-[`.github/workflows/quality.yml`](.github/workflows/quality.yml) runs the backend quality gate, builds
-the Docker profile, and verifies `/health` and a smoke submission against the running containers.
 
 ---
 
@@ -808,8 +783,9 @@ The following limitations are stated deliberately, as they are also discussed in
 * **Coverage.** Line coverage is about 86 % and branch coverage about 62 % (combined about 82 %),
   below the configured 85 % threshold, so the coverage step of `dev.py quality` does not pass; all
   other checks (format, lint, strict typing, architecture, contracts, tests) pass.
-* **Formal checkpoints.** Status words such as `DRAFT`, `BLOCKED` or `PENDING` in `docs/integration/`
-  mean that formal acceptance evidence was not produced; they do not mean the code is missing.
+* **Formal acceptance.** No production-like acceptance (isolated environment, live-provider
+  sign-off) has been run; status words such as `DRAFT` in module READMEs refer to that formal
+  acceptance, not to missing code.
 
 ---
 
@@ -824,12 +800,11 @@ The following limitations are stated deliberately, as they are also discussed in
 | [docs/runbooks/local-development.md](docs/runbooks/local-development.md) | Local runtime details |
 | [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md) | Operator guide to all 30 screens |
 | [docs/runbooks/fresh-run.md](docs/runbooks/fresh-run.md) | Reset and redo the whole flow |
-| [docs/design/layer5/INTEGRATION.md](docs/design/layer5/INTEGRATION.md) | Screen ↔ API mapping and known deviations |
 | [docs/adr/](docs/adr/) | Architecture decision records |
-| [specs/](specs/) | Design-time module specifications (historical) |
+| [contracts/](contracts/) | Versioned public contracts per module |
 
 When documents disagree, the code and tests win, followed by the current-state documents above;
-`specs/`, ADRs and `docs/integration/` record intent and status as of the date they were written.
+ADRs record decisions as of the date they were written.
 
 ---
 

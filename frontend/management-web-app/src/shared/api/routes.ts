@@ -1,7 +1,6 @@
 /**
  * Every backend route the Layer 5 UI calls, in one place (paths verified against
  * `src/data_platform/layer5/management_gateway/api.py` and `foundation/api/routes/health.py`).
- * Screens map to these in `docs/design/layer5/INTEGRATION.md`.
  */
 
 const V1 = '/api/management/v1';

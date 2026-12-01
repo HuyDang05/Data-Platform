@@ -24,7 +24,6 @@ def test_current_entry_points_do_not_repeat_superseded_skeleton_claims() -> None
         ROOT / "docs/module-status.md",
         ROOT / "docs/runbooks/management-user-guide.md",
         ROOT / "docs/runbooks/local-development.md",
-        ROOT / "docs/runbooks/layer2-wave4-production-like.md",
         ROOT / "docs/architecture/boundaries.md",
         ROOT / "src/data_platform/layer1/README.md",
         ROOT / "src/data_platform/layer2/__init__.py",

@@ -12,7 +12,7 @@ from tests.layer2.fixtures.document_extraction.m04_protocol_consumer import cons
 
 @pytest.mark.e2e
 def test_m04_reads_only_sealed_root_and_preserves_citation_lineage() -> None:
-    root = Path("specs/008-l2-m03-document-content-extraction/contracts/examples")
+    root = Path("contracts/008-l2-m03-document-content-extraction/examples")
     reference = DocumentExtractionBatchReferenceV1.model_validate(
         json.loads((root / "document-extraction-batch-reference-v1.json").read_text())
     )

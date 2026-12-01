@@ -13,7 +13,6 @@ from fastapi.responses import JSONResponse
 
 from data_platform.layer4.unified_access.public.v1 import KnowledgeQueryV1
 
-from .api_v2 import router as layer2_quality_v2_router
 from .application import GatewayService, GatewayUnavailable, Layer3OperationsFacade
 from .audit_view import LAYERS, AuditExplorerFacade
 from .contracts import (
@@ -28,7 +27,6 @@ from .domain import require_page_size
 from .governance_view import GovernancePolicyFacade
 from .knowledge_proxy import KnowledgeGatewayBridge
 from .layer2_capabilities import project_layer2_capabilities
-from .layer2_quality_runtime import Layer2QualityRuntime
 from .layer2_runtime import Layer2ManagementFacade
 from .normalized_output_preview import PREVIEW_MAX_PAGE_SIZE
 
@@ -105,12 +103,8 @@ def create_management_router() -> APIRouter:
         return Page(items=service.connectors())
 
     @router.get("/layer2/capabilities")
-    def layer2_capabilities(request: Request, service: Layer2Service) -> dict[str, object]:
-        quality = getattr(request.app.state, "layer2_quality_runtime", None)
-        quality_snapshot = (
-            quality.capability_snapshot() if isinstance(quality, Layer2QualityRuntime) else None
-        )
-        return project_layer2_capabilities(service.capability_snapshot(), quality_snapshot)
+    def layer2_capabilities(service: Layer2Service) -> dict[str, object]:
+        return project_layer2_capabilities(service.capability_snapshot())
 
     @router.get("/layer3/status", response_model=Layer3StatusView)
     def layer3_status(
@@ -1484,11 +1478,6 @@ def create_management_router() -> APIRouter:
         service.unavailable(capability)
 
     return router
-
-
-def create_layer2_quality_v2_router() -> APIRouter:
-    """Return additive V2 routes; composition decides whether to mount them."""
-    return layer2_quality_v2_router
 
 
 def gateway_error_response(request: Request, error: GatewayUnavailable) -> JSONResponse:

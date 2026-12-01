@@ -1,4 +1,4 @@
-/* Data Platform Control Plane — design tokens v1.0 (P00, copied from Claude Design `tokens.css`).
+/* Data Platform Control Plane — design tokens v1.0.
    Theme: `data-theme="light|dark"` on <html> (set by ThemeProvider). */
 :root {
   --color-primary-50: #EEF2FF;

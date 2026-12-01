@@ -18,7 +18,7 @@ from data_platform.layer3.curated_store.public.v1 import CuratedWriteRequestV1
 
 
 def _request() -> CuratedWriteRequestV1:
-    path = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
+    path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
     return CuratedWriteRequestV1.model_validate(json.loads(path.read_text())["valid"])
 
 

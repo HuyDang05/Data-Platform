@@ -44,10 +44,3 @@ class CommandResult:
     body: dict[str, Any]
     location: str | None = None
     replayed: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class SafeProjection:
-    organization_id: str
-    resource_id: UUID
-    values: dict[str, Any]

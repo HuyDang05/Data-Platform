@@ -12,7 +12,7 @@ from data_platform.layer3.curated_store.public.v1 import CuratedReadRequestV1, C
 
 
 def _examples() -> dict[str, Any]:
-    path = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-read-v1.json")
+    path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-read-v1.json")
     return json.loads(path.read_text(encoding="utf-8"))
 
 

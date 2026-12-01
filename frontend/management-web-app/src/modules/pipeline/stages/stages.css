@@ -1,4 +1,4 @@
-/* L5-M03-04 Dieu phoi giai doan — measurements from Stages.dc.html. Reuses .pr-* atoms. */
+/* L5-M03-04 Dieu phoi giai doan. Reuses .pr-* atoms. */
 .sg { display: flex; flex-direction: column; gap: 16px; position: relative; }
 .sg a, .sg a:hover { text-decoration: none; }
 .sg-pad { padding: 8px 14px; margin: 0; }

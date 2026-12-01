@@ -27,7 +27,6 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
             "profile": "development",
             "environment_id": "foundation-development",
             "tenant_id": "tenant-development",
-            "compose_project": "data-platform-development-dev",
             "bind_host": "127.0.0.1",
             "api_port": 8000,
             "operational_identity": {

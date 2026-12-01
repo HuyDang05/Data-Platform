@@ -29,7 +29,7 @@ const isolation = moduleNames.flatMap(name => {
 });
 
 export default tseslint.config(
-  {ignores: ['dist', 'node_modules', 'playwright-report', 'test-results', 'src/api/generated']},
+  {ignores: ['dist', 'node_modules']},
   eslint.configs.recommended,
   {files: ['scripts/**/*.mjs'], languageOptions: {globals: globals.node}},
   ...tseslint.configs.recommended,

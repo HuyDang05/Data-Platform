@@ -17,7 +17,7 @@ The route handlers are unchanged: they keep reading the same headers, now rewrit
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Literal, Protocol
+from typing import Literal
 from uuid import uuid4
 
 from fastapi.security import HTTPAuthorizationCredentials
@@ -31,13 +31,6 @@ from data_platform.shared.kernel.errors import PlatformError
 MANAGEMENT_PREFIX = "/api/management/v1"
 ADMIN_ROLES = frozenset({"PLATFORM_ADMIN", "ADMINISTRATOR"})
 IdentityMode = Literal["development_headers", "local_token"]
-
-
-class ManagementIdentitySettings(Protocol):
-    management_identity_mode: IdentityMode
-    management_v1_principal_id: str
-    management_v1_roles: tuple[str, ...]
-    management_v1_organization_ids: tuple[str, ...]
 
 
 def allowed_roles(requested: Iterable[str], ceiling: Iterable[str]) -> tuple[str, ...]:

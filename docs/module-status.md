@@ -34,9 +34,8 @@ missing. Connector/format sub-capabilities may still legitimately be
 ## Layer 3, Layer 4, Layer 5 (2026-11-26)
 
 "Real development runs" means the module has processed or served real thesis data on the development
-stack. It is **not** a formal checkpoint: the checkpoint tables under `integration/` keep their own,
-stricter status (mostly `BLOCKED` / `DRAFT` / `REST_PENDING`) because the isolated-environment,
-immutable-evidence and coverage requirements were not met.
+stack. It is **not** a formal acceptance: isolated-environment, immutable-evidence and coverage
+requirements for a formal checkpoint were not met.
 
 | Module | Implementation | Default runtime | Verification |
 | --- | --- | --- | --- |

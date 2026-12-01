@@ -79,7 +79,7 @@ def test_worker_registration_is_bounded_and_routes_exact_request() -> None:
     writer = _Writer()
     register_layer3_materialization_task(app, MaterializationRouter(writer))
     assert MATERIALIZATION_TASK in app.tasks
-    path = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
+    path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
     raw = json.loads(path.read_text())["valid"]
     result = app.tasks[MATERIALIZATION_TASK].run(raw)
     assert result["status"] == "COMMITTED" and writer.calls == 1

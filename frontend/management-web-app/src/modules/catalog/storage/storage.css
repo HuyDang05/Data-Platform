@@ -1,4 +1,4 @@
-/* M04-04 Dong bo Layer 3 — measurements from Storage.dc.html. Reuses .en-*, .pr-*, .qd-*, .sm-select, .rv-err atoms. */
+/* M04-04 Dong bo Layer 3. Reuses .en-*, .pr-*, .qd-*, .sm-select, .rv-err atoms. */
 .sg-cap { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 10px; font: 400 13px/20px var(--font-sans); }
 .sg-cap > div { display: flex; flex-direction: column; } .sg-cap b { font: 600 13px/20px var(--font-mono); }
 .sg-cap--success { color: var(--color-success-fg); background: var(--color-success-bg); border-color: var(--color-success-border); }

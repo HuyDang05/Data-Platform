@@ -140,10 +140,8 @@ def _module_statuses(runtime: dict[str, dict[str, object]]) -> dict[str, dict[st
 
 def project_layer2_capabilities(
     runtime: dict[str, dict[str, object]] | None = None,
-    quality: dict[str, bool] | None = None,
 ) -> dict[str, object]:
     runtime = runtime or {}
-    quality = quality or {}
     m06: dict[str, Any] = dict(runtime.get("L2-M06", {}))
     m07: dict[str, Any] = dict(runtime.get("L2-M07", {}))
     m08: dict[str, Any] = dict(runtime.get("L2-M08", {}))
@@ -155,8 +153,6 @@ def project_layer2_capabilities(
         if isinstance(m07_blocker, str) and m07_blocker
         else ([] if m07_ready else ["L2-EMBEDDING-PROFILE-MISSING"])
     )
-    m08["review_commands_ready"] = quality.get("review_commands_ready", False)
-    m08["publication_commands_ready"] = quality.get("publication_commands_ready", False)
     return {
         "status_schema_version": "2.0",
         "module_statuses": _module_statuses(runtime),
@@ -178,27 +174,17 @@ def project_layer2_capabilities(
                 "embedding_counts": {},
                 "profile_ref": None,
                 "blocking_reasons": m07_blockers,
-                "final_publication_available": m07_ready
-                and quality.get("publication_commands_ready", False),
             },
             "L2-M08": {
                 **m08,  # type: ignore[dict-item]  # mixed-value JSON payload
                 "available": m08_ready,
-                "quality_bundle_configured": bool(m08.get("configured", False))
-                and quality.get("review_commands_ready", False),
+                "quality_bundle_configured": bool(m08.get("configured", False)),
                 "critic_execution_kind": None,
-                "publication_environment_kind": (
-                    "CONFIGURED"
-                    if quality.get("publication_commands_ready", False)
-                    else "UNCONFIGURED"
-                ),
                 "blocking_reasons": [
                     reason
                     for reason in (m08.get("blocking_reason"),)
                     if isinstance(reason, str) and reason
                 ],
-                "final_publication_available": m08_ready
-                and quality.get("publication_commands_ready", False),
             },
         },
         "reason_messages_vi": dict(REASON_MESSAGES_VI),

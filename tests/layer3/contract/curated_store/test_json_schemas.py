@@ -16,7 +16,7 @@ from data_platform.layer3.curated_store.public.v1 import (
     CuratedWriteResultV1,
 )
 
-ROOT = Path("specs/014-l3-m01-curated-data-store/contracts")
+ROOT = Path("contracts/014-l3-m01-curated-data-store")
 
 
 def _object(path: Path) -> dict[str, Any]:

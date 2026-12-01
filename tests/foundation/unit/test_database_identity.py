@@ -24,7 +24,6 @@ def _settings(tmp_path: Path) -> dict[str, object]:
         "profile": "test",
         "environment_id": "foundation-test-identity",
         "tenant_id": "tenant-identity",
-        "compose_project": "data-platform-test-identity",
         "bind_host": "127.0.0.1",
         "api_port": 8000,
         "operational_identity": {

@@ -13,15 +13,15 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
     SnapshotAuthorityRequestV1,
 )
 
-ROOT = Path("specs/023-l4-m06-metadata-lineage-retriever")
+ROOT = Path("contracts/023-l4-m06-metadata-lineage-retriever")
 
 
 def _example(name: str) -> dict[str, object]:
-    return json.loads((ROOT / "contracts/examples" / name).read_text(encoding="utf-8"))
+    return json.loads((ROOT / "examples" / name).read_text(encoding="utf-8"))
 
 
 def test_d01_d10_dependency_ledger_remains_explicit_and_owned() -> None:
-    ledger = (ROOT / "contracts/producer-dependencies.md").read_text(encoding="utf-8")
+    ledger = (ROOT / "producer-dependencies.md").read_text(encoding="utf-8")
     for number in range(1, 11):
         assert f"D-{number:02d}" in ledger
     assert "No internal table, ORM object or unversioned DTO" in ledger

@@ -39,7 +39,7 @@ SHA_A = "a" * 64
 SHA_B = "b" * 64
 SHA_C = "c" * 64
 SHA_D = "d" * 64
-EXAMPLES = Path("specs/022-l4-m05-knowledge-graph-retriever/contracts/examples")
+EXAMPLES = Path("contracts/022-l4-m05-knowledge-graph-retriever/examples")
 
 
 def public_request_data() -> dict[str, Any]:

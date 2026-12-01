@@ -1,10 +1,9 @@
 # System overview (current state)
 
-Updated: 2026-11-26. This page describes what the code does today. Specifications under `specs/`
-and the per-layer registries/checkpoints under `docs/integration/` record the design and the formal
-checkpoint status **at the time they were written**; when they disagree with this page, the code and
-this page win. "Implemented" below means code that runs in the development composition; it does not
-mean a formal checkpoint was passed (see section 8).
+Updated: 2026-12-01. This page describes what the code does today; when it disagrees with the code,
+the code wins. "Implemented" below means code that runs in the development composition; it does not
+mean a formal acceptance was passed (see section 8). Versioned public contracts (JSON Schema,
+OpenAPI, examples) live under `contracts/<module>/`.
 
 ## 1. Layers and owners
 
@@ -155,17 +154,15 @@ The API keeps short-lived read caches for the heavy Layer 2 projections (`read_c
 stale-while-revalidate, cleared by any management write, immutable derived data persisted under
 `.runtime/layer2/l5-derived/`) and warms them in a background thread at startup. Rule for new read
 views: never call another layer while holding a unit of work, because the layers share one
-connection pool (`docs/design/layer5/INTEGRATION.md` section 39).
+connection pool.
 
 ## 6. Layer 2 → Layer 3
 
-Two outbound boundaries exist in Layer 2:
-
-* **M08 manifest** (used by the thesis workflow): `m08_manifests` + head per scope; each entry is an
-  exact owner reference (owner module, kind, id, version, checksum) plus omissions. The content is
-  read from the owner (M04/M05 object store, M06/M07 tables) through public readers.
-* **V3 publication port** (`layer2/publication/ports/layer3_publication_v3.py`, `w4_*` catalog,
-  push with prepare/commit/receipt). It predates the thesis M08 workflow, which does not call it.
+Layer 2 has one outbound boundary, the **M08 manifest**: `m08_manifests` + head per scope; each
+entry is an exact owner reference (owner module, kind, id, version, checksum) plus omissions. The
+content is read from the owner (M04/M05 object store, M06/M07 tables) through public readers. The
+older V3 push publication port and the `/api/management/v2` review API that used it were removed
+on 2026-12-01; their `w4_*` tables remain in the migration chain.
 
 Layer 3 **pulls by M08 manifest** and keeps **outputs only** (no raw copy; there is no raw or
 object-store module in Layer 3). L3-M04 registers the published manifest, routes its groups, verifies
@@ -208,8 +205,8 @@ the browser.
 **Layer 5** is the Control Plane: the gateway (`/api/management/v1`) and the React app. The browser
 talks only to the gateway; Layer 4 is reached through the gateway's `/knowledge/*` bridge. Screens,
 routes and operator flow: [runbooks/management-user-guide.md](../runbooks/management-user-guide.md).
-Screen to API mapping and every known deviation:
-[design/layer5/INTEGRATION.md](../design/layer5/INTEGRATION.md). Identity defaults to the
+Every route the console calls is listed in `frontend/management-web-app/src/shared/api/routes.ts`.
+Identity defaults to the
 development header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`, trusted only because the
 API binds to 127.0.0.1); `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=local_token` makes it server-owned:
 every `/api/management/v1` call needs the local bearer token (entered in Settings), the principal is
@@ -217,8 +214,8 @@ replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`. Ther
 
 ## 8. Known gaps
 
-* Formal checkpoints are not promoted: Layer 1 live acceptance, Layer 3 CP00-CP06 and Layer 4
-  CP02/CP06 stay as recorded in `docs/integration/` although the code runs in development.
+* No formal production acceptance has been run: Layer 1 live-provider acceptance and the Layer 3 /
+  Layer 4 acceptance checkpoints are not passed, although the code runs end to end in development.
 * Only the MongoDB route of M02 and PDF/DOCX/TXT in M03 are implemented; OCR and other providers are
   planned.
 * M05 score-based auto-link is disabled (`auto_link_enabled = false`, thresholds 9000/7000); only the

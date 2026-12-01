@@ -6,9 +6,9 @@ from data_platform.layer1.source_registry.composition import create_source_regis
 
 
 def test_candidate_declares_reviewed_version_and_operations() -> None:
-    document = Path(
-        "specs/001-l1-m01-source-registry/contracts/openapi-management-v1.yaml"
-    ).read_text(encoding="utf-8")
+    document = Path("contracts/001-l1-m01-source-registry/openapi-management-v1.yaml").read_text(
+        encoding="utf-8"
+    )
     assert "version: 1.0.0" in document
     assert "version: 1.0.0-draft" not in document
     for operation in (

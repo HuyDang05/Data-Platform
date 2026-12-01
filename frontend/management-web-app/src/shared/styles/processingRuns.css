@@ -1,4 +1,4 @@
-/* L5-M03-02 Processing Runs — measurements from `ProcessingRuns.dc.html`. */
+/* L5-M03-02 Processing Runs. */
 .pr { display: flex; flex-direction: column; gap: 16px; position: relative; }
 .pr-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; min-width: 0; }
 .pr-pad { padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }

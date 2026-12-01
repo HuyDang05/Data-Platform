@@ -17,7 +17,6 @@ from data_platform.layer2.quality_review.infrastructure.db.messaging_repositorie
 )
 from data_platform.layer2.quality_review.infrastructure.db.models import Base
 from data_platform.layer2.quality_review.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
-from data_platform.layer5.management_gateway.layer2_quality_runtime import Layer2QualityRuntime
 
 pytestmark = pytest.mark.integration
 
@@ -82,10 +81,6 @@ def test_decision_effect_and_outbox_survive_new_engine_process(tmp_path: Path) -
     persisted = restarted_service.get_task("org-a", "task-1")
     assert persisted is not None and persisted.state == TaskState.APPROVED
     assert restarted_service.get_task("org-b", "task-1") is None
-    runtime = Layer2QualityRuntime(restarted_factory)
-    projected = runtime.get_task("org-a", "task-1")
-    assert projected is not None and runtime.project(projected)["state"] == "APPROVED"
-    assert runtime.get_task("org-b", "task-1") is None
     with restarted_factory() as uow:
         assert uow.quality_review.get_decision("org-a", "decision-1") == decision
         assert uow.quality_review.get_effect("org-a", "decision-1") == effect
@@ -93,11 +88,6 @@ def test_decision_effect_and_outbox_survive_new_engine_process(tmp_path: Path) -
         assert len(pending) == 1 and pending[0].event_id == "decision-1"
         assert uow.messaging.list_pending("org-b") == ()
     restarted.dispose()
-
-
-def test_management_projection_requires_durable_authority() -> None:
-    with pytest.raises(ValueError, match="durable M08"):
-        Layer2QualityRuntime()
 
 
 def test_duplicate_decision_reuses_one_effect_and_one_outbox(tmp_path: Path) -> None:

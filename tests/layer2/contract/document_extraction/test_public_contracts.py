@@ -21,7 +21,7 @@ from data_platform.layer2.document_extraction.public.v1 import (
     ExtractionCheckpointV1,
 )
 
-ROOT = Path("specs/008-l2-m03-document-content-extraction/contracts")
+ROOT = Path("contracts/008-l2-m03-document-content-extraction")
 MODELS: dict[str, type[BaseModel]] = {
     "citation-locator-v1": CitationLocatorV1,
     "document-element-v1": DocumentElementV1,

@@ -33,5 +33,5 @@ checkpoints between them.
 - Historical code must be consulted through the tag and salvage index, preventing accidental
   imports from a `legacy` package.
 - The baseline can prove operational foundation behavior, but cannot claim any Layer 1
-  business capability until its independent Spec-Kit cycle is complete.
+  business capability until that module has its own contract, implementation and tests.
 

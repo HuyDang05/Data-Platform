@@ -13,7 +13,7 @@ from data_platform.layer4.graph_retriever.public.v1 import (
     GraphRetrievalResultV1,
 )
 
-CONTRACTS = Path("specs/022-l4-m05-knowledge-graph-retriever/contracts")
+CONTRACTS = Path("contracts/022-l4-m05-knowledge-graph-retriever")
 
 
 @pytest.mark.contract

@@ -1,33 +1,26 @@
-"""Small, safe developer CLI for the foundation-only baseline."""
+"""Small, safe developer CLI: environment doctor, migration check and quality gate."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import secrets
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
-from data_platform import __version__
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-COMPOSE_FILE = PROJECT_ROOT / "infra" / "compose.yml"
 EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
 LAYER1_MIGRATION_HEAD = "l1m03_0002"
 LAYER2_MIGRATION_HEAD = "l2w5_0001"
 LAYER3_CURATED_MIGRATION_HEAD = "l3m01_0004"
-_PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{2,62}$")
 _ENVIRONMENT_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY)(?:_FILE)?$")
 
@@ -39,90 +32,6 @@ class Check:
     name: str
     passed: bool
     detail: str
-
-
-@dataclass(frozen=True, slots=True)
-class ProfileConfig:
-    """Isolated identity for one Compose project."""
-
-    profile: str
-    run_id: str
-    project_root: Path = PROJECT_ROOT
-    api_port: int = 8000
-
-    @classmethod
-    def for_profile(
-        cls,
-        profile: str,
-        *,
-        run_id: str | None = None,
-        api_port: int = 8000,
-        project_root: Path = PROJECT_ROOT,
-    ) -> ProfileConfig:
-        if profile not in {"development", "test", "ci"}:
-            raise ValueError("profile must be development, test, or ci")
-        raw = run_id or ("development" if profile == "development" else "")
-        suffix = re.sub(r"[^a-z0-9]", "", raw.lower())[:12]
-        if len(suffix) < 3:
-            raise ValueError("run_id must contain at least three alphanumeric characters")
-        return cls(
-            profile=profile,
-            run_id=suffix,
-            project_root=project_root.resolve(),
-            api_port=api_port,
-        )
-
-    @property
-    def compose_project(self) -> str:
-        return f"data-platform-{self.profile}-{self.run_id}"
-
-    @property
-    def environment_id(self) -> str:
-        return f"foundation-{self.profile}-{self.run_id}"
-
-    @property
-    def tenant_id(self) -> str:
-        return f"tenant-{self.run_id}"
-
-    @property
-    def operational_database(self) -> str:
-        return f"platform_{self.run_id}"
-
-    @property
-    def secret_root(self) -> Path:
-        return self.project_root / ".secrets" / self.compose_project
-
-    @property
-    def image_name(self) -> str:
-        return f"kltn-data-platform:{self.compose_project}"
-
-    def compose_environment(self) -> dict[str, str]:
-        revision_root = self.project_root if (self.project_root / ".git").exists() else PROJECT_ROOT
-        revision = _capture(("git", "rev-parse", "HEAD"), cwd=revision_root).strip()
-        return {
-            "DATA_PLATFORM_PROFILE": self.profile,
-            "DATA_PLATFORM_ENVIRONMENT_ID": self.environment_id,
-            "DATA_PLATFORM_TENANT_ID": self.tenant_id,
-            "DATA_PLATFORM_COMPOSE_PROJECT": self.compose_project,
-            "DATA_PLATFORM_OPERATIONAL_HOST": "operational-db",
-            "DATA_PLATFORM_OPERATIONAL_PORT": "5432",
-            "DATA_PLATFORM_OPERATIONAL_DATABASE": self.operational_database,
-            "DATA_PLATFORM_OPERATIONAL_USER": "platform_app",
-            "DATA_PLATFORM_HOST_API_PORT": str(self.api_port),
-            "DATA_PLATFORM_HOST_SECRET_ROOT": str(self.secret_root),
-            "DATA_PLATFORM_IMAGE_NAME": self.image_name,
-            "DATA_PLATFORM_APP_VERSION": __version__,
-            "DATA_PLATFORM_SOURCE_REVISION": revision,
-            "DATA_PLATFORM_BUILT_AT": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-            "DATA_PLATFORM_SUPPORTED_MIGRATION_HEADS": ",".join(
-                (
-                    FOUNDATION_MIGRATION_HEAD,
-                    LAYER1_MIGRATION_HEAD,
-                    LAYER2_MIGRATION_HEAD,
-                    LAYER3_CURATED_MIGRATION_HEAD,
-                )
-            ),
-        }
 
 
 def _capture(command: Sequence[str], *, cwd: Path = PROJECT_ROOT) -> str:
@@ -153,31 +62,6 @@ def run_command(
     )
 
 
-def compose_command(config: ProfileConfig, *arguments: str) -> tuple[str, ...]:
-    """Build a Compose command scoped to one validated project name."""
-    if not _PROJECT_NAME.fullmatch(config.compose_project):
-        raise ValueError("unsafe Compose project name")
-    return (
-        "docker",
-        "compose",
-        "--file",
-        str(COMPOSE_FILE),
-        "--project-name",
-        config.compose_project,
-        *arguments,
-    )
-
-
-def compose_environment(config: ProfileConfig) -> dict[str, str]:
-    """Merge non-secret Compose settings into a copy of the process environment."""
-    environment = {**os.environ, **config.compose_environment()}
-    environment.setdefault(
-        "DATA_PLATFORM_ENABLE_GOOGLE_DRIVE_RUNTIME",
-        "true" if config.profile in {"development", "test"} else "false",
-    )
-    return environment
-
-
 def validate_environment_file(path: Path) -> tuple[str, ...]:
     """Return unsafe assignments found in an environment file."""
     violations: list[str] = []
@@ -197,7 +81,7 @@ def validate_environment_file(path: Path) -> tuple[str, ...]:
 
 
 def collect_doctor_report() -> tuple[Check, ...]:
-    """Inspect toolchain and daemon readiness without changing state."""
+    """Inspect the toolchain without changing state."""
     checks: list[Check] = [
         Check(
             "python",
@@ -207,7 +91,7 @@ def collect_doctor_report() -> tuple[Check, ...]:
     ]
     for name, command, expected in (
         ("uv", ("uv", "--version"), EXPECTED_UV),
-        ("docker-compose", ("docker", "compose", "version", "--short"), None),
+        ("node", ("node", "--version"), None),
     ):
         try:
             output = _capture(command).strip()
@@ -222,25 +106,13 @@ def collect_doctor_report() -> tuple[Check, ...]:
                     f"detected {output}",
                 )
             )
-    try:
-        _capture(("docker", "info", "--format", "{{.ServerVersion}}"))
-    except (OSError, subprocess.SubprocessError) as error:
-        checks.append(Check("docker-daemon", False, type(error).__name__))
+    environment_file = PROJECT_ROOT / ".env"
+    if environment_file.exists():
+        violations = validate_environment_file(environment_file)
+        checks.append(Check("env-file", not violations, "; ".join(violations) or "safe"))
     else:
-        checks.append(Check("docker-daemon", True, "ready"))
+        checks.append(Check("env-file", False, "missing .env (copy .env.example)"))
     return tuple(checks)
-
-
-def _prepare_secrets(config: ProfileConfig) -> None:
-    allowed_root = (config.project_root / ".secrets").resolve()
-    target = config.secret_root.resolve()
-    if not target.is_relative_to(allowed_root):
-        raise ValueError("secret root escaped the workspace secret directory")
-    target.mkdir(parents=True, exist_ok=True)
-    for name in ("operational-password", "dev-token"):
-        path = target / name
-        if not path.exists():
-            path.write_text(secrets.token_urlsafe(32), encoding="utf-8")
 
 
 def migration_check() -> dict[str, object]:
@@ -287,36 +159,9 @@ def quality() -> None:
         run_command(command)
 
 
-def up(config: ProfileConfig) -> None:
-    """Build and start only this foundation project; never remove volumes."""
-    _prepare_secrets(config)
-    environment = compose_environment(config)
-    run_command(compose_command(config, "config", "--quiet"), env=environment)
-    run_command(
-        compose_command(config, "up", "--detach", "operational-db", "redis"),
-        env=environment,
-    )
-    run_command(compose_command(config, "build", "api", "worker"), env=environment)
-    run_command(compose_command(config, "run", "--rm", "api", "migrate"), env=environment)
-    run_command(compose_command(config, "up", "--detach", "api", "worker"), env=environment)
-
-
-def down(config: ProfileConfig) -> None:
-    """Stop this exact Compose project without deleting its volumes."""
-    run_command(
-        compose_command(config, "down", "--remove-orphans"),
-        env=compose_environment(config),
-    )
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "command", choices=("doctor", "quality", "verify", "migration-check", "up", "down")
-    )
-    parser.add_argument("--profile", choices=("development", "test", "ci"), default="development")
-    parser.add_argument("--run-id")
-    parser.add_argument("--api-port", type=int, default=8000)
+    parser.add_argument("command", choices=("doctor", "quality", "migration-check"))
     return parser
 
 
@@ -331,28 +176,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = migration_check()
         print(json.dumps(result, sort_keys=True))
         return 0 if result["ok"] else 1
-    if arguments.command == "quality":
-        quality()
-        print(json.dumps({"ok": True, "command": arguments.command}))
-        return 0
-    if arguments.command == "verify":
-        quality()
-        print(json.dumps({"ok": True, "command": arguments.command}))
-        return 0
-    config = ProfileConfig.for_profile(
-        arguments.profile,
-        run_id=arguments.run_id,
-        api_port=arguments.api_port,
-    )
-    if arguments.command == "up":
-        checks = collect_doctor_report()
-        if not all(check.passed for check in checks):
-            print(json.dumps({"ok": False, "checks": [asdict(check) for check in checks]}))
-            return 2
-        up(config)
-    else:
-        down(config)
-    print(json.dumps({"ok": True, "command": arguments.command, "project": config.compose_project}))
+    quality()
+    print(json.dumps({"ok": True, "command": arguments.command}))
     return 0
 
 

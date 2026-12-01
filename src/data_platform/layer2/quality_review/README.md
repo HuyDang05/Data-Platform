@@ -9,9 +9,8 @@ Two code paths live in this package:
   `application/thesis_quality.py`, composed by `build_thesis_quality_runtime` and driven by the M01
   adapter `QualityReviewStepExecutor` (`layer2/runtime_executors.py`). Described below.
 * **Generic spec foundation** — domain state machines (tasks, leases, decisions, effects, manifests,
-  receipts), `DurableReviewService`, `DurablePublicationService` with the V3 publication bridge, and the
-  management v2 API. The thesis workflow re-uses the domain objects and SQL repositories; the V3
-  publication bridge (`staging_catalog_id`, `w4_*` catalog) is **not** used (see "Out of scope").
+  receipts) and `DurableReviewService`. The thesis workflow re-uses the domain objects and SQL
+  repositories. The V3 publication bridge and the management v2 API were removed on 2026-12-01.
 
 ## Thesis workflow
 
@@ -103,6 +102,5 @@ Thresholds (8000 / 9500 basis points) and dimension weights are the spec's QUALI
 
 ## Out of scope for the thesis
 
-Layer 3 serving and the V3 publication bridge into the `w4_*` catalog (publication here = an M08 manifest
-of exact owner references); revoke, legal hold, retention pins; EDIT/REWORK successors and rework
+Layer 3 serving (publication here = an M08 manifest of exact owner references); revoke, legal hold, retention pins; EDIT/REWORK successors and rework
 cycles; LLM critic; NFR P95/load/chaos testing; production-like profile.

@@ -37,7 +37,6 @@ def _settings(tmp_path: Path) -> EnvironmentConfiguration:
             "profile": "test",
             "environment_id": "foundation-test",
             "tenant_id": "synthetic-tenant",
-            "compose_project": "data-platform-test-contract",
             "bind_host": "127.0.0.1",
             "api_port": 8000,
             "operational_identity": {

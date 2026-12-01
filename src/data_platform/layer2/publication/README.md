@@ -14,13 +14,12 @@ content.
 | `application/lifecycle.py` | artifact lifecycle and final-publication gates |
 | `application/operations.py`, `backup.py` | reconciliation, retention, checksum-manifest backup and decrypt/read restore drill (`/layer2/operations/*`) |
 | `application/dispatcher.py` | bounded, idempotent, reference-only handoff dispatcher |
-| `ports/layer3_publication_v3.py`, `infrastructure/final_publication_v3.py` | V3 final-publication port (prepare/commit/receipts) and its bridge into the `w4_*` catalog |
 
 PostgreSQL keeps only safe catalog/outbox metadata (`l2w4_0001`); content is encrypted in the object
 store.
 
 **Status.** The object store and encryption are used by the development runtime for M02-M05
-content. The V3 publication port is implemented and tested but is **not** called by the thesis M08
-workflow, which publishes an M08 manifest of exact owner references instead (see
-`quality_review/README.md`). Layer 3 consumes the M08 manifest directly (pull, see
-`docs/architecture/system-overview.md` section 6); this port stays unused. Operational details: `docs/runbooks/layer2-wave4-production-like.md`.
+content. The thesis M08 workflow publishes an M08 manifest of exact owner references (see
+`quality_review/README.md`) and Layer 3 consumes it directly (pull, see
+`docs/architecture/system-overview.md` section 6). The former V3 push publication port was
+removed on 2026-12-01.

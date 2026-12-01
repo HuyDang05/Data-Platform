@@ -8,11 +8,11 @@ export type Density = 'compact' | 'comfortable';
 
 export interface UiPreferences {
   density: Density;
-  /** Running pages: runs, queues, overview (spec §12: 5 s). */
+  /** Running pages: runs, queues, overview (5 s). */
   runningSeconds: number;
-  /** Stage progress bars / orchestration (spec §12: M08 3 s). */
+  /** Stage progress bars / orchestration (M08 3 s). */
   progressSeconds: number;
-  /** Static pages: catalog, policy, audit (spec §12: 30 s). */
+  /** Static pages: catalog, policy, audit (30 s). */
   staticSeconds: number;
   pauseWhenHidden: boolean;
 }

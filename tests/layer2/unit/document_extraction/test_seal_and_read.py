@@ -47,7 +47,7 @@ def test_terminal_output_and_root_checksums_are_exact() -> None:
 
 @pytest.mark.unit
 def test_complete_reader_denies_wrong_binding_or_missing_root() -> None:
-    root = Path("specs/008-l2-m03-document-content-extraction/contracts/examples")
+    root = Path("contracts/008-l2-m03-document-content-extraction/examples")
     request = DocumentExtractionBatchReadRequestV1.model_validate(
         json.loads((root / "document-extraction-batch-read-request-v1.json").read_text())
     )

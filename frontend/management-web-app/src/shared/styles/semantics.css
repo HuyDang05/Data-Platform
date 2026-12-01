@@ -1,4 +1,4 @@
-/* M03-09 Ngu nghia (M06) — measurements from Semantics.dc.html. Reuses .en-* and .pr-* atoms. */
+/* M03-09 Ngu nghia (M06). Reuses .en-* and .pr-* atoms. */
 .sm-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .sm-kpi { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .sm-kpi > div { display: flex; flex-direction: column; }

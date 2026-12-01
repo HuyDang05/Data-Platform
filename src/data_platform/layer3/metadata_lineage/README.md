@@ -4,8 +4,7 @@
 > and `layer3.m0{1,2,3}.routes.v1` plus a periodic sync (beat); two real manifests were completed. Migration head
 > `l3m04_0002`. Publish lag figures are not computed yet. Layer 5 shows status, resync, catalog and lineage.
 > The sections below are the module's design and as-built notes; dated statements about readiness
-> describe the day they were written. Formal checkpoint status stays as recorded in
-> `docs/integration/`. Whole-system view: `docs/architecture/system-overview.md`.
+> describe the day they were written. Whole-system view: `docs/architecture/system-overview.md`.
 
 M04 is the Layer 3 catalog authority. It registers exact published M08 manifests, coordinates the
 existing M01/M02/M03 materializers, verifies their durable effects, records receipts and lineage,
@@ -79,5 +78,5 @@ without promoting a new head. If a required manifest, source reference, evidence
 artifact has expired, M04 returns `L3-M04-REBUILD-NOT-POSSIBLE`; it never invents lineage or marks a
 partial reconstruction complete.
 
-Checkpoints (`docs/integration/layer3/checkpoints.md`) are marked passed only after the
+Checkpoints are marked passed only after the
 real PostgreSQL/store scenarios pass. Unit or static-schema tests are not checkpoint evidence.

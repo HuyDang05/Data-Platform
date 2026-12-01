@@ -14,7 +14,7 @@ from data_platform.layer3.vector_index.public.v1 import (
 )
 
 EXAMPLES = json.loads(
-    Path("specs/015-l3-m02-vector-index/contracts/examples/vector-search-v1.json").read_text(
+    Path("contracts/015-l3-m02-vector-index/examples/vector-search-v1.json").read_text(
         encoding="utf-8"
     )
 )

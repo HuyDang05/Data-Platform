@@ -1,4 +1,4 @@
-/* M03-10 Chunks & Tim kiem (M07) — measurements from Chunks.dc.html. Reuses .en-* and .pr-* atoms. */
+/* M03-10 Chunks & Tim kiem (M07). Reuses .en-* and .pr-* atoms. */
 .ck-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
 .ck-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-left-width: 3px; }
 .ck-kpi b { font: 600 22px/28px var(--font-sans); }

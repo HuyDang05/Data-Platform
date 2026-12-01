@@ -1,4 +1,4 @@
-"""Credential-gated real PostgreSQL P1 concurrency and restart harness."""
+"""Credential-gated real PostgreSQL concurrency and restart harness."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.integration]
 
 @pytest.mark.skipif(
     not os.getenv("L2_P1_POSTGRES_TEST_URL"),
-    reason="BLOCKED_INFRASTRUCTURE: isolated P1 PostgreSQL URL is not configured",
+    reason="BLOCKED_INFRASTRUCTURE: isolated PostgreSQL URL is not configured",
 )
 def test_real_postgres_competing_claim_and_decision_have_one_logical_effect(
     monkeypatch: pytest.MonkeyPatch,

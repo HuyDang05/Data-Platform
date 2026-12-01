@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 DOCUMENTS = (Path("README.md"), Path("docs/runbooks/local-development.md"))
-COMMANDS = ("doctor", "quality", "verify", "migration-check", "up", "down")
+COMMANDS = ("doctor", "quality", "migration-check")
 
 
 @pytest.mark.contract

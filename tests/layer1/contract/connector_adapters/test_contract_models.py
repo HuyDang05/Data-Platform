@@ -13,7 +13,7 @@ from data_platform.layer1.connector_adapters.contracts.v1 import (
     TechnicalDiscoveryV1,
 )
 
-ROOT = Path("specs/002-l1-m02-connector-adapters/contracts/examples")
+ROOT = Path("contracts/002-l1-m02-connector-adapters/examples")
 
 
 def _example(name: str) -> dict[str, object]:

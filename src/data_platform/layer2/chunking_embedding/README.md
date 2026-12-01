@@ -75,7 +75,7 @@ Layer 5: `/api/management/v1/layer2/chunking-embedding/{readiness,progress,summa
 chunk-sets/{id},chunks/{id},search,actions/start,actions/build-index}` and the page
 the Control Plane screens `/outputs/chunks` and `/pipeline/stages`. Vectors and lexical term tables never cross the gateway.
 
-See `specs/012-l2-m07-chunking-embedding/`.
+Contracts: `contracts/012-l2-m07-chunking-embedding/`.
 
 ## Layer 3 materialization reader (public V2, DRAFT)
 

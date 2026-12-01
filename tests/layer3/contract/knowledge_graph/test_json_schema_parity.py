@@ -11,7 +11,7 @@ from data_platform.layer3.knowledge_graph.public.v1.write import GraphWritePageV
 def test_draft_schemas_parse_and_contract_rejects_unknown_fields(
     graph_page: GraphWritePageV1,
 ) -> None:
-    schema_dir = Path("specs/016-l3-m03-knowledge-graph/contracts")
+    schema_dir = Path("contracts/016-l3-m03-knowledge-graph")
     assert (
         len(
             [

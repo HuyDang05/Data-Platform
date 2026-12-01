@@ -57,9 +57,9 @@ def test_capability_is_truthful_and_business_ingress_fails_closed() -> None:
         item["state"] == "UNAVAILABLE" for item in capability.json()["capabilities"].values()
     )
     query = json.loads(
-        Path(
-            "specs/018-l4-m01-unified-access/contracts/examples/knowledge-query-v1.json"
-        ).read_text(encoding="utf-8")
+        Path("contracts/018-l4-m01-unified-access/examples/knowledge-query-v1.json").read_text(
+            encoding="utf-8"
+        )
     )
     response = client.post("/api/knowledge/v1/query", json=query)
     assert response.status_code == 503

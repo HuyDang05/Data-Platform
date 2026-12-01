@@ -1,4 +1,4 @@
-/* Shared P00 primitives (badge, page header, live indicator, placeholder). */
+/* Shared UI primitives (badge, page header, live indicator, placeholder). */
 
 /* Table-row safety net: a grid cell's default min-width is its longest unbreakable word, so a long
    code (CONSISTENCY_REFERENTIAL, a sha256, a Drive id) pushed into the next column. Cells may shrink

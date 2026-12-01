@@ -12,7 +12,7 @@ from data_platform.layer2.semantic_enrichment.public.v1 import (
     SemanticBatchReferenceV1,
 )
 
-SCHEMA_ROOT = Path("specs/011-l2-m06-semantic-enrichment/contracts")
+SCHEMA_ROOT = Path("contracts/011-l2-m06-semantic-enrichment")
 
 
 @pytest.mark.contract

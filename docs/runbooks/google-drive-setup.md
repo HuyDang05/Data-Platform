@@ -1,7 +1,7 @@
 # Google Drive metadata connector setup
 
-Status: release-candidate setup. Production activation remains fail-closed until the live
-acceptance evidence in `layer1-live-acceptance.md` is signed off.
+Production activation remains fail-closed; the development and test profiles enable the
+connector automatically.
 
 ## Prepare a least-privilege service account
 

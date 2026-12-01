@@ -24,9 +24,8 @@ from data_platform.layer1.validation_discovery.contracts.v2 import ProblemDetail
 
 EXAMPLE_ROOT = (
     Path(__file__).resolve().parents[4]
-    / "specs"
-    / "003-l1-m03-validation-discovery"
     / "contracts"
+    / "003-l1-m03-validation-discovery"
     / "examples"
 )
 

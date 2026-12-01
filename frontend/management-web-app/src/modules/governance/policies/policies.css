@@ -1,4 +1,4 @@
-/* M06-01 Policy Center — measurements from Policies.dc.html. Reuses .en-*, .pr-*, .qr-tabs atoms. */
+/* M06-01 Policy Center. Reuses .en-*, .pr-*, .qr-tabs atoms. */
 .pc-grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
 .pc-nav { padding: 4px 0; }
 .pc-nav__g + .pc-nav__g { border-top: 1px solid var(--color-border); }

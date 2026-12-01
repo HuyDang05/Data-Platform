@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 
-/** P00 toast rule: a toast hides itself after 6 s (the "Đóng" button still closes it at once). */
+/** Toast rule: a toast hides itself after 6 s (the "Đóng" button still closes it at once). */
 export const TOAST_MS = 6000;
 
 /**

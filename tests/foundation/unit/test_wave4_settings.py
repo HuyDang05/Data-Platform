@@ -18,7 +18,6 @@ def _settings(tmp_path: Path) -> dict[str, object]:
         "profile": "production_like",
         "environment_id": "production-like",
         "tenant_id": "synthetic-tenant",
-        "compose_project": "data-platform-production-like",
         "bind_host": "127.0.0.1",
         "api_port": 8000,
         "operational_identity": {"host": "postgres", "port": 5432, "database": "platform"},

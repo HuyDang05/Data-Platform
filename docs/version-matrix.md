@@ -32,8 +32,7 @@ images that do not need it can use `--no-group embedding`):
 | huggingface-hub / safetensors / numpy / regex | 2.4.0 / 0.8.0 / 2.5.4 / 2026.9.29 |
 | Model | `BAAI/bge-m3` revision `5617a9f61b028005a4858fdac845db406aefb181`, files pinned by SHA-256 (`BGE_M3_CPU_V1`) |
 
-`dev` group: pytest 9.1.1, pytest-cov 7.1.0, mypy 2.3.1, ruff 0.16.6, jsonschema 4.25.1,
-detect-secrets 1.5.0.
+`dev` group: pytest 9.1.1, pytest-cov 7.1.0, mypy 2.3.1, ruff 0.16.6, jsonschema 4.25.1.
 
 External services (development): PostgreSQL on Supabase (session pooler), Redis Cloud (256 clients),
 Gemini `gemini-3.1-flash-lite` for optional M06 assist (free tier, budgets configured in `.env`).
@@ -65,15 +64,7 @@ Layer 2 chain: `l2m01_0001` → `l2m02_0001` → `l2m03_0001` → `l2m04_0001` �
 | React / React DOM / react-is | 19.3.1 |
 | TypeScript / Vite | 5.9.3 / 7.3.7 |
 | React Router / TanStack Query | 7.18.4 / 5.104.2 |
-| React Hook Form / Zod | 7.90.0 / 4.6.7 |
-| Ant Design / icons | 6.6.5 / 6.1.0 (+ `@iconify/react` 6.0.2) |
-| Charts / graphs | recharts 3.10.1, `@xyflow/react` 12.12.1, elkjs 0.13.0 |
-| openapi-typescript / openapi-fetch | 7.13.0 / 0.17.0 |
-| Vitest / Playwright / ESLint | 4.1.12 / 1.64.1 / 9.38.0 |
-
-## Infrastructure images (Docker profile)
-
-| Component | Version |
-| --- | --- |
-| PostgreSQL | 17.11 bookworm, digest pinned in Compose |
-| Redis | 7.4.11 bookworm, digest pinned in Compose |
+| Zod | 4.6.7 |
+| Ant Design / icons | 6.6.5 / `@iconify/react` 6.0.2 |
+| Charts | recharts 3.10.1 |
+| Vitest / ESLint | 4.1.12 / 9.38.0 |

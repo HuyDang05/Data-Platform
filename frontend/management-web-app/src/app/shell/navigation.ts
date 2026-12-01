@@ -16,7 +16,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Sidebar groups (README §2 / G-01). Paths are the new routes of the Control Plane. */
+/** Sidebar groups. Paths are the new routes of the Control Plane. */
 export const NAV_GROUPS: NavGroup[] = [
   {title: 'Overview', items: [
     {key: 'overview', label: 'Overview', icon: 'dash', path: '/'},

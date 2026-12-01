@@ -12,10 +12,10 @@ venv/
 .uv-cache/
 .uv-python/
 .uv-tools/
-.docker-config/
 .cache/
 
 # Test, type-check, lint, and coverage output
+.tmp/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -23,59 +23,17 @@ venv/
 .coverage.*
 coverage.xml
 htmlcov/
-test-results/
-test-artifacts/
 node_modules/
-playwright-report/
-
-# Local pytest scratch directories
-.pytest-tmp*/
-.pytest-wave*/
-pytest-*/
-.runtime/pytest-*/
-.runtime/local-business/
-.p[0-9]-*/
-.pytest-cache-*/
-.pytest-layer2-*/
-.pytest-migration-*/
 *.tsbuildinfo
 
-# Runtime configuration and generated secrets
+# Runtime configuration and secrets
 .env
 .env.*
 !.env.example
 .secrets/
 
-# Generated evidence and local runtime state
+# Local runtime state (content store, models, logs, audit journal)
 .runtime/
-artifacts/*
-!artifacts/f002/
-artifacts/f002/*
-!artifacts/f002/acceptance-report.md
-!artifacts/f003/
-artifacts/f003/*
-!artifacts/f003/acceptance-report.md
-!artifacts/f004/
-artifacts/f004/*
-!artifacts/f004/acceptance-report.md
-!artifacts/f005/
-artifacts/f005/*
-!artifacts/f005/acceptance-report.md
-!artifacts/f006/
-artifacts/f006/*
-!artifacts/f006/acceptance-report.md
-!artifacts/f007/
-artifacts/f007/*
-!artifacts/f007/acceptance-report.md
-!artifacts/f008/
-artifacts/f008/*
-!artifacts/f008/acceptance-report.md
-!artifacts/f009/
-artifacts/f009/*
-!artifacts/f009/acceptance-report.md
-.compose/
-compose.override.yml
-compose.override.yaml
 *.pid
 *.log
 celerybeat-schedule*
@@ -83,7 +41,6 @@ celerybeat-schedule*
 # Editors and operating systems
 .idea/
 .vscode/
-.claude/settings.local.json
 *.swp
 *.tmp
 .DS_Store

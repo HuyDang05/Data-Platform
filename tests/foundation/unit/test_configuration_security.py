@@ -24,7 +24,6 @@ def _settings_values(tmp_path: Path) -> tuple[dict[str, object], str]:
             "profile": "test",
             "environment_id": "foundation-test-safe",
             "tenant_id": "tenant-safe",
-            "compose_project": "data-platform-test-safe",
             "bind_host": "127.0.0.1",
             "api_port": 8000,
             "operational_identity": {
@@ -122,14 +121,3 @@ def test_managed_broker_secret_must_be_file_backed_and_scoped(tmp_path: Path) ->
 
     assert "secret file must be located inside secret_root" in str(captured.value)
     assert canary not in str(captured.value)
-
-
-@pytest.mark.unit
-def test_compose_grants_only_foundation_secret_files() -> None:
-    compose = Path("infra/compose.yml").read_text(encoding="utf-8")
-
-    assert "crm-password" not in compose
-    assert "minio-root" not in compose
-    assert "operational-password" in compose
-    assert "dev-token" in compose
-    assert "DATA_PLATFORM_CRM" not in compose

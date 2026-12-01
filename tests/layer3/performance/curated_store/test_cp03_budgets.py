@@ -27,7 +27,7 @@ class _References:
 
 
 def _request(size: int, run: int) -> CuratedWriteRequestV1:
-    example = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
+    example = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
     values: dict[str, Any] = json.loads(example.read_text())["valid"]
     template = values["items"][0]
     items = []

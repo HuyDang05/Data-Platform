@@ -13,7 +13,7 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
     SnapshotAuthorityResultV1,
 )
 
-EXAMPLES = Path("specs/023-l4-m06-metadata-lineage-retriever/contracts/examples")
+EXAMPLES = Path("contracts/023-l4-m06-metadata-lineage-retriever/examples")
 
 
 def _value(name: str) -> dict[str, object]:

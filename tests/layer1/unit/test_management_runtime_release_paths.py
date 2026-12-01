@@ -233,7 +233,7 @@ def test_publication_event_renews_expired_reference_with_fresh_event_identity() 
     examples = json.loads(
         (
             Path(__file__).resolve().parents[3]
-            / "specs/003-l1-m03-validation-discovery/contracts/examples/event-envelope-v1.json"
+            / "contracts/003-l1-m03-validation-discovery/examples/event-envelope-v1.json"
         ).read_text(encoding="utf-8")
     )["events"]
     original_payload = next(

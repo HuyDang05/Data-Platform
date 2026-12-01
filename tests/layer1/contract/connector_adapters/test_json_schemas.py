@@ -7,7 +7,7 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from referencing import Registry, Resource
 
-ROOT = Path("specs/002-l1-m02-connector-adapters/contracts")
+ROOT = Path("contracts/002-l1-m02-connector-adapters")
 
 
 def _documents() -> tuple[tuple[Path, dict[str, object]], ...]:

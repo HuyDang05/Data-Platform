@@ -3,9 +3,7 @@
 Updated 2026-11-26. The Control Plane (`frontend/management-web-app`, served by Vite on
 `http://127.0.0.1:5173`) is the only browser surface of the platform. It talks to the management
 gateway (`/api/management/v1`) and never reads a Layer 3 database or the Layer 4 API directly.
-Screen-by-screen API mapping and every known deviation from the design live in
-[docs/design/layer5/INTEGRATION.md](../design/layer5/INTEGRATION.md); the design specification is
-[docs/design/layer5/README.md](../design/layer5/README.md).
+Every route the console calls is listed in `frontend/management-web-app/src/shared/api/routes.ts`.
 
 ## Ground rules
 

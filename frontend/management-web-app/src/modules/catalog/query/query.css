@@ -1,4 +1,4 @@
-/* M04-05 Knowledge Query — measurements from Query.dc.html. Reuses .en-*, .pr-*, .sm-select, .qr-tabs, .rv-err atoms. */
+/* M04-05 Knowledge Query. Reuses .en-*, .pr-*, .sm-select, .qr-tabs, .rv-err atoms. */
 .kq-caps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kq-caps__lbl { font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 .kq-cap { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid; border-radius: 999px; font: 600 11.5px/22px var(--font-mono); }

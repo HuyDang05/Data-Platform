@@ -1,4 +1,4 @@
-/* M05-02 Bao cao chat luong — measurements from QualityReport.dc.html. Reuses .en-*, .pr-*, .qd-* atoms. */
+/* M05-02 Bao cao chat luong. Reuses .en-*, .pr-*, .qd-* atoms. */
 .qr-head { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .qr-head__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .qr-head__id { display: inline-flex; align-items: center; gap: 8px; font: 400 12px/16px var(--font-mono); color: var(--color-text-tertiary); }

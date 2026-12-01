@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 CONTRACT_ROOT = (
-    Path(__file__).resolve().parents[4] / "specs" / "003-l1-m03-validation-discovery" / "contracts"
+    Path(__file__).resolve().parents[4] / "contracts" / "003-l1-m03-validation-discovery"
 )
 
 EXAMPLES: dict[str, tuple[str, str | None]] = {

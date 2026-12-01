@@ -25,7 +25,6 @@ def _valid_settings(tmp_path: Path) -> dict[str, object]:
         "profile": "development",
         "environment_id": "foundation-dev",
         "tenant_id": "synthetic-tenant",
-        "compose_project": "kltn-data-platform-dev",
         "bind_host": "127.0.0.1",
         "api_port": 8000,
         "operational_identity": {

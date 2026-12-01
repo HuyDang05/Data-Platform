@@ -10,7 +10,7 @@ interface StatusBadgeProps {
   size?: 'sm' | 'md';
 }
 
-/** P00 StatusBadge: dot shape + label (never colour alone); NOT_CONFIGURED gets a dashed border. */
+/** StatusBadge: dot shape + label (never colour alone); NOT_CONFIGURED gets a dashed border. */
 export function StatusBadge({code, label, variant, size = 'md'}: StatusBadgeProps) {
   const resolved = variant ?? statusVariant(code);
   const dashed = (code ?? '').toUpperCase() === 'NOT_CONFIGURED';

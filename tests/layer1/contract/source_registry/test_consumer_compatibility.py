@@ -11,7 +11,7 @@ from data_platform.layer1.contracts.v1 import (
     SourceRegistrationV1,
 )
 
-ROOT = Path("specs/001-l1-m01-source-registry/contracts/examples")
+ROOT = Path("contracts/001-l1-m01-source-registry/examples")
 
 
 def test_l1_c01_fixture_round_trips_for_consumers() -> None:

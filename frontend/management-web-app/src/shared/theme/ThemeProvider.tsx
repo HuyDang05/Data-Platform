@@ -26,7 +26,7 @@ function systemPrefersDark() {
   return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-/** P00 values mirrored into Ant Design tokens so antd components match the CSS variables. */
+/** Design-token values mirrored into Ant Design tokens so antd components match the CSS variables. */
 function antdConfig(resolved: ResolvedTheme, density: Density): ThemeConfig {
   const dark = resolved === 'dark';
   // Row height 36 px (compact) / 44 px (comfortable) with a 20 px line + 1 px border.

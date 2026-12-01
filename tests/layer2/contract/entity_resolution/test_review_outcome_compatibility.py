@@ -6,7 +6,7 @@ from jsonschema import Draft202012Validator, ValidationError
 
 
 def test_review_oracle_is_exact_version_bound_and_explicitly_non_published() -> None:
-    root = Path("specs/010-entity-resolution-linkage/contracts")
+    root = Path("contracts/010-entity-resolution-linkage")
     schema = json.loads((root / "review-outcome-input-v1.schema.json").read_text("utf-8"))
     payload = {
         "message_type": "REVIEWED_ENTITY_DECISION",

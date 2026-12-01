@@ -12,7 +12,7 @@ from data_platform.layer1.connector_adapters.domain.catalog import (
     LEGACY_SOURCE_TYPE_TO_CONNECTOR,
 )
 
-EXAMPLES = Path("specs/002-l1-m02-connector-adapters/contracts/examples")
+EXAMPLES = Path("contracts/002-l1-m02-connector-adapters/examples")
 
 
 def test_catalog_contract_has_exact_partition_and_round_trips() -> None:

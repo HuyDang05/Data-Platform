@@ -14,8 +14,7 @@ from data_platform.layer2.processing_workflow.public.v1 import WorkflowControlCo
 
 def test_message_round_trip_is_strict() -> None:
     path = Path(
-        "specs/006-l2-m01-processing-orchestrator/contracts/examples/"
-        "workflow-control-command-v1.json"
+        "contracts/006-l2-m01-processing-orchestrator/examples/workflow-control-command-v1.json"
     )
     command = WorkflowControlCommandV1.model_validate_json(path.read_text(encoding="utf-8"))
     assert deserialize_message(serialize_message(command)) == command
@@ -62,8 +61,7 @@ class FakePublisher:
 def test_outbox_dispatch_success_and_retry() -> None:
     command = WorkflowControlCommandV1.model_validate_json(
         Path(
-            "specs/006-l2-m01-processing-orchestrator/contracts/examples/"
-            "workflow-control-command-v1.json"
+            "contracts/006-l2-m01-processing-orchestrator/examples/workflow-control-command-v1.json"
         ).read_text(encoding="utf-8")
     )
     intent = DeliveryIntent(

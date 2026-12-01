@@ -1,4 +1,4 @@
-/** P00 §6 — one mapping from backend state codes to the six badge variants. */
+/** One mapping from backend state codes to the six badge variants. */
 
 export type StatusVariant = 'success' | 'running' | 'pending' | 'warning' | 'danger' | 'review' | 'neutral';
 

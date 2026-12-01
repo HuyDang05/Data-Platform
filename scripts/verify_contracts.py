@@ -94,19 +94,15 @@ from data_platform.layer4.unified_access.public.v1 import (
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
-M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
-M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
-L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
-L2_M02_CONTRACT_ROOT = (
-    PROJECT_ROOT / "specs" / "007-l2-m02-database-api-mcp-ingestion" / "contracts"
-)
-L2_M03_CONTRACT_ROOT = (
-    PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
-)
-L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "014-l3-m01-curated-data-store" / "contracts"
-L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "015-l3-m02-vector-index" / "contracts"
-L4_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "018-l4-m01-unified-access" / "contracts"
+M01_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "001-l1-m01-source-registry"
+M02_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "002-l1-m02-connector-adapters"
+M03_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "003-l1-m03-validation-discovery"
+L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "006-l2-m01-processing-orchestrator"
+L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "007-l2-m02-database-api-mcp-ingestion"
+L2_M03_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "008-l2-m03-document-content-extraction"
+L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "014-l3-m01-curated-data-store"
+L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "015-l3-m02-vector-index"
+L4_M01_CONTRACT_ROOT = PROJECT_ROOT / "contracts" / "018-l4-m01-unified-access"
 EXPECTED_PATHS = frozenset(
     {
         "/health",

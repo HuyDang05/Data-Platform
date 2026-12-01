@@ -31,9 +31,8 @@ from data_platform.layer1.source_registry.infrastructure.credentials import (
 
 EVENTS = (
     Path(__file__).resolve().parents[3]
-    / "specs"
-    / "003-l1-m03-validation-discovery"
     / "contracts"
+    / "003-l1-m03-validation-discovery"
     / "examples"
     / "event-envelope-v1.json"
 )

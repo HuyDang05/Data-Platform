@@ -1,4 +1,4 @@
-/* M03-07 Thuc the (M05) — measurements from Entities.dc.html. Reuses .pr-* and .sg-bar__track atoms. */
+/* M03-07 Thuc the (M05). Reuses .pr-* and .sg-bar__track atoms. */
 .en { display: flex; flex-direction: column; gap: 16px; }
 .en a, .en a:hover { text-decoration: none; }
 .en code { font: 400 12px/16px var(--font-mono); }

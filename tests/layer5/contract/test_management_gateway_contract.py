@@ -8,7 +8,7 @@ ROOT = Path(__file__).parents[3]
 
 
 def test_problem_schema_and_openapi_are_machine_readable() -> None:
-    contracts = ROOT / "specs/004-l5-m01-management-gateway/contracts"
+    contracts = ROOT / "contracts/004-l5-m01-management-gateway"
     schema = json.loads((contracts / "management-problem-v1.schema.json").read_text())
     Draft202012Validator.check_schema(schema)
     document = yaml.safe_load((contracts / "openapi-management-gateway-v1.yaml").read_text())
@@ -19,8 +19,7 @@ def test_problem_schema_and_openapi_are_machine_readable() -> None:
 def test_frontend_reads_have_typed_response_contracts() -> None:
     document = yaml.safe_load(
         (
-            ROOT
-            / "specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml"
+            ROOT / "contracts/004-l5-m01-management-gateway/openapi-management-gateway-v1.yaml"
         ).read_text()
     )
     paths = document["paths"]
@@ -47,8 +46,7 @@ def test_frontend_reads_have_typed_response_contracts() -> None:
 def test_source_create_is_a_secret_safe_discriminated_union() -> None:
     document = yaml.safe_load(
         (
-            ROOT
-            / "specs/004-l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml"
+            ROOT / "contracts/004-l5-m01-management-gateway/openapi-management-gateway-v1.yaml"
         ).read_text()
     )
     schemas = document["components"]["schemas"]

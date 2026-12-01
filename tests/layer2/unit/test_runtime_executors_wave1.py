@@ -128,8 +128,7 @@ def test_m04_consumes_every_collection_record_across_output_pages(
 ) -> None:
     envelope_value = json.loads(
         (
-            ROOT
-            / "specs/007-l2-m02-database-api-mcp-ingestion/contracts/examples/raw-envelope-v1.json"
+            ROOT / "contracts/007-l2-m02-database-api-mcp-ingestion/examples/raw-envelope-v1.json"
         ).read_text(encoding="utf-8")
     )
     envelope_value["organization_id"] = "org-gold"
@@ -219,7 +218,7 @@ def test_m04_consumes_every_collection_record_across_output_pages(
     command_value = json.loads(
         (
             ROOT
-            / "specs/006-l2-m01-processing-orchestrator/contracts/examples"
+            / "contracts/006-l2-m01-processing-orchestrator/examples"
             / "processing-step-command-v1.json"
         ).read_text(encoding="utf-8")
     )
