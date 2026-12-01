@@ -33,12 +33,26 @@ export const itemSchema = z.looseObject({
   processors: z.array(z.string()).nullable().optional(), value: z.unknown().optional(), value_details: z.record(z.string(), z.unknown()).nullable().optional(), version: z.number().default(1),
 });
 export type ReviewItem = z.infer<typeof itemSchema>;
-export const itemPageSchema = z.looseObject({total: z.number().default(0), counts: z.record(z.string(), z.number()).default({}), effects: z.record(z.string(), z.number()).default({}), items: z.array(itemSchema).default([])});
+export const unpublishedSchema = z.looseObject({root_run_id: z.string(), approved: z.number().default(0), rejected: z.number().default(0), applying: z.number().default(0), failed: z.number().default(0)});
+export type Unpublished = z.infer<typeof unpublishedSchema>;
+export const itemPageSchema = z.looseObject({total: z.number().default(0), counts: z.record(z.string(), z.number()).default({}), effects: z.record(z.string(), z.number()).default({}), items: z.array(itemSchema).default([]), unpublished: z.array(unpublishedSchema).optional()});
 export const itemDetailSchema = itemSchema.extend({
   details: z.record(z.string(), z.unknown()).default({}),
   evidence: z.array(z.looseObject({owner: nullable, kind: nullable, object_id: nullable, support_role: nullable, text: nullable, reading_order: z.number().nullable().optional()})).default([]),
 });
 export type ReviewItemDetail = z.infer<typeof itemDetailSchema>;
+
+// ---- publishing: decisions reach Layer 3 only through another M08 run -------------------------
+export const publishReadinessSchema = z.looseObject({items: z.array(z.looseObject({
+  run_id: z.string(), root_run_id: nullable, source_display_name: nullable, ready: z.boolean().default(false), blocking_reason: nullable,
+  progress: z.looseObject({state: z.string(), percent: z.number().default(0), error: nullable}).nullable().optional(),
+})).default([])});
+export const publishReadiness = (session: SessionIdentity) => ({
+  queryKey: ['quality', 'review', 'publish', session.organizationId, session.roles.join(',')],
+  queryFn: ({signal}: {signal: AbortSignal}) => apiGet(routes.qualityReadiness, {schema: publishReadinessSchema, signal}),
+  refetchInterval: 5_000,
+});
+export const startPublish = (runIds: string[]) => apiRequest(routes.qualityStart, {method: 'POST', body: {run_ids: runIds}, schema: z.looseObject({}), idempotent: true});
 
 export type Queue = 'm05' | 'm08';
 export const PAGE = 100;
@@ -74,32 +88,32 @@ export const STATUS_TONE: Record<string, {tone: string; icon: 'check' | 'x' | 't
   MIXED: {tone: 'warning', icon: 'tri'}, DECIDED: {tone: 'neutral', icon: 'check'},
 };
 export const REASON_VI: Record<string, string> = {
-  MODEL_ONLY_REQUIRES_REVIEW: 'Chỉ do mô hình tạo, chưa có bằng chứng quy tắc độc lập nên cần người duyệt.',
-  HEURISTIC_RULE_REQUIRES_REVIEW: 'Do quy tắc heuristic tạo, độ chắc chắn thấp nên cần người duyệt.',
-  LOW_CALIBRATED_SCORE: 'Điểm đã hiệu chỉnh thấp hơn ngưỡng chấp nhận tự động.',
+  MODEL_ONLY_REQUIRES_REVIEW: 'Model-only result with no independent rule evidence, so it needs human review.',
+  HEURISTIC_RULE_REQUIRES_REVIEW: 'Produced by a heuristic rule with low confidence, so it needs human review.',
+  LOW_CALIBRATED_SCORE: 'Calibrated score is below the auto-accept threshold.',
 };
 export const ERROR_VI: Record<string, string> = {
-  'L2-M05-REVIEW-STALE': 'M05 đã đánh giá lại cặp này ở lần chạy sau; hãy tải lại danh sách.',
-  'L2-M05-REVIEW-ALREADY-DECIDED': 'Cặp này đã được người khác quyết định trước đó; hãy tải lại danh sách để xem kết quả.',
-  'L2-M08-REVIEW-ALREADY-DECIDED': 'Kết quả này đã được người khác quyết định trước đó; hãy tải lại danh sách để xem kết quả.',
-  'L2-REVIEW-STALE': 'Kết quả đã thay đổi sau khi bạn mở; hãy tải lại danh sách.',
+  'L2-M05-REVIEW-STALE': 'Entity resolution re-evaluated this pair in a later run; reload the list.',
+  'L2-M05-REVIEW-ALREADY-DECIDED': 'This pair was already decided by someone else; reload the list to see the result.',
+  'L2-M08-REVIEW-ALREADY-DECIDED': 'This result was already decided by someone else; reload the list to see the result.',
+  'L2-REVIEW-STALE': 'The result changed after you opened it; reload the list.',
 };
 export const STALE_CODES = new Set(['L2-M05-REVIEW-STALE', 'L2-M05-REVIEW-ALREADY-DECIDED', 'L2-M08-REVIEW-ALREADY-DECIDED', 'L2-REVIEW-STALE']);
 
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
-export const pctBp = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(1).replace('.', ',')}%`);
-export const timeText = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('vi-VN', {dateStyle: 'short', timeStyle: 'short'}) : '—');
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
+export const pctBp = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(1)}%`);
+export const timeText = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'}) : '—');
 export const isMerge = (pair: ReviewPair) => pair.candidate_kind === 'SAME_ENTITY';
 export const isPending = (pair: ReviewPair) => pair.status === 'PENDING';
 export const itemOpen = (item: ReviewItem) => item.state === 'OPEN';
 export const pairTitle = (pair: ReviewPair) => `${pair.candidate_kind ?? 'LINK'}${pair.relation_type ? ` · ${pair.relation_type}` : ''}`;
-const CANDIDATE_LABEL: Record<string, string> = {TYPED_RELATION: 'Liên kết quan hệ', SAME_ENTITY: 'Có phải cùng một thực thể?', MERGE: 'Gộp hai thực thể', LINK: 'Liên kết'};
+const CANDIDATE_LABEL: Record<string, string> = {TYPED_RELATION: 'Relation link', SAME_ENTITY: 'Same entity?', MERGE: 'Merge two entities', LINK: 'Linking'};
 /** "Liên kết quan hệ · Đã đặt đơn hàng" — the code form (`pairTitle`) stays in the tooltip. */
 export const pairHeading = (pair: ReviewPair) => {
-  const kind = CANDIDATE_LABEL[pair.candidate_kind ?? 'LINK'] ?? pair.candidate_kind ?? 'Liên kết';
+  const kind = CANDIDATE_LABEL[pair.candidate_kind ?? 'LINK'] ?? pair.candidate_kind ?? 'Linking';
   return pair.relation_type ? `${kind} · ${relationLabel(pair.relation_type, 'OUT')}` : kind;
 };
-export const STATUS_VI: Record<string, string> = {PENDING: 'Chờ duyệt', OPEN: 'Chờ duyệt', APPROVED: 'Đã chấp nhận', REJECTED: 'Đã bác bỏ', MIXED: 'Kết quả lẫn', DECIDED: 'Đã quyết định'};
+export const STATUS_VI: Record<string, string> = {PENDING: 'Pending review', OPEN: 'Pending review', APPROVED: 'Accepted', REJECTED: 'Rejected', MIXED: 'Mixed results', DECIDED: 'Decided'};
 export {roleLabel};
 export const sideTitle = (side: ReviewPair['sides'][number]) => side.entity?.title || side.member.mention?.value || side.member.asset_display_name || side.member.member_id;
 export const monogram = (name: string | null | undefined) => (name ?? '?').split(/[\s_\-.]+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('') || '?';

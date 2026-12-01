@@ -64,9 +64,9 @@ export const STATUS_META: Record<string, {tone: string; icon: 'check' | 'tri' | 
 export const SUMMARY_COLUMNS = ['PASS', 'WARN', 'FAIL', 'NOT_APPLICABLE', 'ERROR'] as const;
 export const GATE_FILTERS = ['', 'PASS', 'REVIEW_REQUIRED', 'FAIL'] as const;
 
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
-export const pct = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(2).replace('.', ',')}%`);
-export const when = (iso: string) => (iso ? new Date(iso).toLocaleString('vi-VN') : '—');
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
+export const pct = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(2)}%`);
+export const when = (iso: string) => (iso ? new Date(iso).toLocaleString('en-GB') : '—');
 export const measureText = (value: unknown): string => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value));
 export const unitName = (unit: QualityUnit) => unit.display_name ?? unit.asset_id;
 export const unitKindLabel = (unit: QualityUnit) => (unit.unit_kind === 'RECORDS' ? 'RECORDS' : 'DOCUMENT');

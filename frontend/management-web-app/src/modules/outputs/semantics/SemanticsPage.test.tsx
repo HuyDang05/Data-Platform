@@ -45,37 +45,36 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Semantics page', () => {
   it('shows the model banner, KPIs, heatmap, keys, tiers and policy from the summary', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', {name: 'Ngữ nghĩa'})).toBeInTheDocument();
-    expect(await screen.findByText(/Rule \+ gemini-2.5-flash/)).toBeInTheDocument();
-    expect(screen.getByText('1.553')).toBeInTheDocument();
-    expect(screen.getByText('1.180')).toBeInTheDocument();
-    expect(screen.getByRole('img', {name: /Rule \+ model khớp 640/})).toBeInTheDocument();
-    const policy = screen.getByRole('region', {name: 'Policy M06'});
-    expect(within(policy).getByText('m06-policy-thesis@2')).toBeInTheDocument();
-    expect(within(policy).getByText('30 phút')).toBeInTheDocument();
-    const keys = screen.getByRole('region', {name: 'Theo loại thông tin'});
-    expect(within(keys).getByText('Nhắc đến')).toBeInTheDocument();
-    expect(within(keys).getByText('SLA phản hồi đầu')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Semantics'})).toBeInTheDocument();
+    expect(await screen.findByText(/Rules combined with gemini-2.5-flash/)).toBeInTheDocument();
+    expect(screen.getByText('1,553')).toBeInTheDocument();
+    expect(screen.getByText('1,180')).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: /Rule \+ model agree 640/})).toBeInTheDocument();
+    const policy = screen.getByRole('group', {name: 'Semantic enrichment config'});
+    expect(within(policy).getByText('30 min')).toBeInTheDocument();
+    const keys = screen.getByRole('region', {name: 'By information type'});
+    expect(within(keys).getByText('Mentions')).toBeInTheDocument();
+    expect(within(keys).getByText('First response SLA')).toBeInTheDocument();
   });
 
   it('says RULE_ONLY when no model is configured and hides the tier chart without tiers', async () => {
     renderPage({'/semantic-enrichment/summary': () => json({...SUMMARY, model: {status: 'DISABLED'}, by_tier: undefined})});
-    expect(await screen.findByText(/Chỉ rule/)).toBeInTheDocument();
-    expect(screen.queryByRole('region', {name: 'Theo tier bằng chứng'})).not.toBeInTheDocument();
+    expect(await screen.findByText(/Rules only/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'By evidence tier'})).not.toBeInTheDocument();
   });
 
   it('filters server-side, pages by 50 and opens the detail drawer with evidence', async () => {
     const urls = renderPage();
-    const grid = await screen.findByRole('region', {name: 'Kết quả'});
-    expect(await within(grid).findByText(/1–2 \/ 1\.553/)).toBeInTheDocument();
-    fireEvent.change(within(grid).getByLabelText('Disposition'), {target: {value: 'REVIEW_REQUIRED'}});
+    const grid = await screen.findByRole('region', {name: 'Results'});
+    expect(await within(grid).findByText(/1–50 \/ 1,553/)).toBeInTheDocument();
+    fireEvent.change(within(grid).getByLabelText('Review status'), {target: {value: 'REVIEW_REQUIRED'}});
     await waitFor(() => expect(urls.some(url => url.includes('disposition=REVIEW_REQUIRED') && url.includes('limit=50') && url.includes('offset=0'))).toBe(true));
-    fireEvent.click(within(grid).getByRole('button', {name: 'Sau'}));
+    fireEvent.click(within(grid).getByRole('button', {name: 'Next page'}));
     await waitFor(() => expect(urls.some(url => url.includes('offset=50'))).toBe(true));
-    const row = await within(grid).findByRole('button', {name: /SLA phản hồi đầu/});
-    expect(within(row).getByText(/phản hồi sau/)).toBeInTheDocument();
+    const row = await within(grid).findByRole('button', {name: /First response SLA/});
+    expect(within(row).getByText(/responded after/)).toBeInTheDocument();
     fireEvent.click(row);
-    const drawer = await screen.findByRole('dialog', {name: 'Chi tiết kết quả'});
+    const drawer = await screen.findByRole('dialog', {name: 'Result details'});
     expect(within(drawer).getByText(/"threshold_minutes": 30/)).toBeInTheDocument();
     expect(within(drawer).getByText('RULE_MATCH_EXACT')).toBeInTheDocument();
     expect(within(drawer).getByText('PRIMARY')).toBeInTheDocument();
@@ -83,18 +82,18 @@ describe('Semantics page', () => {
 
   it('applies the subject filter on Enter and clears all filters', async () => {
     const urls = renderPage();
-    const grid = await screen.findByRole('region', {name: 'Kết quả'});
-    const box = within(grid).getByLabelText('Tìm chủ thể');
+    const grid = await screen.findByRole('region', {name: 'Results'});
+    const box = within(grid).getByLabelText('Search subject');
     fireEvent.change(box, {target: {value: 'tk-3115'}});
     fireEvent.keyDown(box, {key: 'Enter'});
     await waitFor(() => expect(urls.some(url => url.includes('subject=tk-3115'))).toBe(true));
-    fireEvent.click(within(grid).getByRole('button', {name: 'Xóa bộ lọc'}));
-    expect(within(grid).queryByRole('button', {name: 'Xóa bộ lọc'})).not.toBeInTheDocument();
+    fireEvent.click(within(grid).getByRole('button', {name: 'Clear filters'}));
+    expect(within(grid).queryByRole('button', {name: 'Clear filters'})).not.toBeInTheDocument();
   });
 
   it('shows the not-configured state when M06 is off', async () => {
     renderPage({'/semantic-enrichment/summary': () => json({code: 'L2-M06-NOT-CONFIGURED'}, 503)});
-    expect(await screen.findByText('Semantic Enrichment chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Semantic enrichment is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 

@@ -52,30 +52,30 @@ export const entityQueries = {
 // ---- labels ---------------------------------------------------------------------------------------
 export const TYPE_ORDER = ['CUSTOMER', 'ORDER', 'TICKET_COMPLAINT', 'DOCUMENT_MENTION'] as const;
 export const TYPE_META: Record<string, {label: string; plural: string; color: string; icon: string}> = {
-  CUSTOMER: {label: 'Khách hàng', plural: 'khách hàng', color: 'var(--color-layer-1, #2563eb)', icon: 'user'},
-  ORDER: {label: 'Đơn hàng', plural: 'đơn hàng', color: 'var(--color-success-fg)', icon: 'pkg'},
-  TICKET_COMPLAINT: {label: 'Ticket CSKH', plural: 'ticket', color: 'var(--color-warning-fg)', icon: 'clip'},
-  DOCUMENT_MENTION: {label: 'Nhắc đến trong PDF', plural: 'mention PDF', color: 'var(--color-review-fg)', icon: 'file'},
+  CUSTOMER: {label: 'Customer', plural: 'customers', color: 'var(--color-layer-1, #2563eb)', icon: 'user'},
+  ORDER: {label: 'Order', plural: 'orders', color: 'var(--color-success-fg)', icon: 'pkg'},
+  TICKET_COMPLAINT: {label: 'Support ticket', plural: 'tickets', color: 'var(--color-warning-fg)', icon: 'clip'},
+  DOCUMENT_MENTION: {label: 'Mentioned in PDF', plural: 'PDF mentions', color: 'var(--color-review-fg)', icon: 'file'},
 };
 export const typeLabel = (type: string) => TYPE_META[type]?.label ?? type;
-export const RELATION_LABEL: Record<string, string> = {PLACED: 'Khách hàng → Đơn hàng', RAISED_BY: 'Ticket → Khách hàng', CONCERNS_ORDER: 'Ticket → Đơn hàng', MENTIONS: 'PDF → Khách hàng / đơn / ticket'};
+export const RELATION_LABEL: Record<string, string> = {PLACED: 'Customer → Order', RAISED_BY: 'Ticket → Customer', CONCERNS_ORDER: 'Ticket → Order', MENTIONS: 'PDF → Customer / order / ticket'};
 export function relationText(type: string, direction: string): string {
   const labels: Record<string, {OUT: string; IN: string}> = {
-    PLACED: {OUT: 'Đã đặt đơn hàng', IN: 'Được đặt bởi khách hàng'}, RAISED_BY: {OUT: 'Do khách hàng tạo', IN: 'Ticket CSKH đã gửi'},
-    CONCERNS_ORDER: {OUT: 'Liên quan đến đơn hàng', IN: 'Ticket CSKH về đơn này'}, MENTIONS: {OUT: 'Nhắc đến', IN: 'Được nhắc trong tài liệu PDF'},
+    PLACED: {OUT: 'Placed order', IN: 'Placed by customer'}, RAISED_BY: {OUT: 'Created by customer', IN: 'Support ticket submitted'},
+    CONCERNS_ORDER: {OUT: 'Related to order', IN: 'Support ticket about this order'}, MENTIONS: {OUT: 'Mentions', IN: 'Mentioned in PDF document'},
   };
   return labels[type]?.[direction === 'IN' ? 'IN' : 'OUT'] ?? `${type} (${direction === 'OUT' ? '→' : '←'})`;
 }
 export const FACETS = [
-  {value: 'merged', label: 'Gộp từ nhiều hồ sơ'}, {value: 'in_documents', label: 'Được nhắc trong PDF'}, {value: 'review', label: 'Đang review'}, {value: 'conflicts', label: 'Bị chặn gộp nhầm'},
+  {value: 'merged', label: 'Merged from multiple records'}, {value: 'in_documents', label: 'Mentioned in PDF'}, {value: 'review', label: 'In review'}, {value: 'conflicts', label: 'Blocked false merge'},
 ] as const;
 export const ZONES: Record<string, {label: string; color: string}> = {
-  AUTO_LINK: {label: 'Tự động liên kết', color: 'var(--color-success-fg)'}, REVIEW: {label: 'Cần duyệt', color: 'var(--color-review-fg)'}, NEEDS_REVIEW: {label: 'Cần duyệt', color: 'var(--color-review-fg)'}, NO_LINK: {label: 'Không liên kết', color: 'var(--color-danger-fg)'},
+  AUTO_LINK: {label: 'Auto-linked', color: 'var(--color-success-fg)'}, REVIEW: {label: 'Needs review', color: 'var(--color-review-fg)'}, NEEDS_REVIEW: {label: 'Needs review', color: 'var(--color-review-fg)'}, NO_LINK: {label: 'Not linked', color: 'var(--color-danger-fg)'},
 };
 
 // ---- derived view data ------------------------------------------------------------------------------
 export const sum = (values: Record<string, number> | undefined) => Object.values(values ?? {}).reduce((total, value) => total + value, 0);
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
 export const monogram = (name: string) => name.split(/[\s_\-.]+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('') || '?';
 
 export function sortedCounts(values: Record<string, number>, limit = 99): {key: string; n: number; width: number}[] {

@@ -58,52 +58,52 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Chunks page', () => {
   it('shows KPIs, histogram, both embedding sets and the first chunk set with line roles', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', {name: 'Chunks & Tìm kiếm'})).toBeInTheDocument();
-    expect(await screen.findByText('152.340')).toBeInTheDocument();
-    const lex = screen.getByRole('region', {name: /A · Lexical/});
-    expect(within(lex).getByText('8.214')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: /B · Dense/})).getByText('1.024')).toBeInTheDocument();
-    const detail = await screen.findByRole('region', {name: 'Chunk set'});
+    expect(await screen.findByRole('heading', {name: 'Chunks & Search'})).toBeInTheDocument();
+    expect(await screen.findByText('PII-masked chunks')).toBeInTheDocument();
+    const lex = screen.getByRole('region', {name: 'Keyword index'});
+    expect(within(lex).getByText('8,214')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Semantic index'})).getByText('1,024')).toBeInTheDocument();
+    const detail = await screen.findByRole('region', {name: 'Document chunks'});
     expect(await within(detail).findByRole('heading', {name: 'CS-0412.pdf'})).toBeInTheDocument();
     expect(await within(detail).findByText('Khách báo lỗi nguồn điện')).toBeInTheDocument();
-    expect(within(detail).getByText('oversized')).toBeInTheDocument();
-    expect(within(detail).getByText('Exclusions (1)')).toBeInTheDocument();
+    expect(within(detail).getByText('too long')).toBeInTheDocument();
+    expect(within(detail).getByText(/Skipped lines \(1/)).toBeInTheDocument();
     expect(within(detail).getByText('PAGE_FOOTER')).toBeInTheDocument();
   });
 
   it('switches chunk set when another document is picked and filters documents on the server', async () => {
     const urls = renderPage();
-    const list = await screen.findByRole('complementary', {name: 'Danh sách tài liệu'});
+    const list = await screen.findByRole('complementary', {name: 'Documents'});
     fireEvent.click(await within(list).findByRole('button', {name: /CS-0413\.pdf/}));
     await waitFor(() => expect(urls.some(url => url.includes('/chunk-sets/cs2'))).toBe(true));
-    fireEvent.change(within(list).getByLabelText('Tìm tài liệu'), {target: {value: 'doi'}});
+    fireEvent.change(within(list).getByLabelText('Search documents'), {target: {value: 'doi'}});
     await waitFor(() => expect(urls.some(url => url.includes('q=doi'))).toBe(true));
   });
 
   it('runs a search on Enter, highlights matched terms and lists unknown_terms', async () => {
     const urls = renderPage();
-    const box = await screen.findByLabelText('Câu truy vấn');
+    const box = await screen.findByLabelText('Query');
     fireEvent.change(box, {target: {value: 'đổi trả bluetooth'}});
     fireEvent.keyDown(box, {key: 'Enter'});
-    const section = screen.getByRole('region', {name: 'Tìm kiếm minh họa'});
+    const section = screen.getByRole('region', {name: 'Try a search'});
     expect(await within(section).findByText('bluetooth')).toBeInTheDocument();
-    expect(within(section).getByText('Từ không có trong chỉ mục')).toBeInTheDocument();
+    expect(within(section).getByText('Term not in index')).toBeInTheDocument();
     expect(section.querySelectorAll('mark').length).toBe(2);
     expect(urls.some(url => url.includes('/search') && url.includes('mode=LEXICAL') && url.includes('limit=10'))).toBe(true);
   });
 
   it('locks DENSE and HYBRID when the dense profile is not ready', async () => {
     renderPage({'/chunking-embedding/summary': () => json({...SUMMARY, embedding_sets: {lex: LEX}, profiles: {lexical: {ready: true}, dense: {ready: false, reason: 'Thiếu model bge-m3'}}})});
-    const radios = await screen.findByRole('radiogroup', {name: 'Chế độ tìm'});
-    expect(within(radios).getByRole('radio', {name: /DENSE/})).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(within(radios).getByRole('radio', {name: /HYBRID/}));
-    expect(await screen.findByText(/không khả dụng/)).toBeInTheDocument();
-    expect(screen.getAllByText('Thiếu model bge-m3').length).toBeGreaterThan(0);
+    const radios = await screen.findByRole('radiogroup', {name: 'Search mode'});
+    expect(within(radios).getByRole('radio', {name: /Semantic/})).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(within(radios).getByRole('radio', {name: /Hybrid/}));
+    expect(await screen.findByText(/keyword search only/)).toBeInTheDocument();
+    expect(screen.getAllByText('Model not ready.').length).toBeGreaterThan(0);
   });
 
   it('shows the not-configured state when M07 is off', async () => {
     renderPage({'/chunking-embedding/summary': () => json({code: 'L2_M07_RUNTIME_UNAVAILABLE'}, 503)});
-    expect(await screen.findByText('Chunking & Embedding chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Chunking & indexing is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 

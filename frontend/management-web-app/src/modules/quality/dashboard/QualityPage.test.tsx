@@ -45,39 +45,39 @@ describe('Quality dashboard', () => {
   it('shows the latest report per run with gate, gauge, matrix, dimensions and processors', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Quality Dashboard'})).toBeInTheDocument();
-    const run = await screen.findByRole('region', {name: 'Run Tài liệu CSKH — Google Drive'});
-    expect(within(run).getAllByText(/REVIEW_REQUIRED/).length).toBeGreaterThan(0);
-    expect(within(run).getAllByText('91,40%').length).toBeGreaterThan(0);
-    expect(within(run).getByRole('img', {name: /content_score 91,40%/})).toBeInTheDocument();
-    expect(within(run).getByRole('link', {name: 'Xem báo cáo'})).toHaveAttribute('href', '/quality/reports/rep1');
-    expect(within(run).getByRole('link', {name: 'Xem manifest'})).toHaveAttribute('href', '/catalog/manifests/m1');
-    const matrix = screen.getByRole('region', {name: 'Ma trận rule'});
-    expect(within(matrix).getByLabelText(/QR-013 CONFIDENCE · Tài liệu CSKH — Google Drive: PASS 90, WARN 21, FAIL 3, N\/A 6, ERROR 0/)).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Điểm theo khía cạnh'})).getByText('Bằng chứng')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Kết quả theo nguồn xử lý'})).getByText('RULE+MODEL')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /332 kết quả chờ duyệt/})).toHaveAttribute('href', '/quality/review');
-    expect(screen.getAllByRole('region', {name: /^Run /})).toHaveLength(1);
+    const run = await screen.findByRole('region', {name: 'Quality Tài liệu CSKH — Google Drive'});
+    expect(within(run).getAllByText(/Needs review/).length).toBeGreaterThan(0);
+    expect(within(run).getAllByText('91.40%').length).toBeGreaterThan(0);
+    expect(within(run).getByRole('img', {name: /Score 91.40%/})).toBeInTheDocument();
+    expect(within(run).getByRole('link', {name: 'View report'})).toHaveAttribute('href', '/quality/reports/rep1');
+    expect(within(run).getByRole('link', {name: 'View manifest'})).toHaveAttribute('href', '/catalog/manifests/m1');
+    const matrix = screen.getByRole('region', {name: 'Results by rule'});
+    expect(within(matrix).getByLabelText(/QR-013 CONFIDENCE · Tài liệu CSKH — Google Drive: Pass 90, Warning 21, Fail 3, Not applicable 6, Error 0/)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Score by dimension'})).getByText('Evidence')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Results by producer'})).getByText('Rules + model')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /332 results pending review/})).toHaveAttribute('href', '/quality/review');
+    expect(screen.getAllByRole('region', {name: /^Quality /})).toHaveLength(1);
   });
 
   it('lists the report history and opens the rules drawer from the bundle card', async () => {
     renderPage();
-    const history = await screen.findByRole('region', {name: 'Lịch sử báo cáo'});
-    expect(within(history).getByText('FAIL')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', {name: /Xem 2 rule/}));
-    const drawer = await screen.findByRole('dialog', {name: 'Danh sách rule'});
-    expect(within(drawer).getByText('Đủ output, đúng schema')).toBeInTheDocument();
+    const history = await screen.findByRole('region', {name: 'Report history'});
+    expect(within(history).getByText('Fail')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', {name: /View 2 rules/}));
+    const drawer = await screen.findByRole('dialog', {name: 'Rule list'});
+    expect(within(drawer).getByText('Complete output, valid schema')).toBeInTheDocument();
     expect(within(drawer).getByText('blocking')).toBeInTheDocument();
   });
 
   it('shows the empty state when no run has been scored', async () => {
     renderPage({'/quality-review/reports': () => json({items: []})});
-    expect(await screen.findByText('Chưa có báo cáo')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /Mở Điều phối giai đoạn/})).toHaveAttribute('href', '/pipeline/stages');
+    expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /Open Stage Orchestration/})).toHaveAttribute('href', '/pipeline/stages');
   });
 
   it('shows the not-configured state when M08 is off', async () => {
     renderPage({'/quality-review/reports': () => json({code: 'L2-M08-NOT-CONFIGURED'}, 503)});
-    expect(await screen.findByText('Quality Review (M08) chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Quality review is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -89,7 +89,7 @@ describe('quality model', () => {
     expect(gauge(5000).ticks.map(tick => tick.label)).toEqual(['80%', '95%']);
     const detail = DETAIL as unknown as QualityReportDetail;
     const matrix = ruleMatrix(RULES as unknown as QualityRule[], [{name: 'X', report: detail}]);
-    expect(matrix[1]!.cells[0]).toMatchObject({total: 120, text: 'PASS 90 · WARN 21 · FAIL 3 · N/A 6'});
+    expect(matrix[1]!.cells[0]).toMatchObject({total: 120, text: 'Pass 90 · Warning 21 · Fail 3 · Not applicable 6'});
     expect(dimensionAverages(detail)).toEqual({EVIDENCE: 8500, STRUCTURE: 10000});
     expect(processorTotals([detail])).toEqual([{key: 'RULE', n: 10}, {key: 'RULE+MODEL', n: 4}]);
     expect(crossSourcePending([detail])).toBe(5);

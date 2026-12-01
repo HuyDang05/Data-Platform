@@ -95,3 +95,5 @@
 .ck-hit__score i { font-style: normal; color: var(--color-text-tertiary); }
 .ck-hit__score em { font-style: normal; text-align: right; }
 @media (max-width: 1200px) { .ck-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ck-top, .ck-browser { grid-template-columns: minmax(0, 1fr); } .ck-hit { grid-template-columns: 24px minmax(0, 1fr); } .ck-hit__score { grid-column: 2; } }
+
+.ck-kpis.ck-kpis--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }

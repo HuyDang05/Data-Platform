@@ -88,8 +88,18 @@ export function egoNodes(entity: EntityDetail): EgoNode[] {
 export function groupHits(hits: readonly SearchHit[]): {label: string; items: SearchHit[]}[] {
   const entities = hits.filter(hit => hit.kind === 'ENTITY');
   const documents = hits.filter(hit => hit.kind === 'DOCUMENT');
-  return [{label: 'Thực thể', items: entities}, {label: 'Tài liệu', items: documents}].filter(group => group.items.length > 0);
+  return [{label: 'Entities', items: entities}, {label: 'Document', items: documents}].filter(group => group.items.length > 0);
 }
 export const hitPath = (hit: SearchHit) => (hit.kind === 'DOCUMENT' ? `/outputs/documents/${encodeURIComponent(hit.id)}` : `/outputs/entities/${encodeURIComponent(hit.id)}`);
 
-export const DISPOSITION_LABEL: Record<string, string> = {ACCEPTED: 'Đã chấp nhận', REVIEW_REQUIRED: 'Cần duyệt', REJECTED: 'Từ chối'};
+export const DISPOSITION_LABEL: Record<string, string> = {ACCEPTED: 'Accepted', REVIEW_REQUIRED: 'Needs review', REJECTED: 'Rejected'};
+/** M06 marks a reviewed result with HUMAN_REVIEW_ACCEPTED / HUMAN_REVIEW_REJECTED. */
+export const decidedByPerson = (item: Artifact) => item.reason_codes.some(code => code.startsWith('HUMAN_REVIEW'));
+/** Who settled it: a person, the machine, or nobody yet. */
+export function statusOf(item: Artifact): {label: string; tone: 'human' | 'ACCEPTED' | 'REVIEW_REQUIRED' | 'REJECTED' | 'other'} {
+  const person = decidedByPerson(item);
+  if (item.disposition === 'ACCEPTED') return person ? {label: 'Accepted by reviewer', tone: 'human'} : {label: 'Accepted by model', tone: 'ACCEPTED'};
+  if (item.disposition === 'REJECTED') return {label: person ? 'Rejected by reviewer' : 'Excluded', tone: 'REJECTED'};
+  if (item.disposition === 'REVIEW_REQUIRED') return {label: 'Pending review', tone: 'REVIEW_REQUIRED'};
+  return {label: item.disposition || '—', tone: 'other'};
+}

@@ -80,15 +80,15 @@ export const chunkQueries = {
   }),
 };
 
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
 export const ROLE_GLYPH: Record<string, string> = {PRIMARY: 'P', OVERLAP: 'O', DEPENDENCY_CONTEXT: 'D'};
-export const ROLE_LABEL: Record<string, string> = {PRIMARY: 'Nội dung chính', OVERLAP: 'Phần gối đầu từ chunk trước', DEPENDENCY_CONTEXT: 'Tiêu đề ngữ cảnh'};
+export const ROLE_LABEL: Record<string, string> = {PRIMARY: 'Main content', OVERLAP: 'Overlap from previous chunk', DEPENDENCY_CONTEXT: 'Context heading'};
 export const percentBp = (bp: number | null | undefined) => (bp == null ? '—' : `${Math.round(bp / 100)}`);
 export const rangeOf = (range: number[] | null | undefined) => (range && range.length >= 2 ? `${range[0]}–${range[range.length - 1]}` : '—');
-export const scoreText = (value: number | null | undefined) => (value == null ? '—' : value.toFixed(3).replace('.', ','));
+export const scoreText = (value: number | null | undefined) => (value == null ? '—' : value.toFixed(3));
 /** Embedding set of one representation, if sealed. */
 export const setOf = (summary: ChunksSummary, representation: string): EmbeddingSet | undefined => Object.values(summary.embedding_sets).find(item => item.representation === representation);
-export const dateText = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('vi-VN') : '—');
+export const dateText = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB') : '—');
 
 /** Documents-per-chunk-count histogram, 1..5 and 6+. */
 export function histogram(perDocument: Record<string, number>): {label: string; n: number}[] {

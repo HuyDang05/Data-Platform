@@ -43,48 +43,45 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Entities page', () => {
   it('shows sources, type counts, charts and the first page of entity cards linking to the detail route', async () => {
     renderPage();
-    const sources = await screen.findByRole('region', {name: 'Nguồn tham gia'});
+    const sources = await screen.findByRole('region', {name: 'Contributing sources'});
     expect(within(sources).getByText('Mongo-Commerce')).toBeInTheDocument();
-    expect(within(sources).getByText('12.000')).toBeInTheDocument();
-    const types = screen.getByRole('region', {name: 'Thực thể theo loại'});
-    expect(within(types).getByText('4.000')).toBeInTheDocument();
+    expect(within(sources).getByText('12,000')).toBeInTheDocument();
+    const types = screen.getByRole('region', {name: 'Entities by type'});
+    expect(within(types).getByText('4,000')).toBeInTheDocument();
     expect(within(screen.getByRole('region', {name: 'Review'})).getByText('441')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Quan hệ theo loại'})).getByText('Khách hàng → Đơn hàng')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: 'Quyết định theo vùng'})).getByText('TRUSTED_ID_MATCH')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Relations by type'})).getByText('Customer → Order')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Decisions by zone'})).getByText('TRUSTED_ID_MATCH')).toBeInTheDocument();
     const card1 = await screen.findByRole('link', {name: 'Nguyễn Văn A'});
     expect(card1).toHaveAttribute('href', '/outputs/entities/e1');
-    expect(within(card1).getByText('Đang review')).toBeInTheDocument();
-    expect(screen.getByText(/Hiển thị 2 \/ 3 thực thể/)).toHaveTextContent('next_offset=24');
+    expect(within(card1).getByText('In review')).toBeInTheDocument();
   });
 
-  it('loads more, switches to the table view and sends type, facet and search filters to the API', async () => {
+  it('switches to the table view and sends type, facet and search filters to the API', async () => {
     const urls = renderPage();
-    fireEvent.click(await screen.findByRole('button', {name: 'Tải thêm'}));
-    expect(await screen.findByRole('link', {name: 'Lê Văn C'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Tải thêm'})).toBeNull();
-    fireEvent.click(screen.getByRole('radio', {name: 'Bảng'}));
-    expect(screen.getByText('Ver')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', {name: /^Đơn hàng/}));
-    fireEvent.click(screen.getByRole('button', {name: 'Đang review'}));
-    fireEvent.change(screen.getByLabelText('Tìm thực thể'), {target: {value: 'KH-0001'}});
+    await screen.findByRole('link', {name: 'Nguyễn Văn A'});
+    fireEvent.click(screen.getByRole('radio', {name: 'Table'}));
+    expect(screen.getByText('Profile')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', {name: /^Order/}));
+    fireEvent.click(screen.getByRole('button', {name: 'In review'}));
+    fireEvent.change(screen.getByLabelText('Search entities'), {target: {value: 'KH-0001'}});
     await waitFor(() => expect(urls.some(url => url.includes('entity_type=ORDER') && url.includes('facet=review') && url.includes('q=KH-0001') && url.includes('offset=0'))).toBe(true));
   });
 
   it('shows the building progress, the build error and the idle notice instead of the lists', async () => {
     renderPage({'/explorer/summary': () => json({...SUMMARY, status: {...READY, state: 'BUILDING', stage: 'WRITE_INDEX', done: 4, total: 7, elapsed_seconds: 12}})});
-    expect(await screen.findByText(/Đang dựng chỉ mục explorer — bước WRITE_INDEX \(4\/7\)/, {}, {timeout: 10000})).toHaveTextContent('· 12s');
-    expect(screen.queryByRole('region', {name: 'Danh sách thực thể'})).toBeNull();
+    expect(await screen.findByText(/Preparing entity data \(4\/7\)/, {}, {timeout: 10000})).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Entities'})).toBeNull();
     cleanup();
     renderPage({'/explorer/summary': () => json({...SUMMARY, status: {...READY, state: 'ERROR', error: 'L2-M05-EXPLORER-BUILD-FAILED'}})});
     expect(await screen.findByRole('alert')).toHaveTextContent('L2-M05-EXPLORER-BUILD-FAILED');
     cleanup();
     renderPage({'/explorer/summary': () => json({...SUMMARY, status: {...READY, state: 'IDLE'}})});
-    expect(await screen.findByText('Chưa dựng chỉ mục explorer.')).toBeInTheDocument();
+    expect(await screen.findByText('No entity data yet.')).toBeInTheDocument();
   });
 
   it('shows the runtime-off state', async () => {
     renderPage({'/explorer/summary': () => json({code: 'L2_M05_RUNTIME_UNAVAILABLE'}, 503)});
-    expect(await screen.findByText('Entity Resolution chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Entity resolution is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 

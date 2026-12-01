@@ -65,30 +65,30 @@ export const qualityQueries = {
 export const GATES = ['PASS', 'REVIEW_REQUIRED', 'FAIL'] as const;
 /** M08 dimensions (`layer2/quality_review/domain`) in plain words; the code stays in the tooltip. */
 export const DIMENSION_LABEL: Record<string, string> = {
-  VALIDITY_SCHEMA: 'Hợp lệ schema', CONSISTENCY_REFERENTIAL: 'Nhất quán tham chiếu', EVIDENCE_SUPPORT: 'Có bằng chứng', TIMELINESS: 'Hiệu lực & miền giá trị',
-  POLICY_CONFIDENCE: 'Tin cậy & chính sách', COMPLETENESS: 'Đầy đủ', LINEAGE: 'Nguồn gốc', UNIQUENESS: 'Không trùng lặp', STRUCTURE: 'Cấu trúc', EVIDENCE: 'Bằng chứng',
+  VALIDITY_SCHEMA: 'Schema validity', CONSISTENCY_REFERENTIAL: 'Referential consistency', EVIDENCE_SUPPORT: 'Evidence support', TIMELINESS: 'Validity & value domain',
+  POLICY_CONFIDENCE: 'Trust & policy', COMPLETENESS: 'Completeness', LINEAGE: 'Lineage', UNIQUENESS: 'No duplicates', STRUCTURE: 'Structure', EVIDENCE: 'Evidence',
 };
 export const dimensionLabel = (code: string | null | undefined) => (code ? DIMENSION_LABEL[code] ?? code.toLowerCase().replace(/_/g, ' ') : '—');
 /** Short titles of the 18 thesis rules (`thesis_rules.py` descriptions, abridged). */
 export const RULE_TITLE: Record<string, string> = {
-  'QR-001': 'Đủ output, đúng schema', 'QR-002': 'Checksum đầu vào khớp', 'QR-003': 'Trích dẫn, bằng chứng trỏ đúng nguồn', 'QR-004': 'Kết quả M06 có bằng chứng chính',
-  'QR-005': 'Chủ thể M05 tồn tại, không chờ duyệt', 'QR-006': 'Chính sách còn hiệu lực', 'QR-007': 'Không lộ email / số điện thoại', 'QR-008': 'Nội dung được phủ đủ',
-  'QR-009': 'Đoạn và vector hợp lệ', 'QR-010': 'Chuỗi nguồn gốc liền mạch', 'QR-011': 'Không trùng mã', 'QR-012': 'Run đủ output và chỉ mục',
-  'QR-013': 'Tỉ lệ kết quả M06 được chấp nhận', 'QR-014': 'Giá trị trong miền hợp lệ', 'QR-015': 'Quyết định review đã áp dụng', 'QR-016': 'Manifest chỉ chứa output đã kiểm định',
-  'QR-017': 'Liên kết chéo nguồn đã publish', 'QR-018': 'Giá trị suy diễn tính lại khớp',
+  'QR-001': 'Complete output, valid schema', 'QR-002': 'Input checksum matches', 'QR-003': 'Citations and evidence point to the right source', 'QR-004': 'Semantic results have primary evidence',
+  'QR-005': 'Entity subjects exist and are not pending review', 'QR-006': 'Policy still effective', 'QR-007': 'No exposed email / phone number', 'QR-008': 'Content fully covered',
+  'QR-009': 'Valid chunks and vectors', 'QR-010': 'Unbroken lineage chain', 'QR-011': 'No duplicate keys', 'QR-012': 'Run has complete outputs and index',
+  'QR-013': 'Semantic acceptance rate', 'QR-014': 'Values within valid domain', 'QR-015': 'Review decisions applied', 'QR-016': 'Manifest contains only reviewed outputs',
+  'QR-017': 'Cross-source links published', 'QR-018': 'Recomputed derived values match',
 };
 export const ruleTitle = (rule: {rule_id: string; name: string}) => RULE_TITLE[rule.rule_id] ?? rule.name.toLowerCase().replace(/_/g, ' ').replace(/^./, ch => ch.toUpperCase());
 
 export const GATE_META: Record<string, {tone: string; glyph: 'check' | 'scan' | 'x'}> ={PASS: {tone: 'success', glyph: 'check'}, REVIEW_REQUIRED: {tone: 'review', glyph: 'scan'}, FAIL: {tone: 'danger', glyph: 'x'}};
 export const RULE_STATUSES = [
-  {key: 'PASS', label: 'PASS', color: 'var(--color-success-fg)'}, {key: 'WARN', label: 'WARN', color: 'var(--color-warning-fg)'}, {key: 'FAIL', label: 'FAIL', color: 'var(--color-danger-fg)'},
-  {key: 'NOT_APPLICABLE', label: 'N/A', color: 'var(--color-neutral-border)'},
-  {key: 'ERROR', label: 'ERROR', color: 'repeating-linear-gradient(135deg,var(--color-danger-fg) 0 3px,var(--color-surface) 3px 6px)'},
+  {key: 'PASS', label: 'Pass', color: 'var(--color-success-fg)'}, {key: 'WARN', label: 'Warning', color: 'var(--color-warning-fg)'}, {key: 'FAIL', label: 'Fail', color: 'var(--color-danger-fg)'},
+  {key: 'NOT_APPLICABLE', label: 'Not applicable', color: 'var(--color-neutral-border)'},
+  {key: 'ERROR', label: 'Error', color: 'repeating-linear-gradient(135deg,var(--color-danger-fg) 0 3px,var(--color-surface) 3px 6px)'},
 ] as const;
 
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
-export const pct = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(2).replace('.', ',')}%`);
-export const when = (iso: string) => (iso ? new Date(iso).toLocaleString('vi-VN', {dateStyle: 'short', timeStyle: 'short'}) : '—');
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
+export const pct = (bp: number | null | undefined) => (bp == null ? '—' : `${(bp / 100).toFixed(2)}%`);
+export const when = (iso: string) => (iso ? new Date(iso).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'}) : '—');
 
 /** Latest report of every root run, newest first. */
 export function latestPerRun(rows: ReportRow[]): ReportRow[] {
@@ -158,5 +158,5 @@ export const crossSourcePending = (reports: QualityReportDetail[]) => reports.re
 export const unitsText = (report: QualityReportDetail) => {
   const records = report.documents.filter(document => document.unit_kind === 'RECORDS').length;
   const docs = report.documents.length - records;
-  return [docs ? `${fmt(docs)} tài liệu` : '', records ? `${fmt(records)} collection` : ''].filter(Boolean).join(' · ') || '—';
+  return [docs ? `${fmt(docs)} documents` : '', records ? `${fmt(records)} collection` : ''].filter(Boolean).join(' · ') || '—';
 };
