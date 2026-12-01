@@ -29,14 +29,14 @@ _FRAMEWORK_ROOTS = frozenset(
 _CONTRACT_ORM_ROOTS = frozenset({"sqlalchemy", "psycopg"})
 _LAYER2_MODULES = frozenset(
     {
-        "processing_workflow",
-        "database_api_mcp_ingestion",
-        "document_extraction",
-        "cleaning_normalization",
-        "entity_resolution",
-        "semantic_enrichment",
-        "chunking_embedding",
-        "quality_review",
+        "m01_processing_workflow",
+        "m02_ingestion",
+        "m03_document_extraction",
+        "m04_cleaning_normalization",
+        "m05_entity_resolution",
+        "m06_semantic_enrichment",
+        "m07_chunking_embedding",
+        "m08_quality_review",
     }
 )
 _LAYER2_DOMAIN_FORBIDDEN_ROOTS = frozenset(
@@ -143,21 +143,21 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
     area = logical_parts[1] if len(logical_parts) > 1 else None
     layer1_module = None
     layer2_module = None
-    if owner == "layer1" and area in {
-        "source_registry",
-        "connector_adapters",
-        "validation_discovery",
+    if owner == "layer1_integration" and area in {
+        "m01_source_registry",
+        "m02_connector_adapters",
+        "m03_validation_discovery",
     }:
         layer1_module = area
         area = logical_parts[2] if len(logical_parts) > 2 else None
-    if owner == "layer2" and area in _LAYER2_MODULES:
+    if owner == "layer2_processing" and area in _LAYER2_MODULES:
         layer2_module = area
         area = logical_parts[2] if len(logical_parts) > 2 else None
-    knowledge_graph = owner == "layer3" and area == "knowledge_graph"
+    knowledge_graph = owner == "layer3_storage" and area == "m03_knowledge_graph"
     graph_area = logical_parts[2] if knowledge_graph and len(logical_parts) > 2 else None
-    metadata_lineage = owner == "layer3" and area == "metadata_lineage"
+    metadata_lineage = owner == "layer3_storage" and area == "m04_metadata_lineage"
     catalog_area = logical_parts[2] if metadata_lineage and len(logical_parts) > 2 else None
-    unified_access = owner == "layer4" and area == "unified_access"
+    unified_access = owner == "layer4_access" and area == "m01_unified_access"
     unified_area = logical_parts[2] if unified_access and len(logical_parts) > 2 else None
     violations: list[ArchitectureViolation] = []
     for line, imported in _imports(tree):
@@ -168,13 +168,17 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                     relative, line, "ARCH002_FOUNDATION_SHARED_INDEPENDENT", imported
                 )
             )
-        if owner == "layer1" and area == "domain" and root in _FRAMEWORK_ROOTS:
+        if owner == "layer1_integration" and area == "domain" and root in _FRAMEWORK_ROOTS:
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH003_LAYER1_DOMAIN_FRAMEWORK_FREE", imported
                 )
             )
-        if owner == "layer2" and area == "domain" and root in _LAYER2_DOMAIN_FORBIDDEN_ROOTS:
+        if (
+            owner == "layer2_processing"
+            and area == "domain"
+            and root in _LAYER2_DOMAIN_FORBIDDEN_ROOTS
+        ):
             violations.append(
                 ArchitectureViolation(
                     relative, line, "ARCH014_LAYER2_DOMAIN_FRAMEWORK_FREE", imported
@@ -188,7 +192,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if (
             knowledge_graph
-            and imported.startswith("data_platform.layer2.")
+            and imported.startswith("data_platform.layer2_processing.")
             and ".public." not in imported
         ):
             violations.append(
@@ -196,9 +200,9 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if knowledge_graph and imported.startswith(
             (
-                "data_platform.layer2.quality_review",
-                "data_platform.layer3.curated_store.infrastructure",
-                "data_platform.layer3.vector_index.infrastructure",
+                "data_platform.layer2_processing.m08_quality_review",
+                "data_platform.layer3_storage.m01_curated_store.infrastructure",
+                "data_platform.layer3_storage.m02_vector_index.infrastructure",
             )
         ):
             violations.append(
@@ -226,8 +230,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if (
             unified_access
-            and imported.startswith("data_platform.layer4.")
-            and not imported.startswith("data_platform.layer4.unified_access")
+            and imported.startswith("data_platform.layer4_access.")
+            and not imported.startswith("data_platform.layer4_access.m01_unified_access")
             and ".public." not in imported
         ):
             violations.append(
@@ -251,7 +255,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
         if (
             unified_access
             and unified_area in {"application", "ports"}
-            and imported.startswith("data_platform.layer4.unified_access.infrastructure")
+            and imported.startswith("data_platform.layer4_access.m01_unified_access.infrastructure")
         ):
             violations.append(
                 ArchitectureViolation(
@@ -260,7 +264,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if (
             metadata_lineage
-            and imported.startswith("data_platform.layer2.")
+            and imported.startswith("data_platform.layer2_processing.")
             and ".public." not in imported
         ):
             violations.append(
@@ -268,9 +272,9 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
             )
         if metadata_lineage and imported.startswith(
             (
-                "data_platform.layer3.curated_store.infrastructure",
-                "data_platform.layer3.vector_index.infrastructure",
-                "data_platform.layer3.knowledge_graph.infrastructure",
+                "data_platform.layer3_storage.m01_curated_store.infrastructure",
+                "data_platform.layer3_storage.m02_vector_index.infrastructure",
+                "data_platform.layer3_storage.m03_knowledge_graph.infrastructure",
             )
         ):
             violations.append(
@@ -279,12 +283,12 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                 )
             )
         if (
-            owner == "layer1"
+            owner == "layer1_integration"
             and area == "application"
             and imported.startswith(
                 (
-                    "data_platform.layer1.source_registry.infrastructure",
-                    "data_platform.layer1.source_registry.api",
+                    "data_platform.layer1_integration.m01_source_registry.infrastructure",
+                    "data_platform.layer1_integration.m01_source_registry.api",
                 )
             )
         ):
@@ -294,9 +298,9 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                 )
             )
         if (
-            owner == "layer1"
+            owner == "layer1_integration"
             and area == "infrastructure"
-            and imported.startswith("data_platform.layer1.source_registry.api")
+            and imported.startswith("data_platform.layer1_integration.m01_source_registry.api")
         ):
             violations.append(
                 ArchitectureViolation(
@@ -304,14 +308,14 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                 )
             )
         if (
-            owner == "layer1"
-            and layer1_module == "source_registry"
-            and imported.startswith("data_platform.layer1.")
+            owner == "layer1_integration"
+            and layer1_module == "m01_source_registry"
+            and imported.startswith("data_platform.layer1_integration.")
             and not imported.startswith(
                 (
-                    "data_platform.layer1.source_registry.",
-                    "data_platform.layer1.contracts.",
-                    "data_platform.layer1.validation_discovery.contracts.",
+                    "data_platform.layer1_integration.m01_source_registry.",
+                    "data_platform.layer1_integration.contracts.",
+                    "data_platform.layer1_integration.m03_validation_discovery.contracts.",
                 )
             )
         ):
@@ -320,23 +324,31 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                     relative, line, "ARCH012_LAYER1_MODULE_INTERNAL_IMPORT", imported
                 )
             )
-        if owner == "layer1" and imported.startswith("data_platform.layer2."):
-            allowed = imported.startswith("data_platform.layer2.contracts.")
+        if owner == "layer1_integration" and imported.startswith(
+            "data_platform.layer2_processing."
+        ):
+            allowed = imported.startswith("data_platform.layer2_processing.contracts.")
             if not allowed:
                 violations.append(
                     ArchitectureViolation(
                         relative, line, "ARCH004_CROSS_LAYER_INTERNAL_IMPORT", imported
                     )
                 )
-        if owner == "layer2" and imported.startswith("data_platform.layer1."):
-            allowed = imported.startswith("data_platform.layer1.contracts.")
+        if owner == "layer2_processing" and imported.startswith(
+            "data_platform.layer1_integration."
+        ):
+            allowed = imported.startswith("data_platform.layer1_integration.contracts.")
             if not allowed:
                 violations.append(
                     ArchitectureViolation(
                         relative, line, "ARCH004_CROSS_LAYER_INTERNAL_IMPORT", imported
                     )
                 )
-        if owner == "layer2" and layer2_module and imported.startswith("data_platform.layer2."):
+        if (
+            owner == "layer2_processing"
+            and layer2_module
+            and imported.startswith("data_platform.layer2_processing.")
+        ):
             imported_parts = imported.split(".")
             target_module = imported_parts[2] if len(imported_parts) > 2 else None
             if target_module in _LAYER2_MODULES and target_module != layer2_module:
@@ -350,8 +362,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                             imported,
                         )
                     )
-        if owner == "layer2" and layer2_module:
-            own_prefix = f"data_platform.layer2.{layer2_module}."
+        if owner == "layer2_processing" and layer2_module:
+            own_prefix = f"data_platform.layer2_processing.{layer2_module}."
             forbidden_areas: tuple[str, ...] = ()
             if area == "domain":
                 forbidden_areas = (
@@ -379,10 +391,11 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                     )
                 )
         if (
-            owner == "layer2"
+            owner == "layer2_processing"
             and area == "contracts"
             and any(
-                imported.startswith(f"data_platform.layer2.{item}.") for item in _LAYER2_MODULES
+                imported.startswith(f"data_platform.layer2_processing.{item}.")
+                for item in _LAYER2_MODULES
             )
         ):
             violations.append(
@@ -395,7 +408,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                 ArchitectureViolation(relative, line, "ARCH008_CONTRACTS_HAVE_NO_ORM", imported)
             )
 
-    if owner == "layer1":
+    if owner == "layer1_integration":
         for term in _FORBIDDEN_LAYER1_CODE_TERMS:
             for index, line_text in enumerate(source.splitlines(), start=1):
                 if term in line_text:
@@ -405,7 +418,7 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
                         )
                     )
         if (
-            layer1_module == "validation_discovery"
+            layer1_module == "m03_validation_discovery"
             and area == "infrastructure"
             and path.name == "models.py"
         ):
@@ -472,16 +485,21 @@ def check_paths(paths: Sequence[Path]) -> tuple[ArchitectureViolation, ...]:
         violations.extend(check_file(path))
     if any(path.resolve() == SOURCE_ROOT.resolve() for path in paths):
         violations.extend(_runtime_text_violations())
-        expected = {"curated_store", "vector_index", "knowledge_graph", "metadata_lineage"}
+        expected = {
+            "m01_curated_store",
+            "m02_vector_index",
+            "m03_knowledge_graph",
+            "m04_metadata_lineage",
+        }
         discovered = {
             path.name
-            for path in (SOURCE_ROOT / "layer3").iterdir()
+            for path in (SOURCE_ROOT / "layer3_storage").iterdir()
             if path.is_dir() and (path / "domain").is_dir()
         }
         if discovered != expected:
             violations.append(
                 ArchitectureViolation(
-                    "src/data_platform/layer3",
+                    "src/data_platform/layer3_storage",
                     1,
                     "ARCH025_EXACTLY_FOUR_LAYER3_MODULES",
                     ",".join(sorted(discovered)),

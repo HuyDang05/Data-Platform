@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {QueryPage} from './QueryPage';
-import {buildRequest, EMPTY_FORM, errorDef, locatorText, mergePages, pinsFor, responseSchema, validateForm} from './queryModel';
+import {buildRequest, EMPTY_FORM, errorDef, locatorText, mergePages, pinsFor, responseSchema, validateForm} from './query.model';
 
 const CAPS = {
   runtime_enabled: true,

@@ -12,7 +12,10 @@ scans and the runtime uses it only after the CP04 parity gate.
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.vector_index.infrastructure.db.models import DENSE_VECTORS, metadata
+from data_platform.layer3_storage.m02_vector_index.infrastructure.db.models import (
+    DENSE_VECTORS,
+    metadata,
+)
 
 revision = "l3m02_0003"
 down_revision = "l3m02_0002"

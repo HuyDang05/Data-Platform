@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {AlertsPage} from './AlertsPage';
-import {buildAlerts, byModule, donutGradient, EMPTY_HISTORY, groupByCode, hideAlert, HIDE_MS, isHidden, observe, resolvedRows, RESOLVED_TTL_MS, severityCounts, topCodes, type AlertInputs} from './alertsModel';
+import {buildAlerts, byModule, donutGradient, EMPTY_HISTORY, groupByCode, hideAlert, HIDE_MS, isHidden, observe, resolvedRows, RESOLVED_TTL_MS, severityCounts, topCodes, type AlertInputs} from './alerts.model';
 
 const RUN_ID = '91c0e2d4-7b3a-4f6e-8a15-c20d9be4f7a3';
 const HEALTH = {

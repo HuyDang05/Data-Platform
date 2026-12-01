@@ -15,7 +15,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    from data_platform.layer2.cleaning_normalization.infrastructure.db.models import (
+    from data_platform.layer2_processing.m04_cleaning_normalization.infrastructure.db.models import (
         CANONICAL_SCHEMAS,
         DUPLICATE_MEMBERS,
         POLICY_ASSIGNMENTS,

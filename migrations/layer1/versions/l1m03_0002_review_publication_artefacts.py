@@ -22,7 +22,9 @@ def upgrade() -> None:
     inspector = inspect(bind)
     tables = set(inspector.get_table_names(schema="layer1_integration"))
     if "m03_immutable_artefacts" not in tables or "m03_candidate_reviews" not in tables:
-        from data_platform.layer1.validation_discovery.infrastructure.db.models import Base
+        from data_platform.layer1_integration.m03_validation_discovery.infrastructure.db.models import (
+            Base,
+        )
 
         Base.metadata.create_all(bind=bind, checkfirst=True)
     columns = {

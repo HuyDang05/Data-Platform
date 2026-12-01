@@ -9,7 +9,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer3.vector_index.infrastructure.db.models import (
+from data_platform.layer3_storage.m02_vector_index.infrastructure.db.models import (
     LAYER3_VECTOR_SCHEMA,
     VERSION_TABLE,
     metadata,

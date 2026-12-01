@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {SourceNewPage} from './SourceNewPage';
-import {buildRequest, EMPTY_FORM, maskEmail, parseServiceAccount, validateStep} from './wizardModel';
+import {buildRequest, EMPTY_FORM, maskEmail, parseServiceAccount, validateStep} from './wizard.model';
 
 const base = {provider: 'P', native_capabilities: [], accepted_data_kinds: [], adapter_available: true, config_schema_version: '1.0', documentation_summary: '', disabled_reason: null};
 const CONNECTORS = [

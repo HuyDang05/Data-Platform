@@ -2,13 +2,13 @@ import {useState} from 'react';
 import {Icon} from '../../../shared/ui/Icon';
 import {
   buildDossier, documentHits, KIND_OF_TYPE, lineageCounts, lineageTrails, presentationOf, PRESENTATION, queryTerms, relationsOf, TEXT_MODE, type Kind,
-} from './answerModel';
+} from './answer.model';
 import {AuditPanel, type AuditTab} from './AuditPanel';
 import {DocumentsView} from './DocumentsView';
 import {DossierView, type AnswerActions} from './DossierView';
 import {LineageView} from './LineageView';
 import {RelationsView} from './RelationsView';
-import {STATUS_NOTE, type KnowledgeResponse} from './queryModel';
+import {STATUS_NOTE, type KnowledgeResponse} from './query.model';
 import {shortLabels, sourceCoverage, warningText} from './resultView';
 import type {ArtifactRef} from './useOrigins';
 

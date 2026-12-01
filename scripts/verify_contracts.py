@@ -20,7 +20,7 @@ from data_platform.foundation.contracts.smoke import (
     SmokeRunResponse,
     SmokeTaskMessageV1,
 )
-from data_platform.layer1.contracts.v1 import (
+from data_platform.layer1_integration.contracts.v1 import (
     ProblemDetailsV1,
     ReferenceRevokeOutcomeV1,
     ReferenceRevokeRequestedV1,
@@ -28,20 +28,19 @@ from data_platform.layer1.contracts.v1 import (
     SourceLifecycleEventV1,
     SourceRegistrationV1,
 )
-from data_platform.layer1.contracts.v2 import (
+from data_platform.layer1_integration.contracts.v2 import (
     FileAssetReadRequestV2,
     FileByteChunkV2,
     FileReadHandleV2,
 )
-from data_platform.layer2.chunking_embedding.public.v2 import (
-    ChunkMaterializationPageV2,
-    EmbeddingRowPageV2,
-    EmbeddingSetMaterializationV2,
-    LexicalProfileMaterializationV2,
-    MaterializationPayloadV2,
-    MaterializationRequestV2,
+from data_platform.layer2_processing.m01_processing_workflow.public.v1 import (
+    ManifestIntakeReceiptV1,
+    ProcessingRunStatusV1,
+    ProcessingStepCommandV1,
+    ProcessingStepStatusV1,
+    WorkflowControlCommandV1,
 )
-from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
+from data_platform.layer2_processing.m02_ingestion.public.v1 import (
     IngestionCheckpointV1,
     RawEnvelopeBatchReadRequestV1,
     RawEnvelopeBatchReferenceV1,
@@ -52,7 +51,7 @@ from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     RawEnvelopeV1,
     SchemaDriftObservationV1,
 )
-from data_platform.layer2.document_extraction.public.v1 import (
+from data_platform.layer2_processing.m03_document_extraction.public.v1 import (
     CitationLocatorV1,
     DocumentElementV1,
     DocumentExtractionBatchReadRequestV1,
@@ -61,14 +60,15 @@ from data_platform.layer2.document_extraction.public.v1 import (
     DocumentVersionV1,
     ExtractionCheckpointV1,
 )
-from data_platform.layer2.processing_workflow.public.v1 import (
-    ManifestIntakeReceiptV1,
-    ProcessingRunStatusV1,
-    ProcessingStepCommandV1,
-    ProcessingStepStatusV1,
-    WorkflowControlCommandV1,
+from data_platform.layer2_processing.m07_chunking_embedding.public.v2 import (
+    ChunkMaterializationPageV2,
+    EmbeddingRowPageV2,
+    EmbeddingSetMaterializationV2,
+    LexicalProfileMaterializationV2,
+    MaterializationPayloadV2,
+    MaterializationRequestV2,
 )
-from data_platform.layer3.curated_store.public.v1 import (
+from data_platform.layer3_storage.m01_curated_store.public.v1 import (
     CuratedReadRequestV1,
     CuratedReadResponseV1,
     CuratedVisibilityCommandV1,
@@ -76,7 +76,7 @@ from data_platform.layer3.curated_store.public.v1 import (
     CuratedWriteRequestV1,
     CuratedWriteResultV1,
 )
-from data_platform.layer3.vector_index.public.v1 import (
+from data_platform.layer3_storage.m02_vector_index.public.v1 import (
     VectorSearchRequestV1,
     VectorSearchResponseV1,
     VectorVisibilityCommandV1,
@@ -84,7 +84,7 @@ from data_platform.layer3.vector_index.public.v1 import (
     VectorWriteRequestV1,
     VectorWriteResultV1,
 )
-from data_platform.layer4.unified_access.public.v1 import (
+from data_platform.layer4_access.m01_unified_access.public.v1 import (
     GovernedKnowledgeResponseV1,
     KnowledgeAccessAuditMetadataV1,
     KnowledgeCapabilitySnapshotV1,
@@ -94,19 +94,15 @@ from data_platform.layer4.unified_access.public.v1 import (
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "001-l1-m01-source-registry" / "contracts"
-M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "002-l1-m02-connector-adapters" / "contracts"
-M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "003-l1-m03-validation-discovery" / "contracts"
-L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "006-l2-m01-processing-orchestrator" / "contracts"
-L2_M02_CONTRACT_ROOT = (
-    PROJECT_ROOT / "specs" / "007-l2-m02-database-api-mcp-ingestion" / "contracts"
-)
-L2_M03_CONTRACT_ROOT = (
-    PROJECT_ROOT / "specs" / "008-l2-m03-document-content-extraction" / "contracts"
-)
-L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "014-l3-m01-curated-data-store" / "contracts"
-L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "015-l3-m02-vector-index" / "contracts"
-L4_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "018-l4-m01-unified-access" / "contracts"
+M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m01-source-registry" / "contracts"
+M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m02-connector-adapters" / "contracts"
+M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m03-validation-discovery" / "contracts"
+L2_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l2-m01-processing-workflow" / "contracts"
+L2_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l2-m02-ingestion" / "contracts"
+L2_M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l2-m03-document-extraction" / "contracts"
+L3_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l3-m01-curated-store" / "contracts"
+L3_M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l3-m02-vector-index" / "contracts"
+L4_M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l4-m01-unified-access" / "contracts"
 EXPECTED_PATHS = frozenset(
     {
         "/health",

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-from data_platform.layer1.validation_discovery.infrastructure.db.models import Base
+from data_platform.layer1_integration.m03_validation_discovery.infrastructure.db.models import Base
 
 revision: str = "l1m03_0001"
 down_revision: str | None = "l1m01_0001"

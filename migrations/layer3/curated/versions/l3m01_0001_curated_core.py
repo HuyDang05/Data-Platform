@@ -7,7 +7,7 @@ Revises: None
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.curated_store.infrastructure.db.models import Base
+from data_platform.layer3_storage.m01_curated_store.infrastructure.db.models import Base
 
 revision = "l3m01_0001"
 down_revision = None

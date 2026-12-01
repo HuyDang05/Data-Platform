@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {EntitiesPage} from './EntitiesPage';
-import {sizeHistogram, sortedCounts} from './entitiesModel';
+import {sizeHistogram, sortedCounts} from './entities.model';
 
 const READY = {state: 'READY', refreshing: false, stage: '', done: 7, total: 7, error: null, elapsed_seconds: 0, built_at: '2026-11-24T03:14:32Z'};
 const SUMMARY = {

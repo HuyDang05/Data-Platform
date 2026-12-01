@@ -9,8 +9,10 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer1.source_registry.infrastructure.db.models import Base as SourceRegistryBase
-from data_platform.layer1.validation_discovery.infrastructure.db.models import (
+from data_platform.layer1_integration.m01_source_registry.infrastructure.db.models import (
+    Base as SourceRegistryBase,
+)
+from data_platform.layer1_integration.m03_validation_discovery.infrastructure.db.models import (
     Base as ValidationDiscoveryBase,
 )
 

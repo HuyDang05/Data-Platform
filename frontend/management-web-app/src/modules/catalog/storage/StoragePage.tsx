@@ -13,9 +13,9 @@ import {failureOf} from '../../../shared/api/failure';
 import {
   appendSamples, capabilityOf, CODE_MESSAGE, codeTone, EMPTY_SAMPLES, HEALTH_TONE, KPI_DEFS, kpiValue, MODE_LABEL, MODES, REASON_LABEL, REASONS, RESULT_NOTE, RESULT_TONE, sparkPoints, SPARK, storeEntries,
   syncRows, type ResyncMode, type Samples, type SyncRow,
-} from './storageModel';
+} from './storage.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import '../../../shared/styles/semantics.css';

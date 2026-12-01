@@ -39,27 +39,27 @@ const lazyPage = <K extends string>(path: string, load: () => Promise<Record<K, 
 export const routes: RouteObject[] = [
   {path: '/', element: <AppShell />, HydrateFallback: RouteFallback, children: [
     // G-01 / G-02 / G-03
-    {index: true, ...lazyRoute(() => import('../modules/overview/CommandCenterPage'), 'CommandCenterPage')},
-    lazyPage('settings', () => import('../modules/settings/SettingsPage'), 'SettingsPage'),
+    {index: true, ...lazyRoute(() => import('../modules/overview/command-center/CommandCenterPage'), 'CommandCenterPage')},
+    lazyPage('settings', () => import('../modules/administration/settings/SettingsPage'), 'SettingsPage'),
 
     // L5-M02 — sources & connectors
-    lazyPage('sources', () => import('../modules/sources/SourceListPage'), 'SourceListPage'),
+    lazyPage('sources', () => import('../modules/sources/list/SourceListPage'), 'SourceListPage'),
     lazyPage('sources/new', () => import('../modules/sources/wizard/SourceNewPage'), 'SourceNewPage'),
-    lazyPage('sources/connectors', () => import('../modules/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
-    lazyPage('sources/connectors/:connectorKey', () => import('../modules/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
+    lazyPage('sources/connectors', () => import('../modules/sources/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
+    lazyPage('sources/connectors/:connectorKey', () => import('../modules/sources/connectors/ConnectorCatalogPage'), 'ConnectorCatalogPage'),
     lazyPage('sources/assets', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
     lazyPage('sources/assets/:assetId', () => import('../modules/sources/assets/AssetsPage'), 'AssetsPage'),
-    lazyPage('sources/runs', () => import('../modules/sources/runs/RunsPage'), 'RunsPage'),
-    lazyPage('sources/runs/:runId', () => import('../modules/sources/runs/RunsPage'), 'RunsPage'),
+    lazyPage('sources/runs', () => import('../modules/sources/validation-runs/RunsPage'), 'RunsPage'),
+    lazyPage('sources/runs/:runId', () => import('../modules/sources/validation-runs/RunsPage'), 'RunsPage'),
     lazyPage('sources/approvals', () => import('../modules/sources/approvals/ApprovalsPage'), 'ApprovalsPage'),
     lazyPage('sources/approvals/:candidateId', () => import('../modules/sources/approvals/ApprovalsPage'), 'ApprovalsPage'),
     lazyPage('sources/:sourceId', () => import('../modules/sources/detail/SourceDetailPage'), 'SourceDetailPage'),
 
     // L5-M03 — pipeline operations
-    lazyPage('pipeline', () => import('../modules/pipeline/overview/PipelinePage'), 'PipelinePage'),
-    lazyPage('pipeline/runs', () => import('../modules/pipeline/runs/ProcessingRunsPage'), 'ProcessingRunsPage'),
-    lazyPage('pipeline/runs/:runId', () => import('../modules/pipeline/run-detail/RunDetailPage'), 'RunDetailPage'),
-    lazyPage('pipeline/stages', () => import('../modules/pipeline/stages/StagesPage'), 'StagesPage'),
+    lazyPage('pipeline', () => import('../modules/processing/overview/PipelinePage'), 'PipelinePage'),
+    lazyPage('pipeline/runs', () => import('../modules/processing/runs/ProcessingRunsPage'), 'ProcessingRunsPage'),
+    lazyPage('pipeline/runs/:runId', () => import('../modules/processing/run-detail/RunDetailPage'), 'RunDetailPage'),
+    lazyPage('pipeline/stages', () => import('../modules/processing/stages/StagesPage'), 'StagesPage'),
     // The former M04 JSON editor and per-record output page are gone; M04 policies are read-only in
     // Policy Center and the normalization summary lives in the Run detail "Output" tab.
     redirect('pipeline/normalization', '/governance/policies?policy=m04'),
@@ -87,8 +87,8 @@ export const routes: RouteObject[] = [
     // Monitoring & governance
     lazyPage('monitoring/health', () => import('../modules/monitoring/health/HealthPage'), 'HealthPage'),
     lazyPage('monitoring/alerts', () => import('../modules/monitoring/alerts/AlertsPage'), 'AlertsPage'),
-    lazyPage('governance/policies', () => import('../modules/governance/policies/PoliciesPage'), 'PoliciesPage'),
-    lazyPage('audit', () => import('../modules/monitoring/audit/AuditPage'), 'AuditPage'),
+    lazyPage('governance/policies', () => import('../modules/administration/policies/PoliciesPage'), 'PoliciesPage'),
+    lazyPage('audit', () => import('../modules/administration/audit/AuditPage'), 'AuditPage'),
 
     // Legacy routes → new routes, kept for one release.
     redirect('dashboard', '/'),

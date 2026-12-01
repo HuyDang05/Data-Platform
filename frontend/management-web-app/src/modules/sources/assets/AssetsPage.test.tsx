@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {AssetsPage} from './AssetsPage';
-import {aggregateText, buildTree, countsOf, descendants, latestAssets, visibleKeys, type ExplorerAsset} from './assetsModel';
+import {aggregateText, buildTree, countsOf, descendants, latestAssets, visibleKeys, type ExplorerAsset} from './assets.model';
 
 const S1 = '8c1d5e07a3f24b91b6d0c45e92a7f813';
 const S2 = '2b7e90c4d1a84f36a5e8b07c63d9f142';

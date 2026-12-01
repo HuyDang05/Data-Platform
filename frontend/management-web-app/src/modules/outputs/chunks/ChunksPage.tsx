@@ -9,8 +9,8 @@ import {failureOf} from '../../../shared/api/failure';
 import {
   chunkQueries, dateText, fmt, highlight, histogram, MODES, rangeOf, ROLE_GLYPH, ROLE_LABEL, scoreText, setOf, usableModes,
   type Chunk, type ChunkedDocument, type ChunksSummary, type SearchHit, type SearchMode,
-} from './chunksModel';
-import '../../../shared/styles/processingRuns.css';
+} from './chunks.model';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import './chunks.css';
 import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';

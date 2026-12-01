@@ -7,7 +7,7 @@ Revises: l3m02_0001
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.vector_index.infrastructure.db.models import (
+from data_platform.layer3_storage.m02_vector_index.infrastructure.db.models import (
     CHUNK_VERSIONS,
     EMBEDDING_PROFILES,
     LEXICAL_TERM_WEIGHTS,

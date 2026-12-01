@@ -1,7 +1,0 @@
-{
-  "schema_version": "1.0",
-  "role": "LAYER1_PRODUCER",
-  "event_type": "layer1.source-manifest.published.v1",
-  "fixture_path": "specs/003-l1-m03-validation-discovery/contracts/examples/event-envelope-v1.json",
-  "fixture_selector": "events[event_type=layer1.source-manifest.published.v1]"
-}

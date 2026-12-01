@@ -195,7 +195,9 @@ def _graph_runtime(settings: Any) -> Any | None:
     """The Layer 3 graph when it is configured, else None (nothing to reset there)."""
     if not settings.layer3_graph_uri or not settings.layer3_graph_username:
         return None
-    from data_platform.layer3.knowledge_graph.infrastructure.neo4j.driver import Neo4jRuntime
+    from data_platform.layer3_storage.m03_knowledge_graph.infrastructure.neo4j.driver import (
+        Neo4jRuntime,
+    )
 
     return Neo4jRuntime(
         uri=settings.layer3_graph_uri,

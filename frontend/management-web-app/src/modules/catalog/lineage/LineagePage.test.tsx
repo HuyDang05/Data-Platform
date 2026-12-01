@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession, type Catalog, type LineageTrace} from '../../../shared/api';
 import {LineagePage} from './LineagePage';
-import {adjacent, defaultAnchor, layout, linksOf, mergeTraces} from './lineageModel';
+import {adjacent, defaultAnchor, layout, linksOf, mergeTraces} from './lineage.model';
 
 const node = (id: string, kind: string, over: object = {}) => ({public_id: id, kind, version: 2, checksum: 'a'.repeat(64), state: 'VERIFIED', safe_metadata: {}, catalogued: true, ...over});
 const edge = (id: string, kind: string, from: string, to: string, over: object = {}) => ({edge_id: id, kind, from_id: from, to_id: to, checksum: 'b'.repeat(64), state: 'VERIFIED', required: true, missing_reason: null, ...over});

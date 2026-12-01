@@ -11,8 +11,8 @@ import {alertFeeds} from './alertsFeeds';
 import {
   buildAlerts, byModule, donutGradient, EMPTY_HISTORY, groupByCode, hideAlert, isHidden, loadHistory, observe, resolvedRows, saveHistory, SEVERITY, severityCounts, topCodes,
   type AlertItem, type Severity,
-} from './alertsModel';
-import '../../../shared/styles/processingRuns.css';
+} from './alerts.model';
+import '../../../shared/styles/processing-runs.css';
 import './alerts.css';
 import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 import {Pager, usePaged} from '../../../shared/ui/Pager';

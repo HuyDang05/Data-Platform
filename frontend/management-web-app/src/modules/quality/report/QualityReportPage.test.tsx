@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {QualityReportPage} from './QualityReportPage';
-import {filterUnits, sortUnits, summaryRows, type QualityReport, type QualityUnit} from './reportModel';
+import {filterUnits, sortUnits, summaryRows, type QualityReport, type QualityUnit} from './report.model';
 
 const RULES = [
   {rule_id: 'QR-003', name: 'EVIDENCE_RESOLVABLE', dimension: 'EVIDENCE', blocking: true, waiver_policy: 'NEVER_WAIVE', weight: 8, scope: 'ARTIFACT', description: ''},

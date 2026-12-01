@@ -10,13 +10,13 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
-import {CONNECTOR_LABELS, publication, runAcceptedSchema} from '../sourcesModel';
+import {CONNECTOR_LABELS, publication, runAcceptedSchema} from '../list/list.model';
 import {
   assetCounts, CONFIG_STATUS, configLines, defaultExpanded, detailQueries, diffLines, durationText, ELIGIBILITY,
   ELIGIBILITY_VARIANT, flatten, formatStamp, isActive, LIFECYCLE, MANIFEST_STATUS, pickLayer2Run, queuedSchema, relativeTime,
   RUN_STATE, sanitize, visibleTree, type Asset, type ConfigVersion, type ManifestItem, type RunItem, type SourceDetail,
-} from './detailModel';
-import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assetsModel';
+} from './detail.model';
+import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assets.model';
 import './detail.css';
 import {actionName} from '../../../shared/labels/platformLabels';
 import {Pager, usePaged} from '../../../shared/ui/Pager';

@@ -7,18 +7,18 @@ The runtime is a modular monolith with these owners (see
 
 - `shared`: stable value types, contracts and observability utilities;
 - `foundation`: executable configuration, health, migration, audit and smoke diagnostics;
-- `layer1`: implemented module slices with capability-gated composition; MongoDB Atlas and Google
+- `layer1_integration`: implemented module slices with capability-gated composition; MongoDB Atlas and Google
   Drive (development/test, or explicit activation) are executable; CP03-v2 live acceptance is NOT PASS;
-- `layer2`: eight business owners M01-M08 plus the shared `publication` package (object store,
+- `layer2_processing`: eight business owners M01-M08 plus the shared `artifact_store` package (object store,
   encryption, artifact catalog). Each owner has public contracts, domain, application,
   persistence, migrations and workers; `bootstrap.py` composes all of them in the development
-  runtime, and `layer2/runtime_executors.py` adapts M01 step commands to each owner;
-- `layer3`: four owners (curated store, vector index, knowledge graph, metadata/lineage catalog),
+  runtime, and `layer2_processing/wiring/executors/` adapts M01 step commands to each owner;
+- `layer3_storage`: four owners (curated store, vector index, knowledge graph, metadata/lineage catalog),
   each with its own schema or graph and public contracts; they pull published M08 manifests through
-  Layer 2 public readers and are composed by `layer3/runtime.py`;
-- `layer4`: eight governed-retrieval modules plus `layer4/wiring`, which composes them over Layer 3
+  Layer 2 public readers and are composed by `layer3_storage/wiring/runtime.py`;
+- `layer4_access`: eight governed-retrieval modules plus `layer4_access/wiring`, which composes them over Layer 3
   public read ports; business ingress is opt-in;
-- `layer5`: browser-safe management gateway plus React/Vite application; no production frontend
+- `layer5_management`: browser-safe management gateway plus React/Vite application; no production frontend
   cutover has been approved. Frontend modules under `src/modules/<area>` must not import each other
   (ESLint `no-restricted-imports`); shared code lives in `src/shared`.
 
@@ -33,7 +33,7 @@ The runtime is a modular monolith with these owners (see
    cutover remain fail-closed until approved Layer 1 checkpoints.
 7. New code follows module slices, not historical feature-number slices.
 8. A DRAFT contract is not executable, published or backward-compatibility baseline.
-9. Layer 2 may import only `data_platform.layer1.contracts.*`; Layer 1 domain, application,
+9. Layer 2 may import only `data_platform.layer1_integration.contracts.*`; Layer 1 domain, application,
    repository, ORM, infrastructure and management-runtime imports are forbidden.
 10. Layer 2 must not query Layer 1 tables or UI projections. Missing data is fixed and versioned at
     the Layer 1 owner; a cross-owner SQL join is not a compatibility adapter.
@@ -43,7 +43,7 @@ The runtime is a modular monolith with these owners (see
     composition.
 13. `foundation` and `shared` remain independent of Layer 2. `bootstrap.py` mounts a Layer 2
     owner only through its capability gate and module composition.
-14. Composition-level readers that span several owners (for example `layer2/quality_inputs.py`,
+14. Composition-level readers that span several owners (for example `layer2_processing/wiring/quality_inputs.py`,
     the M08 input reader) live outside every module and use only the owners' public readers.
 
 ## Layer 2 ownership and order
@@ -75,7 +75,7 @@ Architecture rules are executable in `scripts/check_architecture.py` and
 
 ## Wave 4 durability seam
 
-`layer2/publication` is shared Layer 2 application/infrastructure, not a ninth business owner.
+`layer2_processing/artifact_store` is shared Layer 2 application/infrastructure, not a ninth business owner.
 Business modules depend on injected ports/composition and do not call PostgreSQL or S3 directly.
 V2 artifact contracts extend V1 additively. PostgreSQL owns safe catalog/outbox metadata; encrypted
 content lives in an injected object store. Production-like composition rejects local storage,

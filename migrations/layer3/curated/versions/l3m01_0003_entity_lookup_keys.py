@@ -16,7 +16,7 @@ Revises: l3m01_0002
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.curated_store.infrastructure.db.models import (
+from data_platform.layer3_storage.m01_curated_store.infrastructure.db.models import (
     MEMBER_OUTPUT_REFS,
     RECORD_LOOKUP_KEYS,
     Base,

@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Icon} from '../../../shared/ui/Icon';
-import {highlight, snippet, type DocumentGroup, type DocumentHit, type Segment} from './answerModel';
+import {highlight, snippet, type DocumentGroup, type DocumentHit, type Segment} from './answer.model';
 import {CodeChip, type AnswerActions} from './DossierView';
 import {PROVIDER_LABEL} from './OriginLine';
 import {originKey, useOrigins} from './useOrigins';

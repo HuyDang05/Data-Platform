@@ -5,7 +5,7 @@
 > "Layer 2 …" ở mục cũ đã bị xóa (§36, §40). Trạng thái kiểm chứng trên hệ thống thật: §37–§39a.
 > Tổng quan thiết kế: [README.md](README.md).
 
-Tài liệu được đối chiếu với code ở `src/data_platform/layer5/management_gateway/` và đã chạy thử với dữ liệu thật.
+Tài liệu được đối chiếu với code ở `src/data_platform/layer5_management/m01_management_gateway/` và đã chạy thử với dữ liệu thật.
 
 ## 1. Lớp gọi API dùng chung (`frontend/management-web-app/src/shared/api/`)
 

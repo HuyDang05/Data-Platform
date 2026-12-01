@@ -7,14 +7,14 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
-import {dimensionLabel, GATE_META, ruleTitle} from '../dashboard/qualityModel';
+import {dimensionLabel, GATE_META, ruleTitle} from '../dashboard/dashboard.model';
 import {failureOf} from '../../../shared/api/failure';
 import {
   filterUnits, fmt, GATE_FILTERS, measureText, pct, reportQueries, runRuleCount, semanticTotal, sortUnits, STATUS_META, SUMMARY_COLUMNS, summaryRows, unitKindLabel, unitName, when,
   type QualityReport, type QualityUnit, type RuleOutcome,
-} from './reportModel';
+} from './report.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import '../../../shared/styles/semantics.css';

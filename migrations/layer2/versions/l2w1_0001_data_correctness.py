@@ -18,7 +18,7 @@ SCHEMA = "layer2_processing"
 
 
 def upgrade() -> None:
-    from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import (
+    from data_platform.layer2_processing.m02_ingestion.infrastructure.db.models import (
         CollectionPageRow,
         CollectionRootRow,
     )

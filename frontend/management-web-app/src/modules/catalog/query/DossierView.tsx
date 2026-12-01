@@ -1,5 +1,5 @@
 import {Icon} from '../../../shared/ui/Icon';
-import type {BusinessCode, Dossier, Kind} from './answerModel';
+import type {BusinessCode, Dossier, Kind} from './answer.model';
 import {originKey, useOrigins, type ArtifactRef} from './useOrigins';
 import {OriginLine} from './OriginLine';
 

@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {ManifestPage} from './ManifestPage';
-import {filterEntries, projection, sankey, sealRows, sizeText, type Manifest} from './manifestModel';
+import {filterEntries, projection, sankey, sealRows, sizeText, type Manifest} from './manifest.model';
 
 const entry = (lid: string, asset: string) => ({logical_id: lid, artifact_id: 'a'.repeat(32), version: 2, checksum: 'f'.repeat(64), producer_module: 'L2-M04', size: 3072, source: asset ? [{asset_id: 'as1', display_name: asset}] : []});
 const MANIFEST = {

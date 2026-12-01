@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Icon} from '../../../shared/ui/Icon';
-import type {Dossier, RelationGroup} from './answerModel';
+import type {Dossier, RelationGroup} from './answer.model';
 import {DossierView, type AnswerActions} from './DossierView';
 import {RelationGraphView} from './RelationGraphView';
 import type {RelationGraph} from './resultView';

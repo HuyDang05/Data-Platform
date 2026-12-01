@@ -13,9 +13,9 @@ import {
   decideItem, decidePair, ERROR_VI, fmt, highlightQuote, isMerge, isPending, ITEM_STATE, itemLabel, itemOpen, itemTitle, matchedLabel, monogram, PAIR_STATUS, pairHeading, pairTitle, pctBp, quoteOf,
   reasonText, reconcileItem, REASON_VI, reviewQueries, roleLabel, searchItems, searchPairs, sideTitle, STALE_CODES, STATUS_TONE, STATUS_VI, timeText, valueJson, valueShort,
   type Queue, type ReviewItem, type ReviewPair,
-} from './reviewModel';
+} from './review.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import './review.css';

@@ -11,10 +11,10 @@ describe('frontend foundation', () => {
   it('uses current Ant Design props and declares a favicon', () => {
     const files = [
       'src/app/shell/AppShell.tsx',
-      'src/modules/connectors/ConnectorCatalogPage.tsx',
+      'src/modules/sources/connectors/ConnectorCatalogPage.tsx',
       'src/modules/sources/wizard/SourceNewPage.tsx',
       'src/modules/sources/detail/SourceDetailPage.tsx',
-      'src/modules/sources/SourceListPage.tsx',
+      'src/modules/sources/list/SourceListPage.tsx',
     ].map((path) => readFileSync(resolve(path), 'utf8')).join('\n');
     expect(files).not.toMatch(/<Space[^>]*\bdirection=/);
     expect(files).not.toMatch(/<Alert[^>]*\bmessage=/);

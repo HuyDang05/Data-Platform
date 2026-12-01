@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {CatalogPage} from './CatalogPage';
-import {groupSlices, groupTotal, history, layer3Chip, type ManifestBreakdown} from './catalogModel';
+import {groupSlices, groupTotal, history, layer3Chip, type ManifestBreakdown} from './overview.model';
 
 const version = (id: string, v: number, over: object = {}) => ({manifest_id: id, version: v, lifecycle: 'PUBLISHED', completeness: 'COMPLETE', report_id: 'rep-' + id + '-0000aaaa', run_id: 'r', gate: 'PASS', content_score_bp: 9620, evaluated_at: `2026-11-2${v}T03:36:00Z`, entries: 100, omissions: 0, manifest_stats: {}, ...over});
 const SCOPES = [

@@ -8,12 +8,12 @@ import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
-import {CONNECTOR_LABELS, sourceListQuery} from '../sourcesModel';
+import {CONNECTOR_LABELS, sourceListQuery} from '../list/list.model';
 import {
   aggregateText, ancestorsOf, assetQueries, assetSubtitle, assetTitle, buildTree, CHANGE_LABEL, countsOf, descendants, ELIG_COLOR, ELIG_ORDER, ELIGIBILITY,
   ELIGIBILITY_OPTIONS, ELIGIBILITY_VARIANT, flatten, formatBytes, formatStamp, KIND_LABEL, latestAssets, reasonText, sanitize, treeRows, visibleKeys,
   type ExplorerAsset, type Tree, type TreeEntry,
-} from './assetsModel';
+} from './assets.model';
 import './assets.css';
 import {Pager, usePaged} from '../../../shared/ui/Pager';
 

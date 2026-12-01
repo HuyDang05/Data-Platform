@@ -7,7 +7,10 @@ Revises: None
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.vector_index.infrastructure.db.models import CORE_TABLES, metadata
+from data_platform.layer3_storage.m02_vector_index.infrastructure.db.models import (
+    CORE_TABLES,
+    metadata,
+)
 
 revision = "l3m02_0001"
 down_revision = None

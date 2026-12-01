@@ -7,16 +7,16 @@ import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {AnswerView} from './AnswerView';
-import type {Kind} from './answerModel';
+import type {Kind} from './answer.model';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {failureOf} from '../../../shared/api/failure';
 import {
   buildRequest, clamp, DEADLINE_SECONDS, EMPTY_FORM, errorDef, isStructured, KINDS, MAX_FILTERS, MAX_HISTORY, mergePages, OPERATORS, pinsFor, QUERY_MODES,
   responseSchema, seconds, validateForm, type FilterRow, type HistoryItem, type KnowledgeResponse, type QueryForm, type QueryMode,
-} from './queryModel';
+} from './query.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/semantics.css';
 import './query.css';

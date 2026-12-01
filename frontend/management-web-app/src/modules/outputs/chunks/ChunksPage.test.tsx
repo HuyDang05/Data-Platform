@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {ChunksPage} from './ChunksPage';
-import {highlight, histogram, rangeOf, setOf, usableModes, type ChunksSummary} from './chunksModel';
+import {highlight, histogram, rangeOf, setOf, usableModes, type ChunksSummary} from './chunks.model';
 
 const LEX = {embedding_set_id: 'e1', representation: 'SPARSE_BM25', dimension: 0, vector_count: 391, terms: 8214, sealed_at: '2026-11-24T03:58:12Z'};
 const DENSE = {embedding_set_id: 'e2', representation: 'DENSE_FLOAT32_L2', dimension: 1024, vector_count: 391, profile_fingerprint: 'sha256:7c04', sealed_at: '2026-11-24T04:02:40Z'};

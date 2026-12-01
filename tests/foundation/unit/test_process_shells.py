@@ -20,11 +20,11 @@ from data_platform.foundation.infrastructure.queue.celery_app import (
     FOUNDATION_QUEUE,
     create_celery_app,
 )
-from data_platform.layer2.composition import ModuleReadiness
-from data_platform.layer2.processing_workflow.public.v1 import (
+from data_platform.layer2_processing.m01_processing_workflow.public.v1 import (
     ProcessingStepCommandV1,
     ProcessingStepStatusV1,
 )
+from data_platform.layer2_processing.wiring.composition import ModuleReadiness
 from data_platform.shared.kernel.build import ApplicationBuild
 from data_platform.shared.kernel.clock import FixedClock
 
@@ -150,7 +150,7 @@ def test_real_composition_root_registers_extended_workers_only_when_all_ready(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        "data_platform.layer2_processing.m05_entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
     )
     values = _settings(tmp_path).model_dump()
@@ -203,7 +203,7 @@ def test_partial_extended_composition_keeps_legacy_workers_and_reports_not_ready
 ) -> None:
     """An injected M07 runs with the default M06 (M01-M07), never the full M08 policy."""
     monkeypatch.setattr(
-        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        "data_platform.layer2_processing.m05_entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
     )
     values = _settings(tmp_path).model_dump()
@@ -249,7 +249,7 @@ def test_default_m06_m07_m08_activate_the_manual_m01_m08_policy(
 ) -> None:
     """RULE_ONLY M06, LEXICAL M07 and the thesis M08 gate compose the manual M01-M08 policy."""
     monkeypatch.setattr(
-        "data_platform.layer2.entity_resolution.composition.seed_development_resolution_catalog",
+        "data_platform.layer2_processing.m05_entity_resolution.composition.seed_development_resolution_catalog",
         lambda *_args, **_kwargs: None,
     )
     values = _settings(tmp_path).model_dump()

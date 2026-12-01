@@ -1,5 +1,5 @@
 import {Icon} from '../../../shared/ui/Icon';
-import type {Dossier, TrailGroup} from './answerModel';
+import type {Dossier, TrailGroup} from './answer.model';
 import {DossierView, type AnswerActions} from './DossierView';
 import {LIFECYCLE_LABEL, PRODUCER_LABEL, PROVIDER_LABEL} from './OriginLine';
 import {originKey, useOrigins, type ArtifactRef, type Origin} from './useOrigins';

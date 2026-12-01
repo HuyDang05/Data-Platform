@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {QualityPage} from './QualityPage';
-import {crossSourcePending, dimensionAverages, gauge, latestPerRun, processorTotals, ruleMatrix, type QualityReportDetail, type QualityRule, type ReportRow} from './qualityModel';
+import {crossSourcePending, dimensionAverages, gauge, latestPerRun, processorTotals, ruleMatrix, type QualityReportDetail, type QualityRule, type ReportRow} from './dashboard.model';
 
 const RULES = [
   {rule_id: 'QR-001', name: 'SCHEMA_VALID', dimension: 'STRUCTURE', blocking: true, waiver_policy: 'NEVER_WAIVE', weight: 8, scope: 'ARTIFACT', description: 'Mọi artifact đúng schema.'},

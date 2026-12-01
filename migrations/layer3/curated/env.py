@@ -9,7 +9,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer3.curated_store.infrastructure.db.models import Base
+from data_platform.layer3_storage.m01_curated_store.infrastructure.db.models import Base
 
 LAYER3_SCHEMA = "layer3_curated"
 VERSION_TABLE = "alembic_version_l3_m01"

@@ -10,8 +10,8 @@ import {failureOf, type CardFailure} from '../../../shared/api/failure';
 import {
   appendSamples, CHECK_LABEL, checkOk, EMPTY_SAMPLES, healthQueries, INFRA, lagText, OVERALL, overallWhy, READINESS_VARIANT, sparkPoints, SPARK, STATE_LABEL,
   type Samples,
-} from './healthModel';
-import '../../../shared/styles/processingRuns.css';
+} from './health.model';
+import '../../../shared/styles/processing-runs.css';
 import './health.css';
 import {humanize, platformName} from '../../../shared/labels/platformLabels';
 import {statusLabel} from '../../../shared/status/statusMap';

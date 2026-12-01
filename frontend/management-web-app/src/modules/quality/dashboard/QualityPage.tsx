@@ -10,8 +10,8 @@ import {failureOf} from '../../../shared/api/failure';
 import {
   crossSourcePending, dimensionAverages, dimensionLabel, fmt, gauge, GATE_META, GATES, latestPerRun, MAX_RUNS, monogram, pct, processorTotals, qualityQueries, RULE_STATUSES, ruleMatrix, ruleTitle, ruleTotals, runName, unitsText, when,
   type QualityReportDetail, type QualityRule, type ReportRow,
-} from './qualityModel';
-import '../../../shared/styles/processingRuns.css';
+} from './dashboard.model';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import {Pager, usePaged} from '../../../shared/ui/Pager';

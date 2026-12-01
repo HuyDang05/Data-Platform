@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from alembic import op
 from sqlalchemy import text
 
-from data_platform.layer3.metadata_lineage.infrastructure.db.models import (
+from data_platform.layer3_storage.m04_metadata_lineage.infrastructure.db.models import (
     JOB_REFERENCES,
     REFERENCE_RECEIPTS,
 )

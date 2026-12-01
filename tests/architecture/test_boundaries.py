@@ -9,8 +9,8 @@ import pytest
 from scripts.check_architecture import check_file, check_paths
 
 from data_platform.foundation import contracts as foundation_contracts
-from data_platform.layer1 import contracts as layer1_contracts
-from data_platform.layer2 import contracts as layer2_contracts
+from data_platform.layer1_integration import contracts as layer1_contracts
+from data_platform.layer2_processing import contracts as layer2_contracts
 from data_platform.shared import contracts as shared_contracts
 
 FIXTURES = Path("tests/architecture/fixtures")
@@ -37,7 +37,7 @@ def test_cross_layer_internal_fixture_is_rejected() -> None:
     assert [(item.rule, item.evidence) for item in violations] == [
         (
             "ARCH004_CROSS_LAYER_INTERNAL_IMPORT",
-            "data_platform.layer1.infrastructure.repositories",
+            "data_platform.layer1_integration.infrastructure.repositories",
         )
     ]
 
@@ -49,24 +49,24 @@ def test_public_contract_fixture_is_allowed() -> None:
 
 @pytest.mark.architecture
 def test_layer1_has_a_gated_production_composition() -> None:
-    root = Path("src/data_platform/layer1")
-    composition = (root / "composition.py").read_text(encoding="utf-8")
+    root = Path("src/data_platform/layer1_integration")
+    composition = (root / "wiring" / "composition.py").read_text(encoding="utf-8")
     assert "build_layer1_composition" in composition
     assert "DemoManagementService" not in composition
 
 
 @pytest.mark.architecture
 def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
-    root = Path("src/data_platform/layer2")
+    root = Path("src/data_platform/layer2_processing")
     modules = {
-        "processing_workflow",
-        "database_api_mcp_ingestion",
-        "document_extraction",
-        "cleaning_normalization",
-        "entity_resolution",
-        "semantic_enrichment",
-        "chunking_embedding",
-        "quality_review",
+        "m01_processing_workflow",
+        "m02_ingestion",
+        "m03_document_extraction",
+        "m04_cleaning_normalization",
+        "m05_entity_resolution",
+        "m06_semantic_enrichment",
+        "m07_chunking_embedding",
+        "m08_quality_review",
     }
     assert {item.name for item in root.iterdir() if (item / "domain").is_dir()} == modules
     for module in modules:
@@ -82,14 +82,14 @@ def test_layer2_foundation_has_exactly_eight_ownership_modules() -> None:
             ".infrastructure",
             ".public",
         ):
-            package = import_module(f"data_platform.layer2.{module}{area}")
+            package = import_module(f"data_platform.layer2_processing.{module}{area}")
             if module not in {
-                "processing_workflow",
-                "database_api_mcp_ingestion",
-                "document_extraction",
-                "cleaning_normalization",
-                "entity_resolution",
-                "chunking_embedding",
+                "m01_processing_workflow",
+                "m02_ingestion",
+                "m03_document_extraction",
+                "m04_cleaning_normalization",
+                "m05_entity_resolution",
+                "m07_chunking_embedding",
             }:
                 assert package.__all__ == ()
 
@@ -112,13 +112,13 @@ def test_layer2_dependency_direction_and_module_internals_are_enforced() -> None
     assert [(item.rule, item.evidence) for item in reverse] == [
         (
             "ARCH016_LAYER2_DEPENDENCY_DIRECTION",
-            "data_platform.layer2.database_api_mcp_ingestion.infrastructure",
+            "data_platform.layer2_processing.m02_ingestion.infrastructure",
         )
     ]
     assert [(item.rule, item.evidence) for item in internal] == [
         (
             "ARCH015_LAYER2_MODULE_INTERNAL_IMPORT",
-            "data_platform.layer2.document_extraction.domain",
+            "data_platform.layer2_processing.m03_document_extraction.domain",
         )
     ]
     assert allowed == ()
@@ -126,7 +126,7 @@ def test_layer2_dependency_direction_and_module_internals_are_enforced() -> None
 
 @pytest.mark.architecture
 def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() -> None:
-    root = Path("src/data_platform/layer2/cleaning_normalization")
+    root = Path("src/data_platform/layer2_processing/m04_cleaning_normalization")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
     application = "\n".join(
         path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
@@ -138,12 +138,20 @@ def test_cleaning_normalization_domain_is_framework_free_and_runtime_closed() ->
     assert all(name not in domain.lower() for name in ("openai", "llm", "entity_resolution"))
 
 
+def _composition_root_source() -> str:
+    """The composition root: bootstrap.py and its Layer 2 builder."""
+    return "".join(
+        Path(f"src/data_platform/{name}.py").read_text(encoding="utf-8")
+        for name in ("bootstrap", "bootstrap_layer2")
+    )
+
+
 @pytest.mark.architecture
 def test_bootstrap_mounts_reviewed_layer1_and_gateway_without_demo() -> None:
-    source = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
+    source = _composition_root_source()
 
-    assert "data_platform.layer1.composition" in source
-    assert "data_platform.layer5.management_gateway" in source
+    assert "data_platform.layer1_integration.wiring.composition" in source
+    assert "data_platform.layer5_management.m01_management_gateway" in source
     assert "data_platform.demo" not in source
     assert "enable_layer2_runtime" in source
     assert "_build_layer2_runtime" in source
@@ -214,7 +222,7 @@ def test_manifest_publication_has_one_active_event_name() -> None:
 
 @pytest.mark.architecture
 def test_m08_domain_is_framework_free_and_owner_access_uses_public_contracts() -> None:
-    root = Path("src/data_platform/layer2/quality_review")
+    root = Path("src/data_platform/layer2_processing/m08_quality_review")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
     owners = (root / "infrastructure/adapters/owners.py").read_text(encoding="utf-8")
     assert all(name not in domain for name in ("fastapi", "sqlalchemy", "pymongo", "celery"))
@@ -223,21 +231,20 @@ def test_m08_domain_is_framework_free_and_owner_access_uses_public_contracts() -
 
 @pytest.mark.architecture
 def test_m01_has_no_provider_reader_or_layer1_internal_dependency() -> None:
-    root = Path("src/data_platform/layer2/processing_workflow")
+    root = Path("src/data_platform/layer2_processing/m01_processing_workflow")
     sources = "\n".join(path.read_text(encoding="utf-8") for path in root.rglob("*.py"))
     assert "PublishedAssetReaderV1" not in sources
     assert "pymongo" not in sources
     assert "googleapiclient" not in sources
-    assert "data_platform.layer1.contracts.v1" in sources
-    assert "data_platform.layer1.source_registry" not in sources
-    assert "data_platform.layer1.validation_discovery" not in sources
-    bootstrap = Path("src/data_platform/bootstrap.py").read_text(encoding="utf-8")
-    assert "enable_layer2_runtime" in bootstrap
+    assert "data_platform.layer1_integration.contracts.v1" in sources
+    assert "data_platform.layer1_integration.m01_source_registry" not in sources
+    assert "data_platform.layer1_integration.m03_validation_discovery" not in sources
+    assert "enable_layer2_runtime" in _composition_root_source()
 
 
 @pytest.mark.architecture
 def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
-    root = Path("src/data_platform/layer2/database_api_mcp_ingestion")
+    root = Path("src/data_platform/layer2_processing/m02_ingestion")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").rglob("*.py"))
     application = "\n".join(
         path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")
@@ -251,14 +258,14 @@ def test_m02_dependency_direction_provider_and_storage_boundaries() -> None:
         assert prohibited not in application
     assert "pymongo" not in infrastructure
     assert "from bson" in infrastructure
-    assert "data_platform.layer1.contracts.v1" in infrastructure
-    assert "data_platform.layer1.source_registry" not in infrastructure
+    assert "data_platform.layer1_integration.contracts.v1" in infrastructure
+    assert "data_platform.layer1_integration.m01_source_registry" not in infrastructure
     assert "Layer3ArtifactPortV1" not in (domain + application + infrastructure)
 
 
 @pytest.mark.architecture
 def test_document_extraction_domain_and_public_boundary_are_framework_free() -> None:
-    root = Path("src/data_platform/layer2/document_extraction")
+    root = Path("src/data_platform/layer2_processing/m03_document_extraction")
     domain_and_public = list((root / "domain").glob("*.py")) + list((root / "public").rglob("*.py"))
     forbidden = (
         "import sqlalchemy",
@@ -286,7 +293,7 @@ def test_document_extraction_domain_and_public_boundary_are_framework_free() -> 
 
 @pytest.mark.architecture
 def test_m07_domain_owner_and_vector_index_boundaries() -> None:
-    root = Path("src/data_platform/layer2/chunking_embedding")
+    root = Path("src/data_platform/layer2_processing/m07_chunking_embedding")
     domain = "\n".join(path.read_text(encoding="utf-8") for path in (root / "domain").glob("*.py"))
     application = "\n".join(
         path.read_text(encoding="utf-8") for path in (root / "application").rglob("*.py")

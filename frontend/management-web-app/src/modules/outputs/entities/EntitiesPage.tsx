@@ -9,9 +9,9 @@ import {failureOf} from '../../../shared/api/failure';
 import {
   buildPercent, entityQueries, FACETS, fmt, monogram, NO_FILTERS, RELATION_LABEL, readyState, relationText, sizeHistogram, sortedCounts, sum, TYPE_META, TYPE_ORDER, typeLabel, ZONES,
   type EntityCard, type EntityFilters,
-} from './entitiesModel';
+} from './entities.model';
 import {reasonLabel} from '../../../shared/labels/entityLabels';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import {Pager} from '../../../shared/ui/Pager';
 

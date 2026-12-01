@@ -10,11 +10,11 @@ OpenAPI, examples) live under `specs/<module>/contracts/`, next to the module's 
 | Layer | Package | Responsibility | State |
 | --- | --- | --- | --- |
 | Foundation / shared | `foundation`, `shared` | configuration, health, migrations, audit, value types | executable |
-| Layer 1 — Integration & Connector | `layer1` | source registry, connector adapters, validation and metadata discovery, candidate review, source manifest publication | implemented, capability-gated; MongoDB Atlas and Google Drive executable |
-| Layer 2 — Processing | `layer2` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
-| Layer 3 — Storage | `layer3` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | all four implemented; each opt-in by setting; real development runs |
-| Layer 4 — Knowledge Access | `layer4` | M01 unified access, M02 retrieval planner, M03-M06 retrievers, M07 context/evidence composer, M08 access policy, `wiring/` | implemented; opt-in; REST `/api/knowledge/v1`; real lanes run |
-| Layer 5 — Management | `layer5`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), 30 screens |
+| Layer 1 — Integration & Connector | `layer1_integration` | source registry, connector adapters, validation and metadata discovery, candidate review, source manifest publication | implemented, capability-gated; MongoDB Atlas and Google Drive executable |
+| Layer 2 — Processing | `layer2_processing` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
+| Layer 3 — Storage | `layer3_storage` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | all four implemented; each opt-in by setting; real development runs |
+| Layer 4 — Knowledge Access | `layer4_access` | M01 unified access, M02 retrieval planner, M03-M06 retrievers, M07 context/evidence composer, M08 access policy, `wiring/` | implemented; opt-in; REST `/api/knowledge/v1`; real lanes run |
+| Layer 5 — Management | `layer5_management`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), 30 screens |
 
 The runtime is a modular monolith: one API process, Celery workers on Redis, one PostgreSQL
 operational database (Supabase in the development setup) and an encrypted object store for content.
@@ -89,11 +89,11 @@ status; M01 dispatches the next ready steps.
 ### Quality gate and publication (M08)
 
 M08 runs once per run behind a manual gate. It reads every module's public output for the run
-(`layer2/quality_inputs.py`), evaluates 18 deterministic rules per unit (one document or one record
+(`layer2_processing/wiring/quality_inputs.py`), evaluates 18 deterministic rules per unit (one document or one record
 collection), sends M06 results that need a person to the review queue, and publishes an immutable
 manifest of exact owner references (`COMPLETE` or `PARTIAL` with omission reasons). Human decisions
 (APPROVE/REJECT) are applied by M06 as new versions; re-running M08 publishes them in the next
-manifest version. Details: `src/data_platform/layer2/quality_review/README.md`.
+manifest version. Details: `src/data_platform/layer2_processing/m08_quality_review/README.md`.
 
 ## 4. Manual gates and run modes
 
@@ -150,7 +150,7 @@ Supabase it routes runtime processes to the transaction pooler and gives the API
 client pool (8 + 8).
 
 The API keeps short-lived read caches for the heavy Layer 2 projections (`read_cache.py`,
-`run_read_cache.py`, `derived_cache.py` in `layer5/management_gateway/`: 3 s fresh, up to 30 s
+`run_read_cache.py`, `derived_cache.py` in `layer5_management/m01_management_gateway/caching/`: 3 s fresh, up to 30 s
 stale-while-revalidate, cleared by any management write, immutable derived data persisted under
 `.runtime/layer2/l5-derived/`) and warms them in a background thread at startup. Rule for new read
 views: never call another layer while holding a unit of work, because the layers share one
@@ -167,7 +167,7 @@ on 2026-12-01; their `w4_*` tables remain in the migration chain.
 Layer 3 **pulls by M08 manifest** and keeps **outputs only** (no raw copy; there is no raw or
 object-store module in Layer 3). L3-M04 registers the published manifest, routes its groups, verifies
 each store's durable effect, records receipts and lineage and advances the completed head. Routing
-(`layer3/metadata_lineage/domain/routing.py`):
+(`layer3_storage/m04_metadata_lineage/domain/routing.py`):
 
 | M08 group | Stores |
 | --- | --- |
@@ -192,7 +192,7 @@ figures yet (the fields exist and stay null).
 
 ## 7. Layer 4 and Layer 5
 
-**Layer 4** serves governed retrieval. `layer4/wiring/` composes the L4-M01 ports over the real
+**Layer 4** serves governed retrieval. `layer4_access/wiring/` composes the L4-M01 ports over the real
 M02-M08 modules and Layer 3 reads: a deterministic Vietnamese question reader (no model, no network;
 intent ENTITY / RELATIONSHIP / PROVENANCE / TEXT plus at most one identity), the planner, structured,
 lexical + dense, graph and lineage retrievers, the evidence composer and the file-based access policy

@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {ProfilePage} from './ProfilePage';
-import {artifactText, egoNodes, groupHits, hitPath, provenanceOf, type EntityDetail} from './profileModel';
+import {artifactText, egoNodes, groupHits, hitPath, provenanceOf, type EntityDetail} from './profile.model';
 
 const card = (id: string, title: string, type = 'ORDER', over: object = {}) => ({entity_id: id, entity_type: type, title, subtitle: null, member_count: 1, sources: ['Mongo-Commerce'], assets: ['orders'], in_review: false, version: 1, ...over});
 const ENTITY = {

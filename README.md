@@ -231,27 +231,67 @@ Exact pins are in [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) and
 
 ## 4. Repository structure
 
+The layers are the spine of the system and their folders read in pipeline order. Inside a layer,
+`mNN_*` is processing module N (the same number as in the console, the specifications and the tests);
+`wiring/` holds the code that connects modules, and `contracts/` the versioned public contracts.
+
 ```text
 .
 ├── src/data_platform/
-│   ├── bootstrap.py              # composition root; roles: api | worker | scheduler | migrate | migrate-layer3 | migration-status
-│   ├── foundation/               # configuration, health, migration runner, audit, API app factory
-│   ├── shared/                   # stable kernel, shared contracts, observability
-│   ├── layer1/                   # source registry, connector adapters, validation & discovery, publication
-│   ├── layer2/                   # M01–M08 processing modules, object store, publication
-│   ├── layer3/                   # curated_store, vector_index, knowledge_graph, metadata_lineage
-│   ├── layer4/                   # unified_access, retrieval_planner, *_retriever, evidence composer, access_policy, wiring
-│   └── layer5/management_gateway/   # browser-safe FastAPI gateway (/api/management/v1)
-├── frontend/management-web-app/  # React Control Plane (screens in src/modules/, shared code in src/shared/)
-├── migrations/                   # Alembic chains (one alembic-*.ini per chain) and Neo4j graph migrations
-├── config/layer4/                # Layer 4 access policy (purposes, grants, masking obligations)
-├── scripts/                      # developer and operations entry points (see §6.3)
-├── tests/                        # tests/<foundation|layer1..5|architecture>/<unit|contract|integration|security|e2e|…>
-├── docs/                         # architecture, runbooks, UI design, version matrix, ADRs
-├── specs/                        # per-module as-built specifications (Vietnamese) and public contracts
-├── .env.example                  # documented configuration template (no secrets)
-└── pyproject.toml / uv.lock      # Python project and locked dependencies
+│   ├── bootstrap.py                  # composition root: api | worker | scheduler | migrate …
+│   ├── bootstrap_layer2.py           #   Layer 2 part of the composition root
+│   ├── layer1_integration/           # SOURCES
+│   │   ├── m01_source_registry/
+│   │   ├── m02_connector_adapters/
+│   │   └── m03_validation_discovery/ #   publishes the source manifest
+│   ├── layer2_processing/            # PROCESSING (M01 orchestrates M02 → M08)
+│   │   ├── m01_processing_workflow/
+│   │   ├── m02_ingestion/            #   records
+│   │   ├── m03_document_extraction/  #   documents
+│   │   ├── m04_cleaning_normalization/
+│   │   ├── m05_entity_resolution/
+│   │   ├── m06_semantic_enrichment/
+│   │   ├── m07_chunking_embedding/
+│   │   ├── m08_quality_review/       #   quality gate → publication manifest
+│   │   ├── artifact_store/           #   encrypted content store
+│   │   └── wiring/                   #   step executors, worker registry
+│   ├── layer3_storage/               # SERVING STORES
+│   │   ├── m01_curated_store/  m02_vector_index/  m03_knowledge_graph/
+│   │   └── m04_metadata_lineage/     #   pulls manifests, coordinates the other three
+│   ├── layer4_access/                # GOVERNED RETRIEVAL
+│   │   ├── m01_unified_access/       #   the only entry point
+│   │   ├── m02_retrieval_planner/    m03…m06 retrievers
+│   │   ├── m07_context_evidence_composer/  m08_access_policy/
+│   │   └── wiring/
+│   ├── layer5_management/            # CONTROL PLANE (backend)
+│   │   └── m01_management_gateway/   #   api/ pipeline/ sources/ catalog/ knowledge/ governance/ …
+│   ├── foundation/                   # configuration, health, migrations, audit, app factory
+│   └── shared/                       # stable kernel, shared contracts, observability
+├── frontend/management-web-app/      # CONTROL PLANE (React): src/modules/<menu group>/<screen>/
+├── specs/<layer>-<module>-<name>/    # as-built specification (Vietnamese) and contracts per module
+├── tests/<layer>/<module>/<kind>/    # same tree as the source; common/ spans several modules
+├── migrations/                       # Alembic chains and Neo4j graph migrations
+├── config/layer4/                    # Layer 4 access policy
+├── scripts/                          # developer and operations entry points (see §6.3)
+├── docs/                             # architecture, runbooks, UI design, version matrix, ADRs
+├── .env.example                      # documented configuration template (no secrets)
+└── pyproject.toml / uv.lock          # Python project and locked dependencies
 ```
+
+### Naming conventions
+
+| Item | Convention | Example |
+| --- | --- | --- |
+| Layer package | `layerN_<role>` | `layer2_processing` |
+| Module package | `mNN_<name>` | `m05_entity_resolution` |
+| Inside a module | `domain/`, `application/`, `ports/`, `infrastructure/`, `public/` | |
+| Specification folder | `lN-mNN-<name>` | `specs/l2-m05-entity-resolution` |
+| Test folder | `tests/<layer>/<module>/<kind>` | `tests/layer2_processing/m05_entity_resolution/unit` |
+| Screen folder | `modules/<group>/<screen>/` | `modules/processing/stages/` |
+| Screen files | `XxxPage.tsx`, `<screen>.model.ts`, `<screen>.css` | `StagesPage.tsx`, `stages.model.ts` |
+
+Database schema names, Alembic revisions, Celery task and queue names, error codes and environment
+variables keep their original identifiers (`layer2_processing`, `layer2.m05.…`, `DATA_PLATFORM_…`).
 
 ---
 
@@ -687,10 +727,10 @@ uv run ruff check .
 uv run mypy
 uv run python scripts/check_architecture.py
 uv run python scripts/verify_contracts.py
-uv run pytest tests/layer2 --no-cov -q        # one layer, without the coverage threshold
+uv run pytest tests/layer2_processing --no-cov -q        # one layer, without the coverage threshold
 ```
 
-Tests are organized as `tests/<foundation|layer1…layer5|architecture>/<kind>/` and use the markers
+Tests are organized as `tests/<layer>/<module>/<kind>/` (plus `tests/foundation` and `tests/architecture`) and use the markers
 `unit`, `contract`, `integration`, `security`, `architecture`, `e2e` and `performance`. Architecture
 tests ([`tests/architecture/test_boundaries.py`](tests/architecture/test_boundaries.py)) enforce that:
 

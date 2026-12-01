@@ -7,7 +7,9 @@ from pathlib import Path
 
 from scripts.sync_layer4_policy_scopes import DEFAULT_POLICY, sync_scopes
 
-from data_platform.layer4.access_policy.adapters.file_policy_catalog import FilePolicyCatalog
+from data_platform.layer4_access.m08_access_policy.infrastructure.file_policy_catalog import (
+    FilePolicyCatalog,
+)
 
 
 def _policy() -> dict[str, object]:

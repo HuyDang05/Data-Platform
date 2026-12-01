@@ -9,15 +9,33 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer2.chunking_embedding.infrastructure.db.models import Base as M07Base
-from data_platform.layer2.cleaning_normalization.infrastructure.db.models import Base as M04Base
-from data_platform.layer2.database_api_mcp_ingestion.infrastructure.db.models import Base as M02Base
-from data_platform.layer2.document_extraction.infrastructure.db.models import Base as M03Base
-from data_platform.layer2.entity_resolution.infrastructure.db.models import Base as M05Base
-from data_platform.layer2.processing_workflow.infrastructure.db.models import Base as M01Base
-from data_platform.layer2.publication.infrastructure.db.models import Base as PublicationBase
-from data_platform.layer2.quality_review.infrastructure.db.models import Base as M08Base
-from data_platform.layer2.semantic_enrichment.infrastructure.db.models import Base as M06Base
+from data_platform.layer2_processing.artifact_store.infrastructure.db.models import (
+    Base as PublicationBase,
+)
+from data_platform.layer2_processing.m01_processing_workflow.infrastructure.db.models import (
+    Base as M01Base,
+)
+from data_platform.layer2_processing.m02_ingestion.infrastructure.db.models import (
+    Base as M02Base,
+)
+from data_platform.layer2_processing.m03_document_extraction.infrastructure.db.models import (
+    Base as M03Base,
+)
+from data_platform.layer2_processing.m04_cleaning_normalization.infrastructure.db.models import (
+    Base as M04Base,
+)
+from data_platform.layer2_processing.m05_entity_resolution.infrastructure.db.models import (
+    Base as M05Base,
+)
+from data_platform.layer2_processing.m06_semantic_enrichment.infrastructure.db.models import (
+    Base as M06Base,
+)
+from data_platform.layer2_processing.m07_chunking_embedding.infrastructure.db.models import (
+    Base as M07Base,
+)
+from data_platform.layer2_processing.m08_quality_review.infrastructure.db.models import (
+    Base as M08Base,
+)
 
 LAYER2_SCHEMA = "layer2_processing"
 VERSION_TABLE = "alembic_version_layer2"

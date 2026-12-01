@@ -1,4 +1,4 @@
-import type {KnowledgeResponse} from './queryModel';
+import type {KnowledgeResponse} from './query.model';
 
 /**
  * Turns a GovernedKnowledgeResponseV1 into something a person can read: results grouped by the

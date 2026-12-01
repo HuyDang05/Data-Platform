@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import {SemanticsPage} from './SemanticsPage';
-import {donutGradient, heatmap, tierSlices, topKeys, valueText, type SemanticSummary} from './semanticsModel';
+import {donutGradient, heatmap, tierSlices, topKeys, valueText, type SemanticSummary} from './semantics.model';
 
 const SUMMARY = {
   artifacts: 1553, by_kind: {SEMANTIC_METADATA: 200, ENTITY_MENTION: 508, ENRICHMENT_VALUE: 400}, by_disposition: {ACCEPTED: 1180, REVIEW_REQUIRED: 332, REJECTED: 41},

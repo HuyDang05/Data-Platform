@@ -8,9 +8,9 @@ import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
-import {assetsOf, colorOf, filterEntries, fmt, manifestQueries, projection, sankey, sealRows, shortHash, sizeText} from './manifestModel';
+import {assetsOf, colorOf, filterEntries, fmt, manifestQueries, projection, sankey, sealRows, shortHash, sizeText} from './manifest.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import './manifest.css';
@@ -18,7 +18,7 @@ import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
 import {Pager, usePaged} from '../../../shared/ui/Pager';
 import {platformName} from '../../../shared/labels/platformLabels';
 import {statusLabel} from '../../../shared/status/statusMap';
-import {GROUP_LABEL} from '../overview/catalogModel';
+import {GROUP_LABEL} from '../overview/overview.model';
 
 type Tab = 'groups' | 'omission' | 'json';
 

@@ -11,9 +11,9 @@ import {failureOf} from '../../../shared/api/failure';
 import {
   artifactKindLabel, DISP_CLASS, DISP_LABEL, DISPOSITIONS, donutGradient, fmt, heatmap, isFiltered, isObject, isRuleOnly, KIND_ORDER, NO_FILTERS, PAGE_SIZE, processorsOf, scoreText,
   readableValue, semanticKeyLabel, semanticQueries, subjectText, TIER_LABEL, tierSlices, timeText, topKeys, valueText, type ArtifactFilters, type SemanticArtifact,
-} from './semanticsModel';
+} from './semantics.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/semantics.css';
 import {Pager} from '../../../shared/ui/Pager';

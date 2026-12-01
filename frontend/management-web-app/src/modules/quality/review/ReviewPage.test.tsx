@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession, setSession} from '../../../shared/api';
 import {ReviewPage} from './ReviewPage';
-import {highlightQuote, searchItems, searchPairs, valueShort, type ReviewItem, type ReviewPair} from './reviewModel';
+import {highlightQuote, searchItems, searchPairs, valueShort, type ReviewItem, type ReviewPair} from './review.model';
 
 const entity = (id: string, title: string, type = 'CUSTOMER') => ({entity_id: id, entity_type: type, title, subtitle: null, member_count: 1, sources: [], assets: [], in_review: true, version: 2});
 const pair = (id: string, over: object = {}) => ({

@@ -146,7 +146,7 @@ def test_every_platform_engine_gets_a_bounded_connect_and_reachable_address_rout
 
 @pytest.mark.unit
 def test_catalog_runtime_builds_its_engine_with_the_given_factory() -> None:
-    from data_platform.layer3.metadata_lineage.infrastructure.db.runtime import (
+    from data_platform.layer3_storage.m04_metadata_lineage.infrastructure.db.runtime import (
         build_catalog_runtime,
     )
 

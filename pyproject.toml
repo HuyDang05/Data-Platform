@@ -100,7 +100,7 @@ branch = true
 source = ["src/data_platform"]
 # Composition root: it only assembles real services and is verified by real-service runs,
 # not by unit coverage.
-omit = ["src/data_platform/bootstrap.py"]
+omit = ["src/data_platform/bootstrap.py", "src/data_platform/bootstrap_layer2.py"]
 
 [tool.coverage.report]
 fail_under = 85
@@ -120,6 +120,10 @@ extend-exclude = [".pytest-*", ".tmp"]
 [tool.ruff.format]
 docstring-code-format = true
 line-ending = "lf"
+
+[tool.ruff.lint.pycodestyle]
+# Imports of nested packages cannot be wrapped; the formatter still wraps code at 100.
+max-line-length = 120
 
 [tool.ruff.lint]
 select = ["ANN", "ASYNC", "B", "E", "F", "I", "RUF", "S", "SIM", "UP"]

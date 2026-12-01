@@ -8,12 +8,12 @@ import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
-import {canCreate, connectorQueries, displayName, isUsable, STATUS_LABELS, type Connector} from '../../../shared/connectors/connectorsModel';
-import {runAcceptedSchema, sourceListQuery} from '../sourcesModel';
+import {canCreate, connectorQueries, displayName, isUsable, STATUS_LABELS, type Connector} from '../../../shared/connectors/connectors.model';
+import {runAcceptedSchema, sourceListQuery} from '../list/list.model';
 import {
   buildRequest, createdSourceSchema, EMPTY_FORM, errorFor, ID_TYPES, LAST_FORM_STEP, MIME_CHOICES, maskEmail, parseServiceAccount,
   STEP_NAMES, STEP_SUBS, summarize, validateStep, type ConnectorKey, type CreatedSource, type SummaryGroup, type WizardForm,
-} from './wizardModel';
+} from './wizard.model';
 import './wizard.css';
 
 const CONNECTOR_COPY: Record<ConnectorKey, string> = {

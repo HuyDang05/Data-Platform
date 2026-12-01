@@ -99,7 +99,9 @@ def upgrade() -> None:
             ["semantic_effect_key"],
             schema=SCHEMA,
         )
-    from data_platform.layer2.cleaning_normalization.infrastructure.db.models import BATCH_PAGES
+    from data_platform.layer2_processing.m04_cleaning_normalization.infrastructure.db.models import (
+        BATCH_PAGES,
+    )
 
     BATCH_PAGES.create(bind=op.get_bind(), checkfirst=True)
     for table in M05_PAYLOAD_TABLES:
@@ -107,7 +109,9 @@ def upgrade() -> None:
             table,
             sa.Column("safe_payload", sa.LargeBinary(), nullable=True),
         )
-    from data_platform.layer2.entity_resolution.infrastructure.db import models as m05_models
+    from data_platform.layer2_processing.m05_entity_resolution.infrastructure.db import (
+        models as m05_models,
+    )
 
     effects: Any = vars(m05_models)["EFFECTS"]
     batch_pages: Any = vars(m05_models)["BATCH_PAGES"]

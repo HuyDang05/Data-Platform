@@ -8,13 +8,13 @@ import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {failureOf} from '../../../shared/api/failure';
 import {layer3Summary} from '../../../shared/api/layer3Summary';
-import {catalogQueries, fmt, GATE_TONE, groupSlices, groupTotal, history, layer3Chip, monogram, scopeName, scoreText, when} from './catalogModel';
+import {catalogQueries, fmt, GATE_TONE, groupSlices, groupTotal, history, layer3Chip, monogram, scopeName, scoreText, when} from './overview.model';
 import '../../../shared/styles/controls.css';
-import '../../../shared/styles/processingRuns.css';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import '../../../shared/styles/quality.css';
 import '../../../shared/styles/semantics.css';
-import './catalog.css';
+import './overview.css';
 import {Pager, usePaged} from '../../../shared/ui/Pager';
 import {statusLabel} from '../../../shared/status/statusMap';
 

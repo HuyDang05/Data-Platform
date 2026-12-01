@@ -6,12 +6,12 @@ import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {failureOf, type CardFailure} from '../../../shared/api/failure';
-import {TYPE_META} from '../entities/entitiesModel';
+import {TYPE_META} from '../entities/entities.model';
 import {
   artifactText, conflictLabel, decidedByPerson, EGO, egoNodes, entityTypeLabel, formatValue, groupHits, hitPath, profileQueries, provenanceOf, reasonLabel, relationLabel, roleLabel, statusOf, zoneMeta,
   blockLabel, type Artifact, type EntityDetail, type Member,
-} from './profileModel';
-import '../../../shared/styles/processingRuns.css';
+} from './profile.model';
+import '../../../shared/styles/processing-runs.css';
 import '../../../shared/styles/entities.css';
 import './profile.css';
 

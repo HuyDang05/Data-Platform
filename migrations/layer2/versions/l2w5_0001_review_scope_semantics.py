@@ -24,10 +24,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    from data_platform.layer2.entity_resolution.infrastructure.db.models import (
+    from data_platform.layer2_processing.m05_entity_resolution.infrastructure.db.models import (
         Base as ResolutionBase,
     )
-    from data_platform.layer2.semantic_enrichment.infrastructure.db.models import (
+    from data_platform.layer2_processing.m06_semantic_enrichment.infrastructure.db.models import (
         Base as SemanticBase,
     )
 

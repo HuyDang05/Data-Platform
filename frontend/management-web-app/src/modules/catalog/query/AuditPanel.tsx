@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
-import {locatorText, type KnowledgeResponse} from './queryModel';
+import {locatorText, type KnowledgeResponse} from './query.model';
 import {CLAIM_LABEL, EVIDENCE_KIND, LINEAGE_LABEL, maskLabel, summary, type shortLabels} from './resultView';
 
 export type AuditTab = 'res' | 'ev' | 'cit' | 'json';

@@ -5,7 +5,7 @@ import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
 import type {Health} from '../../../shared/api/schemas';
 import {HealthPage} from './HealthPage';
-import {appendSamples, EMPTY_SAMPLES, lagText, MAX_SAMPLES, overallWhy, sparkPoints} from './healthModel';
+import {appendSamples, EMPTY_SAMPLES, lagText, MAX_SAMPLES, overallWhy, sparkPoints} from './health.model';
 
 const HEALTH = {
   schema_version: '1.0', status: 'degraded',

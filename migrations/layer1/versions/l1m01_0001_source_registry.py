@@ -10,7 +10,10 @@ from collections.abc import Sequence
 
 from alembic import op
 
-from data_platform.layer1.source_registry.infrastructure.db.models import LAYER1_SCHEMA, Base
+from data_platform.layer1_integration.m01_source_registry.infrastructure.db.models import (
+    LAYER1_SCHEMA,
+    Base,
+)
 
 revision: str = "l1m01_0001"
 down_revision: str | None = None

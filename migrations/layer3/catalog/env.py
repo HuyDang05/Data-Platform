@@ -7,7 +7,7 @@ from alembic import context
 from sqlalchemy import Connection, engine_from_config, pool, text
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer3.metadata_lineage.infrastructure.db.models import Base
+from data_platform.layer3_storage.m04_metadata_lineage.infrastructure.db.models import Base
 
 LAYER3_SCHEMA = "layer3_catalog"
 VERSION_TABLE = "alembic_version_l3_m04"

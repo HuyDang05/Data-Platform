@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession, setSession, type Layer3Status} from '../../../shared/api';
 import {StoragePage} from './StoragePage';
-import {appendSamples, capabilityOf, EMPTY_SAMPLES, kpiValue, sparkPoints, storeEntries, syncRows} from './storageModel';
+import {appendSamples, capabilityOf, EMPTY_SAMPLES, kpiValue, sparkPoints, storeEntries, syncRows} from './storage.model';
 
 const STATUS = {
   capability: 'DEGRADED', queue_depth: 3, retryable_jobs: 1, integrity_failures: 2, publish_to_receipt_lag_ms: 1800, publish_to_current_lag_ms: 4200,

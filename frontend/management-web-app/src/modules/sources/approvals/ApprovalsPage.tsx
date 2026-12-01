@@ -9,14 +9,14 @@ import {IdChip} from '../../../shared/ui/IdChip';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
 import {StatusBadge} from '../../../shared/ui/StatusBadge';
 import {shortId} from '../../../app/shell/navigation';
-import {pickLayer2Run, detailQueries} from '../detail/detailModel';
-import {sourceListQuery} from '../sourcesModel';
-import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assetsModel';
+import {pickLayer2Run, detailQueries} from '../detail/detail.model';
+import {sourceListQuery} from '../list/list.model';
+import {assetSubtitle, assetTitle, KIND_LABEL, reasonText} from '../assets/assets.model';
 import {
   approvalQueries, describeFailure, eligibilityCounts, ELIGIBILITY, ELIGIBILITY_VARIANT, formatStamp, GATE_LABEL, GATE_VARIANT, GROUPS, groupCounts,
   groupOf, isHitlPending, nextManifestVersion, receiptSchema, relativeTime, STATE_LABEL, wasClassified, candidateDetailSchema,
   type CandidateAsset, type CandidateDetail, type CandidateSummary, type GroupKey, type PublishReceipt,
-} from './approvalsModel';
+} from './approvals.model';
 import './approvals.css';
 
 type Dialog = null | 'publish' | 'reject' | 'changes';

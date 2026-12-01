@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {responseSchema} from './queryModel';
+import {responseSchema} from './query.model';
 import {fieldLabel, formatValue, groupResults, maskedByResult, nodeText, pathTitle, shortLabels, sourceCoverage, summary, warningText} from './resultView';
 
 const fact = (id: string, subject: string, predicate: string, value: unknown, extra: Record<string, unknown> = {}) => ({

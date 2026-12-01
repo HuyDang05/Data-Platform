@@ -6,7 +6,7 @@ import {isApiError} from '../../../shared/api';
 import {COMMAND_ROLES} from '../../../shared/api/session';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon} from '../../../shared/ui/Icon';
-import {fmt, publishReadiness, startPublish, type Unpublished} from './reviewModel';
+import {fmt, publishReadiness, startPublish, type Unpublished} from './review.model';
 
 /** Deciding is not publishing: says what Knowledge Query cannot see yet and runs M08 from here. */
 export function PublishPanel({decided, total, unpublished}: {decided: number; total: number; unpublished: Unpublished[] | undefined}) {

@@ -15,7 +15,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    from data_platform.layer2.quality_review.infrastructure.db.models import Base
+    from data_platform.layer2_processing.m08_quality_review.infrastructure.db.models import Base
 
     bind = op.get_bind()
     for table in Base.metadata.sorted_tables:

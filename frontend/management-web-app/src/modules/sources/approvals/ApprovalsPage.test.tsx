@@ -3,7 +3,7 @@ import {createMemoryRouter, RouterProvider} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient, Providers} from '../../../app/providers';
 import {resetSession} from '../../../shared/api';
-import {describeFailure, eligibilityCounts, groupCounts, groupOf, nextManifestVersion} from './approvalsModel';
+import {describeFailure, eligibilityCounts, groupCounts, groupOf, nextManifestVersion} from './approvals.model';
 import {ApprovalsPage} from './ApprovalsPage';
 
 const S1 = '8c1d5e07a3f24b91b6d0c45e92a7f813';

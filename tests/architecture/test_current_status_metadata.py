@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from data_platform.layer5.management_gateway.layer2_capabilities import (
+from data_platform.layer5_management.m01_management_gateway.pipeline.layer2_capabilities import (
     MODULE_NAMES,
     project_layer2_capabilities,
 )
@@ -25,8 +25,8 @@ def test_current_entry_points_do_not_repeat_superseded_skeleton_claims() -> None
         ROOT / "docs/runbooks/management-user-guide.md",
         ROOT / "docs/runbooks/local-development.md",
         ROOT / "docs/architecture/boundaries.md",
-        ROOT / "src/data_platform/layer1/README.md",
-        ROOT / "src/data_platform/layer2/__init__.py",
+        ROOT / "src/data_platform/layer1_integration/README.md",
+        ROOT / "src/data_platform/layer2_processing/__init__.py",
     )
     forbidden = (
         "No Layer 2 business runtime",

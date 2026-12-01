@@ -17,11 +17,15 @@ import sys
 import time
 
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
-from data_platform.layer2.semantic_enrichment.application.model_assist import verify_quote
-from data_platform.layer2.semantic_enrichment.infrastructure.model.gemini import (
+from data_platform.layer2_processing.m06_semantic_enrichment.application.model_assist import (
+    verify_quote,
+)
+from data_platform.layer2_processing.m06_semantic_enrichment.infrastructure.model.gemini import (
     GeminiDocumentReader,
 )
-from data_platform.layer2.semantic_enrichment.ports.model import DocumentReadingRequest
+from data_platform.layer2_processing.m06_semantic_enrichment.ports.model import (
+    DocumentReadingRequest,
+)
 
 SAMPLE = (
     "Ngày 03/09/2026, chuyên viên ngành hàng tiếp nhận hồ sơ QH-TKT-2026-000026 do",
