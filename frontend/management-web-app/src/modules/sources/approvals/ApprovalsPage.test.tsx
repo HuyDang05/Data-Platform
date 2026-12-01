@@ -42,7 +42,7 @@ const posts = (mock: ReturnType<typeof vi.fn>) => mock.mock.calls.filter(call =>
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Approvals', () => {
+describe('[TC-UI-001][FR-15] Approvals', () => {
   it('groups candidates into the four tabs with real counts', async () => {
     renderPage('/sources/approvals');
     const list = await screen.findByRole('complementary', {name: 'Candidates'});

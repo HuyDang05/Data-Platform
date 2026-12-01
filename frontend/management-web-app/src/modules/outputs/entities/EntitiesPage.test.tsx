@@ -40,7 +40,7 @@ function renderPage(over: Record<string, (url: string) => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Entities page', () => {
+describe('[TC-UI-001][FR-15] Entities page', () => {
   it('shows sources, type counts, charts and the first page of entity cards linking to the detail route', async () => {
     renderPage();
     const sources = await screen.findByRole('region', {name: 'Contributing sources'});

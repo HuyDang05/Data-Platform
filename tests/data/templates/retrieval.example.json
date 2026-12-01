@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "approved": false,
+  "snapshot": "fill",
+  "corpus_checksum": "fill",
+  "model_profile": "fill",
+  "queries": [],
+  "query_schema": {
+    "query_id": "Q01",
+    "query": "fill question",
+    "relevant_ids": [
+      "real-chunk-id"
+    ],
+    "reviewer": "fill",
+    "requests_by_mode": {
+      "A": {
+        "organization_id": "FILL_ORGANIZATION",
+        "purpose": "ANALYTICS",
+        "query_mode": "LEXICAL",
+        "text_query": "FILL_QUESTION",
+        "scope_keys": [
+          "run-lineage:FILL_ROOT_RUN_ID"
+        ],
+        "filters": [],
+        "snapshot_selector": {
+          "mode": "PINNED",
+          "pins": [
+            {
+              "scope_key": "run-lineage:FILL_ROOT_RUN_ID",
+              "manifest_id": "FILL_MANIFEST_ID",
+              "manifest_version": 1,
+              "manifest_checksum": "FILL_SHA256_64_HEX"
+            }
+          ]
+        },
+        "top_k": 10,
+        "page_size": 10
+      },
+      "B": {
+        "organization_id": "FILL_ORGANIZATION",
+        "purpose": "ANALYTICS",
+        "query_mode": "DENSE",
+        "text_query": "FILL_QUESTION",
+        "scope_keys": [
+          "run-lineage:FILL_ROOT_RUN_ID"
+        ],
+        "filters": [],
+        "snapshot_selector": {
+          "mode": "PINNED",
+          "pins": [
+            {
+              "scope_key": "run-lineage:FILL_ROOT_RUN_ID",
+              "manifest_id": "FILL_MANIFEST_ID",
+              "manifest_version": 1,
+              "manifest_checksum": "FILL_SHA256_64_HEX"
+            }
+          ]
+        },
+        "top_k": 10,
+        "page_size": 10
+      },
+      "C": {
+        "organization_id": "FILL_ORGANIZATION",
+        "purpose": "ANALYTICS",
+        "query_mode": "HYBRID",
+        "text_query": "FILL_QUESTION",
+        "scope_keys": [
+          "run-lineage:FILL_ROOT_RUN_ID"
+        ],
+        "filters": [],
+        "snapshot_selector": {
+          "mode": "PINNED",
+          "pins": [
+            {
+              "scope_key": "run-lineage:FILL_ROOT_RUN_ID",
+              "manifest_id": "FILL_MANIFEST_ID",
+              "manifest_version": 1,
+              "manifest_checksum": "FILL_SHA256_64_HEX"
+            }
+          ]
+        },
+        "top_k": 10,
+        "page_size": 10
+      }
+    }
+  }
+}

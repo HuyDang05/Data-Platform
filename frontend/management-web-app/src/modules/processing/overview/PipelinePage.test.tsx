@@ -45,7 +45,7 @@ function renderPage(overrides: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Pipeline overview page', () => {
+describe('[TC-UI-001][FR-15] Pipeline overview page', () => {
   it('draws both lanes from whole-run counts, KPIs, gates and the module table', async () => {
     renderPage();
     const diagram = await screen.findByRole('region', {name: 'Pipeline diagram'});

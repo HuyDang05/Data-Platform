@@ -19,7 +19,6 @@ from tests.layer3_storage.support.vector_index_support import (
     ORG,
     Pipeline,
     build_pipeline,
-    postgres_url,
     synthetic_documents,
 )
 
@@ -84,12 +83,3 @@ def test_a_b_parity_with_m07_and_consumer_owned_c(corpus: Pipeline, tmp_path: Pa
         )
     (tmp_path / "cp04-local-parity.json").write_text(json.dumps(report), encoding="utf-8")
     assert len(report) == 26
-
-
-@pytest.mark.performance
-def test_locked_real_corpus_baseline_and_hnsw_recall() -> None:
-    if postgres_url() is None:
-        pytest.skip(
-            "BLOCKED: locked 391-chunk/26-query ground truth + PostgreSQL/pgvector HNSW (CP04)"
-        )
-    pytest.skip("BLOCKED: locked real corpus fixture is not available in this workspace")

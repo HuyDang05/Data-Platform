@@ -60,7 +60,7 @@ async function fillAndRun() {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Knowledge query page', () => {
+describe('[TC-UI-001][FR-15] Knowledge query page', () => {
   it('shows capabilities, validates the form, then renders the governed response with tabs', async () => {
     const calls = renderPage();
     const caps = await screen.findByRole('list', {name: 'Query capabilities'});

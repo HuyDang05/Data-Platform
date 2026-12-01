@@ -42,7 +42,7 @@ function renderPage(over: Record<string, (init?: RequestInit) => Response> = {})
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Layer 3 sync page', () => {
+describe('[TC-UI-001][FR-15] Layer 3 sync page', () => {
   it('shows capability, store cards, KPIs with sparklines and safe error codes', async () => {
     renderPage();
     expect((await screen.findAllByText('Degraded')).length).toBeGreaterThan(0);

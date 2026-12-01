@@ -43,7 +43,7 @@ function renderPage(over: Record<string, () => Response> = {}, entry = '/governa
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Policy Center', () => {
+describe('[TC-UI-001][FR-15] Policy Center', () => {
   it('shows the access policy structure, JSON and enforcement points', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'thesis-org-knowledge-access'})).toBeInTheDocument();

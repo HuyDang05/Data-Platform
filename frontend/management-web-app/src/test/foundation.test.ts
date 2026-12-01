@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
-describe('frontend foundation', () => {
+describe('[TC-UI-001][FR-15] frontend foundation', () => {
   it('pins dependencies', () => {
     const packageJson = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as {dependencies: Record<string, string>; devDependencies: Record<string, string>};
     expect(Object.values({...packageJson.dependencies, ...packageJson.devDependencies}).every((version) => /^\d+\.\d+\.\d+$/.test(version))).toBe(true);

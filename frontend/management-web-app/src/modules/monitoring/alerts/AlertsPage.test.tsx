@@ -45,7 +45,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Alerts page', () => {
+describe('[TC-UI-001][FR-15] Alerts page', () => {
   it('aggregates alerts from status APIs, ordered by severity, with KPI counts', async () => {
     renderPage();
     const list = await screen.findByRole('region', {name: 'Open alerts'}, {timeout: 10000});

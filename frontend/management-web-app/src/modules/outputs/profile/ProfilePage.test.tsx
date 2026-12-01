@@ -40,7 +40,7 @@ function renderAt(path: string, over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Profile 360 — entity', () => {
+describe('[TC-UI-001][FR-15] Profile 360 — entity', () => {
   it('shows the header, golden record with a conflict warning, ego network and M06 enrichment', async () => {
     renderAt('/outputs/entities/c1');
     expect(await screen.findByRole('heading', {name: 'Nguyễn Văn A'})).toBeInTheDocument();

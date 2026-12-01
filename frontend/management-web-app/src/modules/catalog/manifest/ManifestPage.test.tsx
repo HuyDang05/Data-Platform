@@ -38,7 +38,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Manifest page', () => {
+describe('[TC-UI-001][FR-15] Manifest page', () => {
   it('shows the title with the source name, head, seals with copy, and the routing diagram', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Manifest v2 · Tài liệu CSKH'})).toBeInTheDocument();

@@ -48,7 +48,7 @@ function renderShell(path = '/pipeline/runs') {
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('App shell', () => {
+describe('[TC-UI-001][FR-15] App shell', () => {
   it('renders navigation, real counts and the aggregated status from live endpoints', async () => {
     vi.stubGlobal('fetch', backend());
     renderShell('/pipeline/runs');

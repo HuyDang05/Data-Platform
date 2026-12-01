@@ -49,7 +49,7 @@ function renderPage(over: Record<string, (init?: RequestInit) => Response> = {})
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Review workspace — M05 pairs', () => {
+describe('[TC-UI-001][FR-15][TC-UI-002][FR-01][FR-11] Review workspace — M05 pairs', () => {
   it('lists pairs, shows both sides with the document excerpt and matched values', async () => {
     renderPage();
     const list = await screen.findByRole('complementary', {name: 'List'});

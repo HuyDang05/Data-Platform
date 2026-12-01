@@ -45,3 +45,8 @@ celerybeat-schedule*
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Generated testing evidence
+tests/reports/
+.hypothesis/
+frontend/management-web-app/coverage/

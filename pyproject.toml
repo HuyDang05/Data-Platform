@@ -33,10 +33,17 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "bandit>=1.9.4",
+    "detect-secrets>=1.5.0",
+    "hypothesis>=6.170.27",
     "jsonschema==4.25.1",
     "mypy==2.3.1",
+    "pip-audit>=2.10.1",
+    "psutil>=7.2.2",
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
     "ruff==0.16.6",
     "types-jsonschema==4.26.0.20260518",
 ]
@@ -51,6 +58,9 @@ embedding = [
     "tokenizers==0.23.3",
     "torch==2.15.0",
     "transformers==5.22.1",
+]
+report = [
+    "matplotlib>=3.11.2",
 ]
 
 [tool.setuptools.packages.find]
@@ -85,6 +95,7 @@ addopts = [
 pythonpath = [".", "src"]
 testpaths = ["tests"]
 cache_dir = ".tmp/pytest-cache"
+norecursedirs = [".*", "build", "dist", "node_modules", "reports"]
 markers = [
     "unit: isolated tests without external services",
     "contract: machine-readable API and message contract tests",
@@ -93,6 +104,14 @@ markers = [
     "architecture: dependency direction and module boundary tests",
     "e2e: complete foundation smoke workflow tests",
     "performance: latency/quality budget suites (real-target lanes report BLOCKED)",
+    "system: testing plan marker",
+    "reliability: testing plan marker",
+    "quality: testing plan marker",
+    "acceptance: testing plan marker",
+    "static: testing plan marker",
+    "tc(*ids): testing plan marker",
+    "req(*ids): testing plan marker",
+
 ]
 
 [tool.coverage.run]
@@ -115,7 +134,7 @@ exclude_also = [
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = [".pytest-*", ".tmp"]
+extend-exclude = [".pytest-*", ".tmp", "tests/reports"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -133,6 +152,7 @@ ignore = ["ANN401"]
 "tests/**/*.py" = ["S101"]
 
 [tool.mypy]
+exclude = ["^tests/reports/"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]

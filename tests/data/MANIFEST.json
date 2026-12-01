@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    {
+      "id": "DS-03-v1",
+      "path": "tests/layer2_processing/fixtures/gold/entity-resolution-gold-v1.json",
+      "sha256": "88fb8818d09f1085351370c26b67e5c59a5267c44d75fe133aed989423fa8121",
+      "required": true
+    },
+    {
+      "id": "DS-03-v2",
+      "path": "tests/data/entity-resolution-gold-v2.json",
+      "sha256": null,
+      "required": false
+    },
+    {
+      "id": "DS-04",
+      "path": "tests/data/semantic-enrichment-gold-v1.json",
+      "sha256": null,
+      "required": false
+    },
+    {
+      "id": "DS-05",
+      "path": "tests/data/retrieval-gold-v1.json",
+      "sha256": null,
+      "required": false
+    }
+  ]
+}

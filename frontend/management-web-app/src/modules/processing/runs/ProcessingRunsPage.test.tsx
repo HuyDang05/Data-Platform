@@ -35,7 +35,7 @@ function renderPage(runs: unknown = RUNS) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Processing runs page', () => {
+describe('[TC-UI-001][FR-15] Processing runs page', () => {
   it('groups attempts into lineages and shows the latest attempt', async () => {
     renderPage();
     const table = await screen.findByRole('region', {name: 'Run list'});

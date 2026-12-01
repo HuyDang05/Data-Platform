@@ -55,7 +55,7 @@ function renderPage(over: Record<string, (url: string) => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Chunks page', () => {
+describe('[TC-UI-001][FR-15] Chunks page', () => {
   it('shows KPIs, histogram, both embedding sets and the first chunk set with line roles', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Chunks & Search'})).toBeInTheDocument();

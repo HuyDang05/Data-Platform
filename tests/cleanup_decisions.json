@@ -1,0 +1,17 @@
+[
+  {
+    "action": "REMOVE_PLACEHOLDER_ONLY",
+    "path": "tests/layer3_storage/m02_vector_index/performance/test_cp04_latency.py::test_real_target_top10_p95_against_300ms",
+    "reason": "No assertions; always skipped. Missing real data remains BLOCKED in the plan catalogue."
+  },
+  {
+    "action": "REMOVE_PLACEHOLDER_ONLY",
+    "path": "tests/layer3_storage/m02_vector_index/performance/test_cp04_retrieval_quality.py::test_locked_real_corpus_baseline_and_hnsw_recall",
+    "reason": "No assertions; always skipped. Missing real data remains BLOCKED in the plan catalogue."
+  },
+  {
+    "action": "KEEP_VERIFIED",
+    "path": "17 existing performance files",
+    "reason": "Reviewed AST: the remaining files contain meaningful behavioral or budget assertions."
+  }
+]

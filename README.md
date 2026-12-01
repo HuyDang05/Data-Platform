@@ -855,3 +855,8 @@ Developed by **Đặng Quang Huy** as an undergraduate thesis project.
 
 No open-source license is granted; all rights are reserved by the author. Third-party components are
 used under their own licenses (for example, `BAAI/bge-m3` is distributed under the MIT license).
+
+
+## Kiểm thử tập trung
+
+Xem [hướng dẫn chạy test và đọc báo cáo](tests/README.md). Điểm chạy chung: `uv run python tests/run_all.py`.

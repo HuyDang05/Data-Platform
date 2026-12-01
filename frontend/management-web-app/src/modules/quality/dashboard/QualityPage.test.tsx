@@ -41,7 +41,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Quality dashboard', () => {
+describe('[TC-UI-001][FR-15] Quality dashboard', () => {
   it('shows the latest report per run with gate, gauge, matrix, dimensions and processors', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Quality Dashboard'})).toBeInTheDocument();

@@ -44,7 +44,7 @@ async function fillMongo() {
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Source wizard', () => {
+describe('[TC-UI-001][FR-15][TC-UI-002][FR-01][FR-11] Source wizard', () => {
   it('lists only CREATE_SOURCE connectors as selectable and the rest as disabled catalog tiles', async () => {
     renderPage(() => json({}));
     expect(await screen.findByRole('radio', {name: /Google Drive/})).toBeInTheDocument();

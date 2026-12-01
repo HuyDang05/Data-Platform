@@ -41,7 +41,7 @@ function renderPage(over: Record<string, (url: URL) => Response> = {}, entry = '
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Audit page', () => {
+describe('[TC-UI-001][FR-15] Audit page', () => {
   it('lists events, source chips and filters by actor, outcome and search', async () => {
     renderPage();
     const table = await screen.findByRole('table', {name: 'Event list'});

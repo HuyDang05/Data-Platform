@@ -16,7 +16,7 @@ afterEach(() => {
   resetSession();
 });
 
-describe('apiRequest', () => {
+describe('[TC-UI-001][FR-15] apiRequest', () => {
   it('sends session identity, a correlation id and an idempotency key', async () => {
     const fetchMock = respond(202, {ok: true}, {'X-Correlation-ID': 'server-corr'});
     vi.stubGlobal('fetch', fetchMock);

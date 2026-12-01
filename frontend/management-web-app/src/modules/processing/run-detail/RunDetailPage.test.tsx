@@ -53,7 +53,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Run detail page', () => {
+describe('[TC-UI-001][FR-15] Run detail page', () => {
   it('shows the header, phases and meta from the run projection', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: /Processing run · Google Drive/})).toBeInTheDocument();

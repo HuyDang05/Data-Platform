@@ -49,7 +49,7 @@ function renderPage(handler: (url: string, init?: RequestInit) => Response | und
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Source detail', () => {
+describe('[TC-UI-001][FR-15] Source detail', () => {
   it('shows the real identity, badges and overview cards', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Quang Huy Commerce'})).toBeInTheDocument();

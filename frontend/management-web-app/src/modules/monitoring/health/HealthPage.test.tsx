@@ -41,7 +41,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Health page', () => {
+describe('[TC-UI-001][FR-15] Health page', () => {
   it('shows the overall status with the failing check and the infrastructure cards', async () => {
     renderPage();
     const overall = await screen.findByRole('status', {name: 'Overall status'});

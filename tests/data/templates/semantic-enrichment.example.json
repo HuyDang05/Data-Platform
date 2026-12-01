@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "approved": false,
+  "documents": [],
+  "records": [],
+  "label_schema": {
+    "source_id": "fill",
+    "subject": "fill",
+    "predicate": "fill",
+    "object": "fill",
+    "evidence": {
+      "text": "fill",
+      "start": 0,
+      "end": 4
+    },
+    "reviewer": "fill"
+  }
+}

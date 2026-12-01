@@ -6,7 +6,7 @@ const fact = (id: string, subject: string, predicate: string, value: unknown, ex
   result_id: id, result_type: 'FACT', scope_key: 's1', payload: {subject_id: subject, predicate, statement: `${predicate} = x`, value, claim_kind: 'STRUCTURED_FIELD', lineage_completeness: 'MISSING', ...extra}, evidence_ids: ['ev-a'], citation_ids: [],
 });
 
-describe('knowledge result view', () => {
+describe('[TC-UI-001][FR-15] knowledge result view', () => {
   it('formats typed values from the composer', () => {
     expect(formatValue({kind: 'TEXT', value: 'Lan Vũ'})).toBe('Lan Vũ');
     expect(formatValue({kind: 'ENUM', value: 'ACTIVE', currency: null, unit: null, items: null, entries: null})).toBe('ACTIVE');

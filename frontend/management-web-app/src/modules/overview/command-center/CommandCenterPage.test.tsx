@@ -61,7 +61,7 @@ function renderPage() {
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Command Center', () => {
+describe('[TC-UI-001][FR-15] Command Center', () => {
   it('renders every card from real endpoint values', async () => {
     vi.stubGlobal('fetch', backend());
     renderPage();

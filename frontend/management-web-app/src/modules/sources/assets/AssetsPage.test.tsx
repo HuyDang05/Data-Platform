@@ -38,7 +38,7 @@ function renderPage(path = '/sources/assets', assets: () => Response = () => jso
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Asset explorer', () => {
+describe('[TC-UI-001][FR-15] Asset explorer', () => {
   it('builds the tree from the newest candidate per source and shows aggregate counts', async () => {
     renderPage();
     const tree = await screen.findByRole('tree');

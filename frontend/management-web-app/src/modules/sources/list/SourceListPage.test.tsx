@@ -29,7 +29,7 @@ function renderPage(list: () => Response, post?: (url: string) => Response) {
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Source list', () => {
+describe('[TC-UI-001][FR-15] Source list', () => {
   it('renders real rows, KPIs and publication versions', async () => {
     renderPage(() => json({items: ROWS}));
     expect(await screen.findByText('Quang Huy Commerce')).toBeInTheDocument();

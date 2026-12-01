@@ -41,7 +41,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Stages page', () => {
+describe('[TC-UI-001][FR-15] Stages page', () => {
   it('lists the four stages, locks the later ones and explains blocked runs with the backend reason message', async () => {
     renderPage();
     const tabs = await screen.findByRole('tablist', {name: 'Stage'});

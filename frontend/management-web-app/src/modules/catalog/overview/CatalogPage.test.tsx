@@ -35,7 +35,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Data catalog page', () => {
+describe('[TC-UI-001][FR-15] Data catalog page', () => {
   it('shows KPIs, Layer 3 state, a scope card per source with entry groups and links', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Data Catalog'})).toBeInTheDocument();

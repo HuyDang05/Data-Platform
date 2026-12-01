@@ -40,7 +40,7 @@ function renderPage(over: Record<string, () => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Quality report page', () => {
+describe('[TC-UI-001][FR-15] Quality report page', () => {
   it('shows the header, input, manifest stats and units sorted worst first, filterable by gate', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Quality report · Tài liệu CSKH'})).toBeInTheDocument();

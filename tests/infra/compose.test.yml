@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: dp_test
+      POSTGRES_PASSWORD: ${DP_TEST_PASSWORD:?use tests/run_all.py}
+      POSTGRES_DB: dp_test_platform
+    ports: ["127.0.0.1:${DP_TEST_POSTGRES_PORT:?use tests/run_all.py}:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dp_test -d dp_test_platform"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  redis:
+    image: redis:7
+    ports: ["127.0.0.1:${DP_TEST_REDIS_PORT:?use tests/run_all.py}:6379"]
+    command: [redis-server, --save, "", --appendonly, "yes", --appendfsync, "always"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  mongodb:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: dp_test
+      MONGO_INITDB_ROOT_PASSWORD: ${DP_TEST_PASSWORD:?use tests/run_all.py}
+    ports: ["127.0.0.1:${DP_TEST_MONGODB_PORT:?use tests/run_all.py}:27017"]
+    volumes: ["mongodb-data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+  neo4j:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/${DP_TEST_PASSWORD:?use tests/run_all.py}
+    ports: ["127.0.0.1:${DP_TEST_NEO4J_PORT:?use tests/run_all.py}:7687"]
+    volumes: ["neo4j-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  postgres-data:
+  mongodb-data:
+  neo4j-data:
+  redis-data:

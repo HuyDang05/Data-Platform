@@ -42,7 +42,7 @@ function renderPage(over: Record<string, (url: string) => Response> = {}) {
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Semantics page', () => {
+describe('[TC-UI-001][FR-15] Semantics page', () => {
   it('shows the model banner, KPIs, heatmap, keys, tiers and policy from the summary', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Semantics'})).toBeInTheDocument();

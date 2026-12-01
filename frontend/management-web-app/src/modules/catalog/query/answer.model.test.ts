@@ -31,7 +31,7 @@ const CUSTOMER = responseSchema.parse({
   masked_fields: ['/results/5/payload/value/value', '/results/15/payload/value/value'],
 });
 
-describe('answer model', () => {
+describe('[TC-UI-001][FR-15] answer model', () => {
   it('chooses the presentation from the mode and the result types', () => {
     expect(presentationOf('STRUCTURED', CUSTOMER)).toBe('dossier');
     expect(presentationOf('AUTO', CUSTOMER)).toBe('dossier');

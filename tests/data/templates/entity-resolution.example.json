@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "approved": false,
+  "policy_id": "FILL_AFTER_CALIBRATION",
+  "sampling": {
+    "seed": 20261201,
+    "strata": [
+      "entity_type",
+      "score_band"
+    ]
+  },
+  "pairs": [],
+  "pair_schema": {
+    "left_id": "source:A/record:1",
+    "right_id": "source:B/record:9",
+    "match": true,
+    "partition": "held_out",
+    "evidence": "fill reviewer evidence",
+    "reviewer": "fill",
+    "left_cluster_id": "real-entity-A",
+    "right_cluster_id": "real-entity-A"
+  }
+}

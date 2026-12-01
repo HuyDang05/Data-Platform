@@ -43,7 +43,7 @@ function renderPage(path = '/sources/runs', handler: (url: string, init?: Reques
 beforeEach(() => { localStorage.clear(); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Layer 1 runs', () => {
+describe('[TC-UI-001][FR-15] Layer 1 runs', () => {
   it('lists real runs with source keys, KPIs and the state distribution', async () => {
     renderPage();
     const table = await screen.findByRole('region', {name: 'Run list'});

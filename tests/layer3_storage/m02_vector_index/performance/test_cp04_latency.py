@@ -15,7 +15,6 @@ import pytest
 from tests.layer3_storage.support.vector_index_support import (
     Pipeline,
     build_pipeline,
-    postgres_url,
     synthetic_documents,
 )
 
@@ -69,10 +68,3 @@ def test_local_harness_separates_cold_and_warm_runs(corpus: Pipeline, mode: str)
     assert result["samples"] == 26 * REPETITIONS
     assert result["warm_p50_ms"] > 0 and result["cold_p95_ms"] > 0
     print(f"\nLOCAL-NON-EVIDENCE {mode}: {result}")
-
-
-@pytest.mark.performance
-def test_real_target_top10_p95_against_300ms() -> None:
-    if postgres_url() is None:
-        pytest.skip("BLOCKED: p95 <= 300 ms is assessed only on PostgreSQL/pgvector (CP04)")
-    pytest.skip("BLOCKED: locked real corpus fixture is not available in this workspace")

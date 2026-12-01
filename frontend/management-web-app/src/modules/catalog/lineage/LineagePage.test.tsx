@@ -40,7 +40,7 @@ function renderPage(over: Record<string, (init?: RequestInit) => Response> = {},
 beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Lineage page', () => {
+describe('[TC-UI-001][FR-15] Lineage page', () => {
   it('traces the current manifest of the scope, draws nodes and edges and summarises completeness', async () => {
     const calls = renderPage({}, '/catalog/lineage?scope=run-lineage%3Ar1');
     const graph = await screen.findByRole('region', {name: 'Lineage graph'});

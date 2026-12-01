@@ -25,7 +25,7 @@ function renderPage() {
 beforeEach(() => { localStorage.clear(); setPreferences(DEFAULT_PREFERENCES); resetSession(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Settings', () => {
+describe('[TC-UI-001][FR-15] Settings', () => {
   it('shows real health info and applies the permission table to the draft roles', async () => {
     renderPage();
     expect(await screen.findByText('l2w5_0001, l3m04_0002')).toBeInTheDocument();

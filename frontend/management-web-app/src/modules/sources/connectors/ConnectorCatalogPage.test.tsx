@@ -32,7 +32,7 @@ renderPage.router = undefined as ReturnType<typeof createMemoryRouter> | undefin
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Connector catalog', () => {
+describe('[TC-UI-001][FR-15] Connector catalog', () => {
   it('splits thesis scope from catalog-only and only offers Tạo nguồn when allowed', async () => {
     renderPage(() => json({items: ITEMS}));
     const core = await screen.findByRole('region', {name: 'Supported'});
