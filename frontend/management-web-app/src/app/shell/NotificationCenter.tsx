@@ -5,8 +5,8 @@ import type {ShellNotification} from './useShellData';
 
 type Tab = 'all' | 'act' | 'sys';
 
-const relative = new Intl.RelativeTimeFormat('vi-VN', {numeric: 'auto'});
-const absolute = new Intl.DateTimeFormat('vi-VN', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
+const relative = new Intl.RelativeTimeFormat('en-GB', {numeric: 'auto'});
+const absolute = new Intl.DateTimeFormat('en-GB', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
 
 function ago(timestamp: number, now: number): string {
   const seconds = Math.round((timestamp - now) / 1000);
@@ -19,7 +19,7 @@ function ago(timestamp: number, now: number): string {
 }
 
 function sameDay(left: number, right: number) {
-  const key = (value: number) => new Date(value).toLocaleDateString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'});
+  const key = (value: number) => new Date(value).toLocaleDateString('en-GB', {timeZone: 'Asia/Ho_Chi_Minh'});
   return key(left) === key(right);
 }
 
@@ -40,23 +40,23 @@ export function NotificationCenter({items, firstSeen, read, onMarkAll, onClose}:
     .filter(item => tab === 'all' || (tab === 'act' ? item.actionable : item.system))
     .sort((left, right) => (firstSeen[right.id] ?? now) - (firstSeen[left.id] ?? now));
   const groups = [
-    {title: 'Hôm nay', items: visible.filter(item => sameDay(firstSeen[item.id] ?? now, now))},
-    {title: 'Trước đó', items: visible.filter(item => !sameDay(firstSeen[item.id] ?? now, now))},
+    {title: 'Today', items: visible.filter(item => sameDay(firstSeen[item.id] ?? now, now))},
+    {title: 'Earlier', items: visible.filter(item => !sameDay(firstSeen[item.id] ?? now, now))},
   ].filter(group => group.items.length > 0);
   const tabs: [Tab, string, number][] = [
-    ['all', 'Tất cả', items.length],
-    ['act', 'Cần xử lý', items.filter(item => item.actionable).length],
-    ['sys', 'Hệ thống', items.filter(item => item.system).length],
+    ['all', 'All', items.length],
+    ['act', 'Action needed', items.filter(item => item.actionable).length],
+    ['sys', 'System', items.filter(item => item.system).length],
   ];
   const unread = items.some(item => !read[item.id]);
 
   return (
     <div className="dp-modal-layer dp-modal-layer--drawer" onClick={onClose}>
-      <aside className="dp-notif" role="dialog" aria-modal="true" aria-label="Trung tâm thông báo" onClick={event => event.stopPropagation()}>
+      <aside className="dp-notif" role="dialog" aria-modal="true" aria-label="Notification center" onClick={event => event.stopPropagation()}>
         <div className="dp-notif__head">
-          <h2>Thông báo</h2>
-          <button type="button" className="dp-text-btn dp-focus" onClick={onMarkAll} disabled={!unread}><Icon name="checkAll" size={14} />Đánh dấu đã đọc tất cả</button>
-          <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Đóng" onClick={onClose}><Icon name="x" /></button>
+          <h2>Notifications</h2>
+          <button type="button" className="dp-text-btn dp-focus" onClick={onMarkAll} disabled={!unread}><Icon name="checkAll" size={14} />Mark all as read</button>
+          <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="dp-tabs" role="tablist">
           {tabs.map(([key, label, count]) => (
@@ -79,20 +79,20 @@ export function NotificationCenter({items, firstSeen, read, onMarkAll, onClose}:
                       <strong>{item.title}</strong>
                       <span className="dp-notif__detail" title={item.detail}>{item.detail}</span>
                       <span className="dp-notif__meta">
-                        <time dateTime={new Date(seen).toISOString()} title={`Lần đầu thấy: ${absolute.format(seen)}`}>{ago(seen, now)}</time>
+                        <time dateTime={new Date(seen).toISOString()} title={`First seen: ${absolute.format(seen)}`}>{ago(seen, now)}</time>
                         <span aria-hidden="true">·</span>
                         <Link to={item.link} onClick={onClose}>{item.linkLabel}</Link>
                       </span>
                     </div>
-                    {isUnread ? <span className="dp-notif__unread" title="Chưa đọc" /> : null}
+                    {isUnread ? <span className="dp-notif__unread" title="Unread" /> : null}
                   </div>
                 );
               })}
             </div>
           ))}
-          {visible.length === 0 ? <div className="dp-notif__empty">Không có thông báo trong mục này</div> : null}
+          {visible.length === 0 ? <div className="dp-notif__empty">No notifications in this section</div> : null}
         </div>
-        <div className="dp-notif__foot">Thông báo được tổng hợp từ trạng thái hệ thống mỗi 10–30 giây</div>
+        <div className="dp-notif__foot">Notifications are derived from system status every 10–30 seconds</div>
       </aside>
     </div>
   );

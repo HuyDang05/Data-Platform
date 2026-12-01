@@ -2,8 +2,12 @@ import {useState} from 'react';
 import {Icon} from './Icon';
 import './ui.css';
 
-/** Mono id, middle-truncated (3f2a9c1e…8b90), full value in the tooltip, copy on hover. */
-export function IdChip({value, head = 8, tail = 4}: {value: string; head?: number; tail?: number}) {
+/**
+ * Mono id, middle-truncated (3f2a9c1e…8b90), full value in the tooltip, copy on hover.
+ * `copyable={false}` drops the copy button for chips placed inside another button (HTML forbids
+ * nested buttons).
+ */
+export function IdChip({value, head = 8, tail = 4, copyable = true}: {value: string; head?: number; tail?: number; copyable?: boolean}) {
   const [copied, setCopied] = useState(false);
   const short = value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value;
   const copy = async () => {
@@ -18,9 +22,11 @@ export function IdChip({value, head = 8, tail = 4}: {value: string; head?: numbe
   return (
     <span className="dp-idchip" title={value}>
       <span>{short}</span>
-      <button type="button" className="dp-idchip__copy" aria-label={copied ? 'Đã sao chép' : `Sao chép ${value}`} onClick={copy}>
-        <Icon name={copied ? 'ok' : 'clip'} size={11} />
-      </button>
+      {copyable ? (
+        <button type="button" className="dp-idchip__copy" aria-label={copied ? 'Copied' : `Copy ${value}`} onClick={copy}>
+          <Icon name={copied ? 'ok' : 'clip'} size={11} />
+        </button>
+      ) : null}
     </span>
   );
 }

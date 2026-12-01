@@ -74,7 +74,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError('Không kết nối được Management API.', null, 'NETWORK_UNREACHABLE', correlationId, true);
+    throw new ApiError('Cannot reach the Management API.', null, 'NETWORK_UNREACHABLE', correlationId, true);
   }
   const responseCorrelation = response.headers.get('X-Correlation-ID') ?? correlationId;
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => undefined);
@@ -83,7 +83,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
   const parsed = options.schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError(
-      `Phản hồi không khớp hợp đồng (${path}).`,
+      `Response does not match the contract (${path}).`,
       response.status,
       'CONTRACT_MISMATCH',
       responseCorrelation,

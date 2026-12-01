@@ -8,57 +8,54 @@ export interface NavItem {
   label: string;
   icon: IconName;
   path: string;
-  /** Screen code of the spec (README §2). */
-  screen: string;
   badge?: BadgeKey;
 }
 
 export interface NavGroup {
   title: string;
-  code: string;
   items: NavItem[];
 }
 
 /** Sidebar groups (README §2 / G-01). Paths are the new routes of the Control Plane. */
 export const NAV_GROUPS: NavGroup[] = [
-  {title: 'Tổng quan', code: '', items: [
-    {key: 'overview', label: 'Tổng quan hệ thống', icon: 'dash', path: '/', screen: 'G-02'},
+  {title: 'Overview', items: [
+    {key: 'overview', label: 'Overview', icon: 'dash', path: '/'},
   ]},
-  {title: 'Nguồn & Connector', code: 'L5-M02', items: [
-    {key: 'sources', label: 'Nguồn dữ liệu', icon: 'db', path: '/sources', screen: 'M02-02'},
-    {key: 'connectors', label: 'Connector', icon: 'plug', path: '/sources/connectors', screen: 'M02-01'},
-    {key: 'assets', label: 'Asset', icon: 'pkg', path: '/sources/assets', screen: 'M02-06'},
-    {key: 'publish', label: 'Duyệt & Publish', icon: 'ok', path: '/sources/approvals', screen: 'M02-07', badge: 'publish'},
-    {key: 'validation', label: 'Validation & Discovery', icon: 'scan', path: '/sources/runs', screen: 'M02-05'},
+  {title: 'Sources', items: [
+    {key: 'sources', label: 'Sources', icon: 'db', path: '/sources'},
+    {key: 'connectors', label: 'Connectors', icon: 'plug', path: '/sources/connectors'},
+    {key: 'assets', label: 'Asset Explorer', icon: 'pkg', path: '/sources/assets'},
+    {key: 'publish', label: 'Approvals & Publishing', icon: 'ok', path: '/sources/approvals', badge: 'publish'},
+    {key: 'validation', label: 'Validation & Discovery', icon: 'scan', path: '/sources/runs'},
   ]},
-  {title: 'Pipeline', code: 'L5-M03', items: [
-    {key: 'pipeline', label: 'Tổng quan pipeline', icon: 'workflow', path: '/pipeline', screen: 'M03-01'},
-    {key: 'runs', label: 'Processing Runs', icon: 'playc', path: '/pipeline/runs', screen: 'M03-02', badge: 'runs'},
-    {key: 'stages', label: 'Điều phối giai đoạn', icon: 'branch', path: '/pipeline/stages', screen: 'M03-04'},
+  {title: 'Processing', items: [
+    {key: 'pipeline', label: 'Processing Overview', icon: 'workflow', path: '/pipeline'},
+    {key: 'runs', label: 'Processing Runs', icon: 'playc', path: '/pipeline/runs', badge: 'runs'},
+    {key: 'stages', label: 'Stage Orchestration', icon: 'branch', path: '/pipeline/stages'},
   ]},
-  {title: 'Kết quả xử lý', code: '', items: [
-    {key: 'entities', label: 'Thực thể (M05)', icon: 'network', path: '/outputs/entities', screen: 'M03-07'},
-    {key: 'semantic', label: 'Ngữ nghĩa (M06)', icon: 'sparkles', path: '/outputs/semantics', screen: 'M03-09'},
-    {key: 'chunks', label: 'Chunks & Tìm kiếm (M07)', icon: 'search', path: '/outputs/chunks', screen: 'M03-10'},
+  {title: 'Outputs', items: [
+    {key: 'entities', label: 'Entities', icon: 'network', path: '/outputs/entities'},
+    {key: 'semantic', label: 'Semantics', icon: 'sparkles', path: '/outputs/semantics'},
+    {key: 'chunks', label: 'Chunks & Search', icon: 'search', path: '/outputs/chunks'},
   ]},
-  {title: 'Chất lượng & Review', code: 'L5-M05', items: [
-    {key: 'quality', label: 'Quality Dashboard', icon: 'gauge', path: '/quality', screen: 'M05-01'},
-    {key: 'review', label: 'Review Workspace', icon: 'clip', path: '/quality/review', screen: 'M05-03', badge: 'review'},
+  {title: 'Quality', items: [
+    {key: 'quality', label: 'Quality Dashboard', icon: 'gauge', path: '/quality'},
+    {key: 'review', label: 'Review Workspace', icon: 'clip', path: '/quality/review', badge: 'review'},
   ]},
-  {title: 'Catalog & Truy xuất', code: 'L5-M04', items: [
-    {key: 'catalog', label: 'Data Catalog', icon: 'book', path: '/catalog', screen: 'M04-01'},
-    {key: 'lineage', label: 'Lineage', icon: 'merge', path: '/catalog/lineage', screen: 'M04-03'},
-    {key: 'sync', label: 'Đồng bộ Layer 3', icon: 'refresh', path: '/catalog/storage', screen: 'M04-04'},
-    {key: 'query', label: 'Knowledge Query', icon: 'chat', path: '/catalog/query', screen: 'M04-05'},
+  {title: 'Catalog & Query', items: [
+    {key: 'catalog', label: 'Data Catalog', icon: 'book', path: '/catalog'},
+    {key: 'lineage', label: 'Lineage', icon: 'merge', path: '/catalog/lineage'},
+    {key: 'sync', label: 'Knowledge Store Sync', icon: 'refresh', path: '/catalog/storage'},
+    {key: 'query', label: 'Knowledge Query', icon: 'chat', path: '/catalog/query'},
   ]},
-  {title: 'Giám sát', code: '', items: [
-    {key: 'health', label: 'Sức khỏe hệ thống', icon: 'pulse', path: '/monitoring/health', screen: 'M03-05'},
-    {key: 'alerts', label: 'Cảnh báo & Lỗi', icon: 'tri', path: '/monitoring/alerts', screen: 'M03-06', badge: 'alerts'},
+  {title: 'Monitoring', items: [
+    {key: 'health', label: 'System Health', icon: 'pulse', path: '/monitoring/health'},
+    {key: 'alerts', label: 'Alerts & Errors', icon: 'tri', path: '/monitoring/alerts', badge: 'alerts'},
   ]},
-  {title: 'Quản trị', code: '', items: [
-    {key: 'policy', label: 'Policy Center (L5-M06)', icon: 'shield', path: '/governance/policies', screen: 'M06-01'},
-    {key: 'audit', label: 'Audit & Activity (L5-M07)', icon: 'history', path: '/audit', screen: 'M07-01'},
-    {key: 'settings', label: 'Thiết lập', icon: 'sliders', path: '/settings', screen: 'G-03'},
+  {title: 'Administration', items: [
+    {key: 'policy', label: 'Policies', icon: 'shield', path: '/governance/policies'},
+    {key: 'audit', label: 'Audit Log', icon: 'history', path: '/audit'},
+    {key: 'settings', label: 'Settings', icon: 'sliders', path: '/settings'},
   ]},
 ];
 
@@ -66,15 +63,15 @@ export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap(group => group.items);
 
 /** Detail routes (not in the sidebar) and the sidebar item they belong to. */
 const DETAIL_ROUTES: {pattern: string; parent: string; label: string; idParam?: string}[] = [
-  {pattern: '/sources/new', parent: 'sources', label: 'Tạo nguồn'},
-  {pattern: '/sources/:sourceId', parent: 'sources', label: 'Chi tiết nguồn', idParam: 'sourceId'},
-  {pattern: '/sources/assets/:assetId', parent: 'assets', label: 'Chi tiết asset', idParam: 'assetId'},
-  {pattern: '/sources/runs/:runId', parent: 'validation', label: 'Chi tiết run', idParam: 'runId'},
-  {pattern: '/sources/approvals/:candidateId', parent: 'publish', label: 'Candidate', idParam: 'candidateId'},
-  {pattern: '/pipeline/runs/:runId', parent: 'runs', label: 'Chi tiết run', idParam: 'runId'},
-  {pattern: '/outputs/entities/:entityId', parent: 'entities', label: 'Hồ sơ 360', idParam: 'entityId'},
-  {pattern: '/outputs/documents/:assetId', parent: 'entities', label: 'Hồ sơ tài liệu', idParam: 'assetId'},
-  {pattern: '/quality/reports/:reportId', parent: 'quality', label: 'Báo cáo', idParam: 'reportId'},
+  {pattern: '/sources/new', parent: 'sources', label: 'Create source'},
+  {pattern: '/sources/:sourceId', parent: 'sources', label: 'Source details', idParam: 'sourceId'},
+  {pattern: '/sources/assets/:assetId', parent: 'assets', label: 'Asset details', idParam: 'assetId'},
+  {pattern: '/sources/runs/:runId', parent: 'validation', label: 'Run details', idParam: 'runId'},
+  {pattern: '/sources/approvals/:candidateId', parent: 'publish', label: 'Publish candidate', idParam: 'candidateId'},
+  {pattern: '/pipeline/runs/:runId', parent: 'runs', label: 'Processing run details', idParam: 'runId'},
+  {pattern: '/outputs/entities/:entityId', parent: 'entities', label: '360° Profile', idParam: 'entityId'},
+  {pattern: '/outputs/documents/:assetId', parent: 'entities', label: 'Document profile', idParam: 'assetId'},
+  {pattern: '/quality/reports/:reportId', parent: 'quality', label: 'Report', idParam: 'reportId'},
   {pattern: '/catalog/manifests/:manifestId', parent: 'catalog', label: 'Manifest', idParam: 'manifestId'},
 ];
 
@@ -99,7 +96,7 @@ export function routeContext(pathname: string): RouteContext {
   const exact = NAV_ITEMS.find(candidate => candidate.path === normalized);
   if (exact) {
     const group = groupOf(exact);
-    return {item: exact, crumbs: [...(group && group.title !== 'Tổng quan' ? [{label: group.title}] : []), {label: exact.label}]};
+    return {item: exact, crumbs: [...(group && group.title !== 'Overview' && group.title !== exact.label ? [{label: group.title}] : []), {label: exact.label}]};
   }
   for (const detail of DETAIL_ROUTES) {
     const match = matchPath(detail.pattern, pathname);
@@ -110,7 +107,7 @@ export function routeContext(pathname: string): RouteContext {
     return {
       item,
       crumbs: [
-        ...(group && group.title !== 'Tổng quan' ? [{label: group.title}] : []),
+        ...(group && group.title !== 'Overview' && group.title !== item?.label ? [{label: group.title}] : []),
         ...(item ? [{label: item.label, path: item.path}] : []),
         id ? {label: shortId(id), mono: true} : {label: detail.label},
       ],
@@ -122,6 +119,6 @@ export function routeContext(pathname: string): RouteContext {
   const group = item ? groupOf(item) : undefined;
   return {
     item,
-    crumbs: item ? [...(group && group.title !== 'Tổng quan' ? [{label: group.title}] : []), {label: item.label}] : [],
+    crumbs: item ? [...(group && group.title !== 'Overview' ? [{label: group.title}] : []), {label: item.label}] : [],
   };
 }

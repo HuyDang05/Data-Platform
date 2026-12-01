@@ -16,20 +16,20 @@ const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$
 
 /** Actions only navigate to the screen that owns the command (writes always confirm there). */
 const ACTIONS: PaletteRow[] = [
-  {id: 'act:new-source', name: 'Tạo nguồn mới', description: 'L5-M02 · Nguồn & Connector', icon: 'plus', to: '/sources/new'},
-  {id: 'act:m05', name: 'Bắt đầu Entity Resolution', description: 'L5-M03 · Điều phối giai đoạn · chọn ≥ 2 nguồn', icon: 'sparkles', to: '/pipeline/stages?stage=m05'},
-  {id: 'act:m08', name: 'Chạy M08 cho run…', description: 'L5-M03 · Điều phối giai đoạn · Kiểm định chất lượng', icon: 'play', to: '/pipeline/stages?stage=m08'},
-  {id: 'act:review', name: 'Mở Review Workspace', description: 'L5-M05 · hàng đợi M05 và M08', icon: 'clip', to: '/quality/review'},
+  {id: 'act:new-source', name: 'Create source', description: 'Sources', icon: 'plus', to: '/sources/new'},
+  {id: 'act:m05', name: 'Start entity resolution', description: 'Stage orchestration · pick from 2 sources', icon: 'sparkles', to: '/pipeline/stages?stage=m05'},
+  {id: 'act:m08', name: 'Run quality review…', description: 'Stage Orchestration', icon: 'play', to: '/pipeline/stages?stage=m08'},
+  {id: 'act:review', name: 'Open Review', description: 'Review queue', icon: 'clip', to: '/quality/review'},
 ];
 
 function idRows(raw: string): PaletteRow[] {
   const id = raw.toLowerCase();
   const short = shortId(id);
   return [
-    {id: 'id:run', name: `Mở Run ${short}`, description: `Processing Run · ${id}`, icon: 'playc', to: `/pipeline/runs/${id}`, keys: ['↵']},
-    {id: 'id:manifest', name: `Mở Manifest ${short}`, description: 'Manifest M08 · chi tiết niêm phong', icon: 'pkg', to: `/catalog/manifests/${id}`},
-    {id: 'id:source', name: `Mở Nguồn ${short}`, description: 'Nguồn dữ liệu Layer 1', icon: 'db', to: `/sources/${id}`},
-    {id: 'id:audit', name: 'Tra correlation ID trong Audit', description: 'L5-M07 · Audit & Activity', icon: 'hash', to: `/audit?correlation_id=${encodeURIComponent(id)}`},
+    {id: 'id:run', name: `Open processing run ${short}`, description: id, icon: 'playc', to: `/pipeline/runs/${id}`, keys: ['↵']},
+    {id: 'id:manifest', name: `Open manifest ${short}`, description: 'Data Catalog', icon: 'pkg', to: `/catalog/manifests/${id}`},
+    {id: 'id:source', name: `Open Sources ${short}`, description: 'Sources', icon: 'db', to: `/sources/${id}`},
+    {id: 'id:audit', name: 'Look up request ID in audit log', description: 'Audit Log', icon: 'hash', to: `/audit?correlation_id=${encodeURIComponent(id)}`},
   ];
 }
 
@@ -42,11 +42,11 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
 
   const groups = useMemo(() => {
     const text = query.trim();
-    if (UUID.test(text)) return [{title: 'Đi tới theo ID', rows: idRows(text)}];
+    if (UUID.test(text)) return [{title: 'Go to ID', rows: idRows(text)}];
     const needle = text.toLowerCase();
     const matches = (row: PaletteRow) => !needle || `${row.name} ${row.description}`.toLowerCase().includes(needle);
-    const pages: PaletteRow[] = NAV_ITEMS.map(item => ({id: `page:${item.key}`, name: item.label, description: `${item.screen} · ${item.path}`, icon: item.icon, to: item.path}));
-    return [{title: 'Trang', rows: pages.filter(matches)}, {title: 'Hành động', rows: ACTIONS.filter(matches)}].filter(group => group.rows.length > 0);
+    const pages: PaletteRow[] = NAV_ITEMS.map(item => ({id: `page:${item.key}`, name: item.label, description: item.path, icon: item.icon, to: item.path}));
+    return [{title: 'Pages', rows: pages.filter(matches)}, {title: 'Actions', rows: ACTIONS.filter(matches)}].filter(group => group.rows.length > 0);
   }, [query]);
   const rows = groups.flatMap(group => group.rows);
 
@@ -74,7 +74,7 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             value={query}
             onChange={event => { setQuery(event.target.value); setSelected(0); }}
             onKeyDown={onKeyDown}
-            placeholder="Tìm trang, hành động, hoặc dán ID…"
+            placeholder="Search pages, actions, or paste an ID…"
             aria-label="Command Palette"
             role="combobox"
             aria-expanded="true"
@@ -83,8 +83,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
           />
           <kbd className="dp-kbd">Esc</kbd>
         </div>
-        <div className="dp-palette__list" id="dp-palette-list" role="listbox" aria-label="Kết quả">
-          {rows.length === 0 ? <div className="dp-palette__empty">Không có kết quả cho “{query}”</div> : null}
+        <div className="dp-palette__list" id="dp-palette-list" role="listbox" aria-label="Results">
+          {rows.length === 0 ? <div className="dp-palette__empty">No results for “{query}”</div> : null}
           {groups.map(group => (
             <div className="dp-palette__group" key={group.title} role="group" aria-label={group.title}>
               <div className="dp-palette__group-title">{group.title}</div>
@@ -111,11 +111,11 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
           ))}
         </div>
         <div className="dp-palette__foot">
-          <span><kbd className="dp-kbd">↑</kbd><kbd className="dp-kbd">↓</kbd>Chọn</span>
-          <span><kbd className="dp-kbd">Enter</kbd>Mở</span>
-          <span><kbd className="dp-kbd">Esc</kbd>Đóng</span>
+          <span><kbd className="dp-kbd">↑</kbd><kbd className="dp-kbd">↓</kbd>Select</span>
+          <span><kbd className="dp-kbd">Enter</kbd>Open</span>
+          <span><kbd className="dp-kbd">Esc</kbd>Close</span>
           <span style={{flex: 1}} />
-          <span style={{color: 'var(--color-text-tertiary)'}}>Mẹo: dán UUID để đi tới theo ID</span>
+          <span style={{color: 'var(--color-text-tertiary)'}}>Tip: paste a UUID to jump to it</span>
         </div>
       </div>
     </div>

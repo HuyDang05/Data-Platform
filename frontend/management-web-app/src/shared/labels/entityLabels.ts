@@ -1,10 +1,10 @@
 /** Vietnamese labels for the M05 (entity resolution) read model. */
 
 export const entityTypeMeta: Record<string, {label: string; plural: string; color: string; accent: string}> = {
-  CUSTOMER: {label: 'Khách hàng', plural: 'khách hàng', color: 'blue', accent: '#1677ff'},
-  ORDER: {label: 'Đơn hàng', plural: 'đơn hàng', color: 'green', accent: '#389e0d'},
-  TICKET_COMPLAINT: {label: 'Ticket CSKH', plural: 'ticket', color: 'orange', accent: '#d46b08'},
-  DOCUMENT_MENTION: {label: 'Nhắc đến trong PDF', plural: 'mention PDF', color: 'purple', accent: '#722ed1'},
+  CUSTOMER: {label: 'Customer', plural: 'customers', color: 'blue', accent: '#1677ff'},
+  ORDER: {label: 'Order', plural: 'orders', color: 'green', accent: '#389e0d'},
+  TICKET_COMPLAINT: {label: 'Support ticket', plural: 'tickets', color: 'orange', accent: '#d46b08'},
+  DOCUMENT_MENTION: {label: 'Mentioned in PDF', plural: 'PDF mentions', color: 'purple', accent: '#722ed1'},
 };
 
 export const entityTypeLabel = (type: string) => entityTypeMeta[type]?.label ?? type;
@@ -12,78 +12,78 @@ export const entityTypeLabel = (type: string) => entityTypeMeta[type]?.label ?? 
 /** Relation label read from the point of view of the entity being viewed. */
 export function relationLabel(type: string, direction: 'IN' | 'OUT') {
   const labels: Record<string, {OUT: string; IN: string}> = {
-    PLACED: {OUT: 'Đã đặt đơn hàng', IN: 'Được đặt bởi khách hàng'},
-    RAISED_BY: {OUT: 'Do khách hàng tạo', IN: 'Ticket CSKH đã gửi'},
-    CONCERNS_ORDER: {OUT: 'Liên quan đến đơn hàng', IN: 'Ticket CSKH về đơn này'},
-    MENTIONS: {OUT: 'Nhắc đến', IN: 'Được nhắc trong tài liệu PDF'},
+    PLACED: {OUT: 'Placed order', IN: 'Placed by customer'},
+    RAISED_BY: {OUT: 'Created by customer', IN: 'Support ticket submitted'},
+    CONCERNS_ORDER: {OUT: 'Related to order', IN: 'Support ticket about this order'},
+    MENTIONS: {OUT: 'Mentions', IN: 'Mentioned in PDF document'},
   };
   return labels[type]?.[direction] ?? `${type} (${direction === 'OUT' ? '→' : '←'})`;
 }
 
 export const relationTypeLabel: Record<string, string> = {
-  PLACED: 'Khách hàng → Đơn hàng',
-  RAISED_BY: 'Ticket → Khách hàng',
-  CONCERNS_ORDER: 'Ticket → Đơn hàng',
-  MENTIONS: 'PDF → Khách hàng / đơn / ticket',
+  PLACED: 'Customer → Order',
+  RAISED_BY: 'Ticket → Customer',
+  CONCERNS_ORDER: 'Ticket → Order',
+  MENTIONS: 'PDF → Customer / order / ticket',
 };
 
 const roleLabels: Record<string, string> = {
-  TRUSTED_IDENTIFIER: 'Mã định danh',
+  TRUSTED_IDENTIFIER: 'Identifier',
   EMAIL: 'Email',
-  PHONE: 'Số điện thoại',
-  NAME: 'Họ tên',
-  ADDRESS: 'Địa chỉ',
-  EVENT_TIME: 'Thời điểm tạo',
-  CUSTOMER_REFERENCE: 'Mã khách hàng',
-  ORDER_REFERENCE: 'Mã đơn hàng',
-  TICKET_NUMBER: 'Mã ticket',
-  AMOUNT: 'Tổng tiền',
-  MENTION_KEY: 'Khóa mention',
-  SUBJECT: 'Chủ đề',
+  PHONE: 'Phone number',
+  NAME: 'Full name',
+  ADDRESS: 'Address',
+  EVENT_TIME: 'Created at',
+  CUSTOMER_REFERENCE: 'Customer ID',
+  ORDER_REFERENCE: 'Order ID',
+  TICKET_NUMBER: 'Ticket ID',
+  AMOUNT: 'Total amount',
+  MENTION_KEY: 'Mention key',
+  SUBJECT: 'Subject',
 };
 
 export function roleLabel(role: string, entityType?: string) {
   if (role === 'TRUSTED_IDENTIFIER') {
-    if (entityType === 'CUSTOMER') return 'Mã khách hàng';
-    if (entityType === 'ORDER') return 'Mã đơn hàng';
-    if (entityType === 'TICKET_COMPLAINT') return 'Mã ticket';
+    if (entityType === 'CUSTOMER') return 'Customer ID';
+    if (entityType === 'ORDER') return 'Order ID';
+    if (entityType === 'TICKET_COMPLAINT') return 'Ticket ID';
   }
   return roleLabels[role] ?? role;
 }
 
 export const mentionTypeLabel: Record<string, string> = {
-  CUSTOMER_CODE: 'Mã khách hàng',
-  ORDER_NUMBER: 'Mã đơn hàng',
-  TICKET_NUMBER: 'Mã ticket',
+  CUSTOMER_CODE: 'Customer ID',
+  ORDER_NUMBER: 'Order ID',
+  TICKET_NUMBER: 'Ticket ID',
   EMAIL: 'Email',
-  PHONE: 'Số điện thoại',
+  PHONE: 'Phone number',
 };
 
 export const fieldLabels: Record<string, string> = {
-  '/source_id': 'ID bản ghi gốc',
-  '/source_channel': 'Kênh bán',
-  '/channel': 'Kênh',
-  '/customer_code': 'Mã khách hàng',
-  '/channel_buyer_id': 'ID người mua trên kênh',
-  '/full_name': 'Họ tên',
+  '/source_id': 'Source record ID',
+  '/source_channel': 'Sales channel',
+  '/channel': 'Channel',
+  '/customer_code': 'Customer ID',
+  '/channel_buyer_id': 'Channel buyer ID',
+  '/full_name': 'Full name',
   '/email': 'Email',
-  '/phone': 'Số điện thoại',
-  '/address': 'Địa chỉ',
-  '/membership_tier': 'Hạng thành viên',
-  '/status': 'Trạng thái',
-  '/data_quality_tags': 'Nhãn chất lượng dữ liệu',
-  '/created_at': 'Tạo lúc',
-  '/updated_at': 'Cập nhật lúc',
-  '/order_id': 'Mã đơn hàng',
-  '/total_amount': 'Tổng tiền',
-  '/payment_method': 'Thanh toán',
-  '/fulfillment_status': 'Giao hàng',
-  '/recipient_phone': 'SĐT người nhận',
-  '/ticket_id': 'Mã ticket',
-  '/category': 'Phân loại',
-  '/priority': 'Ưu tiên',
-  '/order_refs': 'Đơn liên quan',
-  '/description': 'Mô tả',
+  '/phone': 'Phone number',
+  '/address': 'Address',
+  '/membership_tier': 'Membership tier',
+  '/status': 'Status',
+  '/data_quality_tags': 'Data quality label',
+  '/created_at': 'Created',
+  '/updated_at': 'Updated at',
+  '/order_id': 'Order ID',
+  '/total_amount': 'Total amount',
+  '/payment_method': 'Payment',
+  '/fulfillment_status': 'Delivery',
+  '/recipient_phone': 'Recipient phone',
+  '/ticket_id': 'Ticket ID',
+  '/category': 'Category',
+  '/priority': 'Priority',
+  '/order_refs': 'Related order',
+  '/description': 'Description',
 };
 
 /** Record fields worth showing first, per entity type. */
@@ -95,53 +95,53 @@ export const keyFields: Record<string, string[]> = {
 
 export function reasonLabel(code: string) {
   const labels: Record<string, string> = {
-    DETERMINISTIC_SAME_TRUSTED_IDENTIFIER: 'Tự động gộp: trùng mã định danh tin cậy, không có xung đột',
-    DETERMINISTIC_EXACT_TYPED_REFERENCE: 'Tự động liên kết: tham chiếu mã chính xác',
-    FATAL_CONFLICT: 'Không gộp: mã định danh khác nhau',
-    TYPED_RELATION_REVIEW_REQUIRED: 'Cần người duyệt: chỉ trùng thông tin liên hệ (SĐT / email)',
-    TRUSTED_IDENTIFIER_MATCH: 'Trùng mã định danh',
-    REVIEWABLE_CONFLICT: 'Có thông tin mâu thuẫn cần xem xét',
-    SCORE_BELOW_REVIEW: 'Điểm tương đồng thấp',
-    AUTO_LINK_NOT_PROMOTED: 'Auto-link xác suất chưa được phê duyệt',
-    MINIMUM_EVIDENCE_NOT_MET: 'Thiếu bằng chứng tối thiểu',
+    DETERMINISTIC_SAME_TRUSTED_IDENTIFIER: 'Auto-merged: trusted identifier match, no conflicts',
+    DETERMINISTIC_EXACT_TYPED_REFERENCE: 'Auto-linked: exact key reference',
+    FATAL_CONFLICT: 'Not merged: identifiers differ',
+    TYPED_RELATION_REVIEW_REQUIRED: 'Needs review: only contact details match (phone / email)',
+    TRUSTED_IDENTIFIER_MATCH: 'Identifier match',
+    REVIEWABLE_CONFLICT: 'Conflicting information needs review',
+    SCORE_BELOW_REVIEW: 'Low similarity score',
+    AUTO_LINK_NOT_PROMOTED: 'Probabilistic auto-link not approved',
+    MINIMUM_EVIDENCE_NOT_MET: 'Insufficient minimum evidence',
   };
   return labels[code] ?? code;
 }
 
 export function conflictLabel(code: string) {
   const labels: Record<string, string> = {
-    TRUSTED_IDENTIFIER_CONFLICT: 'Mã định danh khác nhau',
-    NAME_TRUST_TIE_CONFLICT: 'Họ tên khác nhau',
-    ADDRESS_TRUST_TIE_CONFLICT: 'Địa chỉ khác nhau',
-    DATE_OF_BIRTH_TRUST_TIE_CONFLICT: 'Ngày sinh khác nhau',
+    TRUSTED_IDENTIFIER_CONFLICT: 'Identifiers differ',
+    NAME_TRUST_TIE_CONFLICT: 'Names differ',
+    ADDRESS_TRUST_TIE_CONFLICT: 'Addresses differ',
+    DATE_OF_BIRTH_TRUST_TIE_CONFLICT: 'Dates of birth differ',
   };
   return labels[code] ?? code;
 }
 
 export const blockLabel: Record<string, string> = {
-  EXACT_IDENTIFIER: 'cùng mã khách hàng',
-  NORMALIZED_EMAIL: 'cùng email',
-  NORMALIZED_PHONE: 'cùng SĐT',
-  NAME_PREFIX: 'cùng họ tên',
-  MENTION_KEY: 'cùng mã được nhắc',
-  EXACT_ORDER_IDENTIFIER: 'cùng mã đơn',
-  EXACT_TICKET_IDENTIFIER: 'cùng mã ticket',
+  EXACT_IDENTIFIER: 'same customer ID',
+  NORMALIZED_EMAIL: 'same email',
+  NORMALIZED_PHONE: 'same phone',
+  NAME_PREFIX: 'same full name',
+  MENTION_KEY: 'same mentioned key',
+  EXACT_ORDER_IDENTIFIER: 'same order ID',
+  EXACT_TICKET_IDENTIFIER: 'same ticket ID',
 };
 
 export const zoneMeta: Record<string, {label: string; color: string}> = {
-  AUTO_LINK: {label: 'Tự động liên kết', color: 'green'},
-  NEEDS_REVIEW: {label: 'Cần người duyệt', color: 'orange'},
-  NO_LINK: {label: 'Không liên kết', color: 'red'},
+  AUTO_LINK: {label: 'Auto-linked', color: 'green'},
+  NEEDS_REVIEW: {label: 'Needs review', color: 'orange'},
+  NO_LINK: {label: 'Not linked', color: 'red'},
 };
 
 export const fieldStateLabel: Record<string, string> = {
-  VALID: 'Hợp lệ', MISSING: 'Không có', EXPLICIT_NULL: 'Rỗng (null)', EMPTY: 'Rỗng', INVALID: 'Không hợp lệ', REDACTED: 'Đã ẩn',
+  VALID: 'Valid', MISSING: 'None', EXPLICIT_NULL: 'Null', EMPTY: 'Empty', INVALID: 'Invalid', REDACTED: 'Hidden',
 };
 
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (Array.isArray(value)) return value.length ? value.map(formatValue).join(', ') : '—';
   if (typeof value === 'object') return Object.values(value as Record<string, unknown>).map(formatValue).join(' · ');
-  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   return String(value);
 }

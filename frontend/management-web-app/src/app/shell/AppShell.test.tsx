@@ -54,19 +54,18 @@ describe('App shell', () => {
     renderShell('/pipeline/runs');
 
     expect(screen.getByRole('link', {name: /Processing Runs/})).toHaveAttribute('aria-current', 'page');
-    expect(await screen.findByText('2 đang chạy')).toBeInTheDocument();
+    expect(await screen.findByText('2 running')).toBeInTheDocument();
     expect(await screen.findByText('332')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Duyệt & Publish (1)'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Approvals & Publishing (1)'})).toBeInTheDocument();
     expect(await screen.findByText('v0.1.0 · 4cd6b79')).toBeInTheDocument();
     // L3 integrity_failures > 0 and L2/L4 partial → degraded even though /health is healthy.
-    const pill = await screen.findByRole('button', {name: 'Trạng thái hệ thống: Suy giảm'});
+    const pill = await screen.findByRole('button', {name: 'System status: Degraded'});
 
     await userEvent.click(pill);
-    const popover = screen.getByRole('dialog', {name: 'Trạng thái hệ thống'});
-    expect(within(popover).getByText('42 ms')).toBeInTheDocument();
-    expect(within(popover).getByText('7/8 module sẵn sàng')).toBeInTheDocument();
-    expect(within(popover).getByText('L3-M01 UP · L3-M02 UP · L3-M03 NOT_CONFIGURED')).toBeInTheDocument();
-    expect(within(popover).getByText('4/5 năng lực AVAILABLE')).toBeInTheDocument();
+    const popover = screen.getByRole('dialog', {name: 'System status'});
+    expect(within(popover).getByText('7/8')).toBeInTheDocument();
+    expect(within(popover).getByText('2/3')).toBeInTheDocument();
+    expect(within(popover).getByText('4/5')).toBeInTheDocument();
   });
 
   it('keeps working when Layer 2 is not configured and Layer 3 is forbidden', async () => {
@@ -76,23 +75,23 @@ describe('App shell', () => {
       '/api/management/v1/layer3/status': () => json({code: 'MANAGEMENT_FORBIDDEN'}, 403),
     }));
     renderShell('/');
-    await userEvent.click(await screen.findByRole('button', {name: /Trạng thái hệ thống:/}));
-    const popover = screen.getByRole('dialog', {name: 'Trạng thái hệ thống'});
-    await waitFor(() => expect(within(popover).getByText('NOT_CONFIGURED')).toBeInTheDocument());
-    expect(within(popover).getByText('không có quyền')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', {name: /System status:/}));
+    const popover = screen.getByRole('dialog', {name: 'System status'});
+    await waitFor(() => expect(within(popover).getByText('Not configured')).toBeInTheDocument());
+    expect(within(popover).getByText('Not authorized')).toBeInTheDocument();
   });
 
   it('shows aggregated notifications and marks them read', async () => {
     vi.stubGlobal('fetch', backend());
     renderShell('/');
-    const bell = await screen.findByRole('button', {name: /Thông báo — \d+ chưa đọc/});
+    const bell = await screen.findByRole('button', {name: /Notifications — \d+ unread/});
     await userEvent.click(bell);
-    const drawer = screen.getByRole('dialog', {name: 'Trung tâm thông báo'});
-    expect(within(drawer).getByText('Run thất bại — Google Drive')).toBeInTheDocument();
-    expect(within(drawer).getByText('Layer 3: integrity_failures = 2')).toBeInTheDocument();
-    expect(within(drawer).getByText('332 kết quả M06 chờ duyệt')).toBeInTheDocument();
-    await userEvent.click(within(drawer).getByRole('button', {name: /Đánh dấu đã đọc tất cả/}));
-    expect(screen.getByRole('button', {name: 'Thông báo'})).toBeInTheDocument();
+    const drawer = screen.getByRole('dialog', {name: 'Notification center'});
+    expect(within(drawer).getByText('Processing run failed — Google Drive')).toBeInTheDocument();
+    expect(within(drawer).getByText('Knowledge store has 2 integrity errors')).toBeInTheDocument();
+    expect(within(drawer).getByText('332 results awaiting review')).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('button', {name: /Mark all as read/}));
+    expect(screen.getByRole('button', {name: 'Notifications'})).toBeInTheDocument();
   });
 
   it('opens the command palette with ⌘K and jumps to a pasted id', async () => {
@@ -101,7 +100,7 @@ describe('App shell', () => {
     await userEvent.keyboard('{Control>}k{/Control}');
     const input = screen.getByRole('combobox', {name: 'Command Palette'});
     await userEvent.type(input, RUN_ID);
-    expect(screen.getByRole('option', {name: /Mở Run 01a1e29f…4b34/})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', {name: /Open processing run 01a1e29f…4b34/})).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Command Palette'})).not.toBeInTheDocument());
     const menu = screen.getByRole('navigation', {name: 'Menu'});
@@ -112,20 +111,20 @@ describe('App shell', () => {
   it('toggles the theme and collapses the sidebar', async () => {
     vi.stubGlobal('fetch', backend());
     renderShell('/');
-    await userEvent.click(screen.getByRole('button', {name: 'Chuyển giao diện Light/Dark'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle light/dark theme'}));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    await userEvent.click(screen.getByRole('button', {name: 'Thu gọn thanh bên'}));
-    expect(screen.getByRole('button', {name: 'Mở rộng thanh bên'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Collapse sidebar'}));
+    expect(screen.getByRole('button', {name: 'Expand sidebar'})).toBeInTheDocument();
     expect(localStorage.getItem('dp.control-plane.sidebar-collapsed.v1')).toBe('1');
   });
 });
 
 describe('route context', () => {
   it.each([
-    ['/sources/connectors', 'connectors', ['Nguồn & Connector', 'Connector']],
-    ['/sources/0193f2c1-aaaa-bbbb-cccc-1234567890ab', 'sources', ['Nguồn & Connector', 'Nguồn dữ liệu', '0193f2c1…90ab']],
-    [`/pipeline/runs/${RUN_ID}`, 'runs', ['Pipeline', 'Processing Runs', '01a1e29f…4b34']],
-    ['/', 'overview', ['Tổng quan hệ thống']],
+    ['/sources/connectors', 'connectors', ['Sources', 'Connectors']],
+    ['/sources/0193f2c1-aaaa-bbbb-cccc-1234567890ab', 'sources', ['Sources', '0193f2c1…90ab']],
+    [`/pipeline/runs/${RUN_ID}`, 'runs', ['Processing', 'Processing Runs', '01a1e29f…4b34']],
+    ['/', 'overview', ['Overview']],
   ])('maps %s', (path, key, crumbs) => {
     const context = routeContext(path);
     expect(context.item?.key).toBe(key);

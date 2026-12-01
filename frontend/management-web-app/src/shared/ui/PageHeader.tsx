@@ -3,7 +3,6 @@ import {Icon, type IconName} from './Icon';
 import './ui.css';
 
 interface PageHeaderProps {
-  overline?: string;
   title: string;
   description?: ReactNode;
   /** At most one primary + two secondary buttons (P00 page header rule). */
@@ -11,13 +10,12 @@ interface PageHeaderProps {
   live?: ReactNode;
 }
 
-/** G-01 page header template: overline module code, H1, one-line description, actions, live meta. */
-export function PageHeader({overline, title, description, actions, live}: PageHeaderProps) {
+/** Page header: H1, one-line description, actions, live meta (the breadcrumb names the section). */
+export function PageHeader({title, description, actions, live}: PageHeaderProps) {
   return (
     <>
       <div className="dp-page-header">
         <div className="dp-page-header__text">
-          {overline ? <span className="dp-overline">{overline}</span> : null}
           <h1>{title}</h1>
           {description ? <p>{description}</p> : null}
         </div>
@@ -45,10 +43,10 @@ export function LiveIndicator({updatedAt, paused = false, refreshing = false, on
   }, []);
   const seconds = updatedAt > 0 ? Math.max(0, Math.round((now - updatedAt) / 1000)) : null;
   const text = paused
-    ? 'Đã dừng cập nhật'
+    ? 'Updates paused'
     : seconds === null
-      ? 'Đang tải dữ liệu…'
-      : `Trực tiếp · cập nhật ${seconds} giây trước`;
+      ? 'Loading data…'
+      : `Live · updated ${seconds} seconds ago`;
   return (
     <div className="dp-live" role="status" aria-live="polite">
       <span className="dp-live__text">
@@ -56,7 +54,7 @@ export function LiveIndicator({updatedAt, paused = false, refreshing = false, on
         {text}
       </span>
       {onRefresh ? (
-        <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Làm mới" title="Làm mới" onClick={onRefresh}>
+        <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Refresh" title="Refresh" onClick={onRefresh}>
           <Icon name="refresh" size={14} className={refreshing ? 'dp-spin' : undefined} />
         </button>
       ) : null}
@@ -77,7 +75,7 @@ export function ScreenPlaceholder({code, title, icon = 'dash', description}: Scr
     <div className="dp-placeholder">
       <span className="dp-placeholder__icon"><Icon name={icon} size={20} /></span>
       <h2>{title}</h2>
-      <p style={{margin: 0, maxWidth: 520}}>{description ?? 'Màn hình này chưa được dựng theo thiết kế mới.'}</p>
+      <p style={{margin: 0, maxWidth: 520}}>{description ?? 'This screen has not been built for the new design yet.'}</p>
       <code>{code}</code>
     </div>
   );

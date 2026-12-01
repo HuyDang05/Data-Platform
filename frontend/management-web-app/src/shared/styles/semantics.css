@@ -73,3 +73,10 @@
 .sm-dtitle b { font: 600 15px/22px var(--font-mono); }
 .sm-dsub { display: inline-flex; align-items: center; gap: 12px; font: 400 12px/16px var(--font-sans); color: var(--color-text-secondary); }
 @media (max-width: 1200px) { .sm-charts { grid-template-columns: minmax(0, 1fr); } .sm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* collapsed technical configuration */
+.sm-tech > summary { cursor: pointer; list-style: none; }
+.sm-tech > summary::-webkit-details-marker { display: none; }
+.sm-tech > summary h2::before { content: '▸ '; color: var(--color-text-tertiary); }
+.sm-tech[open] > summary h2::before { content: '▾ '; }
+.sm-tech:not([open]) > summary { border-bottom: 0; }

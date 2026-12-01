@@ -25,10 +25,21 @@ export function statusVariant(code: string | null | undefined): StatusVariant {
 
 /** Vietnamese labels for codes the shell shows; screens extend this in shared/i18n. */
 export const STATUS_LABELS: Record<string, string> = {
-  HEALTHY: 'Ổn định', DEGRADED: 'Suy giảm', UNHEALTHY: 'Sự cố',
-  UP: 'Hoạt động', DOWN: 'Ngừng', COMPATIBLE: 'Tương thích', INCOMPATIBLE: 'Không tương thích', UNKNOWN: 'Không rõ',
-  AVAILABLE: 'Khả dụng', NOT_CONFIGURED: 'Chưa cấu hình', NOT_MIGRATED: 'Chưa migrate', UNAVAILABLE: 'Không khả dụng',
-  RUNNING: 'Đang chạy', SUCCEEDED: 'Thành công', FAILED: 'Thất bại', PARTIAL: 'Một phần',
+  HEALTHY: 'Healthy', DEGRADED: 'Degraded', UNHEALTHY: 'Incident',
+  UP: 'Up', DOWN: 'Down', COMPATIBLE: 'Compatible', INCOMPATIBLE: 'Incompatible', UNKNOWN: 'Unknown',
+  AVAILABLE: 'Available', NOT_CONFIGURED: 'Not configured', NOT_MIGRATED: 'Not migrated', UNAVAILABLE: 'Unavailable',
+  RUNNING: 'Running', SUCCEEDED: 'Success', FAILED: 'Failed', PARTIAL: 'Partial',
+  OK: 'Healthy', PASS: 'Pass', FAIL: 'Fail', WARN: 'Warning', ERROR: 'Error', REVIEW_REQUIRED: 'Needs review', NEEDS_REVIEW: 'Needs review',
+  CURRENT: 'Current', PUBLISHED: 'Published', SUPERSEDED: 'Superseded', COMPLETE: 'Complete', COMPLETED: 'Completed',
+  ACTIVE: 'Active', DRAFT: 'Draft', ARCHIVED: 'Archived', DISABLED: 'Disabled', ENABLED: 'Enabled',
+  QUEUED: 'Waiting', PENDING: 'Waiting', PLANNED: 'Planned', NOT_STARTED: 'Not started', NOT_RUN: 'Not run', DISPATCHED: 'Sent',
+  IN_PROGRESS: 'Processing', READY: 'Ready', RETRY_WAIT: 'Retry wait', PAUSED: 'Paused', CANCELLED: 'Cancelled', SKIPPED: 'Skipped',
+  BLOCKED: 'Blocked', QUARANTINED: 'Quarantined', EXPIRED: 'Expired', REVOKED: 'Revoked', STALE: 'Stale',
+  APPLIED: 'Applied', APPROVED: 'Approved', REJECTED: 'Rejected', ACCEPTED: 'Accepted', OPEN: 'Open', DECIDED: 'Decided',
+  ELIGIBLE: 'Eligible', OUT_OF_SCOPE: 'Out of scope', CONNECTED: 'Connected', COMMITTED: 'Recorded',
+  ALLOWED: 'Allowed', DENIED: 'Rejected', ANSWERED: 'Answered', NO_MATCH: 'Not found',
+  NOT_IMPLEMENTED: 'Not supported', NOT_APPLICABLE: 'Not applicable', BETA: 'Experimental', FORBIDDEN: 'Not authorized',
+  MODEL_ONLY: 'Model only', CONFLICT: 'Conflict', VERIFIED: 'Verified', BROKEN: 'Broken', HEALTHY_STORE: 'Up',
 };
 
 export function statusLabel(code: string | null | undefined): string {

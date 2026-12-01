@@ -13,11 +13,11 @@ export interface Shortcut {
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '') ? '⌘' : 'Ctrl';
 
 export const SHORTCUTS: readonly Shortcut[] = [
-  {keys: [MOD, 'K'], description: 'Mở tìm kiếm'},
-  {keys: ['/'], description: 'Tập trung vào bộ lọc'},
-  {keys: ['G', 'P'], sequence: true, description: 'Đi tới Pipeline'},
-  {keys: ['G', 'R'], sequence: true, description: 'Đi tới Review'},
-  {keys: ['?'], description: 'Mở bảng phím tắt'},
+  {keys: [MOD, 'K'], description: 'Open search'},
+  {keys: ['/'], description: 'Focus filter'},
+  {keys: ['G', 'P'], sequence: true, description: 'Go to Pipeline'},
+  {keys: ['G', 'R'], sequence: true, description: 'Go to Review'},
+  {keys: ['?'], description: 'Open keyboard shortcuts'},
 ];
 
 export type ShortcutAction =
@@ -38,6 +38,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** Pure mapping of one keydown to an action; `gArmed` = the previous key was a lone G. */
 export function shortcutAction(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'target'>, gArmed: boolean): ShortcutAction {
+  // Chrome fires keydown without `key` for password-manager autofill: nothing to map then.
+  if (typeof event.key !== 'string' || event.key === '') return null;
   const key = event.key.toLowerCase();
   if ((event.metaKey || event.ctrlKey) && key === 'k') return {kind: 'palette'};
   if (event.key === 'Escape') return {kind: 'escape'};

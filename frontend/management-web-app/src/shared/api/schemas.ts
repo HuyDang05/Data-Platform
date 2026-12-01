@@ -58,8 +58,22 @@ export const layer3StatusSchema = z.looseObject({
   publish_to_current_lag_ms: optionalNumber,
   store_health: z.record(z.string(), z.string()),
   safe_error_codes: z.array(z.string()).default([]),
+  /** Most recent sync jobs (one per manifest version) with route counts per store; older APIs omit it. */
+  jobs: z.array(z.looseObject({
+    job_id: z.string(),
+    scope_key: z.string(),
+    manifest_id: z.string(),
+    manifest_version: z.number(),
+    state: z.string(),
+    phase: z.string().nullable().optional(),
+    planned_entry_count: z.number(),
+    stores: z.array(z.looseObject({store_module: z.string(), total: z.number(), verified: z.number(), pending: z.number(), failed: z.number()})).default([]),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })).default([]),
 });
 export type Layer3Status = z.infer<typeof layer3StatusSchema>;
+export type Layer3SyncJob = Layer3Status['jobs'][number];
 
 export const layer3ResyncAcceptedSchema = z.looseObject({
   resync_id: z.string(),

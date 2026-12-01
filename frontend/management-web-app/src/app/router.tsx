@@ -4,15 +4,15 @@ import {AppShell} from './shell/AppShell';
 import {PageHeader, ScreenPlaceholder} from '../shared/ui/PageHeader';
 
 function RouteFallback() {
-  return <p role="status" aria-live="polite" style={{padding: 24}}>Đang tải…</p>;
+  return <p role="status" aria-live="polite" style={{padding: 24}}>Loading…</p>;
 }
 
 function NotFound() {
   return (
     <>
-      <PageHeader title="Không tìm thấy trang" description="Địa chỉ này không có trong Control Plane." />
-      <ScreenPlaceholder code="404" title="Không tìm thấy trang" description="Kiểm tra lại đường dẫn hoặc dùng ô tìm kiếm (⌘K)." />
-      <Link to="/">Về Tổng quan hệ thống</Link>
+      <PageHeader title="Page not found" description="This address does not exist on the platform." />
+      <ScreenPlaceholder code="404" title="Page not found" description="Check the URL or use search (⌘K)." />
+      <Link to="/">Back to Overview</Link>
     </>
   );
 }

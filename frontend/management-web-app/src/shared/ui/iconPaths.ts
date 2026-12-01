@@ -6,6 +6,7 @@ export const ICON_PATHS = {
   chevL: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
   chevR: '<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>',
   chevRight: '<path d="m9 18 6-6-6-6"/>',
+  chevLeft: '<path d="m15 18-6-6 6-6"/>',
   chevDown: '<path d="m6 9 6 6 6-6"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',

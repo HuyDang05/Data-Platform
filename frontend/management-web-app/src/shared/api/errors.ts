@@ -96,21 +96,21 @@ function validationMessage(detail: unknown[]): string {
     if (!item || typeof item !== 'object') return String(item);
     const issue = item as {loc?: unknown[]; msg?: unknown};
     const location = Array.isArray(issue.loc) ? issue.loc.join('.') : '';
-    return `${location ? `${location}: ` : ''}${String(issue.msg ?? 'Yêu cầu không hợp lệ')}`;
+    return `${location ? `${location}: ` : ''}${String(issue.msg ?? 'Invalid request')}`;
   }).join('; ');
 }
 
 export function toApiError(body: unknown, status: number | null, fallbackCorrelation: string | null): ApiError {
   const parsed = envelopeSchema.safeParse(body);
   if (!parsed.success) {
-    return new ApiError('Không đọc được phản hồi lỗi từ máy chủ.', status, 'MANAGEMENT_REQUEST_FAILED', fallbackCorrelation);
+    return new ApiError('Could not read the server error response.', status, 'MANAGEMENT_REQUEST_FAILED', fallbackCorrelation);
   }
   const value = parsed.data;
   const message = typeof value.detail === 'string'
     ? value.detail
     : Array.isArray(value.detail)
       ? validationMessage(value.detail)
-      : value.message ?? value.title ?? 'Yêu cầu quản trị không thành công.';
+      : value.message ?? value.title ?? 'Management request failed.';
   const code = value.code ?? (status === 422 ? 'REQUEST_VALIDATION_FAILED' : 'MANAGEMENT_REQUEST_FAILED');
   return new ApiError(message, status ?? value.status ?? null, code, value.correlation_id ?? fallbackCorrelation, value.retryable ?? false);
 }

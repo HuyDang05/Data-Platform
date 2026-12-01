@@ -50,13 +50,13 @@ export const connectorQueries = {
 };
 
 export const CATEGORY_LABELS: Record<string, string> = {
-  NOSQL_DATABASE: 'CSDL NoSQL',
-  OBJECT_STORAGE: 'Lưu trữ đối tượng',
-  COLLABORATIVE_FILE_STORAGE: 'Lưu trữ tệp cộng tác',
-  ENTERPRISE_DOCUMENT_STORAGE: 'Kho tài liệu doanh nghiệp',
-  RELATIONAL_DATABASE: 'CSDL quan hệ',
-  CLOUD_DATA_WAREHOUSE: 'Kho dữ liệu đám mây',
-  STREAMING_MESSAGING: 'Luồng & hàng đợi thông điệp',
+  NOSQL_DATABASE: 'NoSQL database',
+  OBJECT_STORAGE: 'Object storage',
+  COLLABORATIVE_FILE_STORAGE: 'Collaborative file storage',
+  ENTERPRISE_DOCUMENT_STORAGE: 'Enterprise document repository',
+  RELATIONAL_DATABASE: 'Relational database',
+  CLOUD_DATA_WAREHOUSE: 'Cloud data warehouse',
+  STREAMING_MESSAGING: 'Streams & message queues',
   SAAS_CRM: 'SaaS / CRM',
   API: 'API',
   BI_DASHBOARD: 'BI & Dashboard',
@@ -64,38 +64,38 @@ export const CATEGORY_LABELS: Record<string, string> = {
 
 export const KIND_LABELS: Record<string, string> = {
   NOSQL: 'NoSQL records',
-  UNSTRUCTURED_FILE: 'Tệp phi cấu trúc',
-  STRUCTURED_TABLE: 'Bảng có cấu trúc',
-  EVENT_STREAM: 'Luồng sự kiện',
-  SAAS_RECORD: 'Bản ghi SaaS',
+  UNSTRUCTURED_FILE: 'Unstructured files',
+  STRUCTURED_TABLE: 'Structured tables',
+  EVENT_STREAM: 'Event streams',
+  SAAS_RECORD: 'SaaS records',
   API_PAYLOAD: 'Payload API',
   BI_METADATA: 'Metadata BI',
 };
 
 export const STATUS_LABELS: Record<string, string> = {
-  AVAILABLE: 'Khả dụng',
+  AVAILABLE: 'Available',
   BETA: 'Beta',
-  DISABLED: 'Đã tắt',
-  NOT_IMPLEMENTED: 'Chưa triển khai',
+  DISABLED: 'Disabled',
+  NOT_IMPLEMENTED: 'Not implemented',
 };
 
 export const ACTION_LABELS: Record<string, string> = {
-  VIEW: 'Xem',
-  CREATE_SOURCE: 'Tạo nguồn',
-  VALIDATE: 'Kiểm tra',
-  DISCOVER: 'Khám phá',
+  VIEW: 'View',
+  CREATE_SOURCE: 'Create source',
+  VALIDATE: 'Validate',
+  DISCOVER: 'Discovery',
   PUBLISH: 'Publish',
 };
 export const ALL_ACTIONS = ['VIEW', 'CREATE_SOURCE', 'VALIDATE', 'DISCOVER', 'PUBLISH'] as const;
 
 export const SEGMENTS = [
-  ['ALL', 'Tất cả'],
-  ['AVAILABLE', 'Khả dụng'],
+  ['ALL', 'All'],
+  ['AVAILABLE', 'Available'],
   ['BETA', 'Beta'],
-  ['NOT_IMPLEMENTED', 'Chưa triển khai'],
+  ['NOT_IMPLEMENTED', 'Not implemented'],
 ] as const;
 
-export const NOT_USABLE_FALLBACK = 'Chỉ hiển thị trong catalog; backend chưa cho phép tạo nguồn.';
+export const NOT_USABLE_FALLBACK = 'Catalog only; the backend does not allow creating sources.';
 
 export const displayName = (connector: Connector) => connector.name_vi || connector.name_en;
 export const canCreate = (connector: Connector) => connector.allowed_actions.includes('CREATE_SOURCE');

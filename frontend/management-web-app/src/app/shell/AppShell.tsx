@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import {roleName} from '../../shared/labels/platformLabels';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {useSession} from '../../shared/api/SessionProvider';
 import {useTheme} from '../../shared/theme/ThemeProvider';
@@ -16,11 +17,11 @@ const COLLAPSE_KEY = 'dp.control-plane.sidebar-collapsed.v1';
 const DRAWER_QUERY = '(max-width: 1100px)';
 
 const LEVEL: Record<HealthLevel, {label: string; tone: string}> = {
-  healthy: {label: 'Ổn định', tone: 'success'},
-  degraded: {label: 'Suy giảm', tone: 'warning'},
-  unhealthy: {label: 'Sự cố', tone: 'danger'},
-  offline: {label: 'Mất kết nối', tone: 'danger'},
-  loading: {label: 'Đang kiểm tra', tone: 'neutral'},
+  healthy: {label: 'Healthy', tone: 'success'},
+  degraded: {label: 'Degraded', tone: 'warning'},
+  unhealthy: {label: 'Incident', tone: 'danger'},
+  offline: {label: 'Disconnected', tone: 'danger'},
+  loading: {label: 'Checking', tone: 'neutral'},
 };
 
 function readCollapsed() {
@@ -45,7 +46,7 @@ function useDrawerMode() {
 
 function formatTime(iso: string | undefined) {
   if (!iso) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(iso));
+  return new Intl.DateTimeFormat('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(iso));
 }
 
 function initials(principal: string) {
@@ -125,19 +126,19 @@ export function AppShell() {
   const sidebarClass = ['dp-sidebar', collapsed && 'dp-sidebar--collapsed', drawerMode && 'dp-sidebar--drawer', drawerMode && drawerOpen && 'dp-sidebar--open'].filter(Boolean).join(' ');
   const version = shell.health
     ? `v${shell.health.application.version ?? '?'} · ${shell.health.application.source_revision.slice(0, 7)}`
-    : 'phiên bản —';
+    : 'version —';
   const environment = import.meta.env.MODE;
 
   return (
     <div className={`dp-shell${drawerMode ? ' dp-shell--drawer' : ''}`}>
-      <aside className={sidebarClass} aria-label="Điều hướng chính">
+      <aside className={sidebarClass} aria-label="Main navigation">
         <div className="dp-sidebar__head">
           <span className="dp-logo"><Icon name="logo" /></span>
-          {!collapsed ? <span className="dp-brand"><strong>Data Platform</strong><span>Control Plane</span></span> : null}
-          {drawerMode ? <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Đóng menu" onClick={() => setDrawerOpen(false)}><Icon name="x" /></button> : null}
+          {!collapsed ? <span className="dp-brand"><strong>Data Platform</strong><span>Management console</span></span> : null}
+          {drawerMode ? <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Close menu" onClick={() => setDrawerOpen(false)}><Icon name="x" /></button> : null}
         </div>
         <div className="dp-org">
-          <Link to="/settings" aria-label={`Tổ chức: ${session.organizationId}`} title={session.organizationId}>
+          <Link to="/settings" aria-label={`Organization: ${session.organizationId}`} title={session.organizationId}>
             <Icon name="building" style={{color: 'var(--color-text-secondary)'}} />
             {!collapsed ? <><span className="dp-org__name">{session.organizationId}</span><Icon name="chevUD" size={14} style={{color: 'var(--color-text-tertiary)'}} /></> : null}
           </Link>
@@ -145,7 +146,7 @@ export function AppShell() {
         <nav className="dp-nav" aria-label="Menu">
           {NAV_GROUPS.map((group, index) => (
             <div className="dp-nav__group" key={group.title}>
-              {!collapsed ? <div className="dp-nav__head"><span>{group.title}</span><span>{group.code}</span></div> : null}
+              {!collapsed ? <div className="dp-nav__head"><span>{group.title}</span></div> : null}
               {collapsed && index > 0 ? <div className="dp-nav__rule" /> : null}
               {group.items.map(item => (
                 <SidebarItem
@@ -164,12 +165,12 @@ export function AppShell() {
         <div className="dp-sidebar__foot">
           {!collapsed ? (
             <div className="dp-sidebar__meta">
-              <span className="dp-env" title="Chế độ build của giao diện">{environment}</span>
+              <span className="dp-env" title="UI build mode">{environment}</span>
               <span className="dp-version" title={shell.health?.application.source_revision}>{version}</span>
             </div>
-          ) : <span className="dp-env dp-env--short" title={`Môi trường: ${environment}`}>{environment.slice(0, 3)}</span>}
+          ) : <span className="dp-env dp-env--short" title={`Environment: ${environment}`}>{environment.slice(0, 3)}</span>}
           {!drawerMode ? (
-            <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'} title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'} onClick={toggleCollapse}>
+            <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleCollapse}>
               <Icon name={collapsed ? 'chevR' : 'chevL'} />
             </button>
           ) : null}
@@ -178,7 +179,7 @@ export function AppShell() {
 
       <div className="dp-main">
         <header className="dp-topbar">
-          {drawerMode ? <button type="button" className="dp-menu-btn dp-focus" aria-label="Mở menu" onClick={() => setDrawerOpen(true)}><Icon name="menu" /></button> : null}
+          {drawerMode ? <button type="button" className="dp-menu-btn dp-focus" aria-label="Open menu" onClick={() => setDrawerOpen(true)}><Icon name="menu" /></button> : null}
           <nav className="dp-breadcrumb" aria-label="Breadcrumb">
             {context.crumbs.map((crumb, index) => {
               const last = index === context.crumbs.length - 1;
@@ -191,9 +192,9 @@ export function AppShell() {
               );
             })}
           </nav>
-          <button type="button" className="dp-search dp-focus" aria-label="Tìm kiếm — mở Command Palette" onClick={() => setOverlay('palette')}>
+          <button type="button" className="dp-search dp-focus" aria-label="Search — open command palette" onClick={() => setOverlay('palette')}>
             <Icon name="search" size={14} />
-            <span>Tìm trang, run, manifest, correlation ID…</span>
+            <span>Search pages, runs, manifests, request IDs…</span>
             <kbd className="dp-kbd">⌘K</kbd>
           </button>
           <div className="dp-topbar__right">
@@ -203,8 +204,8 @@ export function AppShell() {
                 className={`dp-status-pill dp-focus dp-tone-${level.tone}`}
                 aria-haspopup="dialog"
                 aria-expanded={overlay === 'status'}
-                aria-label={`Trạng thái hệ thống: ${level.label}`}
-                title="Trạng thái hệ thống"
+                aria-label={`System status: ${level.label}`}
+                title="System status"
                 onClick={() => setOverlay(current => (current === 'status' ? 'none' : 'status'))}
               >
                 <span aria-hidden="true" className={`dp-status-dot dp-status-dot--${shell.level}`} />
@@ -212,11 +213,11 @@ export function AppShell() {
                 <Icon name="chevDown" size={12} strokeWidth={2.2} />
               </button>
               {overlay === 'status' ? (
-                <div className="dp-popover" role="dialog" aria-label="Trạng thái hệ thống">
+                <div className="dp-popover" role="dialog" aria-label="System status">
                   <div className="dp-popover__head">
                     <div className="dp-popover__title">
-                      <strong>Quan sát lúc {formatTime(shell.health?.observed_at)}</strong>
-                      <span>Trạng thái hệ thống · tự làm mới mỗi 10 giây</span>
+                      <strong>Observed at {formatTime(shell.health?.observed_at)}</strong>
+                      <span>Auto-refreshes every 10 seconds</span>
                     </div>
                     <span className={`dp-badge dp-badge--md dp-tone-${level.tone}`}><span aria-hidden="true" className={`dp-status-dot dp-status-dot--${shell.level}`} style={{width: 6, height: 6}} />{level.label}</span>
                   </div>
@@ -233,25 +234,24 @@ export function AppShell() {
                     ))}
                   </div>
                   <div className="dp-popover__foot">
-                    <p>Health API không kiểm tra worker (<code>worker_execution_checked = false</code>).</p>
-                    <Link className="dp-link-arrow" to="/monitoring/health">Mở trang Sức khỏe hệ thống<Icon name="arrow" size={14} /></Link>
+                                        <Link className="dp-link-arrow" to="/monitoring/health">Open System Health<Icon name="arrow" size={14} /></Link>
                   </div>
                 </div>
               ) : null}
             </div>
-            <button type="button" className="dp-icon-btn" style={{position: 'relative'}} aria-label={`Thông báo${unread ? ` — ${unread} chưa đọc` : ''}`} onClick={() => setOverlay('notif')}>
+            <button type="button" className="dp-icon-btn" style={{position: 'relative'}} aria-label={`Notifications${unread ? ` — ${unread} unread` : ''}`} onClick={() => setOverlay('notif')}>
               <Icon name="bell" size={18} />
               {unread ? <span className="dp-bell-count">{unread}</span> : null}
             </button>
-            <button type="button" className="dp-icon-btn" aria-label="Chuyển giao diện Light/Dark" title="Light / Dark" onClick={toggle}>
+            <button type="button" className="dp-icon-btn" aria-label="Toggle light/dark theme" title="Light / Dark" onClick={toggle}>
               <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={18} />
             </button>
             <div className="dp-divider" />
-            <Link className="dp-account dp-focus" to="/settings" aria-label={`Tài khoản ${session.principalId}`}>
+            <Link className="dp-account dp-focus" to="/settings" aria-label={`Account ${session.principalId}`}>
               <span className="dp-avatar">{initials(session.principalId)}</span>
               <span className="dp-account__text">
                 <strong>{session.principalId}</strong>
-                <span className="dp-role-chip" title={session.roles.join(', ')}>{session.roles[0]}{session.roles.length > 1 ? ` +${session.roles.length - 1}` : ''}</span>
+                <span className="dp-role-chip" title={session.roles.map(roleName).join(', ')}>{roleName(session.roles[0] ?? '')}{session.roles.length > 1 ? ` +${session.roles.length - 1}` : ''}</span>
               </span>
             </Link>
           </div>
@@ -261,7 +261,7 @@ export function AppShell() {
             {shell.healthError?.kind === 'network' ? (
               <div className="dp-banner dp-tone-danger" role="alert">
                 <Icon name="alert" />
-                <span>Không kết nối được Management API — đang thử lại mỗi 10 giây.</span>
+                <span>Cannot reach the Management API — retrying every 10 seconds.</span>
                 {shell.healthError.correlationId ? <code>{shell.healthError.correlationId}</code> : null}
               </div>
             ) : null}
