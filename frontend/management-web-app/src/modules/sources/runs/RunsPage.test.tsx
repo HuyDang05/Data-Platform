@@ -46,60 +46,60 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Layer 1 runs', () => {
   it('lists real runs with source keys, KPIs and the state distribution', async () => {
     renderPage();
-    const table = await screen.findByRole('region', {name: 'Danh sách run'});
+    const table = await screen.findByRole('region', {name: 'Run list'});
     expect(await within(table).findAllByText('qh-commerce-mongo')).toHaveLength(3);
     expect(within(table).getByText('qh-cs-drive')).toBeInTheDocument();
-    expect(screen.getByText('4 run')).toBeInTheDocument();
+    expect(screen.getByText('4 runs')).toBeInTheDocument();
     const stats = document.querySelector('.vr__stats') as HTMLElement;
-    expect(within(stats).getByText('đang chạy').previousSibling).toHaveTextContent('1');
-    expect(within(stats).getByText('thất bại 24h').previousSibling).toHaveTextContent('1');
-    expect(screen.getByText('Hiển thị 4/4')).toBeInTheDocument();
+    expect(within(stats).getByText('running').previousSibling).toHaveTextContent('1');
+    expect(within(stats).getByText('failed in 24h').previousSibling).toHaveTextContent('1');
+    expect(within(table).getAllByRole('button', {name: / — /})).toHaveLength(4);
   });
 
   it('filters by kind and state and clears', async () => {
     renderPage();
-    await within(await screen.findByRole('region', {name: 'Danh sách run'})).findByText('qh-cs-drive');
-    fireEvent.change(screen.getByLabelText('Loại'), {target: {value: 'validate'}});
-    expect(screen.getByText('Hiển thị 1/4')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: 'Xóa bộ lọc'}));
-    fireEvent.change(screen.getByLabelText('Trạng thái'), {target: {value: 'PARTIAL'}});
-    expect(screen.getByText('Hiển thị 1/4')).toBeInTheDocument();
+    await within(await screen.findByRole('region', {name: 'Run list'})).findByText('qh-cs-drive');
+    fireEvent.change(screen.getByLabelText('Kind'), {target: {value: 'validate'}});
+    expect(within(screen.getByRole('region', {name: 'Run list'})).getAllByRole('button', {name: / — /})).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
+    fireEvent.change(screen.getByLabelText('Status'), {target: {value: 'PARTIAL'}});
+    expect(within(screen.getByRole('region', {name: 'Run list'})).getAllByRole('button', {name: / — /})).toHaveLength(1);
   });
 
   it('cancels a live run and retries a partial one only where allowed', async () => {
     const fetchMock = renderPage();
-    const live = (await screen.findByRole('button', {name: /Discovery qh-commerce-mongo — Đang chạy/})) as HTMLElement;
-    expect(within(live).getByRole('button', {name: 'Hủy'})).toBeInTheDocument();
-    expect(within(live).queryByRole('button', {name: 'Thử lại'})).toBeNull();
-    fireEvent.click(within(live).getByRole('button', {name: 'Hủy'}));
+    const live = (await screen.findByRole('button', {name: /Discovery qh-commerce-mongo — Running/})) as HTMLElement;
+    expect(within(live).getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+    expect(within(live).queryByRole('button', {name: 'Retry'})).toBeNull();
+    fireEvent.click(within(live).getByRole('button', {name: 'Cancel'}));
     await waitFor(() => expect(fetchMock.mock.calls.some(call => String(call[0]).endsWith('/runs/run-live-000000000001/actions/cancel'))).toBe(true));
     const post = fetchMock.mock.calls.find(call => (call[1] as RequestInit | undefined)?.method === 'POST')!;
     expect(new Headers((post[1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy();
-    expect(await screen.findByText(/Đã gửi lệnh hủy run/)).toBeInTheDocument();
-    const partial = screen.getByRole('button', {name: /Discovery qh-commerce-mongo — Một phần/});
-    expect(within(partial).getByRole('button', {name: 'Thử lại'})).toBeInTheDocument();
+    expect(await screen.findByText(/Cancel requested for the run/)).toBeInTheDocument();
+    const partial = screen.getByRole('button', {name: /Discovery qh-commerce-mongo — Partial/});
+    expect(within(partial).getByRole('button', {name: 'Retry'})).toBeInTheDocument();
   });
 
   it('opens the drawer from the URL: failed validation shows code and hint', async () => {
     renderPage('/sources/runs/run-fail-00000000003');
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('Run thất bại')).toBeInTheDocument();
+    expect(await within(drawer).findByText('Run failed')).toBeInTheDocument();
     expect(within(drawer).getAllByText('VALIDATION_AUTH_FAILED').length).toBeGreaterThan(0);
-    expect(within(drawer).getByText(/Credential hoặc quyền đọc bị nguồn từ chối/)).toBeInTheDocument();
-    expect(within(drawer).getByRole('link', {name: 'Tra Audit'})).toHaveAttribute('href', expect.stringContaining('/audit?correlation_id='));
+    expect(within(drawer).getByText(/The source rejected the credentials/)).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', {name: 'View in audit log'})).toHaveAttribute('href', expect.stringContaining('/audit?correlation_id='));
   });
 
   it('links a successful discovery to its pending candidate', async () => {
     renderPage('/sources/runs/run-ok-0000000000002');
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('Đã tạo candidate — chờ duyệt')).toBeInTheDocument();
-    expect(within(drawer).getByRole('link', {name: /Mở Duyệt/})).toHaveAttribute('href', '/sources/approvals/cand-1');
+    expect(await within(drawer).findByText('Candidate created — awaiting review')).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', {name: /Open candidate/})).toHaveAttribute('href', '/sources/approvals/cand-1');
   });
 
   it('shows a retryable error state', async () => {
     renderPage('/sources/runs', url => (url.endsWith('/runs') ? json({code: 'GATEWAY_FAILED'}, 400) : undefined));
-    expect(await screen.findByRole('alert', {}, {timeout: 15000})).toHaveTextContent('Không tải được danh sách run');
-    expect(screen.getByRole('button', {name: /Thử lại/})).toBeInTheDocument();
+    expect(await screen.findByRole('alert', {}, {timeout: 15000})).toHaveTextContent('Could not load runs');
+    expect(screen.getByRole('button', {name: /Retry/})).toBeInTheDocument();
   });
 });
 
@@ -110,10 +110,10 @@ describe('runs model', () => {
     const stats = runStats(items, NOW);
     expect(stats).toMatchObject({running: 1, failed24h: 1});
     expect(stats.medianMs).toBeGreaterThan(0);
-    expect(medianText(12_600)).toBe('12,6 s');
+    expect(medianText(12_600)).toBe('12.6 s');
     expect(filterRuns(items, {...NO_FILTERS, source: S2})).toHaveLength(1);
-    expect(hintFor('DEADLINE_EXPIRED', 'EXPIRED')).toMatch(/hết hạn/);
-    expect(outcomeFor(RUNS[1] as never, false).title).toBe('Discovery hoàn tất');
+    expect(hintFor('DEADLINE_EXPIRED', 'EXPIRED')).toMatch(/expired/);
+    expect(outcomeFor(RUNS[1] as never, false).title).toBe('Discovery completed');
     expect(outcomeFor(RUNS[1] as never, true).candidateLink).toBe(true);
   });
 });

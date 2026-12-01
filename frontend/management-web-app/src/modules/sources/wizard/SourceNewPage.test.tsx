@@ -29,12 +29,12 @@ function renderPage(post: (body: Record<string, unknown>) => Response, path = '/
   return fetchMock;
 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), {target: {value}});
-const next = () => fireEvent.click(screen.getByRole('button', {name: 'Tiếp tục'}));
+const next = () => fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
 async function fillMongo() {
   fireEvent.click(await screen.findByRole('radio', {name: /MongoDB/}));
   next();
-  type('Mã nguồn (source_key)', 'qh-commerce-mongo-2'); type('Tên hiển thị', 'Quang Huy Commerce'); type('Technical owner', 'khoa'); type('Business owner', 'ha');
+  type('Source key (source_key)', 'qh-commerce-mongo-2'); type('Display name', 'Quang Huy Commerce'); type('Technical owner', 'khoa'); type('Business owner', 'ha');
   next();
   type('Atlas SRV host', 'cluster0.qh7x2.mongodb.net'); type('Database', 'qh_commerce'); type('Username', 'op_reader'); type('Password', 'S3cret-pass');
   next();
@@ -50,7 +50,7 @@ describe('Source wizard', () => {
     expect(await screen.findByRole('radio', {name: /Google Drive/})).toBeInTheDocument();
     expect(screen.queryByRole('radio', {name: /Cassandra/})).toBeNull();
     expect(screen.getByText('Apache Cassandra').closest('[aria-disabled="true"]')).not.toBeNull();
-    expect(screen.getByRole('button', {name: 'Tiếp tục'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
   });
 
   it('blocks a taken source_key and a missing owner, then registers and shows the receipt', async () => {
@@ -61,33 +61,33 @@ describe('Source wizard', () => {
     });
     fireEvent.click(await screen.findByRole('radio', {name: /MongoDB/}));
     next();
-    type('Mã nguồn (source_key)', 'qh-commerce-mongo'); type('Tên hiển thị', 'X'); type('Technical owner', 'khoa'); type('Business owner', 'ha');
-    await waitFor(() => expect(screen.getByText('Đã tồn tại')).toBeInTheDocument());
+    type('Source key (source_key)', 'qh-commerce-mongo'); type('Display name', 'X'); type('Technical owner', 'khoa'); type('Business owner', 'ha');
+    await waitFor(() => expect(screen.getByText('Already exists')).toBeInTheDocument());
     next();
-    expect(screen.getByText(/đã tồn tại\. Chọn mã khác/)).toBeInTheDocument();
-    type('Mã nguồn (source_key)', 'qh-commerce-mongo-2');
+    expect(screen.getByText(/already exists\. Choose another key/)).toBeInTheDocument();
+    type('Source key (source_key)', 'qh-commerce-mongo-2');
     type('Business owner', '');
-    expect(screen.getByText('Thiếu business owner sẽ chặn publish manifest.')).toBeInTheDocument();
+    expect(screen.getByText('A missing business owner blocks publishing.')).toBeInTheDocument();
     type('Business owner', 'ha');
     next();
     type('Atlas SRV host', 'cluster0.qh7x2.mongodb.net'); type('Database', 'qh_commerce'); type('Username', 'op_reader'); type('Password', 'S3cret-pass');
     next(); next();
-    expect(screen.getAllByText('•••••• sẽ được lưu vào vault').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('•••••• will be stored in the vault').length).toBeGreaterThan(0);
     expect(screen.queryByText('S3cret-pass')).toBeNull();
-    fireEvent.click(screen.getByRole('button', {name: 'Tạo nguồn'}));
-    expect(await screen.findByText('Đã tạo nguồn')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Create source'}));
+    expect(await screen.findByText('Source created')).toBeInTheDocument();
     expect(screen.getByText('op***@cluster0')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Mở chi tiết nguồn'})).toHaveAttribute('href', `/sources/${SRC}`);
+    expect(screen.getByRole('link', {name: 'Open source details'})).toHaveAttribute('href', `/sources/${SRC}`);
     expect(posted).toMatchObject({connector_key: 'mongodb', source_key: 'qh-commerce-mongo-2', business_owner_id: 'ha', credential: {username: 'op_reader', password: 'S3cret-pass', auth_source: 'admin'}, endpoint: {srv_host: 'cluster0.qh7x2.mongodb.net', tls_mode: 'REQUIRED'}});
   });
 
   it('maps a backend error to its step and offers the way back', async () => {
     renderPage(() => json({code: 'MANAGEMENT_CREDENTIAL_INVALID', detail: 'bad'}, 422));
     await fillMongo();
-    fireEvent.click(screen.getByRole('button', {name: 'Tạo nguồn'}));
-    expect(await screen.findByText('Credential không hợp lệ')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: 'Quay về bước 3 · Xác thực'}));
-    expect(screen.getByRole('heading', {name: 'Xác thực'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Create source'}));
+    expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Back to step 3 · Authentication'}));
+    expect(screen.getByRole('heading', {name: 'Authentication'})).toBeInTheDocument();
     expect(screen.getByLabelText('Username')).toHaveValue('op_reader');
   });
 
@@ -99,8 +99,8 @@ describe('Source wizard', () => {
 
 describe('wizard model', () => {
   it('validates keys, scope and builds the gateway contract', () => {
-    expect(validateStep(1, {...EMPTY_FORM, key: 'Ab'}, 'mongodb', new Set()).key).toMatch(/Chỉ chữ thường/);
-    expect(validateStep(2, {...EMPTY_FORM, host: 'mongodb+srv://x'}, 'mongodb', new Set()).host).toMatch(/hostname/);
+    expect(validateStep(1, {...EMPTY_FORM, key: 'Ab'}, 'mongodb', new Set()).key).toMatch(/Lowercase letters/);
+    expect(validateStep(2, {...EMPTY_FORM, host: 'mongodb+srv://x'}, 'mongodb', new Set()).host).toMatch(/Hostname/);
     expect(validateStep(3, {...EMPTY_FORM, root: [], depth: '99'}, 'google-drive', new Set())).toMatchObject({root: expect.any(String), depth: expect.any(String)});
     const sa = parseServiceAccount('a.json', JSON.stringify({type: 'service_account', client_email: 'svc-x@p.iam.gserviceaccount.com', private_key: 'k', token_uri: 'u'}));
     expect(sa.ok && maskEmail(sa.value.email)).toBe('svc***@p.iam.gserviceaccount.com');

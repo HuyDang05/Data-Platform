@@ -44,32 +44,32 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Stages page', () => {
   it('lists the four stages, locks the later ones and explains blocked runs with the backend reason message', async () => {
     renderPage();
-    const tabs = await screen.findByRole('tablist', {name: 'Giai đoạn'});
+    const tabs = await screen.findByRole('tablist', {name: 'Stage'});
     expect(within(tabs).getAllByRole('tab')).toHaveLength(4);
     expect(await screen.findByText('Mongo-Commerce')).toBeInTheDocument();
-    expect(screen.getByText('M04 chưa hoàn tất: còn asset chưa chuẩn hóa.')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', {name: 'Chọn SharePoint'})).toBeDisabled();
-    expect(within(tabs).getAllByText('Bị khóa').length).toBeGreaterThan(0);
-    fireEvent.click(within(tabs).getByRole('tab', {name: /Làm giàu ngữ nghĩaM06/}));
-    expect(screen.getByText(/Giai đoạn này đang bị khóa/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /Bắt đầu M06/})).toBeDisabled();
+    expect(screen.getByText('Normalization incomplete')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: 'Select SharePoint'})).toBeDisabled();
+    expect(within(tabs).getAllByText('Locked').length).toBeGreaterThan(0);
+    fireEvent.click(within(tabs).getByRole('tab', {name: /Semantic enrichment/}));
+    expect(screen.getByText(/This stage is locked/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Start semantic enrichment/})).toBeDisabled();
   });
 
   it('requires two ready sources for M05, confirms, then posts the selected run ids', async () => {
     const posts = renderPage();
-    const start = await screen.findByRole('button', {name: /Bắt đầu Entity Resolution \(0 nguồn\)/});
+    const start = await screen.findByRole('button', {name: /Start entity resolution \(0 sources\)/});
     expect(start).toBeDisabled();
-    expect(screen.getByText(/Chọn ít nhất 2 nguồn sẵn sàng/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('checkbox', {name: 'Chọn Mongo-Commerce'}));
-    expect(screen.getByRole('button', {name: /\(1 nguồn\)/})).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', {name: 'Chọn Drive-CSKH'}));
-    fireEvent.click(screen.getByRole('button', {name: /\(2 nguồn\)/}));
+    expect(screen.getByText(/Select at least 2 ready sources/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('checkbox', {name: 'Select Mongo-Commerce'}));
+    expect(screen.getByRole('button', {name: /\(1 source\)/})).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', {name: 'Select Drive-CSKH'}));
+    fireEvent.click(screen.getByRole('button', {name: /\(2 sources\)/}));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/Mongo-Commerce/)).toBeInTheDocument();
-    fireEvent.click(within(document.body).getByRole('button', {name: 'Bắt đầu'}));
+    fireEvent.click(within(document.body).getByRole('button', {name: 'Start'}));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toEqual({url: expect.stringContaining('/entity-resolution/actions/start'), body: {run_ids: [RUN_A, RUN_B]}});
-    expect(await screen.findByText(/Đã gửi lệnh · M05 · 2 run · DISPATCHED/)).toBeInTheDocument();
+    expect(await screen.findByText(/Command sent · Entity resolution · 2 runs/)).toBeInTheDocument();
   });
 
   it('shows live M05 progress with totals, a failed run and the locked later stages unlocked', async () => {
@@ -77,13 +77,13 @@ describe('Stages page', () => {
       '/entity-resolution/progress': () => json({state: 'RUNNING_WITH_FAILURES', percent: 34, steps: {steps: 130, succeeded: 44, running: 4, queued: 80, failed: 2}, totals: {members: 130, entities: 118}, estimate: {remaining_seconds: 125, records_per_minute: 900},
         runs: [{run_id: RUN_B, source_display_name: 'Drive-CSKH', percent: 40, running_steps: [{asset_display_name: 'CS-431_doi-tra.pdf', state: 'RUNNING'}], failed_steps: [{asset_display_name: 'x.pdf', state: 'FAILED', error_code: 'L2-M05-NORMALIZATION-INCOMPLETE', error_message: 'Dữ liệu chuẩn hóa chưa hoàn tất.'}], steps: []}]}),
     });
-    const progress = await screen.findByRole('region', {name: 'Tiến độ trực tiếp'});
+    const progress = await screen.findByRole('region', {name: 'Live progress'});
     expect(await within(progress).findByText('RUNNING_WITH_FAILURES')).toBeInTheDocument();
     expect(within(progress).getByText('~2:05')).toBeInTheDocument();
     expect(within(progress).getByText('130')).toBeInTheDocument();
-    expect(within(progress).getByText('M05 · CS-431_doi-tra.pdf')).toBeInTheDocument();
+    expect(within(progress).getByText('Entity resolution · CS-431_doi-tra.pdf')).toBeInTheDocument();
     expect(within(progress).getByRole('alert')).toHaveTextContent('L2-M05-NORMALIZATION-INCOMPLETE');
-    expect(screen.getByRole('button', {name: /Đang chạy… 34%/})).toBeDisabled();
+    expect(screen.getByRole('button', {name: /Running… 34%/})).toBeDisabled();
   });
 
   it('renders the M07 profiles and build-index button, and the M08 bundle, phases and quality gate', async () => {
@@ -96,25 +96,25 @@ describe('Stages page', () => {
         items: [{run_id: RUN_B, source_display_name: 'Drive-CSKH', run_state: 'SUCCEEDED', ready: true, unit_kind: 'DOCUMENTS', documents: 120, inputs: {'L2-M04': {total: 120, succeeded: 120}}, m08_state: 'NOT_STARTED', start_mode: 'OPEN_GATE',
           evaluation: {gate: 'REVIEW_REQUIRED', content_score_bp: 9140}, progress: {state: 'RUNNING', phase: 'READ_M05', percent: 58, elapsed_seconds: 30}}]}),
     });
-    fireEvent.click(await screen.findByRole('tab', {name: /Chunking & EmbeddingM07/}));
+    fireEvent.click(await screen.findByRole('tab', {name: /Chunking & indexing/}));
     expect(await screen.findByText('thesis-chunking@1')).toBeInTheDocument();
     expect(screen.getByText('Thiếu model BAAI/bge-m3 trong tiến trình worker.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /Xây chỉ mục/})).toBeEnabled();
+    expect(screen.getByRole('button', {name: /Build search index/})).toBeEnabled();
     expect(screen.getByText('SPARSE_BM25')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', {name: /Kiểm định chất lượngM08/}));
+    fireEvent.click(screen.getByRole('tab', {name: /Quality review/}));
     expect(await screen.findByText('qr-bundle-thesis-v1')).toBeInTheDocument();
-    expect(screen.getByText('fail_below 80,00%')).toBeInTheDocument();
-    expect(screen.getByText(/4\/9 pha/)).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: /Fail below 80%/})).toBeInTheDocument();
+    expect(screen.getByText(/step 4\/9/)).toBeInTheDocument();
     expect(screen.getAllByText(/REVIEW_REQUIRED/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', {name: /Xem báo cáo/})).toHaveAttribute('href', '/quality');
+    expect(screen.getByRole('link', {name: /View report/})).toHaveAttribute('href', '/quality');
   });
 
   it('shows RULE_ONLY when the M06 model key is missing and the not-configured state for an off stage', async () => {
     renderPage({'/chunking-embedding/readiness': () => json({code: 'LAYER2_RUNTIME_UNAVAILABLE'}, 503)});
-    fireEvent.click(await screen.findByRole('tab', {name: /Làm giàu ngữ nghĩaM06/}));
-    expect(await screen.findByText(/M06 chạy/)).toHaveTextContent('RULE_ONLY');
-    fireEvent.click(screen.getByRole('tab', {name: /Chunking & EmbeddingM07/}));
-    expect(await screen.findByText(/M07 chưa được bật trong tiến trình hiện tại/, {}, {timeout: 15000})).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', {name: /Semantic enrichment/}));
+    expect(await screen.findByText('Rules only.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: /Chunking & indexing/}));
+    expect(await screen.findByText(/Not configured in this process|Chunking is not enabled/, {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -122,7 +122,7 @@ describe('stages model', () => {
   const readiness = (items: object[]) => ({items, bindings: [], minimum_sources: 2}) as unknown as StageReadiness;
   it('builds tables, selection minimum and tab states', () => {
     const table = tableOf('m05', M05_READY as unknown as StageReadiness, {'L2-M05-NORMALIZATION-INCOMPLETE': 'đã dịch'});
-    expect(table.heads[1]).toBe('M04 xong/tổng');
+    expect(table.heads[1]).toBe('Normalized');
     expect(table.rows.map(row => [row.ready, row.reason])).toEqual([[true, '—'], [true, '—'], [false, 'đã dịch']]);
     expect(minimumSelection('m05', undefined)).toBe(2);
     expect(minimumSelection('m07', undefined)).toBe(1);

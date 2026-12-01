@@ -14,11 +14,12 @@ import {
   runAcceptedSchema, sourceKpis, sourceListQuery, VALIDATION, type SourceFilters, type SourceItem,
 } from './sourcesModel';
 import './sources.css';
+import {Pager, usePaged} from '../../shared/ui/Pager';
 
 const STEPS: {icon: IconName; title: string; description: string}[] = [
-  {icon: 'plug', title: 'Chọn connector', description: 'Chọn loại nguồn từ catalog connector khả dụng.'},
-  {icon: 'shield', title: 'Khai báo & xác thực', description: 'Nhập cấu hình và credential reference.'},
-  {icon: 'scan', title: 'Validate & Discover', description: 'Kiểm tra kết nối, khám phá schema và asset.'},
+  {icon: 'plug', title: 'Choose connector', description: 'Select the type of source to connect.'},
+  {icon: 'shield', title: 'Configure & authenticate', description: 'Enter configuration and credentials.'},
+  {icon: 'scan', title: 'Validation & Discovery', description: 'Check the connection and discover data in the source.'},
 ];
 
 type Kind = 'validate' | 'discover';
@@ -54,12 +55,12 @@ export function SourceListPage() {
     mutationFn: ({source, kind}: {source: SourceItem; kind: Kind}) =>
       apiRequest(routes.sourceAction(source.source_id, kind), {method: 'POST', schema: runAcceptedSchema, idempotent: true}),
     onSuccess: (result, {source, kind}) => {
-      setNotice({tone: 'ok', text: `Đã gửi lệnh ${kind === 'validate' ? 'Validate' : 'Discover'} cho ${source.source_key}.`, runId: result.data.run_id});
+      setNotice({tone: 'ok', text: `${kind === 'validate' ? 'Validation' : 'Discovery'} started for ${source.display_name}.`, runId: result.data.run_id});
       void client.invalidateQueries({queryKey: ['sources']});
     },
     onError: (error, {source, kind}) => {
       const detail = isApiError(error) ? `${error.code}${error.status ? ` · HTTP ${error.status}` : ''}` : 'UNKNOWN_ERROR';
-      setNotice({tone: 'error', text: `Không gửi được lệnh ${kind === 'validate' ? 'Validate' : 'Discover'} cho ${source.source_key} (${detail}).`});
+      setNotice({tone: 'error', text: `Could not send the command ${kind === 'validate' ? 'validation' : 'discovery'} cho ${source.display_name} (${detail}).`});
     },
   });
 
@@ -72,6 +73,7 @@ export function SourceListPage() {
   const failed = sources.isError;
   const empty = sources.isSuccess && items.length === 0;
   const canRun = can(COMMAND_ROLES.sourceRun);
+  const paged = usePaged(visible, 20, JSON.stringify(filters));
 
   const copy = async (id: string) => {
     try { await navigator.clipboard?.writeText(id); setCopied(id); setTimeout(() => setCopied(null), 1400); } catch { /* clipboard blocked */ }
@@ -85,24 +87,23 @@ export function SourceListPage() {
   );
 
   const kpiCards: {label: string; value: string; sub: string; danger?: boolean}[] = [
-    {label: 'Tổng nguồn', value: String(kpis.total), sub: ''},
-    {label: 'ACTIVE', value: String(kpis.active), sub: kpis.total ? `/ ${kpis.total}` : ''},
+    {label: 'Total sources', value: String(kpis.total), sub: ''},
+    {label: 'Active', value: String(kpis.active), sub: kpis.total ? `/ ${kpis.total}` : ''},
     {
-      label: 'Validation lỗi gần nhất',
-      value: kpis.latestFailed ? kpis.latestFailed.source_key : kpis.total ? 'Không có' : '—',
-      sub: kpis.latestFailed ? (kpis.failedCount > 1 ? `+${kpis.failedCount - 1} nguồn khác` : '') : kpis.total ? '0 lỗi' : '',
+      label: 'Failing validation',
+      value: kpis.total ? String(kpis.failedCount) : '—',
+      sub: kpis.latestFailed ? `latest: ${kpis.latestFailed.display_name}` : kpis.total ? 'all connections healthy' : '',
       danger: Boolean(kpis.latestFailed),
     },
-    {label: 'Đã publish manifest', value: String(kpis.published), sub: kpis.total ? `/ ${kpis.total}` : ''},
+    {label: 'Published', value: String(kpis.published), sub: kpis.total ? `/ ${kpis.total}` : ''},
   ];
 
   return (
     <div className="sl">
       <PageHeader
-        overline="L5-M02 · Source & Connector"
-        title="Nguồn dữ liệu"
-        description="Logical source đã đăng ký tại Layer 1 (L1-M01 Source Registry)"
-        actions={<Link className="dp-btn dp-btn--primary" to="/sources/new"><Icon name="plus" size={14} />Tạo nguồn</Link>}
+        title="Sources"
+        description="Data sources connected to the platform"
+        actions={<Link className="dp-btn dp-btn--primary" to="/sources/new"><Icon name="plus" size={14} />Create source</Link>}
         live={<LiveIndicator updatedAt={sources.dataUpdatedAt} refreshing={sources.isFetching} onRefresh={() => void sources.refetch()} />}
       />
 
@@ -110,9 +111,8 @@ export function SourceListPage() {
         <div role="status" className={`sl__notice sl__notice--${notice.tone}`}>
           <Icon name={notice.tone === 'ok' ? 'ok' : 'alert'} size={16} />
           <span>{notice.text}</span>
-          {notice.runId ? <Link to={`/sources/runs/${notice.runId}`}>Theo dõi run</Link> : null}
-          {notice.runId ? <IdChip value={notice.runId} /> : null}
-          <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Đóng thông báo" onClick={() => setNotice(null)}><Icon name="x" size={14} /></button>
+          {notice.runId ? <Link to={`/sources/runs/${notice.runId}`}>Track progress</Link> : null}
+          <button type="button" className="dp-icon-btn dp-icon-btn--sm" aria-label="Dismiss notice" onClick={() => setNotice(null)}><Icon name="x" size={14} /></button>
         </div>
       ) : null}
 
@@ -130,36 +130,35 @@ export function SourceListPage() {
       <div className={`sl__bar${loading || failed || empty ? ' is-off' : ''}`}>
         <label className="sl__search">
           <Icon name="search" size={14} />
-          <input value={filters.query} onChange={event => set({query: event.target.value})} placeholder="Tìm theo source_key, tên…" aria-label="Tìm nguồn" data-filter />
+          <input value={filters.query} onChange={event => set({query: event.target.value})} placeholder="Search by source name…" aria-label="Search sources" data-filter />
         </label>
-        {selectProps('Connector', 'connector', 'Mọi connector', connectors.map(key => [key, CONNECTOR_LABELS[key] ?? key]))}
-        {selectProps('Lifecycle', 'lifecycle', 'Mọi lifecycle', Object.entries(LIFECYCLE).map(([key, text]) => [key, `${text} · ${key}`]))}
-        {selectProps('Validation', 'validation', 'Mọi validation', Object.entries(VALIDATION).map(([key, text]) => [key, `${text} · ${key}`]))}
-        {selectProps('Discovery', 'discovery', 'Mọi discovery', Object.entries(DISCOVERY).map(([key, text]) => [key, `${text} · ${key}`]))}
-        {selectProps('Owner', 'owner', 'Mọi owner', owners.map(owner => [owner, owner]))}
+        {selectProps('Connector', 'connector', 'All connectors', connectors.map(key => [key, CONNECTOR_LABELS[key] ?? key]))}
+        {selectProps('Status', 'lifecycle', 'All statuses', Object.entries(LIFECYCLE))}
+        {selectProps('Validation', 'validation', 'All validation results', Object.entries(VALIDATION))}
+        {selectProps('Discovery', 'discovery', 'All discovery results', Object.entries(DISCOVERY))}
+        {selectProps('Owner', 'owner', 'All owners', owners.map(owner => [owner, owner]))}
         <span className="sl__spacer" />
-        {isFiltered(filters) ? <button type="button" className="sl__link" onClick={() => setFilters(NO_FILTERS)}>Xóa bộ lọc</button> : null}
-        <span className="sl__shown">Hiển thị {loading ? 0 : visible.length}/{items.length}</span>
+        {isFiltered(filters) ? <button type="button" className="sl__link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button> : null}
       </div>
 
       {failed ? (
         <div role="alert" className="sl__panel">
           <span className="sl__panel-icon"><Icon name="alert" size={20} /></span>
-          <strong>Không tải được danh sách nguồn</strong>
+          <strong>Could not load sources</strong>
           <code>{isApiError(sources.error) ? `${sources.error.code}${sources.error.status ? ` · HTTP ${sources.error.status}` : ''}` : 'SOURCES_FETCH_FAILED'}</code>
-          {isApiError(sources.error) && sources.error.correlationId ? <span className="sl__corr">Correlation ID <IdChip value={sources.error.correlationId} /></span> : null}
-          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void sources.refetch()}><Icon name="refresh" size={14} />Thử lại</button>
+          {isApiError(sources.error) && sources.error.correlationId ? <span className="sl__corr">Request ID <IdChip value={sources.error.correlationId} /></span> : null}
+          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void sources.refetch()}><Icon name="refresh" size={14} />Retry</button>
         </div>
       ) : null}
 
       {!empty && !failed && (loading || visible.length > 0) ? (
-        <section aria-label="Danh sách nguồn" className="sl__table">
+        <section aria-label="Source list" className="sl__table">
           <div className="sl__row sl__row--head">
-            <span>Nguồn</span><span>Lifecycle</span><span>Validation</span><span>Discovery</span><span>Publication</span><span>Technical owner</span><span>Business owner</span><span>Chạy gần nhất</span><span>Cập nhật</span>
+            <span>Source</span><span>Status</span><span>Validation</span><span>Discovery</span><span>Publishing</span><span>Owner</span><span>Last run</span>
           </div>
           {loading ? Array.from({length: 5}, (_, index) => (
             <div key={index} className="sl__row sl__row--skeleton"><div className="dp-skeleton" style={{width: 24, height: 24}} /><div className="dp-skeleton" style={{width: 220, height: 12}} /><div className="dp-skeleton" style={{flex: 1, height: 12}} /></div>
-          )) : visible.map(item => {
+          )) : paged.items.map(item => {
             const showActions = hovered === item.source_id || menuFor === item.source_id;
             const pub = publication(item);
             const canValidate = canRun && item.allowed_actions.includes('VALIDATE');
@@ -178,7 +177,6 @@ export function SourceListPage() {
                   <span className="sl__logo"><ConnectorLogo connectorKey={item.connector_key} connectorName={CONNECTOR_LABELS[item.connector_key] ?? item.connector_key} /></span>
                   <span className="sl__name-text">
                     <Link to={`/sources/${item.source_id}`}>{item.display_name}</Link>
-                    <small>{item.source_key}</small>
                   </span>
                 </div>
                 <span><StatusBadge code={item.lifecycle} label={LIFECYCLE[item.lifecycle]} size="sm" /></span>
@@ -186,19 +184,17 @@ export function SourceListPage() {
                 <span><StatusBadge code={item.discovery_state} label={DISCOVERY[item.discovery_state]} size="sm" /></span>
                 <span><StatusBadge code={pub.code} label={pub.label} variant={pub.variant} size="sm" /></span>
                 <span className="sl__cell" title={item.technical_owner_id ?? undefined}>{item.technical_owner_id ?? '—'}</span>
-                <span className="sl__cell" title={item.business_owner_id ?? undefined}>{item.business_owner_id ?? '—'}</span>
                 <span className="sl__time" title={item.last_run ?? undefined}>{relativeTime(item.last_run, now)}</span>
-                <span className="sl__time" title={item.updated_at}>{relativeTime(item.updated_at, now)}</span>
                 {showActions ? (
                   <div className="sl__actions">
                     {canValidate ? <button type="button" className="sl__act" disabled={busy} onClick={() => run.mutate({source: item, kind: 'validate'})}><Icon name="ok" size={13} />Validate</button> : null}
-                    {canDiscover ? <button type="button" className="sl__act" disabled={busy} onClick={() => run.mutate({source: item, kind: 'discover'})}><Icon name="scan" size={13} />Discover</button> : null}
+                    {canDiscover ? <button type="button" className="sl__act" disabled={busy} onClick={() => run.mutate({source: item, kind: 'discover'})}><Icon name="scan" size={13} />Discovery</button> : null}
                     <div className="sl__menu-wrap" ref={menuFor === item.source_id ? menuRef : undefined}>
-                      <button type="button" className="sl__more" aria-label="Thêm hành động" aria-haspopup="menu" aria-expanded={menuFor === item.source_id} onClick={() => setMenuFor(current => (current === item.source_id ? null : item.source_id))}><Icon name="more" size={14} /></button>
+                      <button type="button" className="sl__more" aria-label="More actions" aria-haspopup="menu" aria-expanded={menuFor === item.source_id} onClick={() => setMenuFor(current => (current === item.source_id ? null : item.source_id))}><Icon name="more" size={14} /></button>
                       {menuFor === item.source_id ? (
                         <div role="menu" className="sl__menu">
-                          <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void navigate(`/sources/${item.source_id}`); }}><Icon name="info" size={14} />Xem chi tiết</button>
-                          <button type="button" role="menuitem" onClick={() => { void copy(item.source_id); setMenuFor(null); }}><Icon name="clip" size={14} />Copy source_id</button>
+                          <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void navigate(`/sources/${item.source_id}`); }}><Icon name="info" size={14} />View details</button>
+                          <button type="button" role="menuitem" onClick={() => { void copy(item.source_id); setMenuFor(null); }}><Icon name="clip" size={14} />Copy source ID</button>
                         </div>
                       ) : null}
                     </div>
@@ -207,20 +203,21 @@ export function SourceListPage() {
               </div>
             );
           })}
-          <div className="sl__foot"><Icon name="lock" size={14} />Credential không bao giờ được hiển thị; chỉ có credential reference.{copied ? <span className="sl__copied" role="status">Đã sao chép source_id</span> : null}</div>
+          <Pager {...paged.pager} noun="sources" />
+          {copied ? <div className="sl__foot"><span className="sl__copied" role="status">Source ID copied</span></div> : null}
         </section>
       ) : null}
 
       {sources.isSuccess && !empty && visible.length === 0 ? (
         <div className="sl__panel sl__panel--plain">
-          <strong>Không có nguồn khớp bộ lọc</strong>
-          <button type="button" className="dp-btn" onClick={() => setFilters(NO_FILTERS)}>Xóa bộ lọc</button>
+          <strong>No sources match the filters</strong>
+          <button type="button" className="dp-btn" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
         </div>
       ) : null}
 
       {empty ? (
-        <section aria-label="Chưa có nguồn" className="sl__empty">
-          <div className="sl__empty-head"><h2>Chưa có nguồn dữ liệu nào</h2><p>Một nguồn mới cần đi qua ba bước trước khi dữ liệu vào được pipeline.</p></div>
+        <section aria-label="No sources yet" className="sl__empty">
+          <div className="sl__empty-head"><h2>No data sources yet</h2><p>A new source goes through three steps before its data can enter the pipeline.</p></div>
           <div className="sl__steps">
             {STEPS.map((step, index) => (
               <div key={step.title} className="sl__step-wrap">
@@ -229,7 +226,7 @@ export function SourceListPage() {
               </div>
             ))}
           </div>
-          <Link className="dp-btn dp-btn--primary" to="/sources/new"><Icon name="plus" size={14} />Tạo nguồn đầu tiên</Link>
+          <Link className="dp-btn dp-btn--primary" to="/sources/new"><Icon name="plus" size={14} />Create your first source</Link>
         </section>
       ) : null}
     </div>

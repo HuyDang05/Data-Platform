@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {apiGet, routes, type SessionIdentity} from '../../../shared/api';
 import {POLL, POLLING_DEFAULTS} from '../../../shared/api/polling';
 import {runSchema, type RunItem} from '../detail/detailModel';
+import {statusLabel} from '../../../shared/status/statusMap';
 
 export {formatStamp, isActive, RUN_STATE} from '../detail/detailModel';
 export type {RunItem};
@@ -68,12 +69,12 @@ export function runStats(runs: readonly RunItem[], now: number) {
 export function medianText(ms: number | null): string {
   if (ms === null) return '—';
   const seconds = ms / 1000;
-  if (seconds < 60) return `${new Intl.NumberFormat('vi-VN', {maximumFractionDigits: 1}).format(seconds)} s`;
-  return `${Math.floor(seconds / 60)} phút ${Math.round(seconds % 60)} s`;
+  if (seconds < 60) return `${new Intl.NumberFormat('en-GB', {maximumFractionDigits: 1}).format(seconds)} s`;
+  return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
 }
 
-const time = new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
-const date = new Intl.DateTimeFormat('vi-VN', {day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh'});
+const time = new Intl.DateTimeFormat('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
+const date = new Intl.DateTimeFormat('en-GB', {day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh'});
 export function timeParts(iso: string | null | undefined): {t: string; d: string} {
   if (!iso || Number.isNaN(Date.parse(iso))) return {t: '—', d: ''};
   return {t: time.format(new Date(iso)), d: date.format(new Date(iso))};
@@ -84,36 +85,36 @@ export interface Outcome {tone: 'success' | 'danger' | 'warning' | 'neutral'; ti
 /** Operator hint by terminal code (codes are backend-defined; match by meaning, never invent a code). */
 export function hintFor(code: string | null | undefined, state: string): string {
   const value = (code ?? '').toUpperCase();
-  if (state === 'EXPIRED' || /EXPIRED|TTL|DEADLINE/.test(value)) return 'Không worker nào nhận run kịp thời hạn nên run đã hết hạn. Kiểm tra hàng đợi worker rồi tạo run mới.';
-  if (state === 'CANCELLED' || /CANCEL/.test(value)) return 'Run bị hủy; không có kết quả nào được ghi.';
-  if (/AUTH|CREDENTIAL|PERMISSION|DENIED/.test(value)) return 'Credential hoặc quyền đọc bị nguồn từ chối. Cập nhật credential_ref / chia sẻ lại quyền cho nguồn, rồi chạy lại.';
-  if (/TIMEOUT/.test(value)) return 'Quá thời hạn khi làm việc với nguồn. Thu hẹp phạm vi hoặc kiểm tra độ trễ của nguồn, rồi thử lại.';
-  if (state === 'PARTIAL') return 'Run chỉ hoàn tất một phần (một số asset bị bỏ qua). Xem mã kết thúc, khắc phục rồi thử lại để lấy phần còn thiếu.';
-  return 'Xem correlation_id trong Audit để tra nhật ký chi tiết.';
+  if (state === 'EXPIRED' || /EXPIRED|TTL|DEADLINE/.test(value)) return 'No worker picked up the run before its deadline, so it expired. Check the worker queue and start a new run.';
+  if (state === 'CANCELLED' || /CANCEL/.test(value)) return 'The run was cancelled; no results were written.';
+  if (/AUTH|CREDENTIAL|PERMISSION|DENIED/.test(value)) return 'The source rejected the credentials or read permission. Update credential_ref / re-share access with the source, then rerun.';
+  if (/TIMEOUT/.test(value)) return 'Timed out talking to the source. Narrow the scope or check source latency, then retry.';
+  if (state === 'PARTIAL') return 'The run only partially completed (some assets were skipped). Check the exit code, fix it and retry to fetch the rest.';
+  return 'Look up the correlation_id in the audit log for detailed logs.';
 }
 
 export function outcomeFor(run: RunItem, hasCandidate: boolean): Outcome {
   const code = run.current_step && run.current_step !== run.state ? run.current_step : undefined;
   switch (run.state) {
-    case 'QUEUED': return {tone: 'neutral', title: 'Đang xếp hàng', text: 'Run chờ worker nhận. Trang tự cập nhật.'};
-    case 'RUNNING': return {tone: 'neutral', title: 'Đang chạy', text: 'Trang tự cập nhật mỗi vài giây tới khi run kết thúc.'};
+    case 'QUEUED': return {tone: 'neutral', title: 'Queued', text: 'The run is waiting for a worker. This page refreshes automatically.'};
+    case 'RUNNING': return {tone: 'neutral', title: 'Running', text: 'This page refreshes every few seconds until the run finishes.'};
     case 'SUCCEEDED':
       return run.kind === 'discover' && hasCandidate
-        ? {tone: 'success', title: 'Đã tạo candidate — chờ duyệt', text: 'Candidate asset đang chờ duyệt và publish trước khi vào Layer 2.', candidateLink: true}
-        : {tone: 'success', title: run.kind === 'discover' ? 'Discovery hoàn tất' : 'Validation thành công', text: run.kind === 'discover' ? 'Không có candidate nào đang chờ duyệt cho nguồn này.' : 'Kết nối tới nguồn hợp lệ. Có thể chạy Discover.'};
-    case 'PARTIAL': return {tone: 'warning', title: 'Hoàn tất một phần', text: hintFor(code, run.state), ...(code ? {code} : {}), candidateLink: run.kind === 'discover' && hasCandidate};
-    case 'FAILED': return {tone: 'danger', title: 'Run thất bại', text: hintFor(code, run.state), ...(code ? {code} : {})};
-    case 'EXPIRED': return {tone: 'warning', title: 'Run đã hết hạn', text: hintFor(code, run.state), ...(code ? {code} : {})};
-    case 'CANCELLED': return {tone: 'neutral', title: 'Run đã bị hủy', text: hintFor(code, run.state), ...(code ? {code} : {})};
-    default: return {tone: 'neutral', title: run.state, text: 'Xem correlation_id trong Audit.'};
+        ? {tone: 'success', title: 'Candidate created — awaiting review', text: 'The asset candidate is awaiting approval and publication before entering data processing.', candidateLink: true}
+        : {tone: 'success', title: run.kind === 'discover' ? 'Discovery completed' : 'Validation succeeded', text: run.kind === 'discover' ? 'No candidates are awaiting review for this source.' : 'The connection to the source is valid. You can run Discovery.'};
+    case 'PARTIAL': return {tone: 'warning', title: 'Partially completed', text: hintFor(code, run.state), ...(code ? {code} : {}), candidateLink: run.kind === 'discover' && hasCandidate};
+    case 'FAILED': return {tone: 'danger', title: 'Run failed', text: hintFor(code, run.state), ...(code ? {code} : {})};
+    case 'EXPIRED': return {tone: 'warning', title: 'Run expired', text: hintFor(code, run.state), ...(code ? {code} : {})};
+    case 'CANCELLED': return {tone: 'neutral', title: 'Run cancelled', text: hintFor(code, run.state), ...(code ? {code} : {})};
+    default: return {tone: 'neutral', title: run.state, text: 'Look up the correlation_id in the audit log.'};
   }
 }
 
 export function phasesFor(run: RunItem): {label: string; done: boolean; current: boolean}[] {
   const finished = !(run.state === 'QUEUED' || run.state === 'RUNNING');
   return [
-    {label: 'QUEUED', done: true, current: run.state === 'QUEUED'},
-    {label: 'RUNNING', done: run.state !== 'QUEUED', current: run.state === 'RUNNING'},
-    {label: finished ? run.state : 'KẾT QUẢ', done: finished, current: finished},
+    {label: 'Queued', done: true, current: run.state === 'QUEUED'},
+    {label: 'Running', done: run.state !== 'QUEUED', current: run.state === 'RUNNING'},
+    {label: finished ? statusLabel(run.state) : 'Results', done: finished, current: finished},
   ];
 }

@@ -45,24 +45,24 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Approvals', () => {
   it('groups candidates into the four tabs with real counts', async () => {
     renderPage('/sources/approvals');
-    const list = await screen.findByRole('complementary', {name: 'Danh sách candidate'});
+    const list = await screen.findByRole('complementary', {name: 'Candidates'});
     expect(await within(list).findByText('Quang Huy Commerce')).toBeInTheDocument();
-    expect(within(list).getByRole('tab', {name: /Chờ duyệt/})).toHaveTextContent('1');
-    fireEvent.click(within(list).getByRole('tab', {name: /Đã duyệt chưa publish/}));
+    expect(within(list).getByRole('tab', {name: /Pending review/})).toHaveTextContent('1');
+    fireEvent.click(within(list).getByRole('tab', {name: /Approved, not published/}));
     expect(await within(list).findByText('CSKH Drive')).toBeInTheDocument();
-    expect(screen.getByText('Chọn một candidate để xem chi tiết')).toBeInTheDocument();
+    expect(screen.getByText('Select a candidate to view details')).toBeInTheDocument();
   });
 
   it('blocks approval until NEEDS_REVIEW assets are classified, with a reason for the review', async () => {
     const mock = renderPage(`/sources/approvals/${C1}`);
-    const approve = await screen.findByRole('button', {name: 'Phê duyệt'});
+    const approve = await screen.findByRole('button', {name: 'Approve'});
     expect(approve).toBeDisabled();
-    expect(screen.getByText(/Còn/).textContent).toContain('1');
-    fireEvent.click(screen.getByRole('button', {name: 'Loại khỏi phạm vi'}));
-    const group = screen.getByRole('group', {name: 'Loại khỏi phạm vi'});
-    expect(within(group).getByRole('button', {name: 'Xác nhận'})).toBeDisabled();
+    expect(screen.getByText(/Still/).textContent).toContain('1');
+    fireEvent.click(screen.getByRole('button', {name: 'Mark out of scope'}));
+    const group = screen.getByRole('group', {name: 'Mark out of scope'});
+    expect(within(group).getByRole('button', {name: 'Confirm'})).toBeDisabled();
     fireEvent.change(within(group).getByRole('textbox'), {target: {value: 'Ảnh cần OCR'}});
-    fireEvent.click(within(group).getByRole('button', {name: 'Xác nhận'}));
+    fireEvent.click(within(group).getByRole('button', {name: 'Confirm'}));
     await waitFor(() => expect(posts(mock)).toHaveLength(1));
     const [url, init] = posts(mock)[0]!;
     expect(String(url)).toContain(`/candidates/${C1}/assets/a2/review`);
@@ -76,22 +76,22 @@ describe('Approvals', () => {
       if (url.endsWith(`/candidates/${C1}`)) return json(approved ? detail({state: 'APPROVED', decision_version: 3, allowed_actions: ['PUBLISH'], assets: [asset('a1', 'qh.orders', 'ELIGIBLE')]}) : detail({allowed_actions: ['APPROVE'], assets: [asset('a1', 'qh.orders', 'ELIGIBLE')]}));
       return undefined;
     });
-    await screen.findByRole('button', {name: 'Phê duyệt'});
-    fireEvent.change(screen.getByPlaceholderText(/Nêu căn cứ của quyết định/), {target: {value: 'Phạm vi đúng'}});
-    await waitFor(() => expect(screen.getByRole('button', {name: 'Phê duyệt'})).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', {name: 'Phê duyệt'}));
+    await screen.findByRole('button', {name: 'Approve'});
+    fireEvent.change(screen.getByPlaceholderText(/State the basis of the decision/), {target: {value: 'Phạm vi đúng'}});
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
     await waitFor(() => expect(posts(mock)).toHaveLength(1));
     expect(JSON.parse(String((posts(mock)[0]![1] as RequestInit).body))).toEqual({reason: 'Phạm vi đúng', expected_version: 2});
-    expect(await screen.findByText(/Publish manifest v4/)).toBeInTheDocument();
+    expect(await screen.findByText(/Publish v4/)).toBeInTheDocument();
   });
 
   it('publishes an approved candidate after confirmation and shows the receipt', async () => {
     const mock = renderPage(`/sources/approvals/${C2}`, (url, init) => (init?.method === 'POST' && url.endsWith('/actions/publish') ? json({receipt_id: 'rcpt-1234567890abcdef', candidate_id: C2, manifest_id: 'm-9999999999999999', manifest_version: 4, published_at: '2026-11-25T01:00:00Z', replayed: false, handoff: {delivery_state: 'PENDING_OUTBOX', integrity_checksum: 'e'.repeat(64)}}) : undefined));
-    fireEvent.click(await screen.findByRole('button', {name: 'Publish manifest v4'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Publish v4'}));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/M02 → M04/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', {name: 'Publish'}));
-    expect(await screen.findByText('Biên nhận publish')).toBeInTheDocument();
+    expect(within(dialog).getByText(/record reading → normalization/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Publishing'}));
+    expect(await screen.findByText('Publish receipt')).toBeInTheDocument();
     expect(screen.getByText('PENDING_OUTBOX')).toBeInTheDocument();
     const [, init] = posts(mock)[0]!;
     expect(new Headers((init as RequestInit).headers).get('Idempotency-Key')).toBeTruthy();
@@ -100,24 +100,24 @@ describe('Approvals', () => {
 
   it('shows the stale-version conflict with a reload button', async () => {
     renderPage(`/sources/approvals/${C2}`, (url, init) => (init?.method === 'POST' ? json({code: 'M03-STALE-CANDIDATE', detail: 'x'}, 409) : undefined));
-    fireEvent.click(await screen.findByRole('button', {name: 'Publish manifest v4'}));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Publish'}));
-    expect(await screen.findByText('Candidate đã thay đổi bởi người khác')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Tải lại'})).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', {name: 'Publish v4'}));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Publishing'}));
+    expect(await screen.findByText('The candidate was changed by someone else')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Reload'})).toBeInTheDocument();
   });
 
   it('builds a receipt for an already published candidate from its manifest', async () => {
     renderPage(`/sources/approvals/${C3}`);
-    expect(await screen.findByText('Biên nhận publish')).toBeInTheDocument();
+    expect(await screen.findByText('Publish receipt')).toBeInTheDocument();
     expect(screen.getByText('v4')).toBeInTheDocument();
-    expect(await screen.findByRole('link', {name: 'Theo dõi Processing Run'})).toHaveAttribute('href', '/pipeline/runs/l2-run-1');
+    expect(await screen.findByRole('link', {name: 'Track processing run'})).toHaveAttribute('href', '/pipeline/runs/l2-run-1');
   });
 
   it('blocks publish and links to the source when the business owner is missing', async () => {
     renderPage(`/sources/approvals/${C2}`, url => (url.endsWith(`/candidates/${C2}`) ? json({...sum(C2, S2, 'APPROVED', {publication_blockers: ['BUSINESS_OWNER_REQUIRED'], publication_gate: 'BUSINESS_OWNER_REQUIRED', allowed_actions: []}), assets: []}) : undefined));
-    expect(await screen.findByText('Không thể publish: thiếu Business owner.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Publish manifest v4'})).toBeDisabled();
-    expect(screen.getByRole('link', {name: 'Sửa owner →'})).toHaveAttribute('href', `/sources/${S2}`);
+    expect(await screen.findByText('Cannot publish: Business owner missing.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Publish v4'})).toBeDisabled();
+    expect(screen.getByRole('link', {name: 'Edit owner →'})).toHaveAttribute('href', `/sources/${S2}`);
   });
 });
 

@@ -16,8 +16,8 @@ import {
 import './connectors.css';
 
 const SECTIONS = [
-  {scope: 'THESIS_CORE', title: 'Trong phạm vi khóa luận'},
-  {scope: 'CATALOG_ONLY', title: 'Chỉ hiển thị catalog'},
+  {scope: 'THESIS_CORE', title: 'Supported'},
+  {scope: 'CATALOG_ONLY', title: 'Catalog only'},
 ] as const;
 
 export function ConnectorCatalogPage() {
@@ -45,15 +45,14 @@ export function ConnectorCatalogPage() {
   return (
     <div className="cc">
       <PageHeader
-        overline="L5-M02 · Source & Connector"
-        title="Connector"
-        description="Danh mục connector do Layer 1 công bố. Chỉ connector có hành động “Tạo nguồn” mới dùng được thật."
-        actions={<Link className="dp-btn" to="/sources">Xem nguồn dữ liệu</Link>}
+        title="Connectors"
+        description="Connector catalog published by ingestion. Only connectors with a “Create source” action are actually usable."
+        actions={<Link className="dp-btn" to="/sources">View data sources</Link>}
         live={<LiveIndicator updatedAt={catalog.dataUpdatedAt} refreshing={catalog.isFetching} onRefresh={() => void catalog.refetch()} />}
       />
       <div role="note" className="cc__note">
         <Icon name="info" size={16} />
-        <span><b>Hiển thị trong catalog không có nghĩa là dùng được.</b> Thẻ viền đứt, nhãn “Chưa triển khai” chỉ để tham khảo và không thể tạo nguồn.</span>
+        <span><b>Listed in the catalog does not mean usable.</b> Dashed cards labelled “Not implemented” are for reference only and cannot create sources.</span>
       </div>
 
       <div className={`cc__bar${catalog.isPending || failed ? ' is-off' : ''}`}>
@@ -63,12 +62,12 @@ export function ConnectorCatalogPage() {
             <input
               value={filters.query}
               onChange={event => setFilters({...filters, query: event.target.value})}
-              placeholder="Tìm connector, nhà cung cấp, key…"
-              aria-label="Tìm connector"
+              placeholder="Search connectors, vendors, keys…"
+              aria-label="Search connectors"
               data-filter
             />
           </label>
-          <div role="radiogroup" aria-label="Trạng thái" className="cc__seg">
+          <div role="radiogroup" aria-label="Status" className="cc__seg">
             {SEGMENTS.map(([value, label]) => (
               <button key={value} type="button" role="radio" aria-checked={filters.status === value} onClick={() => setFilters({...filters, status: value})}>
                 {label}<span>{count(value)}</span>
@@ -76,11 +75,11 @@ export function ConnectorCatalogPage() {
             ))}
           </div>
           <span className="cc__spacer" />
-          <span className="cc__shown">Hiển thị {visible.length}/{items.length}</span>
-          {isFiltered(filters) ? <button type="button" className="cc__link" onClick={() => setFilters(NO_FILTERS)}>Xóa bộ lọc</button> : null}
+          <span className="cc__shown">Showing {visible.length}/{items.length}</span>
+          {isFiltered(filters) ? <button type="button" className="cc__link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button> : null}
         </div>
         <div className="cc__bar-row">
-          <span className="dp-overline">Danh mục</span>
+          <span className="dp-overline">Category</span>
           {Object.entries(CATEGORY_LABELS).map(([code, label]) => {
             const on = filters.categories.includes(code);
             return (
@@ -96,17 +95,17 @@ export function ConnectorCatalogPage() {
       {failed ? (
         <div role="alert" className="cc__error">
           <span className="cc__error-icon"><Icon name="alert" size={20} /></span>
-          <strong>Không tải được catalog connector</strong>
-          <span className="cc__error-text">Management API trả lỗi khi đọc danh mục connector. Danh sách cũ không được hiển thị để tránh nhầm trạng thái.</span>
+          <strong>Could not load the connector catalog</strong>
+          <span className="cc__error-text">The Management API returned an error reading the connector catalog. The stale list is hidden to avoid misleading status.</span>
           <code>{error?.code ?? 'CATALOG_FETCH_FAILED'}{error?.status ? ` · HTTP ${error.status}` : ''}</code>
-          {error?.correlationId ? <span className="cc__error-corr">Correlation ID <IdChip value={error.correlationId} /></span> : null}
-          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void catalog.refetch()}><Icon name="refresh" size={14} />Thử lại</button>
+          {error?.correlationId ? <span className="cc__error-corr">Request ID <IdChip value={error.correlationId} /></span> : null}
+          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void catalog.refetch()}><Icon name="refresh" size={14} />Retry</button>
         </div>
       ) : null}
       {catalog.isSuccess && visible.length === 0 ? (
         <div className="cc__empty">
-          <strong>{items.length === 0 ? 'Backend chưa công bố connector nào' : 'Không có connector khớp bộ lọc'}</strong>
-          {items.length > 0 ? <button type="button" className="dp-btn" onClick={() => setFilters(NO_FILTERS)}>Xóa bộ lọc</button> : null}
+          <strong>{items.length === 0 ? 'The backend has not published any connectors' : 'No connectors match the filters'}</strong>
+          {items.length > 0 ? <button type="button" className="dp-btn" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button> : null}
         </div>
       ) : null}
 
@@ -160,7 +159,7 @@ function ConnectorCard({connector, onOpen}: {connector: Connector; onOpen: () =>
       </div>
       <div className="cc__card-row">
         <StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" />
-        <span className="cc__pill">{kind ? (KIND_LABELS[kind] ?? kind) : 'Ngoài phạm vi'}</span>
+        <span className="cc__pill">{kind ? (KIND_LABELS[kind] ?? kind) : 'Out of scope'}</span>
       </div>
       <div className="cc__caps">
         {caps.slice(0, 3).map(cap => <span key={cap} className="cc__cap">{cap}</span>)}
@@ -169,8 +168,8 @@ function ConnectorCard({connector, onOpen}: {connector: Connector; onOpen: () =>
       <div className="cc__card-foot">
         {canCreate(connector) ? (
           <>
-            <span className="cc__ready"><Icon name="ok" size={13} />Sẵn sàng dùng</span>
-            <Link className="cc__create" to={`/sources/new?connector=${encodeURIComponent(connector.key)}`} onClick={event => event.stopPropagation()}><Icon name="plus" size={13} />Tạo nguồn</Link>
+            <span className="cc__ready"><Icon name="ok" size={13} />Ready</span>
+            <Link className="cc__create" to={`/sources/new?connector=${encodeURIComponent(connector.key)}`} onClick={event => event.stopPropagation()}><Icon name="plus" size={13} />Create source</Link>
           </>
         ) : (
           <span className="cc__faint" title={connector.disabled_reason ?? NOT_USABLE_FALLBACK}><Icon name="info" size={12} />{shortReason(connector)}</span>
@@ -182,10 +181,10 @@ function ConnectorCard({connector, onOpen}: {connector: Connector; onOpen: () =>
 
 /** One short line for the card; the full backend reason stays in the tooltip and the drawer footer. */
 function shortReason(connector: Connector): string {
-  if (connector.runtime_status === 'NOT_IMPLEMENTED') return 'Chỉ để tham khảo';
-  if (connector.runtime_status === 'DISABLED') return 'Đã tắt';
-  if (isUsable(connector)) return 'Đã kiểm thử · chưa mở tạo nguồn';
-  return 'Chưa dùng được';
+  if (connector.runtime_status === 'NOT_IMPLEMENTED') return 'Reference only';
+  if (connector.runtime_status === 'DISABLED') return 'Disabled';
+  if (isUsable(connector)) return 'Tested · source creation not enabled';
+  return 'Not usable yet';
 }
 
 function DrawerTitle({connector}: {connector: Connector}) {
@@ -201,22 +200,22 @@ function DrawerBody({connector, sources, sourcesState}: {connector: Connector; s
   const using = sources.filter(source => source.connector_key === connector.key);
   return (
     <div className="cc__dbody">
-      <DSection title="Trạng thái">
+      <DSection title="Status">
         <div className="cc__kv-table">
-          <div className="cc__kv"><span title="runtime_status">Trạng thái</span><StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" /></div>
-          <div className="cc__kv"><span title="adapter_available">Có adapter chạy thật</span><span className={connector.adapter_available ? 'cc__yes' : 'cc__faint'}><Icon name={connector.adapter_available ? 'ok' : 'x'} size={14} />{connector.adapter_available ? 'Có' : 'Không'}</span></div>
-          <div className="cc__kv"><span title="config_schema_version">Phiên bản schema cấu hình</span><span className="cc__mono">{connector.config_schema_version ?? 'Chưa có'}</span></div>
+          <div className="cc__kv"><span title="runtime_status">Status</span><StatusBadge code={connector.runtime_status} label={STATUS_LABELS[connector.runtime_status]} size="sm" /></div>
+          <div className="cc__kv"><span title="adapter_available">Runs a real adapter</span><span className={connector.adapter_available ? 'cc__yes' : 'cc__faint'}><Icon name={connector.adapter_available ? 'ok' : 'x'} size={14} />{connector.adapter_available ? 'Yes' : 'No'}</span></div>
+          <div className="cc__kv"><span title="config_schema_version">Config schema version</span><span className="cc__mono">{connector.config_schema_version ?? 'None'}</span></div>
         </div>
       </DSection>
-      <DSection title="Năng lực gốc">
+      <DSection title="Native capabilities">
         <div className="cc__wrap">{connector.native_capabilities.map(cap => <span key={cap} className="cc__cap cc__cap--lg">{cap}</span>)}</div>
       </DSection>
-      <DSection title="Loại dữ liệu chấp nhận">
+      <DSection title="Accepted data kinds">
         {connector.accepted_data_kinds.length === 0
-          ? <span className="cc__faint">Không thuộc data kind của khóa luận.</span>
+          ? <span className="cc__faint">Not a thesis data kind.</span>
           : <div className="cc__wrap">{connector.accepted_data_kinds.map(kind => <span key={kind} className="cc__kind"><b>{KIND_LABELS[kind] ?? kind}</b><code>{kind}</code></span>)}</div>}
       </DSection>
-      <DSection title="Hành động được phép">
+      <DSection title="Allowed actions">
         <div className="cc__actions">
           {ALL_ACTIONS.map(action => {
             const on = connector.allowed_actions.includes(action);
@@ -228,11 +227,11 @@ function DrawerBody({connector, sources, sourcesState}: {connector: Connector; s
           })}
         </div>
       </DSection>
-      {connector.documentation_summary ? <DSection title="Mô tả"><p className="cc__desc">{connector.documentation_summary}</p></DSection> : null}
-      <DSection title="Nguồn đang dùng connector này">
+      {connector.documentation_summary ? <DSection title="Description"><p className="cc__desc">{connector.documentation_summary}</p></DSection> : null}
+      <DSection title="Sources using this connector">
         {sourcesState === 'loading' ? <div className="dp-skeleton" style={{height: 44}} /> : null}
-        {sourcesState === 'error' ? <span className="cc__faint">Không đọc được danh sách nguồn.</span> : null}
-        {sourcesState === 'ready' && using.length === 0 ? <div className="cc__none">Chưa có nguồn nào dùng connector này.</div> : null}
+        {sourcesState === 'error' ? <span className="cc__faint">Could not read the source list.</span> : null}
+        {sourcesState === 'ready' && using.length === 0 ? <div className="cc__none">No sources use this connector yet.</div> : null}
         {using.map(source => (
           <Link key={source.source_id} className="cc__source" to={`/sources/${source.source_id}`}>
             <span className="cc__source-name">{source.display_name}</span>
@@ -248,9 +247,9 @@ function DrawerBody({connector, sources, sourcesState}: {connector: Connector; s
 
 function DrawerFooter({connector}: {connector: Connector}) {
   return canCreate(connector) ? (
-    <Link className="dp-btn dp-btn--primary cc__footer-btn" to={`/sources/new?connector=${encodeURIComponent(connector.key)}`}><Icon name="plus" size={14} />Tạo nguồn với connector này</Link>
+    <Link className="dp-btn dp-btn--primary cc__footer-btn" to={`/sources/new?connector=${encodeURIComponent(connector.key)}`}><Icon name="plus" size={14} />Create a source with this connector</Link>
   ) : (
-    <div role="note" className="cc__note cc__note--flat"><Icon name="info" size={16} /><span>{connector.disabled_reason ?? 'Connector chưa có bằng chứng conformance — chỉ xem.'}</span></div>
+    <div role="note" className="cc__note cc__note--flat"><Icon name="info" size={16} /><span>{connector.disabled_reason ?? 'Connector has no conformance evidence — view only.'}</span></div>
   );
 }
 
@@ -260,7 +259,7 @@ function DSection({title, children}: {title: string; children: React.ReactNode})
 
 function Skeleton() {
   return (
-    <div className="cc__section" aria-busy="true" role="status" aria-label="Đang tải catalog">
+    <div className="cc__section" aria-busy="true" role="status" aria-label="Loading catalog">
       <div className="dp-skeleton" style={{height: 16, width: 220}} />
       <div className="cc__grid">
         {Array.from({length: 8}, (_, index) => (

@@ -1,6 +1,9 @@
 import {z} from 'zod';
 import {apiGet, routes, type SessionIdentity} from '../../../shared/api';
 import {POLL, POLLING_DEFAULTS} from '../../../shared/api/polling';
+import {statusLabel} from '../../../shared/status/statusMap';
+
+const STEP_LABEL: Record<string, string> = {m05: 'Entity resolution', m06: 'Semantic enrichment', m07: 'Chunking', m08: 'Quality review'};
 
 const nullable = z.string().nullable().optional();
 const count = z.record(z.string(), z.number()).default({});
@@ -9,14 +12,14 @@ const count = z.record(z.string(), z.number()).default({});
 export type StageKey = 'm05' | 'm06' | 'm07' | 'm08';
 export interface StageMeta {key: StageKey; n: 1 | 2 | 3 | 4; name: string; code: string; actionLabel: string; subtitle: string; impact: (ctx: {model: boolean; dense: boolean}) => string; lock: string; unit: string}
 export const STAGES: readonly StageMeta[] = [
-  {key: 'm05', n: 1, name: 'Entity Resolution', code: 'M05', actionLabel: 'Entity Resolution', subtitle: 'readiness theo run · cần ≥ 2 nguồn', unit: 'record/phút', lock: '',
-    impact: () => 'Liên kết chéo thực thể giữa các nguồn đã chọn trong một lượt; tạo ứng viên và yêu cầu review cho thực thể chưa chắc chắn.'},
-  {key: 'm06', n: 2, name: 'Làm giàu ngữ nghĩa', code: 'M06', actionLabel: 'Làm giàu ngữ nghĩa', subtitle: 'readiness theo run · bindings đã duyệt', unit: 'artifact/phút', lock: 'Cần hoàn tất Entity Resolution (M05) trước.',
-    impact: ({model}) => `Làm giàu ngữ nghĩa cho kết quả thực thể bằng quy tắc${model ? ' và Gemini hỗ trợ' : ' (RULE_ONLY)'}; kết quả cần review sẽ chuyển sang Review Workspace.`},
-  {key: 'm07', n: 3, name: 'Chunking & Embedding', code: 'M07', actionLabel: 'Chunking & Embedding', subtitle: 'chỉ tài liệu · policy và profile', unit: 'chunk/phút', lock: 'Cần hoàn tất Làm giàu ngữ nghĩa (M06) cho tài liệu trước.',
-    impact: ({dense}) => `Cắt tài liệu thành chunk theo policy, rồi (nút bên cạnh) xây chỉ mục BM25${dense ? ' và dense' : ''}.`},
-  {key: 'm08', n: 4, name: 'Kiểm định chất lượng', code: 'M08', actionLabel: 'Kiểm định chất lượng', subtitle: 'unit_kind · đầu vào từng module', unit: 'rule/phút', lock: 'Cần hoàn tất Chunking & Embedding (M07) cho tài liệu, hoặc M06 cho bản ghi, trước.',
-    impact: () => 'Chấm 18 rule chất lượng trên toàn bộ đầu vào và phát hành manifest chất lượng về Layer 3.'},
+  {key: 'm05', n: 1, name: 'Entity resolution', code: 'M05', actionLabel: 'entity resolution', subtitle: '', unit: 'records/min', lock: '',
+    impact: () => 'Links customers, orders and tickets across the selected sources. Uncertain pairs wait for human review.'},
+  {key: 'm06', n: 2, name: 'Semantic enrichment', code: 'M06', actionLabel: 'semantic enrichment', subtitle: '', unit: 'results/min', lock: 'Complete entity resolution first.',
+    impact: ({model}) => `Extracts topics, claims and relations with rules${model ? ' and Gemini' : ''}. Uncertain results wait for human review.`},
+  {key: 'm07', n: 3, name: 'Chunking & indexing', code: 'M07', actionLabel: 'chunking', subtitle: '', unit: 'chunks/min', lock: 'Complete semantic enrichment for documents first.',
+    impact: ({dense}) => `Splits documents into chunks, then builds the keyword search index${dense ? ' and the semantic index' : ''}.`},
+  {key: 'm08', n: 4, name: 'Quality review', code: 'M08', actionLabel: 'quality review', subtitle: '', unit: 'rules/min', lock: 'Complete chunking (documents) or semantic enrichment (records) first.',
+    impact: () => 'Scores the quality of all results and publishes passing ones to the knowledge store.'},
 ];
 export const stageMeta = (key: StageKey): StageMeta => STAGES.find(stage => stage.key === key)!;
 
@@ -99,31 +102,34 @@ export const stageQueries = {
 };
 
 // ---- readiness table ---------------------------------------------------------------------------
-export interface Cell {text?: string; badge?: {code: string; label: string}; mono: boolean}
+export interface Cell {text?: string; badge?: {code: string; label: string}; lines?: string[]; mono: boolean}
 export interface ReadinessRow {runId: string; source: string; ready: boolean; reason: string; cells: Cell[]}
 export interface Table {heads: string[]; rows: ReadinessRow[]}
 const t = (text: string, mono = true): Cell => ({text, mono});
 const frac = (a: number | undefined, b: number | undefined) => `${a ?? 0}/${b ?? 0}`;
-const GATE_LABEL: Record<string, string> = {PASS: 'PASS', REVIEW_REQUIRED: 'REVIEW_REQUIRED', FAIL: 'FAIL'};
-const pct = (bp: number | null | undefined) => (bp == null ? '' : ` · ${(bp / 100).toFixed(2).replace('.', ',')}%`);
+const score = (bp: number | null | undefined) => (bp == null ? '' : `${(bp / 100).toFixed(2)}%`);
 
 export function tableOf(key: StageKey, data: StageReadiness | undefined, reasons: Record<string, string>): Table {
   const items = data?.items ?? [];
-  const describe = (item: ReadinessItem) => (item.ready ? '—' : item.blocking_reason ? (reasons[item.blocking_reason] ?? item.blocking_reason) : 'Chưa đủ điều kiện');
+  const describe = (item: ReadinessItem) => (item.ready ? '—' : item.blocking_reason ? (reasons[item.blocking_reason] ?? reasonLabel(item.blocking_reason)) : 'Not eligible');
   const build = (heads: string[], cells: (item: ReadinessItem) => Cell[]): Table => ({
     heads,
     rows: items.map(item => ({runId: item.run_id, source: item.source_display_name ?? item.source_id ?? item.run_id.slice(0, 8), ready: item.ready, reason: describe(item), cells: cells(item)})),
   });
-  const state = (item: ReadinessItem): Cell => ({badge: {code: item.run_state, label: item.run_state}, mono: false});
-  if (key === 'm05') return build(['run_state', 'M04 xong/tổng', 'M04 lỗi', 'M05 bắt đầu/tổng', 'Resumable'], item => [state(item), t(frac(item.m04_succeeded, item.m04_total)), t(String(item.m04_failed ?? 0)), t(frac(item.m05_started, item.m05_total)), t(item.resumable ? 'Có' : 'Không', false)]);
-  if (key === 'm06') return build(['run_state', 'M05 xong/tổng', 'M06 chờ/xong', 'start_mode'], item => [state(item), t(frac(item.m05_succeeded, item.m05_total)), t(`${item.m06_pending ?? 0}/${item.m06_succeeded ?? 0}`), t(item.start_mode ?? '—')]);
-  if (key === 'm07') return build(['run_state', 'Tài liệu', 'M06 xong/tổng', 'M07 xong/tổng', 'start_mode'], item => [state(item), t(String(item.documents ?? 0)), t(frac(item.m06_succeeded, item.m06_total)), t(frac(item.m07_succeeded, item.m07_total)), t(item.start_mode ?? '—')]);
-  return build(['run_state', 'unit_kind', 'Tài liệu / collection', 'Đầu vào module', 'm08_state', 'start_mode', 'Đánh giá gần nhất'], item => [
-    state(item), t(item.unit_kind ?? '—'), t(`${item.documents ?? '—'} / ${item.record_collections ?? '—'}`),
-    t(Object.entries(item.inputs ?? {}).map(([module, value]) => `${module.replace(/^L2-/, '')} ${value.succeeded}/${value.total}`).join(' · ') || '—', false),
-    t(item.m08_state ?? 'NOT_STARTED'), t(item.start_mode ?? '—'),
-    item.evaluation ? {badge: {code: item.evaluation.gate === 'PASS' ? 'SUCCEEDED' : item.evaluation.gate === 'FAIL' ? 'FAILED' : 'REVIEW_REQUIRED', label: `${GATE_LABEL[item.evaluation.gate] ?? item.evaluation.gate}${pct(item.evaluation.content_score_bp)}`}, mono: false} : t('—'),
-  ]);
+  const state = (item: ReadinessItem): Cell => ({badge: {code: item.run_state, label: statusLabel(item.run_state)}, mono: false});
+  if (key === 'm05') return build(['Status', 'Normalized', 'Linked'], item => [state(item), t(frac(item.m04_succeeded, item.m04_total)), t(frac(item.m05_started, item.m05_total))]);
+  if (key === 'm06') return build(['Status', 'Linked', 'Enriched'], item => [state(item), t(frac(item.m05_succeeded, item.m05_total)), t(frac(item.m06_succeeded, (item.m06_succeeded ?? 0) + (item.m06_pending ?? 0)))]);
+  if (key === 'm07') return build(['Status', 'Document', 'Enriched', 'Chunked'], item => [state(item), t(String(item.documents ?? 0)), t(frac(item.m06_succeeded, item.m06_total)), t(frac(item.m07_succeeded, item.m07_total))]);
+  return build(['Status', 'Data', 'Quality', 'Last result'], item => {
+    const counts = [item.documents ? `${item.documents} documents` : '', item.record_collections ? `${item.record_collections} collection` : ''].filter(Boolean);
+    const gate = item.evaluation?.gate;
+    return [
+      state(item),
+      {lines: [counts.join(' · ') || '—'], mono: false},
+      {badge: {code: item.m08_state ?? 'NOT_STARTED', label: statusLabel(item.m08_state ?? 'NOT_STARTED')}, mono: false},
+      gate ? {badge: {code: gate === 'PASS' ? 'SUCCEEDED' : gate === 'FAIL' ? 'FAILED' : 'REVIEW_REQUIRED', label: statusLabel(gate)}, lines: [score(item.evaluation?.content_score_bp)], mono: false} : t('—'),
+    ];
+  });
 }
 
 export const readyRuns = (data: StageReadiness | undefined) => (data?.items ?? []).filter(item => item.ready);
@@ -152,37 +158,37 @@ export function progressOf(key: StageKey, progress: StageProgress | undefined, r
 export function snapshotOf(meta: StageMeta, previous: StageSnapshot | null, progress: ReturnType<typeof progressOf>, readiness: StageReadiness | undefined, error: boolean): StageSnapshot {
   const ready = readyRuns(readiness).length;
   const base = {key: meta.key, percent: progress?.percent ?? 0, ready};
-  if (error) return {...base, state: 'OFF', sub: 'Chưa cấu hình trong tiến trình hiện tại'};
+  if (error) return {...base, state: 'OFF', sub: 'Not configured in this process'};
   const state = progress?.state;
-  if (state === 'RUNNING' || state === 'RUNNING_WITH_FAILURES') return {...base, state: 'RUNNING', sub: `${Math.round(base.percent)}% · đang chạy`};
-  if (state === 'FAILED') return {...base, state: 'FAILED', sub: 'Có bước lỗi — xem phần tiến độ'};
-  if (state === 'SUCCEEDED') return {...base, state: 'DONE', sub: 'Đã hoàn tất — có thể chạy lại'};
+  if (state === 'RUNNING' || state === 'RUNNING_WITH_FAILURES') return {...base, state: 'RUNNING', sub: `${Math.round(base.percent)}% · running`};
+  if (state === 'FAILED') return {...base, state: 'FAILED', sub: 'Has failed steps — see progress'};
+  if (state === 'SUCCEEDED') return {...base, state: 'DONE', sub: 'Completed — can rerun'};
   const previousDone = previous === null || previous.state === 'DONE' || previous.state === 'RUNNING';
   if (!previousDone && ready === 0) return {...base, state: 'LOCKED', sub: meta.lock};
-  return {...base, state: ready > 0 ? 'READY' : 'IDLE', sub: ready > 0 ? 'Đủ điều kiện để bắt đầu' : 'Chưa có run sẵn sàng'};
+  return {...base, state: ready > 0 ? 'READY' : 'IDLE', sub: ready > 0 ? 'Ready to start' : 'No ready runs'};
 }
 
 export const TAB_BADGE: Record<StageState, {code: string; label: string}> = {
-  LOCKED: {code: 'NOT_CONFIGURED', label: 'Bị khóa'}, RUNNING: {code: 'RUNNING', label: 'Đang chạy'}, DONE: {code: 'SUCCEEDED', label: 'Hoàn tất'},
-  FAILED: {code: 'FAILED', label: 'Có lỗi'}, READY: {code: 'PENDING', label: 'Sẵn sàng'}, IDLE: {code: 'NOT_STARTED', label: 'Chưa sẵn sàng'}, OFF: {code: 'NOT_CONFIGURED', label: 'Chưa bật'},
+  LOCKED: {code: 'NOT_CONFIGURED', label: 'Locked'}, RUNNING: {code: 'RUNNING', label: 'Running'}, DONE: {code: 'SUCCEEDED', label: 'Completed'},
+  FAILED: {code: 'FAILED', label: 'Has errors'}, READY: {code: 'PENDING', label: 'Ready'}, IDLE: {code: 'NOT_STARTED', label: 'Not ready'}, OFF: {code: 'NOT_CONFIGURED', label: 'Not enabled'},
 };
 
 // ---- progress panel ---------------------------------------------------------------------------------
 export interface RunProgress {runId: string; source: string; percent: number; note: string; running: string[]; failed: {code: string; message: string}[]}
 export function runProgressOf(key: StageKey, progress: StageProgress | undefined, readiness: StageReadiness | undefined, selected: ReadonlySet<string>): RunProgress[] {
   if (key === 'm08') {
-    return (readiness?.items ?? []).filter(item => item.progress).map(item => ({runId: item.run_id, source: item.source_display_name ?? item.run_id.slice(0, 8), percent: item.progress!.percent, note: item.progress!.state === 'SUCCEEDED' ? 'hoàn tất' : item.progress!.state === 'FAILED' ? 'lỗi' : 'đang chạy', running: item.progress!.state === 'RUNNING' ? [`M08 · ${item.progress!.phase}`] : [], failed: item.progress!.error ? [{code: 'M08', message: item.progress!.error}] : []}));
+    return (readiness?.items ?? []).filter(item => item.progress).map(item => ({runId: item.run_id, source: item.source_display_name ?? item.run_id.slice(0, 8), percent: item.progress!.percent, note: item.progress!.state === 'SUCCEEDED' ? 'completed' : item.progress!.state === 'FAILED' ? 'errors' : 'running', running: item.progress!.state === 'RUNNING' ? [`M08 · ${item.progress!.phase}`] : [], failed: item.progress!.error ? [{code: 'M08', message: item.progress!.error}] : []}));
   }
   return (progress?.runs ?? []).filter(run => selected.size === 0 || selected.has(run.run_id) || run.percent > 0).map(run => {
-    const running = (run.running_steps.length ? run.running_steps : run.steps.filter(step => step.state === 'RUNNING')).map(step => `${key.toUpperCase()} · ${step.asset_display_name}`);
+    const running = (run.running_steps.length ? run.running_steps : run.steps.filter(step => step.state === 'RUNNING')).map(step => `${STEP_LABEL[key] ?? key.toUpperCase()} · ${step.asset_display_name}`);
     const failed = (run.failed_steps.length ? run.failed_steps : run.steps.filter(step => step.state === 'FAILED' || step.state === 'QUARANTINED' || step.state === 'BLOCKED')).map(step => ({code: step.error_code ?? step.state, message: step.error_message ?? step.asset_display_name}));
-    return {runId: run.run_id, source: run.source_display_name ?? run.run_id.slice(0, 8), percent: run.percent, note: run.estimate?.queued_behind_other_sources ? 'xếp hàng sau nguồn khác' : run.percent >= 100 ? 'hoàn tất' : run.percent > 0 ? 'đang chạy' : 'chờ', running, failed};
+    return {runId: run.run_id, source: run.source_display_name ?? run.run_id.slice(0, 8), percent: run.percent, note: run.estimate?.queued_behind_other_sources ? 'queued behind another source' : run.percent >= 100 ? 'completed' : run.percent > 0 ? 'running' : 'waiting', running, failed};
   });
 }
 
 export const M08_PHASES: readonly [string, string][] = [
-  ['READ_RUN', 'Đọc run'], ['READ_M07', 'Đọc chunk'], ['READ_M06', 'Đọc kết quả ngữ nghĩa'], ['READ_M06_BODIES', 'Đọc nội dung kết quả'], ['READ_M05', 'Đọc thực thể'],
-  ['READ_M04', 'Đọc dữ liệu chuẩn hóa'], ['INTAKE', 'Tiếp nhận review'], ['EVALUATE', 'Chấm 18 rule'], ['PUBLISH', 'Phát hành manifest'],
+  ['READ_RUN', 'Read runs'], ['READ_M07', 'Read chunks'], ['READ_M06', 'Read semantic results'], ['READ_M06_BODIES', 'Read result content'], ['READ_M05', 'Read entities'],
+  ['READ_M04', 'Read curated data'], ['INTAKE', 'Accept reviews'], ['EVALUATE', 'Score 18 rules'], ['PUBLISH', 'Publish manifest'],
 ];
 /** Index of the current M08 phase (9 = all done) across the running runs; null when no run reports progress. */
 export function m08PhaseIndex(readiness: StageReadiness | undefined): number | null {
@@ -206,8 +212,14 @@ export function distribution(values: Record<string, number>): {key: string; n: n
   return entries.map(([key, n]) => ({key, n, width: Math.round(n / max * 100)}));
 }
 
+/** "L2-M05-NORMALIZATION-INCOMPLETE" → "Normalization incomplete"; the code stays in the tooltip. */
+export function reasonLabel(code: string): string {
+  const words = code.replace(/^L\d-M\d\d-/, '').replace(/[-_]+/g, ' ').trim().toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : code;
+}
+
 export function describeStartFailure(code: string, status: number | null, reasons: Record<string, string>): string {
-  if (status === 403 || code === 'MANAGEMENT_FORBIDDEN') return 'Phiên hiện tại không có quyền OPERATOR.';
+  if (status === 403 || code === 'MANAGEMENT_FORBIDDEN') return 'The current session lacks the OPERATOR role.';
   if (reasons[code]) return reasons[code]!;
-  return `Backend từ chối lệnh (${code}${status ? ` · HTTP ${status}` : ''}).`;
+  return `Backend rejected the command (${code}${status ? ` · HTTP ${status}` : ''}).`;
 }

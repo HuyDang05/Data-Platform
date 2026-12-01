@@ -10,7 +10,7 @@ const SRC = '8c1d5e07a3f24b91b6d0c45e92a7f813';
 const RUN = '01a1e29f-4d87-77e6-96c6-af3dab1a4b34';
 const MANIFEST = '5f0c8a21d4b94e73a6c1e82b07d935f4';
 const cfg = (n: number, extra: object = {}) => ({config_version_id: `cfg-${n}`, version_no: n, status: n === 2 ? 'PUBLISHED' : 'SUPERSEDED', source_type: 'MONGODB', endpoint: {srv_host: 'cluster0.x.mongodb.net', database: 'qh'}, scope: {include_collections: ['orders']}, credential_ref_id: '9a3e1d70c2b84f56b8e0d41a7c6f2e93', canonical_hash: 'a'.repeat(64), created_by: 'operator', created_at: `2026-11-1${n}T03:00:00Z`, ...extra});
-const asset = (identity: string, kind: string, parent: string | null, state = 'ELIGIBLE') => ({asset_id: `id-${identity}`, kind, identity, parent, technical_metadata: {document_count: 12, password: 'hidden'}, eligibility_state: state, eligibility_reason: 'Đủ điều kiện', fact_origin: 'DISCOVERED', candidate_id: 'cand-1', provenance: {discovery_run_id: RUN}});
+const asset = (identity: string, kind: string, parent: string | null, state = 'ELIGIBLE') => ({asset_id: `id-${identity}`, kind, identity, parent, technical_metadata: {document_count: 12, password: 'hidden'}, eligibility_state: state, eligibility_reason: 'Eligible', fact_origin: 'DISCOVERED', candidate_id: 'cand-1', provenance: {discovery_run_id: RUN}});
 const SOURCE = {
   source_id: SRC, source_key: 'qh-commerce-mongo', display_name: 'Quang Huy Commerce', connector_key: 'mongodb', lifecycle: 'ACTIVE', validation_state: 'SUCCEEDED', discovery_state: 'SUCCEEDED', publication_state: 'PUBLISHED',
   technical_owner_id: 'khoa', business_owner_id: 'ha', updated_at: '2026-11-25T02:00:00Z', credential_ref: '9a3e1d70c2b84f56b8e0d41a7c6f2e93', allowed_actions: ['VALIDATE', 'DISCOVER'],
@@ -54,13 +54,13 @@ describe('Source detail', () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Quang Huy Commerce'})).toBeInTheDocument();
     expect(screen.getAllByText('qh-commerce-mongo').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Đã publish').length).toBeGreaterThan(0);
-    expect(await screen.findByText('v3')).toBeInTheDocument();
+    expect(screen.getAllByText('Published').length).toBeGreaterThan(0);
+    expect(await screen.findByText(/^v3 ·/)).toBeInTheDocument();
     expect(await screen.findByText('PENDING_OUTBOX')).toBeInTheDocument();
-    expect(await screen.findByRole('link', {name: /Mở run/})).toHaveAttribute('href', '/pipeline/runs/l2-run-1');
-    const donut = screen.getByRole('img', {name: '3 asset'});
+    expect(await screen.findByRole('link', {name: /Open processing run/})).toHaveAttribute('href', '/pipeline/runs/l2-run-1');
+    const donut = screen.getByRole('img', {name: '3 assets'});
     expect(donut).toBeInTheDocument();
-    expect(screen.getByText('Đủ điều kiện').nextSibling).toHaveTextContent('2');
+    expect(screen.getByText('Eligible').nextSibling).toHaveTextContent('2');
   });
 
   it('starts a validation, tracks it and sends an idempotency key', async () => {
@@ -70,46 +70,45 @@ describe('Source detail', () => {
     const post = fetchMock.mock.calls.find(call => (call[1] as RequestInit | undefined)?.method === 'POST')!;
     expect(String(post[0])).toContain(`/sources/${SRC}/actions/validate`);
     expect(new Headers((post[1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy();
-    expect(await screen.findByText('Validation')).toBeInTheDocument();
+    expect((await screen.findAllByText('Validation')).length).toBeGreaterThan(0);
   });
 
   it('turns a failed run into a danger banner with the terminal code and a result link', async () => {
     renderPage(url => (url.includes(`/runs/${RUN}`) ? json({...RUNS[0], kind: 'validate', state: 'FAILED', current_step: 'MONGO_AUTH_FAILED', progress: 100}) : undefined));
     fireEvent.click(await screen.findByRole('button', {name: 'Validate'}));
     expect(await screen.findByText('MONGO_AUTH_FAILED')).toBeInTheDocument();
-    expect(screen.getByText(/Validation thất bại/)).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Xem kết quả'})).toHaveAttribute('href', `/sources/runs/${RUN}`);
-    fireEvent.click(screen.getByRole('button', {name: 'Đóng'}));
+    expect(screen.getByText(/Validation failed/)).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'View result'})).toHaveAttribute('href', `/sources/runs/${RUN}`);
+    fireEvent.click(screen.getByRole('button', {name: 'Close'}));
     expect(screen.queryByText('MONGO_AUTH_FAILED')).toBeNull();
   });
 
   it('lists the source activity newest first with actor and correlation', async () => {
     renderPage(undefined, `/sources/${SRC}?tab=activity`);
-    const items = await screen.findAllByText(/^(SOURCE_CREATED|DISCOVERY_COMPLETED)$/);
-    expect(items.map(item => item.textContent)).toEqual(['DISCOVERY_COMPLETED', 'SOURCE_CREATED']);
-    expect(screen.getByText(/corr c9b2e41f/)).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Mở Audit'})).toHaveAttribute('href', `/audit?resource=${SRC}`);
+    const items = await screen.findAllByTitle(/^(SOURCE_CREATED|DISCOVERY_COMPLETED)$/);
+    expect(items.map(item => item.getAttribute('title'))).toEqual(['DISCOVERY_COMPLETED', 'SOURCE_CREATED']);
+    expect(screen.getByRole('link', {name: 'Open audit log'})).toHaveAttribute('href', `/audit?resource=${SRC}`);
   });
 
   it('disables actions while a run is active and when the role is missing', async () => {
     renderPage(url => (url.endsWith('/runs') ? json({items: [{...RUNS[0], state: 'RUNNING', progress: 50, completed_at: null, allowed_actions: ['CANCEL']}]}) : url.includes(`/runs/${RUN}`) ? json({...RUNS[0], state: 'RUNNING', progress: 50, completed_at: null, allowed_actions: ['CANCEL']}) : undefined));
     expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    expect(screen.getByRole('button', {name: 'Hủy'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Validate'})).toBeDisabled();
   });
 
   it('compares two configuration versions and keeps secrets out of the view', async () => {
     renderPage(undefined, `/sources/${SRC}?tab=config`);
-    expect(await screen.findByRole('region', {name: 'Cấu hình đã sanitize'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: 'So sánh 2 phiên bản'}));
-    const diff = await screen.findByRole('region', {name: 'So sánh cấu hình'});
+    expect(await screen.findByRole('region', {name: 'Sanitized configuration'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Compare 2 versions'}));
+    const diff = await screen.findByRole('region', {name: 'Configuration diff'});
     expect(within(diff).getAllByText(/customers/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/dòng thêm/)).toBeInTheDocument();
+    expect(screen.getByText(/lines added/)).toBeInTheDocument();
   });
 
   it('opens the asset drawer from the tree without leaking secret metadata', async () => {
     renderPage(undefined, `/sources/${SRC}?tab=assets`);
-    fireEvent.click(await screen.findByRole('button', {name: 'Mở rộng'}).catch(() => screen.findByText('orders')));
+    fireEvent.click(await screen.findByRole('button', {name: 'Expand'}).catch(() => screen.findByText('orders')));
     fireEvent.click(await screen.findByRole('treeitem', {name: /orders/}));
     expect(await screen.findByText('document_count')).toBeInTheDocument();
     expect(screen.queryByText('password')).toBeNull();
@@ -118,14 +117,14 @@ describe('Source detail', () => {
   it('loads the handoff of a manifest on demand', async () => {
     renderPage(undefined, `/sources/${SRC}?tab=manifests`);
     fireEvent.click(await screen.findByRole('button', {name: /v3/}));
-    expect(await screen.findByText('layer2-ingestion')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Xếp hàng xử lý Layer 2'})).toBeEnabled();
+    expect(await screen.findByText('Handed-off assets')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Send to processing'})).toBeEnabled();
   });
 
   it('shows the not-found state with a way back', async () => {
     renderPage(url => (url.endsWith(`/sources/${SRC}`) ? json({code: 'MANAGEMENT_NOT_FOUND', detail: 'x'}, 404) : undefined));
-    expect(await screen.findByText('Không tìm thấy nguồn')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Về danh sách nguồn'})).toHaveAttribute('href', '/sources');
+    expect(await screen.findByText('Source not found')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Back to sources'})).toHaveAttribute('href', '/sources');
   });
 });
 

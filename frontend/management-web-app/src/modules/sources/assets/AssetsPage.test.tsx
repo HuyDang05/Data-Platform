@@ -44,14 +44,13 @@ describe('Asset explorer', () => {
     const tree = await screen.findByRole('tree');
     expect(await within(tree).findByText('qh-commerce-mongo')).toBeInTheDocument();
     expect(within(tree).getByText('qh-cs-drive')).toBeInTheDocument();
-    expect(screen.getByText(/Danh sách rút gọn · 5 asset của 2 nguồn/)).toBeInTheDocument();
     fireEvent.click(within(tree).getByRole('treeitem', {name: /qh-commerce-mongo/}));
     fireEvent.click(await within(tree).findByRole('treeitem', {name: /^qh_commerce/}));
-    const table = screen.getByRole('region', {name: 'Danh sách asset'});
+    const table = screen.getByRole('region', {name: 'Asset list'});
     expect((await within(table).findAllByText('qh_commerce.orders')).length).toBeGreaterThan(0);
     expect(within(table).queryAllByText('qh_commerce.legacy')).toHaveLength(0);
-    expect(within(table).getAllByText('Collection sẵn sàng chuyển sang Layer 2').length).toBeGreaterThan(0);
-    expect(within(table).getAllByText('~1.204 bản ghi').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText('Ready for processing').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText('~1,204 records').length).toBeGreaterThan(0);
   });
 
   it('filters tree and table by eligibility', async () => {
@@ -69,24 +68,24 @@ describe('Asset explorer', () => {
     const drawer = await screen.findByRole('dialog');
     expect(await within(drawer).findByText('document_count_estimate')).toBeInTheDocument();
     expect(within(drawer).queryByText('password')).toBeNull();
-    expect(within(drawer).getByRole('link', {name: 'Mở candidate để duyệt'})).toHaveAttribute('href', '/sources/approvals/cand-8c1d-new');
-    fireEvent.click(within(drawer).getByRole('tab', {name: 'Provenance'}));
+    expect(within(drawer).getByRole('link', {name: 'Open candidate to review'})).toHaveAttribute('href', '/sources/approvals/cand-8c1d-new');
+    fireEvent.click(within(drawer).getByRole('tab', {name: 'Origin'}));
     expect(within(drawer).getByText('asset-eligibility-v1')).toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole('tab', {name: /Cảnh báo/}));
+    fireEvent.click(within(drawer).getByRole('tab', {name: /Warning/}));
     expect(within(drawer).getByText(/IMAGE_REQUIRES_LAYER2_OCR_CONTRACT/)).toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole('tab', {name: 'Candidate'}));
+    fireEvent.click(within(drawer).getByRole('tab', {name: 'Publish candidate'}));
     expect(within(drawer).getByText('NON_BREAKING')).toBeInTheDocument();
   });
 
   it('shows a not-found state for an unknown asset and a retryable error', async () => {
     renderPage('/sources/assets/unknown');
-    expect(await screen.findByText('Không tìm thấy asset')).toBeInTheDocument();
+    expect(await screen.findByText('Asset not found')).toBeInTheDocument();
   });
 
   it('shows a retryable error state', async () => {
     renderPage('/sources/assets', () => json({code: 'GATEWAY_FAILED'}, 400));
-    expect(await screen.findByText('Không tải được danh sách asset', {}, {timeout: 15000})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /Thử lại/})).toBeInTheDocument();
+    expect(await screen.findByText('Could not load assets', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Retry/})).toBeInTheDocument();
   });
 });
 
@@ -98,7 +97,7 @@ describe('assets model', () => {
     const tree = buildTree(latest, new Map([[S1, 'qh-commerce-mongo']]));
     const root = `src:${S1}`;
     expect(countsOf(descendants(tree, root))).toEqual({ELIGIBLE: 1, NEEDS_REVIEW: 1, OUT_OF_SCOPE: 0});
-    expect(aggregateText({ELIGIBLE: 3, NEEDS_REVIEW: 1, OUT_OF_SCOPE: 0})).toBe('3 đủ · 1 review');
+    expect(aggregateText({ELIGIBLE: 3, NEEDS_REVIEW: 1, OUT_OF_SCOPE: 0})).toBe('3 eligible · 1 review');
     const keep = visibleKeys(tree, '', 'NEEDS_REVIEW');
     expect(keep?.has(root)).toBe(true);
     expect(keep?.has(`${S1}|qh_commerce.orders`)).toBe(false);

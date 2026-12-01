@@ -33,12 +33,11 @@ describe('Source list', () => {
   it('renders real rows, KPIs and publication versions', async () => {
     renderPage(() => json({items: ROWS}));
     expect(await screen.findByText('Quang Huy Commerce')).toBeInTheDocument();
-    expect(screen.getByText('Đã publish v3')).toBeInTheDocument();
-    expect(screen.getByText('Chưa publish')).toBeInTheDocument();
+    expect(screen.getByText('Published v3')).toBeInTheDocument();
+    expect(screen.getByText('Not published')).toBeInTheDocument();
     const kpis = document.querySelector('.sl__kpis') as HTMLElement;
-    expect(within(kpis).getByText('qh-cs-drive')).toBeInTheDocument();
-    expect(within(kpis).getByText('Tổng nguồn').nextSibling).toHaveTextContent('2');
-    expect(screen.getByText('Hiển thị 2/2')).toBeInTheDocument();
+    expect(within(kpis).getByText('latest: CSKH Drive')).toBeInTheDocument();
+    expect(within(kpis).getByText('Total sources').nextSibling).toHaveTextContent('2');
   });
 
   it('filters by validation and clears', async () => {
@@ -46,7 +45,7 @@ describe('Source list', () => {
     await screen.findByText('CSKH Drive');
     fireEvent.change(screen.getByLabelText('Validation'), {target: {value: 'FAILED'}});
     expect(screen.queryByText('Quang Huy Commerce')).toBeNull();
-    fireEvent.click(screen.getByRole('button', {name: 'Xóa bộ lọc'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
     expect(screen.getByText('Quang Huy Commerce')).toBeInTheDocument();
   });
 
@@ -54,22 +53,22 @@ describe('Source list', () => {
     const fetchMock = renderPage(() => json({items: ROWS}));
     const row = (await screen.findByText('Quang Huy Commerce')).closest('.sl__row') as HTMLElement;
     fireEvent.mouseEnter(row);
-    expect(within(row).getByRole('button', {name: /Discover/})).toBeInTheDocument();
+    expect(within(row).getByRole('button', {name: /Discovery/})).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', {name: /Validate/}));
-    expect(await screen.findByText(/Đã gửi lệnh Validate cho qh-commerce-mongo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Validation started for Quang Huy Commerce/)).toBeInTheDocument();
     const post = fetchMock.mock.calls.find(call => (call[1] as RequestInit | undefined)?.method === 'POST')!;
     expect(String(post[0])).toContain(`/sources/${ID1}/actions/validate`);
     expect(new Headers((post[1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy();
-    expect(screen.getByRole('link', {name: 'Theo dõi run'})).toHaveAttribute('href', `/sources/runs/${RUN}`);
+    expect(screen.getByRole('link', {name: 'Track progress'})).toHaveAttribute('href', `/sources/runs/${RUN}`);
     const other = screen.getByText('CSKH Drive').closest('.sl__row') as HTMLElement;
     fireEvent.mouseEnter(other);
-    expect(within(other).queryByRole('button', {name: /Discover/})).toBeNull();
+    expect(within(other).queryByRole('button', {name: /Discovery/})).toBeNull();
   });
 
   it('shows the three-step empty state', async () => {
     renderPage(() => json({items: []}));
-    expect(await screen.findByText('Chưa có nguồn dữ liệu nào')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /Tạo nguồn đầu tiên/})).toHaveAttribute('href', '/sources/new');
+    expect(await screen.findByText('No data sources yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /Create your first source/})).toHaveAttribute('href', '/sources/new');
   });
 
   it('shows a failed action without hiding the list', async () => {
@@ -88,7 +87,7 @@ describe('model', () => {
     expect(publication(ROWS[1] as never).code).toBe('NOT_PUBLISHED');
     expect(sourceKpis(rows)).toMatchObject({total: 2, active: 2, published: 1, failedCount: 1});
     expect(filterSources(rows, {...NO_FILTERS, owner: 'anh'})).toHaveLength(1);
-    expect(relativeTime('2026-11-25T03:48:00Z', NOW)).toBe('12 phút trước');
+    expect(relativeTime('2026-11-25T03:48:00Z', NOW)).toBe('12 min ago');
     expect(relativeTime(null, NOW)).toBe('—');
   });
 });

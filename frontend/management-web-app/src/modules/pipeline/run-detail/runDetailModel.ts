@@ -127,17 +127,17 @@ export const detailQueries = {
 export type GlyphKey = 'check' | 'play' | 'history' | 'x' | 'shield' | 'minus' | '';
 export interface CellStyle {label: string; glyph: GlyphKey; kind: string}
 export const CELL: Record<string, CellStyle> = {
-  SUCCEEDED: {label: 'Thành công', glyph: 'check', kind: 'ok'},
-  RUNNING: {label: 'Đang chạy', glyph: '', kind: 'run'},
-  READY: {label: 'Sẵn sàng', glyph: 'play', kind: 'ready'},
-  DISPATCHED: {label: 'Đã điều phối', glyph: '', kind: 'disp'},
-  RETRY_WAIT: {label: 'Chờ retry', glyph: 'history', kind: 'retry'},
-  PENDING: {label: 'Chờ', glyph: '', kind: 'pending'},
-  FAILED: {label: 'Thất bại', glyph: 'x', kind: 'fail'},
-  QUARANTINED: {label: 'Cách ly', glyph: 'shield', kind: 'quar'},
-  BLOCKED: {label: 'Bị chặn', glyph: '', kind: 'block'},
-  SKIPPED: {label: 'Bỏ qua', glyph: 'minus', kind: 'skip'},
-  CANCELLED: {label: 'Đã hủy', glyph: 'x', kind: 'skip'},
+  SUCCEEDED: {label: 'Success', glyph: 'check', kind: 'ok'},
+  RUNNING: {label: 'Running', glyph: '', kind: 'run'},
+  READY: {label: 'Ready', glyph: 'play', kind: 'ready'},
+  DISPATCHED: {label: 'Orchestrated', glyph: '', kind: 'disp'},
+  RETRY_WAIT: {label: 'Retry wait', glyph: 'history', kind: 'retry'},
+  PENDING: {label: 'Waiting', glyph: '', kind: 'pending'},
+  FAILED: {label: 'Failed', glyph: 'x', kind: 'fail'},
+  QUARANTINED: {label: 'Quarantined', glyph: 'shield', kind: 'quar'},
+  BLOCKED: {label: 'Blocked', glyph: '', kind: 'block'},
+  SKIPPED: {label: 'Skipped', glyph: 'minus', kind: 'skip'},
+  CANCELLED: {label: 'Cancelled', glyph: 'x', kind: 'skip'},
 };
 export const cellOf = (state: string): CellStyle => CELL[state] ?? {label: state, glyph: '', kind: 'pending'};
 export const isErrorState = (state: string) => state === 'FAILED' || state === 'QUARANTINED' || state === 'RETRY_WAIT';
@@ -203,11 +203,11 @@ export function buildPhases(run: RunDetail, columns: readonly GridColumn[]): Pha
   const failed = run.state === 'FAILED';
   const m05Started = Boolean(m05 && m05.ok > 0);
   return [
-    {label: 'Nhận manifest', sub: run.manifest_version ? `manifest v${run.manifest_version}` : 'manifest', state: 'done', icon: 'check', dashed: false},
-    {label: `Đọc nguồn (${source.map(c => c.id).join(' / ') || 'M02 / M03'})`, sub: `${src.ok}/${src.total}`, state: srcDone ? 'done' : failed ? 'fail' : 'cur', icon: srcDone ? 'check' : failed ? 'x' : 'refresh', dashed: false},
-    {label: 'Chuẩn hóa (M04)', sub: `${norm.ok}/${norm.total}`, state: normDone ? 'done' : srcDone && !failed ? 'cur' : 'todo', icon: normDone ? 'check' : 'refresh', dashed: false},
-    {label: 'Entity Resolution (M05, cổng tay)', sub: m05Started ? `${m05?.ok}/${m05?.total}` : 'MANUAL', state: m05 && m05.total > 0 && m05.ok >= m05.total ? 'done' : 'todo', icon: m05 && m05.ok >= m05.total && m05.total > 0 ? 'check' : 'lock', dashed: false},
-    {label: 'M06 / M07 / M08', sub: 'mở rộng bằng replay', state: 'todo', icon: 'plus', dashed: true},
+    {label: 'Ingest', sub: run.manifest_version ? `versions ${run.manifest_version}` : '', state: 'done', icon: 'check', dashed: false},
+    {label: 'Read source', sub: `${src.ok}/${src.total}`, state: srcDone ? 'done' : failed ? 'fail' : 'cur', icon: srcDone ? 'check' : failed ? 'x' : 'refresh', dashed: false},
+    {label: 'Normalization', sub: `${norm.ok}/${norm.total}`, state: normDone ? 'done' : srcDone && !failed ? 'cur' : 'todo', icon: normDone ? 'check' : 'refresh', dashed: false},
+    {label: 'Entity resolution', sub: m05Started ? `${m05?.ok}/${m05?.total}` : 'manual gate', state: m05 && m05.total > 0 && m05.ok >= m05.total ? 'done' : 'todo', icon: m05 && m05.ok >= m05.total && m05.total > 0 ? 'check' : 'lock', dashed: false},
+    {label: 'Semantics → chunking → quality', sub: 'downstream stages', state: 'todo', icon: 'plus', dashed: true},
   ];
 }
 

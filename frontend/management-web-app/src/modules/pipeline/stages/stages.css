@@ -46,9 +46,13 @@
 .sg-gate__ticks { display: flex; justify-content: space-between; margin-top: 6px; font: 400 11px/14px var(--font-mono); color: var(--color-text-tertiary); }
 
 .sg-tablewrap { border: 1px solid var(--color-border); border-radius: 8px; overflow-x: auto; }
-.sg-trow { display: grid; gap: 10px; align-items: center; min-height: 44px; padding: 4px 14px; border-top: 1px solid var(--color-border); font: 400 13px/18px var(--font-sans); }
+.sg-table { display: grid; column-gap: 16px; min-width: max-content; }
+.sg-table > * { grid-column: 1 / -1; }
+.sg-line { display: block; white-space: nowrap; }
+.sg-line + .sg-line, .dp-badge + .sg-line { margin-top: 2px; }
+.sg-trow { display: grid; grid-template-columns: subgrid; padding-block: 8px; align-items: center; min-height: 44px; padding-inline: 14px; border-top: 1px solid var(--color-border); font: 400 13px/18px var(--font-sans); }
 .sg-trow--head { min-height: 34px; border-top: 0; background: var(--color-surface-subtle); font: 600 12px/16px var(--font-sans); color: var(--color-text-secondary); }
-.sg-trow > * { overflow-wrap: break-word; }
+.sg-trow > * { min-width: 0; overflow-wrap: break-word; }
 .sg-trow.is-on { background: var(--color-selected-row); }
 .sg-trow.is-off { opacity: .8; }
 .sg-src { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }
@@ -100,3 +104,11 @@
 .sg-err code { font: 600 12px/16px var(--font-mono); }
 .sg-list { margin: 0; padding-left: 18px; font: 400 13px/20px var(--font-sans); }
 @media (max-width: 1100px) { .sg-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sg-three { grid-template-columns: minmax(0, 1fr); } }
+
+/* technical configuration: closed by default */
+.sg-tech { border: 1px solid var(--color-border); border-radius: 8px; }
+.sg-tech > summary { cursor: pointer; padding: 10px 14px; font: 500 13px/18px var(--font-sans); color: var(--color-text-secondary); list-style: none; }
+.sg-tech > summary::-webkit-details-marker { display: none; }
+.sg-tech > summary::before { content: '▸'; display: inline-block; width: 14px; color: var(--color-text-tertiary); }
+.sg-tech[open] > summary::before { content: '▾'; }
+.sg-tech[open] > summary { border-bottom: 1px solid var(--color-border); }

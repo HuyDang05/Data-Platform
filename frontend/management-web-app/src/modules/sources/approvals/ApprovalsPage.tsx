@@ -46,13 +46,12 @@ export function ApprovalsPage() {
   return (
     <div className="ap">
       <PageHeader
-        overline="L5-M02 · Source & Connector"
-        title="Duyệt & Publish"
-        description="Phê duyệt candidate do discovery tạo, rồi publish thành manifest bàn giao cho Layer 2."
+        title="Approvals & Publishing"
+        description="Approve candidates produced by discovery, then publish them as a manifest handed off to data processing."
         live={<LiveIndicator updatedAt={list.dataUpdatedAt} refreshing={list.isFetching} onRefresh={() => void list.refetch()} />}
       />
       <div className="ap__split">
-        <aside aria-label="Danh sách candidate" className="ap__list">
+        <aside aria-label="Candidates" className="ap__list">
           <div role="tablist" className="ap__tabs">
             {GROUPS.map(group => (
               <button key={group.key} type="button" role="tab" aria-selected={activeTab === group.key} className={activeTab === group.key ? 'is-on' : ''} onClick={() => setTab(group.key)}>
@@ -63,7 +62,7 @@ export function ApprovalsPage() {
           <div className="ap__items">
             {list.isPending ? <div style={{padding: 12}}><div className="dp-skeleton" style={{height: 56, marginBottom: 8}} /><div className="dp-skeleton" style={{height: 56}} /></div> : null}
             {list.isError ? (
-              <div role="alert" className="ap__none"><Icon name="alert" size={16} /><span>Không tải được danh sách candidate ({isApiError(list.error) ? list.error.code : 'CANDIDATES_FETCH_FAILED'}).</span><button type="button" className="dp-btn dp-btn--sm" onClick={() => void list.refetch()}>Thử lại</button></div>
+              <div role="alert" className="ap__none"><Icon name="alert" size={16} /><span>Could not load candidates ({isApiError(list.error) ? list.error.code : 'CANDIDATES_FETCH_FAILED'}).</span><button type="button" className="dp-btn dp-btn--sm" onClick={() => void list.refetch()}>Retry</button></div>
             ) : null}
             {shown.map(item => (
               <div key={item.candidate_id} role="button" tabIndex={0} aria-pressed={item.candidate_id === candidateId} className={`ap__item${item.candidate_id === candidateId ? ' is-sel' : ''}`} onClick={() => void navigate(`/sources/approvals/${item.candidate_id}`)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void navigate(`/sources/approvals/${item.candidate_id}`); } }}>
@@ -72,18 +71,18 @@ export function ApprovalsPage() {
                 <span className="ap__item-bot">{item.created_at ? relativeTime(item.created_at, now) : '—'}{item.publication_blockers.length > 0 ? ` · ${item.publication_blockers.join(', ')}` : ''}</span>
               </div>
             ))}
-            {list.isSuccess && shown.length === 0 ? <div className="ap__none">Không có candidate trong nhóm này</div> : null}
+            {list.isSuccess && shown.length === 0 ? <div className="ap__none">No candidates in this group</div> : null}
           </div>
         </aside>
 
-        <section aria-label="Chi tiết candidate" className="ap__detail">
-          {!candidateId ? <div className="ap__empty">Chọn một candidate để xem chi tiết</div> : null}
+        <section aria-label="Candidate details" className="ap__detail">
+          {!candidateId ? <div className="ap__empty">Select a candidate to view details</div> : null}
           {candidateId && detail.isPending ? <div className="dp-skeleton" style={{height: 280, margin: 16}} /> : null}
           {candidateId && detail.isError ? (
             <div role="alert" className="ap__empty">
-              <strong>{isApiError(detail.error) && detail.error.status === 404 ? 'Không tìm thấy candidate' : 'Không tải được candidate'}</strong>
+              <strong>{isApiError(detail.error) && detail.error.status === 404 ? 'No profile found' : 'Could not load the candidate'}</strong>
               <code>{isApiError(detail.error) ? `${detail.error.code}${detail.error.status ? ` · HTTP ${detail.error.status}` : ''}` : 'CANDIDATE_FETCH_FAILED'}</code>
-              <button type="button" className="dp-btn" onClick={() => void detail.refetch()}>Thử lại</button>
+              <button type="button" className="dp-btn" onClick={() => void detail.refetch()}>Retry</button>
             </div>
           ) : null}
           {candidateId && detail.data ? <CandidateDetailView key={detail.data.candidate_id} candidate={detail.data} sourceName={sourceName(detail.data.source_id)} canDecide={can(COMMAND_ROLES.candidateDecision)} onChanged={reload} /> : null}
@@ -115,7 +114,7 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
   const manifestId = receipt?.manifest_id ?? published?.manifest_id;
   const l2 = candidate.state === 'PUBLISHED' ? pickLayer2Run(layer2.data?.items ?? [], candidate.source_id, manifestId) : null;
 
-  const fail = (error: unknown) => setFailure(isApiError(error) ? describeFailure(error.code, error.status) : {message: 'Không kết nối được Management API.', conflict: false});
+  const fail = (error: unknown) => setFailure(isApiError(error) ? describeFailure(error.code, error.status) : {message: 'Cannot reach the Management API.', conflict: false});
   const settle = () => { setFailure(null); void client.invalidateQueries({queryKey: ['candidates']}); onChanged(); };
 
   const reviewMutation = useMutation({
@@ -151,7 +150,7 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
     <>
       <div className="ap__scroll">
         <div className="ap__head">
-          <h2>Candidate<IdChip value={candidate.candidate_id} /><span aria-hidden="true">·</span>{sourceName}</h2>
+          <h2>Profile<IdChip value={candidate.candidate_id} /><span aria-hidden="true">·</span>{sourceName}</h2>
           <div className="ap__meta">
             <StatusBadge code={candidate.state} label={STATE_LABEL[candidate.state]} size="sm" />
             <span className={`ap__chip${candidate.change_type === 'BREAKING' ? ' is-breaking' : ''}`}>{candidate.change_type === 'BREAKING' ? <Icon name="tri" size={11} /> : null}{candidate.change_type ?? '—'}</span>
@@ -164,28 +163,28 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
         {failure ? (
           <div role="alert" className={`ap__alert ${failure.conflict ? 'ap__alert--conflict' : 'ap__alert--danger'}`}>
             <Icon name="alert" size={16} />
-            <span>{failure.conflict ? <><b>Candidate đã thay đổi bởi người khác</b> — tải lại để xem phiên bản mới. <code>409 · decision_version đã đổi</code></> : failure.message}</span>
-            {failure.conflict ? <button type="button" className="dp-btn dp-btn--sm" onClick={() => { setFailure(null); void client.invalidateQueries({queryKey: ['candidates']}); }}>Tải lại</button> : null}
+            <span>{failure.conflict ? <><b>The candidate was changed by someone else</b> — reload to see the new version. <code>409 · decision_version changed</code></> : failure.message}</span>
+            {failure.conflict ? <button type="button" className="dp-btn dp-btn--sm" onClick={() => { setFailure(null); void client.invalidateQueries({queryKey: ['candidates']}); }}>Reload</button> : null}
           </div>
         ) : null}
 
         {rows.length > 0 ? (
           <div className="ap__receipt">
-            <div className="ap__receipt-head"><span><Icon name="ok" size={14} />Biên nhận publish</span>{receipt ? <span className="ap__faint">replayed: {String(receipt.replayed ?? false)}</span> : null}</div>
+            <div className="ap__receipt-head"><span><Icon name="ok" size={14} />Publish receipt</span>{receipt ? <span className="ap__faint">replayed: {String(receipt.replayed ?? false)}</span> : null}</div>
             {rows.map(row => <div key={row.k} className="ap__kv"><code>{row.k}</code><span>{row.node}</span></div>)}
-            <div className="ap__receipt-foot"><Link to={l2 ? `/pipeline/runs/${l2.run_id}` : '/pipeline/runs'}>Theo dõi Processing Run</Link></div>
+            <div className="ap__receipt-foot"><Link to={l2 ? `/pipeline/runs/${l2.run_id}` : '/pipeline/runs'}>Track processing run</Link></div>
           </div>
         ) : null}
 
         <div role="note" className="ap__note">
           <Icon name="info" size={16} />
-          <span>Quyết định bên dưới áp dụng cho toàn bộ candidate. Phê duyệt cho phép publish <b>{counts.ELIGIBLE ?? 0}</b> asset ELIGIBLE; <b>{counts.OUT_OF_SCOPE ?? 0}</b> asset OUT_OF_SCOPE sẽ không được publish.{pending.length > 0 ? <> Còn <b>{pending.length}</b> asset NEEDS_REVIEW chờ người phân loại.</> : null}</span>
+          <span>The decision below applies to the whole candidate. Approval allows publishing <b>{counts.ELIGIBLE ?? 0}</b> ELIGIBLE assets; <b>{counts.OUT_OF_SCOPE ?? 0}</b> OUT_OF_SCOPE assets will not be published.{pending.length > 0 ? <> Still <b>{pending.length}</b> NEEDS_REVIEW assets awaiting classification.</> : null}</span>
         </div>
         {ownerBlocked ? (
           <div role="note" className="ap__note ap__note--warning">
             <Icon name="tri" size={16} />
-            <span><b>Không thể publish: thiếu Business owner.</b> <code>BUSINESS_OWNER_REQUIRED</code> — bổ sung owner của nguồn rồi quay lại.</span>
-            <Link to={`/sources/${candidate.source_id}`}>Sửa owner →</Link>
+            <span><b>Cannot publish: Business owner missing.</b> <code>BUSINESS_OWNER_REQUIRED</code> — assign an owner to the source and come back.</span>
+            <Link to={`/sources/${candidate.source_id}`}>Edit owner →</Link>
           </div>
         ) : null}
 
@@ -196,7 +195,7 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
         </div>
 
         <div className="ap__table">
-          <div className="ap__arow ap__arow--head"><span>Identity</span><span>Kind</span><span>Eligibility</span><span>Lý do</span><span>HITL</span></div>
+          <div className="ap__arow ap__arow--head"><span>Identity</span><span>Kind</span><span>Eligibility</span><span>Reason</span><span>HITL</span></div>
           {candidate.assets.map(asset => (
             <AssetRow
               key={asset.asset_id}
@@ -210,53 +209,53 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
               onSubmit={() => review && reviewMutation.mutate(review)}
             />
           ))}
-          {candidate.assets.length === 0 ? <div className="ap__none">Candidate không có asset.</div> : null}
+          {candidate.assets.length === 0 ? <div className="ap__none">The candidate has no assets.</div> : null}
         </div>
       </div>
 
       <div className="ap__bar">
         {decidable ? (
           <>
-            <label className="ap__reason"><span>Lý do quyết định <span aria-hidden="true" className="ap__req">*</span></span><textarea rows={2} value={reason} onChange={event => setReason(event.target.value)} placeholder="Nêu căn cứ của quyết định (bắt buộc)" /></label>
+            <label className="ap__reason"><span>Decision reason <span aria-hidden="true" className="ap__req">*</span></span><textarea rows={2} value={reason} onChange={event => setReason(event.target.value)} placeholder="State the basis of the decision (required)" /></label>
             <div className="ap__actions">
-              <button type="button" className="dp-btn" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('changes')}>Yêu cầu chỉnh sửa</button>
-              <button type="button" className="dp-btn dp-btn--danger" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('reject')}>Từ chối</button>
-              <button type="button" className="dp-btn dp-btn--primary" disabled={!approvable || !reasonOk || busy} title={!canDecide ? 'Cần role APPROVER hoặc DATA_STEWARD' : !candidate.allowed_actions.includes('APPROVE') ? 'Còn asset NEEDS_REVIEW chưa phân loại' : !reasonOk ? 'Nhập lý do quyết định' : undefined} onClick={() => decide.mutate('approve')}>{decide.isPending ? 'Đang lưu…' : 'Phê duyệt'}</button>
+              <button type="button" className="dp-btn" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('changes')}>Request changes</button>
+              <button type="button" className="dp-btn dp-btn--danger" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('reject')}>Rejected</button>
+              <button type="button" className="dp-btn dp-btn--primary" disabled={!approvable || !reasonOk || busy} title={!canDecide ? 'Requires APPROVER or DATA_STEWARD role' : !candidate.allowed_actions.includes('APPROVE') ? 'NEEDS_REVIEW assets are still unclassified' : !reasonOk ? 'Enter a decision reason' : undefined} onClick={() => decide.mutate('approve')}>{decide.isPending ? 'Saving…' : 'Approve'}</button>
             </div>
           </>
         ) : null}
         {candidate.state === 'APPROVED' ? (
           <div className="ap__approved">
-            <span>Đã phê duyệt{ownerBlocked ? <><br /><span className="ap__warn">Publish đang bị chặn bởi BUSINESS_OWNER_REQUIRED.</span></> : null}{!canDecide ? <><br /><span className="ap__warn">Cần role APPROVER hoặc DATA_STEWARD để publish.</span></> : null}</span>
-            <button type="button" className="dp-btn dp-btn--primary" disabled={!publishable || busy} onClick={() => setDialog('publish')}>Publish manifest v{nextManifestVersion(candidate)}</button>
+            <span>Approved{ownerBlocked ? <><br /><span className="ap__warn">Publishing is blocked by BUSINESS_OWNER_REQUIRED.</span></> : null}{!canDecide ? <><br /><span className="ap__warn">Requires APPROVER or DATA_STEWARD role to publish.</span></> : null}</span>
+            <button type="button" className="dp-btn dp-btn--primary" disabled={!publishable || busy} onClick={() => setDialog('publish')}>Publish v{nextManifestVersion(candidate)}</button>
           </div>
         ) : null}
-        {!decidable && candidate.state !== 'APPROVED' ? <span className="ap__faint">{candidate.state === 'PUBLISHED' ? 'Candidate đã được publish.' : `Candidate ở trạng thái ${STATE_LABEL[candidate.state] ?? candidate.state} — không còn thao tác nào.`}</span> : null}
+        {!decidable && candidate.state !== 'APPROVED' ? <span className="ap__faint">{candidate.state === 'PUBLISHED' ? 'The candidate has been published.' : `Candidate is in state ${STATE_LABEL[candidate.state] ?? candidate.state} — no further actions.`}</span> : null}
       </div>
 
       <Modal
         open={dialog === 'publish'}
         title={`Publish manifest v${nextManifestVersion(candidate)}?`}
-        okText="Publish"
-        cancelText="Hủy"
+        okText="Publishing"
+        cancelText="Cancel"
         confirmLoading={publish.isPending}
         onOk={() => publish.mutate()}
         onCancel={() => setDialog(null)}
       >
-        <p>Manifest bất biến sẽ được tạo từ {counts.ELIGIBLE ?? 0} asset ELIGIBLE. Layer 2 sẽ tự động tạo Processing Run và chạy M02 → M04.</p>
+        <p>An immutable manifest will be created from {counts.ELIGIBLE ?? 0} ELIGIBLE assets. Data processing automatically creates a processing run and runs record reading → normalization.</p>
       </Modal>
       <Modal
         open={dialog === 'reject' || dialog === 'changes'}
-        title={dialog === 'reject' ? 'Từ chối candidate?' : 'Yêu cầu chỉnh sửa?'}
-        okText={dialog === 'reject' ? 'Từ chối' : 'Yêu cầu chỉnh sửa'}
+        title={dialog === 'reject' ? 'Reject candidate?' : 'Request changes?'}
+        okText={dialog === 'reject' ? 'Rejected' : 'Request changes'}
         okButtonProps={{danger: dialog === 'reject'}}
-        cancelText="Hủy"
+        cancelText="Cancel"
         confirmLoading={decide.isPending}
         onOk={() => decide.mutate(dialog === 'reject' ? 'reject' : 'request-changes')}
         onCancel={() => setDialog(null)}
       >
-        <p>{dialog === 'reject' ? 'Candidate sẽ bị từ chối và không thể publish.' : 'Candidate sẽ kết thúc ở trạng thái cần chỉnh sửa; cần chạy discovery mới để tạo candidate khác.'}</p>
-        <p className="ap__faint">Lý do: {reason}</p>
+        <p>{dialog === 'reject' ? 'The candidate will be rejected and cannot be published.' : 'The candidate will end in a changes-requested state; run a new discovery to create another candidate.'}</p>
+        <p className="ap__faint">Reason: {reason}</p>
       </Modal>
     </>
   );
@@ -274,26 +273,26 @@ function AssetRow({asset, canReview, editing, busy, onOpen, onChange, onCancel, 
         <span className="ap__kind">{KIND_LABEL[asset.kind] ?? asset.kind}</span>
         <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" />
         <span className="ap__reason" title={asset.eligibility_reason}>{reasonText(asset.eligibility_reason)}</span>
-        <span className="ap__faint">{pending ? 'Cần phân loại' : wasClassified(asset) ? 'Đã phân loại' : 'Tự động'}</span>
+        <span className="ap__faint">{pending ? 'Needs classification' : wasClassified(asset) ? 'Classified' : 'Auto'}</span>
       </div>
       {pending ? (
         <div className="ap__hitl">
-          <span>Cần người phân loại trước khi phê duyệt.</span>
+          <span>Needs classification before approval.</span>
           {canReview ? (
             <>
-              <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('ELIGIBLE')}>Xác nhận đủ điều kiện</button>
-              <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('OUT_OF_SCOPE')}>Loại khỏi phạm vi</button>
+              <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('ELIGIBLE')}>Confirm eligible</button>
+              <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('OUT_OF_SCOPE')}>Mark out of scope</button>
             </>
-          ) : <span className="ap__warn">Cần role APPROVER hoặc DATA_STEWARD.</span>}
+          ) : <span className="ap__warn">Requires APPROVER or DATA_STEWARD role.</span>}
         </div>
       ) : null}
       {editing ? (
-        <div className="ap__pop" role="group" aria-label={editing.decision === 'ELIGIBLE' ? 'Xác nhận đủ điều kiện' : 'Loại khỏi phạm vi'}>
-          <label><span>{editing.decision === 'ELIGIBLE' ? 'Lý do xác nhận đủ điều kiện' : 'Lý do loại khỏi phạm vi'} <span aria-hidden="true" className="ap__req">*</span></span><textarea rows={2} value={editing.reason} onChange={event => onChange(event.target.value)} placeholder="Nêu căn cứ phân loại" /></label>
-          <div className="ap__pop-actions"><button type="button" className="dp-btn dp-btn--sm" onClick={onCancel}>Hủy</button><button type="button" className="dp-btn dp-btn--sm dp-btn--primary" disabled={busy || editing.reason.trim() === ''} onClick={onSubmit}>Xác nhận</button></div>
+        <div className="ap__pop" role="group" aria-label={editing.decision === 'ELIGIBLE' ? 'Confirm eligible' : 'Mark out of scope'}>
+          <label><span>{editing.decision === 'ELIGIBLE' ? 'Reason for confirming eligibility' : 'Reason for marking out of scope'} <span aria-hidden="true" className="ap__req">*</span></span><textarea rows={2} value={editing.reason} onChange={event => onChange(event.target.value)} placeholder="State the basis for classification" /></label>
+          <div className="ap__pop-actions"><button type="button" className="dp-btn dp-btn--sm" onClick={onCancel}>Cancel</button><button type="button" className="dp-btn dp-btn--sm dp-btn--primary" disabled={busy || editing.reason.trim() === ''} onClick={onSubmit}>Confirm</button></div>
         </div>
       ) : null}
-      {!pending && wasClassified(asset) ? <div className="ap__decided">Đã phân loại{asset.review?.actor ? ` bởi ${asset.review.actor}` : ''}{asset.review?.timestamp ? ` · ${formatStamp(asset.review.timestamp)}` : ''}: {ELIGIBILITY[asset.eligibility_state] ?? asset.eligibility_state}.</div> : null}
+      {!pending && wasClassified(asset) ? <div className="ap__decided">Classified{asset.review?.actor ? ` by ${asset.review.actor}` : ''}{asset.review?.timestamp ? ` · ${formatStamp(asset.review.timestamp)}` : ''}: {ELIGIBILITY[asset.eligibility_state] ?? asset.eligibility_state}.</div> : null}
     </div>
   );
 }

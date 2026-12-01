@@ -20,16 +20,16 @@ export function RunCommandDialog({command, runId, sourceName, assetCount, attemp
   const id8 = runId.slice(0, 8);
   const confirmDelete = command === 'delete' && typed.trim() === id8;
   const cfg = {
-    retry: {tone: 'running', icon: 'refresh', title: 'Retry — tạo attempt mới?', body: 'Tạo attempt mới từ cùng manifest, tái sử dụng kết quả đã commit (REUSE_COMMITTED).', mode: 'REUSE_COMMITTED', warn: '', ok: 'Retry'},
-    restart: {tone: 'warning', icon: 'play', title: 'Restart — chạy lại từ đầu?', body: 'Chạy lại từ đầu (FROM_SCRATCH, L2-M01-OPERATOR-FRESH-RESTART). Kết quả đã commit của các attempt trước sẽ không được tái sử dụng.', mode: 'FROM_SCRATCH', warn: `Chạy lại từ đầu sẽ xử lý lại toàn bộ ${assetCount} asset và phát sinh lại chi phí tính toán, gọi mô hình và embedding.`, ok: 'Restart từ đầu'},
-    delete: {tone: 'danger', icon: 'alert', title: 'Xóa lineage?', body: `Xóa toàn bộ ${attemptCount} attempt của lineage “${sourceName}”. Thao tác không thể hoàn tác; manifest và dữ liệu nguồn ở Layer 1 không bị ảnh hưởng.`, mode: '', warn: '', ok: 'Xóa lineage'},
+    retry: {tone: 'running', icon: 'refresh', title: 'Retry — create a new attempt?', body: 'Creates a new attempt from the same manifest, reusing committed results (REUSE_COMMITTED).', mode: 'REUSE_COMMITTED', warn: '', ok: 'Retry'},
+    restart: {tone: 'warning', icon: 'play', title: 'Restart from scratch?', body: 'Reruns the whole pipeline from scratch. Committed results of earlier attempts are not reused.', mode: 'FROM_SCRATCH', warn: `Restarting from scratch reprocesses all ${assetCount} assets and re-incurs compute, model and embedding costs.`, ok: 'Restart from scratch'},
+    delete: {tone: 'danger', icon: 'alert', title: 'Delete lineage?', body: `Delete all ${attemptCount} attempts of lineage “${sourceName}”. This cannot be undone; the manifest and ingested source data are not affected.`, mode: '', warn: '', ok: 'Delete lineage'},
   }[command];
   return (
     <Modal open centered width={520} closable={false} destroyOnHidden title={null} onCancel={onClose}
       footer={(
         <div className="pr-dlg__foot">
-          <button type="button" className="dp-btn" onClick={onClose}>Hủy</button>
-          <button type="button" className={`dp-btn ${command === 'delete' ? 'pr-btn-danger' : 'dp-btn--primary'}`} disabled={pending || (command === 'delete' && !confirmDelete)} onClick={onConfirm}>{pending ? 'Đang gửi…' : cfg.ok}</button>
+          <button type="button" className="dp-btn" onClick={onClose}>Cancel</button>
+          <button type="button" className={`dp-btn ${command === 'delete' ? 'pr-btn-danger' : 'dp-btn--primary'}`} disabled={pending || (command === 'delete' && !confirmDelete)} onClick={onConfirm}>{pending ? 'Sending…' : cfg.ok}</button>
         </div>
       )}>
       <div className="pr-dlg" role="alertdialog" aria-label={cfg.title}>
@@ -39,11 +39,11 @@ export function RunCommandDialog({command, runId, sourceName, assetCount, attemp
         {cfg.warn ? <div role="note" className="pr-note pr-note--warning"><Icon name="tri" size={16} /><span>{cfg.warn}</span></div> : null}
         {command === 'delete' ? (
           <label className="pr-dlg__confirm">
-            <span>Gõ lại 8 ký tự đầu của run_id (<code>{id8}</code>) để xác nhận</span>
-            <input value={typed} onChange={event => setTyped(event.target.value)} aria-label="Xác nhận run_id" autoComplete="off" spellCheck={false} className={typed && !confirmDelete ? 'is-bad' : ''} />
+            <span>Type the first 8 characters of the run_id (<code>{id8}</code>) to confirm</span>
+            <input value={typed} onChange={event => setTyped(event.target.value)} aria-label="Confirm run_id" autoComplete="off" spellCheck={false} className={typed && !confirmDelete ? 'is-bad' : ''} />
           </label>
         ) : null}
-        <div role="note" className="pr-note pr-note--running"><Icon name="info" size={16} /><span>Nếu nguồn đã đổi, hãy discover và publish manifest mới ở Layer 1 thay vì replay manifest cũ.</span></div>
+        <div role="note" className="pr-note pr-note--running"><Icon name="info" size={16} /><span>If the source changed, run discovery and publish a new manifest instead of replaying the old one.</span></div>
       </div>
     </Modal>
   );

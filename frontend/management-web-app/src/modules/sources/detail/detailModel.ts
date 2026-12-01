@@ -167,12 +167,12 @@ export const detailQueries = {
 
 export const isActive = (state: string) => state === 'QUEUED' || state === 'RUNNING';
 
-export const LIFECYCLE: Record<string, string> = {DRAFT: 'Bản nháp', ACTIVE: 'Đang hiệu lực', DISABLED: 'Đã tắt', ARCHIVED: 'Đã lưu trữ'};
-export const RUN_STATE: Record<string, string> = {QUEUED: 'Xếp hàng', RUNNING: 'Đang chạy', SUCCEEDED: 'Thành công', PARTIAL: 'Một phần', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', NOT_RUN: 'Chưa chạy'};
-export const ELIGIBILITY: Record<string, string> = {ELIGIBLE: 'Đủ điều kiện', NEEDS_REVIEW: 'Cần review', OUT_OF_SCOPE: 'Ngoài phạm vi'};
+export const LIFECYCLE: Record<string, string> = {DRAFT: 'Draft', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived'};
+export const RUN_STATE: Record<string, string> = {QUEUED: 'Queued', RUNNING: 'Running', SUCCEEDED: 'Success', PARTIAL: 'Partial', FAILED: 'Failed', CANCELLED: 'Cancelled', EXPIRED: 'Expired', NOT_RUN: 'Not run'};
+export const ELIGIBILITY: Record<string, string> = {ELIGIBLE: 'Eligible', NEEDS_REVIEW: 'Needs review', OUT_OF_SCOPE: 'Out of scope'};
 export const ELIGIBILITY_VARIANT: Record<string, StatusVariant> = {ELIGIBLE: 'success', NEEDS_REVIEW: 'review', OUT_OF_SCOPE: 'neutral'};
-export const CONFIG_STATUS: Record<string, string> = {DRAFT: 'Bản nháp', VALIDATED: 'Đã xác thực', PUBLISHED: 'Đã publish', SUPERSEDED: 'Đã thay thế', REJECTED: 'Bị từ chối', ACTIVE: 'Đang hiệu lực'};
-export const MANIFEST_STATUS: Record<string, string> = {CURRENT: 'Hiện hành', SUPERSEDED: 'Đã thay thế'};
+export const CONFIG_STATUS: Record<string, string> = {DRAFT: 'Draft', VALIDATED: 'Validated', PUBLISHED: 'Published', SUPERSEDED: 'Superseded', REJECTED: 'Rejected', ACTIVE: 'Active'};
+export const MANIFEST_STATUS: Record<string, string> = {CURRENT: 'Current', SUPERSEDED: 'Superseded'};
 
 export function durationText(startIso: string | null | undefined, endIso: string | null | undefined, now?: number): string {
   if (!startIso) return '—';
@@ -180,10 +180,10 @@ export function durationText(startIso: string | null | undefined, endIso: string
   const end = endIso ? Date.parse(endIso) : now;
   if (Number.isNaN(start) || end === undefined || Number.isNaN(end)) return '—';
   const seconds = Math.max(0, (end - start) / 1000);
-  if (seconds < 60) return `${new Intl.NumberFormat('vi-VN', {maximumFractionDigits: 1}).format(seconds)} s`;
+  if (seconds < 60) return `${new Intl.NumberFormat('en-GB', {maximumFractionDigits: 1}).format(seconds)} s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} phút ${Math.round(seconds % 60)} s`;
-  return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+  if (minutes < 60) return `${minutes} min ${Math.round(seconds % 60)} s`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
 export function relativeTime(iso: string | null | undefined, now: number): string {
@@ -191,15 +191,15 @@ export function relativeTime(iso: string | null | undefined, now: number): strin
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return '—';
   const seconds = Math.max(0, Math.round((now - then) / 1000));
-  if (seconds < 60) return 'vừa xong';
+  if (seconds < 60) return 'just now';
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  return `${Math.round(hours / 24)} ngày trước`;
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} d ago`;
 }
 
-const stamp = new Intl.DateTimeFormat('vi-VN', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
+const stamp = new Intl.DateTimeFormat('en-GB', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'});
 export const formatStamp = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? stamp.format(new Date(iso)) : '—');
 
 // ---- configuration view -----------------------------------------------------------------

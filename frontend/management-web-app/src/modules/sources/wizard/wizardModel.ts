@@ -2,12 +2,12 @@ import {z} from 'zod';
 
 export type ConnectorKey = 'mongodb' | 'google-drive';
 
-export const STEP_NAMES = ['Chọn connector', 'Thông tin nhận diện', 'Xác thực', 'Phạm vi discovery', 'Kiểm tra lại', 'Hoàn tất'] as const;
-export const STEP_SUBS = ['Loại nguồn', 'Mã, tên, owner', 'Credential', 'Cái gì được khám phá', 'Rà soát cấu hình', 'Nguồn đã đăng ký'] as const;
+export const STEP_NAMES = ['Choose connector', 'Identity', 'Authentication', 'Discovery scope', 'Review', 'Completed'] as const;
+export const STEP_SUBS = ['Source type', 'Key, name, owners', 'Credential', 'What gets discovered', 'Review configuration', 'Source registered'] as const;
 export const LAST_FORM_STEP = 4;
 
 export const ID_TYPES = [
-  {value: 'auto', label: 'Tự động phát hiện (khuyến nghị)', short: 'Tự động phát hiện'},
+  {value: 'auto', label: 'Auto-detect (recommended)', short: 'Auto-detect'},
   {value: 'objectId', label: 'ObjectId', short: 'ObjectId'},
   {value: 'string', label: 'String', short: 'String'},
   {value: 'uuid', label: 'UUID binary', short: 'UUID'},
@@ -45,25 +45,25 @@ export type FieldErrors = Partial<Record<string, string>>;
 
 export function validateIdentity(form: WizardForm, takenKeys: ReadonlySet<string>): FieldErrors {
   const errors: FieldErrors = {};
-  if (!form.key) errors.key = 'Nhập mã nguồn.';
-  else if (!SOURCE_KEY.test(form.key)) errors.key = 'Chỉ chữ thường, số và dấu gạch ngang; bắt đầu bằng chữ; 3–63 ký tự.';
-  else if (takenKeys.has(form.key)) errors.key = `Mã nguồn "${form.key}" đã tồn tại. Chọn mã khác.`;
-  if (!form.name.trim()) errors.name = 'Nhập tên hiển thị.';
-  if (!form.tech.trim()) errors.tech = 'Nhập Technical owner.';
+  if (!form.key) errors.key = 'Enter a source key.';
+  else if (!SOURCE_KEY.test(form.key)) errors.key = 'Lowercase letters, digits and hyphens only; starts with a letter; 3–63 characters.';
+  else if (takenKeys.has(form.key)) errors.key = `Source key "${form.key}" already exists. Choose another key.`;
+  if (!form.name.trim()) errors.name = 'Enter a display name.';
+  if (!form.tech.trim()) errors.tech = 'Enter a Technical owner.';
   return errors;
 }
 
 export function validateCredential(form: WizardForm, connector: ConnectorKey): FieldErrors {
   const errors: FieldErrors = {};
   if (connector === 'mongodb') {
-    if (!form.host.trim()) errors.host = 'Nhập Atlas SRV host.';
-    else if (form.host.includes('://') || form.host.includes('@')) errors.host = 'Chỉ nhập hostname, không nhập URI hoặc credential.';
-    if (!form.db.trim()) errors.db = 'Nhập tên database.';
-    if (!form.user.trim()) errors.user = 'Nhập username.';
-    if (!form.pass) errors.pass = 'Nhập mật khẩu.';
-    if (!form.authdb.trim()) errors.authdb = 'Nhập authentication database.';
+    if (!form.host.trim()) errors.host = 'Enter the Atlas SRV host.';
+    else if (form.host.includes('://') || form.host.includes('@')) errors.host = 'Hostname only, no URI or credentials.';
+    if (!form.db.trim()) errors.db = 'Enter the database name.';
+    if (!form.user.trim()) errors.user = 'Enter a username.';
+    if (!form.pass) errors.pass = 'Enter a password.';
+    if (!form.authdb.trim()) errors.authdb = 'Enter the authentication database.';
   } else if (!form.sa) {
-    errors.sa = 'Tải lên tệp Service Account JSON.';
+    errors.sa = 'Upload the Service Account JSON file.';
   }
   return errors;
 }
@@ -71,9 +71,9 @@ export function validateCredential(form: WizardForm, connector: ConnectorKey): F
 export function validateScope(form: WizardForm, connector: ConnectorKey): FieldErrors {
   const errors: FieldErrors = {};
   if (connector === 'google-drive') {
-    if (form.root.length === 0) errors.root = 'Nhập ít nhất một Root folder ID.';
-    if (!/^\d+$/.test(form.depth) || Number(form.depth) < 1 || Number(form.depth) > 50) errors.depth = 'Độ sâu từ 1 đến 50.';
-    if (form.mime.length === 0) errors.mime = 'Chọn ít nhất một kiểu tệp.';
+    if (form.root.length === 0) errors.root = 'Enter at least one Root folder ID.';
+    if (!/^\d+$/.test(form.depth) || Number(form.depth) < 1 || Number(form.depth) > 50) errors.depth = 'Depth must be between 1 and 50.';
+    if (form.mime.length === 0) errors.mime = 'Select at least one file type.';
   }
   return errors;
 }
@@ -98,16 +98,16 @@ export function parseServiceAccount(fileName: string, text: string): {ok: true; 
   try {
     raw = JSON.parse(text);
   } catch {
-    return {ok: false, error: 'Tệp không phải JSON hợp lệ.'};
+    return {ok: false, error: 'The file is not valid JSON.'};
   }
   const parsed = serviceAccountSchema.safeParse(raw);
-  if (!parsed.success) return {ok: false, error: 'Không phải Service Account JSON (cần type, client_email, private_key, token_uri).'};
+  if (!parsed.success) return {ok: false, error: 'Not a Service Account JSON (requires type, client_email, private_key, token_uri).'};
   return {ok: true, value: {fileName, json: text, email: parsed.data.client_email}};
 }
 
 export function maskEmail(email: string): string {
   const [name, domain] = email.split('@');
-  return name && domain ? `${name.slice(0, 3)}***@${domain}` : 'Không đọc được';
+  return name && domain ? `${name.slice(0, 3)}***@${domain}` : 'Unreadable';
 }
 
 /** Body of `POST /sources`: the same contract the gateway forwards to L1 (credential goes to the vault). */
@@ -142,10 +142,10 @@ export function buildRequest(form: WizardForm, connector: ConnectorKey): Record<
 export interface SummaryRow {k: string; v: string; mono?: boolean; tone?: 'muted' | 'warning' | 'empty'}
 export interface SummaryGroup {title: string; step: number; rows: SummaryRow[]}
 
-const SECRET = '•••••• sẽ được lưu vào vault';
+const SECRET = '•••••• will be stored in the vault';
 const row = (k: string, value: string | readonly string[], mono = false): SummaryRow => {
   const text = Array.isArray(value) ? value.join(', ') : (value as string);
-  return text === '' ? {k, v: 'Chưa nhập', tone: 'empty'} : {k, v: text, mono};
+  return text === '' ? {k, v: 'Not provided', tone: 'empty'} : {k, v: text, mono};
 };
 
 export function summarize(form: WizardForm, connector: ConnectorKey | null, connectorName: string): SummaryGroup[] {
@@ -157,29 +157,29 @@ export function summarize(form: WizardForm, connector: ConnectorKey | null, conn
       ? [form.sa ? {k: 'client_email', v: maskEmail(form.sa.email), mono: true} : row('client_email', ''), form.sa ? {k: 'Service Account JSON', v: SECRET, mono: true, tone: 'muted'} : row('Service Account JSON', '')]
       : [row('Credential', '')];
   const scope: SummaryRow[] = connector === 'mongodb'
-    ? [row('Include', form.incl, true), row('Exclude', form.excl, true), row('Kiểu _id', idType)]
+    ? [row('Include', form.incl, true), row('Exclude', form.excl, true), row('_id type', idType)]
     : connector === 'google-drive'
-      ? [row('Root folder IDs', form.root, true), row('Shared Drive ID', form.shared, true), row('Recursive', form.recursive ? 'Bật' : 'Tắt'), row('Độ sâu tối đa', form.depth), row('MIME types', mime, true), row('Include shortcuts', form.shortcuts ? 'Bật' : 'Tắt')]
-      : [row('Phạm vi', '')];
+      ? [row('Root folder IDs', form.root, true), row('Shared Drive ID', form.shared, true), row('Recursive', form.recursive ? 'On' : 'Off'), row('Max depth', form.depth), row('MIME types', mime, true), row('Include shortcuts', form.shortcuts ? 'On' : 'Off')]
+      : [row('Scope', '')];
   return [
     {title: 'Connector', step: 0, rows: [row('Connector', connectorName)]},
-    {title: 'Nhận diện', step: 1, rows: [
-      row('source_key', form.key, true), row('Tên hiển thị', form.name), row('Technical owner', form.tech),
-      form.biz.trim() ? row('Business owner', form.biz) : {k: 'Business owner', v: 'Thiếu — sẽ chặn publish', tone: 'warning'},
+    {title: 'Identity', step: 1, rows: [
+      row('Source key', form.key, true), row('Display name', form.name), row('Technical owner', form.tech),
+      form.biz.trim() ? row('Business owner', form.biz) : {k: 'Business owner', v: 'Missing — will block publishing', tone: 'warning'},
     ]},
-    {title: 'Xác thực', step: 2, rows: auth},
-    {title: 'Phạm vi discovery', step: 3, rows: scope},
+    {title: 'Authentication', step: 2, rows: auth},
+    {title: 'Discovery scope', step: 3, rows: scope},
   ];
 }
 
 export interface WizardError {title: string; detail: string; backStep: number; backLabel: string}
 
 const ERRORS: Record<string, WizardError> = {
-  MANAGEMENT_CREDENTIAL_INVALID: {title: 'Credential không hợp lệ', detail: 'Không xác thực được với nguồn bằng thông tin đã nhập. Kiểm tra lại username, mật khẩu hoặc Service Account JSON rồi thử lại.', backStep: 2, backLabel: 'Quay về bước 3 · Xác thực'},
-  MANAGEMENT_SOURCE_OWNER_REQUIRED: {title: 'Thiếu owner của nguồn', detail: 'Nguồn phải có cả Technical owner và Business owner. Bổ sung owner còn thiếu rồi đăng ký lại.', backStep: 1, backLabel: 'Quay về bước 2 · Thông tin nhận diện'},
-  MANAGEMENT_CREDENTIAL_STORE_FAILED: {title: 'Không lưu được credential vào vault', detail: 'Credential vault tạm thời không phản hồi nên nguồn chưa được tạo. Không có dữ liệu nào bị lưu; bạn có thể thử lại.', backStep: 4, backLabel: 'Quay về bước 5 · Kiểm tra lại'},
+  MANAGEMENT_CREDENTIAL_INVALID: {title: 'Invalid credentials', detail: 'Could not authenticate with the source using the provided details. Check the username, password or Service Account JSON and retry.', backStep: 2, backLabel: 'Back to step 3 · Authentication'},
+  MANAGEMENT_SOURCE_OWNER_REQUIRED: {title: 'Source owner missing', detail: 'The source needs both a Technical owner and a Business owner. Add the missing owner and register again.', backStep: 1, backLabel: 'Back to step 2 · Identity'},
+  MANAGEMENT_CREDENTIAL_STORE_FAILED: {title: 'Could not store credentials in the vault', detail: 'The credential vault is temporarily unresponsive, so the source was not created. Nothing was stored; you can retry.', backStep: 4, backLabel: 'Back to step 5 · Review'},
 };
-const GENERIC_ERROR: WizardError = {title: 'Không đăng ký được nguồn', detail: 'Management API từ chối hoặc không phản hồi. Kiểm tra lại cấu hình rồi thử lại; mã lỗi bên dưới giúp tra cứu trong Audit.', backStep: 4, backLabel: 'Quay về bước 5 · Kiểm tra lại'};
+const GENERIC_ERROR: WizardError = {title: 'Could not register the source', detail: 'The Management API rejected the request or did not respond. Check the configuration and retry; the error code below helps look it up in the audit log.', backStep: 4, backLabel: 'Back to step 5 · Review'};
 
 export const errorFor = (code: string): WizardError => ERRORS[code] ?? GENERIC_ERROR;
 

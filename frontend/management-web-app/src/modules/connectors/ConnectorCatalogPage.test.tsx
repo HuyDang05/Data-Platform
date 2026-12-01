@@ -35,34 +35,34 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Connector catalog', () => {
   it('splits thesis scope from catalog-only and only offers Tạo nguồn when allowed', async () => {
     renderPage(() => json({items: ITEMS}));
-    const core = await screen.findByRole('region', {name: 'Trong phạm vi khóa luận'});
+    const core = await screen.findByRole('region', {name: 'Supported'});
     expect(within(core).getByText('MongoDB')).toBeInTheDocument();
     expect(within(core).getByText('+1')).toBeInTheDocument();
-    expect(within(core).getByRole('link', {name: /Tạo nguồn/})).toHaveAttribute('href', '/sources/new?connector=mongodb');
-    const ref = screen.getByRole('region', {name: 'Chỉ hiển thị catalog'});
-    expect(within(core).getByText('Sẵn sàng dùng')).toBeInTheDocument();
-    expect(within(ref).getAllByText('Chỉ để tham khảo')).toHaveLength(2);
+    expect(within(core).getByRole('link', {name: /Create source/})).toHaveAttribute('href', '/sources/new?connector=mongodb');
+    const ref = screen.getByRole('region', {name: 'Catalog only'});
+    expect(within(core).getByText('Ready')).toBeInTheDocument();
+    expect(within(ref).getAllByText('Reference only')).toHaveLength(2);
     expect(within(ref).queryByText('Catalog visibility only.')).toBeNull();
-    expect(within(ref).queryByRole('link', {name: /Tạo nguồn/})).toBeNull();
-    expect(screen.getByText('Hiển thị 3/3')).toBeInTheDocument();
+    expect(within(ref).queryByRole('link', {name: /Create source/})).toBeNull();
+    expect(screen.getByText('Showing 3/3')).toBeInTheDocument();
   });
 
   it('filters by status and category, and clears', async () => {
     renderPage(() => json({items: ITEMS}));
     await screen.findByText('Apache Cassandra');
-    fireEvent.click(screen.getByRole('radio', {name: /Khả dụng/}));
+    fireEvent.click(screen.getByRole('radio', {name: /Available/}));
     expect(screen.queryByText('Apache Cassandra')).toBeNull();
-    fireEvent.click(screen.getByRole('button', {name: 'Xóa bộ lọc'}));
-    fireEvent.click(screen.getByRole('button', {name: 'Kho tài liệu doanh nghiệp'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Enterprise document repository'}));
     expect(screen.getByText('Box')).toBeInTheDocument();
     expect(screen.queryByText('MongoDB')).toBeNull();
   });
 
   it('opens the drawer with real sources for an available connector and a view-only note otherwise', async () => {
     renderPage(() => json({items: ITEMS}));
-    fireEvent.click(await screen.findByRole('button', {name: /MongoDB — Khả dụng/}));
+    fireEvent.click(await screen.findByRole('button', {name: /MongoDB — Available/}));
     expect(await screen.findByText('mongo-thesis-corpus')).toBeInTheDocument();
-    expect(screen.getByText('Tạo nguồn với connector này')).toBeInTheDocument();
+    expect(screen.getByText('Create a source with this connector')).toBeInTheDocument();
     expect(renderPage.router?.state.location.pathname).toBe('/sources/connectors/mongodb');
     fireEvent.click(screen.getByRole('button', {name: /Close/i}));
     await vi.waitFor(() => expect(renderPage.router?.state.location.pathname).toBe('/sources/connectors'));
@@ -70,21 +70,21 @@ describe('Connector catalog', () => {
 
   it('opens the drawer straight from a /sources/connectors/:key link', async () => {
     renderPage(() => json({items: ITEMS}), '/sources/connectors/mongodb');
-    expect(await screen.findByText('Tạo nguồn với connector này')).toBeInTheDocument();
+    expect(await screen.findByText('Create a source with this connector')).toBeInTheDocument();
     expect(await screen.findByText('mongo-thesis-corpus')).toBeInTheDocument();
   });
 
   it('shows the view-only alert for a catalog-only connector', async () => {
     renderPage(() => json({items: ITEMS}));
-    fireEvent.click(await screen.findByRole('button', {name: /Apache Cassandra — Chưa triển khai/}));
+    fireEvent.click(await screen.findByRole('button', {name: /Apache Cassandra — Not implemented/}));
     expect(await within(await screen.findByRole('dialog')).findByText('Catalog visibility only.')).toBeInTheDocument();
-    expect(screen.queryByText('Tạo nguồn với connector này')).toBeNull();
-    expect(await screen.findByText('Chưa có nguồn nào dùng connector này.')).toBeInTheDocument();
+    expect(screen.queryByText('Create a source with this connector')).toBeNull();
+    expect(await screen.findByText('No sources use this connector yet.')).toBeInTheDocument();
   });
 
   it('shows a retryable error without stale cards', async () => {
     renderPage(() => json({code: 'GATEWAY_FAILED', detail: 'boom'}, 400));
-    expect(await screen.findByRole('alert', {}, {timeout: 15000})).toHaveTextContent('Không tải được catalog connector');
+    expect(await screen.findByRole('alert', {}, {timeout: 15000})).toHaveTextContent('Could not load the connector catalog');
     expect(screen.queryByText('MongoDB')).toBeNull();
   });
 });
@@ -93,6 +93,6 @@ describe('model', () => {
   it('matches name, provider, key and category label', () => {
     const items = ITEMS as never;
     expect(filterConnectors(items, {...NO_FILTERS, query: 'mongodb inc'})).toHaveLength(1);
-    expect(filterConnectors(items, {...NO_FILTERS, query: 'tài liệu'})).toHaveLength(1);
+    expect(filterConnectors(items, {...NO_FILTERS, query: 'document repository'})).toHaveLength(1);
   });
 });

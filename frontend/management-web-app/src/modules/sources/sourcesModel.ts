@@ -34,9 +34,9 @@ export const sourceListQuery = (session: SessionIdentity) => ({
   ...POLLING_DEFAULTS,
 });
 
-export const LIFECYCLE: Record<string, string> = {DRAFT: 'Bản nháp', ACTIVE: 'Đang hiệu lực', DISABLED: 'Đã tắt', ARCHIVED: 'Đã lưu trữ'};
-export const VALIDATION: Record<string, string> = {SUCCEEDED: 'Thành công', FAILED: 'Thất bại', RUNNING: 'Đang chạy', QUEUED: 'Xếp hàng', NOT_RUN: 'Chưa chạy'};
-export const DISCOVERY: Record<string, string> = {QUEUED: 'Xếp hàng', RUNNING: 'Đang chạy', SUCCEEDED: 'Thành công', PARTIAL: 'Một phần', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', NOT_RUN: 'Chưa chạy'};
+export const LIFECYCLE: Record<string, string> = {DRAFT: 'Draft', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived'};
+export const VALIDATION: Record<string, string> = {SUCCEEDED: 'Success', FAILED: 'Failed', RUNNING: 'Running', QUEUED: 'Queued', NOT_RUN: 'Not run'};
+export const DISCOVERY: Record<string, string> = {QUEUED: 'Queued', RUNNING: 'Running', SUCCEEDED: 'Success', PARTIAL: 'Partial', FAILED: 'Failed', CANCELLED: 'Cancelled', EXPIRED: 'Expired', NOT_RUN: 'Not run'};
 
 export const CONNECTOR_LABELS: Record<string, string> = {mongodb: 'MongoDB', 'google-drive': 'Google Drive'};
 
@@ -57,8 +57,8 @@ export function filterSources(items: readonly SourceItem[], filters: SourceFilte
 
 export function publication(item: SourceItem): {code: string; label: string; variant: StatusVariant} {
   const published = item.publication_state === 'PUBLISHED';
-  if (!published) return {code: 'NOT_PUBLISHED', label: 'Chưa publish', variant: 'neutral'};
-  return {code: 'PUBLISHED', label: item.published_version ? `Đã publish v${item.published_version}` : 'Đã publish', variant: 'success'};
+  if (!published) return {code: 'NOT_PUBLISHED', label: 'Not published', variant: 'neutral'};
+  return {code: 'PUBLISHED', label: item.published_version ? `Published v${item.published_version}` : 'Published', variant: 'success'};
 }
 
 export function sourceKpis(items: readonly SourceItem[]) {
@@ -80,14 +80,14 @@ export function relativeTime(iso: string | null | undefined, now: number): strin
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return '—';
   const seconds = Math.max(0, Math.round((now - then) / 1000));
-  if (seconds < 60) return 'vừa xong';
+  if (seconds < 60) return 'just now';
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
+  if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days} ngày trước`;
-  return new Intl.DateTimeFormat('vi-VN', {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(then));
+  if (days < 30) return `${days} d ago`;
+  return new Intl.DateTimeFormat('en-GB', {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(then));
 }
 
 export const initials = (item: SourceItem) => (CONNECTOR_LABELS[item.connector_key] ?? item.connector_key).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '··';

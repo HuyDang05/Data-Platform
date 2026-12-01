@@ -27,8 +27,8 @@ export const assetQueries = {
 
 export const ELIG_ORDER = ['ELIGIBLE', 'NEEDS_REVIEW', 'OUT_OF_SCOPE'] as const;
 export const ELIG_COLOR: Record<string, string> = {ELIGIBLE: 'var(--color-success-fg)', NEEDS_REVIEW: 'var(--color-review-fg)', OUT_OF_SCOPE: 'var(--color-neutral-fg)'};
-export const CHANGE_LABEL: Record<string, string> = {INITIAL: 'Ban đầu', NO_CHANGE: 'Không đổi', CONFIG_ONLY: 'Đổi cấu hình', NON_BREAKING: 'Không phá vỡ', BREAKING: 'Phá vỡ'};
-export const ELIGIBILITY_OPTIONS = [['', 'Mọi eligibility'], ['ELIGIBLE', 'Đủ điều kiện'], ['NEEDS_REVIEW', 'Cần review'], ['OUT_OF_SCOPE', 'Ngoài phạm vi']] as const;
+export const CHANGE_LABEL: Record<string, string> = {INITIAL: 'Initial', NO_CHANGE: 'Unchanged', CONFIG_ONLY: 'Config changed', NON_BREAKING: 'Non-breaking', BREAKING: 'Breaking'};
+export const ELIGIBILITY_OPTIONS = [['', 'All statuses'], ['ELIGIBLE', 'Eligible'], ['NEEDS_REVIEW', 'Needs review'], ['OUT_OF_SCOPE', 'Out of scope']] as const;
 
 /** The explorer shows the newest candidate of every source only (older candidates repeat the same assets). */
 export function latestAssets(assets: readonly ExplorerAsset[]): ExplorerAsset[] {
@@ -53,20 +53,20 @@ export function assetTitle(asset: NamedAsset): string {
 }
 
 const MIME_LABEL: Record<string, string> = {
-  'application/pdf': 'PDF', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word (DOCX)', 'text/plain': 'Văn bản (TXT)',
-  'application/vnd.google-apps.folder': 'Thư mục', 'application/vnd.google-apps.document': 'Google Docs', 'application/vnd.google-apps.spreadsheet': 'Google Sheets',
-  'application/vnd.google-apps.shortcut': 'Lối tắt', 'image/png': 'Ảnh PNG', 'image/jpeg': 'Ảnh JPEG', 'text/csv': 'CSV', 'application/json': 'JSON',
+  'application/pdf': 'PDF', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word (DOCX)', 'text/plain': 'Text (TXT)',
+  'application/vnd.google-apps.folder': 'Folder', 'application/vnd.google-apps.document': 'Google Docs', 'application/vnd.google-apps.spreadsheet': 'Google Sheets',
+  'application/vnd.google-apps.shortcut': 'Shortcut', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'text/csv': 'CSV', 'application/json': 'JSON',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel (XLSX)',
 };
 export const KIND_LABEL: Record<string, string> = {
-  FILE: 'Tệp', FOLDER: 'Thư mục', ROOT: 'Thư mục gốc', DRIVE: 'Drive', DATABASE: 'Database', COLLECTION: 'Collection', SOURCE: 'Nguồn',
+  FILE: 'File', FOLDER: 'Folder', ROOT: 'Root folder', DRIVE: 'Drive', DATABASE: 'Database', COLLECTION: 'Collection', SOURCE: 'Source',
 };
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB'];
   let value = bytes / 1024, unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  return `${new Intl.NumberFormat('vi-VN', {maximumFractionDigits: value < 10 ? 1 : 0}).format(value)} ${units[unit]}`;
+  return `${new Intl.NumberFormat('en-GB', {maximumFractionDigits: value < 10 ? 1 : 0}).format(value)} ${units[unit]}`;
 }
 
 /** One short line under the name: file type and size, or the collection's database and document count. */
@@ -77,23 +77,23 @@ export function assetSubtitle(asset: NamedAsset): string {
   if (mime) parts.push(MIME_LABEL[mime] ?? mime.split('/').pop()!.toUpperCase());
   if (typeof m.size === 'number') parts.push(formatBytes(m.size));
   if (str(m.database) && str(m.collection)) parts.push(`database ${str(m.database)}`);
-  if (typeof m.document_count_estimate === 'number') parts.push(`~${new Intl.NumberFormat('vi-VN').format(m.document_count_estimate)} bản ghi`);
+  if (typeof m.document_count_estimate === 'number') parts.push(`~${new Intl.NumberFormat('en-GB').format(m.document_count_estimate)} records`);
   return parts.join(' · ');
 }
 
 /** Layer 1 eligibility reason codes (`asset_policy.py`) in plain words; the code stays in the tooltip/drawer. */
 export const REASON_TEXT: Record<string, string> = {
-  MIME_ALLOWED_FOR_LAYER2_HANDOFF: 'Sẵn sàng chuyển sang Layer 2',
-  MONGODB_COLLECTION_HANDOFF_READY: 'Collection sẵn sàng chuyển sang Layer 2',
-  MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE: 'Nút kỹ thuật của MongoDB, không chuyển',
-  CONTAINER_NODE_NOT_PUBLISHABLE: 'Thư mục chỉ để chứa, không chuyển',
-  SHORTCUT_REQUIRES_REVIEW: 'Lối tắt — cần người duyệt',
-  MIME_METADATA_MISSING: 'Thiếu thông tin định dạng — cần người duyệt',
-  MIME_TYPE_UNRECOGNIZED: 'Không nhận diện được định dạng — cần người duyệt',
-  GOOGLE_NATIVE_DOCUMENT_UNSUPPORTED_V1: 'Tài liệu Google gốc chưa được hỗ trợ',
-  IMAGE_REQUIRES_LAYER2_OCR_CONTRACT: 'Ảnh — cần OCR, chưa hỗ trợ',
-  STRUCTURED_OR_DUMP_DATA_OUT_OF_SCOPE: 'Dữ liệu dạng bảng/dump, ngoài phạm vi',
-  CONNECTOR_POLICY_NOT_DEFINED: 'Connector chưa có chính sách — cần người duyệt',
+  MIME_ALLOWED_FOR_LAYER2_HANDOFF: 'Ready for processing',
+  MONGODB_COLLECTION_HANDOFF_READY: 'Ready for processing',
+  MONGODB_TECHNICAL_NODE_NOT_PUBLISHABLE: 'MongoDB technical node, not transferred',
+  CONTAINER_NODE_NOT_PUBLISHABLE: 'Container folder only, not transferred',
+  SHORTCUT_REQUIRES_REVIEW: 'Shortcut — needs review',
+  MIME_METADATA_MISSING: 'Missing format information — needs review',
+  MIME_TYPE_UNRECOGNIZED: 'Unrecognized format — needs review',
+  GOOGLE_NATIVE_DOCUMENT_UNSUPPORTED_V1: 'Native Google files are not supported yet',
+  IMAGE_REQUIRES_LAYER2_OCR_CONTRACT: 'Image — needs OCR, not supported yet',
+  STRUCTURED_OR_DUMP_DATA_OUT_OF_SCOPE: 'Tabular/dump data, out of scope',
+  CONNECTOR_POLICY_NOT_DEFINED: 'Connector has no policy — needs review',
 };
 export const reasonText = (code: string | null | undefined) => (code ? REASON_TEXT[code] ?? code.toLowerCase().replace(/_/g, ' ') : '');
 
@@ -184,7 +184,7 @@ export function treeRows(tree: Tree, expanded: ReadonlySet<string>, keep: Set<st
     const open = (keep !== null && kids.length > 0) || expanded.has(key);
     const leafs = descendants(tree, key).filter(item => item.children.length === 0 && item.asset);
     const review = leafs.filter(item => item.asset?.eligibility_state === 'NEEDS_REVIEW').length;
-    rows.push({entry, depth, open, count: entry.children.length > 0 ? leafs.length : null, mark: review > 0 ? `${review} asset cần review` : null});
+    rows.push({entry, depth, open, count: entry.children.length > 0 ? leafs.length : null, mark: review > 0 ? `${review} assets need review` : null});
     if (open) kids.forEach(child => walk(child, depth + 1));
   };
   tree.roots.forEach(root => walk(root, 0));
@@ -199,6 +199,6 @@ export function ancestorsOf(tree: Tree, key: string): string[] {
 }
 
 export function aggregateText(counts: Record<string, number>): string {
-  const parts = ELIG_ORDER.filter(key => (counts[key] ?? 0) > 0).map(key => `${counts[key]} ${key === 'ELIGIBLE' ? 'đủ' : key === 'NEEDS_REVIEW' ? 'review' : 'ngoài'}`);
+  const parts = ELIG_ORDER.filter(key => (counts[key] ?? 0) > 0).map(key => `${counts[key]} ${key === 'ELIGIBLE' ? 'eligible' : key === 'NEEDS_REVIEW' ? 'review' : 'out'}`);
   return parts.join(' · ') || '—';
 }

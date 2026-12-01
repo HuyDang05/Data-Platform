@@ -38,75 +38,73 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Processing runs page', () => {
   it('groups attempts into lineages and shows the latest attempt', async () => {
     renderPage();
-    const table = await screen.findByRole('region', {name: 'Danh sách run'});
+    const table = await screen.findByRole('region', {name: 'Run list'});
     expect(await within(table).findByText('Google Drive')).toBeInTheDocument();
     expect(within(table).getByText('Mongo-Commerce')).toBeInTheDocument();
     expect(within(table).getByText('Attempt 2/2')).toBeInTheDocument();
-    expect(within(table).getByText('4/9 bước')).toBeInTheDocument();
-    expect(within(table).getByText('thesis-m01-m08-v1@1')).toBeInTheDocument();
-    expect(screen.getByText('2 lineage')).toBeInTheDocument();
+    expect(within(table).getByText('4/9 steps')).toBeInTheDocument();
     expect(within(table).queryByText('Attempt 1/2')).toBeNull();
-    fireEvent.click(within(table).getByRole('button', {name: 'Mở attempt cũ (1)'}));
+    fireEvent.click(within(table).getByRole('button', {name: 'Show earlier attempts (1)'}));
     expect(within(table).getByText('Attempt 1/2')).toBeInTheDocument();
-    expect(within(table).getByRole('link', {name: /Mở cổng M05/})).toHaveAttribute('href', '/pipeline/stages');
+    expect(within(table).getByRole('link', {name: /Open entity resolution gate/})).toHaveAttribute('href', '/pipeline/stages');
   });
 
   it('filters by state, phase and search text', async () => {
     renderPage();
     await screen.findByText('Google Drive');
-    fireEvent.click(screen.getByRole('radio', {name: /Thành công/}));
+    fireEvent.click(screen.getByRole('radio', {name: /Success/}));
     expect(screen.queryByText('Google Drive')).toBeNull();
     expect(screen.getByText('Mongo-Commerce')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', {name: /Tất cả/}));
-    fireEvent.click(screen.getByRole('button', {name: /^ENTITY_RESOLUTION\d/}));
-    expect(screen.getByText('Không có run khớp bộ lọc')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /^ENTITY_RESOLUTION\d/}));
-    fireEvent.change(screen.getByLabelText('Tìm run'), {target: {value: 'mongo'}});
+    fireEvent.click(screen.getByRole('radio', {name: /All/}));
+    fireEvent.click(screen.getByRole('button', {name: /^Linked\d/}));
+    expect(screen.getByText('No runs match the filters')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /^Linked\d/}));
+    fireEvent.change(screen.getByLabelText('Search processing runs'), {target: {value: 'mongo'}});
     expect(screen.queryByText('Google Drive')).toBeNull();
   });
 
   it('cancels a running lineage with the real control route', async () => {
     const calls = renderPage();
     await screen.findByText('Google Drive');
-    fireEvent.click(screen.getAllByRole('button', {name: 'Thao tác run'})[0]!);
+    fireEvent.click(screen.getAllByRole('button', {name: 'Run actions'})[0]!);
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitem', {name: 'Retry'})).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(within(menu).getByRole('menuitem', {name: 'Hủy'}));
+    fireEvent.click(within(menu).getByRole('menuitem', {name: 'Cancel'}));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({url: expect.stringContaining('/layer2/runs/91c0e2aa-2/actions/cancel'), method: 'POST'});
-    expect(await screen.findByText(/Đã gửi lệnh hủy/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cancel requested/)).toBeInTheDocument();
   });
 
   it('restarts after a confirmation that warns about the cost', async () => {
     const calls = renderPage();
     await screen.findByText('Mongo-Commerce');
-    fireEvent.click(screen.getAllByRole('button', {name: 'Thao tác run'})[1]!);
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', {name: 'Restart'}));
+    fireEvent.click(screen.getAllByRole('button', {name: 'Run actions'})[1]!);
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', {name: 'Restart from scratch'}));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/xử lý lại toàn bộ 4 asset/)).toBeInTheDocument();
-    fireEvent.click(within(document.body).getByRole('button', {name: 'Restart từ đầu'}));
+    expect(within(dialog).getByText(/reprocesses all 4 assets/)).toBeInTheDocument();
+    fireEvent.click(within(document.body).getByRole('button', {name: 'Restart from scratch'}));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]!.url).toContain('/layer2/runs/a0b1c2d3-1/actions/restart');
-    expect(await screen.findByText(/run mới ffee/)).toBeInTheDocument();
+    expect(await screen.findByText(/new run ffee/)).toBeInTheDocument();
   });
 
   it('requires typing the first 8 characters of the run id before deleting a lineage', async () => {
     const calls = renderPage();
     await screen.findByText('Google Drive');
-    fireEvent.click(screen.getAllByRole('button', {name: 'Thao tác run'})[0]!);
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', {name: 'Xóa lineage'}));
-    const ok = await screen.findByRole('button', {name: 'Xóa lineage'});
+    fireEvent.click(screen.getAllByRole('button', {name: 'Run actions'})[0]!);
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', {name: 'Delete lineage'}));
+    const ok = await screen.findByRole('button', {name: 'Delete lineage'});
     expect(ok).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Xác nhận run_id'), {target: {value: '91c0e2aa'}});
+    fireEvent.change(screen.getByLabelText('Confirm run_id'), {target: {value: '91c0e2aa'}});
     expect(ok).toBeEnabled();
     fireEvent.click(ok);
     await waitFor(() => expect(calls).toEqual([{url: expect.stringContaining('/layer2/runs/91c0e2aa-2'), method: 'DELETE'}]));
-    expect(await screen.findByText(/Đã xóa lineage · Google Drive/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lineage deleted · Google Drive/)).toBeInTheDocument();
   });
 
   it('shows the runtime-off state', async () => {
     renderPage(() => json({code: 'LAYER2_RUNTIME_UNAVAILABLE'}, 503));
-    expect(await screen.findByText('Layer 2 runtime chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Data processing runtime is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -117,7 +115,7 @@ describe('processing runs model', () => {
     const failed = RUNS[0]!;
     expect([canCancel(failed), canRetry(failed), canRestart(failed)]).toEqual([false, true, true]);
     expect(stepBuckets({SUCCEEDED: 2, SKIPPED: 1, DISPATCHED: 1, FAILED: 1, PENDING: 2})).toEqual({done: 3, running: 1, failed: 1, pending: 2});
-    expect(deadlineText({...live, deadline_at: new Date(Date.now() + 30 * 60000).toISOString()}, Date.now()).text).toBe('còn 30 phút');
+    expect(deadlineText({...live, deadline_at: new Date(Date.now() + 30 * 60000).toISOString()}, Date.now()).text).toBe('30 min left');
     expect(deadlineText({...live, deadline_at: new Date(Date.now() - 5 * 60000).toISOString()}, Date.now())).toMatchObject({overdue: true});
     expect(deadlineText(RUNS[2]!, Date.now()).text).toBe('—');
     const lineages = groupLineages(RUNS);

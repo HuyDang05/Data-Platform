@@ -56,79 +56,78 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Run detail page', () => {
   it('shows the header, phases and meta from the run projection', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', {name: /Run · Google Drive/})).toBeInTheDocument();
-    expect(screen.getByText(/Attempt 2 \(replay của 51aa…\)/)).toBeInTheDocument();
-    const phases = screen.getByRole('region', {name: 'Giai đoạn'});
-    expect(within(phases).getByText('Nhận manifest')).toBeInTheDocument();
-    expect(within(phases).getByText(/Đọc nguồn \(M03\)/)).toBeInTheDocument();
-    const meta = screen.getByRole('region', {name: 'Thông tin run'});
-    expect(within(meta).getByText('thesis-m01-m08-v1@1')).toBeInTheDocument();
-    expect(within(meta).getByText('rev 14')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /Hủy/})).toBeEnabled();
+    expect(await screen.findByRole('heading', {name: /Processing run · Google Drive/})).toBeInTheDocument();
+    expect(screen.getByText(/Attempt 2 \(replay\)/)).toBeInTheDocument();
+    const phases = screen.getByRole('region', {name: 'Stage'});
+    expect(within(phases).getByText('Ingest')).toBeInTheDocument();
+    expect(within(phases).getByText('Read source')).toBeInTheDocument();
+    const meta = screen.getByRole('region', {name: 'Run information'});
+    expect(within(meta).getByText('Deadline')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Cancel/})).toBeEnabled();
     expect(screen.getByRole('button', {name: /Retry/})).toBeDisabled();
   });
 
   it('renders the step grid, filters to failing assets and opens the step drawer with the blocker', async () => {
     renderPage();
-    const cell = await screen.findByRole('button', {name: 'docs/b.pdf · M04 · Bị chặn'});
-    expect(screen.getByRole('button', {name: 'docs/a.pdf · M03 · Thành công'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch', {name: 'Chỉ bước lỗi'}));
-    expect(screen.queryByRole('button', {name: 'docs/a.pdf · M03 · Thành công'})).toBeNull();
+    const cell = await screen.findByRole('button', {name: 'docs/b.pdf · Normalization · Blocked'});
+    expect(screen.getByRole('button', {name: 'docs/a.pdf · Document extraction · Success'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', {name: 'Failed steps only'}));
+    expect(screen.queryByRole('button', {name: 'docs/a.pdf · Document extraction · Success'})).toBeNull();
     fireEvent.click(cell);
-    const drawer = await screen.findByRole('dialog', {name: 'Chi tiết bước'});
-    expect(within(drawer).getByText(/Bước này bị chặn bởi/)).toHaveTextContent('M03 · docs/b.pdf (Cách ly)');
+    const drawer = await screen.findByRole('dialog', {name: 'Step details'});
+    expect(within(drawer).getByText(/This step is blocked by/)).toHaveTextContent('Document extraction · docs/b.pdf (Quarantined)');
     fireEvent.click(within(drawer).getByRole('button', {name: /blocked_by_step_run_id/}));
-    const error = await within(await screen.findByRole('dialog', {name: 'Chi tiết bước'})).findByRole('alert');
+    const error = await within(await screen.findByRole('dialog', {name: 'Step details'})).findByRole('alert');
     expect(error).toHaveTextContent('QUARANTINED_ASSET');
     expect(error).toHaveTextContent('Tệp không đọc được');
   });
 
   it('draws the DAG and lists assets and outputs', async () => {
     renderPage();
-    await screen.findByRole('button', {name: 'docs/a.pdf · M03 · Thành công'});
-    fireEvent.click(screen.getByRole('tab', {name: /Đồ thị DAG/}));
-    expect(screen.getByRole('button', {name: 'docs/a.pdf M04 Đang chạy'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Thu nhỏ'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', {name: /^Asset/}));
-    expect(screen.getByText('Trang 1/1 · 2 asset')).toBeInTheDocument();
+    await screen.findByRole('button', {name: 'docs/a.pdf · Document extraction · Success'});
+    fireEvent.click(screen.getByRole('tab', {name: /Diagram/}));
+    expect(screen.getByRole('button', {name: 'docs/a.pdf Normalization Running'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Zoom out'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: /^Assets/}));
+    expect(screen.getByText('Page 1/1 · 2 assets')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', {name: /^Output/}));
     expect(await screen.findByText('RAW_ENVELOPE_BATCH')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Lọc module'), {target: {value: 'L2-M04'}});
+    fireEvent.change(screen.getByLabelText('Filter stage'), {target: {value: 'L2-M04'}});
     expect(screen.queryByText('RAW_ENVELOPE_BATCH')).toBeNull();
   });
 
   it('opens the normalization summary drawer with the top INVALID fields', async () => {
     renderPage();
-    await screen.findByRole('button', {name: 'docs/a.pdf · M03 · Thành công'});
+    await screen.findByRole('button', {name: 'docs/a.pdf · Document extraction · Success'});
     fireEvent.click(screen.getByRole('tab', {name: /^Output/}));
-    fireEvent.click(await screen.findByRole('button', {name: /Tóm tắt chuẩn hóa/}));
-    const drawer = await screen.findByRole('dialog', {name: 'Tóm tắt chuẩn hóa'});
+    fireEvent.click(await screen.findByRole('button', {name: /Normalization summary/}));
+    const drawer = await screen.findByRole('dialog', {name: 'Normalization summary'});
     expect(await within(drawer).findByText('customer.email')).toBeInTheDocument();
-    expect(within(drawer).getByText('12.480')).toBeInTheDocument();
+    expect(within(drawer).getByText('12,480')).toBeInTheDocument();
     expect(within(drawer).queryByText('order.id')).toBeNull();
   });
 
   it('shows the scanning state while the normalization summary loads, then an error if it fails', async () => {
     renderPage({[`/layer2/runs/${RUN_ID}/outputs/art-norm/normalized-summary`]: () => json({code: 'L2_M04_BATCH_UNREADABLE'}, 500)});
-    await screen.findByRole('button', {name: 'docs/a.pdf · M03 · Thành công'});
+    await screen.findByRole('button', {name: 'docs/a.pdf · Document extraction · Success'});
     fireEvent.click(screen.getByRole('tab', {name: /^Output/}));
-    fireEvent.click(await screen.findByRole('button', {name: /Tóm tắt chuẩn hóa/}));
-    const drawer = await screen.findByRole('dialog', {name: 'Tóm tắt chuẩn hóa'});
-    expect(within(drawer).getByRole('status')).toHaveTextContent('Đang quét toàn bộ trang của batch');
-    expect(await within(drawer).findByRole('alert', {}, {timeout: 10000})).toHaveTextContent('Không tải được tóm tắt chuẩn hóa');
+    fireEvent.click(await screen.findByRole('button', {name: /Normalization summary/}));
+    const drawer = await screen.findByRole('dialog', {name: 'Normalization summary'});
+    expect(within(drawer).getByRole('status')).toHaveTextContent('Scanning all pages of the batch');
+    expect(await within(drawer).findByRole('alert', {}, {timeout: 10000})).toHaveTextContent('Could not load the normalization summary');
   });
 
   it('cancels the live run and restarts after confirmation, navigating to the new run', async () => {
     const {calls} = renderPage();
-    fireEvent.click(await screen.findByRole('button', {name: /Hủy/}));
+    fireEvent.click(await screen.findByRole('button', {name: /Cancel/}));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({url: expect.stringContaining(`/layer2/runs/${RUN_ID}/actions/cancel`), method: 'POST'});
-    expect(await screen.findByText(/Đã gửi lệnh hủy/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cancel requested/)).toBeInTheDocument();
   });
 
   it('shows the runtime-off state and an attempt-history notice', async () => {
     renderPage({[`/layer2/runs/${RUN_ID}`]: () => json({code: 'LAYER2_RUNTIME_UNAVAILABLE'}, 503)});
-    expect(await screen.findByText('Layer 2 runtime chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Data processing runtime is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 

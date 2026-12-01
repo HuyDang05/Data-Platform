@@ -15,6 +15,7 @@ import {
   type ExplorerAsset, type Tree, type TreeEntry,
 } from './assetsModel';
 import './assets.css';
+import {Pager, usePaged} from '../../../shared/ui/Pager';
 
 type DrawerTab = 'tech' | 'prov' | 'cand' | 'warn';
 
@@ -48,7 +49,7 @@ export function AssetsPage() {
     ? (current.children.length > 0 ? current.children.map(key => tree.entries.get(key)!) : current.kind === 'asset' ? [current] : [])
     : [];
   const shownEntries = tableEntries.filter(entry => !keep || keep.has(entry.key));
-  const leafTotal = latest.length;
+  const paged = usePaged(shownEntries, 25, `${selectedKey}|${query}|${eligibility}`);
 
   const toggle = (key: string) => setExpanded(() => { const next = new Set(open); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const pick = (entry: TreeEntry) => {
@@ -62,24 +63,23 @@ export function AssetsPage() {
   return (
     <div className="ax">
       <PageHeader
-        overline="L5-M02 · Source & Connector"
-        title="Asset"
-        description="Cấu trúc kỹ thuật do discovery quan sát — không chứa bản ghi nghiệp vụ"
+        title="Asset Explorer"
+        description="Files and collections discovered in sources"
         live={<LiveIndicator updatedAt={assetsQuery.dataUpdatedAt} refreshing={assetsQuery.isFetching} onRefresh={() => void assetsQuery.refetch()} />}
       />
       {failed ? (
         <div role="alert" className="ax__panel">
           <span className="ax__panel-icon"><Icon name="alert" size={20} /></span>
-          <strong>Không tải được danh sách asset</strong>
+          <strong>Could not load assets</strong>
           <code>{isApiError(assetsQuery.error) ? `${assetsQuery.error.code}${assetsQuery.error.status ? ` · HTTP ${assetsQuery.error.status}` : ''}` : 'ASSETS_FETCH_FAILED'}</code>
-          {isApiError(assetsQuery.error) && assetsQuery.error.correlationId ? <span className="ax__faint">Correlation ID <IdChip value={assetsQuery.error.correlationId} /></span> : null}
-          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void assetsQuery.refetch()}><Icon name="refresh" size={14} />Thử lại</button>
+          {isApiError(assetsQuery.error) && assetsQuery.error.correlationId ? <span className="ax__faint">Request ID <IdChip value={assetsQuery.error.correlationId} /></span> : null}
+          <button type="button" className="dp-btn dp-btn--primary" onClick={() => void assetsQuery.refetch()}><Icon name="refresh" size={14} />Retry</button>
         </div>
       ) : (
         <div className="ax__split">
-          <aside aria-label="Cây asset" className="ax__tree">
+          <aside aria-label="Asset tree" className="ax__tree">
             <div className="ax__tree-tools">
-              <label className="ax__search"><Icon name="search" size={14} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc đường dẫn…" aria-label="Tìm asset" data-filter /></label>
+              <label className="ax__search"><Icon name="search" size={14} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name or path…" aria-label="Search assets" data-filter /></label>
               <select aria-label="Eligibility" className="ax__select" value={eligibility} onChange={event => setEligibility(event.target.value)}>
                 {ELIGIBILITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -99,19 +99,18 @@ export function AssetsPage() {
                   onClick={() => pick(entry)}
                   onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(entry); } else if (event.key === 'ArrowRight' && entry.children.length > 0 && !isOpen) toggle(entry.key); else if (event.key === 'ArrowLeft' && isOpen) toggle(entry.key); }}
                 >
-                  {entry.children.length > 0 ? <button type="button" className="ax__twisty" aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'} onClick={event => { event.stopPropagation(); toggle(entry.key); }}><Icon name={isOpen ? 'chevDown' : 'chevRight'} size={14} /></button> : <span className="ax__twisty" />}
+                  {entry.children.length > 0 ? <button type="button" className="ax__twisty" aria-label={isOpen ? 'Collapse' : 'Expand'} onClick={event => { event.stopPropagation(); toggle(entry.key); }}><Icon name={isOpen ? 'chevDown' : 'chevRight'} size={14} /></button> : <span className="ax__twisty" />}
                   {entry.kind === 'source' ? <span className="ax__src" aria-hidden="true">{(CONNECTOR_LABELS[sources.get(entry.sourceId)?.connector_key ?? ''] ?? '··').slice(0, 2)}</span> : <span className="ax__dot" aria-hidden="true" style={{background: entry.asset ? ELIG_COLOR[entry.asset.eligibility_state] : undefined}} />}
                   <span className="ax__name" title={entry.name}>{entry.name}</span>
                   {mark ? <span className="ax__mark" title={mark} aria-label={mark} /> : null}
                   {count !== null ? <span className="ax__count">{count}</span> : null}
                 </div>
               ))}
-              {assetsQuery.isSuccess && rows.length === 0 ? <div className="ax__none">{latest.length === 0 ? 'Chưa có asset — chạy Discover trên một nguồn' : 'Không có nút khớp bộ lọc'}</div> : null}
+              {assetsQuery.isSuccess && rows.length === 0 ? <div className="ax__none">{latest.length === 0 ? 'No assets yet — run Discovery on a source' : 'No nodes match the filters'}</div> : null}
             </div>
-            <div className="ax__tree-foot">Danh sách rút gọn · {leafTotal} asset của {tree.roots.length} nguồn</div>
           </aside>
 
-          <section aria-label="Danh sách asset" className="ax__main">
+          <section aria-label="Asset list" className="ax__main">
             <div className="ax__summary">
               <div className="ax__crumbs">{crumbs.map((crumb, index) => <span key={`${crumb}-${index}`}>{index > 0 ? <Icon name="chevRight" size={12} /> : null}<b>{crumb}</b></span>)}</div>
               <div className="ax__stats">{ELIG_ORDER.map(key => <div key={key}><i aria-hidden="true" style={{background: ELIG_COLOR[key]}} /><b>{counts[key] ?? 0}</b><span>{ELIGIBILITY[key]}</span></div>)}</div>
@@ -121,8 +120,8 @@ export function AssetsPage() {
             </div>
             <div className="ax__table-wrap">
               <div className="ax__table">
-                <div className="ax__row ax__row--head"><span>Tên</span><span>Loại</span><span>Trạng thái</span><span>Lý do</span><span>Sửa lần cuối</span></div>
-                {shownEntries.map(entry => {
+                <div className="ax__row ax__row--head"><span>Name</span><span>Kind</span><span>Status</span><span>Reason</span><span>Last modified</span></div>
+                {paged.items.map(entry => {
                   const asset = entry.asset;
                   const container = entry.children.length > 0;
                   const agg = container ? countsOf(descendants(tree, entry.key)) : null;
@@ -130,7 +129,7 @@ export function AssetsPage() {
                   return (
                     <div key={entry.key} role="button" tabIndex={0} className="ax__row" onClick={openRow} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRow(); } }}>
                       <span className="ax__ident"><Icon name={container ? 'pkg' : asset?.kind === 'COLLECTION' ? 'db' : 'file'} size={15} />
-                        <span className="ax__ident-text"><span title={asset?.identity ?? entry.name}>{entry.name}</span>{asset && assetSubtitle(asset) ? <small>{assetSubtitle(asset)}</small> : container ? <small>{entry.children.length} mục con</small> : null}</span></span>
+                        <span className="ax__ident-text"><span title={asset?.identity ?? entry.name}>{entry.name}</span>{asset && assetSubtitle(asset) ? <small>{assetSubtitle(asset)}</small> : container ? <small>{entry.children.length} children</small> : null}</span></span>
                       <span className="ax__kind">{KIND_LABEL[asset?.kind ?? 'SOURCE'] ?? asset?.kind}</span>
                       <span>{container && agg ? <span className="ax__agg">{aggregateText(agg)}</span> : asset ? <StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" /> : null}</span>
                       <span className="ax__reason" title={asset?.eligibility_reason}>{reasonText(asset?.eligibility_reason)}</span>
@@ -138,9 +137,10 @@ export function AssetsPage() {
                     </div>
                   );
                 })}
-                {assetsQuery.isSuccess && shownEntries.length === 0 ? <div className="ax__none ax__none--pad">Không có asset khớp bộ lọc trong nút này</div> : null}
+                {assetsQuery.isSuccess && shownEntries.length === 0 ? <div className="ax__none ax__none--pad">No items match the filters</div> : null}
               </div>
             </div>
+            <Pager {...paged.pager} noun="entries" />
           </section>
         </div>
       )}
@@ -150,16 +150,16 @@ export function AssetsPage() {
         onClose={() => void navigate('/sources/assets')}
         size={720}
         destroyOnHidden
-        title={drawerEntry?.asset ? <span className="ax__dtitle"><strong title={drawerEntry.asset.identity}>{assetTitle(drawerEntry.asset)}</strong><span className="ax__row-inline">{KIND_LABEL[drawerEntry.asset.kind] ?? drawerEntry.asset.kind}{assetSubtitle(drawerEntry.asset) ? ` · ${assetSubtitle(drawerEntry.asset)}` : ''}<StatusBadge code={drawerEntry.asset.eligibility_state} label={ELIGIBILITY[drawerEntry.asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[drawerEntry.asset.eligibility_state]} size="sm" /></span></span> : 'Chi tiết asset'}
+        title={drawerEntry?.asset ? <span className="ax__dtitle"><strong title={drawerEntry.asset.identity}>{assetTitle(drawerEntry.asset)}</strong><span className="ax__row-inline">{KIND_LABEL[drawerEntry.asset.kind] ?? drawerEntry.asset.kind}{assetSubtitle(drawerEntry.asset) ? ` · ${assetSubtitle(drawerEntry.asset)}` : ''}<StatusBadge code={drawerEntry.asset.eligibility_state} label={ELIGIBILITY[drawerEntry.asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[drawerEntry.asset.eligibility_state]} size="sm" /></span></span> : 'Asset details'}
         footer={drawerEntry?.asset ? (
           <div className="ax__dfoot">
-            <button type="button" className="dp-btn" onClick={() => void navigate('/sources/assets')}>Đóng</button>
-            {drawerEntry.asset.eligibility_state === 'NEEDS_REVIEW' && drawerEntry.asset.candidate_id ? <Link className="dp-btn dp-btn--primary" to={`/sources/approvals/${drawerEntry.asset.candidate_id}`}>Mở candidate để duyệt</Link> : null}
+            <button type="button" className="dp-btn" onClick={() => void navigate('/sources/assets')}>Close</button>
+            {drawerEntry.asset.eligibility_state === 'NEEDS_REVIEW' && drawerEntry.asset.candidate_id ? <Link className="dp-btn dp-btn--primary" to={`/sources/approvals/${drawerEntry.asset.candidate_id}`}>Open candidate to review</Link> : null}
           </div>
         ) : null}
       >
         {drawerEntry?.asset ? <AssetDrawerBody asset={drawerEntry.asset} tree={tree} entry={drawerEntry} sourceName={sources.get(drawerEntry.sourceId)?.source_key ?? drawerEntry.sourceId} /> : assetsQuery.isPending ? <div className="dp-skeleton" style={{height: 160}} /> : (
-          <div role="alert" className="ax__panel ax__panel--plain"><strong>Không tìm thấy asset</strong><span className="ax__faint">Asset không thuộc candidate mới nhất của nguồn hoặc không thuộc tổ chức hiện tại.</span><button type="button" className="dp-btn" onClick={() => void navigate('/sources/assets')}>Về danh sách</button></div>
+          <div role="alert" className="ax__panel ax__panel--plain"><strong>Asset not found</strong><button type="button" className="dp-btn" onClick={() => void navigate('/sources/assets')}>Back to list</button></div>
         )}
       </Drawer>
     </div>
@@ -182,19 +182,19 @@ function AssetDrawerBody({asset, entry, tree, sourceName}: {asset: ExplorerAsset
   const notes: string[] = [...(asset.warnings ?? [])];
   if (asset.eligibility_state !== 'ELIGIBLE' && asset.eligibility_reason) notes.unshift(`${asset.eligibility_state}: ${asset.eligibility_reason}`);
   const path = [...ancestorsOf(tree, entry.key).reverse(), entry.key].map(key => tree.entries.get(key)!.name);
-  const tabs: [DrawerTab, string, number | null][] = [['tech', 'Kỹ thuật', null], ['prov', 'Provenance', null], ['cand', 'Candidate', null], ['warn', 'Cảnh báo', notes.length || null]];
+  const tabs: [DrawerTab, string, number | null][] = [['tech', 'Technical', null], ['prov', 'Origin', null], ['cand', 'Publish candidate', null], ['warn', 'Warning', notes.length || null]];
   const m = (asset.technical_metadata ?? {}) as Record<string, unknown>;
   return (
     <div className="ax__drawer">
       <dl className="ax__facts">
-        <div><dt>Nguồn</dt><dd>{sourceName}</dd></div>
-        <div><dt>Vị trí</dt><dd>{typeof m.path === 'string' ? m.path : path.join(' › ')}</dd></div>
-        <div><dt>Trạng thái</dt><dd><StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" /> {reasonText(asset.eligibility_reason)}</dd></div>
-        {typeof m.size === 'number' ? <div><dt>Kích thước</dt><dd>{formatBytes(m.size)}</dd></div> : null}
-        {modifiedAt(asset) ? <div><dt>Sửa lần cuối</dt><dd>{formatStamp(modifiedAt(asset))}</dd></div> : null}
-        <div><dt>Phát hiện lúc</dt><dd>{formatStamp(asset.candidate_created_at)} · {asset.fact_origin === 'INFERRED' ? 'suy ra từ mẫu' : 'quan sát trực tiếp'}</dd></div>
+        <div><dt>Source</dt><dd>{sourceName}</dd></div>
+        <div><dt>Location</dt><dd>{typeof m.path === 'string' ? m.path : path.join(' › ')}</dd></div>
+        <div><dt>Status</dt><dd><StatusBadge code={asset.eligibility_state} label={ELIGIBILITY[asset.eligibility_state]} variant={ELIGIBILITY_VARIANT[asset.eligibility_state]} size="sm" /> {reasonText(asset.eligibility_reason)}</dd></div>
+        {typeof m.size === 'number' ? <div><dt>Size</dt><dd>{formatBytes(m.size)}</dd></div> : null}
+        {modifiedAt(asset) ? <div><dt>Last modified</dt><dd>{formatStamp(modifiedAt(asset))}</dd></div> : null}
+        <div><dt>Discovered at</dt><dd>{formatStamp(asset.candidate_created_at)} · {asset.fact_origin === 'INFERRED' ? 'inferred from sample' : 'directly observed'}</dd></div>
       </dl>
-      <div role="tablist" aria-label="Chi tiết asset" className="ax__tabs">
+      <div role="tablist" aria-label="Asset details" className="ax__tabs">
         {tabs.map(([key, label, n]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}{n ? <span>{n}</span> : null}</button>)}
       </div>
       {tab === 'tech' ? (
@@ -203,13 +203,13 @@ function AssetDrawerBody({asset, entry, tree, sourceName}: {asset: ExplorerAsset
           <KV k="source">{sourceName}</KV>
           <KV k="path">{path.join(' › ')}</KV>
           <KV k="fact_origin">{asset.fact_origin ?? '—'}</KV>
-          {tech.length === 0 ? <KV k="technical_metadata"><span className="ax__faint">Không có thuộc tính kỹ thuật.</span></KV> : tech.map(item => <KV key={item.k} k={item.k}><code className="ax__wrap">{item.v}</code></KV>)}
+          {tech.length === 0 ? <KV k="technical_metadata"><span className="ax__faint">No technical attributes.</span></KV> : tech.map(item => <KV key={item.k} k={item.k}><code className="ax__wrap">{item.v}</code></KV>)}
         </div>
       ) : null}
       {tab === 'prov' ? (
         <div className="ax__kvs">
           {asset.policy_version ? <KV k="policy_version"><code>{asset.policy_version}</code></KV> : null}
-          {prov.length === 0 ? <KV k="provenance"><span className="ax__faint">Backend không trả provenance cho asset này.</span></KV> : prov.map(item => <KV key={item.k} k={item.k}>{/(_id|_ref)$/.test(item.k) && item.v.length >= 16 ? <IdChip value={item.v} head={12} tail={4} /> : <code className="ax__wrap">{item.v}</code>}</KV>)}
+          {prov.length === 0 ? <KV k="provenance"><span className="ax__faint">No origin information.</span></KV> : prov.map(item => <KV key={item.k} k={item.k}>{/(_id|_ref)$/.test(item.k) && item.v.length >= 16 ? <IdChip value={item.v} head={12} tail={4} /> : <code className="ax__wrap">{item.v}</code>}</KV>)}
         </div>
       ) : null}
       {tab === 'cand' ? (
@@ -220,10 +220,10 @@ function AssetDrawerBody({asset, entry, tree, sourceName}: {asset: ExplorerAsset
             {asset.candidate_version ? <KV k="candidate_version">{CHANGE_LABEL[asset.candidate_version] ?? asset.candidate_version} <code>{asset.candidate_version}</code></KV> : null}
             <KV k="candidate_created_at">{formatStamp(asset.candidate_created_at)}</KV>
           </div>
-        ) : <div className="ax__none ax__none--pad"><b>Không có candidate.</b><br />Asset này không được tạo candidate để bàn giao.</div>
+        ) : <div className="ax__none ax__none--pad">This asset is not part of any publish candidate.</div>
       ) : null}
       {tab === 'warn' ? (
-        notes.length === 0 ? <div className="ax__none ax__none--pad">Không có cảnh báo cho asset này.</div> : (
+        notes.length === 0 ? <div className="ax__none ax__none--pad">No warnings.</div> : (
           <div className="ax__notes">{notes.map(note => <div key={note} role="note" className="ax__note"><Icon name="tri" size={16} /><span>{note}</span></div>)}</div>
         )
       ) : null}

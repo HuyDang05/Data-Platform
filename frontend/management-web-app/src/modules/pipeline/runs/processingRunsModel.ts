@@ -63,14 +63,14 @@ export const canRetry = (run: ProcessingRun) => run.state === 'FAILED' || run.st
 export const canRestart = (run: ProcessingRun) => !isLive(run.state);
 
 export const STATE_LABEL: Record<string, string> = {
-  PLANNED: 'Xếp hàng', RUNNING: 'Đang chạy', PAUSE_REQUESTED: 'Đang tạm dừng', PAUSED: 'Tạm dừng', CANCEL_REQUESTED: 'Đang hủy',
-  SUCCEEDED: 'Thành công', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', QUARANTINED: 'Cách ly',
+  PLANNED: 'Queued', RUNNING: 'Running', PAUSE_REQUESTED: 'Paused', PAUSED: 'Paused', CANCEL_REQUESTED: 'Cancelling',
+  SUCCEEDED: 'Success', FAILED: 'Failed', CANCELLED: 'Cancelled', QUARANTINED: 'Quarantined',
 };
 export const stateLabel = (state: string) => STATE_LABEL[state] ?? state;
 
 export type StateFilter = 'ALL' | 'LIVE' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
 export const STATE_FILTERS: {key: StateFilter; label: string}[] = [
-  {key: 'ALL', label: 'Tất cả'}, {key: 'LIVE', label: 'Đang chạy'}, {key: 'SUCCEEDED', label: 'Thành công'}, {key: 'FAILED', label: 'Thất bại'}, {key: 'CANCELLED', label: 'Đã hủy'},
+  {key: 'ALL', label: 'All'}, {key: 'LIVE', label: 'Running'}, {key: 'SUCCEEDED', label: 'Success'}, {key: 'FAILED', label: 'Failed'}, {key: 'CANCELLED', label: 'Cancelled'},
 ];
 export function matchesState(state: string, filter: StateFilter): boolean {
   if (filter === 'ALL') return true;
@@ -116,7 +116,7 @@ export function stepBuckets(counts: Record<string, number>): StepBuckets {
   return out;
 }
 export const stepTotal = (buckets: StepBuckets) => buckets.done + buckets.running + buckets.failed + buckets.pending;
-export const stepAria = (b: StepBuckets) => `${b.done} bước hoàn tất, ${b.running} đang chạy, ${b.failed} lỗi, ${b.pending} chờ`;
+export const stepAria = (b: StepBuckets) => `${b.done} steps completed, ${b.running} running, ${b.failed} failed, ${b.pending} waiting`;
 
 export const moduleCode = (module: string) => module.replace(/^L2-/, '');
 export const monogram = (name: string | null | undefined) => (name ?? '?').split(/[\s_-]+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('') || '?';
@@ -128,8 +128,8 @@ export function deadlineText(run: ProcessingRun, now: number): {text: string; ov
   const diff = Date.parse(run.deadline_at) - now;
   if (Number.isNaN(diff)) return {text: '—', overdue: false};
   const minutes = Math.round(Math.abs(diff) / 60000);
-  const span = minutes < 60 ? `${minutes} phút` : minutes < 1440 ? `${Math.round(minutes / 60)} giờ` : `${Math.round(minutes / 1440)} ngày`;
-  return diff < 0 ? {text: `quá hạn ${span}`, overdue: true} : {text: `còn ${span}`, overdue: false};
+  const span = minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`;
+  return diff < 0 ? {text: `overdue ${span}`, overdue: true} : {text: `${span} left`, overdue: false};
 }
 
 // ---- commands ------------------------------------------------------------------------------

@@ -65,26 +65,28 @@ describe('Command Center', () => {
   it('renders every card from real endpoint values', async () => {
     vi.stubGlobal('fetch', backend());
     renderPage();
-    const flow = await screen.findByRole('region', {name: 'Bản đồ luồng dữ liệu'});
-    expect(await within(flow).findByText('2 nguồn')).toBeInTheDocument();
-    expect(within(flow).getByText('2/15 connector')).toBeInTheDocument();
-    expect(await within(flow).findByText('2 manifest')).toBeInTheDocument();
-    expect(await within(flow).findByText('2 run hiện hành')).toBeInTheDocument();
+    const flow = await screen.findByRole('region', {name: 'Data flow'});
+    expect(await within(flow).findByText('2 active')).toBeInTheDocument();
+    expect(within(flow).getByText('130 eligible assets')).toBeInTheDocument();
+    expect(await within(flow).findByText('current manifests')).toBeInTheDocument();
+    expect(await within(flow).findByText('1 failed')).toBeInTheDocument();
     expect(await within(flow).findByText('Mongo-Commerce')).toBeInTheDocument();
-    expect(within(flow).getByText('Cần duyệt')).toBeInTheDocument();
-    expect(within(flow).getAllByTitle('REVIEW_REQUIRED').length).toBeGreaterThan(0);
-    expect(await within(flow).findByText('lag —')).toBeInTheDocument();
-    const assets = await screen.findByRole('link', {name: /Asset đủ điều kiện/});
+    expect(within(flow).getByText('Review')).toBeInTheDocument();
+    expect(within(flow).getByText('passed')).toBeInTheDocument();
+    expect(await within(flow).findByText('no integrity errors')).toBeInTheDocument();
+    const assets = await screen.findByRole('link', {name: /Eligible assets/});
     expect(await within(assets).findByText('130')).toBeInTheDocument();
-    expect(within(assets).getByText('/134')).toBeInTheDocument();
-    expect(await screen.findByText('publish → current · L3-M04 chưa đo')).toBeInTheDocument();
-    const attention = screen.getByRole('region', {name: 'Cần chú ý'});
-    expect(await within(attention).findByText('Run Google Drive kết thúc do lỗi')).toBeInTheDocument();
-    expect(await within(attention).findByText('332 kết quả M06 cần duyệt trước khi manifest COMPLETE')).toBeInTheDocument();
-    const outputs = screen.getByRole('region', {name: 'Kết quả đầu ra'});
-    expect(await within(outputs).findByText('M03')).toBeInTheDocument();
+    expect(within(assets).getByText('/ 134')).toBeInTheDocument();
+    expect(within(assets).getByText('97% of discovered assets')).toBeInTheDocument();
+    const attention = screen.getByRole('region', {name: 'Needs attention'});
+    expect(await within(attention).findByText('Processing run Google Drive failed')).toBeInTheDocument();
+    expect(await within(attention).findByText('332 results awaiting review')).toBeInTheDocument();
+    const outputs = screen.getByRole('region', {name: 'Processing outputs'});
+    expect(await within(outputs).findByText('Document extraction')).toBeInTheDocument();
     expect(within(outputs).getByText('90/130')).toBeInTheDocument();
-    expect(await screen.findByText('MANIFEST_PUBLISHED')).toBeInTheDocument();
+    const latest = screen.getByRole('region', {name: 'Latest processing runs'});
+    expect(within(latest).getAllByRole('row')).toHaveLength(3);
+    expect(await screen.findByTitle('MANIFEST_PUBLISHED')).toHaveTextContent('Publish source');
   });
 
   it('isolates Layer 2 being off and shows the not-configured state per card', async () => {
@@ -97,10 +99,10 @@ describe('Command Center', () => {
       '/api/management/v1/catalog/manifests': off,
     }));
     renderPage();
-    const attention = await screen.findByRole('region', {name: 'Cần chú ý'});
-    expect(await within(attention).findByText('Layer 2 runtime không khả dụng')).toBeInTheDocument();
+    const attention = await screen.findByRole('region', {name: 'Needs attention'});
+    expect(await within(attention).findByText('Data processing is unavailable')).toBeInTheDocument();
     expect((await screen.findAllByText('LAYER2_RUNTIME_UNAVAILABLE')).length).toBeGreaterThan(2);
-    expect(await screen.findByText('2 nguồn')).toBeInTheDocument();
+    expect(await screen.findByText('2 active')).toBeInTheDocument();
   });
 
   it('shows the empty attention state when nothing needs action', async () => {
@@ -109,7 +111,7 @@ describe('Command Center', () => {
       '/api/management/v1/layer2/quality-review/review-items': () => json({total: 0, counts: {}, items: []}),
     }));
     renderPage();
-    expect(await screen.findByText('Không có việc cần xử lý')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing needs attention')).toBeInTheDocument();
   });
 });
 

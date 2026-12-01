@@ -71,20 +71,20 @@ export const approvalQueries = {
 };
 
 export const GROUPS = [
-  {key: 'pending', label: 'Chờ duyệt', states: ['READY', 'PENDING_APPROVAL']},
-  {key: 'approved', label: 'Đã duyệt chưa publish', states: ['APPROVED']},
-  {key: 'published', label: 'Đã publish', states: ['PUBLISHED']},
-  {key: 'rejected', label: 'Từ chối', states: ['REJECTED', 'NEEDS_CHANGES', 'EXPIRED', 'SUPERSEDED']},
+  {key: 'pending', label: 'Pending review', states: ['READY', 'PENDING_APPROVAL']},
+  {key: 'approved', label: 'Approved, not published', states: ['APPROVED']},
+  {key: 'published', label: 'Published', states: ['PUBLISHED']},
+  {key: 'rejected', label: 'Rejected', states: ['REJECTED', 'NEEDS_CHANGES', 'EXPIRED', 'SUPERSEDED']},
 ] as const;
 export type GroupKey = (typeof GROUPS)[number]['key'];
 
 export const groupOf = (state: string): GroupKey => GROUPS.find(group => (group.states as readonly string[]).includes(state))?.key ?? 'rejected';
 
 export const STATE_LABEL: Record<string, string> = {
-  READY: 'Sẵn sàng duyệt', PENDING_APPROVAL: 'Chờ duyệt', APPROVED: 'Đã duyệt', PUBLISHED: 'Đã publish', REJECTED: 'Từ chối', NEEDS_CHANGES: 'Cần chỉnh sửa', EXPIRED: 'Hết hạn', SUPERSEDED: 'Đã thay thế',
+  READY: 'Ready for review', PENDING_APPROVAL: 'Pending review', APPROVED: 'Approved', PUBLISHED: 'Published', REJECTED: 'Rejected', NEEDS_CHANGES: 'Changes requested', EXPIRED: 'Expired', SUPERSEDED: 'Superseded',
 };
-export const CHANGE_LABEL: Record<string, string> = {INITIAL: 'INITIAL', NO_CHANGE: 'NO_CHANGE', CONFIG_ONLY: 'CONFIG_ONLY', NON_BREAKING: 'NON_BREAKING', BREAKING: 'BREAKING'};
-export const GATE_LABEL: Record<string, string> = {READY_FOR_REVIEW: 'Sẵn sàng duyệt', REVIEW_REQUIRED: 'Cần phân loại (HITL)', READY_FOR_PUBLICATION: 'Sẵn sàng publish', BUSINESS_OWNER_REQUIRED: 'Thiếu Business owner'};
+export const CHANGE_LABEL: Record<string, string> = {INITIAL: 'First version', NO_CHANGE: 'No changes', CONFIG_ONLY: 'Config changed', NON_BREAKING: 'Non-breaking change', BREAKING: 'Breaking change'};
+export const GATE_LABEL: Record<string, string> = {READY_FOR_REVIEW: 'Ready for review', REVIEW_REQUIRED: 'Needs classification (HITL)', READY_FOR_PUBLICATION: 'Ready to publish', BUSINESS_OWNER_REQUIRED: 'Business owner missing'};
 export const GATE_VARIANT: Record<string, StatusVariant> = {READY_FOR_REVIEW: 'neutral', REVIEW_REQUIRED: 'review', READY_FOR_PUBLICATION: 'success', BUSINESS_OWNER_REQUIRED: 'danger'};
 
 export function groupCounts(items: readonly CandidateSummary[]): Record<GroupKey, number> {
@@ -107,16 +107,16 @@ export interface ConflictInfo {conflict: boolean; message: string}
 
 /** Map a backend error code to an operator-facing Vietnamese message (and whether it is a stale-version conflict). */
 export function describeFailure(code: string, status: number | null): ConflictInfo {
-  if (code === 'M03-STALE-CANDIDATE') return {conflict: true, message: 'Candidate đã thay đổi bởi người khác (decision_version hoặc manifest đã đổi). Tải lại để xem phiên bản mới.'};
+  if (code === 'M03-STALE-CANDIDATE') return {conflict: true, message: 'The candidate was changed by someone else (decision_version or manifest changed). Reload to see the new version.'};
   const known: Record<string, string> = {
-    'M03-ELIGIBILITY-REVIEW-REQUIRED': 'Còn asset NEEDS_REVIEW chưa được phân loại.',
-    'M03-REVIEW-CONFLICT': 'Asset này đã được phân loại trước đó.',
-    'M03-CANDIDATE-NOT-APPROVED': 'Candidate chưa được phê duyệt nên chưa thể publish.',
-    'M03-PUBLICATION-GATE-FAILED': 'Điều kiện publish chưa đạt (discovery chưa thành công).',
-    'M03-BINDING-INVALID': 'Nguồn hoặc cấu hình không còn hiệu lực để publish.',
-    'M03-IDEMPOTENCY-CONFLICT': 'Khóa idempotency trùng với một yêu cầu khác nội dung.',
-    BUSINESS_OWNER_REQUIRED: 'Thiếu Business owner của nguồn — bổ sung owner trước khi publish.',
-    MANAGEMENT_FORBIDDEN: 'Phiên hiện tại không có quyền APPROVER hoặc DATA_STEWARD.',
+    'M03-ELIGIBILITY-REVIEW-REQUIRED': 'Some NEEDS_REVIEW assets are still unclassified.',
+    'M03-REVIEW-CONFLICT': 'This asset was already classified.',
+    'M03-CANDIDATE-NOT-APPROVED': 'The candidate is not approved, so it cannot be published yet.',
+    'M03-PUBLICATION-GATE-FAILED': 'Publish conditions not met (discovery did not succeed).',
+    'M03-BINDING-INVALID': 'The source or configuration is no longer valid for publishing.',
+    'M03-IDEMPOTENCY-CONFLICT': 'Idempotency key collides with a different request.',
+    BUSINESS_OWNER_REQUIRED: 'The source has no Business owner — assign one before publishing.',
+    MANAGEMENT_FORBIDDEN: 'The current session lacks the APPROVER or DATA_STEWARD role.',
   };
-  return {conflict: status === 409 && !known[code], message: known[code] ?? `Backend từ chối yêu cầu (${code}${status ? ` · HTTP ${status}` : ''}).`};
+  return {conflict: status === 409 && !known[code], message: known[code] ?? `Backend rejected the request (${code}${status ? ` · HTTP ${status}` : ''}).`};
 }
