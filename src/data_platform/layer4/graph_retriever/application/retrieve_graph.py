@@ -177,15 +177,19 @@ class RetrieveGraph:
             by_id = {node.stable_id: node for node in nodes}
             if len(by_id) != len(nodes):
                 raise IntegrityError()
+            anchor_id = execution.directive.anchor.stable_id
             converted = []
             for edge in edges:
+                # A neighbour path starts at the anchor whatever the stored edge direction is:
+                # an incoming edge (ticket RAISED_BY customer) is walked in REVERSE.
+                if edge.source_stable_id == anchor_id:
+                    ends = (edge.source_stable_id, edge.target_stable_id)
+                elif edge.target_stable_id == anchor_id:
+                    ends = (edge.target_stable_id, edge.source_stable_id)
+                else:
+                    raise IntegrityError()
                 try:
-                    converted.append(
-                        GraphPath(
-                            (by_id[edge.source_stable_id], by_id[edge.target_stable_id]),
-                            (edge,),
-                        )
-                    )
+                    converted.append(GraphPath((by_id[ends[0]], by_id[ends[1]]), (edge,)))
                 except KeyError as error:
                     raise IntegrityError() from error
             paths = tuple(converted)

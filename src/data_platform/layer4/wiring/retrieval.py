@@ -131,12 +131,20 @@ class StructuredBranch:
             # The source records behind the entity (status, totals, contact): what it IS.
             ({"query_kind": "LIST_ENTITY_RECORDS", "entity_id": entity_id}, ENTITY_RECORDS),
         )
-        results: list[StructuredRetrievalResultV1] = []
-        for query, size in queries:
-            request = self._request(grant, step, binding, query, size, deadline_monotonic)
-            results.append(
-                await asyncio.to_thread(self._facade.execute, request, store_access=access)
+        # The three reads are independent: issued together, the step costs one WAN round trip
+        # to the curated store instead of three (results keep the query order).
+        results: list[StructuredRetrievalResultV1] = list(
+            await asyncio.gather(
+                *(
+                    asyncio.to_thread(
+                        self._facade.execute,
+                        self._request(grant, step, binding, query, size, deadline_monotonic),
+                        store_access=access,
+                    )
+                    for query, size in queries
+                )
             )
+        )
         merged = _merge_structured(step, binding.binding_ref, results)
         grant.results[step.step_id] = merged
         return _outcome(branch, merged, _STRUCTURED_FAILURES)
@@ -206,9 +214,10 @@ class StructuredBranch:
                     "max_limit": 100,
                 },
                 "budget": {
-                    "remaining_deadline_ms": min(
-                        step.timeout_ms, _remaining_ms(deadline_monotonic)
-                    ),
+                    # Steps run one after another under the request deadline (M01 bounds each);
+                    # the planner's per-step share is an estimate, not a cut-off: a slow read
+                    # must not fail the answer while the request still has time.
+                    "remaining_deadline_ms": _remaining_ms(deadline_monotonic),
                     "page_size": size,
                 },
             }

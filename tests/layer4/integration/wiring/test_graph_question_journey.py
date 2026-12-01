@@ -148,3 +148,48 @@ def test_unknown_anchor_never_reads_the_graph() -> None:
 def test_a_graph_lagging_the_head_fails_closed() -> None:
     with pytest.raises(DependencyUnavailable):
         _run(graph=Graph(lagging=True))
+
+
+class IncomingEdgesGraph(Graph):
+    """The anchor is the TARGET of RAISED_BY / MENTIONS: neighbours reached against the edge."""
+
+    def execute(self, request: GraphReadRequestV1) -> GraphReadResultV1:
+        self.requests.append(request)
+        ticket, mention = "ent_" + "e" * 32, "ent_" + "f" * 32
+
+        def edge(relation: str, kind: str, source: str, source_type: str) -> GraphEdgeV1:
+            return GraphEdgeV1(
+                relation_id=f"rel:{kind}",
+                relation_type=relation,
+                relation_version=1,
+                relation_checksum="e" * 64,
+                source_stable_id=source,
+                source_type=source_type,
+                target_stable_id=ENTITY,
+                target_type="CUSTOMER",
+                membership_state="CURRENT",
+                evidence_reference_ids=(f"rel:{kind}",),
+            )
+
+        return GraphReadResultV1(
+            status="READY",
+            nodes=(
+                _node(ENTITY, "CUSTOMER"),
+                _node(ticket, "TICKET_COMPLAINT"),
+                _node(mention, "DOCUMENT_MENTION"),
+            ),
+            edges=(
+                edge("RAISED_BY", "ticket", ticket, "TICKET_COMPLAINT"),
+                edge("MENTIONS", "mention", mention, "DOCUMENT_MENTION"),
+            ),
+        )
+
+
+def test_incoming_relations_are_walked_from_the_anchor() -> None:
+    # A customer with a ticket or a document mention used to fail as an integrity mismatch.
+    response, _ = _run(graph=IncomingEdgesGraph())
+    paths = [item for item in response.results if item.result_type == "PATH"]
+    assert response.status == "ANSWERED", response.warnings
+    assert {item.payload["relation_type"] for item in paths} == {"RAISED_BY", "MENTIONS"}
+    assert {item.payload["traversal_orientation"] for item in paths} == {"REVERSE"}
+    assert all(item.payload["target"]["stable_id"] == ENTITY for item in paths)

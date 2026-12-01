@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -32,11 +33,14 @@ from data_platform.layer4.wiring import build_layer4_dependencies
 
 pytestmark = pytest.mark.integration
 ORG = "thesis-org"
-SCOPE = "run-lineage:01a1e2a0-8335-7d8f-a954-7bd5512ea1ec"
+POLICY_FILE = Path("config/layer4/access-policy.json")
+# A scope the repository policy grants right now (sync_layer4_policy_scopes.py rewrites them).
+SCOPE = json.loads(POLICY_FILE.read_text(encoding="utf-8"))["organizations"][0]["grants"]["scopes"][
+    0
+]
 ENTITY = "ent_d96ceaaa6b33fb070ad743990dde1640"
 MANIFEST, MANIFEST_SHA, RECEIPT_SHA = "manifest-1", "1" * 64, "2" * 64
 ARTIFACT, ARTIFACT_SHA = "artifact-1", "3" * 64
-POLICY_FILE = Path("config/layer4/access-policy.json")
 
 
 def _item(body: dict[str, Any]) -> dict[str, Any]:
@@ -307,3 +311,29 @@ def test_wiring_reports_truthful_capabilities() -> None:
     readiness = wiring.readiness
     assert readiness.dependency_ready("structured") and readiness.dependency_ready("lineage")
     assert not readiness.dependency_ready("semantic") and not readiness.dependency_ready("graph")
+
+
+def test_a_slow_curated_read_is_bounded_by_the_request_deadline_not_the_step_share(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each planned step used to be cut at its static share of the deadline (a few seconds for
+    STRUCTURED over two scopes): one slow WAN read failed the answer as L4_DEADLINE_EXCEEDED
+    after ~15 s although the 30 s request deadline still had time."""
+    from data_platform.layer4.retrieval_planner.domain.budgets import PlanningBudget
+
+    monkeypatch.setattr(
+        PlanningBudget, "allocate", lambda self, modalities: tuple(50 for _ in modalities)
+    )
+    read = Curated.read
+
+    def slow_read(self: Curated, request: CuratedReadRequestV1) -> CuratedReadResponseV1:
+        __import__("time").sleep(0.2)
+        return read(self, request)
+
+    monkeypatch.setattr(Curated, "read", slow_read)
+    response, curated, _ = _run(_query(), "support_agent")
+    assert response.status == "PARTIAL"
+    assert "customer.order_count = 2" in [
+        item.payload.get("statement") for item in response.results
+    ]
+    assert len(curated.requests) >= 3

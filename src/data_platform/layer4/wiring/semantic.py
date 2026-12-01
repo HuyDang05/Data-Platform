@@ -459,9 +459,9 @@ class SemanticBranch:
                 "budget": {
                     "candidate_depth": 20,
                     "top_k": min(text.top_k, step.limits.top_k or 20),
-                    "remaining_deadline_ms": min(
-                        step.timeout_ms,
-                        max(1, int((deadline_monotonic - time.monotonic()) * 1000)),
+                    # The request deadline bounds the step (see StructuredBranch).
+                    "remaining_deadline_ms": max(
+                        1, int((deadline_monotonic - time.monotonic()) * 1000)
                     ),
                     "max_transient_retries": 0,
                     "requested_path": "AUTO",

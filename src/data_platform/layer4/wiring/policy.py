@@ -155,7 +155,35 @@ def _escape(token: str) -> str:
     return token.replace("~", "~0").replace("/", "~1")
 
 
-def _mask_actions(payload: Any, obligations: set[str], pointer: str = "") -> list[Any]:
+def _contact_kind(payload: dict[str, Any], key: str) -> str | None:
+    """EMAIL/PHONE of a typed value: its own ``kind``, or a TEXT value under a contact field name.
+
+    Layer 2 types top-level contact fields, but contact details nested in an object (``/buyer``
+    entries such as ``email``/``phone``) arrive as plain TEXT; the field name still tells.
+    """
+    kind = payload.get("kind")
+    if kind in _MASKED_KINDS:
+        return str(kind)
+    if kind != "TEXT":
+        return None
+    name = key.lstrip("/").rsplit("/", 1)[-1].lower()
+    if name == "email" or name.endswith("_email"):
+        return "EMAIL"
+    if name == "phone" or name.endswith("_phone"):
+        return "PHONE"
+    return None
+
+
+def _hint(payload: dict[str, Any], name: object, key: str) -> str:
+    """Field name of a child: a typed ``value`` is named by its record field (``predicate``)."""
+    if name == "value":
+        return str(payload.get("predicate") or key)
+    return str(name)
+
+
+def _mask_actions(
+    payload: Any, obligations: set[str], pointer: str = "", key: str = ""
+) -> list[Any]:
     """MASK every VALID normalized e-mail/phone value whose obligation the policy imposes.
 
     A rendered ``statement`` beside a masked value repeats it in clear text, so it is masked in
@@ -165,9 +193,9 @@ def _mask_actions(payload: Any, obligations: set[str], pointer: str = "") -> lis
     if isinstance(payload, dict):
         statement = payload.get("statement")
         if isinstance(statement, str) and any(
-            _mask_actions(value, obligations)
-            for key, value in payload.items()
-            if key != "statement"
+            _mask_actions(value, obligations, "", _hint(payload, name, key))
+            for name, value in payload.items()
+            if name != "statement"
         ):
             actions.append(
                 RedactionActionV1(
@@ -178,8 +206,8 @@ def _mask_actions(payload: Any, obligations: set[str], pointer: str = "") -> lis
                     required=True,
                 )
             )
-        kind = payload.get("kind")
-        obligation = _MASKED_KINDS.get(kind) if isinstance(kind, str) else None
+        kind = _contact_kind(payload, key)
+        obligation = _MASKED_KINDS.get(kind) if kind else None
         if obligation in obligations and isinstance(payload.get("value"), str):
             method = "last4-v1" if kind == "PHONE" else "full-mask-v1"
             actions.append(
@@ -192,11 +220,16 @@ def _mask_actions(payload: Any, obligations: set[str], pointer: str = "") -> lis
                 )
             )
             return actions
-        for key, value in payload.items():
-            actions.extend(_mask_actions(value, obligations, f"{pointer}/{_escape(str(key))}"))
+        for name, value in payload.items():
+            # A typed ``value`` is named by its record field (``predicate``), not by "value".
+            actions.extend(
+                _mask_actions(
+                    value, obligations, f"{pointer}/{_escape(str(name))}", _hint(payload, name, key)
+                )
+            )
     elif isinstance(payload, list):
         for index, value in enumerate(payload):
-            actions.extend(_mask_actions(value, obligations, f"{pointer}/{index}"))
+            actions.extend(_mask_actions(value, obligations, f"{pointer}/{index}", key))
     return actions
 
 
