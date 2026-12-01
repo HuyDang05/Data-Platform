@@ -88,7 +88,10 @@ def document_block(
         "summary": next(iter(grouped.get("document.summary", [])), None),
         "artifacts": len(projections),
         "accepted": accepted,
-        "review_required": len(projections) - accepted,
+        # a rejected result is settled: it is not waiting for anyone
+        "review_required": sum(
+            item.get("disposition") == "REVIEW_REQUIRED" for item in projections
+        ),
     }
 
 

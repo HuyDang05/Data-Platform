@@ -271,7 +271,17 @@ def test_run_projection_groups_replay_lineage_without_deleting_history() -> None
     assert runs[1]["is_latest_attempt"] is True
     assert runs[1]["completed_assets"] == 1
     assert runs[1]["failed_assets"] == 0
-    assert runs[1]["module_progress"]["L2-M05"] == {"total": 1, "succeeded": 1}
+    assert runs[1]["module_progress"]["L2-M05"] == {
+        "total": 1,
+        "succeeded": 1,
+        "running": 0,
+        "queued": 0,
+        "failed": 0,
+        "skipped": 0,
+        "manual": 0,
+    }
+    # Every step of the run is counted, not only the first page the console used to read.
+    assert set(runs[1]["module_progress"]) >= {"L2-M04", "L2-M06", "L2-M07", "L2-M08"}
     assert runs[0]["completed_assets"] == 0
     assert runs[0]["failed_assets"] == 1
     assert facade._layer1.source_calls == 1

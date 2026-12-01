@@ -67,6 +67,11 @@ M01_QUEUE = "layer2.processing-workflow.v1"
 #: a small bounded cache so repeated views do not rescan every sealed page.
 NORMALIZED_SUMMARY_CACHE_SIZE = 64
 CONSUME_MANIFEST_TASK = "layer2.m01.consume_manifest"
+#: Modules whose per-run step counts the run projection reports (pipeline diagram, overview).
+PROGRESS_MODULES = ("L2-M02", "L2-M03", "L2-M04", "L2-M05", "L2-M06", "L2-M07", "L2-M08")
+RUNNING_STEP_STATES = frozenset({"RUNNING"})
+QUEUED_STEP_STATES = frozenset({"READY", "DISPATCHED", "RETRY_WAIT"})
+FAILED_STEP_STATES = frozenset({"FAILED", "QUARANTINED", "BLOCKED"})
 
 
 _TERMINAL_STEP_STATES = frozenset(
@@ -3213,6 +3218,31 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
             ),
         )
 
+    @staticmethod
+    def _module_progress(
+        module: str, nodes: dict[str, Any], steps: Sequence[Any]
+    ) -> dict[str, int]:
+        """Step counts of one module over the whole run (the console never pages steps for this).
+
+        ``running`` means a worker executes the step; ``queued`` means it waits for a worker
+        (READY/DISPATCHED/RETRY_WAIT); ``manual`` counts steps opened by a MANUAL gate.
+        """
+        own = [
+            (nodes[step.node_key], step)
+            for step in steps
+            if step.node_key in nodes and nodes[step.node_key].target_module == module
+        ]
+        states = [step.state for _node, step in own]
+        return {
+            "total": sum(node.target_module == module for node in nodes.values()),
+            "succeeded": states.count("SUCCEEDED"),
+            "running": sum(state in RUNNING_STEP_STATES for state in states),
+            "queued": sum(state in QUEUED_STEP_STATES for state in states),
+            "failed": sum(state in FAILED_STEP_STATES for state in states),
+            "skipped": sum(state in {"SKIPPED", "CANCELLED"} for state in states),
+            "manual": sum(node.activation_mode == "MANUAL" for node, _step in own),
+        }
+
     def _run_projection(
         self,
         organization_id: str,
@@ -3260,16 +3290,7 @@ class Layer2ManagementFacade(ChunkingEmbeddingViews, QualityReviewViews):
         )
         step_by_node = {step.node_key: step for step in steps}
         module_progress = {
-            module: {
-                "total": sum(node.target_module == module for node in nodes.values()),
-                "succeeded": sum(
-                    step.state == "SUCCEEDED"
-                    and nodes.get(step.node_key) is not None
-                    and nodes[step.node_key].target_module == module
-                    for step in steps
-                ),
-            }
-            for module in ("L2-M02", "L2-M03", "L2-M04", "L2-M05")
+            module: self._module_progress(module, nodes, steps) for module in PROGRESS_MODULES
         }
         terminal_failure_states = {"FAILED", "QUARANTINED", "BLOCKED", "CANCELLED"}
         final_states: list[str] = []

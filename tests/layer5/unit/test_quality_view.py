@@ -9,7 +9,10 @@ from uuid import UUID
 import pytest
 
 from data_platform.layer5.management_gateway.application import GatewayUnavailable
-from data_platform.layer5.management_gateway.quality_view import QualityReviewViews
+from data_platform.layer5.management_gateway.quality_view import (
+    QualityReviewViews,
+    _unpublished_decisions,
+)
 
 
 def _node(key: str, module: str, mode: str = "MANUAL") -> Any:
@@ -221,3 +224,34 @@ def test_review_detail_shows_value_provenance_and_evidence_text() -> None:
     with pytest.raises(GatewayUnavailable) as missing:
         views.quality_review_detail("org", "missing")
     assert missing.value.code == "L2-M08-REQUIREMENT-NOT-FOUND"
+
+
+def _decided(
+    root: str, at: str, action: str = "APPROVE", effect: str = "APPLIED"
+) -> dict[str, Any]:
+    return {"root_run_id": root, "decided_at": at, "action": action, "effect_state": effect}
+
+
+def test_unpublished_decisions_are_those_made_after_the_last_evaluation_started() -> None:
+    queries = SimpleNamespace(
+        reports=lambda org: [
+            {"root_run_id": "a", "run_id": "r2", "evaluated_at": "2026-11-30T10:10:00+00:00"},
+            {"root_run_id": "a", "run_id": "r1", "evaluated_at": "2026-11-30T08:00:00+00:00"},
+        ],
+        progress=lambda org, run_id: {
+            "state": "SUCCEEDED",
+            "started_at": "2026-11-30T10:00:00+00:00",
+        },
+    )
+    rows = [
+        _decided("a", "2026-11-30T09:00:00+00:00"),  # read by the run: published
+        _decided("a", "2026-11-30T10:05:00+00:00"),  # made while it was running
+        _decided("a", "2026-11-30T11:00:00+00:00", "REJECT"),
+        _decided("a", "2026-11-30T11:01:00+00:00", effect="PENDING"),
+        _decided("a", "2026-11-30T11:02:00+00:00", effect="FAILED"),
+        {"root_run_id": "a", "action": None},
+    ]
+    assert _unpublished_decisions(queries, "org", rows) == [
+        {"root_run_id": "a", "approved": 1, "rejected": 1, "applying": 1, "failed": 1}
+    ]
+    assert _unpublished_decisions(queries, "org", rows[:1]) == []

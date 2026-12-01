@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -29,6 +30,29 @@ class AcceptedCommand(StrictModel):
     status: Literal["QUEUED"] = "QUEUED"
 
 
+class Layer3SyncStoreView(StrictModel):
+    store_module: Literal["L3-M01", "L3-M02", "L3-M03"]
+    total: int = Field(ge=0)
+    verified: int = Field(ge=0)
+    pending: int = Field(ge=0)
+    failed: int = Field(ge=0)
+
+
+class Layer3SyncJobView(StrictModel):
+    """One manifest version being (or already) materialized by Layer 3."""
+
+    job_id: str
+    scope_key: str
+    manifest_id: str
+    manifest_version: int = Field(ge=1)
+    state: str
+    phase: str | None = None
+    planned_entry_count: int = Field(ge=0)
+    stores: tuple[Layer3SyncStoreView, ...] = ()
+    created_at: datetime
+    updated_at: datetime
+
+
 class Layer3StatusView(StrictModel):
     capability: Literal[
         "NOT_CONFIGURED", "NOT_MIGRATED", "WAITING_FOR_DEPENDENCY", "DEGRADED", "AVAILABLE"
@@ -40,6 +64,7 @@ class Layer3StatusView(StrictModel):
     publish_to_current_lag_ms: int | None = Field(default=None, ge=0)
     store_health: dict[str, Literal["NOT_CONFIGURED", "UP", "DEGRADED", "DOWN"]]
     safe_error_codes: tuple[str, ...] = ()
+    jobs: tuple[Layer3SyncJobView, ...] = ()
 
 
 class Layer3ResyncRequest(StrictModel):

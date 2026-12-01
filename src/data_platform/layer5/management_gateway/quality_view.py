@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import suppress
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -55,6 +56,56 @@ def _value_extras(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         return {}
     return {key: item for key, item in value.items() if key not in {"value", "processors"}}
+
+
+def _unpublished_decisions(
+    queries: Any, organization_id: str, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Review decisions no M08 evaluation of their lineage has read yet.
+
+    A decision is published only by an M08 run that *started* after it (the run
+    reads review results early and stamps ``evaluated_at`` at the end).
+    """
+    decided = [row for row in rows if row.get("action") and row.get("decided_at")]
+    if not decided:
+        return []
+    latest: dict[str, dict[str, Any]] = {}
+    for report in queries.reports(organization_id):  # newest first
+        latest.setdefault(str(report.get("root_run_id")), report)
+    read_progress = getattr(queries, "progress", None)
+    result: list[dict[str, Any]] = []
+    for root in sorted({str(row.get("root_run_id")) for row in decided}):
+        report = latest.get(root)
+        cutoff = None
+        if report is not None:
+            cutoff = datetime.fromisoformat(str(report["evaluated_at"]))
+            progress = (
+                None
+                if read_progress is None
+                else read_progress(organization_id, str(report.get("run_id")))
+            )
+            if progress and progress.get("state") == "SUCCEEDED" and progress.get("started_at"):
+                cutoff = min(cutoff, datetime.fromisoformat(str(progress["started_at"])))
+        fresh = [
+            row
+            for row in decided
+            if str(row.get("root_run_id")) == root
+            and (cutoff is None or datetime.fromisoformat(str(row["decided_at"])) >= cutoff)
+        ]
+        if not fresh:
+            continue
+        applied = [row for row in fresh if row.get("effect_state") == "APPLIED"]
+        failed = sum(row.get("effect_state") == "FAILED" for row in fresh)
+        result.append(
+            {
+                "root_run_id": root,
+                "approved": sum(row.get("action") == "APPROVE" for row in applied),
+                "rejected": sum(row.get("action") == "REJECT" for row in applied),
+                "applying": len(fresh) - len(applied) - failed,
+                "failed": failed,
+            }
+        )
+    return result
 
 
 class QualityReviewViews:
@@ -456,6 +507,7 @@ class QualityReviewViews:
             "total": len(selected),
             "counts": dict(counts),
             "effects": dict(effects),
+            "unpublished": _unpublished_decisions(runtime.queries, organization_id, rows),
             "items": [
                 {
                     key: item.get(key)
