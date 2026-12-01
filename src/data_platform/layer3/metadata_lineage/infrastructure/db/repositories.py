@@ -18,8 +18,10 @@ from ...domain.manifests import (
 )
 from ...domain.membership import MaterializedHead
 from ...domain.receipts import MaterializationReceipt
+from ...domain.routing import PENDING_ROUTE_STATES, STORE_MODULES, RouteState
 from ...public.v1.lineage import LineageEdgeV1, LineageNodeV1
 from ...public.v1.resync import ResyncCommandV1
+from ...public.v1.status import SyncJobProgressV1, SyncStoreProgressV1
 from .cursors import CursorPayload, SignedCursorCodec
 from .lineage_nodes import lineage_node_type, read_lineage_nodes
 from .models import (
@@ -32,6 +34,7 @@ from .models import (
     OMISSIONS,
     RECEIPTS,
     RESYNC_REQUESTS,
+    ROUTES,
     STORE_RESULTS,
 )
 
@@ -507,6 +510,68 @@ class SqlCatalogRepository:
             int(rows.get("FAILED_INTEGRITY", 0)),
         )
 
+    def sync_progress(self, organization_id: str, limit: int) -> tuple[SyncJobProgressV1, ...]:
+        """The most recent sync jobs with route counts per store (two bounded queries)."""
+        jobs = (
+            self._session.execute(
+                select(
+                    JOBS.c.job_id,
+                    JOBS.c.manifest_id,
+                    JOBS.c.manifest_version,
+                    JOBS.c.state,
+                    JOBS.c.phase,
+                    JOBS.c.planned_entry_count,
+                    JOBS.c.created_at,
+                    JOBS.c.updated_at,
+                    MANIFESTS.c.scope_key,
+                )
+                .select_from(
+                    JOBS.outerjoin(
+                        MANIFESTS,
+                        and_(
+                            MANIFESTS.c.organization_id == JOBS.c.organization_id,
+                            MANIFESTS.c.manifest_id == JOBS.c.manifest_id,
+                            MANIFESTS.c.manifest_version == JOBS.c.manifest_version,
+                            MANIFESTS.c.manifest_checksum == JOBS.c.manifest_checksum,
+                        ),
+                    )
+                )
+                .where(JOBS.c.organization_id == organization_id)
+                .order_by(JOBS.c.updated_at.desc(), JOBS.c.job_id)
+                .limit(limit)
+            )
+            .mappings()
+            .all()
+        )
+        if not jobs:
+            return ()
+        counts: dict[str, dict[str, dict[str, int]]] = {}
+        for job_id, store, state, count in self._session.execute(
+            select(ROUTES.c.job_id, ROUTES.c.store_module, ROUTES.c.state, func.count())
+            .where(ROUTES.c.job_id.in_([row["job_id"] for row in jobs]))
+            .group_by(ROUTES.c.job_id, ROUTES.c.store_module, ROUTES.c.state)
+        ).all():
+            counts.setdefault(str(job_id), {}).setdefault(str(store), {})[str(state)] = int(count)
+        return tuple(
+            SyncJobProgressV1(
+                job_id=row["job_id"],
+                scope_key=row["scope_key"] or "",
+                manifest_id=row["manifest_id"],
+                manifest_version=row["manifest_version"],
+                state=row["state"],
+                phase=row["phase"],
+                planned_entry_count=row["planned_entry_count"] or 0,
+                stores=tuple(
+                    _store_progress(store, states)
+                    for store, states in sorted(counts.get(row["job_id"], {}).items())
+                    if store in STORE_MODULES
+                ),
+                created_at=_aware(row["created_at"]),
+                updated_at=_aware(row["updated_at"]),
+            )
+            for row in jobs
+        )
+
     def lineage_page(
         self, organization_id: str, anchor_id: str, direction: str, limit: int, cursor: str | None
     ) -> tuple[tuple[LineageNodeV1, ...], tuple[LineageEdgeV1, ...], str | None]:
@@ -557,6 +622,27 @@ class SqlCatalogRepository:
                 CursorPayload(organization_id, "LINEAGE", str(page[-1]["edge_id"]))
             )
         return read_lineage_nodes(self._session, organization_id, edges), edges, next_cursor
+
+
+_PENDING_ROUTES = frozenset(state.value for state in PENDING_ROUTE_STATES)
+_FAILED_ROUTES = frozenset({RouteState.FAILED_RETRYABLE.value, RouteState.FAILED_INTEGRITY.value})
+
+
+def _store_progress(store: str, states: dict[str, int]) -> SyncStoreProgressV1:
+    return SyncStoreProgressV1.model_validate(
+        {
+            "store_module": store,
+            "total": sum(states.values()),
+            "verified": states.get(RouteState.VERIFIED.value, 0),
+            "pending": sum(count for state, count in states.items() if state in _PENDING_ROUTES),
+            "failed": sum(count for state, count in states.items() if state in _FAILED_ROUTES),
+        }
+    )
+
+
+def _aware(value: datetime) -> datetime:
+    """SQLite returns naive timestamps; the catalog stores UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 __all__ = ["SqlCatalogRepository"]

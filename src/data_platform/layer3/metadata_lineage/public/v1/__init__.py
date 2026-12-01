@@ -19,7 +19,7 @@ from .route import (
     RouteResultV1,
     chain_route_root,
 )
-from .status import StatusQueryV1, StatusResultV1
+from .status import StatusQueryV1, StatusResultV1, SyncJobProgressV1, SyncStoreProgressV1
 from .visibility import (
     StoreProjectionV1,
     StoreVisibilityOutcomeV1,
@@ -55,5 +55,7 @@ __all__ = [
     "StoreVisibilityOutcomeV1",
     "StoreVisibilityRequestV1",
     "StoreVisibilityV1",
+    "SyncJobProgressV1",
+    "SyncStoreProgressV1",
     "chain_route_root",
 ]

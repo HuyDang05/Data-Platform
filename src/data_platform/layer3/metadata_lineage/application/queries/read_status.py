@@ -2,7 +2,7 @@ from typing import Literal
 
 from ...ports.audit import Authorizer, require_authorized
 from ...ports.persistence import CatalogRepository
-from ...public.v1.status import StatusQueryV1, StatusResultV1
+from ...public.v1.status import MAX_SYNC_JOBS, StatusQueryV1, StatusResultV1
 
 
 class ReadStatus:
@@ -33,6 +33,7 @@ class ReadStatus:
             "READ_STATUS",
         )
         queued, retryable, integrity = self._repository.operational_counts(request.organization_id)
+        jobs = self._repository.sync_progress(request.organization_id, MAX_SYNC_JOBS)
         return StatusResultV1(
             organization_id=request.organization_id,
             correlation_id=request.correlation_id,
@@ -41,6 +42,7 @@ class ReadStatus:
             retryable_jobs=retryable,
             integrity_failures=integrity,
             store_health=self._store_health,
+            jobs=jobs,
         )
 
 
