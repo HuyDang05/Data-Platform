@@ -33,11 +33,11 @@ export function pinsFor(catalog: Catalog | undefined, scopes: string[]): {pins: 
 
 /** Validation the form can do before sending; the server stays authoritative. */
 export function validateForm(form: QueryForm, missingPins: string[]): string | null {
-  if (!form.purpose) return 'Chọn purpose trước khi chạy truy vấn.';
-  if (form.scopes.length === 0) return 'Chọn ít nhất một scope_keys (tối đa 16).';
-  if (isStructured(form.mode) ? !form.identifier.trim() : !form.text.trim()) return isStructured(form.mode) ? 'Nhập identifier cho truy vấn STRUCTURED.' : 'Nhập text_query.';
-  if (form.filters.some(row => !row.field.trim() || !row.value.trim())) return 'Mỗi bộ lọc cần cả field và value (hoặc xóa dòng trống).';
-  if (form.pinned && missingPins.length) return `Chưa có manifest Layer 3 để ghim cho: ${missingPins.join(', ')}. Dùng snapshot CURRENT.`;
+  if (!form.purpose) return 'Select a purpose before running the query.';
+  if (form.scopes.length === 0) return 'Select at least one scope (max 16).';
+  if (isStructured(form.mode) ? !form.identifier.trim() : !form.text.trim()) return isStructured(form.mode) ? 'Enter an identifier for a STRUCTURED query.' : 'Enter a question.';
+  if (form.filters.some(row => !row.field.trim() || !row.value.trim())) return 'Each filter needs both field and value (or remove empty rows).';
+  if (form.pinned && missingPins.length) return `No knowledge store manifest to pin for: ${missingPins.join(', ')}. Using the CURRENT snapshot.`;
   return null;
 }
 
@@ -79,30 +79,30 @@ export const STATUS_TONE: Record<string, {tone: string; icon: 'check' | 'tri' | 
   INSUFFICIENT_EVIDENCE: {tone: 'review', icon: 'scan', label: 'INSUFFICIENT_EVIDENCE'}, NEEDS_DISAMBIGUATION: {tone: 'review', icon: 'search', label: 'NEEDS_DISAMBIGUATION'},
 };
 export const STATUS_NOTE: Record<string, string> = {
-  PARTIAL: 'Layer 4 trả lời được nhưng có phần chưa đầy đủ (xem ghi chú bên dưới). Mọi kết quả hiển thị vẫn có bằng chứng kiểm được.', NO_MATCH: 'Không có bản ghi khớp truy vấn trong snapshot đã gắn.',
-  INSUFFICIENT_EVIDENCE: 'Có ứng viên nhưng chưa đủ bằng chứng để trả lời.', NEEDS_DISAMBIGUATION: 'Truy vấn khớp nhiều đối tượng; hãy thu hẹp identifier hoặc bộ lọc.',
+  PARTIAL: 'The query was answered but parts are incomplete (see notes below). Every displayed result still carries verifiable evidence.', NO_MATCH: 'No records match the query in the bound snapshot.',
+  INSUFFICIENT_EVIDENCE: 'Candidates found, but not enough evidence to answer.', NEEDS_DISAMBIGUATION: 'The query matches multiple objects; narrow the identifier or filters.',
 };
 
 export interface ErrorDef {title: string; tone: string; icon: 'lock' | 'alert' | 'gauge' | 'history' | 'refresh' | 'db'; hint: string; action: string}
 export const ERRORS: Record<string, ErrorDef> = {
-  L4_AUTH_REQUIRED: {title: 'Cần xác thực', tone: 'warning', icon: 'lock', hint: 'Phiên không có danh tính hợp lệ. Kiểm tra X-Principal-ID/X-Roles trong Thiết lập hoặc đăng nhập lại.', action: 'Thử lại'},
-  L4_ACCESS_DENIED: {title: 'Policy từ chối truy cập', tone: 'danger', icon: 'lock', hint: 'Policy của tổ chức không cho phép purpose, chế độ hoặc scope này. Đổi purpose hoặc nhờ quản trị viên xem lại policy.', action: 'Đổi purpose rồi thử lại'},
-  L4_POLICY_UNAVAILABLE: {title: 'Policy chưa sẵn sàng', tone: 'danger', icon: 'lock', hint: 'Không đọc được policy truy cập đang hiệu lực. Mở Trung tâm chính sách để kiểm tra.', action: 'Thử lại'},
-  L4_INVALID_REQUEST: {title: 'Yêu cầu không hợp lệ', tone: 'danger', icon: 'alert', hint: 'Một trường vượt giới hạn hoặc sai định dạng (identifier, bộ lọc, scope). Sửa rồi gửi lại.', action: 'Sửa và gửi lại'},
-  L4_BUDGET_EXCEEDED: {title: 'Vượt ngân sách truy vấn', tone: 'warning', icon: 'gauge', hint: 'top_k × page_size vượt ngân sách cho purpose này. Giảm top_k hoặc page_size, thu hẹp scope_keys.', action: 'Giảm top_k rồi thử lại'},
-  L4_RATE_LIMITED: {title: 'Gửi quá nhanh', tone: 'warning', icon: 'history', hint: 'Đã vượt giới hạn truy vấn. Chờ theo Retry-After rồi gửi lại.', action: 'Thử lại sau'},
-  L4_SNAPSHOT_UNAVAILABLE: {title: 'Snapshot chưa sẵn sàng', tone: 'warning', icon: 'refresh', hint: 'Manifest được ghim hoặc manifest hiện hành chưa có receipt từ Layer 3. Kiểm tra Đồng bộ Layer 3 hoặc chọn snapshot CURRENT.', action: 'Thử lại'},
-  L4_SNAPSHOT_REVOKED: {title: 'Snapshot đã bị thu hồi', tone: 'danger', icon: 'refresh', hint: 'Manifest đã ghim không còn hiệu lực. Chọn snapshot CURRENT hoặc ghim lại.', action: 'Dùng CURRENT'},
-  L4_PIN_STALE: {title: 'Manifest ghim đã cũ', tone: 'warning', icon: 'refresh', hint: 'Scope đã có manifest mới hơn manifest được ghim. Ghim lại từ catalog.', action: 'Thử lại'},
-  L4_CURSOR_INVALID: {title: 'Con trỏ trang không hợp lệ', tone: 'warning', icon: 'alert', hint: 'next_cursor đã hết hạn hoặc không khớp truy vấn. Chạy lại từ trang đầu.', action: 'Chạy lại'},
-  L4_FILTER_UNSUPPORTED: {title: 'Bộ lọc không được hỗ trợ', tone: 'warning', icon: 'alert', hint: 'Một field hoặc toán tử không dùng được với chế độ này. Bỏ bộ lọc đó.', action: 'Sửa và gửi lại'},
-  L4_STORE_UNAVAILABLE: {title: 'Store tạm thời không khả dụng', tone: 'danger', icon: 'db', hint: 'Một store cần cho truy vấn (vector hoặc graph) đang DOWN hoặc chưa cấu hình. Thử chế độ khác hoặc xem Sức khỏe hệ thống.', action: 'Thử lại'},
-  L4_EVIDENCE_GAP: {title: 'Thiếu bằng chứng', tone: 'warning', icon: 'alert', hint: 'Kết quả không thể gắn bằng chứng nên bị chặn. Báo bộ phận dữ liệu kèm correlation_id.', action: 'Thử lại'},
-  L4_AUDIT_UNAVAILABLE: {title: 'Không ghi được audit', tone: 'danger', icon: 'alert', hint: 'Truy vấn bị chặn vì không ghi được nhật ký audit.', action: 'Thử lại'},
-  L4_DEADLINE_EXCEEDED: {title: `Quá thời hạn ${DEADLINE_SECONDS} giây`, tone: 'danger', icon: 'history', hint: `Truy vấn không hoàn tất trong ${DEADLINE_SECONDS} giây. Thu hẹp scope hoặc bộ lọc, giảm top_k rồi thử lại.`, action: 'Thu hẹp và thử lại'},
-  L4_INTERNAL_ERROR: {title: 'Lỗi nội bộ Layer 4', tone: 'danger', icon: 'alert', hint: 'Layer 4 gặp lỗi không dự kiến. Gửi correlation_id cho người vận hành.', action: 'Thử lại'},
+  L4_AUTH_REQUIRED: {title: 'Authentication required', tone: 'warning', icon: 'lock', hint: 'The session has no valid identity. Check X-Principal-ID/X-Roles in Settings or sign in again.', action: 'Retry'},
+  L4_ACCESS_DENIED: {title: 'Access denied by policy', tone: 'danger', icon: 'lock', hint: 'The organization policy does not allow this purpose, mode or scope. Change the purpose or ask an administrator to review the policy.', action: 'Change purpose and retry'},
+  L4_POLICY_UNAVAILABLE: {title: 'Policy not ready', tone: 'danger', icon: 'lock', hint: 'Cannot read the active access policy. Open Policies to check.', action: 'Retry'},
+  L4_INVALID_REQUEST: {title: 'Invalid request', tone: 'danger', icon: 'alert', hint: 'A field exceeds its limit or is malformed (identifier, filters, scopes). Fix it and resubmit.', action: 'Fix and resubmit'},
+  L4_BUDGET_EXCEEDED: {title: 'Query budget exceeded', tone: 'warning', icon: 'gauge', hint: 'top_k × page_size exceeds the budget for this purpose. Reduce top_k or page_size, or narrow the scopes.', action: 'Reduce top_k and retry'},
+  L4_RATE_LIMITED: {title: 'Too many requests', tone: 'warning', icon: 'history', hint: 'Query rate limit exceeded. Wait for Retry-After and resubmit.', action: 'Retry later'},
+  L4_SNAPSHOT_UNAVAILABLE: {title: 'Snapshot not ready', tone: 'warning', icon: 'refresh', hint: 'The pinned or current manifest has no receipt from the knowledge store yet. Check Knowledge Store Sync or use the CURRENT snapshot.', action: 'Retry'},
+  L4_SNAPSHOT_REVOKED: {title: 'Snapshot revoked', tone: 'danger', icon: 'refresh', hint: 'The pinned manifest is no longer valid. Use the CURRENT snapshot or pin again.', action: 'Use CURRENT'},
+  L4_PIN_STALE: {title: 'Pinned manifest is stale', tone: 'warning', icon: 'refresh', hint: 'A newer manifest exists for this scope. Re-pin from the catalog.', action: 'Retry'},
+  L4_CURSOR_INVALID: {title: 'Invalid page cursor', tone: 'warning', icon: 'alert', hint: 'next_cursor expired or does not match the query. Rerun from the first page.', action: 'Rerun'},
+  L4_FILTER_UNSUPPORTED: {title: 'Unsupported filter', tone: 'warning', icon: 'alert', hint: 'A field or operator is not supported in this mode. Remove that filter.', action: 'Fix and resubmit'},
+  L4_STORE_UNAVAILABLE: {title: 'Store temporarily unavailable', tone: 'danger', icon: 'db', hint: 'A store required for this query (vector or graph) is DOWN or not configured. Try another mode or check System Health.', action: 'Retry'},
+  L4_EVIDENCE_GAP: {title: 'Insufficient evidence', tone: 'warning', icon: 'alert', hint: 'Results could not be bound to evidence and were blocked. Report to the data team with the correlation_id.', action: 'Retry'},
+  L4_AUDIT_UNAVAILABLE: {title: 'Audit write failed', tone: 'danger', icon: 'alert', hint: 'The query was blocked because the audit log could not be written.', action: 'Retry'},
+  L4_DEADLINE_EXCEEDED: {title: `Timed out after ${DEADLINE_SECONDS} seconds`, tone: 'danger', icon: 'history', hint: `The query did not complete within ${DEADLINE_SECONDS} seconds. Narrow the scopes or filters, reduce top_k and retry.`, action: 'Narrow and retry'},
+  L4_INTERNAL_ERROR: {title: 'Knowledge query internal error', tone: 'danger', icon: 'alert', hint: 'Knowledge query hit an unexpected error. Send the correlation_id to an operator.', action: 'Retry'},
 };
-export const errorDef = (code: string): ErrorDef => ERRORS[code] ?? {title: 'Truy vấn thất bại', tone: 'danger', icon: 'alert', hint: 'Layer 4 trả lỗi chưa có mô tả; xem mã bên dưới và Audit.', action: 'Thử lại'};
+export const errorDef = (code: string): ErrorDef => ERRORS[code] ?? {title: 'Query failed', tone: 'danger', icon: 'alert', hint: 'Knowledge query returned an undescribed error; see the code below and the audit log.', action: 'Retry'};
 
 export const RESULT_ICON: Record<string, 'clip' | 'file' | 'merge'> = {FACT: 'clip', CHUNK: 'file', PATH: 'merge'};
 export const payloadText = (value: unknown): string => (typeof value === 'string' ? value : value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value));
@@ -118,4 +118,4 @@ export const locatorText = (type: string, locator: Record<string, unknown>): str
 export const longText = (payload: Record<string, unknown>) => (typeof payload.text === 'string' ? payload.text : null);
 
 export interface HistoryItem {mode: QueryMode; q: string; status: string}
-export const seconds = (ms: number) => (ms / 1000).toFixed(1).replace('.', ',');
+export const seconds = (ms: number) => (ms / 1000).toFixed(1);

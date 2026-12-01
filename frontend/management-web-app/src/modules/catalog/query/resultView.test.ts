@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {responseSchema} from './queryModel';
-import {fieldLabel, formatValue, groupResults, maskedByResult, profile, shortLabels, sourceCoverage, summary, warningText} from './resultView';
+import {fieldLabel, formatValue, groupResults, maskedByResult, nodeText, pathTitle, shortLabels, sourceCoverage, summary, warningText} from './resultView';
 
 const fact = (id: string, subject: string, predicate: string, value: unknown, extra: Record<string, unknown> = {}) => ({
   result_id: id, result_type: 'FACT', scope_key: 's1', payload: {subject_id: subject, predicate, statement: `${predicate} = x`, value, claim_kind: 'STRUCTURED_FIELD', lineage_completeness: 'MISSING', ...extra}, evidence_ids: ['ev-a'], citation_ids: [],
@@ -10,20 +10,20 @@ describe('knowledge result view', () => {
   it('formats typed values from the composer', () => {
     expect(formatValue({kind: 'TEXT', value: 'Lan Vũ'})).toBe('Lan Vũ');
     expect(formatValue({kind: 'ENUM', value: 'ACTIVE', currency: null, unit: null, items: null, entries: null})).toBe('ACTIVE');
-    expect(formatValue({kind: 'OBJECT', value: null, entries: {district: {kind: 'TEXT', value: 'Quận 3'}, province: {kind: 'TEXT', value: 'TP HCM'}}})).toBe('Quận/huyện: Quận 3 · Tỉnh/thành: TP HCM');
-    expect(formatValue({kind: 'MONEY', value: 125000, currency: 'VND'})).toBe('125.000 VND');
+    expect(formatValue({kind: 'OBJECT', value: null, entries: {district: {kind: 'TEXT', value: 'Quận 3'}, province: {kind: 'TEXT', value: 'TP HCM'}}})).toBe('District: Quận 3 · Province: TP HCM');
+    expect(formatValue({kind: 'MONEY', value: 125000, currency: 'VND'})).toBe('125,000 VND');
     expect(formatValue(2)).toBe('2');
     expect(formatValue(null)).toBe('—');
-    expect(formatValue(true)).toBe('Có');
+    expect(formatValue(true)).toBe('Yes');
   });
 
   it('labels fields and explains warnings', () => {
-    expect(fieldLabel('/full_name')).toBe('Họ tên');
-    expect(fieldLabel('customer.order_count')).toBe('Số đơn hàng');
-    expect(fieldLabel('/address/district')).toBe('Quận/huyện');
+    expect(fieldLabel('/full_name')).toBe('Full name');
+    expect(fieldLabel('customer.order_count')).toBe('Order count');
+    expect(fieldLabel('/address/district')).toBe('District');
     expect(fieldLabel('/loyalty_points')).toBe('Loyalty points');
-    expect(warningText('L4_M07_LINEAGE_INCOMPLETE')).toMatch(/nguồn gốc/);
-    expect(warningText('SOMETHING_NEW')).toMatch(/Cảnh báo/);
+    expect(warningText('L4_M07_LINEAGE_INCOMPLETE')).toMatch(/trace back/);
+    expect(warningText('SOMETHING_NEW')).toMatch(/Warning/);
   });
 
   it('groups results by subject, names a record by its name field and maps masking and evidence labels', () => {
@@ -39,9 +39,10 @@ describe('knowledge result view', () => {
       masked_fields: ['/results/1/payload/value', '/results/1/payload/statement', '/not/a/result'],
     });
     const groups = groupResults(response);
-    expect(groups.map(group => [group.kind, group.title, group.rows.length])).toEqual([['record', 'Lan Vũ', 2], ['entity', 'Thực thể đã hợp nhất', 1], ['path', 'Quan hệ trong đồ thị', 1]]);
-    expect(groups[0]!.rows[1]!.masked).toEqual(['value', 'statement']);
-    expect(groups[2]!.rows[0]!.value).toBe('CUSTOMER ent_1 → ORDER ent_2');
+    // Paths answer a relationship question: they come first, summarized by what the anchor links to.
+    expect(groups.map(group => [group.kind, group.title, group.rows.length])).toEqual([['path', 'Linked to 1 order', 1], ['record', 'Lan Vũ', 2], ['entity', 'Resolved entity', 1]]);
+    expect(groups[0]!.rows[0]).toMatchObject({label: 'Placed', value: 'Customer ent_1 → Order ent_2'});
+    expect(groups[1]!.rows[1]!.masked).toEqual(['value', 'statement']);
     expect([...maskedByResult(response.masked_fields).keys()]).toEqual([1]);
     const view = summary(response);
     expect([view.fields, view.facts, view.paths, view.lineageGaps]).toEqual([2, 1, 1, 3]);
@@ -50,7 +51,7 @@ describe('knowledge result view', () => {
     expect(labels.usedBy.get('ev-a')).toEqual([1, 2, 3]);
   });
 
-  it('builds a profile card, folds technical fields and reports which sources answered', () => {
+  it('folds technical fields and reports which sources answered', () => {
     const response = responseSchema.parse({
       status: 'PARTIAL',
       snapshot_bindings: [
@@ -69,13 +70,19 @@ describe('knowledge result view', () => {
     });
     const groups = groupResults(response);
     expect(groups[1]!.rows.filter(row => row.technical).map(row => row.label)).toEqual(['Schema version']);
-    const card = profile(groups, 'CUSTOMER')!;
-    expect(card.heading).toBe('Tóm tắt khách hàng');
-    expect(card.name).toBe('Lan Vũ');
-    expect(card.items.map(item => [item.label, item.value, item.masked, item.derived])).toEqual([
-      ['Mã khách hàng', 'QH-CUST-003399', false, false], ['Trạng thái', 'ACTIVE', false, false], ['Điện thoại', '***3398', true, false], ['Số đơn hàng', '2', false, true],
-    ]);
     expect(sourceCoverage(response)).toEqual({searched: ['s1', 's2'], answered: ['s1']});
-    expect(profile([], 'CUSTOMER')).toBeNull();
+  });
+
+  it('names path endpoints by their business code and counts what the anchor links to', () => {
+    const customer = {stable_id: 'ent_c', entity_type: 'CUSTOMER', label: 'QH-CUST-003399'};
+    const paths = [
+      {relation_type: 'PLACED', source: customer, target: {stable_id: 'ent_o1', entity_type: 'ORDER', label: 'QH-ORD-0006657'}},
+      {relation_type: 'PLACED', source: customer, target: {stable_id: 'ent_o2', entity_type: 'ORDER'}},
+      {relation_type: 'RAISED_BY', source: {stable_id: 'ent_t1', entity_type: 'TICKET_COMPLAINT', label: 'QH-TKT-0000775'}, target: customer},
+    ];
+    expect(pathTitle(paths)).toBe('Linked to 2 orders · 1 ticket');
+    expect(nodeText(paths[0]!.target)).toBe('Order QH-ORD-0006657');
+    expect(nodeText(paths[1]!.target)).toBe('Order ent_o2');
+    expect(pathTitle([])).toBe('Graph relations');
   });
 });

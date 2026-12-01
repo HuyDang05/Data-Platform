@@ -11,16 +11,22 @@ import type {KnowledgeResponse} from './queryModel';
 type Result = KnowledgeResponse['results'][number];
 
 export const FIELD_LABEL: Record<string, string> = {
-  full_name: 'Họ tên', name: 'Tên', display_name: 'Tên hiển thị', phone: 'Điện thoại', email: 'Email', status: 'Trạng thái',
-  address: 'Địa chỉ', customer_code: 'Mã khách hàng', customer_id: 'Mã khách hàng', code: 'Mã', order_code: 'Mã đơn hàng',
-  order_id: 'Mã đơn hàng', ticket_code: 'Mã ticket', ticket_id: 'Mã ticket', created_at: 'Ngày tạo', updated_at: 'Cập nhật',
-  segment: 'Phân khúc', tier: 'Hạng', channel: 'Kênh', gender: 'Giới tính', birth_date: 'Ngày sinh', city: 'Thành phố',
-  total_amount: 'Tổng tiền', amount: 'Số tiền', currency: 'Tiền tệ', subject: 'Chủ đề', priority: 'Mức ưu tiên',
-  category: 'Phân loại', description: 'Mô tả', placed_at: 'Ngày đặt', opened_at: 'Ngày mở', closed_at: 'Ngày đóng',
-  district: 'Quận/huyện', province: 'Tỉnh/thành', region_label: 'Vùng', street: 'Đường',
-  'customer.order_count': 'Số đơn hàng', 'customer.ticket_count': 'Số khiếu nại / ticket',
-  'customer.document_mention_count': 'Số lần được nhắc trong tài liệu', 'ticket.first_response_minutes': 'Thời gian phản hồi đầu (phút)',
-  'ticket.first_response_sla': 'Đạt SLA phản hồi đầu', 'order.ticket_count': 'Số ticket của đơn',
+  full_name: 'Full name', name: 'Name', display_name: 'Display name', phone: 'Phone', email: 'Email', status: 'Status',
+  address: 'Address', customer_code: 'Customer ID', customer_id: 'Customer ID', code: 'Key', order_code: 'Order ID',
+  order_id: 'Order ID', ticket_code: 'Ticket ID', ticket_id: 'Ticket ID', created_at: 'Created at', updated_at: 'Updated',
+  segment: 'Segment', tier: 'Tier', channel: 'Channel', gender: 'Gender', birth_date: 'Date of birth', city: 'City',
+  total_amount: 'Total amount', amount: 'Amount', currency: 'Currency', subject: 'Subject', priority: 'Priority',
+  category: 'Category', description: 'Description', placed_at: 'Order date', opened_at: 'Opened at', closed_at: 'Closed at',
+  district: 'District', province: 'Province', region_label: 'Region', street: 'Street',
+  'customer.order_count': 'Order count', 'customer.ticket_count': 'Complaint / ticket count',
+  'customer.document_mention_count': 'Document mention count', 'ticket.first_response_minutes': 'First response time (min)',
+  'ticket.first_response_sla': 'First response SLA met', 'order.ticket_count': 'Tickets on order',
+  membership_tier: 'Membership tier', source_channel: 'Sales channel', marketing_consent: 'Marketing consent', consent_updated_at: 'Consent updated',
+  channel_buyer_id: 'Channel buyer ID', fulfillment_status: 'Delivery status', has_return: 'Has return', split_shipment: 'Split shipment',
+  policy_version: 'Policy version', payment_method: 'Payment', recipient_full_name: 'Recipient', recipient_phone: 'Recipient phone',
+  recipient_address: 'Delivery address', recipient_is_alternate: 'Recipient differs from buyer', order_lines: 'Line items', price_total: 'Total paid',
+  price_subtotal: 'Subtotal', price_shipping: 'Shipping fee', price_discount: 'Discount', promotion_discount: 'Promotion', buyer: 'Buyer',
+  source_id: 'Source record ID', dataset_id: 'Dataset', dataset_version: 'Dataset version', schema_version: 'Schema version', organization_id: 'Source organization',
 };
 
 /** "/address/district" or "customer.order_count" → readable label. */
@@ -38,8 +44,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 /** Typed value of the composer (`{kind, value, currency, unit, items, entries}`) or a plain scalar → text. */
 export function formatValue(value: unknown): string {
   if (value == null) return '—';
-  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
-  if (typeof value === 'number') return new Intl.NumberFormat('vi-VN').format(value);
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return new Intl.NumberFormat('en-GB').format(value);
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return value.map(formatValue).join(', ');
   if (!isRecord(value)) return String(value);
@@ -66,28 +72,31 @@ export function maskedByResult(maskedFields: readonly string[]): Map<number, str
   }
   return out;
 }
-const MASK_FIELD_LABEL: Record<string, string> = {statement: 'mô tả', value: 'giá trị'};
+const MASK_FIELD_LABEL: Record<string, string> = {statement: 'description', value: 'values'};
 export const maskLabel = (fields: readonly string[]) => fields.map(field => MASK_FIELD_LABEL[field] ?? field).join(', ');
 
 export const CLAIM_LABEL: Record<string, string> = {
-  STRUCTURED_FIELD: 'Trường của bản ghi', ACCEPTED_FACT: 'Sự thật đã xác nhận (M06)', DOCUMENT_STATEMENT: 'Câu trong tài liệu',
-  SEMANTIC_RELEVANCE: 'Đoạn văn liên quan', GRAPH_RELATION: 'Quan hệ', CATALOG_METADATA: 'Metadata catalog', CONDITIONAL_POLICY: 'Điều kiện policy',
+  STRUCTURED_FIELD: 'Record fields', ACCEPTED_FACT: 'Confirmed facts', DOCUMENT_STATEMENT: 'Document sentence',
+  SEMANTIC_RELEVANCE: 'Related passages', GRAPH_RELATION: 'Graph', CATALOG_METADATA: 'Metadata catalog', CONDITIONAL_POLICY: 'Policy conditions',
 };
 export const LINEAGE_LABEL: Record<string, {text: string; tone: 'success' | 'warning' | 'neutral'}> = {
-  COMPLETE: {text: 'Nguồn gốc đầy đủ', tone: 'success'}, PARTIAL: {text: 'Nguồn gốc một phần', tone: 'warning'},
-  MISSING: {text: 'Chưa có chuỗi nguồn gốc', tone: 'warning'}, NOT_APPLICABLE: {text: 'Không áp dụng', tone: 'neutral'},
+  COMPLETE: {text: 'Full lineage', tone: 'success'}, PARTIAL: {text: 'Partial lineage', tone: 'warning'},
+  MISSING: {text: 'No lineage chain', tone: 'warning'}, NOT_APPLICABLE: {text: 'Not applicable', tone: 'neutral'},
 };
 export const EVIDENCE_KIND: Record<string, string> = {
-  CURATED: 'Bản ghi đã chuẩn hóa · L3-M01', VECTOR: 'Đoạn văn bản · L3-M02', GRAPH: 'Quan hệ đồ thị · L3-M03', LINEAGE: 'Nguồn gốc · L3-M04',
+  CURATED: 'Curated record', VECTOR: 'Text chunk', GRAPH: 'Graph relation', LINEAGE: 'Origin',
 };
 export const WARNING_TEXT: Record<string, string> = {
-  L4_M07_LINEAGE_INCOMPLETE: 'Một số kết quả chưa truy được chuỗi nguồn gốc đầy đủ về Layer 1. Giá trị vẫn lấy từ dữ liệu đã kiểm định; chỉ phần lineage bị thiếu.',
-  'L4-M07-LINEAGE-INCOMPLETE': 'Một số kết quả chưa truy được chuỗi nguồn gốc đầy đủ về Layer 1. Giá trị vẫn lấy từ dữ liệu đã kiểm định; chỉ phần lineage bị thiếu.',
-  SNAPSHOT_PARTIAL: 'Manifest của một phạm vi đang ở trạng thái PARTIAL (còn mục chờ duyệt), nên câu trả lời có thể chưa đủ.',
-  GRAPH_UNAVAILABLE: 'Không truy vấn được đồ thị quan hệ; phần quan hệ bị bỏ qua.',
-  'L4-M03-MORE-RESULTS-AVAILABLE': 'Còn kết quả chưa hiển thị; tăng page_size hoặc thu hẹp truy vấn.',
+  L4_M07_LINEAGE_INCOMPLETE: 'Some results do not trace back fully to the ingested source. Values still come from quality-checked data; only the lineage trail is incomplete.',
+  'L4-M07-LINEAGE-INCOMPLETE': 'Some results do not trace back fully to the ingested source. Values still come from quality-checked data; only the lineage trail is incomplete.',
+  SNAPSHOT_PARTIAL: 'A scope\'s manifest is PARTIAL (entries pending review), so the answer may be incomplete.',
+  GRAPH_UNAVAILABLE: 'The relation graph could not be queried; relations were skipped.',
+  'L4-M03-MORE-RESULTS-AVAILABLE': 'More results are not shown; increase page_size or narrow the query.',
+  L4_TEXT_INDEX_UNAVAILABLE_FOR_SCOPE: 'Some selected sources have no text index (record sources such as MongoDB support key lookup only), so text search only runs on document sources.',
+  L4_IDENTITY_NOT_FOUND: 'No object with this key exists in the published data of the selected sources.',
+  L4_IDENTITY_AMBIGUOUS: 'This key matches multiple objects; specify the kind (customer / order / ticket) or use the full key.',
 };
-export const warningText = (code: string) => WARNING_TEXT[code] ?? 'Cảnh báo do Layer 4 trả về; xem mã để biết chi tiết.';
+export const warningText = (code: string) => WARNING_TEXT[code] ?? 'Warning returned by knowledge query; see the code for details.';
 
 /** Pipeline bookkeeping fields of a source record: kept, but folded away from the business view. */
 const TECHNICAL_FIELDS = new Set([
@@ -121,31 +130,32 @@ export function groupResults(response: KnowledgeResponse): ResultGroup[] {
       const key = `chunk:${result.result_id}`;
       const documentType = text(payload.document_type);
       groups.set(key, {
-        key, kind: 'chunk', title: documentType ? `Tài liệu · ${documentType}` : 'Đoạn văn bản', subtitle: text(payload.document_id) ? `document ${short(text(payload.document_id)!)}` : '',
-        scopeKey: result.scope_key, rows: [rowFor(CLAIM_LABEL[text(payload.claim_kind) ?? ''] ?? 'Nội dung', text(payload.statement) ?? text(payload.text) ?? formatValue(payload))],
+        key, kind: 'chunk', title: documentType ? `Document · ${documentType}` : 'Text chunk', subtitle: text(payload.document_id) ? `document ${short(text(payload.document_id)!)}` : '',
+        scopeKey: result.scope_key, rows: [rowFor(CLAIM_LABEL[text(payload.claim_kind) ?? ''] ?? 'Contents', text(payload.statement) ?? text(payload.text) ?? formatValue(payload))],
       });
       return;
     }
     if (result.result_type === 'PATH') {
       const source = isRecord(payload.source) ? payload.source : {}, target = isRecord(payload.target) ? payload.target : {};
       const key = 'paths';
-      const group = groups.get(key) ?? {key, kind: 'path' as const, title: 'Quan hệ trong đồ thị', subtitle: 'Layer 3 · Knowledge Graph', scopeKey: result.scope_key, rows: []};
-      group.rows.push(rowFor(text(payload.relation_type) ?? 'Quan hệ', `${text(source.entity_type) ?? '?'} ${short(text(source.stable_id) ?? '')} → ${text(target.entity_type) ?? '?'} ${short(text(target.stable_id) ?? '')}`));
+      const group = groups.get(key) ?? {key, kind: 'path' as const, title: 'Graph relations', subtitle: 'Layer 3 · Knowledge Graph', scopeKey: result.scope_key, rows: []};
+      const relation = text(payload.relation_type) ?? '';
+      group.rows.push(rowFor(RELATION_LABEL[relation] ?? (relation || 'Graph'), `${nodeText(source)} → ${nodeText(target)}`));
       groups.set(key, group);
       return;
     }
     const subject = text(payload.subject_id) ?? text(payload.item_identity);
     if (!subject) {
-      groups.set(`other:${result.result_id}`, {key: `other:${result.result_id}`, kind: 'other', title: text(payload.item_kind) ?? 'Kết quả khác', subtitle: '', scopeKey: result.scope_key, rows: [rowFor('Nội dung', formatValue(payload))]});
+      groups.set(`other:${result.result_id}`, {key: `other:${result.result_id}`, kind: 'other', title: text(payload.item_kind) ?? 'Other results', subtitle: '', scopeKey: result.scope_key, rows: [rowFor('Contents', formatValue(payload))]});
       return;
     }
     const isEntity = subject.startsWith('ent_');
     const key = `subject:${subject}`;
     const group = groups.get(key) ?? {
       key, kind: isEntity ? 'entity' as const : 'record' as const,
-      title: isEntity ? 'Thực thể đã hợp nhất' : 'Bản ghi đã chuẩn hóa', subtitle: short(subject), scopeKey: result.scope_key, rows: [],
+      title: isEntity ? 'Resolved entity' : 'Curated record', subtitle: short(subject), scopeKey: result.scope_key, rows: [],
     };
-    const predicate = text(payload.predicate) ?? text(payload.item_kind) ?? 'giá trị';
+    const predicate = text(payload.predicate) ?? text(payload.item_kind) ?? 'values';
     group.rows.push(rowFor(fieldLabel(predicate), payload.value !== undefined ? formatValue(payload.value) : formatValue(payload.statement), !isEntity && isTechnicalField(predicate)));
     groups.set(key, group);
   });
@@ -154,7 +164,53 @@ export function groupResults(response: KnowledgeResponse): ResultGroup[] {
     const named = TITLE_FIELDS.map(field => group.rows.find(row => row.result.payload.predicate === `/${field}` && !row.masked.length)).find(Boolean);
     if (named) group.title = named.value;
   }
-  return [...groups.values()];
+  const paths = groups.get('paths');
+  if (!paths) return [...groups.values()];
+  // A relationship question is answered by its paths: they come first, summarized in words.
+  paths.title = pathTitle(paths.rows.map(row => row.result.payload));
+  return [paths, ...[...groups.values()].filter(group => group !== paths)];
+}
+
+/** Relation types of L3-M03 in plain words (the code stays in the technical detail). */
+export const RELATION_LABEL: Record<string, string> = {
+  PLACED: 'Placed', RAISED_BY: 'Created by customer', CONCERNS_ORDER: 'Order related', MENTIONS: 'Mentioned in documents',
+  COREFERS_WITH: 'Same entity', MENTIONS_POLICY: 'Mentions policy',
+};
+export const ENTITY_TYPE_LABEL: Record<string, string> = {CUSTOMER: 'Customer', ORDER: 'Order', TICKET_COMPLAINT: 'Ticket', DOCUMENT_MENTION: 'Mentioned in documents'};
+const COUNT_NOUN: Record<string, [string, string]> = {ORDER: ['order', 'orders'], TICKET_COMPLAINT: ['ticket', 'tickets'], CUSTOMER: ['customer', 'customers'], DOCUMENT_MENTION: ['document mention', 'document mentions']};
+
+/** "Order QH-ORD-0006657" when Layer 4 resolved the business code, else the short entity id. */
+export function nodeText(node: Record<string, unknown>): string {
+  const type = text(node.entity_type) ?? '';
+  return `${ENTITY_TYPE_LABEL[type] ?? (type || '?')} ${text(node.label) ?? short(text(node.stable_id) ?? '')}`;
+}
+
+export interface GraphNode {id: string; type: string; typeLabel: string; name: string}
+export interface GraphLink {node: GraphNode; relation: string; relationLabel: string; outgoing: boolean; index: number}
+export interface RelationGraph {anchor: GraphNode; links: GraphLink[]}
+
+/** "Liên kết với 2 đơn hàng · 1 ticket": the neighbours of the anchor, counted by type. */
+export function pathTitle(payloads: readonly Record<string, unknown>[]): string {
+  const ids = new Map<string, number>();
+  payloads.forEach(payload => {
+    for (const end of ['source', 'target'] as const) {
+      const node = isRecord(payload[end]) ? payload[end] : {};
+      const id = text(node.stable_id);
+      if (id) ids.set(id, (ids.get(id) ?? 0) + 1);
+    }
+  });
+  // The anchor is the node every path touches; the others are what it is linked to.
+  const anchor = [...ids.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const counts = new Map<string, Set<string>>();
+  payloads.forEach(payload => {
+    for (const end of ['source', 'target'] as const) {
+      const node = isRecord(payload[end]) ? payload[end] : {};
+      const id = text(node.stable_id), type = text(node.entity_type) ?? '';
+      if (id && (payloads.length === 1 ? end === 'target' : id !== anchor)) counts.set(type, (counts.get(type) ?? new Set()).add(id));
+    }
+  });
+  const parts = [...counts.entries()].map(([type, set]) => `${set.size} ${COUNT_NOUN[type]?.[set.size === 1 ? 0 : 1] ?? type.toLowerCase()}`);
+  return parts.length ? `Linked to ${parts.join(' · ')}` : 'Graph relations';
 }
 
 export function summary(response: KnowledgeResponse) {
@@ -172,36 +228,6 @@ export function sourceCoverage(response: KnowledgeResponse) {
   const searched = response.snapshot_bindings.map(binding => binding.scope_key);
   const answered = [...new Set(response.results.map(result => result.scope_key).filter((key): key is string => !!key))];
   return {searched, answered};
-}
-
-const PROFILE_TITLE: Record<string, string> = {CUSTOMER: 'Tóm tắt khách hàng', ORDER: 'Tóm tắt đơn hàng', TICKET: 'Tóm tắt ticket'};
-/** Business fields shown on the profile card, in display order (first match wins across sources). */
-const PROFILE_FIELDS = [
-  'customer_code', 'customer_id', 'order_code', 'order_id', 'ticket_code', 'ticket_id', 'code', 'status', 'phone', 'email', 'address', 'segment', 'tier', 'subject', 'priority', 'category',
-  'total_amount', 'amount', 'placed_at', 'opened_at', 'closed_at', 'created_at',
-  'customer.order_count', 'customer.ticket_count', 'customer.document_mention_count', 'order.ticket_count', 'ticket.first_response_minutes', 'ticket.first_response_sla',
-];
-const NAME_FIELDS = ['full_name', 'name', 'display_name'];
-export interface ProfileItem {key: string; label: string; value: string; masked: boolean; index: number; derived: boolean}
-export interface Profile {heading: string; name: string | null; items: ProfileItem[]}
-
-/**
- * A one-glance card for an entity question: the business fields of the curated records plus the
- * facts derived about the entity (e.g. order count), each still pointing to its result number.
- * Returns null when the answer has no record/entity rows to summarise.
- */
-export function profile(groups: readonly ResultGroup[], kind: string | undefined): Profile | null {
-  const rows = groups.filter(group => group.kind === 'record' || group.kind === 'entity').flatMap(group => group.rows.map(row => ({row, derived: group.kind === 'entity'})));
-  if (!rows.length) return null;
-  const keyOf = (row: FactRow) => String(row.result.payload.predicate ?? '').replace(/^\/+/, '');
-  const pick = (key: string) => rows.find(({row}) => keyOf(row) === key && !row.masked.length) ?? rows.find(({row}) => keyOf(row) === key);
-  const nameRow = NAME_FIELDS.map(pick).find(item => item && !item.row.masked.length);
-  const items = PROFILE_FIELDS.map(key => {
-    const hit = pick(key);
-    return hit ? {key, label: hit.row.label, value: hit.row.value, masked: hit.row.masked.length > 0, index: hit.row.index, derived: hit.derived} : null;
-  }).filter((item, position, all): item is ProfileItem => item !== null && all.findIndex(other => other?.label === item.label) === position);
-  if (!nameRow && items.length < 2) return null;
-  return {heading: PROFILE_TITLE[kind ?? ''] ?? 'Tóm tắt đối tượng', name: nameRow?.row.value ?? null, items};
 }
 
 /** E1, E2… for evidence and C1, C2… for citations, in response order. */
