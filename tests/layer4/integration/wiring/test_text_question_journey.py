@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,12 +49,15 @@ from data_platform.layer4.wiring import build_layer4_dependencies
 
 pytestmark = pytest.mark.integration
 ORG = "thesis-org"
-FILE = "run-lineage:01a1e29f-4d87-77e6-96c6-af3dab1a4b34"
-MONGO = "run-lineage:01a1e2a0-8335-7d8f-a954-7bd5512ea1ec"
+POLICY_FILE = Path("config/layer4/access-policy.json")
+# The two scopes the repository policy grants right now (sync_layer4_policy_scopes.py rewrites
+# them after a fresh run); which one plays the file run here only matters to the scripted ports.
+FILE, MONGO = json.loads(POLICY_FILE.read_text(encoding="utf-8"))["organizations"][0]["grants"][
+    "scopes"
+]
 LEXICAL, DENSE = "1" * 64, "2" * 64
 ANALYZER, VOCABULARY = "3" * 64, "4" * 64
 MANIFEST_SHA, RECEIPT_SHA = "5" * 64, "6" * 64
-POLICY_FILE = Path("config/layer4/access-policy.json")
 
 
 def _sha(value: str) -> str:

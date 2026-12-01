@@ -20,8 +20,11 @@ from data_platform.layer4.access_policy.application.pre_authorize import PreAuth
 from data_platform.layer4.access_policy.public.v1 import TypedGrantSetV1, VerifiedPrincipalV1
 
 POLICY_FILE = Path("config/layer4/access-policy.json")
-FILE_SCOPE = "run-lineage:01a1e29f-4d87-77e6-96c6-af3dab1a4b34"
-MONGO_SCOPE = "run-lineage:01a1e2a0-8335-7d8f-a954-7bd5512ea1ec"
+# The two runs the repository policy grants right now (scripts/sync_layer4_policy_scopes.py
+# rewrites them after every fresh run), so the tests never pin an old run id.
+FILE_SCOPE, MONGO_SCOPE = json.loads(POLICY_FILE.read_text(encoding="utf-8"))["organizations"][0][
+    "grants"
+]["scopes"]
 NOW = datetime(2026, 11, 23, 12, tzinfo=UTC)
 
 

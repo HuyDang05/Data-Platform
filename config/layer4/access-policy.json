@@ -1,7 +1,7 @@
 {
   "contract": "data-platform.l4.m08.access-policy-file.v1",
   "schema_version": "1.0",
-  "revision": 1,
+  "revision": 2,
   "organizations": [
     {
       "organization_id": "thesis-org",
@@ -9,19 +9,44 @@
       "effective_from": "2026-11-23T00:00:00Z",
       "effective_until": "2027-12-31T00:00:00Z",
       "active": true,
-      "purposes": ["ANALYTICS", "COMPLAINT_HANDLING", "CUSTOMER_SUPPORT"],
+      "purposes": [
+        "ANALYTICS",
+        "COMPLAINT_HANDLING",
+        "CUSTOMER_SUPPORT"
+      ],
       "grants": {
         "scopes": [
-          "run-lineage:01a1e29f-4d87-77e6-96c6-af3dab1a4b34",
-          "run-lineage:01a1e2a0-8335-7d8f-a954-7bd5512ea1ec"
+          "run-lineage:01a2279d-512a-77a6-8d90-c83ffb5d31a3",
+          "run-lineage:01a2279d-7e5f-7e86-9353-c54b277ec9a9"
         ],
-        "modes": ["STRUCTURED", "LEXICAL", "DENSE", "HYBRID", "GRAPH", "LINEAGE"],
-        "classifications": ["PUBLIC", "INTERNAL", "CONFIDENTIAL"],
+        "modes": [
+          "STRUCTURED",
+          "LEXICAL",
+          "DENSE",
+          "HYBRID",
+          "GRAPH",
+          "LINEAGE"
+        ],
+        "classifications": [
+          "PUBLIC",
+          "INTERNAL",
+          "CONFIDENTIAL"
+        ],
         "historical_access": false
       },
       "obligations": [
-        {"obligation_id": "mask-email", "kind": "MASK", "method_ref": "full-mask-v1", "required": true},
-        {"obligation_id": "mask-phone", "kind": "MASK", "method_ref": "last4-v1", "required": true}
+        {
+          "obligation_id": "mask-email",
+          "kind": "MASK",
+          "method_ref": "full-mask-v1",
+          "required": true
+        },
+        {
+          "obligation_id": "mask-phone",
+          "kind": "MASK",
+          "method_ref": "last4-v1",
+          "required": true
+        }
       ]
     }
   ],
@@ -29,21 +54,39 @@
     "store_purpose": "ANALYTICS_READ",
     "role_mappings": {
       "support_agent": {
-        "curated": ["curated-reader"],
-        "vector": ["retrieval-reader"],
-        "graph": ["GRAPH_READ"],
+        "curated": [
+          "curated-reader"
+        ],
+        "vector": [
+          "retrieval-reader"
+        ],
+        "graph": [
+          "GRAPH_READ"
+        ],
         "pii": false
       },
       "analyst": {
-        "curated": ["analyst"],
-        "vector": ["analyst"],
-        "graph": ["GRAPH_READ"],
+        "curated": [
+          "analyst"
+        ],
+        "vector": [
+          "analyst"
+        ],
+        "graph": [
+          "GRAPH_READ"
+        ],
         "pii": false
       },
       "data_steward": {
-        "curated": ["curated-auditor"],
-        "vector": ["vector-auditor"],
-        "graph": ["GRAPH_READ"],
+        "curated": [
+          "curated-auditor"
+        ],
+        "vector": [
+          "vector-auditor"
+        ],
+        "graph": [
+          "GRAPH_READ"
+        ],
         "pii": true
       }
     }
