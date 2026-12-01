@@ -41,6 +41,10 @@ write into the tables right after the truncate).
    It must end with `verification=CLEAN`.
 4. Start again: `uv run python scripts/dev_management.py`. Wait for "Management runtime ready" and
    for the first cache warm-up; `/monitoring/health` must show Migration `compatible`.
+   The API needs about 30 s to compose Layers 1–4 before "Waiting for API" ends. The launcher
+   turns off Windows QuickEdit for its window and never lets the console block a child, so a
+   mouse click in the window can no longer freeze the runtime (complete output is always in
+   `.runtime/logs/<process>.log`).
 
 ## 3. Redo the flow (Control Plane)
 
@@ -49,8 +53,10 @@ Order matters; screen names are those of the sidebar.
 1. **Nguồn dữ liệu → Tạo nguồn**: MongoDB Atlas (thesis database) and Google Drive (the PDF
    folder). Validate, discover, review the candidate (**Duyệt & Publish**) and publish manifest v1.
    M02/M03 and M04 start automatically.
-   *Do the processing on the same day:* a Layer 1 read reference expires 24 h after publication
-   (`M03-REFERENCE-UNAVAILABLE`); a later retry needs a re-handoff.
+   Only M02/M03 read the source through the Layer 1 read reference, which expires 24 h after it is
+   issued; they start right after publication, so this is not a constraint in practice. M04-M08
+   read Layer 2 outputs only and can be opened any day later. If an M02/M03 retry is needed after
+   24 h, use **Process manifest**: it issues a fresh reference.
 2. **Điều phối giai đoạn**: when both runs have finished M04, start **Entity Resolution (M05)** on
    both sources together (cross-source linking needs one cohort). Then M06, then M07, then M08
    (judge the MongoDB run first, then the file run).

@@ -280,7 +280,7 @@ def test_management_entrypoint_reports_keyboard_cancel_without_parent_traceback(
 ) -> None:
     module = _entrypoint_module()
 
-    def cancel() -> None:
+    def cancel(*, keep_quick_edit: bool = False) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(module, "run", cancel)
@@ -294,7 +294,7 @@ def test_management_entrypoint_reports_startup_timeout(
 ) -> None:
     module = _entrypoint_module()
 
-    def time_out() -> None:
+    def time_out(*, keep_quick_edit: bool = False) -> None:
         raise subprocess.TimeoutExpired(("python", "migrate"), 120)
 
     monkeypatch.setattr(module, "run", time_out)
@@ -363,3 +363,46 @@ def test_backend_output_is_persisted_per_process(
     content = (tmp_path / "local-nosql_ingestion-1.log").read_bytes()
     assert b"===== started" in content
     assert b"consumer: Cannot connect to broker" in content
+
+
+def test_a_paused_console_never_blocks_child_output_or_its_log(tmp_path: Path) -> None:
+    """A console that stops reading (QuickEdit "Select") drops lines instead of stalling."""
+    module = _entrypoint_module()
+    release = __import__("threading").Event()
+
+    class PausedConsole:
+        def __init__(self) -> None:
+            self.lines: list[bytes] = []
+
+        def write(self, data: bytes) -> int:
+            release.wait(timeout=10)
+            self.lines.append(data)
+            return len(data)
+
+        def flush(self) -> None:
+            return None
+
+    console = PausedConsole()
+    sink = module.ConsoleSink(lambda: console, capacity=3)
+    stream = __import__("io").BytesIO(b"".join(f"line {i}\n".encode() for i in range(50)))
+    log = tmp_path / "local-api.log"
+    module._pump_output(stream, log, sink)  # returns although the console never read a line
+    assert log.read_bytes().count(b"line ") == 50
+    assert sink.dropped >= 40
+    release.set()
+    for _ in range(200):
+        if any(b"console was paused" in line for line in console.lines):
+            break
+        __import__("time").sleep(0.05)
+    assert any(b"console was paused" in line for line in console.lines)
+
+
+def test_main_forwards_keep_quick_edit(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _entrypoint_module()
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        module, "run", lambda *, keep_quick_edit=False: seen.append(keep_quick_edit)
+    )
+    assert module.main(["--keep-quick-edit"]) == 0
+    assert module.main([]) == 0
+    assert seen == [True, False]

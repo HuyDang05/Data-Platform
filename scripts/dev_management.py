@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import queue
 import shutil
 import signal
 import socket
@@ -16,6 +17,7 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "management-web-app"
@@ -337,15 +339,96 @@ def _process_label(command: tuple[str, ...]) -> str:
     return command[-1]
 
 
-def _pump_output(stream: object, log_path: Path) -> None:
-    """Copy one child's output to the console and to its persistent log file."""
-    console = sys.stdout.buffer
+#: Child output lines held for a console that stopped reading. A Windows console in QuickEdit
+#: "Select" mode (one mouse click) blocks every write; the console copy is then dropped instead,
+#: so neither the log file nor the child (blocked on a full stdout pipe) ever waits for it.
+CONSOLE_QUEUE_LINES = 2000
+ENABLE_QUICK_EDIT_MODE = 0x0040
+ENABLE_EXTENDED_FLAGS = 0x0080
+
+
+class ConsoleSink:
+    """Write child output to the console from one thread; a stalled console drops lines."""
+
+    def __init__(
+        self,
+        stream: Callable[[], BinaryIO] = lambda: sys.stdout.buffer,
+        capacity: int = CONSOLE_QUEUE_LINES,
+    ) -> None:
+        self._stream = stream
+        self._queue: queue.Queue[bytes] = queue.Queue(maxsize=capacity)
+        self._lock = threading.Lock()
+        self._dropped = 0
+        self._dropped_total = 0
+        self._thread: threading.Thread | None = None
+
+    @property
+    def dropped(self) -> int:
+        """Total lines skipped on the console since this sink started."""
+        with self._lock:
+            return self._dropped_total
+
+    def write(self, line: bytes) -> None:
+        """Never blocks: a full queue means the console is not reading, so the line is skipped."""
+        with self._lock:
+            if self._thread is None:
+                self._thread = threading.Thread(
+                    target=self._drain, name="launcher-console", daemon=True
+                )
+                self._thread.start()
+        try:
+            self._queue.put_nowait(line)
+        except queue.Full:
+            with self._lock:
+                self._dropped += 1
+                self._dropped_total += 1
+
+    def _drain(self) -> None:
+        while True:
+            line = self._queue.get()
+            with self._lock:
+                dropped, self._dropped = self._dropped, 0
+            stream = self._stream()
+            if dropped:
+                stream.write(
+                    f"[launcher] console was paused: {dropped} lines not shown here "
+                    f"(complete output is in {PROCESS_LOG_ROOT})\n".encode()
+                )
+            stream.write(line)
+            stream.flush()
+
+
+CONSOLE = ConsoleSink()
+
+
+def disable_console_quick_edit() -> bool:
+    """Turn off QuickEdit for this console (Windows), so a mouse click cannot pause it."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined,unused-ignore]
+        handle = kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False  # not a console (redirected input, IDE task runner)
+        if not mode.value & ENABLE_QUICK_EDIT_MODE:
+            return False
+        updated = (mode.value & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS
+        return bool(kernel32.SetConsoleMode(handle, updated))
+    except (AttributeError, OSError):
+        return False
+
+
+def _pump_output(stream: object, log_path: Path, console: ConsoleSink | None = None) -> None:
+    """Persist one child's output first, then offer it to the (non-blocking) console."""
+    sink = console or CONSOLE
     with log_path.open("ab") as log:
         for line in iter(stream.readline, b""):  # type: ignore[attr-defined]
-            console.write(line)
-            console.flush()
             log.write(line)
             log.flush()
+            sink.write(line)
 
 
 def _spawn(
@@ -437,8 +520,14 @@ def _supervise(
         sleep(poll_seconds)
 
 
-def run() -> None:
+def run(*, keep_quick_edit: bool = False) -> None:
     _require_free_management_ports()
+    if not keep_quick_edit and disable_console_quick_edit():
+        print(
+            "[startup] QuickEdit is off for this window, so a mouse click no longer pauses the "
+            "runtime (use --keep-quick-edit to keep it).",
+            flush=True,
+        )
     selected_commands = commands()
     environment = _hydrate_launcher_database_environment(os.environ.copy())
     git = shutil.which("git")
@@ -501,13 +590,18 @@ def run() -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Print the five commands only")
+    parser.add_argument(
+        "--keep-quick-edit",
+        action="store_true",
+        help="Leave Windows console QuickEdit on (a click then pauses the console output)",
+    )
     arguments = parser.parse_args(argv)
     if arguments.dry_run:
         for command in commands():
             print(" ".join(command))
         return 0
     try:
-        run()
+        run(keep_quick_edit=arguments.keep_quick_edit)
     except KeyboardInterrupt:
         print("Startup cancelled by user; child processes have been stopped.", file=sys.stderr)
         return 130
