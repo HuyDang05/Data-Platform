@@ -35,6 +35,7 @@ from data_platform.layer4.unified_access.ports.retrievers import RetrievalOutcom
 
 from .grant import PlannedStep, RequestGrant
 from .graph import GRAPH_CONTRACT
+from .labels import EntityLabeler, label_paths, path_endpoints
 from .planning import plan_of
 from .retrieval import LINEAGE_CONTRACT, STRUCTURED_CONTRACT
 from .semantic import SEMANTIC_CONTRACT, TEXT_MODALITIES, TextState
@@ -93,8 +94,11 @@ def safe_code(value: str) -> str:
 
 
 class M07ComposerPort:
-    def __init__(self, composer: ContextEvidenceComposerFacade) -> None:
+    def __init__(
+        self, composer: ContextEvidenceComposerFacade, labeler: EntityLabeler | None = None
+    ) -> None:
         self._composer = composer
+        self._labeler = labeler
 
     async def compose(
         self,
@@ -189,6 +193,12 @@ class M07ComposerPort:
             code = composed.safe_error.code if composed.safe_error else "unknown"
             raise DependencyUnavailable(f"evidence composition was not possible ({code})")
         payload = project(composed, bindings)
+        if self._labeler is not None and any(
+            item["result_type"] == "PATH" for item in payload["results"]
+        ):
+            # Display codes for path endpoints (QH-ORD-…); never evidence, never fatal.
+            labels = await self._labeler.labels(grant, path_endpoints(payload["results"]))
+            label_paths(payload["results"], labels)
         if isinstance(grant.text, TextState) and grant.text.warnings:
             payload["warnings"] = sorted(
                 {*payload["warnings"], *(safe_code(code) for code in grant.text.warnings)}

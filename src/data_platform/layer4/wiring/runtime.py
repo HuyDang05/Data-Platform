@@ -49,6 +49,7 @@ from data_platform.layer4.unified_access.public.v1 import KnowledgeAccessAuditMe
 from .composition import M07ComposerPort
 from .graph import GraphBranch
 from .identity import EntityResolver
+from .labels import EntityLabeler
 from .policy import FilePolicyPort
 from .retrieval import Layer4RetrieverRegistry, LineageBranch, StructuredBranch
 from .semantic import SemanticBranch, ServingProfileReader
@@ -255,7 +256,9 @@ def build_layer4_dependencies(
         retrievers=Layer4RetrieverRegistry(
             StructuredBranch(structured), LineageBranch(authority), semantic, graph
         ),
-        composer=M07ComposerPort(build_context_evidence_composer(enabled=True)),
+        composer=M07ComposerPort(
+            build_context_evidence_composer(enabled=True), labeler=EntityLabeler(curated.read)
+        ),
         audit=SafeLogAudit(journal=audit_journal),
         runtime=SystemRuntime(),
     )

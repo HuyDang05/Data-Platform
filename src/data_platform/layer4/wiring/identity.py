@@ -45,6 +45,37 @@ class Resolution:
     scopes: tuple[str, ...] = field(default=())
 
 
+def curated_request(
+    grant: RequestGrant, scope: str, query: dict[str, Any], limit: int
+) -> CuratedReadRequestV1:
+    """A public L3-M01 read under the request's own CURRENT binding of ``scope`` and its roles."""
+    binding = grant.bindings[scope]
+    return CuratedReadRequestV1(
+        organization_id=grant.context.organization_id,
+        correlation_id=grant.correlation_id,
+        authorization=AuthorizationContextV1(
+            principal_id=grant.context.principal_id,
+            roles=tuple(grant.store_roles.curated),
+            data_scopes=(scope, "pii") if grant.store_roles.pii else (scope,),
+            purpose_code=grant.store_purpose,
+            policy_version=(
+                f"{grant.context.policy_id}:{grant.context.policy_revision}:{grant.policy_checksum}"
+            ),
+        ),
+        visibility=CurrentVisibilityV1(
+            scope_key=scope,
+            manifest_id=binding.manifest_id,
+            manifest_version=binding.manifest_version,
+            manifest_checksum=binding.manifest_checksum,
+            receipt_id=binding.receipt_id,
+            receipt_checksum=binding.receipt_checksum,
+            projection_version=binding.store_projection_versions["L3-M01"],
+        ),
+        query=query,  # type: ignore[arg-type]
+        limit=limit,
+    )
+
+
 class EntityResolver:
     def __init__(self, curated_read: Any) -> None:
         self._read = curated_read
@@ -84,31 +115,7 @@ class EntityResolver:
             projection = binding.store_projection_versions.get("L3-M01")
             if projection is None:
                 continue  # this scope has no curated projection to resolve against
-            request = CuratedReadRequestV1(
-                organization_id=grant.context.organization_id,
-                correlation_id=grant.correlation_id,
-                authorization=AuthorizationContextV1(
-                    principal_id=grant.context.principal_id,
-                    roles=tuple(grant.store_roles.curated),
-                    data_scopes=(scope, "pii") if grant.store_roles.pii else (scope,),
-                    purpose_code=grant.store_purpose,
-                    policy_version=(
-                        f"{grant.context.policy_id}:{grant.context.policy_revision}:"
-                        f"{grant.policy_checksum}"
-                    ),
-                ),
-                visibility=CurrentVisibilityV1(
-                    scope_key=scope,
-                    manifest_id=binding.manifest_id,
-                    manifest_version=binding.manifest_version,
-                    manifest_checksum=binding.manifest_checksum,
-                    receipt_id=binding.receipt_id,
-                    receipt_checksum=binding.receipt_checksum,
-                    projection_version=projection,
-                ),
-                query=query,  # type: ignore[arg-type]
-                limit=_MAX_CANDIDATES,
-            )
+            request = curated_request(grant, scope, query, _MAX_CANDIDATES)
             try:
                 response = await asyncio.to_thread(self._read.read, request)
             except PermissionError as error:
@@ -144,4 +151,4 @@ def _resolution(found: dict[str, tuple[str, set[str]]]) -> Resolution:
     )
 
 
-__all__ = ["ANCHOR_KINDS", "EntityResolver", "Resolution"]
+__all__ = ["ANCHOR_KINDS", "EntityResolver", "Resolution", "curated_request"]
