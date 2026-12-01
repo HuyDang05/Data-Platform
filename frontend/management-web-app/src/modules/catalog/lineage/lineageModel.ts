@@ -4,7 +4,7 @@ export type TraceNode = LineageTrace['nodes'][number];
 export type TraceEdge = LineageTrace['edges'][number];
 
 export const ANCHOR_KINDS = ['MANIFEST', 'ARTIFACT', 'ENTITY', 'CHUNK', 'CLAIM', 'CATALOG_OBJECT', 'SOURCE_REFERENCE'] as const;
-export const DIRECTIONS = [{value: 'BOTH', label: 'Cả hai'}, {value: 'UPSTREAM', label: 'Ngược nguồn'}, {value: 'DOWNSTREAM', label: 'Xuôi dòng'}] as const;
+export const DIRECTIONS = [{value: 'BOTH', label: 'Both'}, {value: 'UPSTREAM', label: 'Upstream'}, {value: 'DOWNSTREAM', label: 'Downstream'}] as const;
 export type Direction = (typeof DIRECTIONS)[number]['value'];
 export const MAX_DEPTH = 4;
 
@@ -84,13 +84,13 @@ export function layout(trace: LineageTrace): Layout {
   return {width: PAD * 2 + kinds.length * NODE_W + Math.max(0, kinds.length - 1) * COL_GAP, height: PAD * 2 + maxRows * NODE_H + (maxRows - 1) * ROW_GAP, nodes: [...placed.values()], edges};
 }
 
-export interface Adjacent {dir: 'vào' | 'ra'; kind: string; other: TraceNode | undefined; otherId: string}
+export interface Adjacent {dir: 'in' | 'ra'; kind: string; other: TraceNode | undefined; otherId: string}
 /** Edges touching one node: "vào" = it is derived from the other end, "ra" = the other end derives from it. */
 export function adjacent(trace: LineageTrace, nodeId: string): Adjacent[] {
   const byId = new Map(trace.nodes.map(node => [node.public_id, node]));
   const out: Adjacent[] = [];
   for (const edge of trace.edges) {
-    if (edge.from_id === nodeId) out.push({dir: 'vào', kind: edge.kind, otherId: edge.to_id, other: byId.get(edge.to_id)});
+    if (edge.from_id === nodeId) out.push({dir: 'in', kind: edge.kind, otherId: edge.to_id, other: byId.get(edge.to_id)});
     else if (edge.to_id === nodeId) out.push({dir: 'ra', kind: edge.kind, otherId: edge.from_id, other: byId.get(edge.from_id)});
   }
   return out;
@@ -100,9 +100,9 @@ export const shortId = (id: string) => (id.length > 30 ? `${id.slice(0, 18)}…$
 /** Where a typed lineage id can be opened in the Control Plane, if anywhere. */
 export function linksOf(node: TraceNode): {label: string; to: string}[] {
   const manifest = /^m08-manifest:([^@]+)@/.exec(node.public_id);
-  if (manifest) return [{label: 'Mở manifest', to: `/catalog/manifests/${encodeURIComponent(manifest[1]!)}`}];
+  if (manifest) return [{label: 'Open manifest', to: `/catalog/manifests/${encodeURIComponent(manifest[1]!)}`}];
   const source = /^source:([0-9a-f-]{8,})$/i.exec(node.public_id);
-  if (source) return [{label: 'Mở nguồn', to: `/sources/${encodeURIComponent(source[1]!)}`}];
+  if (source) return [{label: 'Open source', to: `/sources/${encodeURIComponent(source[1]!)}`}];
   return [];
 }
 
@@ -116,6 +116,6 @@ export function defaultAnchor(catalog: Catalog | undefined, scopeKey: string | n
 }
 
 export const STATUS_TEXT: Record<string, string> = {
-  OK: 'OK', NOT_FOUND: 'NOT_FOUND', NOT_READY: 'NOT_READY — Layer 3 M04 chưa sẵn sàng', DENIED: 'DENIED — không đủ quyền đọc lineage', FAILED: 'FAILED — lỗi khi đọc lineage',
+  OK: 'OK', NOT_FOUND: 'NOT_FOUND', NOT_READY: 'NOT_READY — lineage catalog is not ready', DENIED: 'DENIED — not authorized to read lineage', FAILED: 'FAILED — error reading lineage',
 };
 export const COMPLETENESS_TONE: Record<string, string> = {COMPLETE: 'success', PARTIAL: 'warning', MISSING: 'danger'};

@@ -42,43 +42,37 @@ beforeEach(() => { localStorage.clear(); resetSession(); sessionStorage.clear();
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Health page', () => {
-  it('shows the overall status with the failing check, the infrastructure cards and the migration heads', async () => {
+  it('shows the overall status with the failing check and the infrastructure cards', async () => {
     renderPage();
-    const overall = await screen.findByRole('status', {name: 'Trạng thái tổng'});
-    expect(await within(overall).findByText('Hệ thống suy giảm')).toBeInTheDocument();
-    expect(within(overall).getByText(/Message broker \(Ngừng\) không đạt/)).toBeInTheDocument();
-    expect(within(overall).getByText('v0.1.0 · aaefcdb')).toBeInTheDocument();
-    const infra = screen.getByRole('region', {name: 'Hạ tầng'});
-    expect(within(infra).getByText('l2w5_0001')).toBeInTheDocument();
+    const overall = await screen.findByRole('status', {name: 'Overall status'});
+    expect(await within(overall).findByText('System degraded')).toBeInTheDocument();
+    expect(within(overall).getByText('Task queue (Down) failing.')).toBeInTheDocument();
+    const infra = screen.getByRole('region', {name: 'Infrastructure'});
     expect(within(infra).getByText('BROKER_TIMEOUT')).toBeInTheDocument();
-    expect(within(infra).getAllByText(/1 lần đo gần nhất · lưu phía client/)).toHaveLength(3);
-    expect(within(infra).getByText(/worker_execution_checked = false/)).toBeInTheDocument();
+    expect(within(infra).getAllByRole('img', {name: 'Response time 1 latest'})).toHaveLength(3);
   });
 
-  it('lists Layer 2 modules with blocking reason, storage readiness, Layer 3 and Layer 4', async () => {
+  it('lists processing stages with the blocking reason, the knowledge store and knowledge query', async () => {
     renderPage();
-    const runtime = await screen.findByRole('region', {name: 'Layer 2 runtime'});
-    expect(await within(runtime).findByText('Thiếu profile embedding dense.')).toBeInTheDocument();
-    expect(within(runtime).getByText('Đặt EMBEDDING_PROFILE rồi khởi động lại worker.')).toBeInTheDocument();
-    const store = screen.getByRole('region', {name: 'Lưu trữ và mã hóa Layer 2'});
-    expect(await within(store).findByText('AES_256_GCM_ENVELOPE')).toBeInTheDocument();
-    expect(within(store).getByText('Chặn bởi L2-M06, L2-M07')).toBeInTheDocument();
-    const l3 = screen.getByRole('region', {name: 'Layer 3'});
-    expect(await within(l3).findByText('L3-M02')).toBeInTheDocument();
+    const stages = await screen.findByRole('region', {name: 'Processing stages'});
+    expect(await within(stages).findByText('Thiếu profile embedding dense.')).toBeInTheDocument();
+    expect(within(stages).getByText('To do:')).toBeInTheDocument();
+    expect(within(stages).getByText('Chunking & indexing')).toBeInTheDocument();
+    const l3 = screen.getByRole('region', {name: 'Knowledge store'});
+    expect(await within(l3).findByText('Vector index')).toBeInTheDocument();
     expect(within(l3).getByText('L3-INTEGRITY-FAILED')).toBeInTheDocument();
-    expect(within(l3).getByText('5,2 s')).toBeInTheDocument();
-    const l4 = screen.getByRole('region', {name: 'Layer 4'});
-    expect(await within(l4).findByText('1/2 năng lực khả dụng')).toBeInTheDocument();
-    expect(within(l4).getByText('reason_code L4_VECTOR_MISSING')).toBeInTheDocument();
+    expect(within(l3).getByText('5.2 s')).toBeInTheDocument();
+    const l4 = screen.getByRole('region', {name: 'Knowledge Query'});
+    expect(await within(l4).findByText('L4_VECTOR_MISSING')).toBeInTheDocument();
   });
 
-  it('shows the model cards (RULE_ONLY and dense not loaded) and isolates a failing endpoint to its own card', async () => {
+  it('shows the model cards (rules only, dense model not loaded) and isolates a failing endpoint to its own card', async () => {
     renderPage({'/layer3/status': () => json({code: 'LAYER3_M04_UNAVAILABLE'}, 503)});
-    const models = await screen.findByRole('region', {name: 'Mô hình và quota'});
-    expect(await within(models).findByText('M06 chạy RULE_ONLY (không dùng mô hình)')).toBeInTheDocument();
-    expect(within(models).getByText('Thiếu model BAAI/bge-m3; chỉ chạy được chỉ mục BM25.')).toBeInTheDocument();
-    expect(await screen.findByText('Layer 3 chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
-    expect(screen.getByRole('status', {name: 'Trạng thái tổng'})).toHaveTextContent('Hệ thống suy giảm');
+    const models = await screen.findByRole('region', {name: 'AI models'});
+    expect(await within(models).findByText('Rules only, no model-based understanding')).toBeInTheDocument();
+    expect(within(models).getByText('Model not loaded — keyword search only.')).toBeInTheDocument();
+    expect(await screen.findByText('Knowledge store is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(screen.getByRole('status', {name: 'Overall status'})).toHaveTextContent('System degraded');
   });
 });
 
@@ -94,6 +88,6 @@ describe('health model', () => {
     expect(spark.last?.x).toBeCloseTo(129);
     expect(lagText(420)).toBe('420 ms');
     expect(lagText(null)).toBe('—');
-    expect(overallWhy({...HEALTH, checks: {...HEALTH.checks, broker: {status: 'up', duration_ms: 1}}} as unknown as Health)).toMatch(/đều phản hồi bình thường/);
+    expect(overallWhy({...HEALTH, checks: {...HEALTH.checks, broker: {status: 'up', duration_ms: 1}}} as unknown as Health)).toMatch(/responding normally/);
   });
 });

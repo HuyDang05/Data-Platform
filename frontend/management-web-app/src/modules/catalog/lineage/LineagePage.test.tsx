@@ -43,23 +43,23 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Lineage page', () => {
   it('traces the current manifest of the scope, draws nodes and edges and summarises completeness', async () => {
     const calls = renderPage({}, '/catalog/lineage?scope=run-lineage%3Ar1');
-    const graph = await screen.findByRole('region', {name: 'Đồ thị lineage'});
+    const graph = await screen.findByRole('region', {name: 'Lineage graph'});
     expect(await within(graph).findByRole('button', {name: /MANIFEST m08-manifest:mid1@2/})).toBeInTheDocument();
     expect(within(graph).getByRole('button', {name: /SOURCE_REFERENCE/})).toBeInTheDocument();
-    expect(within(graph).getByText('4 node · 3 cạnh · 3/24 lượt đọc')).toBeInTheDocument();
+    expect(within(graph).getByText('4 nodes · 3 edges · 3/24 reads')).toBeInTheDocument();
     expect(within(graph).getByText('PARTIAL')).toBeInTheDocument();
     expect(within(graph).getByText('SOURCE_GONE')).toBeInTheDocument();
-    expect(within(graph).getByText('ngoài catalog', {exact: false})).toBeInTheDocument();
+    expect(within(graph).getByText('outside catalog', {exact: false})).toBeInTheDocument();
     const request = JSON.parse(calls.find(call => call.url.endsWith('/layer3/lineage'))!.body);
     expect(request).toMatchObject({anchor_kind: 'MANIFEST', anchor_id: MANIFEST, direction: 'BOTH', depth: 2});
   });
 
   it('opens the quick view of a node, follows an edge to its neighbour and links to the manifest page', async () => {
     renderPage({}, '/catalog/lineage?scope=run-lineage%3Ar1');
-    const graph = await screen.findByRole('region', {name: 'Đồ thị lineage'});
+    const graph = await screen.findByRole('region', {name: 'Lineage graph'});
     fireEvent.click(await within(graph).findByRole('button', {name: /^MANIFEST/}));
-    const side = await screen.findByRole('complementary', {name: 'Xem nhanh node'});
-    expect(within(side).getByRole('link', {name: /Mở manifest/})).toHaveAttribute('href', '/catalog/manifests/mid1');
+    const side = await screen.findByRole('complementary', {name: 'Node preview'});
+    expect(within(side).getByRole('link', {name: /Open manifest/})).toHaveAttribute('href', '/catalog/manifests/mid1');
     fireEvent.click(within(side).getByRole('button', {name: /GOVERNED_BY_MANIFEST/}));
     expect(await within(side).findByText('semantic_key')).toBeInTheDocument();
     expect(within(side).getByText('document.topic')).toBeInTheDocument();
@@ -67,27 +67,27 @@ describe('Lineage page', () => {
 
   it('expands with next_cursor and merges the new nodes', async () => {
     const calls = renderPage({}, '/catalog/lineage?scope=run-lineage%3Ar1');
-    fireEvent.click(await screen.findByRole('button', {name: /Mở rộng thêm/}));
+    fireEvent.click(await screen.findByRole('button', {name: /Expand further/}));
     await waitFor(() => expect(calls.filter(call => call.url.endsWith('/layer3/lineage') && call.body.includes('"cursor":"cur1"'))).toHaveLength(1));
-    expect(await screen.findByText('5 node · 4 cạnh · 3/24 lượt đọc', {exact: false}, {timeout: 5000})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Mở rộng thêm/})).not.toBeInTheDocument();
+    expect(await screen.findByText('5 nodes · 4 edges · 3/24 reads', {exact: false}, {timeout: 5000})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Expand further/})).not.toBeInTheDocument();
   });
 
   it('sends the typed anchor, direction and depth, and shows NOT_FOUND', async () => {
     const calls = renderPage({'/layer3/lineage': () => json({...TRACE, status: 'NOT_FOUND', nodes: [], edges: [], next_cursor: null, missing_links: []})});
-    fireEvent.change(await screen.findByLabelText('anchor_id'), {target: {value: 'l2-artifact:zzz@1'}});
-    fireEvent.change(screen.getByLabelText('anchor_kind'), {target: {value: 'ARTIFACT'}});
-    fireEvent.click(screen.getByRole('radio', {name: 'Ngược nguồn'}));
-    fireEvent.change(screen.getByLabelText('Độ sâu'), {target: {value: '3'}});
-    fireEvent.click(screen.getByRole('button', {name: 'Truy vết'}));
-    expect(await screen.findByText('Không tìm thấy neo')).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Anchor ID'), {target: {value: 'l2-artifact:zzz@1'}});
+    fireEvent.change(screen.getByLabelText('Anchor type'), {target: {value: 'ARTIFACT'}});
+    fireEvent.click(screen.getByRole('radio', {name: 'Upstream'}));
+    fireEvent.change(screen.getByLabelText('Depth'), {target: {value: '3'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Trace'}));
+    expect(await screen.findByText('Anchor not found')).toBeInTheDocument();
     const request = JSON.parse(calls.filter(call => call.url.endsWith('/layer3/lineage')).at(-1)!.body);
     expect(request).toMatchObject({anchor_kind: 'ARTIFACT', anchor_id: 'l2-artifact:zzz@1', direction: 'UPSTREAM', depth: 3});
   });
 
   it('shows the not-configured state when lineage read is off', async () => {
     renderPage({'/layer3/lineage': () => json({code: 'LAYER3_M04_UNAVAILABLE'}, 503)}, '/catalog/lineage?scope=run-lineage%3Ar1');
-    expect(await screen.findByText('Lineage read chưa được mở qua gateway', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Lineage read is not exposed through the gateway', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -100,7 +100,7 @@ describe('lineage model', () => {
     expect(xOf('l2-artifact:art1@1')).toBeLessThan(xOf(MANIFEST));
     expect(xOf(MANIFEST)).toBeLessThan(xOf('l3:L3-M01:SEMANTIC_ARTIFACTS:x'));
     expect(placed.edges.map(item => [item.edge.edge_id, item.dash, item.width])).toEqual([['e1', 'none', 2.4], ['e2', '6 4', 2.4], ['e3', 'none', 1.4]]);
-    expect(adjacent(trace, 'l2-artifact:art1@1').map(item => item.dir)).toEqual(['vào', 'vào', 'ra']);
+    expect(adjacent(trace, 'l2-artifact:art1@1').map(item => item.dir)).toEqual(['in', 'in', 'ra']);
     const merged = mergeTraces([trace, {...trace, nodes: [node('evidence:e', 'EVIDENCE')] as never, edges: [], next_cursor: null, missing_links: [], completeness: 'COMPLETE'}])!;
     expect(merged.nodes).toHaveLength(5);
     expect(merged.next_cursor).toBeNull();

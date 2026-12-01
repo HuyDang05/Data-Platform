@@ -14,43 +14,44 @@ import {NotConfiguredState} from '../../shared/ui/NotConfiguredState';
 import {PageHeader} from '../../shared/ui/PageHeader';
 import {StatusBadge} from '../../shared/ui/StatusBadge';
 import './settings.css';
+import {roleName} from '../../shared/labels/platformLabels';
 
 const SECTIONS: {id: string; label: string; icon: IconName}[] = [
-  {id: 'theme', label: 'Giao diện', icon: 'sun'},
-  {id: 'session', label: 'Ngữ cảnh phiên', icon: 'user'},
-  {id: 'refresh', label: 'Cập nhật dữ liệu', icon: 'refresh'},
-  {id: 'system', label: 'Thông tin hệ thống', icon: 'info'},
-  {id: 'keys', label: 'Phím tắt', icon: 'kbd'},
+  {id: 'theme', label: 'Appearance', icon: 'sun'},
+  {id: 'session', label: 'Session context', icon: 'user'},
+  {id: 'refresh', label: 'Data refresh', icon: 'refresh'},
+  {id: 'system', label: 'System information', icon: 'info'},
+  {id: 'keys', label: 'Keyboard shortcuts', icon: 'kbd'},
 ];
 
 const LIGHT = {canvas: '#F7F8FA', surf: '#FFFFFF', line: '#E3E6EB', bar: '#CDD2DA', acc: '#4F46E5'};
 const DARK = {canvas: '#0B0D12', surf: '#12151C', line: '#262B36', bar: '#343B49', acc: '#6366F1'};
 type Palette = typeof LIGHT;
 const THEMES: {value: ThemePreference; label: string; layers: {palette: Palette; clip?: string}[]}[] = [
-  {value: 'light', label: 'Sáng', layers: [{palette: LIGHT}]},
-  {value: 'dark', label: 'Tối', layers: [{palette: DARK}]},
-  {value: 'system', label: 'Theo hệ điều hành', layers: [{palette: LIGHT, clip: 'inset(0 50% 0 0)'}, {palette: DARK, clip: 'inset(0 0 0 50%)'}]},
+  {value: 'light', label: 'Light', layers: [{palette: LIGHT}]},
+  {value: 'dark', label: 'Dark', layers: [{palette: DARK}]},
+  {value: 'system', label: 'System', layers: [{palette: LIGHT, clip: 'inset(0 50% 0 0)'}, {palette: DARK, clip: 'inset(0 0 0 50%)'}]},
 ];
 
 const INTERVALS: {key: keyof typeof INTERVAL_OPTIONS; label: string; hint: string}[] = [
-  {key: 'runningSeconds', label: 'Trang đang chạy', hint: 'Run, hàng đợi, tổng quan'},
-  {key: 'progressSeconds', label: 'Tiến độ giai đoạn', hint: 'Thanh tiến độ, điều phối'},
-  {key: 'staticSeconds', label: 'Trang tĩnh', hint: 'Catalog, policy, audit'},
+  {key: 'runningSeconds', label: 'Live pages', hint: 'Runs, queues, overview'},
+  {key: 'progressSeconds', label: 'Stage progress', hint: 'Progress bars, orchestration'},
+  {key: 'staticSeconds', label: 'Static pages', hint: 'Catalog, policy, audit'},
 ];
 
 const SAMPLE = [['3f2a9c1e', 'Google Drive', '120'], ['91c0e2d4', 'MongoDB', '10'], ['b7e51a02', 'SharePoint', '4']] as const;
 
 const COMMANDS: {label: string; roles: readonly string[]}[] = [
-  {label: 'Resync Layer 3', roles: COMMAND_ROLES.layer3Resync},
-  {label: 'Xem trạng thái Layer 3', roles: COMMAND_ROLES.layer3Status},
-  {label: 'Duyệt asset, publish', roles: COMMAND_ROLES.candidateDecision},
-  {label: 'Quyết định review M08', roles: COMMAND_ROLES.m08ReviewDecision},
+  {label: 'Resync knowledge store', roles: COMMAND_ROLES.layer3Resync},
+  {label: 'View knowledge store status', roles: COMMAND_ROLES.layer3Status},
+  {label: 'Review assets, publish', roles: COMMAND_ROLES.candidateDecision},
+  {label: 'Review processing results', roles: COMMAND_ROLES.m08ReviewDecision},
 ];
 
 const DEPENDENCIES = [
-  ['operational_database', 'PostgreSQL vận hành'],
-  ['migration', 'Migration'],
-  ['broker', 'Broker Redis'],
+  ['operational_database', 'Database'],
+  ['migration', 'Database schema'],
+  ['broker', 'Task queue'],
 ] as const;
 
 interface Draft extends UiPreferences {
@@ -111,13 +112,12 @@ export function SettingsPage() {
   return (
     <div className="st">
       <PageHeader
-        overline="L5 · Quản trị"
-        title="Thiết lập"
-        description="Tùy chọn hiển thị, ngữ cảnh phiên và tần suất cập nhật của console trên trình duyệt này."
-        actions={<button type="button" className="dp-btn" onClick={reset}>Đặt về mặc định</button>}
+        title="Settings"
+        description="Appearance, account and refresh rates in this browser"
+        actions={<button type="button" className="dp-btn" onClick={reset}>Reset to defaults</button>}
       />
       <div className="st__grid">
-        <nav className="st__nav" aria-label="Mục thiết lập">
+        <nav className="st__nav" aria-label="Settings sections">
           {SECTIONS.map(section => (
             <a
               key={section.id}
@@ -131,8 +131,8 @@ export function SettingsPage() {
           ))}
         </nav>
         <div className="st__sections">
-          <Card id="theme" title="Giao diện" description="Chọn chủ đề màu, mật độ bảng và ngôn ngữ hiển thị.">
-            <div role="radiogroup" aria-label="Chủ đề" className="st__themes">
+          <Card id="theme" title="Appearance" description="Choose color theme, table density and display language.">
+            <div role="radiogroup" aria-label="Subject" className="st__themes">
               {THEMES.map(theme => {
                 const on = preference === theme.value;
                 return (
@@ -155,10 +155,10 @@ export function SettingsPage() {
                 );
               })}
             </div>
-            <Field label="Mật độ bảng" hint="Chiều cao dòng trong bảng dữ liệu">
+            <Field label="Table density" hint="Row height in data tables">
               <div className="st__stack">
-                <div role="radiogroup" aria-label="Mật độ" className="st__segmented">
-                  {([['compact', 'Gọn (36px)'], ['comfortable', 'Thoáng (44px)']] as [Density, string][]).map(([value, label]) => (
+                <div role="radiogroup" aria-label="Density" className="st__segmented">
+                  {([['compact', 'Compact (36px)'], ['comfortable', 'Comfortable (44px)']] as [Density, string][]).map(([value, label]) => (
                     <button key={value} type="button" role="radio" aria-checked={draft.density === value} onClick={() => patch({density: value})}>{label}</button>
                   ))}
                 </div>
@@ -171,60 +171,60 @@ export function SettingsPage() {
                 </div>
               </div>
             </Field>
-            <Field label="Ngôn ngữ" hint="Cố định ở bản này">
+            <Field label="Language" hint="Fixed in this build">
               <div className="st__stack st__stack--tight">
-                <div className="st__input st__input--disabled" aria-disabled="true"><span style={{flex: 1}}>Tiếng Việt</span><Icon name="lock" size={14} /></div>
-                <span className="st__help">Console chỉ có bản tiếng Việt; chưa hỗ trợ ngôn ngữ khác.</span>
+                <div className="st__input st__input--disabled" aria-disabled="true"><span style={{flex: 1}}>English</span><Icon name="lock" size={14} /></div>
+                <span className="st__help">The console is available in English only.</span>
               </div>
             </Field>
           </Card>
 
-          <Card id="session" title="Ngữ cảnh phiên" description="Danh tính và quyền mà console gửi kèm mỗi lệnh gọi Management API.">
+          <Card id="session" title="Account & roles" description="Identity and roles used for every action.">
             <div role="note" className="st__note">
               <Icon name="tri" size={16} />
-              <span><b>Môi trường development:</b> danh tính được gửi bằng header <code>X-Organization-ID</code>, <code>X-Principal-ID</code>, <code>X-Roles</code>; chưa có OIDC. Khi gateway bật chế độ <code>local_token</code>, cần nhập access token: máy chủ sẽ quyết định principal và chỉ cho phép thu hẹp vai trò. Lưu thay đổi sẽ tải lại mọi dữ liệu theo danh tính mới.</span>
+              <span><b>Development environment:</b> no sign-in; identity comes from the settings below. Saving reloads data under the new identity.</span>
             </div>
-            <Field label="Organization ID" hint="Chỉ đọc">
+            <Field label="Organization" hint="Read-only">
               <div className="st__input st__input--readonly st__mono"><span style={{flex: 1}}>{session.organizationId}</span><Icon name="lock" size={14} /></div>
             </Field>
-            <Field label="Access token" hint="Authorization: Bearer (chế độ local_token)" htmlFor="st-token">
+            <Field label="Access token" hint="Only when the server requires it" htmlFor="st-token">
               <div className="st__stack st__stack--tight">
-                <input id="st-token" type="password" autoComplete="off" className="st__input st__mono" value={draft.accessToken} placeholder="Để trống ở chế độ development_headers" onChange={event => patch({accessToken: event.target.value})} />
-                <span className="st__help">Token cục bộ của API (file <code>dev_token_file</code>); chỉ lưu trên trình duyệt này.</span>
+                <input id="st-token" type="password" autoComplete="off" className="st__input st__mono" value={draft.accessToken} placeholder="Leave empty if unused" onChange={event => patch({accessToken: event.target.value})} />
+                <span className="st__help">Local API token (file <code>dev_token_file</code>); stored only in this browser.</span>
               </div>
             </Field>
-            <Field label="Principal" hint="Giá trị X-Principal-ID" htmlFor="st-principal">
+            <Field label="User" htmlFor="st-principal">
               <div className="st__stack st__stack--tight">
                 <input id="st-principal" className="st__input st__mono" value={draft.principalId} aria-invalid={principalBlank} onChange={event => patch({principalId: event.target.value})} />
-                {principalBlank ? <span className="st__error">Principal không được để trống.</span> : null}
+                {principalBlank ? <span className="st__error">User cannot be empty.</span> : null}
               </div>
             </Field>
-            <Field label="Roles" hint="Giá trị X-Roles" top>
+            <Field label="Role" top>
               <div className="st__stack st__stack--tight">
                 <div className="st__roles">
                   {MANAGEMENT_ROLES.map(role => {
                     const on = draft.roles.includes(role);
                     return (
                       <label key={role} className={`st__role${on ? ' is-on' : ''}`}>
-                        <input type="checkbox" checked={on} onChange={() => toggleRole(role)} />{role}
+                        <input type="checkbox" checked={on} onChange={() => toggleRole(role)} />{roleName(role)}
                       </label>
                     );
                   })}
                 </div>
-                {noRoles ? <span className="st__error">Chọn ít nhất một role.</span> : null}
+                {noRoles ? <span className="st__error">Select at least one role.</span> : null}
               </div>
             </Field>
             <div className="st__stack">
-              <span className="dp-overline">Quyền cần cho từng lệnh</span>
-              <div className="st__table" role="table" aria-label="Quyền cần cho từng lệnh">
-                <div className="st__tr st__tr--head" role="row"><span role="columnheader">Lệnh</span><span role="columnheader">Role cần</span><span role="columnheader">Phiên hiện tại</span></div>
+              <span className="dp-overline">Roles required per command</span>
+              <div className="st__table" role="table" aria-label="Roles required per command">
+                <div className="st__tr st__tr--head" role="row"><span role="columnheader">Action</span><span role="columnheader">Required role</span><span role="columnheader">You</span></div>
                 {COMMANDS.map(command => {
                   const ok = hasAnyRole(pseudoSession, command.roles);
                   return (
                     <div key={command.label} className="st__tr" role="row">
                       <span role="cell">{command.label}</span>
-                      <span role="cell" className="st__mono st__muted">{command.roles.join(' / ')}</span>
-                      <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Được phép' : 'Thiếu quyền'} size="sm" /></span>
+                      <span role="cell" className="st__muted">{command.roles.map(roleName).join(' / ')}</span>
+                      <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Allowed' : 'Missing role'} size="sm" /></span>
                     </div>
                   );
                 })}
@@ -232,58 +232,47 @@ export function SettingsPage() {
             </div>
           </Card>
 
-          <Card id="refresh" title="Cập nhật dữ liệu" description="Tần suất tự làm mới theo loại trang. Trạng thái sức khỏe hệ thống luôn làm mới mỗi 10 giây.">
+          <Card id="refresh" title="Data refresh" description="Auto-refresh rate by page type. System health always refreshes every 10 seconds.">
             {INTERVALS.map(interval => (
               <Field key={interval.key} label={interval.label} hint={interval.hint} htmlFor={`st-${interval.key}`}>
                 <select id={`st-${interval.key}`} className="st__input st__select" value={draft[interval.key]} onChange={event => patch({[interval.key]: Number(event.target.value)})}>
-                  {INTERVAL_OPTIONS[interval.key].map(seconds => <option key={seconds} value={seconds}>{seconds} giây</option>)}
+                  {INTERVAL_OPTIONS[interval.key].map(seconds => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
                 </select>
               </Field>
             ))}
             <div className="st__divider">
-              <Field label="Tạm dừng khi tab bị ẩn" hint="Giảm tải cho Management API">
-                <button type="button" role="switch" aria-checked={draft.pauseWhenHidden} aria-label="Tạm dừng khi tab bị ẩn" className="st__switch" onClick={() => patch({pauseWhenHidden: !draft.pauseWhenHidden})}><span /></button>
+              <Field label="Pause when tab is hidden" hint="Reduces server load">
+                <button type="button" role="switch" aria-checked={draft.pauseWhenHidden} aria-label="Pause when tab is hidden" className="st__switch" onClick={() => patch({pauseWhenHidden: !draft.pauseWhenHidden})}><span /></button>
               </Field>
             </div>
           </Card>
 
-          <Card id="system" title="Thông tin hệ thống" description={data ? `Lấy từ Health API lúc ${new Intl.DateTimeFormat('vi-VN', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(data.observed_at))}.` : 'Lấy từ Health API.'}>
+          <Card id="system" title="System information" description="Versions and component status.">
             {health.isPending ? <div className="dp-skeleton" style={{height: 180}} /> : null}
-            {health.isError ? <NotConfiguredState title="Không đọc được Health API" code={(health.error as {code?: string} | null)?.code ?? 'HEALTH_UNAVAILABLE'} /> : null}
+            {health.isError ? <NotConfiguredState title="Could not read system information" code={(health.error as {code?: string} | null)?.code ?? 'HEALTH_UNAVAILABLE'} /> : null}
             {data ? (
               <>
                 <div className="st__table">
                   {([
-                    ['application', data.application.application_name],
-                    ['version', data.application.application_version],
-                    ['source_revision', data.application.source_revision, 12],
-                    ['schema', data.schema_version],
-                    ['observed_at', data.observed_at],
-                    ['correlation_id', data.correlation_id, 8],
+                    ['Application', data.application.name ?? '—'],
+                    ['Version', data.application.version ?? '—'],
+                    ['Build', data.application.source_revision, 12],
+                    ['Schema migrations', data.application.supported_migration_heads.join(', ') || '—'],
                   ] as [string, string, number?][]).map(([key, value, head]) => (
                     <div key={key} className="st__kv">
-                      <span className="st__mono st__faint">{key}</span>
+                      <span className="st__faint">{key}</span>
                       <span className="st__kv-value">{head ? <IdChip value={value} head={head} tail={4} /> : <span className="st__mono">{value}</span>}</span>
                     </div>
                   ))}
                 </div>
-                <div className="st__stack">
-                  <span className="dp-overline">Migration heads được hỗ trợ</span>
-                  <div className="st__chips">
-                    {data.application.supported_migration_heads.length === 0
-                      ? <span className="st__help">API không công bố migration head.</span>
-                      : data.application.supported_migration_heads.map(head => <span key={head} className="st__chip st__mono">{head}</span>)}
-                  </div>
-                </div>
                 <div className="st__stack st__stack--tight">
-                  <span className="dp-overline">Kiểm tra phụ thuộc</span>
+                  <span className="dp-overline">Components</span>
                   {DEPENDENCIES.map(([key, name]) => {
                     const check = healthChecks(data)[key];
                     return (
                       <div key={key} className="st__dep">
                         <span style={{flex: 1, fontWeight: 500}}>{name}</span>
-                        <StatusBadge code={check.status} label={check.status} size="sm" />
-                        <span className="st__mono st__faint st__ms">{check.duration_ms} ms</span>
+                        <StatusBadge code={check.status} size="sm" />
                       </div>
                     );
                   })}
@@ -292,14 +281,14 @@ export function SettingsPage() {
             ) : null}
           </Card>
 
-          <Card id="keys" title="Phím tắt" description="Phím tắt hoạt động ở mọi trang, trừ khi đang nhập văn bản.">
+          <Card id="keys" title="Keyboard shortcuts" description="Shortcuts work on every page except while typing.">
             <div className="st__keys">
               {SHORTCUTS.map(shortcut => (
                 <div key={shortcut.description} className="st__key-row">
                   <span className="st__key-seq">
                     {shortcut.keys.map((key, index) => (
                       <span key={key} className="st__key-part">
-                        {index > 0 && shortcut.sequence ? <span className="st__faint st__then">rồi</span> : null}
+                        {index > 0 && shortcut.sequence ? <span className="st__faint st__then">then</span> : null}
                         <kbd>{key}</kbd>
                       </span>
                     ))}
@@ -313,11 +302,11 @@ export function SettingsPage() {
       </div>
       {dirty || justSaved ? (
         <div role="status" className="st__bar">
-          <span className={`st__bar-text${dirty ? ' is-dirty' : ' is-saved'}`}><span aria-hidden="true" />{dirty ? 'Có thay đổi chưa lưu' : 'Đã lưu thiết lập'}</span>
+          <span className={`st__bar-text${dirty ? ' is-dirty' : ' is-saved'}`}><span aria-hidden="true" />{dirty ? 'Unsaved changes' : 'Settings saved'}</span>
           {dirty ? (
             <>
-              <button type="button" className="dp-btn" onClick={revert}>Hoàn tác</button>
-              <button type="button" className="dp-btn dp-btn--primary" onClick={save} aria-disabled={noRoles || principalBlank}>Lưu thiết lập</button>
+              <button type="button" className="dp-btn" onClick={revert}>Undo</button>
+              <button type="button" className="dp-btn dp-btn--primary" onClick={save} aria-disabled={noRoles || principalBlank}>Save settings</button>
             </>
           ) : null}
         </div>
@@ -335,10 +324,10 @@ function Card({id, title, description, children}: {id: string; title: string; de
   );
 }
 
-function Field({label, hint, htmlFor, top, children}: {label: string; hint: string; htmlFor?: string; top?: boolean; children: ReactNode}) {
+function Field({label, hint, htmlFor, top, children}: {label: string; hint?: string; htmlFor?: string; top?: boolean; children: ReactNode}) {
   return (
     <div className={`st__field${top ? ' st__field--top' : ''}`}>
-      <div className="st__field-label">{htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}<small>{hint}</small></div>
+      <div className="st__field-label">{htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}{hint ? <small>{hint}</small> : null}</div>
       <div>{children}</div>
     </div>
   );

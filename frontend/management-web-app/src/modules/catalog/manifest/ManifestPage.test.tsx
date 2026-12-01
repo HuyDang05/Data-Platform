@@ -42,47 +42,47 @@ describe('Manifest page', () => {
   it('shows the title with the source name, head, seals with copy, and the routing diagram', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Manifest v2 · Tài liệu CSKH'})).toBeInTheDocument();
-    const head = await screen.findByRole('region', {name: 'Tóm tắt manifest'});
-    expect(within(head).getByText('head rev 4 · is_current')).toBeInTheDocument();
-    expect(within(head).getByText('PARTIAL')).toBeInTheDocument();
-    const seals = screen.getByRole('region', {name: 'Niêm phong'});
-    expect(within(seals).getByRole('button', {name: 'Sao chép input_root'})).toBeInTheDocument();
-    expect(within(seals).getByRole('link', {name: /rep-1/})).toHaveAttribute('href', '/quality/reports/rep-1');
-    fireEvent.click(within(seals).getByRole('button', {name: 'Sao chép checksum'}));
-    expect(await screen.findByText('Đã sao chép checksum')).toBeInTheDocument();
-    const diagram = screen.getByRole('img', {name: 'Sơ đồ định tuyến entry sang các store Layer 3'});
+    const head = await screen.findByRole('region', {name: 'Manifest summary'});
+    expect(within(head).getByText('Current version')).toBeInTheDocument();
+    expect(within(head).getByText('Partial')).toBeInTheDocument();
+    expect(within(head).getByRole('link', {name: 'Quality report'})).toHaveAttribute('href', '/quality/reports/rep-1');
+    const seals = screen.getByRole('group', {name: 'Technical details'});
+    expect(within(seals).getByRole('button', {name: 'Copy input_root'})).toBeInTheDocument();
+    fireEvent.click(within(seals).getByRole('button', {name: 'Copy checksum'}));
+    expect(await screen.findByText('Copied checksum')).toBeInTheDocument();
+    const diagram = screen.getByRole('img', {name: 'Diagram of entries flowing into knowledge store components'});
     expect(diagram.querySelectorAll('path').length).toBe(6);
-    expect(within(diagram as unknown as HTMLElement).getByText('L3-M03 Graph')).toBeInTheDocument();
+    expect(within(diagram as unknown as HTMLElement).getByText('Knowledge graph')).toBeInTheDocument();
   });
 
   it('opens a group, searches inside it and shows the entry details', async () => {
     renderPage();
-    const groups = await screen.findByRole('region', {name: 'Nhóm entry'});
-    fireEvent.click(within(groups).getByRole('button', {name: /NORMALIZED_TEXT/}));
-    expect(await within(groups).findByText('doc:CS-0412/normalized_text')).toBeInTheDocument();
-    expect(within(groups).getAllByText('3,0 KB')).toHaveLength(2);
-    expect(within(groups).getByText(/Hiển thị 2 \/ 120/)).toBeInTheDocument();
-    fireEvent.change(within(groups).getByLabelText('Tìm entry'), {target: {value: 'hd-001'}});
-    expect(within(groups).queryByText('doc:CS-0412/normalized_text')).not.toBeInTheDocument();
-    expect(within(groups).getByText('doc:HD-001/normalized_text')).toBeInTheDocument();
+    const groups = await screen.findByRole('region', {name: 'Manifest contents'});
+    fireEvent.click(within(groups).getByRole('button', {name: /Curated documents/}));
+    expect(await within(groups).findByText('CS-0412.pdf')).toBeInTheDocument();
+    expect(within(groups).getAllByText('3.0 KB')).toHaveLength(2);
+    expect(within(groups).getByText(/Showing 2 \/ 120/)).toBeInTheDocument();
+    fireEvent.change(within(groups).getByLabelText('Search entries'), {target: {value: 'hd-001'}});
+    expect(within(groups).queryByText('CS-0412.pdf')).not.toBeInTheDocument();
+    expect(within(groups).getByText('HD-001.pdf')).toBeInTheDocument();
   });
 
   it('shows omissions by reason and the sanitized JSON projection', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('tab', {name: /Omission/}));
-    const omission = screen.getByRole('region', {name: 'Omission'});
-    expect(within(omission).getByText('UNSUPPORTED_MIME')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', {name: /Omissions/}));
+    const omission = screen.getByRole('region', {name: 'Omissions'});
+    expect(within(omission).getByText('Unsupported mime')).toBeInTheDocument();
     expect(within(omission).getByText('12')).toBeInTheDocument();
-    expect(screen.getByRole('region', {name: 'Chi tiết omission'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', {name: /JSON/}));
-    const projectionBlock = screen.getByRole('region', {name: 'Projection'});
+    expect(screen.getByRole('region', {name: 'Omission details'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: /Raw data/}));
+    const projectionBlock = screen.getByRole('region', {name: 'Raw data'});
     expect(projectionBlock.textContent).toContain('"manifest_id": "mid-1"');
     expect(projectionBlock.textContent).not.toContain('normalized_text');
   });
 
   it('shows the not-found state for an unknown manifest', async () => {
     renderPage({'/quality-review/manifests/mid-1': () => json({code: 'L2-M08-NOT-CONFIGURED'}, 503)});
-    expect(await screen.findByText('Quality Review (M08) chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Quality review is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -96,7 +96,7 @@ describe('manifest model', () => {
     expect(flow.nodes.filter(node => node.anchor === 'start').map(node => node.id)).toEqual(['L3-M01', 'L3-M03', 'L3-M04', 'NOMAT']);
     expect(sealRows(manifest).map(row => row.key)).toEqual(['checksum', 'input_root', 'policy_root', 'lineage_root', 'workflow_snapshot_id', 'root_run_id']);
     expect(filterEntries(manifest.groups[0]!.entries, 'cs-0412')).toHaveLength(1);
-    expect(sizeText(2 * 1024 * 1024)).toBe('2,0 MB');
+    expect(sizeText(2 * 1024 * 1024)).toBe('2.0 MB');
     expect(JSON.stringify(projection(manifest))).not.toContain('artifact_id');
   });
 });

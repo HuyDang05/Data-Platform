@@ -61,27 +61,27 @@ const chunkingProfileSchema = z.looseObject({
 // ---- overall status -------------------------------------------------------------------------
 export type OverallStatus = 'healthy' | 'degraded' | 'unhealthy';
 export const OVERALL: Record<OverallStatus, {label: string; badge: string; tone: 'success' | 'warning' | 'danger'}> = {
-  healthy: {label: 'Hệ thống ổn định', badge: 'HEALTHY', tone: 'success'},
-  degraded: {label: 'Hệ thống suy giảm', badge: 'DEGRADED', tone: 'warning'},
-  unhealthy: {label: 'Hệ thống có sự cố', badge: 'UNHEALTHY', tone: 'danger'},
+  healthy: {label: 'System healthy', badge: 'HEALTHY', tone: 'success'},
+  degraded: {label: 'System degraded', badge: 'DEGRADED', tone: 'warning'},
+  unhealthy: {label: 'System incident', badge: 'UNHEALTHY', tone: 'danger'},
 };
 
 export const INFRA = [
-  {key: 'operational_database', title: 'Cơ sở dữ liệu vận hành', icon: 'db'},
-  {key: 'migration', title: 'Migration', icon: 'pkg'},
-  {key: 'broker', title: 'Message broker', icon: 'plug'},
+  {key: 'operational_database', title: 'Database', icon: 'db'},
+  {key: 'migration', title: 'Database schema', icon: 'pkg'},
+  {key: 'broker', title: 'Task queue', icon: 'plug'},
 ] as const;
 export type InfraKey = (typeof INFRA)[number]['key'];
 
 const CHECK_OK = new Set(['up', 'compatible']);
 export const checkOk = (check: HealthCheck) => CHECK_OK.has(check.status);
-export const CHECK_LABEL: Record<string, string> = {up: 'Hoạt động', compatible: 'Tương thích', down: 'Ngừng', incompatible: 'Không tương thích', unknown: 'Không rõ'};
+export const CHECK_LABEL: Record<string, string> = {up: 'Up', compatible: 'Compatible', down: 'Down', incompatible: 'Incompatible', unknown: 'Unknown'};
 
 /** One sentence on why the foundation status is what it is, built only from the observed checks. */
 export function overallWhy(health: Health): string {
   const bad = INFRA.filter(item => !checkOk(health.checks[item.key]));
-  if (bad.length === 0) return 'Cơ sở dữ liệu, migration và broker đều phản hồi bình thường.';
-  return `${bad.map(item => `${item.title} (${CHECK_LABEL[health.checks[item.key].status] ?? health.checks[item.key].status})`).join(', ')} không đạt.`;
+  if (bad.length === 0) return 'All components are responding normally.';
+  return `${bad.map(item => `${item.title} (${CHECK_LABEL[health.checks[item.key].status] ?? health.checks[item.key].status})`).join(', ')} failing.`;
 }
 
 // ---- sparkline (client-side samples) ---------------------------------------------------------
@@ -106,6 +106,6 @@ export function sparkPoints(values: readonly number[]): {points: string; last: {
 
 // ---- helpers ---------------------------------------------------------------------------------------
 export const READINESS_VARIANT = (value: string) => (value === 'READY' ? 'AVAILABLE' : value === 'REGISTERED' ? 'AVAILABLE' : value === 'PERSISTENT_REQUIRED' ? 'PENDING' : value === 'CANDIDATE' ? 'PENDING' : value.startsWith('BLOCKED') ? 'BLOCKED' : 'NOT_CONFIGURED');
-export const lagText = (ms: number | null | undefined) => (ms == null ? '—' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace('.', ',')} s`);
-export const STATE_LABEL: Record<string, string> = {AVAILABLE: 'Khả dụng', DEGRADED: 'Suy giảm', UNAVAILABLE: 'Không khả dụng', NOT_CONFIGURED: 'Chưa cấu hình', DISABLED: 'Tắt', UP: 'UP', DOWN: 'DOWN'};
+export const lagText = (ms: number | null | undefined) => (ms == null ? '—' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
+export const STATE_LABEL: Record<string, string> = {AVAILABLE: 'Available', DEGRADED: 'Degraded', UNAVAILABLE: 'Unavailable', NOT_CONFIGURED: 'Not configured', DISABLED: 'Off', UP: 'UP', DOWN: 'DOWN'};
 export const MATURITY_DOT: Record<string, string> = {ACCEPTED: 'success', DRAFT: 'warning', BLOCKED: 'danger', MISSING: 'neutral'};

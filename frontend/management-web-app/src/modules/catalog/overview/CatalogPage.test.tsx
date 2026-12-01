@@ -39,40 +39,40 @@ describe('Data catalog page', () => {
   it('shows KPIs, Layer 3 state, a scope card per source with entry groups and links', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'Data Catalog'})).toBeInTheDocument();
-    expect(await screen.findByText('1.240')).toBeInTheDocument();
-    expect(await screen.findByText('DEGRADED')).toBeInTheDocument();
-    expect(screen.getByText(/store 2\/3 UP/)).toBeInTheDocument();
-    const mongo = await screen.findByRole('article', {name: 'Scope Quang Huy Commerce — MongoDB'});
-    expect(await within(mongo).findByText('1.240 entry')).toBeInTheDocument();
-    expect(within(mongo).getByText('Bản ghi chuẩn hóa')).toBeInTheDocument();
+    expect((await screen.findAllByText('1,240')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Degraded')).toBeInTheDocument();
+    expect(screen.getByText('2/3 stores active')).toBeInTheDocument();
+    const mongo = await screen.findByRole('article', {name: 'Source Quang Huy Commerce — MongoDB'});
+    expect(await within(mongo).findByText('1,240')).toBeInTheDocument();
+    expect(within(mongo).getByText('Curated records')).toBeInTheDocument();
     expect(within(mongo).queryByText('Chunk')).not.toBeInTheDocument();
-    expect(within(mongo).getByRole('link', {name: 'Xem manifest'})).toHaveAttribute('href', '/catalog/manifests/m3');
+    expect(within(mongo).getByRole('link', {name: 'View manifest'})).toHaveAttribute('href', '/catalog/manifests/m3');
     expect(within(mongo).getByRole('link', {name: 'Lineage'})).toHaveAttribute('href', '/catalog/lineage?scope=run-lineage%3Ar1');
-    expect(within(mongo).getByRole('link', {name: 'Truy vấn scope này'})).toHaveAttribute('href', '/catalog/query?scope=run-lineage%3Ar1');
-    expect(within(mongo).getByText(/Layer 3 · CURRENT · v3/)).toBeInTheDocument();
-    const drive = screen.getByRole('article', {name: 'Scope Tài liệu CSKH — Google Drive'});
-    expect(within(drive).getByText('Layer 3: chưa có head')).toBeInTheDocument();
-    expect(within(drive).getByText('REVIEW_REQUIRED')).toBeInTheDocument();
+    expect(within(mongo).getByRole('link', {name: 'Query this source'})).toHaveAttribute('href', '/catalog/query?scope=run-lineage%3Ar1');
+    expect(within(mongo).getByText('Synced')).toBeInTheDocument();
+    const drive = screen.getByRole('article', {name: 'Source Tài liệu CSKH — Google Drive'});
+    expect(within(drive).getByText('Not synced')).toBeInTheDocument();
+    expect(within(drive).getByText('Needs review')).toBeInTheDocument();
   });
 
   it('lists every manifest version and filters the history by scope', async () => {
     renderPage();
-    const history = await screen.findByRole('region', {name: 'Lịch sử manifest'});
+    const history = await screen.findByRole('region', {name: 'Manifest history'});
     expect(within(history).getAllByRole('link', {name: /^v\d/})).toHaveLength(3);
-    fireEvent.change(within(history).getByLabelText('Lọc scope'), {target: {value: 'run-lineage:r2'}});
+    fireEvent.change(within(history).getByLabelText('Filter sources'), {target: {value: 'run-lineage:r2'}});
     expect(within(history).getAllByRole('link', {name: /^v\d/})).toHaveLength(1);
-    expect(within(history).getByText('PARTIAL')).toBeInTheDocument();
+    expect(within(history).getByText('Partial')).toBeInTheDocument();
   });
 
   it('shows the empty state when no scope has been published', async () => {
     renderPage({'/catalog/manifests': () => json({items: [], totals: {scopes: 0, current_manifests: 0, manifest_versions: 0, entries: 0, omissions: 0}, layer3: 'NOT_CONFIGURED'})});
-    expect(await screen.findByText('Chưa có scope nào được phát hành')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /Mở Điều phối giai đoạn/})).toHaveAttribute('href', '/pipeline/stages');
+    expect(await screen.findByText('Nothing has been published yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: /Open Stage Orchestration/})).toHaveAttribute('href', '/pipeline/stages');
   });
 
   it('shows the not-configured state when M08 is off', async () => {
     renderPage({'/catalog/manifests': () => json({code: 'L2-M08-NOT-CONFIGURED'}, 503)});
-    expect(await screen.findByText('Quality Review (M08) chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
+    expect(await screen.findByText('Quality review is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
   });
 });
 
@@ -84,8 +84,8 @@ describe('catalog model', () => {
     const slices = groupSlices(MANIFEST as unknown as ManifestBreakdown);
     expect(slices.map(slice => slice.kind)).toEqual(['NORMALIZED_RECORDS', 'ENTITY_RESOLUTION']);
     expect(groupTotal(slices)).toBe(1240);
-    expect(layer3Chip(SCOPES[0] as never, 'CONNECTED')).toEqual({label: 'Layer 3 · CURRENT · v3', tone: 'success'});
+    expect(layer3Chip(SCOPES[0] as never, 'CONNECTED')).toEqual({label: 'Synced', tone: 'success'});
     expect(layer3Chip(SCOPES[0] as never, 'FORBIDDEN').tone).toBe('neutral');
-    expect(layer3Chip({...SCOPES[0], layer3_head: {status: 'CURRENT', manifest_id: 'old', manifest_version: 2}} as never, 'CONNECTED').label).toContain('lệch L2');
+    expect(layer3Chip({...SCOPES[0], layer3_head: {status: 'CURRENT', manifest_id: 'old', manifest_version: 2}} as never, 'CONNECTED').label).toBe('Syncing');
   });
 });

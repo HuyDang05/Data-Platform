@@ -48,42 +48,42 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Alerts page', () => {
   it('aggregates alerts from status APIs, ordered by severity, with KPI counts', async () => {
     renderPage();
-    const list = await screen.findByRole('region', {name: 'Cảnh báo đang mở'}, {timeout: 10000});
-    expect(await within(list).findByText('Layer 3 phát hiện lỗi toàn vẹn (integrity_failures = 2)')).toBeInTheDocument();
-    expect(within(list).getByText('Bước M04 thất bại: CS-0498_doi-tra.pdf')).toBeInTheDocument();
-    expect(within(list).getByText('2 bước bị chặn bởi bước lỗi phía trước')).toBeInTheDocument();
-    expect(within(list).getByText('3 asset được cách ly an toàn')).toBeInTheDocument();
-    expect(within(list).getByText('Discovery nguồn Drive CSKH hoàn tất một phần')).toBeInTheDocument();
-    expect(within(list).queryByText(/Validate nguồn/)).toBeNull();
-    expect(within(list).getByText('773 kết quả chờ người duyệt')).toBeInTheDocument();
-    expect(within(list).getByText('L3-M03 chưa cấu hình')).toBeInTheDocument();
-    expect(within(list).getByText('Candidate bị chặn publish: thiếu Business owner')).toBeInTheDocument();
+    const list = await screen.findByRole('region', {name: 'Open alerts'}, {timeout: 10000});
+    expect(await within(list).findByText('Knowledge store has 2 integrity errors')).toBeInTheDocument();
+    expect(within(list).getByText('Normalization step failed: CS-0498_doi-tra.pdf')).toBeInTheDocument();
+    expect(within(list).getByText('2 steps blocked by an upstream failure')).toBeInTheDocument();
+    expect(within(list).getByText('3 assets safely quarantined')).toBeInTheDocument();
+    expect(within(list).getByText('Discovery of Drive CSKH partially completed')).toBeInTheDocument();
+    expect(within(list).queryByText(/Validation of/)).toBeNull();
+    expect(within(list).getByText('773 results awaiting review')).toBeInTheDocument();
+    expect(within(list).getByText('Knowledge graph not enabled')).toBeInTheDocument();
+    expect(within(list).getByText('Cannot publish: source has no business owner')).toBeInTheDocument();
     const titles = within(list).getAllByRole('button', {name: /./}).map(row => row.getAttribute('aria-label'));
-    expect(titles.indexOf('Layer 3 phát hiện lỗi toàn vẹn (integrity_failures = 2)')).toBeLessThan(titles.indexOf('3 asset được cách ly an toàn'));
+    expect(titles.indexOf('Knowledge store has 2 integrity errors')).toBeLessThan(titles.indexOf('3 assets safely quarantined'));
   });
 
   it('opens the drawer, hides an alert for one hour and moves it to the resolved tab', async () => {
     renderPage();
-    const row = await screen.findByRole('button', {name: 'Layer 3 phát hiện lỗi toàn vẹn (integrity_failures = 2)'}, {timeout: 10000});
+    const row = await screen.findByRole('button', {name: 'Knowledge store has 2 integrity errors'}, {timeout: 10000});
     fireEvent.click(row);
-    const drawer = await screen.findByRole('dialog', {name: 'Chi tiết cảnh báo'});
+    const drawer = await screen.findByRole('dialog', {name: 'Alert details'});
     expect(within(drawer).getByText('integrity_failures')).toBeInTheDocument();
-    expect(within(drawer).getByText('Lần đầu quan sát')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Ẩn cảnh báo này 1 giờ/}));
-    expect(await screen.findByText(/Đã ẩn cảnh báo 1 giờ/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Layer 3 phát hiện lỗi toàn vẹn (integrity_failures = 2)'})).toBeNull();
-    fireEvent.click(screen.getByRole('tab', {name: /Đã xử lý/}));
-    const done = screen.getByRole('region', {name: 'Đã xử lý'});
-    expect(within(done).getByText('Đã ẩn 1 giờ')).toBeInTheDocument();
+    expect(within(drawer).getByText('First observed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Snooze this alert for 1 hour/}));
+    expect(await screen.findByText(/Alert snoozed for 1 hour/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Knowledge store has 2 integrity errors'})).toBeNull();
+    fireEvent.click(screen.getByRole('tab', {name: /Resolved/}));
+    const done = screen.getByRole('region', {name: 'Resolved'});
+    expect(within(done).getByText('Snoozed for 1 hour')).toBeInTheDocument();
   });
 
   it('groups open alerts by error code', async () => {
     renderPage();
-    await screen.findByRole('button', {name: '3 asset được cách ly an toàn'}, {timeout: 10000});
-    fireEvent.click(screen.getByRole('tab', {name: /Theo mã lỗi/}));
-    const groups = screen.getByRole('region', {name: 'Theo mã lỗi'});
+    await screen.findByRole('button', {name: '3 assets safely quarantined'}, {timeout: 10000});
+    fireEvent.click(screen.getByRole('tab', {name: /By error code/}));
+    const groups = screen.getByRole('region', {name: 'By error code'});
     fireEvent.click(within(groups).getByRole('button', {name: /L2-M04-SCHEMA-CONTRACT-VIOLATION/}));
-    expect(within(groups).getAllByText('Bước M04 thất bại: CS-0498_doi-tra.pdf')).toHaveLength(2);
+    expect(within(groups).getAllByText('Normalization step failed: CS-0498_doi-tra.pdf')).toHaveLength(2);
   });
 });
 
@@ -107,11 +107,11 @@ describe('alerts model', () => {
     history = observe(history, [alert!], 5000);
     expect(history.seen[alert!.id]).toMatchObject({first: 1000, last: 5000});
     const gone = observe(history, [], 6000);
-    expect(resolvedRows(gone, [], 6000, ms => `t${ms}`)).toEqual([expect.objectContaining({note: 'Hết xuất hiện lúc t5000'})]);
+    expect(resolvedRows(gone, [], 6000, ms => `t${ms}`)).toEqual([expect.objectContaining({note: 'Cleared at t5000'})]);
     expect(observe(history, [], 5000 + RESOLVED_TTL_MS + 1).seen).toEqual({});
     const hidden = hideAlert(history, alert!.id, 6000);
     expect(isHidden(hidden, alert!.id, 6001)).toBe(true);
     expect(isHidden(hidden, alert!.id, 6000 + HIDE_MS)).toBe(false);
-    expect(resolvedRows(hidden, [alert!], 6001, String)[0]?.note).toBe('Đã ẩn 1 giờ');
+    expect(resolvedRows(hidden, [alert!], 6001, String)[0]?.note).toBe('Snoozed for 1 hour');
   });
 });

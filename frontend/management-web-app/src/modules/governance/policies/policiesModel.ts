@@ -18,24 +18,23 @@ export interface PolicyDoc {
 
 export type PolicyKey = 'access' | 'm04' | 'm05' | 'm06' | 'm07' | 'm08' | 'ret';
 export const GROUPS: {title: string; items: {key: PolicyKey; name: string; module: string}[]}[] = [
-  {title: 'Truy cập dữ liệu (L4-M08)', items: [{key: 'access', name: 'Chính sách truy cập tri thức', module: 'L4-M08'}]},
-  {title: 'Xử lý Layer 2', items: [
-    {key: 'm04', name: 'M04 · Chuẩn hóa', module: 'L2-M04'}, {key: 'm05', name: 'M05 · Entity Resolution', module: 'L2-M05'}, {key: 'm06', name: 'M06 · Ngữ nghĩa', module: 'L2-M06'},
-    {key: 'm07', name: 'M07 · Chunking', module: 'L2-M07'}, {key: 'm08', name: 'M08 · Quality bundle', module: 'L2-M08'},
+  {title: 'Data access', items: [{key: 'access', name: 'Knowledge access', module: ''}]},
+  {title: 'Data processing', items: [
+    {key: 'm04', name: 'Normalization', module: ''}, {key: 'm05', name: 'Entity resolution', module: ''}, {key: 'm06', name: 'Semantic enrichment', module: ''},
+    {key: 'm07', name: 'Chunking & indexing', module: ''}, {key: 'm08', name: 'Quality review', module: ''},
   ]},
-  {title: 'Lưu trữ & retention (Layer 3)', items: [{key: 'ret', name: 'Retention / legal hold', module: 'Layer 3'}]},
 ];
 
 export const ENFORCEMENT: Record<Exclude<PolicyKey, 'ret'>, {code: string; name: string; how: string}[]> = {
   access: [
-    {code: 'L4-M08', name: 'Governed Knowledge Access', how: 'Mỗi truy vấn /api/knowledge/v1 được đánh giá theo policy này trước khi truy xuất; kết quả bị che theo obligations.'},
-    {code: 'L3-M04', name: 'Catalog & Lineage', how: 'Cung cấp phạm vi (scope) và phân loại dữ liệu để policy so khớp.'},
+    {code: 'L4', name: 'Knowledge Query', how: 'Every query is checked against this policy before reading data; sensitive fields are masked as required.'},
+    {code: 'L3-M04', name: 'Data Catalog', how: 'Provides data sources and classification levels to match against the policy.'},
   ],
-  m04: [{code: 'L2-M04', name: 'Normalization', how: 'Áp dụng normalization/mapping policy cho từng loại đầu vào của asset.'}],
-  m05: [{code: 'L2-M05', name: 'Entity Resolution', how: 'Quy tắc liên kết thực thể; chỉ liên kết tất định theo định danh khi auto-link tắt.'}],
-  m06: [{code: 'L2-M06', name: 'Semantic Enrichment', how: 'Ràng buộc context, policy và schema khi tạo kết quả ngữ nghĩa; rule pack quyết định phần tất định.'}],
-  m07: [{code: 'L2-M07', name: 'Chunking & Embedding', how: 'Cắt văn bản theo tham số token và che thông tin nhạy cảm trước khi tạo chỉ mục.'}],
-  m08: [{code: 'L2-M08', name: 'Quality gate', how: 'Chấm rule của bundle và quyết định gate PASS / REVIEW_REQUIRED / FAIL cho manifest.'}],
+  m04: [{code: 'L2-M04', name: 'Normalization', how: 'Defines how fields are normalized and mapped for each input data kind.'}],
+  m05: [{code: 'L2-M05', name: 'Entity resolution', how: 'Defines when two records are considered the same customer, order or ticket.'}],
+  m06: [{code: 'L2-M06', name: 'Semantic enrichment', how: 'Defines which topics, claims and relations are extracted, and the rules applied.'}],
+  m07: [{code: 'L2-M07', name: 'Chunking & indexing', how: 'Defines chunk length and masking of sensitive data before indexing.'}],
+  m08: [{code: 'L2-M08', name: 'Quality review', how: 'Scoring rules and pass / review / fail thresholds applied before publishing.'}],
 };
 
 export const STATE_TONE = (state: string): Tone => (state === 'ACTIVE' || state === 'APPROVED' ? 'success' : state === 'REVOKED' || state === 'EXPIRED' || state === 'DISABLED' ? 'danger' : state === 'DRAFT' || state === 'NOT_YET_EFFECTIVE' ? 'review' : 'neutral');
@@ -56,7 +55,7 @@ export const scalarText = (value: unknown): string => (value == null ? '—' : t
 /** Generic, lossless view of a policy document: scalars → key/value, string lists → chips, object lists → table. */
 export function sectionsOf(title: string, value: unknown, depth = 0): Section[] {
   if (Array.isArray(value)) {
-    if (value.length === 0) return [{kind: 'kv', title, rows: [{k: '—', v: 'trống'}]}];
+    if (value.length === 0) return [{kind: 'kv', title, rows: [{k: '—', v: 'empty'}]}];
     if (value.every(isScalar)) return [{kind: 'chips', title, items: value.map(scalarText)}];
     const rows = value.filter(isRecord);
     const head = [...new Set(rows.flatMap(row => Object.keys(row).filter(key => isScalar(row[key]))))].slice(0, 7);
@@ -74,7 +73,7 @@ export function sectionsOf(title: string, value: unknown, depth = 0): Section[] 
   return out;
 }
 
-const date = (iso: string) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+const date = (iso: string) => (iso ? new Date(iso).toLocaleDateString('en-GB') : '—');
 export function timelinePosition(from: string, until: string, now: number): number {
   const a = Date.parse(from), b = Date.parse(until);
   if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return 0;
@@ -83,18 +82,18 @@ export function timelinePosition(from: string, until: string, now: number): numb
 
 export function accessDocs(data: AccessPolicies, now: number): {item: AccessPolicy; doc: PolicyDoc}[] {
   const roleRows = Object.entries(data.store_access.role_mappings).map(([role, grants]) => [
-    {t: role, bold: true}, ...(['curated', 'vector', 'graph'] as const).map(store => ({t: grants[store].length ? grants[store].join(', ') : 'không', check: grants[store].length > 0})), {t: grants.pii ? 'được phép' : 'không', check: grants.pii},
+    {t: role, bold: true}, ...(['curated', 'vector', 'graph'] as const).map(store => ({t: grants[store].length ? grants[store].join(', ') : 'no', check: grants[store].length > 0})), {t: grants.pii ? 'allowed' : 'no', check: grants.pii},
   ] as Cell[]);
   return data.items.map(item => ({
     item,
     doc: {
-      name: item.policy_id, version: `revision ${item.revision}`, state: item.state, checksum: item.checksum, source: item.source_kind, module: 'Truy cập dữ liệu · L4-M08',
+      name: item.policy_id, version: `Version ${item.revision}`, state: item.state, checksum: item.checksum, source: item.source_kind, module: 'Data access',
       sections: [
-        {kind: 'timeline', title: 'Hiệu lực', from: date(item.effective_from), until: date(item.effective_until), position: timelinePosition(item.effective_from, item.effective_until, now)},
-        {kind: 'chips', title: 'purposes', items: item.purposes},
-        {kind: 'kv', title: 'grants', rows: [{k: 'scopes', v: item.grants.scopes.join(' · ') || '—'}, {k: 'modes', v: item.grants.modes.join(', ') || '—'}, {k: 'classifications', v: item.grants.classifications.join(', ') || '—'}, {k: 'historical_access', v: String(item.grants.historical_access)}]},
-        {kind: 'table', title: 'obligations', head: ['id', 'Loại', 'Profile', 'Bắt buộc'], rows: item.obligations.map(ob => [{t: ob.obligation_id, bold: true}, {t: ob.kind, tone: 'review'}, {t: ob.method_ref ?? '—'}, {t: ob.required ? 'bắt buộc' : 'tuỳ chọn', tone: ob.required ? 'danger' : 'neutral'}])},
-        {kind: 'table', title: 'Ánh xạ vai trò → quyền store', head: ['Vai trò', 'curated', 'vector', 'graph', 'pii'], rows: roleRows, note: 'Dấu ✓ = vai trò được truy cập store; gạch ngang = không có quyền. “pii” = xem dữ liệu chưa che.'},
+        {kind: 'timeline', title: 'Effective', from: date(item.effective_from), until: date(item.effective_until), position: timelinePosition(item.effective_from, item.effective_until, now)},
+        {kind: 'chips', title: 'Allowed purposes', items: item.purposes},
+        {kind: 'kv', title: 'Granted roles', rows: [{k: 'Sources', v: `${item.grants.scopes.length} sources`}, {k: 'Query modes', v: item.grants.modes.join(', ') || '—'}, {k: 'Classification', v: item.grants.classifications.join(', ') || '—'}, {k: 'Historical reads', v: item.grants.historical_access ? 'Yes' : 'No'}]},
+        {kind: 'table', title: 'Masking requirements', head: ['Requirement', 'Kind', 'Masking method', 'Required'], rows: item.obligations.map(ob => [{t: ob.obligation_id, bold: true}, {t: ob.kind, tone: 'review'}, {t: ob.method_ref ?? '—'}, {t: ob.required ? 'required' : 'optional', tone: ob.required ? 'danger' : 'neutral'}])},
+        {kind: 'table', title: 'Role permissions', head: ['Role', 'Profile', 'Search', 'Graph', 'View unmasked data'], rows: roleRows},
       ],
       json: toJson(item),
     },
@@ -109,7 +108,7 @@ export function genericDoc(key: Exclude<PolicyKey, 'access' | 'ret'>, name: stri
   const versionRaw = record.version ?? record.policy_version;
   const state = typeof record.state === 'string' ? record.state : 'ACTIVE';
   return {
-    name, version: versionRaw == null ? `${parts.length} nhóm dữ liệu` : `v${String(versionRaw)}`, state, checksum: checksumOf(head), source: 'OWNER', module: `Xử lý Layer 2 · ${ENFORCEMENT[key][0]!.code}`,
+    name, version: versionRaw == null ? '' : `Version ${String(versionRaw)}`, state, checksum: checksumOf(head), source: 'OWNER', module: ENFORCEMENT[key][0]!.name,
     sections: parts.flatMap(part => sectionsOf(part.title, part.value)), json: toJson(Object.fromEntries(parts.map(part => [part.title, part.value]))),
   };
 }

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {apiGet, routes, type SessionIdentity} from '../../../shared/api';
+import {GROUP_LABEL} from '../overview/catalogModel';
 
 const nullable = z.string().nullable().optional();
 export const entrySchema = z.looseObject({
@@ -43,7 +44,7 @@ export const ROUTE_TARGETS: Record<string, string[]> = {
   NORMALIZED_RECORDS: ['L3-M01', 'L3-M04'], NORMALIZED_TEXT: ['L3-M01', 'L3-M04'], ENTITY_RESOLUTION: ['L3-M01', 'L3-M03', 'L3-M04'],
   SEMANTIC_ARTIFACTS: ['L3-M01', 'L3-M04'], CHUNK_SETS: ['L3-M02', 'L3-M04'], EMBEDDING_SETS: ['L3-M02', 'L3-M04'],
 };
-export const STORE_LABEL: Record<string, string> = {'L3-M01': 'L3-M01 Curated', 'L3-M02': 'L3-M02 Vector', 'L3-M03': 'L3-M03 Graph', 'L3-M04': 'L3-M04 Catalog/Lineage', NOMAT: 'Không materialize'};
+export const STORE_LABEL: Record<string, string> = {'L3-M01': 'Curated store', 'L3-M02': 'Vector index', 'L3-M03': 'Knowledge graph', 'L3-M04': 'Catalog & lineage', NOMAT: 'Not materialized'};
 const STORE_ORDER = ['L3-M01', 'L3-M03', 'L3-M02', 'L3-M04', 'NOMAT'];
 
 export interface SankeyNode {id: string; x: number; y: number; h: number; color: string; label: string; sub: string; anchor: 'start' | 'end'; tx: number; ty: number; ty2: number}
@@ -85,18 +86,18 @@ export function sankey(manifest: Manifest): Sankey {
   });
   const node = (id: string, pos: {y: number; h: number; n: number}, isLeft: boolean): SankeyNode => {
     const h = Math.max(MINW, pos.h), mid = pos.y + Math.max(8, h / 2);
-    return {id, x: isLeft ? 190 : 756, y: pos.y, h, color: isLeft ? colorOf(id) : id === 'NOMAT' ? colorOf('OMISSION') : 'var(--color-primary)', label: isLeft ? id : STORE_LABEL[id] ?? id, sub: `${pos.n} entry`, anchor: isLeft ? 'end' : 'start', tx: isLeft ? 182 : 778, ty: mid - 2, ty2: mid + 11};
+    return {id, x: isLeft ? 190 : 756, y: pos.y, h, color: isLeft ? colorOf(id) : id === 'NOMAT' ? colorOf('OMISSION') : 'var(--color-primary)', label: isLeft ? GROUP_LABEL[id] ?? id : STORE_LABEL[id] ?? id, sub: `${pos.n.toLocaleString('en-GB')} entries`, anchor: isLeft ? 'end' : 'start', tx: isLeft ? 182 : 778, ty: mid - 2, ty2: mid + 11};
   };
   return {height: Math.ceil(Math.max(L.end, R.end)) + 4, links, nodes: [...left.map(id => node(id, L.out[id]!, true)), ...right.map(id => node(id, R.out[id]!, false))]};
 }
 
-export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('vi-VN').format(value));
+export const fmt = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB').format(value));
 export function sizeText(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-  return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
 }
 export const shortHash = (value: string) => (value.length > 22 ? `${value.slice(0, 12)}…${value.slice(-8)}` : value);
-export const assetsOf = (entry: ManifestEntry) => entry.source.map(source => source.display_name ?? source.asset_id).join(', ') || '— (cấp run)';
+export const assetsOf = (entry: ManifestEntry) => entry.source.map(source => source.display_name ?? source.asset_id).join(', ') || '— (run level)';
 export const filterEntries = (entries: ManifestEntry[], q: string) => {
   const needle = q.trim().toLowerCase();
   return needle ? entries.filter(entry => `${entry.logical_id} ${assetsOf(entry)}`.toLowerCase().includes(needle)) : entries;

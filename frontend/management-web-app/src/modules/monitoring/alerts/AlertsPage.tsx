@@ -15,6 +15,8 @@ import {
 import '../../../shared/styles/processingRuns.css';
 import './alerts.css';
 import {useAutoDismiss} from '../../../shared/ui/useAutoDismiss';
+import {Pager, usePaged} from '../../../shared/ui/Pager';
+import {platformName} from '../../../shared/labels/platformLabels';
 
 type TabKey = 'open' | 'code' | 'done';
 const MODULE_COLORS: Record<string, string> = {
@@ -23,7 +25,7 @@ const MODULE_COLORS: Record<string, string> = {
 };
 const moduleColor = (module: string) => MODULE_COLORS[module] ?? 'var(--color-neutral-fg)';
 const MAX_FAILED_RUNS = 4;
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'});
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
 
 function Sev({sev, size = 13}: {sev: Severity; size?: number}) {
   const meta = SEVERITY[sev];
@@ -95,78 +97,76 @@ export function AlertsPage() {
     return next;
   });
   const kpis: {sev: Severity; label: string; sub: string}[] = [
-    {sev: 'danger', label: 'Nghiêm trọng', sub: 'cảnh báo'}, {sev: 'warning', label: 'Cảnh báo', sub: 'cảnh báo'}, {sev: 'review', label: 'Chờ người xử lý', sub: 'mục chờ duyệt'}, {sev: 'neutral', label: 'Chưa cấu hình', sub: 'thành phần'},
+    {sev: 'danger', label: 'Critical', sub: 'alerts'}, {sev: 'warning', label: 'Warning', sub: 'alerts'}, {sev: 'review', label: 'Awaiting action', sub: 'pending review'}, {sev: 'neutral', label: 'Not configured', sub: 'components'},
   ];
   const maxCode = codes[0]?.n ?? 1;
-  const tabs: [TabKey, string, number][] = [['open', 'Đang mở', open.length], ['code', 'Theo mã lỗi', groups.length], ['done', 'Đã xử lý', resolved.length]];
+  const pagedOpen = usePaged(open, 15);
+  const tabs: [TabKey, string, number][] = [['open', 'Open', open.length], ['code', 'By error code', groups.length], ['done', 'Resolved', resolved.length]];
 
   return (
     <div className="al">
       <PageHeader
-        overline="Giám sát"
-        title="Cảnh báo & Lỗi"
-        description="Hàng đợi lỗi có mức độ, nhóm theo mã lỗi — để biết sửa gì trước."
+        title="Alerts & Errors"
+        description="What needs attention, ordered by severity"
         live={<LiveIndicator updatedAt={stamp} refreshing={all.some(query => query.isFetching)} onRefresh={() => void client.invalidateQueries()} />}
       />
-      <p className="al-source">Nguồn: runs, steps, Layer 3 status, capabilities, review, candidates. Cảnh báo được tổng hợp từ API trạng thái, không có alert store riêng; thời điểm quan sát và mục “Đã xử lý” lưu ở phía trình duyệt.</p>
 
       <div className="al-kpis">{kpis.map(kpi => (
-        <div key={kpi.sev} className="al-kpi"><Sev sev={kpi.sev} /><div><span>{kpi.label}</span><b>{counts[kpi.sev].toLocaleString('vi-VN')}</b><i>{kpi.sub}</i></div></div>
+        <div key={kpi.sev} className="al-kpi"><Sev sev={kpi.sev} /><div><span>{kpi.label}</span><b>{counts[kpi.sev].toLocaleString('en-GB')}</b></div></div>
       ))}</div>
 
       <div className="al-charts">
-        <section className="al-card" aria-label="Mã lỗi theo số lần xuất hiện"><div className="al-card__head"><h2>Mã lỗi theo số lần xuất hiện</h2><span>Top 10 · không gồm hàng đợi review</span></div>
+        <section className="al-card" aria-label="Error codes by occurrence"><div className="al-card__head"><h2>Frequent errors</h2></div>
           <div className="al-bars">{codes.map(item => (
-            <div key={item.code} className="al-bar"><span title={item.code}><b style={{color: moduleColor(item.module)}}>{item.module}</b><code>{item.code}</code></span><span className="al-bar__track"><span style={{width: `${Math.max(3, Math.round(item.n / maxCode * 100))}%`, background: moduleColor(item.module)}} /></span><span className="al-n">{item.n.toLocaleString('vi-VN')}</span></div>
-          ))}{codes.length === 0 ? <p className="al-empty-sm">Không có mã lỗi nào đang mở.</p> : null}</div></section>
-        <section className="al-card" aria-label="Lỗi theo module"><div className="al-card__head"><h2>Lỗi theo module</h2></div>
+            <div key={item.code} className="al-bar"><span title={item.code}><b style={{color: moduleColor(item.module)}}>{platformName(item.module)}</b><code>{item.code}</code></span><span className="al-bar__track"><span style={{width: `${Math.max(3, Math.round(item.n / maxCode * 100))}%`, background: moduleColor(item.module)}} /></span><span className="al-n">{item.n.toLocaleString('en-GB')}</span></div>
+          ))}{codes.length === 0 ? <p className="al-empty-sm">No open error codes.</p> : null}</div></section>
+        <section className="al-card" aria-label="Errors by area"><div className="al-card__head"><h2>Errors by area</h2></div>
           <div className="al-donut">
-            <div role="img" aria-label={modules.map(item => `${item.module} ${item.n}`).join(', ') || 'Không có lỗi'} className="al-donut__ring" style={{background: donutGradient(modules.map(item => ({n: item.n, color: moduleColor(item.module)})))}}><span><b>{moduleTotal.toLocaleString('vi-VN')}</b><i>lần xuất hiện</i></span></div>
-            <div className="al-donut__legend">{modules.map(item => <span key={item.module}><span aria-hidden="true" style={{background: moduleColor(item.module)}} />{item.module}<b>{item.n.toLocaleString('vi-VN')}</b></span>)}</div>
+            <div role="img" aria-label={modules.map(item => `${platformName(item.module)} ${item.n}`).join(', ') || 'No errors'} className="al-donut__ring" style={{background: donutGradient(modules.map(item => ({n: item.n, color: moduleColor(item.module)})))}}><span><b>{moduleTotal.toLocaleString('en-GB')}</b><i>occurrences</i></span></div>
+            <div className="al-donut__legend">{modules.map(item => <span key={item.module}><span aria-hidden="true" style={{background: moduleColor(item.module)}} />{platformName(item.module)}<b>{item.n.toLocaleString('en-GB')}</b></span>)}</div>
           </div></section>
       </div>
 
-      <div role="tablist" aria-label="Danh sách" className="al-tabs">{tabs.map(([key, label, n]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}<span>{n}</span></button>)}</div>
+      <div role="tablist" aria-label="List" className="al-tabs">{tabs.map(([key, label, n]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>{label}<span>{n}</span></button>)}</div>
 
       {tab === 'open' ? (
-        <section className="al-card al-table" aria-label="Cảnh báo đang mở"><div className="al-scroll"><div className="al-min">
-          <div className="al-trow al-trow--head"><span /><span>Tiêu đề</span><span>Mã</span><span>Phạm vi</span><span>Lần đầu quan sát</span><span>Quan sát gần nhất</span><span>Số lần</span><span>Hành động</span></div>
-          {open.map(alert => (
+        <section className="al-card al-table" aria-label="Open alerts"><div className="al-scroll"><div className="al-min">
+          <div className="al-trow al-trow--head"><span /><span>Title</span><span>Error code</span><span>Area</span><span>Last seen</span><span>Count</span><span /></div>
+          {pagedOpen.items.map(alert => (
             <div key={alert.id} role="button" tabIndex={0} aria-label={alert.title} className={`al-trow al-trow--row${selected === alert.id ? ' is-on' : ''}`} onClick={() => setSelected(alert.id)}
               onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(alert.id); } }}>
               <Sev sev={alert.sev} /><span className="al-title">{alert.title}</span><code title={alert.code}>{alert.code}</code>
-              <span className="al-scope"><span className="al-mod" style={{color: moduleColor(alert.module)}}>{alert.module}</span>{alert.resources.slice(0, 2).map(resource => <span key={`${resource.kind}-${resource.value}`}><i>{resource.kind}</i>{resource.chip ? <IdChip value={resource.value} /> : <span>{resource.value}</span>}</span>)}</span>
-              <span>{firstSeen(alert) ? hhmm(firstSeen(alert)!) : '—'}</span><span>{hhmm(history.seen[alert.id]?.last ?? stamp)}</span><span className="al-n">{alert.count.toLocaleString('vi-VN')}</span>
+              <span className="al-scope"><span className="al-mod" style={{color: moduleColor(alert.module)}}>{platformName(alert.module)}</span></span>
+              <span>{hhmm(history.seen[alert.id]?.last ?? stamp)}</span><span className="al-n">{alert.count.toLocaleString('en-GB')}</span>
               <span onClick={event => event.stopPropagation()}><Link to={alert.action.to}>{alert.action.label}<Icon name="arrow" size={12} /></Link></span>
             </div>
           ))}
-          {open.length === 0 ? <div className="al-empty"><Icon name="ok" size={24} /><b>Không có cảnh báo đang mở</b><span>{all.some(query => query.isPending) ? 'Đang tải tín hiệu…' : 'Mọi tín hiệu lỗi đã hết trong lần quan sát gần nhất.'}</span></div> : null}
-        </div></div></section>
+          {open.length === 0 ? <div className="al-empty"><Icon name="ok" size={24} /><b>No open alerts</b><span>{all.some(query => query.isPending) ? 'Loading signals…' : 'Everything is operating normally.'}</span></div> : null}
+        </div></div><Pager {...pagedOpen.pager} noun="alerts" /></section>
       ) : null}
 
       {tab === 'code' ? (
-        <section className="al-card" aria-label="Theo mã lỗi">
+        <section className="al-card" aria-label="By error code">
           {groups.map(group => {
             const isOpen = openGroups.has(group.code);
             return (
               <div key={group.code} className="al-group">
                 <div role="button" tabIndex={0} aria-expanded={isOpen} className="al-group__head" onClick={() => toggleGroup(group.code)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleGroup(group.code); } }}>
                   <span style={{transform: `rotate(${isOpen ? 90 : 0}deg)`, display: 'grid'}}><Icon name={'chevRight' as IconName} size={14} /></span><Sev sev={group.sev} />
-                  <div><code>{group.code}</code><span>{group.message}</span></div><span className="al-mod" style={{color: moduleColor(group.module)}}>{group.module}</span><span><b>{group.n.toLocaleString('vi-VN')}</b> lần xuất hiện</span>
+                  <div><code>{group.code}</code><span>{group.message}</span></div><span className="al-mod" style={{color: moduleColor(group.module)}}>{platformName(group.module)}</span><span><b>{group.n.toLocaleString('en-GB')}</b> occurrences</span>
                 </div>
                 {isOpen ? <div className="al-group__body">{group.items.map(item => <div key={item.id}><span>{item.title}</span><span>{hhmm(history.seen[item.id]?.last ?? stamp)}</span></div>)}</div> : null}
               </div>
             );
           })}
-          {groups.length === 0 ? <div className="al-empty"><Icon name="ok" size={24} /><b>Không có mã lỗi đang mở</b></div> : null}
+          {groups.length === 0 ? <div className="al-empty"><Icon name="ok" size={24} /><b>No open error codes</b></div> : null}
         </section>
       ) : null}
 
       {tab === 'done' ? (
-        <section className="al-card" aria-label="Đã xử lý">
-          <div className="al-note"><Icon name="info" size={13} />Cảnh báo không còn xuất hiện trong lần quan sát gần nhất; được giữ 24 giờ ở phía trình duyệt rồi tự xóa.</div>
-          {resolved.map(row => <div key={row.id} className="al-done"><Sev sev={row.sev} /><span className="al-title">{row.title}</span><code>{row.code}</code><span className="al-mod" style={{color: moduleColor(row.module)}}>{row.module}</span><span className="al-sub">{row.note}</span></div>)}
-          {resolved.length === 0 ? <div className="al-empty"><b>Chưa có cảnh báo nào được xử lý</b><span>Cảnh báo hết xuất hiện sẽ hiện ở đây trong 24 giờ.</span></div> : null}
+        <section className="al-card" aria-label="Resolved">
+          {resolved.map(row => <div key={row.id} className="al-done"><Sev sev={row.sev} /><span className="al-title">{row.title}</span><code>{row.code}</code><span className="al-mod" style={{color: moduleColor(row.module)}}>{platformName(row.module)}</span><span className="al-sub">{row.note}</span></div>)}
+          {resolved.length === 0 ? <div className="al-empty"><b>No alerts resolved yet</b><span>Cleared alerts appear here for 24 hours.</span></div> : null}
         </section>
       ) : null}
 
@@ -174,21 +174,21 @@ export function AlertsPage() {
         title={current ? <div className="al-dtitle"><Sev sev={current.sev} /><div><b>{current.title}</b><code>{current.code}</code></div></div> : null}
         footer={current ? (
           <div className="al-dfoot">
-            <button type="button" className="dp-btn" onClick={() => { setHistory(hideAlert(history, current.id, now)); setSelected(null); setToast('Đã ẩn cảnh báo 1 giờ · chuyển sang “Đã xử lý”'); }}><Icon name="minus" size={14} />Ẩn cảnh báo này 1 giờ</button>
+            <button type="button" className="dp-btn" onClick={() => { setHistory(hideAlert(history, current.id, now)); setSelected(null); setToast('Alert snoozed for 1 hour · moved to “Resolved”'); }}><Icon name="minus" size={14} />Snooze this alert for 1 hour</button>
             <span style={{flex: 1}} />
-            {current.correlationId ? <Link className="dp-btn" to={`/audit?correlation_id=${current.correlationId}`}>Mở Audit theo correlation ID</Link> : null}
+            {current.correlationId ? <Link className="dp-btn" to={`/audit?correlation_id=${current.correlationId}`}>View audit log</Link> : null}
             <Link className="dp-btn dp-btn--primary" to={current.action.to}>{current.action.label}<Icon name="arrow" size={14} /></Link>
           </div>
         ) : null}>
         {current ? (
-          <div className="al-drawer" role="dialog" aria-label="Chi tiết cảnh báo">
-            <div><span className="al-lbl">Mô tả</span><p>{current.description}</p></div>
-            <div><span className="al-lbl">Bằng chứng</span><dl className="al-kv">{current.evidence.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
-            {current.correlationId ? <div><span className="al-lbl">correlation_id</span><IdChip value={current.correlationId} /></div> : null}
-            <div><span className="al-lbl">Dòng thời gian quan sát</span>
+          <div className="al-drawer" role="dialog" aria-label="Alert details">
+            <div><span className="al-lbl">Description</span><p>{current.description}</p></div>
+            <div><span className="al-lbl">Evidence</span><dl className="al-kv">{current.evidence.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>
+            {current.correlationId ? <div><span className="al-lbl">Request ID</span><IdChip value={current.correlationId} /></div> : null}
+            <div><span className="al-lbl">Observation timeline</span>
               <ol className="al-timeline">
-                <li><span aria-hidden="true" /><b>Lần đầu quan sát</b><i>{firstSeen(current) ? new Date(firstSeen(current)!).toLocaleString('vi-VN') : '—'}</i></li>
-                <li><span aria-hidden="true" /><b>Quan sát gần nhất</b><i>{new Date(history.seen[current.id]?.last ?? stamp).toLocaleString('vi-VN')}</i></li>
+                <li><span aria-hidden="true" /><b>First observed</b><i>{firstSeen(current) ? new Date(firstSeen(current)!).toLocaleString('en-GB') : '—'}</i></li>
+                <li><span aria-hidden="true" /><b>Last observed</b><i>{new Date(history.seen[current.id]?.last ?? stamp).toLocaleString('en-GB')}</i></li>
               </ol></div>
           </div>
         ) : null}

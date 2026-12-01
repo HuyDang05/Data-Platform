@@ -64,34 +64,34 @@ export function LineagePage() {
 
   return (
     <div className="en ln">
-      <PageHeader overline="L5-M04 · Data Catalog & Lineage" title="Lineage" description="Truy vết nguồn gốc và hậu duệ của một đối tượng qua Layer 3 M04 (chỉ đọc, giới hạn số node)." />
+      <PageHeader title="Lineage" description="Trace upstream and downstream lineage of an object through the lineage catalog (read-only, node-limited)." />
 
-      <section className="en-card ln-form" aria-label="Điều kiện truy vết">
-        <label><span>Neo (anchor_kind)</span><select className="sm-select" aria-label="anchor_kind" value={kind} onChange={event => setForm({...form, kind: event.target.value as TraceParams['kind']})}>{ANCHOR_KINDS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label className="ln-form__anchor"><span>anchor_id</span><input aria-label="anchor_id" value={anchor} placeholder="m08-manifest:<id>@<version> · l2-artifact:<id>@<v> · source:<id>" onChange={event => setForm({...form, anchor: event.target.value})} onKeyDown={event => { if (event.key === 'Enter') run(); }} /></label>
-        <div><span>Hướng</span>{seg(DIRECTIONS, direction, next => setForm({...form, direction: next as Direction}), 'Hướng')}</div>
-        <label><span>Độ sâu (depth): {depth} bước</span><input type="range" min={1} max={MAX_DEPTH} step={1} value={depth} aria-label="Độ sâu" onChange={event => setForm({...form, depth: Number(event.target.value)})} /></label>
-        <button type="button" className="dp-btn dp-btn--primary" disabled={!anchor.trim() || loading} onClick={run}><Icon name="search" size={14} />Truy vết</button>
+      <section className="en-card ln-form" aria-label="Trace parameters">
+        <label><span>Anchor type</span><select className="sm-select" aria-label="Anchor type" value={kind} onChange={event => setForm({...form, kind: event.target.value as TraceParams['kind']})}>{ANCHOR_KINDS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label className="ln-form__anchor"><span>Anchor ID</span><input aria-label="Anchor ID" value={anchor} placeholder="m08-manifest:<id>@<version> · l2-artifact:<id>@<v> · source:<id>" onChange={event => setForm({...form, anchor: event.target.value})} onKeyDown={event => { if (event.key === 'Enter') run(); }} /></label>
+        <div><span>Direction</span>{seg(DIRECTIONS, direction, next => setForm({...form, direction: next as Direction}), 'Direction')}</div>
+        <label><span>Depth: {depth} hops</span><input type="range" min={1} max={MAX_DEPTH} step={1} value={depth} aria-label="Depth" onChange={event => setForm({...form, depth: Number(event.target.value)})} /></label>
+        <button type="button" className="dp-btn dp-btn--primary" disabled={!anchor.trim() || loading} onClick={run}><Icon name="search" size={14} />Trace</button>
       </section>
 
-      {firstFailure ? <section className="en-card en-pad"><NotConfiguredState title={firstFailure.kind === 'forbidden' ? 'Không đủ quyền đọc lineage' : firstFailure.kind === 'error' ? 'Không truy vết được lineage' : 'Lineage read chưa được mở qua gateway'} code={firstFailure.code} />
-        <span className="pr-muted">Các trang Catalog và Manifest vẫn dùng được.</span></section> : null}
-      {!active && !catalogQuery.isPending && !firstFailure ? <section className="en-card en-pad"><b>Chưa có neo để truy vết</b><span className="pr-muted">Nhập anchor_id (ví dụ id manifest dạng <code>m08-manifest:&lt;id&gt;@&lt;version&gt;</code>) hoặc mở từ Data Catalog.</span><Link className="dp-btn" to="/catalog">Về Data Catalog</Link></section> : null}
+      {firstFailure ? <section className="en-card en-pad"><NotConfiguredState title={firstFailure.kind === 'forbidden' ? 'Not authorized to read lineage' : firstFailure.kind === 'error' ? 'Could not trace lineage' : 'Lineage read is not exposed through the gateway'} code={firstFailure.code} />
+        <span className="pr-muted">Catalog and Manifest pages remain available.</span></section> : null}
+      {!active && !catalogQuery.isPending && !firstFailure ? <section className="en-card en-pad"><b>No anchor to trace</b><span className="pr-muted">Enter an anchor_id (e.g. a manifest id like <code>m08-manifest:&lt;id&gt;@&lt;version&gt;</code>) or open it from the Data Catalog.</span><Link className="dp-btn" to="/catalog">Back to Data Catalog</Link></section> : null}
 
       {active && !firstFailure ? (
         <div className="ln-main">
-          <section className="en-card ln-canvas" aria-label="Đồ thị lineage">
+          <section className="en-card ln-canvas" aria-label="Lineage graph">
             <div className="ln-bar">
-              <span className="pr-muted">Trái → phải: nguồn → dẫn xuất · cạnh <code>from_id</code> dẫn xuất từ <code>to_id</code></span><span style={{flex: 1}} />
-              <button type="button" className="dp-btn dp-btn--sm" aria-label="Thu nhỏ" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><Icon name="minus" size={13} /></button>
+              <span className="pr-muted">Left → right: source → derived · edges <code>from_id</code> derived from <code>to_id</code></span><span style={{flex: 1}} />
+              <button type="button" className="dp-btn dp-btn--sm" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><Icon name="minus" size={13} /></button>
               <span className="ln-zoom">{Math.round(scale * 100)}%</span>
-              <button type="button" className="dp-btn dp-btn--sm" aria-label="Phóng to" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}><Icon name="plus" size={13} /></button>
-              <button type="button" className="dp-btn dp-btn--sm" onClick={fit}>Vừa khung</button>
-              {trace?.next_cursor ? <button type="button" className="dp-btn dp-btn--sm" onClick={() => setCursors([...cursors, trace.next_cursor!])}><Icon name="plus" size={13} />Mở rộng thêm</button> : null}
+              <button type="button" className="dp-btn dp-btn--sm" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}><Icon name="plus" size={13} /></button>
+              <button type="button" className="dp-btn dp-btn--sm" onClick={fit}>Fit to view</button>
+              {trace?.next_cursor ? <button type="button" className="dp-btn dp-btn--sm" onClick={() => setCursors([...cursors, trace.next_cursor!])}><Icon name="plus" size={13} />Expand further</button> : null}
             </div>
             <div className="ln-scroll">
-              {loading ? <div role="status" aria-live="polite" className="ln-loading"><Icon name="refresh" size={18} className="dp-spin" /><span>Đang truy vết lineage… (tối đa 500 node)</span></div> : null}
-              {trace && trace.status === 'NOT_FOUND' ? <div className="ln-empty"><Icon name="search" size={22} /><b>Không tìm thấy neo</b><span>Không có đối tượng <code>{active.kind}</code> nào khớp <code>{shortId(active.anchor)}</code> (status NOT_FOUND).</span></div> : null}
+              {loading ? <div role="status" aria-live="polite" className="ln-loading"><Icon name="refresh" size={18} className="dp-spin" /><span>Tracing… (max 500 nodes)</span></div> : null}
+              {trace && trace.status === 'NOT_FOUND' ? <div className="ln-empty"><Icon name="search" size={22} /><b>Anchor not found</b><span>No object <code>{active.kind}</code> matches <code>{shortId(active.anchor)}</code> (status NOT_FOUND).</span></div> : null}
               {trace && trace.status !== 'OK' && trace.status !== 'NOT_FOUND' ? <div className="ln-empty"><Icon name="alert" size={22} /><b>{STATUS_TEXT[trace.status] ?? trace.status}</b></div> : null}
               {placed ? (
                 <div className="ln-graph" style={{width: placed.width * scale, height: placed.height * scale}}>
@@ -108,7 +108,7 @@ export function LineagePage() {
                         <span className="ln-node__bar" style={{background: KIND_COLOR[node.kind] ?? KIND_COLOR.UNKNOWN}} aria-hidden="true" />
                         <span className="ln-node__top"><b>{node.kind}</b>{node.state ? <span className={`ln-state ln-state--${STATE_TONE[node.state] ?? 'neutral'}`} title="state">{node.state}</span> : null}</span>
                         <span className="ln-node__id" title={node.public_id}>{shortId(node.public_id)}</span>
-                        <span className="ln-node__meta">{node.version != null ? `v${node.version} · ` : ''}{layerOf(node)}{node.catalogued ? '' : ' · ngoài catalog'}</span>
+                        <span className="ln-node__meta">{node.version != null ? `v${node.version} · ` : ''}{layerOf(node)}{node.catalogued ? '' : ' · outside catalog'}</span>
                       </button>
                     ))}
                   </div>
@@ -119,31 +119,31 @@ export function LineagePage() {
               <div className="ln-foot">
                 <span className={`ln-pill ln-pill--${trace.status === 'OK' ? 'success' : 'warning'}`} title="status">{trace.status}</span>
                 <span className={`ln-pill ln-pill--${COMPLETENESS_TONE[trace.completeness] ?? 'neutral'}`}>{trace.completeness}</span>
-                <span>{trace.nodes.length} node · {trace.edges.length} cạnh · {trace.budget.calls}/{trace.budget.max_calls} lượt đọc</span>
-                {trace.budget.exhausted ? <span className="ln-pill ln-pill--warning">đã chạm giới hạn node/lượt đọc</span> : null}
+                <span>{trace.nodes.length} nodes · {trace.edges.length} edges · {trace.budget.calls}/{trace.budget.max_calls} reads</span>
+                {trace.budget.exhausted ? <span className="ln-pill ln-pill--warning">node/read limit reached</span> : null}
                 <span className="ln-missing">{trace.missing_links.map(link => <span key={link}><Icon name="alert" size={10} />{link}</span>)}</span>
               </div>
             ) : null}
           </section>
 
           {selected && trace ? (
-            <aside className="en-card ln-side" aria-label="Xem nhanh node">
+            <aside className="en-card ln-side" aria-label="Node preview">
               <div className="ln-side__head"><span className="ln-node__bar" style={{background: KIND_COLOR[selected.kind] ?? KIND_COLOR.UNKNOWN}} aria-hidden="true" /><div><span>{selected.kind}</span><b title={selected.public_id}>{shortId(selected.public_id)}</b></div>
-                <button type="button" className="dp-btn dp-btn--sm" aria-label="Đóng" onClick={() => setPicked(null)}><Icon name="x" size={14} /></button></div>
+                <button type="button" className="dp-btn dp-btn--sm" aria-label="Close" onClick={() => setPicked(null)}><Icon name="x" size={14} /></button></div>
               <div className="ln-side__body">
                 <dl className="ln-kv">
                   <div><dt>public_id</dt><dd><IdChip value={selected.public_id} /></dd></div>
                   <div><dt>version</dt><dd>{selected.version != null ? `v${selected.version}` : '—'}</dd></div>
                   <div><dt>state</dt><dd>{selected.state ?? '—'}</dd></div>
-                  <div><dt>catalogued</dt><dd>{selected.catalogued ? 'có' : 'không (đầu mút ngoài catalog)'}</dd></div>
+                  <div><dt>catalogued</dt><dd>{selected.catalogued ? 'yes' : 'no (endpoint outside catalog)'}</dd></div>
                   {selected.checksum ? <div><dt>checksum</dt><dd><IdChip value={selected.checksum} /></dd></div> : null}
                 </dl>
-                <div><span className="qd-lbl">safe_metadata</span>{Object.keys(selected.safe_metadata).length ? <dl className="ln-kv">{Object.entries(selected.safe_metadata).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl> : <span className="pr-muted">Không có</span>}</div>
+                <div><span className="qd-lbl">safe_metadata</span>{Object.keys(selected.safe_metadata).length ? <dl className="ln-kv">{Object.entries(selected.safe_metadata).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl> : <span className="pr-muted">None</span>}</div>
                 {(() => {
                   const edges = adjacent(trace, selected.public_id);
-                  return <div><span className="qd-lbl">Cạnh vào ({edges.filter(edge => edge.dir === 'vào').length}) · ra ({edges.filter(edge => edge.dir === 'ra').length})</span>
+                  return <div><span className="qd-lbl">Incoming edges ({edges.filter(edge => edge.dir === 'in').length}) · ra ({edges.filter(edge => edge.dir === 'ra').length})</span>
                     {edges.map((edge, index) => <button key={`${edge.otherId}-${index}`} type="button" className="ln-adj" onClick={() => setPicked(edge.otherId)}><span>{edge.dir}</span><span>{edge.kind}</span><span title={edge.otherId}>{shortId(edge.otherId)}</span></button>)}
-                    {edges.length === 0 ? <span className="pr-muted">Không có cạnh nào trong đồ thị đã tải.</span> : null}</div>;
+                    {edges.length === 0 ? <span className="pr-muted">No edges in the loaded graph.</span> : null}</div>;
                 })()}
                 <div className="ln-links">{linksOf(selected).map(link => <Link key={link.to} to={link.to}>{link.label}<Icon name="arrow" size={12} /></Link>)}</div>
               </div>

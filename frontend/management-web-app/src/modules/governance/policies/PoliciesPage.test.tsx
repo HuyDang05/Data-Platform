@@ -47,53 +47,50 @@ describe('Policy Center', () => {
   it('shows the access policy structure, JSON and enforcement points', async () => {
     renderPage();
     expect(await screen.findByRole('heading', {name: 'thesis-org-knowledge-access'})).toBeInTheDocument();
-    expect(screen.getByText('revision 1')).toBeInTheDocument();
+    expect(screen.getByText('Version 1')).toBeInTheDocument();
     expect(screen.getByText('mask-email')).toBeInTheDocument();
     expect(screen.getByText('support_agent')).toBeInTheDocument();
     expect(screen.getByText('CUSTOMER_SUPPORT')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', {name: 'JSON'}));
     expect(screen.getByText(/"policy_id": "thesis-org-knowledge-access"/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Sao chép JSON/}));
-    expect(await screen.findByText('Đã sao chép JSON')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', {name: 'Nơi thực thi'}));
-    expect(screen.getByText('Governed Knowledge Access')).toBeInTheDocument();
-    expect(screen.getByText(/không tự thực thi/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Copy JSON/}));
+    expect(await screen.findByText('JSON copied')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: 'Enforced at'}));
+    expect(screen.getByText('Applied at')).toBeInTheDocument();
+    expect(screen.getByText(/Every query is checked against this policy/)).toBeInTheDocument();
   });
 
   it('loads a Layer 2 policy group lazily and sanitizes credential keys', async () => {
     const calls = renderPage();
     await screen.findByRole('heading', {name: 'thesis-org-knowledge-access'});
     expect(calls.some(url => url.endsWith('/semantic-enrichment/summary'))).toBe(false);
-    fireEvent.click(screen.getByRole('button', {name: /M04 · Chuẩn hóa/}));
-    expect(await screen.findByRole('heading', {name: 'norm-record-v3'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /^Normalization$/}));
+    expect(await screen.findByRole('heading', {name: 'Normalization'})).toBeInTheDocument();
     expect(screen.getByText('thesis-m01-m08-v1')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /M06 · Ngữ nghĩa/}));
-    expect(await screen.findByRole('heading', {name: 'M06 · Ngữ nghĩa'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', {name: 'JSON'}));
-    expect(screen.getByText(/m06-policy-thesis/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /^Semantic enrichment$/}));
+    fireEvent.click(await screen.findByRole('tab', {name: 'JSON'}));
+    expect(await screen.findByText(/m06-policy-thesis/)).toBeInTheDocument();
     expect(screen.queryByText(/LEAK/)).toBeNull();
   });
 
   it('explains unconfigured, unpinned and out-of-scope groups', async () => {
     renderPage();
     await screen.findByRole('heading', {name: 'thesis-org-knowledge-access'});
-    fireEvent.click(screen.getByRole('button', {name: /M08 · Quality bundle/}));
-    expect(await screen.findByText('Nguồn policy chưa bật', {}, {timeout: 15000})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /M07 · Chunking/}));
-    expect(await screen.findByText('Chưa có policy để hiển thị')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', {name: /Retention/}));
-    expect(await screen.findByText('Retention / legal hold nằm ngoài phạm vi khóa luận')).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', {name: 'Danh mục policy'})).getByText('NGOÀI PHẠM VI')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /^Quality review$/}));
+    expect(await screen.findByText('Not enabled', {}, {timeout: 15000})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /^Chunking & indexing$/}));
+    expect(await screen.findByText('No active policy')).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', {name: 'Policy catalog'})).queryByText(/Retention/)).toBeNull();
   });
 
   it('opens a group from ?policy= (old /pipeline/normalization link)', async () => {
     renderPage({}, '/governance/policies?policy=m04');
-    expect(await screen.findByRole('heading', {name: 'norm-record-v3'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Normalization'})).toBeInTheDocument();
   });
 
   it('shows the forbidden state for the access policy', async () => {
     renderPage({'/governance/access-policies': () => json({code: 'MANAGEMENT_FORBIDDEN'}, 403)});
-    expect(await screen.findByText('Bạn không có quyền xem policy này')).toBeInTheDocument();
+    expect(await screen.findByText('You are not authorized to view this policy')).toBeInTheDocument();
   });
 });
 

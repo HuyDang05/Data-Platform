@@ -3,7 +3,7 @@ import type {AuditPage} from '../../../shared/api';
 export type AuditEvent = AuditPage['items'][number];
 export type Preset = '1h' | '24h' | '7d';
 export const PRESETS: {key: Preset; label: string; ms: number; buckets: number}[] = [
-  {key: '1h', label: '1 giờ', ms: 3_600_000, buckets: 12}, {key: '24h', label: '24 giờ', ms: 86_400_000, buckets: 24}, {key: '7d', label: '7 ngày', ms: 7 * 86_400_000, buckets: 14},
+  {key: '1h', label: '1 hour', ms: 3_600_000, buckets: 12}, {key: '24h', label: '24 hours', ms: 86_400_000, buckets: 24}, {key: '7d', label: '7 days', ms: 7 * 86_400_000, buckets: 14},
 ];
 export const presetOf = (key: Preset) => PRESETS.find(item => item.key === key)!;
 export const LAYERS = ['L1', 'L2', 'L4'] as const;
@@ -19,7 +19,7 @@ export function outcomeTone(outcome: string | null | undefined): OutcomeTone {
   return 'neutral';
 }
 export const TONE_COLOR: Record<OutcomeTone, string> = {success: 'var(--color-success-fg)', running: 'var(--color-running-fg)', danger: 'var(--color-danger-fg)', neutral: 'var(--color-neutral-fg, var(--color-text-tertiary))'};
-export const TONE_LABEL: Record<OutcomeTone, string> = {success: 'Thành công', running: 'Đã nhận / đang chạy', danger: 'Thất bại', neutral: 'Khác'};
+export const TONE_LABEL: Record<OutcomeTone, string> = {success: 'Success', running: 'Accepted / running', danger: 'Failed', neutral: 'Other'};
 
 export interface Filters {actor: string; action: string; outcome: string; q: string; bucket: number}
 export const EMPTY_FILTERS: Filters = {actor: '', action: '', outcome: '', q: '', bucket: -1};
@@ -59,12 +59,12 @@ export function barsOf(events: AuditEvent[], preset: Preset, now: number): Bar[]
     if (seg) seg.n += 1; else bar.segs.push({tone, n: 1});
     bar.total += 1;
   }
-  for (const bar of bars) bar.label = preset === '7d' ? new Date(bar.to - 1).toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'}) : new Date(bar.to - 1).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'});
+  for (const bar of bars) bar.label = preset === '7d' ? new Date(bar.to - 1).toLocaleDateString('en-GB', {day: '2-digit', month: '2-digit'}) : new Date(bar.to - 1).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
   return bars;
 }
-export const rangeText = (bar: Bar) => `${new Date(bar.from).toLocaleString('vi-VN', {dateStyle: 'short', timeStyle: 'short'})} – ${new Date(bar.to).toLocaleString('vi-VN', {dateStyle: 'short', timeStyle: 'short'})}`;
+export const rangeText = (bar: Bar) => `${new Date(bar.from).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})} – ${new Date(bar.to).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}`;
 
-export const whenText = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : new Date(iso).toLocaleString('vi-VN', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'}));
+export const whenText = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : new Date(iso).toLocaleString('en-GB', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'}));
 export const shortId = (id: string | null | undefined) => (id ? (id.length > 14 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id) : '—');
 export const initials = (actor: string) => actor.replace('system:', '').slice(0, 2).toUpperCase() || '?';
 
@@ -80,9 +80,9 @@ export function toCsv(events: AuditEvent[]): string {
 export function traceOf(events: AuditEvent[]) {
   const sorted = [...events].sort((a, b) => stamp(a) - stamp(b) || a.audit_id.localeCompare(b.audit_id));
   const t0 = sorted[0] ? stamp(sorted[0]) : 0;
-  return sorted.map((event, index) => ({event, offset: index === 0 ? '+0,0 s' : `+${((stamp(event) - t0) / 1000).toFixed(1).replace('.', ',')} s`}));
+  return sorted.map((event, index) => ({event, offset: index === 0 ? '+0.0 s' : `+${((stamp(event) - t0) / 1000).toFixed(1)} s`}));
 }
 export const SOURCE_STATE: Record<string, {label: string; on: boolean}> = {
-  CONNECTED: {label: 'đã kết nối', on: true}, PARTIAL: {label: 'kết nối một phần', on: true}, IN_PROCESS_RING: {label: 'vòng đệm trong tiến trình', on: true}, NOT_EXPOSED: {label: 'không công bố audit', on: false}, NOT_CONFIGURED: {label: 'chưa kết nối', on: false},
+  CONNECTED: {label: 'connected', on: true}, PARTIAL: {label: 'partially connected', on: true}, IN_PROCESS_RING: {label: 'in-process ring buffer', on: true}, NOT_EXPOSED: {label: 'does not publish audit', on: false}, NOT_CONFIGURED: {label: 'not connected', on: false},
 };
-export const SOURCE_NAME: Record<string, string> = {L1: 'Layer 1 audit', L2: 'Quyết định review Layer 2', L3: 'Layer 3 audit', L4: 'Layer 4 audit'};
+export const SOURCE_NAME: Record<string, string> = {L1: 'Layer 1 audit', L2: 'Processing review decision', L3: 'Layer 3 audit', L4: 'Layer 4 audit'};

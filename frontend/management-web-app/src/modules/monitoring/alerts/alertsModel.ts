@@ -1,15 +1,16 @@
 import type {Health, Layer3Status} from '../../../shared/api';
 import type {AlertRun as ProcessingRun, AlertStep as RunStep, ModuleStatuses} from './alertsFeeds';
+import {humanize, platformName} from '../../../shared/labels/platformLabels';
 
 const moduleCode = (module: string) => module.replace(/^L2-/, '');
 
 // ---- model ------------------------------------------------------------------------------------
 export type Severity = 'danger' | 'warning' | 'review' | 'neutral';
 export const SEVERITY: Record<Severity, {label: string; icon: string; order: number; shape: 'square' | 'round'; dashed: boolean}> = {
-  danger: {label: 'Nghiêm trọng', icon: 'alert', order: 0, shape: 'square', dashed: false},
-  warning: {label: 'Cảnh báo', icon: 'tri', order: 1, shape: 'square', dashed: false},
-  review: {label: 'Chờ người xử lý', icon: 'scan', order: 2, shape: 'round', dashed: false},
-  neutral: {label: 'Chưa cấu hình', icon: 'minus', order: 3, shape: 'round', dashed: true},
+  danger: {label: 'Critical', icon: 'alert', order: 0, shape: 'square', dashed: false},
+  warning: {label: 'Warning', icon: 'tri', order: 1, shape: 'square', dashed: false},
+  review: {label: 'Awaiting action', icon: 'scan', order: 2, shape: 'round', dashed: false},
+  neutral: {label: 'Not configured', icon: 'minus', order: 3, shape: 'round', dashed: true},
 };
 
 export interface Resource {kind: string; value: string; chip: boolean}
@@ -55,30 +56,30 @@ function stepAlerts(run: ProcessingRun, steps: readonly RunStep[]): AlertItem[] 
     const first = list[0]!;
     items.push({
       id: `step:${run.run_id}:${key}`, sev: state === 'FAILED' ? 'danger' : 'warning',
-      title: state === 'FAILED' ? `Bước ${mod(owner)} thất bại${list.length === 1 ? `: ${first.asset_display_name}` : ` (${list.length} bước)`}` : `Bước ${mod(owner)} chờ retry${list.length === 1 ? `: ${first.asset_display_name}` : ` (${list.length} bước)`}`,
+      title: state === 'FAILED' ? `${platformName(owner)} step failed${list.length === 1 ? `: ${first.asset_display_name}` : ` (${list.length} steps)`}` : `${platformName(owner)} step awaiting retry${list.length === 1 ? `: ${first.asset_display_name}` : ` (${list.length} steps)`}`,
       code, module: mod(owner), count: list.length,
       resources: [chip('step', first.step_run_id), text('asset', list.length === 1 ? first.asset_display_name : `${first.asset_display_name} +${list.length - 1}`)],
-      description: first.safe_error_message && first.safe_error_message !== code ? first.safe_error_message : 'Backend không công bố mô tả chi tiết cho mã lỗi này.',
+      description: first.safe_error_message && first.safe_error_message !== code ? humanize(first.safe_error_message) : 'No detailed description for this error.',
       evidence: [['run_id', run.run_id], ['node_key', first.node_key], ['state', state], ['attempt', String(first.attempt)], ['steps', String(list.length)]],
-      action: {label: 'Xem run', to: `/pipeline/runs/${run.run_id}`}, correlationId: typeof run.correlation_id === 'string' ? run.correlation_id : undefined,
+      action: {label: 'View run', to: `/pipeline/runs/${run.run_id}`}, correlationId: typeof run.correlation_id === 'string' ? run.correlation_id : undefined,
     });
   }
   if (blocked.length) {
     items.push({
-      id: `blocked:${run.run_id}`, sev: 'warning', title: `${blocked.length} bước bị chặn bởi bước lỗi phía trước`, code: 'BLOCKED_BY_UPSTREAM_FAILURE', module: mod(blocked[0]!.module_owner), count: blocked.length,
+      id: `blocked:${run.run_id}`, sev: 'warning', title: `${blocked.length} steps blocked by an upstream failure`, code: 'BLOCKED_BY_UPSTREAM_FAILURE', module: mod(blocked[0]!.module_owner), count: blocked.length,
       resources: [chip('run', run.run_id), text('source', source)],
-      description: 'Các bước phía sau chưa chạy được vì bước phía trước đã lỗi hoặc bị cách ly.',
+      description: 'Downstream steps cannot run because an upstream step failed or was quarantined.',
       evidence: [['run_id', run.run_id], ['state', 'BLOCKED'], ['blocked_steps', String(blocked.length)]],
-      action: {label: 'Xem run', to: `/pipeline/runs/${run.run_id}`},
+      action: {label: 'View run', to: `/pipeline/runs/${run.run_id}`},
     });
   }
   if (!items.some(item => item.sev === 'danger')) {
     items.unshift({
-      id: `run:${run.run_id}`, sev: 'danger', title: `Run ${source} kết thúc do lỗi`, code: 'RUN_FAILED', module: 'M01', count: 1,
+      id: `run:${run.run_id}`, sev: 'danger', title: `Processing run ${source} failed`, code: 'RUN_FAILED', module: 'M01', count: 1,
       resources: [chip('run', run.run_id), text('source', source)],
-      description: 'Attempt hiện hành đã kết thúc với trạng thái FAILED. Mở run để xem bước nào lỗi.',
+      description: 'Open the processing run to see which step failed.',
       evidence: [['run_id', run.run_id], ['state', run.state], ['workflow_phase', run.workflow_phase ?? '—'], ['attempt', String(run.attempt_number)], ['deadline_at', run.deadline_at ?? '—']],
-      action: {label: 'Xem run', to: `/pipeline/runs/${run.run_id}`}, correlationId: typeof run.correlation_id === 'string' ? run.correlation_id : undefined,
+      action: {label: 'View run', to: `/pipeline/runs/${run.run_id}`}, correlationId: typeof run.correlation_id === 'string' ? run.correlation_id : undefined,
     });
   }
   return items;
@@ -94,36 +95,36 @@ export function buildAlerts(input: AlertInputs): AlertItem[] {
   for (const run of latest.values()) {
     if (run.state !== 'FAILED' && run.state !== 'PARTIAL') continue;
     const code = run.terminal_code ?? run.error_code ?? `${run.kind}_${run.state}`;
-    const source = run.source_id ? (input.sourceNames.get(run.source_id) ?? run.source_id.slice(0, 8)) : 'không rõ';
+    const source = run.source_id ? (input.sourceNames.get(run.source_id) ?? run.source_id.slice(0, 8)) : 'unknown';
     items.push({
-      id: `l1:${run.run_id}`, sev: run.state === 'FAILED' ? 'danger' : 'warning', title: `${run.kind === 'VALIDATE' ? 'Validate' : run.kind === 'DISCOVER' ? 'Discovery' : run.kind} nguồn ${source} ${run.state === 'FAILED' ? 'thất bại' : 'hoàn tất một phần'}`,
+      id: `l1:${run.run_id}`, sev: run.state === 'FAILED' ? 'danger' : 'warning', title: `${run.kind === 'VALIDATE' ? 'Validation' : run.kind === 'DISCOVER' ? 'Discovery' : run.kind} of ${source} ${run.state === 'FAILED' ? 'failed' : 'partially completed'}`,
       code, module: 'L1', count: 1, resources: [chip(`${run.kind.toLowerCase()} run`, run.run_id), text('source', source)],
-      description: run.state === 'FAILED' ? 'Run Layer 1 mới nhất của nguồn này đã thất bại; chạy lại sau khi xử lý nguyên nhân.' : 'Run Layer 1 mới nhất hoàn tất một phần; một số asset bị bỏ qua.',
+      description: run.state === 'FAILED' ? 'The latest ingestion run of this source failed; rerun after fixing the cause.' : 'The latest ingestion run partially completed; some assets were skipped.',
       evidence: [['kind', run.kind], ['state', run.state], ['run_id', run.run_id], ['created_at', run.created_at]],
-      action: {label: 'Xem run L1', to: `/sources/runs/${run.run_id}`},
+      action: {label: 'View ingestion run', to: `/sources/runs/${run.run_id}`},
     });
   }
 
   if (input.quarantinedAssets > 0) {
-    items.push({id: 'quarantined', sev: 'warning', title: `${input.quarantinedAssets} asset được cách ly an toàn`, code: 'QUARANTINED_ASSET', module: 'M03', count: input.quarantinedAssets, resources: [text('assets', String(input.quarantinedAssets))],
-      description: 'Tệp không đọc được (ví dụ PDF mã hóa hoặc hỏng) nên được cách ly; các bước sau của asset này bị chặn.', evidence: [['quarantined_assets', String(input.quarantinedAssets)]], action: {label: 'Xem Processing Runs', to: '/pipeline/runs'}});
+    items.push({id: 'quarantined', sev: 'warning', title: `${input.quarantinedAssets} assets safely quarantined`, code: 'QUARANTINED_ASSET', module: 'M03', count: input.quarantinedAssets, resources: [text('assets', String(input.quarantinedAssets))],
+      description: 'The file could not be read (e.g. encrypted or corrupt PDF) and was quarantined; downstream steps for this asset are blocked.', evidence: [['quarantined_assets', String(input.quarantinedAssets)]], action: {label: 'View Processing Runs', to: '/pipeline/runs'}});
   }
 
   if (input.layer3) {
     const l3 = input.layer3;
     if (l3.integrity_failures > 0) {
-      items.push({id: 'l3-integrity', sev: 'danger', title: `Layer 3 phát hiện lỗi toàn vẹn (integrity_failures = ${l3.integrity_failures})`, code: 'L3-INTEGRITY-FAILURE', module: 'L3', count: l3.integrity_failures, resources: [],
-        description: 'Layer 3 báo bản ghi không khớp checksum với bản đã publish. Kiểm tra receipt ở màn Đồng bộ Layer 3.',
-        evidence: [['integrity_failures', String(l3.integrity_failures)], ['queue_depth', String(l3.queue_depth)], ['retryable_jobs', String(l3.retryable_jobs)], ['publish_to_current_lag_ms', String(l3.publish_to_current_lag_ms ?? '—')]], action: {label: 'Xem Layer 3', to: '/catalog/storage'}});
+      items.push({id: 'l3-integrity', sev: 'danger', title: `Knowledge store has ${l3.integrity_failures} integrity errors`, code: 'L3-INTEGRITY-FAILURE', module: 'L3', count: l3.integrity_failures, resources: [],
+        description: 'Some records do not match published data. Check the Knowledge Store Sync page.',
+        evidence: [['integrity_failures', String(l3.integrity_failures)], ['queue_depth', String(l3.queue_depth)], ['retryable_jobs', String(l3.retryable_jobs)], ['publish_to_current_lag_ms', String(l3.publish_to_current_lag_ms ?? '—')]], action: {label: 'View knowledge store', to: '/catalog/storage'}});
     }
     for (const [store, state] of Object.entries(l3.store_health)) {
       if (state === 'UP') continue;
       const off = state === 'NOT_CONFIGURED';
-      items.push({id: `l3-store:${store}:${state}`, sev: off ? 'neutral' : 'danger', title: off ? `${store} chưa cấu hình` : `${store} không khả dụng (${state})`, code: off ? 'NOT_CONFIGURED' : `L3_STORE_${state}`, module: 'L3', count: 1, resources: [text('store', store)],
-        description: off ? 'Store chưa có binding trong tiến trình hiện tại; không phải thiếu code.' : 'Store Layer 3 báo trạng thái không bình thường.', evidence: [['store', store], ['state', state]], action: {label: off ? 'Chi tiết' : 'Xem Layer 3', to: off ? '/monitoring/health' : '/catalog/storage'}});
+      items.push({id: `l3-store:${store}:${state}`, sev: off ? 'neutral' : 'danger', title: off ? `${platformName(store)} not enabled` : `${platformName(store)} unavailable`, code: off ? 'NOT_CONFIGURED' : `L3_STORE_${state}`, module: 'L3', count: 1, resources: [text('store', store)],
+        description: off ? 'This component is not enabled.' : 'A knowledge store component is not healthy.', evidence: [['store', store], ['state', state]], action: {label: off ? 'Details' : 'View knowledge store', to: off ? '/monitoring/health' : '/catalog/storage'}});
     }
     for (const code of l3.safe_error_codes) {
-      items.push({id: `l3-code:${code}`, sev: 'warning', title: `Layer 3 báo mã ${code}`, code, module: 'L3', count: 1, resources: [], description: 'Mã lỗi an toàn do L3-M04 công bố.', evidence: [['safe_error_code', code]], action: {label: 'Xem Layer 3', to: '/catalog/storage'}});
+      items.push({id: `l3-code:${code}`, sev: 'warning', title: `Knowledge store reported code ${code}`, code, module: 'L3', count: 1, resources: [], description: 'See details on the Knowledge Store Sync page.', evidence: [['safe_error_code', code]], action: {label: 'View knowledge store', to: '/catalog/storage'}});
     }
   }
 
@@ -131,26 +132,26 @@ export function buildAlerts(input: AlertInputs): AlertItem[] {
     for (const name of ['operational_database', 'migration', 'broker'] as const) {
       const check = input.health.checks[name];
       if (check.status === 'up' || check.status === 'compatible') continue;
-      items.push({id: `health:${name}:${check.status}`, sev: 'danger', title: `${name} ${check.status}`, code: check.error_code ?? `HEALTH_${check.status.toUpperCase()}`, module: 'HLTH', count: 1, resources: [text('check', name)],
-        description: 'Health API báo thành phần hạ tầng không đạt.', evidence: [['status', check.status], ['duration_ms', String(check.duration_ms)]], action: {label: 'Xem sức khỏe', to: '/monitoring/health'}, correlationId: input.health.correlation_id});
+      items.push({id: `health:${name}:${check.status}`, sev: 'danger', title: `${({operational_database: 'Database', migration: 'Database schema', broker: 'Task queue'} as Record<string, string>)[name] ?? name} not responding`, code: check.error_code ?? `HEALTH_${check.status.toUpperCase()}`, module: 'HLTH', count: 1, resources: [text('check', name)],
+        description: 'An infrastructure component is not responding normally.', evidence: [['status', check.status], ['duration_ms', String(check.duration_ms)]], action: {label: 'View health', to: '/monitoring/health'}, correlationId: input.health.correlation_id});
     }
   }
 
   for (const module of Object.values(input.capabilities ?? {})) {
     if (!module || READY_RUNTIME.has(module.runtime_status) || !module.blocking_reason) continue;
     const id = (module as {module_id?: string}).module_id ?? '';
-    items.push({id: `l2-module:${id}:${module.runtime_status}`, sev: 'neutral', title: `${id} chưa sẵn sàng (${module.runtime_status})`, code: module.runtime_status, module: id ? mod(id) : 'L2', count: 1, resources: [text('module', id)],
-      description: module.blocking_reason, evidence: [['runtime_status', module.runtime_status], ['blocking_reason', module.blocking_reason], ['required_action', module.required_action ?? '—']], action: {label: 'Chi tiết', to: '/monitoring/health'}});
+    items.push({id: `l2-module:${id}:${module.runtime_status}`, sev: 'neutral', title: `${platformName(id)} not ready`, code: module.runtime_status, module: id ? mod(id) : 'L2', count: 1, resources: [text('module', id)],
+      description: humanize(module.blocking_reason), evidence: [['runtime_status', module.runtime_status], ['blocking_reason', module.blocking_reason], ['required_action', module.required_action ?? '—']], action: {label: 'Details', to: '/monitoring/health'}});
   }
 
   if (input.knowledge) {
     if (!input.knowledge.runtime_enabled) {
-      items.push({id: 'l4-disabled', sev: 'neutral', title: 'Layer 4 runtime đang tắt', code: 'L4_RUNTIME_DISABLED', module: 'L4', count: 1, resources: [], description: 'Truy vấn tri thức chưa khả dụng.', evidence: [['runtime_enabled', 'false']], action: {label: 'Chi tiết', to: '/monitoring/health'}});
+      items.push({id: 'l4-disabled', sev: 'neutral', title: 'Knowledge query is disabled', code: 'L4_RUNTIME_DISABLED', module: 'L4', count: 1, resources: [], description: 'Knowledge query is unavailable.', evidence: [['runtime_enabled', 'false']], action: {label: 'Details', to: '/monitoring/health'}});
     } else {
       for (const [name, cap] of Object.entries(input.knowledge.snapshot.capabilities)) {
         if (cap.state === 'AVAILABLE') continue;
-        items.push({id: `l4-cap:${name}:${String(cap.state)}`, sev: 'neutral', title: `Năng lực Layer 4 ${name} chưa khả dụng`, code: String(cap.reason_code ?? 'NOT_AVAILABLE'), module: 'L4', count: 1, resources: [text('capability', name)],
-          description: 'Knowledge Query sẽ bỏ qua nhánh này.', evidence: [['state', String(cap.state)], ['maturity', String(cap.maturity ?? '—')], ['reason_code', String(cap.reason_code ?? '—')]], action: {label: 'Chi tiết', to: '/monitoring/health'}});
+        items.push({id: `l4-cap:${name}:${String(cap.state)}`, sev: 'neutral', title: `${platformName(name)} unavailable`, code: String(cap.reason_code ?? 'NOT_AVAILABLE'), module: 'L4', count: 1, resources: [text('capability', name)],
+          description: 'Knowledge query will skip this branch.', evidence: [['state', String(cap.state)], ['maturity', String(cap.maturity ?? '—')], ['reason_code', String(cap.reason_code ?? '—')]], action: {label: 'Details', to: '/monitoring/health'}});
       }
     }
   }
@@ -158,12 +159,12 @@ export function buildAlerts(input: AlertInputs): AlertItem[] {
   for (const candidate of input.candidates) {
     if (!candidate.publication_blockers.includes('BUSINESS_OWNER_REQUIRED') || !['PENDING_APPROVAL', 'READY', 'APPROVED'].includes(candidate.state)) continue;
     const source = input.sourceNames.get(candidate.source_id) ?? candidate.source_id.slice(0, 8);
-    items.push({id: `owner:${candidate.candidate_id}`, sev: 'warning', title: 'Candidate bị chặn publish: thiếu Business owner', code: 'BUSINESS_OWNER_REQUIRED', module: 'L1', count: 1, resources: [chip('candidate', candidate.candidate_id), text('source', source)],
-      description: 'Nguồn chưa có Business owner nên không thể publish manifest.', evidence: [['state', candidate.state], ['publication_blockers', `[${candidate.publication_blockers.join(', ')}]`]], action: {label: 'Mở candidate', to: `/sources/approvals/${candidate.candidate_id}`}});
+    items.push({id: `owner:${candidate.candidate_id}`, sev: 'warning', title: 'Cannot publish: source has no business owner', code: 'BUSINESS_OWNER_REQUIRED', module: 'L1', count: 1, resources: [chip('candidate', candidate.candidate_id), text('source', source)],
+      description: 'Assign a business owner to the source, then publish again.', evidence: [['state', candidate.state], ['publication_blockers', `[${candidate.publication_blockers.join(', ')}]`]], action: {label: 'Open profile', to: `/sources/approvals/${candidate.candidate_id}`}});
   }
   const pending = input.candidates.filter(candidate => candidate.state === 'PENDING_APPROVAL' || candidate.state === 'READY').length;
-  if (pending > 0) items.push({id: 'candidates-pending', sev: 'review', title: `${pending} candidate chờ duyệt phạm vi`, code: 'CANDIDATE_PENDING', module: 'L1', count: pending, resources: [text('queue', 'candidates')], description: 'Candidate cần được duyệt trước khi publish manifest.', evidence: [['pending', String(pending)]], action: {label: 'Mở Duyệt & Publish', to: '/sources/approvals'}});
-  if (input.openReviews > 0) items.push({id: 'review-backlog', sev: 'review', title: `${input.openReviews.toLocaleString('vi-VN')} kết quả chờ người duyệt`, code: 'REVIEW_BACKLOG', module: 'M08', count: input.openReviews, resources: [text('queue', 'M08 OPEN')], description: 'Kết quả cần người duyệt trước khi manifest chất lượng có thể hoàn tất.', evidence: [['open', String(input.openReviews)]], action: {label: 'Mở Review', to: '/quality/review'}});
+  if (pending > 0) items.push({id: 'candidates-pending', sev: 'review', title: `${pending} candidates awaiting publish approval`, code: 'CANDIDATE_PENDING', module: 'L1', count: pending, resources: [text('queue', 'candidates')], description: 'Candidates must be approved before publishing.', evidence: [['pending', String(pending)]], action: {label: 'Open Approvals', to: '/sources/approvals'}});
+  if (input.openReviews > 0) items.push({id: 'review-backlog', sev: 'review', title: `${input.openReviews.toLocaleString('en-GB')} results awaiting review`, code: 'REVIEW_BACKLOG', module: 'M08', count: input.openReviews, resources: [], description: 'Results must be reviewed before they are published.', evidence: [['open', String(input.openReviews)]], action: {label: 'Open Review', to: '/quality/review'}});
 
   return items.sort((a, b) => SEVERITY[a.sev].order - SEVERITY[b.sev].order || b.count - a.count);
 }
@@ -260,7 +261,7 @@ export function resolvedRows(history: History, alerts: readonly AlertItem[], now
   for (const [id, entry] of Object.entries(history.seen)) {
     const hidden = isHidden(history, id, now);
     if (current.has(id) && !hidden) continue;
-    rows.push({id, sev: entry.sev, title: entry.title, code: entry.code, module: entry.module, note: hidden ? 'Đã ẩn 1 giờ' : `Hết xuất hiện lúc ${time(entry.last)}`});
+    rows.push({id, sev: entry.sev, title: entry.title, code: entry.code, module: entry.module, note: hidden ? 'Snoozed for 1 hour' : `Cleared at ${time(entry.last)}`});
   }
   return rows.sort((a, b) => (history.seen[b.id]?.last ?? 0) - (history.seen[a.id]?.last ?? 0));
 }
