@@ -20,7 +20,7 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
     SnapshotAuthorityRequestV1,
 )
 
-EXAMPLES = Path("contracts/023-l4-m06-metadata-lineage-retriever/examples")
+EXAMPLES = Path("specs/023-l4-m06-metadata-lineage-retriever/contracts/examples")
 
 
 def _json(name: str) -> dict[str, object]:

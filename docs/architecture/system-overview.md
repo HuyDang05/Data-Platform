@@ -3,7 +3,7 @@
 Updated: 2026-12-01. This page describes what the code does today; when it disagrees with the code,
 the code wins. "Implemented" below means code that runs in the development composition; it does not
 mean a formal acceptance was passed (see section 8). Versioned public contracts (JSON Schema,
-OpenAPI, examples) live under `contracts/<module>/`.
+OpenAPI, examples) live under `specs/<module>/contracts/`, next to the module's as-built documents.
 
 ## 1. Layers and owners
 
@@ -109,7 +109,7 @@ M02/M03 and M04 run automatically when Layer 1 publishes a manifest; **every run
 M04**, because the `:entities` node is always `MANUAL`. The operator opens each later stage from the
 console:
 
-All four gates are opened on the Control Plane screen **Điều phối giai đoạn** (`/pipeline/stages`):
+All four gates are opened on the Control Plane screen **Stage Orchestration** (`/pipeline/stages`):
 
 1. Start M05 on a **cohort of at least two distinct sources** whose M04 steps have all succeeded
    (`L2-M05-MULTI-SOURCE-REQUIRED`, `L2-M05-NORMALIZATION-INCOMPLETE`), e.g. the MongoDB run and the
@@ -231,7 +231,7 @@ replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`. Ther
   plus an append-only journal of the safe projection (`.runtime/audit/layer4-knowledge-access.jsonl`,
   `DATA_PLATFORM_LAYER4_AUDIT_JOURNAL_FILE`) that reloads the explorer's ring after a restart; it is
   not a tamper-proof store.
-* Layer 1 read references expire after 24 h by design; "Process manifest" on an expired manifest
+* Layer 1 read references expire after 24 h by design; "Send to processing" (source details) on an expired manifest
   issues a fresh reference (`publication_event`), so a late run needs that action, not a new publish.
 * Repository gate: line coverage is about 86 %, branch coverage about 62 %, combined about 82 %
   against the configured 85 %. ruff, format, mypy, architecture and contract checks pass and pytest is

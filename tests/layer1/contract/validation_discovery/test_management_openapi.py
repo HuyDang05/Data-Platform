@@ -6,8 +6,9 @@ import pytest
 
 OPENAPI = (
     Path(__file__).resolve().parents[4]
-    / "contracts"
+    / "specs"
     / "003-l1-m03-validation-discovery"
+    / "contracts"
     / "openapi-management-v1.yaml"
 )
 

@@ -24,7 +24,7 @@ from data_platform.layer3.curated_store.infrastructure.db.projections import (
 from data_platform.layer3.curated_store.public.v1 import CuratedReadRequestV1
 
 ORG, MANIFEST, SHA = "org-a", "manifest-1", "a" * 64
-EXAMPLE = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
+EXAMPLE = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
 
 
 def _object(kind: str, identity: str, body: dict[str, Any]) -> tuple[dict[str, Any], ...]:

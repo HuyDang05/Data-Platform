@@ -12,7 +12,7 @@ from data_platform.layer2.processing_workflow.public.v1 import (
     ProcessingStepStatusV1,
 )
 
-ROOT = Path("contracts/006-l2-m01-processing-orchestrator/examples")
+ROOT = Path("specs/006-l2-m01-processing-orchestrator/contracts/examples")
 
 
 def _load(name: str) -> dict[str, object]:

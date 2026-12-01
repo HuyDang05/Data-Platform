@@ -57,7 +57,9 @@ def test_verified_manifest_activation_current_read_and_replay(
     assert applied.status == "APPLIED"
     assert visibility.execute(command).status == "UNCHANGED"
 
-    example_path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-read-v1.json")
+    example_path = Path(
+        "specs/014-l3-m01-curated-data-store/contracts/examples/curated-read-v1.json"
+    )
     values = json.loads(example_path.read_text())["current"]
     values["organization_id"] = write_request.organization_id
     values["visibility"] = {

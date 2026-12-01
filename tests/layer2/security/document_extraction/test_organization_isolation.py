@@ -15,7 +15,7 @@ from data_platform.layer2.document_extraction.public.v1 import (
 
 @pytest.mark.security
 def test_cross_organization_read_is_non_disclosing() -> None:
-    root = Path("contracts/008-l2-m03-document-content-extraction/examples")
+    root = Path("specs/008-l2-m03-document-content-extraction/contracts/examples")
     request = DocumentExtractionBatchReadRequestV1.model_validate(
         json.loads((root / "document-extraction-batch-read-request-v1.json").read_text())
     )

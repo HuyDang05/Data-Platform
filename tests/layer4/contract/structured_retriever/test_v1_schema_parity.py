@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from data_platform.layer4.structured_retriever.public.v1 import StructuredRetrievalResultV1
 
-ROOT = Path("contracts/020-l4-m03-structured-data-retriever")
+ROOT = Path("specs/020-l4-m03-structured-data-retriever/contracts")
 
 
 @pytest.mark.contract

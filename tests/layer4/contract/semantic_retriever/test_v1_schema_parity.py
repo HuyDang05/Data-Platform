@@ -10,7 +10,7 @@ from data_platform.layer4.semantic_retriever.public.v1 import (
     SemanticRetrievalResultV1,
 )
 
-ROOT = Path("contracts/021-l4-m04-semantic-vector-retriever")
+ROOT = Path("specs/021-l4-m04-semantic-vector-retriever/contracts")
 
 
 def test_schemas_and_examples_are_machine_verifiable() -> None:

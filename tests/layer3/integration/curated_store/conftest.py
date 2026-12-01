@@ -25,5 +25,5 @@ def sqlite_session() -> Session:
 
 @pytest.fixture
 def write_request() -> CuratedWriteRequestV1:
-    path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
+    path = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
     return CuratedWriteRequestV1.model_validate(json.loads(path.read_text())["valid"])

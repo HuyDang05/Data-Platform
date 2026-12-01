@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from data_platform.layer4.retrieval_planner.public.v1 import PlanningDecisionV1
 
 ROOT = Path(__file__).resolve().parents[4]
-EXAMPLES = ROOT / "contracts" / "019-l4-m02-retrieval-planner" / "examples"
+EXAMPLES = ROOT / "specs" / "019-l4-m02-retrieval-planner" / "contracts" / "examples"
 
 
 @pytest.mark.contract

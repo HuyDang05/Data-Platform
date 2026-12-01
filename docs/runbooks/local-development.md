@@ -120,7 +120,7 @@ The launcher composes M01-M08 in the development profile and stores encrypted co
 step, checkpoint, reference, lineage and review metadata. The workflow policy is
 `thesis-m01-m08-v1` when the M06, M07 and M08 runtimes are ready (otherwise
 `thesis-m01-m07-v1` or `thesis-m01-m06-v1`); `GET /api/management/v1/layer2/capabilities` and the
-"Sức khỏe hệ thống" screen (`/monitoring/health`) show why a module is not ready.
+"System Health" screen (`/monitoring/health`) show why a module is not ready.
 
 Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLATFORM_SECRET_ROOT`):
 
@@ -131,7 +131,7 @@ Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLAT
 | `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`, `DATA_PLATFORM_BROKER_MAX_CLIENTS` | worker counts and Redis budget (see above) |
 
 Operator flow after Layer 1 publication: each published manifest runs automatically to M04; then
-open the gates on **Điều phối giai đoạn** (`/pipeline/stages`): M05 for a cohort of at least two
+open the gates on **Stage Orchestration** (`/pipeline/stages`): M05 for a cohort of at least two
 sources, then M06, M07 for documents and M08 (judge the MongoDB run before the file run).
 
 No page load, refresh or polling request starts validation, discovery or publication; commands

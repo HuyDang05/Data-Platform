@@ -78,9 +78,9 @@ class _Clock:
 @pytest.fixture
 def mixed_event() -> EventEnvelopeV1:
     document = json.loads(
-        Path("contracts/003-l1-m03-validation-discovery/examples/event-envelope-v1.json").read_text(
-            encoding="utf-8"
-        )
+        Path(
+            "specs/003-l1-m03-validation-discovery/contracts/examples/event-envelope-v1.json"
+        ).read_text(encoding="utf-8")
     )
     payload = next(
         item

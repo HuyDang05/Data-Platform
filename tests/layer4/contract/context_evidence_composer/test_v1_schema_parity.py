@@ -8,7 +8,7 @@ from data_platform.layer4.context_evidence_composer.public.v1 import (
     ComposeEvidenceRequestV1,
 )
 
-ROOT = Path("contracts/024-l4-m07-context-evidence-composer")
+ROOT = Path("specs/024-l4-m07-context-evidence-composer/contracts")
 
 
 def test_schemas_and_examples_are_machine_verifiable() -> None:

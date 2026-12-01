@@ -6,7 +6,7 @@ from data_platform.layer2.processing_workflow.public.v1 import ProcessingStepCom
 
 def test_m01_resolve_entities_command_is_reference_only_and_routes_to_m05() -> None:
     path = Path(
-        "contracts/006-l2-m01-processing-orchestrator/examples/processing-step-command-v1.json"
+        "specs/006-l2-m01-processing-orchestrator/contracts/examples/processing-step-command-v1.json"
     )
     payload = json.loads(path.read_text("utf-8"))
     payload.update(operation="RESOLVE_ENTITIES", target_module="L2-M05", source_handoff=None)

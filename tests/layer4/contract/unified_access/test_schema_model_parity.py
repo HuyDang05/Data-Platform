@@ -11,7 +11,7 @@ from data_platform.layer4.unified_access.public.v1 import (
     SafeErrorV1,
 )
 
-ROOT = Path("contracts/018-l4-m01-unified-access")
+ROOT = Path("specs/018-l4-m01-unified-access/contracts")
 CASES = (
     ("knowledge-query-v1", KnowledgeQueryV1),
     ("governed-knowledge-response-v1", GovernedKnowledgeResponseV1),

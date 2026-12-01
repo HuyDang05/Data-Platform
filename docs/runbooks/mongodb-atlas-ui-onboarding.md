@@ -32,7 +32,7 @@ continue against an older API process because its in-memory code does not update
 
 ## Create and validate the source
 
-1. Open **Connector → MongoDB → Tạo nguồn với connector này**, or **Nguồn dữ liệu → Tạo nguồn**.
+1. Open **Connector → MongoDB → Tạo nguồn với connector này**, or **Sources → Create source**.
 2. Enter a unique source key, display name and technical owner.
 3. Enter the Atlas database username, password and authentication database (normally `admin`).
 4. Enter the credential-free SRV hostname, target database and optional collection include/exclude

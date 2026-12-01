@@ -50,17 +50,17 @@ write into the tables right after the truncate).
 
 Order matters; screen names are those of the sidebar.
 
-1. **Nguồn dữ liệu → Tạo nguồn**: MongoDB Atlas (thesis database) and Google Drive (the PDF
-   folder). Validate, discover, review the candidate (**Duyệt & Publish**) and publish manifest v1.
+1. **Sources → Create source**: MongoDB Atlas (thesis database) and Google Drive (the PDF
+   folder). Validate, discover, review the candidate (**Approvals & Publishing**) and publish manifest v1.
    M02/M03 and M04 start automatically.
    Only M02/M03 read the source through the Layer 1 read reference, which expires 24 h after it is
    issued; they start right after publication, so this is not a constraint in practice. M04-M08
    read Layer 2 outputs only and can be opened any day later. If an M02/M03 retry is needed after
-   24 h, use **Process manifest**: it issues a fresh reference.
-2. **Điều phối giai đoạn**: when both runs have finished M04, start **Entity Resolution (M05)** on
+   24 h, use **Send to processing** on the source details page: it issues a fresh reference.
+2. **Stage Orchestration**: when both runs have finished M04, start **Entity Resolution (M05)** on
    both sources together (cross-source linking needs one cohort). Then M06, then M07, then M08
    (judge the MongoDB run first, then the file run).
-3. **Data Catalog**: wait until both scopes show `Layer 3 · CURRENT` (L3 syncs by itself through the
+3. **Data Catalog**: wait until both scopes show `Synced` (L3 syncs by itself through the
    `layer3_control` / `layer3` workers).
 4. **Update the Layer 4 access policy** — required. The policy grants explicit scope keys and the
    new runs have new ones (`run-lineage:<new root run id>`), so every Knowledge Query is denied until

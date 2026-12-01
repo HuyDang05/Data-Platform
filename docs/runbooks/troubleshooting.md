@@ -27,7 +27,7 @@ Recovery must preserve operational data unless the owner explicitly authorizes a
 
 | Symptom | Safe diagnosis and recovery |
 | --- | --- |
-| A run stops after M04 | Expected: M05 is a manual cohort gate. Start it on "Điều phối giai đoạn" (`/pipeline/stages`) with at least two normalized sources. |
+| A run stops after M04 | Expected: M05 is a manual cohort gate. Start it on "Stage Orchestration" (`/pipeline/stages`) with at least two normalized sources. |
 | A screen says a runtime is not configured, or new code is not visible | Restart `scripts/dev_management.py` (Ctrl+C stops the whole process tree; data is kept). Check `GET /api/management/v1/layer2/capabilities` for the reason. |
 | M06 runs rules only | Gemini is not configured; run `scripts/m06_model_check.py`. Repeated 503s from a model trip the circuit breaker and M06 continues with rules. |
 | M07 dense profile (B) unavailable | The `bge-m3` files under `.runtime/models/BAAI--bge-m3/<revision>/` are missing or do not match the pinned checksums (README §5.5). Profile A still runs. |

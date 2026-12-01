@@ -6,7 +6,7 @@ from data_platform.layer2.processing_workflow.public.v1 import ProcessingStepCom
 
 def test_m01_normalize_command_remains_reference_only_and_routes_to_m04() -> None:
     path = Path(
-        "contracts/006-l2-m01-processing-orchestrator/examples/processing-step-command-v1.json"
+        "specs/006-l2-m01-processing-orchestrator/contracts/examples/processing-step-command-v1.json"
     )
     payload = json.loads(path.read_text("utf-8"))
     payload["input_artifacts"][0]["artifact_kind"] = "RAW_ENVELOPE_BATCH"

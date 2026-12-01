@@ -245,10 +245,10 @@ Exact pins are in [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) and
 ├── frontend/management-web-app/  # React Control Plane (screens in src/modules/, shared code in src/shared/)
 ├── migrations/                   # Alembic chains (one alembic-*.ini per chain) and Neo4j graph migrations
 ├── config/layer4/                # Layer 4 access policy (purposes, grants, masking obligations)
-├── contracts/                    # versioned public contracts per module (JSON Schema, OpenAPI, examples)
 ├── scripts/                      # developer and operations entry points (see §6.3)
 ├── tests/                        # tests/<foundation|layer1..5|architecture>/<unit|contract|integration|security|e2e|…>
-├── docs/                         # architecture, runbooks, version matrix, ADRs
+├── docs/                         # architecture, runbooks, UI design, version matrix, ADRs
+├── specs/                        # per-module as-built specifications (Vietnamese) and public contracts
 ├── .env.example                  # documented configuration template (no secrets)
 └── pyproject.toml / uv.lock      # Python project and locked dependencies
 ```
@@ -550,10 +550,10 @@ cd frontend/management-web-app; npm run dev
 
 This scenario reproduces the thesis demonstration: both sources are ingested, linked across sources,
 enriched, quality-checked, published to Layer 3 and finally queried through Layer 4. Screen names are
-those of the console sidebar (the user interface is in Vietnamese).
+those of the console sidebar.
 
 > **Identity.** In development the console sends the headers `X-Organization-ID: thesis-org`,
-> `X-Principal-ID: operator` and `X-Roles: PLATFORM_ADMIN`, editable under **Thiết lập** (`/settings`).
+> `X-Principal-ID: operator` and `X-Roles: PLATFORM_ADMIN`, editable under **Settings** (`/settings`).
 > Every write action asks for confirmation; refreshing a page never starts work.
 
 ### Step 0 — Start from a clean state *(optional)*
@@ -574,30 +574,30 @@ documents. See [docs/runbooks/fresh-run.md](docs/runbooks/fresh-run.md).
 
 ### Step 1 — Register the sources (Layer 1)
 
-1. **Nguồn dữ liệu → Tạo nguồn** (`/sources/new`): choose **MongoDB Atlas**; enter a source key,
+1. **Sources → Create source** (`/sources/new`): choose **MongoDB Atlas**; enter a source key,
    display name and owner, the database user and password, the SRV host and the database name.
    Review the masked summary and create the source.
 2. Repeat for **Google Drive**: upload the service-account JSON (only masked identity information is
    shown afterwards) and enter the root folder ID.
-3. On each **Chi tiết nguồn** (`/sources/:id`) page, click **Validate**, wait for `SUCCEEDED`, then
+3. On each **Source details** (`/sources/:id`) page, click **Validate**, wait for `SUCCEEDED`, then
    **Discover**. Collections (MongoDB) and files (Drive) appear as assets.
 
 ### Step 2 — Approve and publish
 
-4. **Duyệt & Publish** (`/sources/approvals`): confirm or exclude assets marked `NEEDS_REVIEW`,
+4. **Approvals & Publishing** (`/sources/approvals`): confirm or exclude assets marked `NEEDS_REVIEW`,
    approve the candidate and click **Publish manifest** for each source.
 
 Publishing triggers Layer 2 automatically: **M02** (MongoDB) or **M03** (Drive) and then **M04** run
-for every asset. Follow the progress in **Processing Runs** (`/pipeline/runs`) and **Chi tiết Run**
+for every asset. Follow the progress in **Processing Runs** (`/pipeline/runs`) and **Processing run details**
 (step grid, DAG, outputs). Every run stops after M04 by design.
 
 ### Step 3 — Open the manual stages
 
-5. **Điều phối giai đoạn** (`/pipeline/stages`), in this order:
+5. **Stage Orchestration** (`/pipeline/stages`), in this order:
    1. **M05 Entity Resolution** on *both* sources together (a cohort of at least two sources is
       required so that cross-source links are found in one pass).
    2. **M06 Semantic Extraction**.
-   3. **M07 Chunking & Embedding** (documents only), then **Xây chỉ mục** (build the corpus index).
+   3. **M07 Chunking & Embedding** (documents only), then **Build index** (build the corpus index).
    4. **M08 Quality Review** — judge the MongoDB run first, then the document run.
 
 Later stages never recompute earlier work (REPLAY reuses recorded effects); re-running a stage
@@ -605,11 +605,11 @@ invalidates only the stages after it.
 
 ### Step 4 — Inspect the processing results
 
-6. **Kết quả xử lý**:
-   * **Thực thể** (`/outputs/entities`) and **Hồ sơ 360** — canonical customers, orders and tickets,
+6. **Outputs**:
+   * **Entities** (`/outputs/entities`) and **360° Profile** — canonical customers, orders and tickets,
      and the documents that mention them (cross-source links).
-   * **Ngữ nghĩa** (`/outputs/semantics`) — document types, topics, claims, policy references.
-   * **Chunks & Tìm kiếm** (`/outputs/chunks`) — chunks with citations and a demonstration search
+   * **Semantics** (`/outputs/semantics`) — document types, topics, claims, policy references.
+   * **Chunks & Search** (`/outputs/chunks`) — chunks with citations and a demonstration search
      comparing lexical, dense and hybrid retrieval.
 
 ### Step 5 — Quality gate and human review
@@ -622,9 +622,9 @@ invalidates only the stages after it.
 
 ### Step 6 — Layer 3 publication and lineage
 
-9. **Data Catalog** (`/catalog`): wait until both scopes show **Layer 3 · CURRENT** — Layer 3
+9. **Data Catalog** (`/catalog`): wait until both scopes show **Synced** — Layer 3
    synchronizes on its own through the `LAYER3_CONTROL` and `LAYER3` workers.
-10. **Manifest**, **Lineage** (`/catalog/lineage`) and **Đồng bộ Layer 3** (`/catalog/storage`) show the
+10. **Manifest**, **Lineage** (`/catalog/lineage`) and **Knowledge Store Sync** (`/catalog/storage`) show the
     routing of each manifest group to the stores, store health and the lineage trace.
 
 ### Step 7 — Authorize the new scopes in the Layer 4 policy (required)
@@ -652,8 +652,8 @@ Then restart `dev_management.py` (the policy file is read once at start).
 
 ### Step 9 — Monitoring, governance and audit
 
-12. **Sức khỏe hệ thống** (`/monitoring/health`), **Cảnh báo & Lỗi**, **Policy Center**
-    (`/governance/policies`) and **Audit & Activity** (`/audit`).
+12. **System Health** (`/monitoring/health`), **Alerts & Errors**, **Policies**
+    (`/governance/policies`) and **Audit Log** (`/audit`).
 
 ### Expected results
 
@@ -661,7 +661,7 @@ Then restart `dev_management.py` (the policy file is read once at start).
 | --- | --- |
 | System health | all components `up`; migration `compatible`; Layer 3 stores `3/3 UP`; Layer 4 `5/5` |
 | Quality | both runs evaluated; MongoDB `PASS`; documents `REVIEW_REQUIRED` |
-| Data Catalog | both scopes `Layer 3 · CURRENT` |
+| Data Catalog | both scopes `Synced` |
 | Knowledge Query | `ANSWERED` or `PARTIAL` with evidence — never `L4_ACCESS_DENIED` |
 | Audit | the commands issued during the session |
 
@@ -736,7 +736,7 @@ The most relevant settings; every variable is prefixed with `DATA_PLATFORM_`.
 | `LAYER3_SYNC_ORGANIZATION_IDS` | tenant id | organizations whose manifests are synchronized |
 | `ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` | `false` | Layer 4 knowledge API (opt-in) |
 | `LAYER4_UNIFIED_ACCESS_ORGANIZATION_ID`, `…_ROLES` | — | server-owned identity of Layer 4 callers |
-| `MANAGEMENT_IDENTITY_MODE` | `development_headers` | `local_token` requires the bearer token from `DEV_TOKEN_FILE` (entered in **Thiết lập**) and makes the identity server-owned |
+| `MANAGEMENT_IDENTITY_MODE` | `development_headers` | `local_token` requires the bearer token from `DEV_TOKEN_FILE` (entered in **Settings**) and makes the identity server-owned |
 | `<GROUP>_WORKER_PROCESSES` | see §6.1 | number of worker processes per group |
 
 The Layer 4 access policy — purposes, granted scopes and modes, data classifications and masking
@@ -755,7 +755,7 @@ obligations — is defined in [`config/layer4/access-policy.json`](config/layer4
 | M05 cannot start (`L2-M05-MULTI-SOURCE-REQUIRED`, `L2-M05-NORMALIZATION-INCOMPLETE`) | Start M05 on both sources together, after both runs have completed M04. |
 | M07 shows the dense profile as unavailable | The `bge-m3` files are missing or fail checksum verification; repeat §5.5. M07 continues with the lexical profile. |
 | M06 produces only rule-based results | No Gemini key is configured, or the daily quota is exhausted (M06 then falls back to rules). Check with `scripts/m06_model_check.py`. |
-| An M02/M03 retry fails after 24 hours | Layer 1 read references expire after 24 h; use **Process manifest** on the run, which issues a fresh reference. |
+| An M02/M03 retry fails after 24 hours | Layer 1 read references expire after 24 h; use **Send to processing** on the source details page, which issues a fresh reference. |
 | The launcher refuses to start because of the Redis budget | Reduce the worker groups or raise `DATA_PLATFORM_BROKER_MAX_CLIENTS` to match the broker plan. |
 | A screen loses its styling while Vite runs | Save the affected CSS file again or restart the launcher. |
 | A process exits repeatedly | Read `.runtime/logs/<process>.log`. |
@@ -800,8 +800,9 @@ The following limitations are stated deliberately, as they are also discussed in
 | [docs/runbooks/local-development.md](docs/runbooks/local-development.md) | Local runtime details |
 | [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md) | Operator guide to all 30 screens |
 | [docs/runbooks/fresh-run.md](docs/runbooks/fresh-run.md) | Reset and redo the whole flow |
+| [docs/design/layer5/](docs/design/layer5/README.md) | Control Plane UI design and screen ↔ API integration log |
 | [docs/adr/](docs/adr/) | Architecture decision records |
-| [contracts/](contracts/) | Versioned public contracts per module |
+| [specs/](specs/) | Per-module as-built specification, design, data model and quickstart (Vietnamese), plus versioned contracts |
 
 When documents disagree, the code and tests win, followed by the current-state documents above;
 ADRs record decisions as of the date they were written.

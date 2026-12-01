@@ -18,7 +18,7 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
   is missing. A card that cannot load shows its own state (not configured / forbidden / error with
   correlation ID) without breaking the rest of the page.
 * Identity is the development header set `X-Organization-ID`, `X-Principal-ID`, `X-Roles`, edited in
-  **Thiết lập** (`/settings`). There is no OIDC yet. Commands need specific roles (table in
+  **Settings** (`/settings`). There is no OIDC yet. Commands need specific roles (table in
   Settings): publish/approve → `DATA_STEWARD`/`APPROVER`, M05 review → `OPERATOR`/`REVIEWER`, M08
   review → `REVIEWER`/`DATA_STEWARD`, Layer 3 resync → `OPERATOR`.
 
@@ -29,7 +29,7 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
 ```
 
 After the API starts it warms its read caches in the background (about 2 minutes on the very first
-start, about 20 seconds afterwards). Open heavy screens (Hồ sơ 360, Điều phối giai đoạn) after the
+start, about 20 seconds afterwards). Open heavy screens (360° Profile, Stage Orchestration) after the
 warm-up; before that the first call pays the cost once. Progress figures can lag up to ~3 s behind
 the workers, source names up to 15 s.
 
@@ -37,17 +37,17 @@ the workers, source names up to 15 s.
 
 | # | Screen | Route | Action |
 | --- | --- | --- | --- |
-| 1 | Nguồn dữ liệu → Tạo nguồn | `/sources`, `/sources/new` | register MongoDB Atlas / Google Drive; the secret goes to the vault, only `credential_ref` is kept |
-| 2 | Chi tiết nguồn | `/sources/:sourceId` | **Validate**, then **Discover**; follow progress in place or in Validation & Discovery (`/sources/runs`) |
-| 3 | Duyệt & Publish | `/sources/approvals` | confirm or exclude `NEEDS_REVIEW` assets, approve the candidate, **Publish manifest** |
-| 4 | Processing Runs / Chi tiết Run | `/pipeline/runs`, `/pipeline/runs/:runId` | Layer 2 starts automatically: M01 runs M02 (MongoDB) or M03 (Drive) and M04 for every asset, then stops before M05 |
-| 5 | Điều phối giai đoạn | `/pipeline/stages` | open the manual gates in order: ① M05 (at least 2 sources with M04 complete) → ② M06 → ③ M07 (documents only) + **Xây chỉ mục** → ④ M08 (MongoDB run first, then the file run) |
-| 6 | Kết quả xử lý | `/outputs/entities`, `/outputs/semantics`, `/outputs/chunks` | entities and cross-source links, semantic results, chunks and the demonstration search |
+| 1 | Sources → Create source | `/sources`, `/sources/new` | register MongoDB Atlas / Google Drive; the secret goes to the vault, only `credential_ref` is kept |
+| 2 | Source details | `/sources/:sourceId` | **Validate**, then **Discover**; follow progress in place or in Validation & Discovery (`/sources/runs`) |
+| 3 | Approvals & Publishing | `/sources/approvals` | confirm or exclude `NEEDS_REVIEW` assets, approve the candidate, **Publish manifest** |
+| 4 | Processing Runs / Processing run details | `/pipeline/runs`, `/pipeline/runs/:runId` | Layer 2 starts automatically: M01 runs M02 (MongoDB) or M03 (Drive) and M04 for every asset, then stops before M05 |
+| 5 | Stage Orchestration | `/pipeline/stages` | open the manual gates in order: ① M05 (at least 2 sources with M04 complete) → ② M06 → ③ M07 (documents only) + **Build index** → ④ M08 (MongoDB run first, then the file run) |
+| 6 | Outputs | `/outputs/entities`, `/outputs/semantics`, `/outputs/chunks` | entities and cross-source links, semantic results, chunks and the demonstration search |
 | 7 | Quality Dashboard / Báo cáo | `/quality`, `/quality/reports/:reportId` | gate (PASS / REVIEW_REQUIRED / FAIL), rule matrix, per-unit results |
 | 8 | Review Workspace | `/quality/review` | decide M05 pairs and M08 items (keys J/K move, A accept, R reject, E evidence); a decision is final |
-| 9 | Điều phối giai đoạn ④ | `/pipeline/stages` | re-run M08: decided items are published only in the **next manifest version** |
+| 9 | Stage Orchestration ④ | `/pipeline/stages` | re-run M08: decided items are published only in the **next manifest version** |
 | 10 | Data Catalog / Manifest / Lineage | `/catalog`, `/catalog/manifests/:id`, `/catalog/lineage` | published scopes and versions, routing to Layer 3 stores, bounded lineage trace |
-| 11 | Đồng bộ Layer 3 | `/catalog/storage` | store health, queue/integrity figures, resync (VERIFY_ONLY / REPAIR / REBUILD_TEST) |
+| 11 | Knowledge Store Sync | `/catalog/storage` | store health, queue/integrity figures, resync (VERIFY_ONLY / REPAIR / REBUILD_TEST) |
 | 12 | Knowledge Query | `/catalog/query` | governed query through Layer 4: status, policy decision, bound snapshot, results with evidence and citations |
 | 13 | Policy Center / Audit | `/governance/policies`, `/audit` | read-only policies with version and checksum; audit events and correlation trace |
 
@@ -59,19 +59,19 @@ Layer 1 instead of replaying an old one.
 
 | Group | Screens |
 | --- | --- |
-| Tổng quan | Command Center `/` (data-flow map, KPIs, attention list, platform health, recent activity) |
-| Nguồn & Connector (L5-M02) | Nguồn dữ liệu `/sources` · Tạo nguồn `/sources/new` · Chi tiết nguồn `/sources/:id` · Connector `/sources/connectors` (detail drawer at `/sources/connectors/:key`) · Asset `/sources/assets` · Duyệt & Publish `/sources/approvals` · Validation & Discovery `/sources/runs` |
-| Pipeline (L5-M03) | Tổng quan pipeline `/pipeline` · Processing Runs `/pipeline/runs` · Chi tiết Run `/pipeline/runs/:id` (step grid, DAG, assets, outputs and the M04 normalization summary) · Điều phối giai đoạn `/pipeline/stages` |
-| Kết quả xử lý | Thực thể `/outputs/entities` · Hồ sơ 360 `/outputs/entities/:id`, `/outputs/documents/:assetId` · Ngữ nghĩa `/outputs/semantics` · Chunks & Tìm kiếm `/outputs/chunks` |
-| Chất lượng & Review (L5-M05) | Quality Dashboard `/quality` · Báo cáo `/quality/reports/:id` · Review Workspace `/quality/review` |
-| Catalog & Truy xuất (L5-M04) | Data Catalog `/catalog` · Manifest `/catalog/manifests/:id` · Lineage `/catalog/lineage` · Đồng bộ Layer 3 `/catalog/storage` · Knowledge Query `/catalog/query` |
-| Giám sát | Sức khỏe hệ thống `/monitoring/health` · Cảnh báo & Lỗi `/monitoring/alerts` |
-| Quản trị | Policy Center `/governance/policies` (L5-M06) · Audit & Activity `/audit` (L5-M07) · Thiết lập `/settings` |
+| Overview | Overview `/` (data-flow map, KPIs, attention list, platform health, recent activity) |
+| Sources (L5-M02) | Sources `/sources` · Create source `/sources/new` · Source details `/sources/:id` · Connectors `/sources/connectors` (detail drawer at `/sources/connectors/:key`) · Asset Explorer `/sources/assets` · Approvals & Publishing `/sources/approvals` · Validation & Discovery `/sources/runs` |
+| Processing (L5-M03) | Processing Overview `/pipeline` · Processing Runs `/pipeline/runs` · Processing run details `/pipeline/runs/:id` (step grid, DAG, assets, outputs and the M04 normalization summary) · Stage Orchestration `/pipeline/stages` |
+| Outputs | Entities `/outputs/entities` · 360° Profile `/outputs/entities/:id`, `/outputs/documents/:assetId` · Semantics `/outputs/semantics` · Chunks & Search `/outputs/chunks` |
+| Quality (L5-M05) | Quality Dashboard `/quality` · Report `/quality/reports/:id` · Review Workspace `/quality/review` |
+| Catalog & Query (L5-M04) | Data Catalog `/catalog` · Manifest `/catalog/manifests/:id` · Lineage `/catalog/lineage` · Knowledge Store Sync `/catalog/storage` · Knowledge Query `/catalog/query` |
+| Monitoring | System Health `/monitoring/health` · Alerts & Errors `/monitoring/alerts` |
+| Administration | Policies `/governance/policies` (L5-M06) · Audit Log `/audit` (L5-M07) · Settings `/settings` |
 
 Old addresses (`/dashboard`, `/connectors`, `/assets`, `/operations/runs`, `/approvals`,
 `/layer2/*`) redirect to the screens above. `/pipeline/normalization` and `/pipeline/m04-outputs`
 (the former M04 JSON editor and per-record output page) were retired: M04 policies are read-only in
-Policy Center (`/governance/policies?policy=m04`) and the normalization summary is in Chi tiết Run.
+Policies (`/governance/policies?policy=m04`) and the normalization summary is in Processing run details.
 
 ## Known limits shown honestly in the UI
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 
 def test_openapi_declares_v1_security_contracts_and_statuses() -> None:
-    value = Path("contracts/018-l4-m01-unified-access/openapi-knowledge-v1.yaml").read_text(
+    value = Path("specs/018-l4-m01-unified-access/contracts/openapi-knowledge-v1.yaml").read_text(
         encoding="utf-8"
     )
     for token in (

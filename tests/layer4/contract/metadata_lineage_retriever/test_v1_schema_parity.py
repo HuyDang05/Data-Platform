@@ -13,7 +13,7 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
     SnapshotAuthorityResultV1,
 )
 
-ROOT = Path("contracts/023-l4-m06-metadata-lineage-retriever")
+ROOT = Path("specs/023-l4-m06-metadata-lineage-retriever/contracts")
 MODELS = {
     "data-platform.l4.m06.snapshot-authority-request.v1": SnapshotAuthorityRequestV1,
     "data-platform.l4.m06.snapshot-authority-result.v1": SnapshotAuthorityResultV1,

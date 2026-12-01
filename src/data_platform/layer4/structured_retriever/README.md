@@ -20,4 +20,4 @@ steps return a typed error; optional steps return a warning. Operators roll back
 producer acceptance flag; there is no M03 data to migrate or recover.
 
 Current blockers are recorded in
-`contracts/020-l4-m03-structured-data-retriever/producer-dependencies.md`.
+`specs/020-l4-m03-structured-data-retriever/contracts/producer-dependencies.md`.

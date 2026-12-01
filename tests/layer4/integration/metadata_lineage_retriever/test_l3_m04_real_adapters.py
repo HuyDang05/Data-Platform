@@ -31,7 +31,7 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
 )
 
 pytestmark = pytest.mark.integration
-EXAMPLES = Path("contracts/023-l4-m06-metadata-lineage-retriever/examples")
+EXAMPLES = Path("specs/023-l4-m06-metadata-lineage-retriever/contracts/examples")
 ORG, SCOPE = "org-a", "run-lineage-1"
 MANIFEST_SHA, RECEIPT_SHA, ARTIFACT_SHA = "c" * 64, "d" * 64, "f" * 64
 HEAD_TOKEN = "-".join(("head", "token", "v2"))

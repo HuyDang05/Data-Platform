@@ -13,7 +13,12 @@ from data_platform.layer2.database_api_mcp_ingestion.public.v1 import (
     SchemaDriftObservationV1,
 )
 
-ROOT = Path(__file__).resolve().parents[4] / "contracts" / "007-l2-m02-database-api-mcp-ingestion"
+ROOT = (
+    Path(__file__).resolve().parents[4]
+    / "specs"
+    / "007-l2-m02-database-api-mcp-ingestion"
+    / "contracts"
+)
 MODELS = {
     "raw-envelope-v1": RawEnvelopeV1,
     "raw-envelope-batch-reference-v1": RawEnvelopeBatchReferenceV1,

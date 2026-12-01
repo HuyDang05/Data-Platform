@@ -14,7 +14,7 @@ from data_platform.layer3.metadata_lineage.public.v1 import (
     ResyncCommandV1,
 )
 
-ROOT = Path("contracts/017-l3-m04-metadata-evidence-lineage-store")
+ROOT = Path("specs/017-l3-m04-metadata-evidence-lineage-store/contracts")
 CASES = {
     "manifest-intake-v1": ManifestIntakeRequestV1,
     "reference-validation-v1": ReferenceValidationReceiptV1,

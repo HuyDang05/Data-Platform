@@ -50,7 +50,7 @@ def cp03_session() -> Session:
 
 
 def _base_values() -> dict[str, Any]:
-    path = Path("contracts/014-l3-m01-curated-data-store/examples/curated-write-v1.json")
+    path = Path("specs/014-l3-m01-curated-data-store/contracts/examples/curated-write-v1.json")
     return json.loads(path.read_text())["valid"]
 
 

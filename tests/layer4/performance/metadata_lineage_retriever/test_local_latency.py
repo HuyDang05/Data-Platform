@@ -12,7 +12,7 @@ from data_platform.layer4.metadata_lineage_retriever.public.v1 import (
 )
 
 EXAMPLE = Path(
-    "contracts/023-l4-m06-metadata-lineage-retriever/examples/pdf-lineage-execution-v1.json"
+    "specs/023-l4-m06-metadata-lineage-retriever/contracts/examples/pdf-lineage-execution-v1.json"
 )
 
 

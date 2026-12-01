@@ -31,7 +31,7 @@ from data_platform.layer3.vector_index.public.v1.write import (
     VocabularyTermItemV1,
 )
 
-CONTRACTS = Path("contracts/015-l3-m02-vector-index")
+CONTRACTS = Path("specs/015-l3-m02-vector-index/contracts")
 PARITY: dict[str, dict[str, type[BaseModel]]] = {
     "vector-write-v1.schema.json": {
         "request": VectorWriteRequestV1,

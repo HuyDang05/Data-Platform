@@ -14,7 +14,7 @@ from data_platform.layer2.processing_workflow.public.v1 import (
     WorkflowControlCommandV1,
 )
 
-ROOT = Path("contracts/006-l2-m01-processing-orchestrator/examples")
+ROOT = Path("specs/006-l2-m01-processing-orchestrator/contracts/examples")
 CASES = {
     "manifest-intake-receipt-v1.json": ManifestIntakeReceiptV1,
     "processing-run-status-v1.json": ProcessingRunStatusV1,
