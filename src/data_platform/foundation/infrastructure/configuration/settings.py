@@ -191,7 +191,7 @@ class EnvironmentConfiguration(BaseSettings):
     layer4_audit_journal_file: Path | None = Path(".runtime/audit/layer4-knowledge-access.jsonl")
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).
     m06_model_provider: Literal["none", "gemini"] = "none"
-    m06_model_name: str = Field(default="gemini-3.8-flash", pattern=r"^[A-Za-z0-9._-]{3,80}$")
+    m06_model_name: str = Field(default="gemini-3.1-flash-lite", pattern=r"^[A-Za-z0-9._-]{3,80}$")
     m06_model_endpoint: str = Field(
         default="https://generativelanguage.googleapis.com/v1beta", pattern=r"^https://"
     )
@@ -263,7 +263,7 @@ class EnvironmentConfiguration(BaseSettings):
     @classmethod
     def validate_bind_host(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"127.0.0.1", "0.0.0.0"}:  # noqa: S104
+        if normalized not in {"127.0.0.1", "0.0.0.0"}:  # noqa: S104  # nosec B104  # allowlist literal, container-internal bind only
             raise ValueError("bind_host must be localhost or container-internal")
         return normalized
 
