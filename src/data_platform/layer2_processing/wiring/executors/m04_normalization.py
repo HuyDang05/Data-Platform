@@ -708,7 +708,7 @@ class MongoNormalizationExecutor:
                     try:
                         slice_outputs = cast(
                             list[NormalizedRecordV1],
-                            pickle.load(normalized_spill),  # noqa: S301
+                            pickle.load(normalized_spill),  # noqa: S301  # nosec B301  # own TemporaryFile spill
                         )
                     except EOFError:
                         break
@@ -929,7 +929,7 @@ class MongoNormalizationExecutor:
                 while True:
                     try:
                         page_buffer.extend(
-                            cast(list[NormalizedRecordV1], pickle.load(final_spill))  # noqa: S301
+                            cast(list[NormalizedRecordV1], pickle.load(final_spill))  # noqa: S301  # nosec B301
                         )
                     except EOFError:
                         break

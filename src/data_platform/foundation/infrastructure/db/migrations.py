@@ -77,7 +77,7 @@ def _read_heads(
     ).scalar()
     if exists is None:
         return frozenset()
-    rows = connection.execute(text(f"SELECT version_num FROM {table_name}"))  # noqa: S608
+    rows = connection.execute(text(f"SELECT version_num FROM {table_name}"))  # noqa: S608  # nosec B608  # constant table name
     return frozenset(str(value) for value in rows.scalars())
 
 
@@ -365,7 +365,7 @@ class CombinedMigrationHeadReader:
             if not existing:
                 return frozenset()
             # Table names are the constants above, never request data.
-            query = " UNION ALL ".join(f"SELECT version_num FROM {name}" for name in existing)  # noqa: S608
+            query = " UNION ALL ".join(f"SELECT version_num FROM {name}" for name in existing)  # noqa: S608  # nosec B608
             return frozenset(str(value) for value in connection.execute(text(query)).scalars())
 
 

@@ -69,7 +69,7 @@ class HttpS3Client:
         body, _ = self._request("GET", kwargs["Bucket"], "", query=query)
         if len(body) > 10_000_000:
             raise ValueError("S3 list response exceeds safety limit")
-        root = ET.fromstring(body)  # noqa: S314 - bounded S3 XML without entity resolution
+        root = ET.fromstring(body)  # noqa: S314  # nosec B314  # bounded; expat>=2.4.1 blocks entity expansion
         contents = []
         for node in root.findall("{*}Contents"):
             key, size = node.find("{*}Key"), node.find("{*}Size")
@@ -125,7 +125,7 @@ class HttpS3Client:
             method=method,
         )
         try:
-            with urllib.request.urlopen(  # noqa: S310 - endpoint scheme validated in __init__
+            with urllib.request.urlopen(  # noqa: S310  # nosec B310  # scheme validated in __init__
                 request, timeout=self.timeout_seconds
             ) as response:
                 return response.read(), {
