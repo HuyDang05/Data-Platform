@@ -90,9 +90,16 @@ class SqlNormalizationUnitOfWorkFactory:
         self,
         session_factory: Callable[[], Session],
         page_content: NormalizationContentStore | None = None,
+        *,
+        lock_session_factory: Callable[[], Session] | None = None,
     ) -> None:
         self._factory = session_factory
         self._page_content = page_content
+        # The advisory lock is held for the whole step while the step opens its own units of
+        # work. Taking it from the work pool makes every step need two pooled connections at
+        # once (hold-and-wait): a pool of one deadlocks and busy pools starve. A dedicated
+        # factory keeps the lock connection outside the work pool.
+        self._lock_factory = lock_session_factory or session_factory
 
     def bind_page_content(self, content: NormalizationContentStore) -> None:
         """Store large batch pages in M04 content storage instead of inline rows."""
@@ -106,7 +113,7 @@ class SqlNormalizationUnitOfWorkFactory:
         """Serialize one semantic effect across processes without holding row state open."""
 
         lock_key = f"m04:{organization_id}:{semantic_effect_key}"
-        with self._factory() as session, session.begin():
+        with self._lock_factory() as session, session.begin():
             # A transaction-scoped advisory lock is safe with Supavisor's
             # transaction pooling and releases automatically on every exit path.
             session.execute(

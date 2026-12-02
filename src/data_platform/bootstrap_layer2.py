@@ -16,12 +16,15 @@ from uuid import UUID, uuid4
 from celery import Celery
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 from data_platform.foundation.infrastructure.configuration.settings import (
     EnvironmentConfiguration,
 )
 from data_platform.foundation.infrastructure.db.session import (
     DatabaseRuntime,
+    create_platform_engine,
 )
 from data_platform.layer1_integration.contracts.v1 import ConnectorReadReferenceV1, PublishedAssetV1
 from data_platform.layer1_integration.m03_validation_discovery.infrastructure.db.models import (
@@ -370,7 +373,15 @@ def _build_layer2_runtime(
     def extraction_uow() -> SqlExtractionUnitOfWork:
         return SqlExtractionUnitOfWork(database.session_factory)
 
-    normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(database.session_factory)
+    # M04 holds a PostgreSQL advisory lock for a whole step; the lock connection must not
+    # come from the work pool the step itself draws from (see SqlNormalizationUnitOfWorkFactory).
+    normalization_lock_engine = create_platform_engine(
+        settings.operational_database_url(), settings, poolclass=NullPool
+    )
+    normalization_uow_factory = SqlNormalizationUnitOfWorkFactory(
+        database.session_factory,
+        lock_session_factory=sessionmaker(bind=normalization_lock_engine, expire_on_commit=False),
+    )
     resolution_uow_factory = SqlResolutionUnitOfWorkFactory(database.session_factory)
     resolution_policy_catalog = SqlResolutionPolicyCatalog(resolution_uow_factory)
     # The blocking index is organization-wide durable state: candidates across
