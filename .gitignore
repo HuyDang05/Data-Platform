@@ -50,3 +50,6 @@ Thumbs.db
 tests/reports/
 .hypothesis/
 frontend/management-web-app/coverage/
+
+# Gold-data labelling worksheets may contain real values (tests/quality/gold_candidates.py)
+tests/data/work/
