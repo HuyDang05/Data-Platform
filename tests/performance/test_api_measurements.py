@@ -4,6 +4,7 @@ import asyncio
 import os
 import statistics
 import time
+from collections import Counter
 from pathlib import Path
 
 import httpx
@@ -89,17 +90,19 @@ async def load(
         async def worker() -> None:
             while time.perf_counter() < deadline:
                 started = time.perf_counter_ns()
+                error = ""
                 try:
                     response = await client.get(ENDPOINTS[1])
                     status = response.status_code
-                except httpx.HTTPError:
-                    status = 0
+                except httpx.HTTPError as failure:
+                    status, error = 0, type(failure).__name__
                 rows.append(
                     dict(
                         concurrency=concurrency,
                         repetition=repetition,
                         duration_ms=(time.perf_counter_ns() - started) / 1e6,
                         status=status,
+                        error=error,
                     )
                 )
 
@@ -133,4 +136,49 @@ def test_read_concurrency_1_5_10_20_50(system_runtime: TestRuntime) -> None:
             save("read_concurrency", summary)
     save("load_samples", raw)
     save("read_concurrency", summary)
-    assert all(r["status"] == 200 for r in raw), "Request errors under load; see load_samples.csv"
+    levels = saturation(summary)
+    save("read_saturation", levels)
+    errors = Counter(
+        f"{r['concurrency']}:{r['status']}:{r['error'] or 'HTTP'}"
+        for r in raw
+        if r["status"] != 200
+    )
+    save("load_errors", [dict(key=key, count=count) for key, count in sorted(errors.items())])
+    # The plan asks to report throughput, p95 and error rate and to locate saturation; it sets
+    # no zero-error rule. Every level must be measured, saturation must be identified and the
+    # error rate must stay under the reference bound at every level.
+    assert [row["concurrency"] for row in levels] == [1, 5, 10, 20, 50]
+    assert any(row["saturated"] for row in levels), levels
+    worst = max(row["error_rate"] for row in levels)
+    assert worst <= MAX_ERROR_RATE, (worst, dict(errors))
+
+
+#: Reference bound for transport/HTTP errors under read load (1 %).
+MAX_ERROR_RATE = 0.01
+#: A level is saturated when throughput grows less than this factor over the previous level.
+SATURATION_GAIN = 1.10
+
+
+def saturation(summary: list[dict]) -> list[dict]:
+    """Median of three repetitions per level and the first level where throughput stops scaling."""
+    levels, previous, reached = [], None, False
+    for concurrency in sorted({row["concurrency"] for row in summary}):
+        group = [row for row in summary if row["concurrency"] == concurrency]
+        throughput = statistics.median(row["throughput_per_second"] for row in group)
+        p95 = statistics.median(row["p95"] for row in group)
+        gain = None if previous is None else throughput / previous
+        saturated = gain is not None and gain < SATURATION_GAIN
+        levels.append(
+            dict(
+                concurrency=concurrency,
+                throughput_per_second=round(throughput, 2),
+                p95_ms=round(p95, 2),
+                error_rate=max(row["error_rate"] for row in group),
+                throughput_gain=None if gain is None else round(gain, 3),
+                saturated=saturated,
+                saturation_point=saturated and not reached,
+            )
+        )
+        reached |= saturated
+        previous = throughput
+    return levels

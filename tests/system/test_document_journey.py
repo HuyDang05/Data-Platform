@@ -14,6 +14,7 @@ from pymongo import MongoClient
 from tests.support.datagen import commerce, documents
 from tests.support.journeys import ApiJourney
 from tests.support.runtime import TestRuntime
+from tests.support.task_timing import summarize
 
 from data_platform.layer4_access.m01_unified_access.public.v1 import GovernedKnowledgeResponseV1
 
@@ -25,11 +26,12 @@ def document_cohort(system_runtime: TestRuntime) -> Iterator[dict]:
     runtime = system_runtime
     original = runtime.config.read_text(encoding="utf-8")
     journey = None
-    state = {"error": None}
+    state = {"error": None, "log_offset": 0}
     try:
         documents(runtime.root / "fixture-documents")
         runtime.enable_graph_fixture()
         runtime.restart_api()
+        state["log_offset"] = runtime.log_offset()
         runtime.start("worker", pool_size=4)
         runtime.start("beat")
         journey = ApiJourney(runtime)
@@ -220,3 +222,392 @@ def test_layer3_manifest_lineage_resolves_to_the_published_layer1_source(
     pytest.fail(
         "Published Layer 1 asset missing from verified public lineage: " + json.dumps(trace)
     )
+
+
+#: Content tables of Layer 3 and how a row is tied to a manifest membership.
+_CURATED_CONTENT = (
+    "m01_curated_objects",
+    "m01_document_element_versions",
+    "m01_entity_member_versions",
+    "m01_record_versions",
+    "m01_semantic_fact_versions",
+)
+
+
+@pytest.mark.tc("TC-L3-011")
+@pytest.mark.req("NFR-02")
+def test_every_layer3_content_row_belongs_to_a_published_manifest(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    from sqlalchemy import create_engine, text
+
+    orphan = (
+        "SELECT count(*) FROM layer3_curated.{table} v WHERE NOT EXISTS ("
+        "SELECT 1 FROM layer3_curated.m01_memberships m WHERE m.organization_id = v.organization_id"
+        " AND m.artifact_id = v.artifact_id AND m.artifact_version = v.artifact_version)"
+    )
+    engine = create_engine(system_runtime.url, hide_parameters=True)
+    counts = {}
+    try:
+        with engine.connect() as connection:
+            for table in _CURATED_CONTENT:
+                total = connection.execute(
+                    text(f"SELECT count(*) FROM layer3_curated.{table}")  # noqa: S608 - constant
+                ).scalar_one()
+                orphans = connection.execute(text(orphan.format(table=table))).scalar_one()
+                counts[table] = (total, orphans)
+            chunks = connection.execute(
+                text(
+                    "SELECT count(*), count(*) FILTER (WHERE NOT EXISTS ("
+                    "SELECT 1 FROM layer3_vector.m02_memberships m"
+                    " WHERE m.organization_id = c.organization_id AND m.item_kind = 'CHUNK'"
+                    " AND m.item_id = c.chunk_id AND m.item_version = c.chunk_version))"
+                    " FROM layer3_vector.m02_chunk_versions c"
+                )
+            ).one()
+            counts["m02_chunk_versions"] = tuple(chunks)
+            unknown_manifests = connection.execute(
+                text(
+                    "SELECT count(DISTINCT m.manifest_id) FROM ("
+                    " SELECT manifest_id FROM layer3_curated.m01_memberships"
+                    " UNION SELECT manifest_id FROM layer3_vector.m02_memberships) m"
+                    " WHERE NOT EXISTS (SELECT 1 FROM layer3_catalog.m04_manifests c"
+                    " WHERE c.manifest_id = m.manifest_id)"
+                )
+            ).scalar_one()
+    finally:
+        engine.dispose()
+    report = Path(os.environ.get("DP_TEST_REPORT_DIR", "tests/reports/manual")) / "metrics"
+    report.mkdir(parents=True, exist_ok=True)
+    (report / "layer3_content_bindings.json").write_text(
+        json.dumps(
+            {"tables": counts, "memberships_outside_m08_catalog": unknown_manifests}, indent=2
+        ),
+        encoding="utf-8",
+    )
+    # Documents are served from the vector store; records and entities from the curated store.
+    assert counts["m02_chunk_versions"][0] > 0
+    assert sum(total for table, (total, _) in counts.items() if table.startswith("m01_")) > 0
+    assert {table: orphans for table, (_, orphans) in counts.items() if orphans} == {}
+    assert unknown_manifests == 0
+
+
+def _knowledge(runtime: TestRuntime, scope_key: str, selector: dict) -> httpx.Response:
+    body = dict(
+        schema_version="1.0",
+        request_id=str(uuid4()),
+        correlation_id=str(uuid4()),
+        organization_id="dp-test-org",
+        purpose="ANALYTICS",
+        query_mode="LEXICAL",
+        text_query="refund policy",
+        scope_keys=[scope_key],
+        filters=[],
+        snapshot_selector=selector,
+        top_k=5,
+        page_size=5,
+        deadline=(datetime.now(UTC) + timedelta(seconds=30)).isoformat(),
+    )
+    return httpx.post(
+        runtime.base_url + "/api/management/v1/knowledge/query",
+        headers=runtime.headers,
+        json=body,
+        timeout=35,
+    )
+
+
+def _scope(journey: ApiJourney, root: str) -> dict:
+    return next(
+        item
+        for item in journey.request("GET", "/catalog/manifests")["items"]
+        if item["root_run_id"] == root
+    )
+
+
+def _metrics() -> Path:
+    path = Path(os.environ.get("DP_TEST_REPORT_DIR", "tests/reports/manual")) / "metrics"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@pytest.mark.tc("TC-SYS-004")
+@pytest.mark.req("FR-11", "FR-12", "FR-13", "NFR-01")
+def test_review_decision_publishes_v2_and_pinned_queries_are_refused(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    journey: ApiJourney = document_cohort["journey"]
+    root = document_cohort["roots"][0]
+    assets = {item["asset_id"] for item in document_cohort["document"]["candidate"]["assets"]}
+    before = _scope(journey, root)
+    v1 = before["current"]
+    v1_detail = journey.request("GET", f"/layer2/quality-review/manifests/{v1['manifest_id']}")
+    items = journey.request("GET", "/layer2/quality-review/review-items?state=OPEN&limit=200")
+    item = next((i for i in items["items"] if i["asset_id"] in assets), None)
+    assert item is not None, ("no open M08 review item for the document scope", items["counts"])
+    decided = journey.request(
+        "POST",
+        f"/layer2/quality-review/review-items/{item['requirement_id']}/decision",
+        {"action": "APPROVE", "reason": "TC-SYS-004: reviewer confirms the M06 result"},
+    )
+    started = time.monotonic()
+    deadline = started + 120
+    detail = decided
+    while detail.get("effect_state") != "APPLIED" and time.monotonic() < deadline:
+        time.sleep(0.5)
+        detail = journey.request(
+            "GET", f"/layer2/quality-review/review-items/{item['requirement_id']}"
+        )
+    assert detail.get("effect_state") == "APPLIED", detail
+    latest = next(
+        run["run_id"]
+        for run in journey.request("GET", "/layer2/runs")["items"]
+        if run["root_run_id"] == root
+    )
+    for run in journey.open_gate("quality-review", [latest])["run_ids"]:
+        journey.wait_module(run, "L2-M08", seconds=180)
+    deadline = time.monotonic() + 180
+    after = _scope(journey, root)
+    while time.monotonic() < deadline and not (
+        after["current"]["version"] > v1["version"]
+        and (after.get("layer3_head") or {}).get("manifest_id") == after["current"]["manifest_id"]
+    ):
+        time.sleep(1)
+        after = _scope(journey, root)
+    v2 = after["current"]
+    lag = time.monotonic() - started
+    assert v2["version"] == v1["version"] + 1, after
+    assert v2["manifest_stats"]["semantic_review_pending"] == (
+        v1["manifest_stats"]["semantic_review_pending"] - 1
+    ), (v1["manifest_stats"], v2["manifest_stats"])
+    assert (after.get("layer3_head") or {}).get("manifest_id") == v2["manifest_id"], after
+    # Layer 4 CURRENT follows the advanced pointer; PINNED to v1 keeps answering from v1.
+    deadline = time.monotonic() + 120
+    while True:
+        current = _knowledge(system_runtime, before["scope_key"], {"mode": "CURRENT"})
+        bound = current.json().get("snapshot_bindings", [{}]) if current.status_code == 200 else []
+        if (bound and bound[0].get("manifest_id") == v2["manifest_id"]) or (
+            time.monotonic() >= deadline
+        ):
+            break
+        time.sleep(1)
+    assert current.status_code == 200, current.text
+    now = GovernedKnowledgeResponseV1.model_validate(current.json())
+    assert now.snapshot_bindings[0].manifest_id == v2["manifest_id"]
+    pin = dict(
+        scope_key=before["scope_key"],
+        manifest_id=v1["manifest_id"],
+        manifest_version=v1["version"],
+        manifest_checksum=v1_detail["checksum"],
+    )
+    pinned = _knowledge(system_runtime, before["scope_key"], {"mode": "PINNED", "pins": [pin]})
+    # PINNED is not served by this deployment (decision recorded in the test report): it must be
+    # refused explicitly, never answered from the CURRENT v2 snapshot.
+    assert pinned.status_code == 503, pinned.text
+    assert "SNAPSHOT_UNAVAILABLE" in pinned.text, pinned.text
+    (_metrics() / "release_v2.json").write_text(
+        json.dumps(
+            {
+                "v1": {k: v1[k] for k in ("manifest_id", "version", "completeness")},
+                "v2": {k: v2[k] for k in ("manifest_id", "version", "completeness")},
+                "v1_stats": v1["manifest_stats"],
+                "v2_stats": v2["manifest_stats"],
+                "decision_to_layer3_head_seconds": round(lag, 2),
+                "current_results": len(now.results),
+                "pinned_v1_query": f"refused {pinned.status_code} L4_SNAPSHOT_UNAVAILABLE",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.tc("TC-PERF-007")
+@pytest.mark.req("NFR-06")
+def test_layer3_materialization_time_is_reported_per_module(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    from tests.reporting.catalog import write_csv
+
+    response = httpx.get(
+        system_runtime.base_url + "/api/management/v1/layer3/status",
+        headers={**system_runtime.headers, "X-Correlation-ID": str(uuid4())},
+        timeout=30,
+    )
+    assert response.status_code == 200, response.text
+    status = response.json()
+    journey: ApiJourney = document_cohort["journey"]
+    # M08 publication instant of every manifest version (catalog history).
+    published = {}
+    for item in journey.request("GET", "/catalog/manifests")["items"]:
+        for version in [item.get("current") or {}, *(item.get("versions") or [])]:
+            if version.get("manifest_id") and version.get("evaluated_at"):
+                published[version["manifest_id"]] = datetime.fromisoformat(version["evaluated_at"])
+    rows = []
+    for job in status["jobs"]:
+        created = datetime.fromisoformat(job["created_at"])
+        updated = datetime.fromisoformat(job["updated_at"])
+        start = published.get(job["manifest_id"])
+        rows.append(
+            dict(
+                manifest_id=job["manifest_id"],
+                manifest_version=job["manifest_version"],
+                state=job["state"],
+                planned_entries=job["planned_entry_count"],
+                job_seconds=round((updated - created).total_seconds(), 3),
+                publish_to_completed_seconds=(
+                    None if start is None else round((updated - start).total_seconds(), 3)
+                ),
+                **{
+                    f"{store['store_module']}_verified": f"{store['verified']}/{store['total']}"
+                    for store in job["stores"]
+                },
+            )
+        )
+    write_csv(_metrics() / "layer3_materialization.csv", rows)
+    modules = summarize(system_runtime.task_durations(document_cohort["log_offset"]), layer="L3")
+    write_csv(_metrics() / "layer3_module_tasks.csv", modules or [{}])
+    (_metrics() / "layer3_status.json").write_text(
+        json.dumps(
+            {
+                key: status[key]
+                for key in (
+                    "publish_to_receipt_lag_ms",
+                    "publish_to_current_lag_ms",
+                    "store_health",
+                )
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    completed = [row for row in rows if row["state"] == "COMPLETED"]
+    assert completed, rows
+    assert {"L3-M01", "L3-M02", "L3-M04"} <= {row["module"] for row in modules}, modules
+    # publish_to_*_lag_ms of the status view is not computed by L3-M04 (always null); the lag
+    # is therefore measured here from M08 evaluated_at to the completed L3 job.
+    assert any(row["publish_to_completed_seconds"] is not None for row in completed), rows
+
+
+_GRAPH_STATE = """
+MATCH (n) WHERE n.organization_id = $org
+WITH labels(n)[0] AS label, n
+RETURN label, count(n) AS nodes,
+       collect(CASE WHEN label = 'CurrentScopeProjection'
+                    THEN [n.scope_key, n.manifest_id] END) AS projections
+"""
+
+
+def _graph_state(driver) -> dict:  # noqa: ANN001 - neo4j.Driver
+    records = driver.execute_query(_GRAPH_STATE, org="dp-test-org").records
+    counts = {record["label"]: record["nodes"] for record in records}
+    projections = {
+        scope: manifest
+        for record in records
+        for pair in record["projections"]
+        if pair
+        for scope, manifest in [pair]
+    }
+    return {"counts": counts, "projections": projections}
+
+
+@pytest.mark.tc("TC-L3-010")
+@pytest.mark.req("NFR-03")
+def test_graph_is_rebuilt_by_resync_after_graph_data_loss(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    from urllib.parse import urlsplit
+
+    from neo4j import GraphDatabase
+
+    address = urlsplit(os.environ["DP_TEST_NEO4J_URL"])
+    journey: ApiJourney = document_cohort["journey"]
+    scopes = [_scope(journey, root) for root in document_cohort["roots"]]
+    heads = {
+        item["scope_key"]: (item.get("layer3_head") or {}).get("manifest_id") for item in scopes
+    }
+    accepted, after = [], {}
+    with GraphDatabase.driver(
+        f"bolt://127.0.0.1:{address.port}", auth=(address.username, address.password)
+    ) as driver:
+        before = _graph_state(driver)
+        assert before["counts"].get("GraphEntity", 0) > 0, before
+        # Total loss of this organization's graph (all labels, including projections).
+        driver.execute_query(
+            "MATCH (n) WHERE n.organization_id = $org DETACH DELETE n", org="dp-test-org"
+        )
+        assert _graph_state(driver)["counts"] == {}
+        started = time.monotonic()
+        for item in scopes:
+            response = httpx.post(
+                system_runtime.base_url + "/api/management/v1/layer3/resync",
+                headers={
+                    **system_runtime.headers,
+                    "X-Correlation-ID": str(uuid4()),
+                    "Idempotency-Key": uuid4().hex,
+                },
+                json={
+                    "mode": "REPAIR",
+                    "reason_code": "TC_L3_010_GRAPH_LOSS",
+                    "scope_key": item["scope_key"],
+                },
+                timeout=30,
+            )
+            assert response.status_code == 202, response.text
+            accepted.append(response.json())
+        rebuilt = ("GraphEntity", "GraphEntityVersion", "GraphRelationIdentity")
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            after = _graph_state(driver)
+            if all(
+                after["counts"].get(label, 0) == before["counts"].get(label, 0) for label in rebuilt
+            ) and all(after["projections"].get(scope) == head for scope, head in heads.items()):
+                break
+            time.sleep(2)
+        seconds = time.monotonic() - started
+    (_metrics() / "graph_resync.json").write_text(
+        json.dumps(
+            {
+                "before": before,
+                "after": after,
+                "layer3_heads": heads,
+                "rebuild_seconds": round(seconds, 1),
+                "resync": accepted,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    for label in rebuilt:
+        assert after["counts"].get(label, 0) == before["counts"].get(label, 0), (label, after)
+    assert {scope: after["projections"].get(scope) for scope in heads} == heads, after
+
+
+@pytest.mark.tc("TC-PERF-004")
+@pytest.mark.req("NFR-06")
+def test_document_steps_throughput_is_measured(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    from tests.reporting.catalog import write_csv
+
+    files = len(list((system_runtime.root / "fixture-documents").iterdir()))
+    summary = summarize(
+        system_runtime.task_durations(document_cohort["log_offset"]),
+        layer="L2",
+        units={"L2-M03": files},
+        unit_name="documents",
+    )
+    for row in summary:
+        if row.get("documents_per_worker_second"):
+            row["documents_per_minute"] = round(row["documents_per_worker_second"] * 60, 1)
+    write_csv(_metrics() / "layer2_document_throughput.csv", summary)
+    assert any(row["module"] == "L2-M03" for row in summary), summary

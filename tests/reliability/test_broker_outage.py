@@ -6,7 +6,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
-import psutil
 import pytest
 from tests.reliability.test_database_rollback import control
 from tests.reporting.catalog import write_csv
@@ -44,9 +43,8 @@ def test_redis_sixty_second_outage_preserves_queued_task_and_api_process(
     runtime = system_runtime
     runtime.start("worker")
     wait_worker(runtime)
-    process = psutil.Process(runtime.processes["worker"].pid)
     headers = smoke_headers(runtime)
-    process.suspend()  # Hold consumption while placing a task in the real broker.
+    runtime.suspend("worker")  # Hold consumption while placing a task in the real broker.
     suspended = True
     restored = False
     try:
@@ -63,7 +61,7 @@ def test_redis_sixty_second_outage_preserves_queued_task_and_api_process(
         assert response.status_code == 202, response.text
         task_id = response.json()["task_id"]
         control("stop", "redis")
-        process.resume()
+        runtime.resume("worker")
         suspended = False
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -106,7 +104,7 @@ def test_redis_sixty_second_outage_preserves_queued_task_and_api_process(
         )
     finally:
         if suspended:
-            process.resume()
+            runtime.resume("worker")
         if not restored:
             control("start", "redis")
         runtime.stop_process("worker")

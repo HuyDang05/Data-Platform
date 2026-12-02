@@ -17,6 +17,8 @@ from tests.layer3_storage.support.vector_index_support import (
     synthetic_documents,
 )
 
+#: pgvector computes cosine distance from float32 vectors; the oracle uses float64.
+SCORE_TOLERANCE = 1e-5
 QUERIES = ("hoàn tiền", "giao hàng", "thu hộ COD", "bảo hành kho 3", "khiếu nại khách số 5")
 
 
@@ -61,14 +63,26 @@ def test_real_pgvector_exact_cosine_matches_the_oracle(pipeline: Pipeline) -> No
     real = build_pipeline(synthetic_documents(30), sessions=postgres_sessions())
     real.materialize("manifest-1", 1)
     real.activate("manifest-1", 1, expected_previous=None, expected_projection=0)
+    reordered = 0
     for text in QUERIES:
         for make in ("dense_query", "lexical_query"):
-            expected = pipeline.search(
-                getattr(pipeline, make)(text), pipeline.current("manifest-1", 1, 1)
-            )
+            visibility = pipeline.current("manifest-1", 1, 1)
+            expected = pipeline.search(getattr(pipeline, make)(text), visibility)
+            # Full oracle ranking: every eligible chunk with its float64 score.
+            oracle = pipeline.search(getattr(pipeline, make)(text), visibility, limit=50)
+            oracle_score = {hit.chunk_id: hit.score for hit in oracle.hits}
             actual = real.search(getattr(real, make)(text), real.current("manifest-1", 1, 1))
-            assert [hit.chunk_id for hit in actual.hits] == [hit.chunk_id for hit in expected.hits]
-            assert all(
-                abs(a.score - b.score) <= 1e-5
-                for a, b in zip(actual.hits, expected.hits, strict=True)
-            )
+            assert actual.eligible_count == expected.eligible_count == len(oracle.hits)
+            assert len(actual.hits) == len(expected.hits)
+            for got, want in zip(actual.hits, expected.hits, strict=True):
+                # pgvector scores in float32: the k-th result must have the oracle's k-th score,
+                # and the chunk returned must really have that score in the oracle. Only chunks
+                # whose scores tie within float32 precision may swap places.
+                assert abs(got.score - want.score) <= SCORE_TOLERANCE, (text, make)
+                assert abs(oracle_score[got.chunk_id] - want.score) <= SCORE_TOLERANCE, (
+                    text,
+                    make,
+                )
+                reordered += got.chunk_id != want.chunk_id
+    # The synthetic corpus repeats texts, so exact ties exist; record how many positions swapped.
+    print(f"tie reorders within tolerance: {reordered}")

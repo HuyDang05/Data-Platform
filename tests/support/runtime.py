@@ -22,12 +22,19 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
+if __name__ == "__main__":
+    # Start before importing product code so module-level statements are measured too.
+    from tests.support.child_coverage import start_child_coverage
+
+    start_child_coverage()
+
 from data_platform.foundation.infrastructure.configuration.settings import EnvironmentConfiguration
 from data_platform.foundation.infrastructure.db.migrations import (
     Layer3CatalogMigrationRunner,
     Layer3VectorMigrationRunner,
     OrderedMigrationRunner,
 )
+from tests.support.child_coverage import request_flush
 from tests.support.services import validate_local_url
 
 
@@ -154,6 +161,8 @@ class TestRuntime:
                 text=True,
             ).strip(),
             "DATA_PLATFORM_BUILT_AT": "2026-12-01T00:00:00+00:00",
+            "DP_TEST_CHILD_COVERAGE": "1",
+            "DP_TEST_COVERAGE_FLUSH": str(self.root / (role + ".coverage-flush")),
         }
         self.processes[role] = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), role],
@@ -164,9 +173,47 @@ class TestRuntime:
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
 
-    def stop_process(self, role: str) -> None:
+    def log_offset(self, role: str = "worker") -> int:
+        path = self.root / (role + ".log")
+        return path.stat().st_size if path.exists() else 0
+
+    def task_durations(self, since: int = 0, role: str = "worker") -> list[tuple[str, float]]:
+        """(task name, seconds) of every task the Celery worker reported as succeeded.
+
+        The duration is measured by the worker itself around the task body; ``since`` is a
+        byte offset from :meth:`log_offset` that scopes the measurement to one cohort.
+        """
+        import re
+
+        path = self.root / (role + ".log")
+        if not path.exists():
+            return []
+        with path.open("rb") as stream:
+            stream.seek(since)
+            text = stream.read().decode("utf-8", errors="replace")
+        pattern = re.compile(r"Task (\S+)\[[^\]]+\] succeeded in ([0-9.]+)s")
+        return [(name, float(seconds)) for name, seconds in pattern.findall(text)]
+
+    def process_tree(self, role: str) -> list[psutil.Process]:
+        """The child and its descendants: on Windows a venv ``python.exe`` is a launcher whose
+        child runs the interpreter, so suspending only the launcher would not pause the work."""
+        owned = psutil.Process(self.processes[role].pid)
+        return [owned, *owned.children(recursive=True)]
+
+    def suspend(self, role: str) -> None:
+        for process in self.process_tree(role):
+            process.suspend()
+
+    def resume(self, role: str) -> None:
+        for process in self.process_tree(role):
+            process.resume()
+
+    def stop_process(self, role: str, *, flush: bool = True) -> None:
+        """Kill a child; ``flush=False`` is an abrupt crash (no coverage save first)."""
         process = self.processes.pop(role, None)
         if process is not None and process.poll() is None:
+            if flush and os.getenv("COVERAGE_FILE"):
+                request_flush(self.root / (role + ".coverage-flush"))
             owned = psutil.Process(process.pid)
             children = owned.children(recursive=True)
             for child in children:
@@ -311,6 +358,9 @@ def child_main() -> None:
         )
     elif sys.argv[1] == "worker":
         runtime.celery.worker_main(_worker_arguments(extra_queues=_layer3_queues(runtime)))
+    elif sys.argv[1] == "worker-l2":
+        # Layer 1/2 queues only: Layer 3 messages stay in the broker (TC-REL-006).
+        runtime.celery.worker_main(_worker_arguments())
     else:
         for entry in runtime.celery.conf.beat_schedule.values():
             task = str(entry.get("task", ""))

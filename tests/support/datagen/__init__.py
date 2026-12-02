@@ -17,7 +17,7 @@ def commerce(seed: int = 20261201, count: int = 100) -> dict:
     customers = [
         {
             "_id": f"c-{i:05}",
-            "customerId": f"QH-CUST-{i:04}",
+            "customerId": f"QH-CUST-{i:06}",  # M04 policy: 6 digits
             "fullName": f"Khách giả {i}",
             "emailAddress": f"customer{i}@example.test",
             "createdAt": instant,
