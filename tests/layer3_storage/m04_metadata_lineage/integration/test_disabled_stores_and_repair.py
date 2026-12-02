@@ -369,3 +369,45 @@ def test_reconcile_does_not_time_out_routes_of_a_store_that_is_draining(
     states = {(store, state) for store, state, _ in _routes(sessions)}
     assert ("L3-M01", "DISPATCHED") in states
     assert ("L3-M02", "FAILED_RETRYABLE") in states
+
+
+def _repair(composition: MetadataLineageComposition, key: str) -> dict[str, int]:
+    assert composition.resync_manifest and composition.process_resyncs
+    composition.resync_manifest.execute(
+        ResyncCommandV1(
+            organization_id=ORG,
+            correlation_id="c",
+            principal_id="operator",
+            purpose_code="OPERATIONS_RESYNC",
+            reason_code="STORE_DATA_LOST",
+            mode="REPAIR",
+            manifest_id="m1",
+            idempotency_key=key,
+        )
+    )
+    return composition.process_resyncs.execute()
+
+
+@pytest.mark.tc("TC-L3-010")
+def test_repair_of_a_completed_job_resends_verified_routes_without_changing_state(
+    sessions: sessionmaker[Session],
+) -> None:
+    composition, published = _compose(sessions, frozenset())
+    _register_and_dispatch(composition)
+    _report(composition, published)
+    assert _job_state(sessions) == ("COMPLETED", "DONE")
+    before = _routes(sessions)
+
+    counts = _repair(composition, "repair-after-loss")
+    assert (counts["completed"], counts["repaired"]) == (1, len(before))
+    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
+
+    # Every verified route is sent again with its unchanged attempt; the store rewrites
+    # idempotently and its (identical) result is acknowledged as UNCHANGED.
+    _report(composition, published)
+    assert sorted(MaterializationRouteV1.model_validate(p).target_module for p in published) == [
+        store for store, _, _ in before
+    ]
+    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
+    # A later REPAIR sends them again (event ids are per resync, not per route attempt).
+    assert _repair(composition, "repair-second")["repaired"] == len(before)

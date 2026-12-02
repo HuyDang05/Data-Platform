@@ -535,6 +535,26 @@ class SqlCoordinationRepository(SqlCatalogRepository):
                 .values(state=RouteState.QUEUED.value, updated_at=now)
             )
 
+    def enqueue_outbox(self, outbox: tuple[OutboxEntry, ...], now: datetime) -> None:
+        """Add outbox messages without touching route states (operator REPAIR re-send)."""
+        insert_ignore(
+            self._session,
+            OUTBOX,
+            [
+                {
+                    "event_id": entry.event_id,
+                    "organization_id": entry.organization_id,
+                    "event_type": entry.event_type,
+                    "aggregate_id": entry.aggregate_id,
+                    "payload": entry.payload,
+                    "state": "PENDING",
+                    "available_at": now,
+                    "published_at": None,
+                }
+                for entry in outbox
+            ],
+        )
+
     def requeue_failed_routes(self, job_id: str, now: datetime) -> int:
         result = self._session.execute(
             update(ROUTES)
@@ -1191,6 +1211,40 @@ class SqlCoordinationRepository(SqlCatalogRepository):
             for row in rows
             if row["opaque_cursor"]
             != _revocation_marker(row["manifest_id"], row["manifest_version"])
+        )
+
+    def current_heads(self, limit: int) -> tuple[MaterializedHead, ...]:
+        """Current heads of manifests that are not revoked (store visibility healing)."""
+        rows = (
+            self._session.execute(
+                select(HEADS)
+                .join(
+                    MANIFESTS,
+                    and_(
+                        MANIFESTS.c.organization_id == HEADS.c.organization_id,
+                        MANIFESTS.c.manifest_id == HEADS.c.manifest_id,
+                        MANIFESTS.c.manifest_version == HEADS.c.manifest_version,
+                    ),
+                )
+                .where(MANIFESTS.c.lifecycle != "REVOKED")
+                .order_by(HEADS.c.organization_id, HEADS.c.scope_key)
+                .limit(limit)
+            )
+            .mappings()
+            .all()
+        )
+        return tuple(
+            MaterializedHead(
+                row["organization_id"],
+                row["scope_key"],
+                row["manifest_id"],
+                row["manifest_version"],
+                row["manifest_checksum"],
+                row["receipt_id"],
+                row["receipt_checksum"],
+                row["head_token"],
+            )
+            for row in rows
         )
 
     def mark_head_revoked(self, head: MaterializedHead, now: datetime) -> None:

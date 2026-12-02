@@ -8,18 +8,23 @@
   revoked manifest's job is finished ``REVOKED`` and its undispatched routes are cancelled; a
   superseded manifest whose job never started is finished ``SUPERSEDED_BEFORE_SYNC``.
 * ``ProcessResyncRequests`` executes accepted operator resyncs (VERIFY_ONLY, REPAIR).
+  REPAIR re-arms a failed job, re-dispatches failed routes of a running one and, for a
+  COMPLETED job, re-sends every verified route so a store that lost data after completion (for
+  example a graph restored from an empty volume) is rebuilt; ``PublishHeads`` then re-activates
+  that store's visibility for the unchanged current head.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
 from ...domain.jobs import JobState
-from ...domain.routing import JobPhase
+from ...domain.manifests import canonical_hash
+from ...domain.routing import JobPhase, RouteState
 from ...ports.coordination import UnitOfWorkFactory
 from ...ports.manifest_reader import ManifestFeed, ManifestReader
 from ...public.v1.intake import ManifestIntakeRequestV1
@@ -300,6 +305,12 @@ class ProcessResyncRequests:
                     # Failed routes of a job still in flight are re-dispatched in place.
                     redispatched = repository.redispatch_failed_routes(job.job_id, self._clock())
                     return "COMPLETED", None, redispatched
+                if job.state == JobState.COMPLETED:
+                    return (
+                        "COMPLETED",
+                        None,
+                        _resend_verified(repository, job, request, now=self._clock()),
+                    )
                 if job.state not in _REPAIRABLE:
                     return "COMPLETED", None, 0  # nothing failed: repair is a no-op
                 repository.rearm_job(job.job_id, self._clock())
@@ -313,6 +324,34 @@ class ProcessResyncRequests:
         if job.state != JobState.COMPLETED:
             return "FAILED", f"L3-M04-RESYNC-JOB-{job.state.value}"[:128], 0
         return "COMPLETED", None, 0
+
+
+def _resend_verified(repository: Any, job: Any, request: Any, *, now: datetime) -> int:
+    """Re-send the materialization message of every VERIFIED route of a completed job.
+
+    Store writes are idempotent (graph MERGE, checksum-guarded rows) and the attempt number is
+    unchanged, so the store result that comes back is a late result for a terminal route and is
+    ignored: job, routes, receipts and heads are not modified. Event ids include the resync id,
+    so a later REPAIR sends the messages again.
+    """
+    from .coordinate import _route_message
+
+    reference = repository.get_reference_receipt(job.job_id)
+    if reference is None:
+        return 0
+    outbox = tuple(
+        replace(
+            message,
+            event_id=canonical_hash(
+                "L3-M04-ROUTE-REPAIR-V1", (route.route_key, route.attempt, request.resync_id)
+            ),
+        )
+        for route in repository.routes_of_job(job.job_id)
+        if route.state == RouteState.VERIFIED
+        for message in (_route_message(job, route, reference),)
+    )
+    repository.enqueue_outbox(outbox, now)
+    return len(outbox)
 
 
 __all__ = [

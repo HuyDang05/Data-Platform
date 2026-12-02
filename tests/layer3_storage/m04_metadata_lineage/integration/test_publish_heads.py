@@ -234,9 +234,33 @@ def test_newest_completed_manifest_wins_and_revoke_withdraws_it(
         "advanced": 0,
         "deferred": 0,
         "revoked": 0,
+        "healed": 0,  # a revoked head is never re-activated
         "errors": [],
     }
     _complete(composition, published, 3)  # a newer manifest replaces the revoked head
     assert composition.publish_heads.execute()["advanced"] == 1
     assert _head(sessions) == 3
     assert composition.resolve_head.execute(read).status == "CURRENT"
+
+
+@pytest.mark.tc("TC-L3-010")
+def test_a_store_that_lost_its_projection_is_reactivated_at_the_unchanged_head(
+    sessions: sessionmaker[Session],
+) -> None:
+    curated, graph = Store("L3-M01"), Store("L3-M03")
+    composition, published = _compose(sessions, [curated, graph])
+    assert composition.publish_heads
+    _complete(composition, published, 1)
+    assert composition.publish_heads.execute()["advanced"] == 1
+    assert graph.applied == [("ACTIVATE", 1)]
+    # Healthy stores are left alone on later runs.
+    assert composition.publish_heads.execute()["healed"] == 0
+    # The graph is restored from an empty volume: its projection is gone.
+    graph.projection, graph.commands = StoreProjectionV1(None, None, 0), {}
+    summary = composition.publish_heads.execute()
+    assert summary["healed"] == 1 and summary["errors"] == []
+    assert graph.projection.manifest_version == 1 and _head(sessions) == 1
+    assert curated.applied == [("ACTIVATE", 1)]  # the intact store was not touched
+    # A store ahead of the head (a lost head CAS) is never pulled back.
+    graph.projection = StoreProjectionV1("m9", 9, graph.projection.projection_version + 1)
+    assert composition.publish_heads.execute()["healed"] == 0

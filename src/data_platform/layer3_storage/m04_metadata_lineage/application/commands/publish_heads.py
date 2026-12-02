@@ -111,13 +111,48 @@ class PublishHeads:
                 revoked += 1
             else:
                 errors.append(f"{head.scope_key}:{code}"[:160])
+        with self._uow() as repository:
+            current_heads = repository.current_heads(self._batch)
+        healed = 0
+        for head in current_heads:
+            count, codes = self._heal(head)
+            healed += count
+            errors.extend(f"{head.scope_key}:{code}"[:160] for code in codes)
         return {
             "candidates": len(candidates),
             "advanced": advanced,
             "deferred": deferred,
             "revoked": revoked,
+            "healed": healed,
             "errors": errors[:20],
         }
+
+    def _heal(self, head: MaterializedHead) -> tuple[int, list[str]]:
+        """Re-activate the current head in a store whose projection fell behind it.
+
+        Normally a store is at the head or (after a lost head CAS) ahead of it. A store behind
+        the head lost its projection (e.g. restored from an empty volume); after an operator
+        REPAIR re-sent its routes, activating the unchanged head restores the invariant.
+        """
+        with self._uow() as repository:
+            stores = set(repository.verified_stores(head.receipt_id))
+        healed, codes = 0, []
+        for store in self._stores:
+            if store.store_module not in stores:
+                continue
+            current = store.current(head.organization_id, head.scope_key)
+            if current.manifest_id == head.manifest_id or (
+                (current.manifest_version or 0) > head.manifest_version
+            ):
+                continue
+            outcome = store.apply(
+                visibility_request(store.store_module, "ACTIVATE", head, current, self._clock())
+            )
+            if outcome.status == "FAILED":
+                codes.append(f"{store.store_module}:{outcome.safe_error_code or 'HEAL_FAILED'}")
+            else:
+                healed += 1
+        return healed, codes
 
     def _advance(self, candidate: HeadCandidate) -> str | None:
         """Returns ``None`` when the head moved, else the safe reason it was deferred."""
