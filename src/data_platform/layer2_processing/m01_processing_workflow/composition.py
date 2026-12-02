@@ -142,7 +142,7 @@ def build_processing_workflow_composition(
         consume_manifest=ConsumeManifest(
             selected_uow_factory, policies, runtime_clock, runtime_ids
         ),
-        apply_step_status=ApplyStepStatus(selected_uow_factory),
+        apply_step_status=ApplyStepStatus(selected_uow_factory, selected_policy.lease_interval),
         control_run=ControlRun(
             selected_uow_factory,
             runtime_ids,

@@ -24,8 +24,11 @@ EXECUTION_LEASE = timedelta(minutes=15)
 
 
 class ApplyStepStatus:
-    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+    def __init__(
+        self, uow_factory: UnitOfWorkFactory, execution_lease: timedelta = EXECUTION_LEASE
+    ) -> None:
         self._uow_factory = uow_factory
+        self._execution_lease = execution_lease
 
     def __call__(self, status: ProcessingStepStatusV1) -> bool:
         with self._uow_factory() as uow:
@@ -71,7 +74,9 @@ class ApplyStepStatus:
                 changed = replace(
                     changed,
                     revision=changed.revision + 1,
-                    lease_expires_at=min(status.occurred_at + EXECUTION_LEASE, run.deadline_at),
+                    lease_expires_at=min(
+                        status.occurred_at + self._execution_lease, run.deadline_at
+                    ),
                 )
             changed = replace(
                 changed,

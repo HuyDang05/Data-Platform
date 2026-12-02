@@ -24,6 +24,7 @@ from tests.support.runtime import TestRuntime
 
 pytestmark = [pytest.mark.reliability, pytest.mark.timeout(600)]
 COLLECTIONS = ("customers", "orders", "product_listings")
+LEASE_SECONDS = 45
 
 
 @pytest.fixture
@@ -33,6 +34,12 @@ def seeded(system_runtime: TestRuntime) -> Iterator[tuple[TestRuntime, dict]]:
         for name in COLLECTIONS:
             client.dp_test_source[name].delete_many({})
             client.dp_test_source[name].insert_many([dict(item) for item in data[name]])
+    # The product default lease is 15 minutes; a shorter window makes crash detection testable.
+    original = system_runtime.config.read_text(encoding="utf-8")
+    config = json.loads(original)
+    config["layer2_step_lease_seconds"] = LEASE_SECONDS
+    system_runtime.config.write_text(json.dumps(config), encoding="utf-8")
+    system_runtime.restart_api()
     system_runtime.start("worker")
     system_runtime.start("beat")
     try:
@@ -40,6 +47,8 @@ def seeded(system_runtime: TestRuntime) -> Iterator[tuple[TestRuntime, dict]]:
     finally:
         for role in ("beat", "worker"):
             system_runtime.stop_process(role)
+        system_runtime.config.write_text(original, encoding="utf-8")
+        system_runtime.restart_api()
 
 
 def running_step(journey: ApiJourney, run_id: str, seconds: int = 120) -> dict:
@@ -108,7 +117,7 @@ def test_killed_worker_step_is_redelivered_and_applied_once(seeded: tuple) -> No
         runtime.stop_process("worker", flush=False)
         time.sleep(2)
         runtime.start("worker")
-        journey.wait_module(run_id, "L2-M04", seconds=300)
+        journey.wait_module(run_id, "L2-M04", seconds=240)
         recovered = time.monotonic() - killed_at
         crashed = assert_once(journey, run_id, data, step)
         assert crashed["attempt"] >= step["attempt"], (step, crashed)
@@ -147,7 +156,7 @@ def test_full_restart_mid_run_resumes_to_completion(seeded: tuple) -> None:
         runtime.start("beat")
         journey.client.close()
         journey = ApiJourney(runtime)
-        journey.wait_module(run_id, "L2-M04", seconds=300)
+        journey.wait_module(run_id, "L2-M04", seconds=240)
         recovered = time.monotonic() - killed_at
         crashed = assert_once(journey, run_id, data, step)
         run = journey.request("GET", f"/layer2/runs/{run_id}")

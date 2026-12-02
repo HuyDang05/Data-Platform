@@ -121,6 +121,8 @@ class EnvironmentConfiguration(BaseSettings):
     layer2_content_root: Path | None = None
     enable_layer2_scheduler: bool = True
     layer2_recovery_interval_seconds: float = 10.0
+    #: Liveness window of a running Layer 2 step: a crashed worker is detected after it.
+    layer2_step_lease_seconds: int = Field(default=900, ge=30, le=7200)
     layer2_outbox_interval_seconds: float = 5.0
     layer2_artifact_store_endpoint: str | None = None
     layer2_artifact_store_bucket: str | None = Field(default=None, min_length=3, max_length=63)

@@ -656,10 +656,11 @@ def _build_layer2_runtime(
             )
             for module, readiness in extended_readiness.items()
         }
+    step_lease = timedelta(seconds=settings.layer2_step_lease_seconds)
     workflow_policy = None
     if chunking_ready and not all_extended_ready:
         chunking_material = (
-            "thesis-m01-m07-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            f"thesis-m01-m07-v1|1.0|deadline=43200|lease={int(step_lease.total_seconds())}|M04_AND_M05|MANUAL_M06|"
             "MANUAL_M07|SEMANTIC_TEXT|DOCUMENTS_ONLY|INTERMEDIATE_ONLY"
         )
         workflow_policy = WorkflowPolicy(
@@ -667,7 +668,7 @@ def _build_layer2_runtime(
             "1.0",
             hashlib.sha256(chunking_material.encode()).hexdigest(),
             timedelta(hours=12),
-            timedelta(minutes=15),
+            step_lease,
             3,
             7000,
             enable_m05=True,
@@ -683,7 +684,7 @@ def _build_layer2_runtime(
         )
     elif semantic_ready and not all_extended_ready:
         semantic_material = (
-            "thesis-m01-m06-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            f"thesis-m01-m06-v1|1.0|deadline=43200|lease={int(step_lease.total_seconds())}|M04_AND_M05|MANUAL_M06|"
             "INTERMEDIATE_ONLY|RULE_ONLY"
         )
         workflow_policy = WorkflowPolicy(
@@ -691,7 +692,7 @@ def _build_layer2_runtime(
             "1.0",
             hashlib.sha256(semantic_material.encode()).hexdigest(),
             timedelta(hours=12),
-            timedelta(minutes=15),
+            step_lease,
             3,
             7000,
             enable_m05=True,
@@ -707,7 +708,7 @@ def _build_layer2_runtime(
         # documents only, M08 judges and publishes every run (document cohorts
         # and record cohorts).
         policy_material = (
-            "thesis-m01-m08-v1|1.0|deadline=43200|lease=900|M04_AND_M05|MANUAL_M06|"
+            f"thesis-m01-m08-v1|1.0|deadline=43200|lease={int(step_lease.total_seconds())}|M04_AND_M05|MANUAL_M06|"
             "MANUAL_M07|MANUAL_M08|SEMANTIC_TEXT|M07_DOCUMENTS_ONLY|M08_ALL_RUNS|FINAL_PUBLISH"
         )
         workflow_policy = WorkflowPolicy(
@@ -715,7 +716,7 @@ def _build_layer2_runtime(
             "1.0",
             hashlib.sha256(policy_material.encode()).hexdigest(),
             timedelta(hours=12),
-            timedelta(minutes=15),
+            step_lease,
             3,
             7000,
             enable_m05=True,
