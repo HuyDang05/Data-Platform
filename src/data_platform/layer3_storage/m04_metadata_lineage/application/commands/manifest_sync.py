@@ -326,13 +326,20 @@ class ProcessResyncRequests:
         return "COMPLETED", None, 0
 
 
-def _resend_verified(repository: Any, job: Any, request: Any, *, now: datetime) -> int:
-    """Re-send the materialization message of every VERIFIED route of a completed job.
+#: Stores whose data lives outside the PostgreSQL catalog and can be lost independently
+#: (a restored or emptied graph). Curated and vector rows share the catalog's fate, so
+#: REPAIR never rewrites them.
+RESENT_STORES = frozenset({"L3-M03"})
 
-    Store writes are idempotent (graph MERGE, checksum-guarded rows) and the attempt number is
-    unchanged, so the store result that comes back is a late result for a terminal route and is
-    ignored: job, routes, receipts and heads are not modified. Event ids include the resync id,
-    so a later REPAIR sends the messages again.
+
+def _resend_verified(repository: Any, job: Any, request: Any, *, now: datetime) -> int:
+    """Re-send the materialization message of every VERIFIED route of an external store.
+
+    Page checkpoints of those routes are cleared, otherwise the store would skip every page it
+    believes it already wrote. Graph writes are idempotent (MERGE) and the attempt number is
+    unchanged, so the identical result that comes back is acknowledged as UNCHANGED: job,
+    routes, receipts and heads are not modified. Event ids include the resync id, so a later
+    REPAIR sends the messages again.
     """
     from .coordinate import _route_message
 
@@ -347,9 +354,10 @@ def _resend_verified(repository: Any, job: Any, request: Any, *, now: datetime) 
             ),
         )
         for route in repository.routes_of_job(job.job_id)
-        if route.state == RouteState.VERIFIED
+        if route.state == RouteState.VERIFIED and route.store_module in RESENT_STORES
         for message in (_route_message(job, route, reference),)
     )
+    repository.reset_checkpoints(job.job_id, tuple(m.aggregate_id for m in outbox))
     repository.enqueue_outbox(outbox, now)
     return len(outbox)
 

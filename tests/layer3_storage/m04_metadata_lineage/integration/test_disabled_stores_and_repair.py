@@ -29,6 +29,7 @@ from data_platform.layer3_storage.m04_metadata_lineage.infrastructure.audit impo
     AllowlistedPurposeAuthorizer,
 )
 from data_platform.layer3_storage.m04_metadata_lineage.infrastructure.db.models import (
+    CHECKPOINTS,
     JOBS,
     ROUTES,
     Base,
@@ -75,12 +76,12 @@ def sessions() -> Iterator[sessionmaker[Session]]:
 
 
 def _compose(
-    sessions: sessionmaker[Session], disabled: frozenset[str]
+    sessions: sessionmaker[Session], disabled: frozenset[str], reader: Any = None
 ) -> tuple[MetadataLineageComposition, list[Mapping[str, Any]]]:
     published: list[Mapping[str, Any]] = []
     composition = compose_metadata_lineage(
         CatalogRuntime("AVAILABLE", None, sessions),
-        manifest_reader=Reader(),
+        manifest_reader=reader or Reader(),
         authorizer=AllowlistedPurposeAuthorizer(),
         cursor_signing_key=b"k" * 32,
         route_publisher=lambda event, payload: published.append(payload),
@@ -388,26 +389,67 @@ def _repair(composition: MetadataLineageComposition, key: str) -> dict[str, int]
     return composition.process_resyncs.execute()
 
 
+class GraphReader(Reader):
+    def read_exact(
+        self, organization_id: str, manifest_id: str, version: int, checksum: str
+    ) -> ManifestSnapshot:
+        base = super().read_exact(organization_id, manifest_id, version, checksum)
+        graph = ManifestEntry("ent-1", 1, "ENTITY_RESOLUTION", "e" * 64, True, True, "L2-M05",
+                              ("asset-1",))  # fmt: skip
+        return replace(base, entries=(*base.entries, graph))
+
+
 @pytest.mark.tc("TC-L3-010")
-def test_repair_of_a_completed_job_resends_verified_routes_without_changing_state(
+def test_repair_of_a_completed_job_resends_only_graph_routes_and_clears_their_checkpoints(
+    sessions: sessionmaker[Session],
+) -> None:
+    composition, published = _compose(sessions, frozenset(), GraphReader())
+    _register_and_dispatch(composition)
+    _report(composition, published)
+    assert _job_state(sessions) == ("COMPLETED", "DONE")
+    before = _routes(sessions)
+    graph = [route for route in before if route[0] == "L3-M03"]
+    assert graph and len(graph) < len(before)
+    with sessions.begin() as session:  # page progress the graph store would otherwise skip
+        route_key = session.execute(select(ROUTES.c.route_key, ROUTES.c.job_id)).first()
+        assert route_key is not None
+        session.execute(
+            CHECKPOINTS.insert().values(
+                job_id=route_key.job_id, route_key=route_key.route_key, page_number=1,
+                page_checksum="a" * 64, accumulated_count=1, accumulated_root="b" * 64,
+                lease_revision=0, fence=0, recorded_at=datetime.now(UTC),
+            )
+        )  # fmt: skip
+        graph_key = session.execute(
+            select(ROUTES.c.route_key).where(ROUTES.c.store_module == "L3-M03")
+        ).scalar_one()
+        session.execute(CHECKPOINTS.delete())
+        session.execute(
+            CHECKPOINTS.insert().values(
+                job_id=route_key.job_id, route_key=graph_key, page_number=1,
+                page_checksum="a" * 64, accumulated_count=1, accumulated_root="b" * 64,
+                lease_revision=0, fence=0, recorded_at=datetime.now(UTC),
+            )
+        )  # fmt: skip
+
+    counts = _repair(composition, "repair-after-loss")
+    assert (counts["completed"], counts["repaired"]) == (1, len(graph))
+    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
+    with sessions() as session:
+        assert session.execute(select(CHECKPOINTS.c.route_key)).all() == []
+
+    _report(composition, published)  # only the graph route is sent again
+    assert [MaterializationRouteV1.model_validate(p).target_module for p in published] == [
+        "L3-M03"
+    ] * len(graph)
+    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
+    assert _repair(composition, "repair-second")["repaired"] == len(graph)
+
+
+def test_repair_of_a_job_without_external_store_routes_resends_nothing(
     sessions: sessionmaker[Session],
 ) -> None:
     composition, published = _compose(sessions, frozenset())
     _register_and_dispatch(composition)
     _report(composition, published)
-    assert _job_state(sessions) == ("COMPLETED", "DONE")
-    before = _routes(sessions)
-
-    counts = _repair(composition, "repair-after-loss")
-    assert (counts["completed"], counts["repaired"]) == (1, len(before))
-    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
-
-    # Every verified route is sent again with its unchanged attempt; the store rewrites
-    # idempotently and its (identical) result is acknowledged as UNCHANGED.
-    _report(composition, published)
-    assert sorted(MaterializationRouteV1.model_validate(p).target_module for p in published) == [
-        store for store, _, _ in before
-    ]
-    assert _routes(sessions) == before and _job_state(sessions) == ("COMPLETED", "DONE")
-    # A later REPAIR sends them again (event ids are per resync, not per route attempt).
-    assert _repair(composition, "repair-second")["repaired"] == len(before)
+    assert _repair(composition, "repair-nothing")["repaired"] == 0

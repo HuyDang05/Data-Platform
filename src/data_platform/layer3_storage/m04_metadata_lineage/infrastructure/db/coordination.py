@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import Table, and_, bindparam, func, or_, select, update
+from sqlalchemy import Table, and_, bindparam, delete, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import CursorResult, RowMapping
 from sqlalchemy.orm import Session, sessionmaker
@@ -33,6 +33,7 @@ from ...ports.coordination import ClaimedWork, OutboxEntry, ResyncRequest
 from .cursors import SignedCursorCodec
 from .models import (
     CATALOG,
+    CHECKPOINTS,
     EVIDENCE,
     HEADS,
     JOB_REFERENCES,
@@ -534,6 +535,15 @@ class SqlCoordinationRepository(SqlCatalogRepository):
                 )
                 .values(state=RouteState.QUEUED.value, updated_at=now)
             )
+
+    def reset_checkpoints(self, job_id: str, route_keys: tuple[str, ...]) -> int:
+        """Forget page progress of routes so a store that lost its data is written from page 1."""
+        result = self._session.execute(
+            delete(CHECKPOINTS).where(
+                CHECKPOINTS.c.job_id == job_id, CHECKPOINTS.c.route_key.in_(route_keys)
+            )
+        )
+        return _rowcount(result)
 
     def enqueue_outbox(self, outbox: tuple[OutboxEntry, ...], now: datetime) -> None:
         """Add outbox messages without touching route states (operator REPAIR re-send)."""
