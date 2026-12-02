@@ -17,6 +17,7 @@ from ..domain.errors import (
     Cancelled,
     DeadlineExceeded,
     DependencyUnavailable,
+    SnapshotUnavailable,
 )
 from ..domain.lifecycle import AttemptState, QueryAttempt
 from ..domain.limits import DEFAULT_LIMITS, BoundaryLimits
@@ -36,6 +37,7 @@ from ..ports import (
     RetrieverRegistry,
     RuntimePort,
 )
+from ..ports.heads import DEFAULT_SELECTOR_MODES
 from ..public.v1 import (
     AuditSnapshotRefV1,
     GovernedKnowledgeResponseV1,
@@ -75,6 +77,13 @@ class ExecuteKnowledgeQuery:
     ) -> GovernedKnowledgeResponseV1:
         now = self._deps.runtime.now().astimezone(UTC)
         self._validate_boundary(query, now)
+        served = getattr(self._deps.heads, "selector_modes", DEFAULT_SELECTOR_MODES)
+        if query.snapshot_selector.mode not in served:
+            # Fail closed: an unserved selector (e.g. PINNED) must never be answered from the
+            # CURRENT snapshot, which would return data of another manifest version.
+            raise SnapshotUnavailable(
+                f"snapshot selector {query.snapshot_selector.mode} is not served"
+            )
         attempt = QueryAttempt(str(query.request_id)).advance(AttemptState.VALIDATED)
         principal = await self._deps.identity.verify(credential)
         attempt = attempt.advance(AttemptState.PRINCIPAL_VERIFIED)
