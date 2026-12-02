@@ -14,6 +14,14 @@ pytestmark = [
 ]
 
 
+ROOT_FILES = {"bootstrap.py", "bootstrap_layer2.py", "composition.py"}
+
+
+def is_composition_root(path: Path) -> bool:
+    """Process roots, layer ``wiring/`` packages and one ``composition.py`` per module."""
+    return path.name in ROOT_FILES or "wiring" in path.parts
+
+
 def test_infrastructure_adapters_are_only_constructed_at_composition_roots() -> None:
     source = ROOT / "src"
     adapters = set()
@@ -46,10 +54,7 @@ def test_infrastructure_adapters_are_only_constructed_at_composition_roots() -> 
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 name = imports.get(node.func.id)
                 if name:
-                    allowed = (
-                        path.name in {"bootstrap.py", "bootstrap_layer2.py"}
-                        or "wiring" in path.parts
-                    )
+                    allowed = is_composition_root(path)
                     findings.append(
                         dict(
                             file=path.relative_to(ROOT).as_posix(),
@@ -62,7 +67,28 @@ def test_infrastructure_adapters_are_only_constructed_at_composition_roots() -> 
     write_csv(output / "metrics/composition_roots.csv", findings)
     assert findings, "Adapter constructor inventory unexpectedly empty"
     violations = [item for item in findings if not item["permitted_by_plan"]]
-    assert not violations, (
-        "Plan declares bootstrap.py/bootstrap_layer2.py/wiring as the only roots; "
-        "review the explicit composition.py/composition_root.py exceptions: " + repr(violations)
-    )
+    assert not violations, "Adapter constructed outside a composition root: " + repr(violations)
+
+
+def test_domain_and_application_code_never_reach_into_a_composition_root() -> None:
+    """A module root may be imported by entry points (workers, transport), never by core code."""
+    offenders = []
+    for path in (ROOT / "src" / "data_platform").rglob("*.py"):
+        if not ({"domain", "application"} & set(path.parts)):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            names = (
+                [node.module or ""]
+                if isinstance(node, ast.ImportFrom)
+                else [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else []
+            )
+            if any(
+                part in {"composition", "wiring", "bootstrap", "bootstrap_layer2"}
+                for name in names
+                for part in name.split(".")
+            ):
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+    assert not offenders, offenders

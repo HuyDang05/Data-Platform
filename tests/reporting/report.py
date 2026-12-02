@@ -136,11 +136,21 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
 
     role_rows = matrix()
     write_csv(output / "metrics/role_matrix.csv", role_rows)
+    from tests.reporting.verdicts import (
+        ORDER,
+        condition_verdicts,
+        requirement_rows,
+        review,
+        unique_results,
+    )
+    from tests.reporting.verdicts import conclusion as verdict_conclusion
+
+    notes = review()
     covered = {tc for row in rows for tc in row.get("tc", [])}
     for tc, spec in catalog.items():
         if tc in covered:
             continue
-        optional = tc in {"TC-UI-003", "TC-UI-004"}
+        optional = tc in notes["out_of_scope"]
         lane = (
             "L3"
             if spec["suite"] == "QUAL"
@@ -149,8 +159,10 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
             else "L1"
         )
         reason = (
-            "Ngoài phạm vi: Playwright tùy chọn chưa được yêu cầu."
+            "Ngoài phạm vi: " + notes["out_of_scope"][tc]
             if optional
+            else "Chờ dữ liệu vàng: " + notes["awaiting_gold"][tc]
+            if tc in notes["awaiting_gold"]
             else "Chưa có bằng chứng chạy đủ điều kiện này; xem inventory.csv và implementation_gaps.csv."
         )
         rows.append(
@@ -227,20 +239,6 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
                     fix_commit="",
                 )
             )
-    defects.append(
-        dict(
-            id=f"DEF-{len(defects) + 1:03}",
-            tc="TC-L2-024",
-            summary="Kế hoạch ghi 18 luật M08; mã hiện tại có QR-001..QR-016",
-            reproduce="Đối chiếu domain/quality_rules.py với TEST_PLAN.md",
-            expected="Tài liệu khớp danh mục luật trong mã",
-            actual="16 luật",
-            severity="Thấp",
-            module="L2-M08",
-            state="OPEN",
-            fix_commit="",
-        )
-    )
     write_csv(output / "defects.csv", defects)
     write_csv(output / "inventory.csv", inventory)
     gaps, conditions = [], []
@@ -274,6 +272,24 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         )
     write_csv(output / "implementation_gaps.csv", gaps, ["tc", "status", "reason"])
     write_csv(output / "metrics/condition_status.csv", conditions)
+    verdicts = condition_verdicts(catalog, rows)
+    write_csv(output / "metrics/condition_verdicts.csv", verdicts)
+    unique = unique_results(rows)
+    write_csv(
+        output / "metrics/unique_results.csv",
+        [
+            dict(
+                nodeid=u["nodeid"],
+                lane=u["lane"],
+                level=u["level"],
+                status=u["status"],
+                executions=u["executions"],
+                flaky=u["flaky"],
+                tc=";".join(u.get("tc", [])),
+            )
+            for u in unique
+        ],
+    )
     write_csv(
         output / "metrics/results.csv",
         [
@@ -294,27 +310,22 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
     (output / "environment.json").write_text(
         json.dumps(env, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    req_rows = []
-    for req in [f"FR-{i:02}" for i in range(1, 16)] + [f"NFR-{i:02}" for i in range(1, 8)]:
-        group = [r for r in rows if req in r.get("requirements", [])]
-        passed = sum(r["status"] == "PASS" for r in group)
-        executed = sum(r["status"] in {"PASS", "FAIL", "XFAIL"} for r in group)
-        req_rows.append(
-            [
-                req,
-                len(group),
-                executed,
-                passed,
-                "; ".join(sorted({tc for r in group for tc in r.get("tc", [])})),
-                "Đạt một phần" if passed else "Chưa đạt",
-            ]
-        )
+    req_rows = requirement_rows(catalog, verdicts)
     write_csv(
         output / "metrics/requirements.csv",
         [
             dict(
                 zip(
-                    ["requirement", "total", "executed", "passed", "cases", "conclusion"],
+                    [
+                        "requirement",
+                        "conditions",
+                        "passed",
+                        "partial",
+                        "failed",
+                        "without_evidence",
+                        "conclusion",
+                        "cases",
+                    ],
                     r,
                     strict=True,
                 )
@@ -323,16 +334,28 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ],
     )
     by_suite = {}
-    for row in rows:
-        keys = {tc.split("-")[1] for tc in row.get("tc", [])} or {"LEGACY"}
+    for row in unique:
+        keys = {tc.split("-")[1] for tc in row.get("tc", [])} or {"KHÔNG GẮN MÃ"}
         for key in keys:
             by_suite.setdefault(key, Counter())[row["status"]] += 1
     statuses = ["PASS", "FAIL", "BLOCKED", "SKIPPED", "XFAIL"]
     suite_rows = [[key] + [c[s] for s in statuses] for key, c in sorted(by_suite.items())]
     level_rows = [
-        [key] + [sum(r["level"] == key and r["status"] == s for r in rows) for s in statuses]
-        for key in sorted({r["level"] for r in rows})
+        [key] + [sum(r["level"] == key and r["status"] == s for r in unique) for s in statuses]
+        for key in sorted({r["level"] for r in unique})
     ]
+    unique_counts = Counter(r["status"] for r in unique)
+    command_rows = [
+        [r["nodeid"], r["lane"], r["status"], (r.get("message") or "")[:160]]
+        for r in rows
+        if r["level"] == "command"
+    ]
+    verdict_counts = Counter(v["verdict"] for v in verdicts)
+    by_group = {}
+    for v in verdicts:
+        by_group.setdefault(v["suite"], Counter())[v["verdict"]] += 1
+    verdict_rows = [[g] + [c[name] for name in ORDER] for g, c in sorted(by_group.items())]
+    flaky = [u["nodeid"] for u in unique if u["flaky"]]
     lane_rows = [
         [key] + [sum(r["lane"] == key and r["status"] == s for r in rows) for s in statuses]
         for key in sorted({r["lane"] for r in rows})
@@ -351,10 +374,25 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
                     package.get("branch-rate"),
                 ]
             )
-    conclusion = (
-        "CHƯA ĐẠT tiêu chí kết thúc"
-        if counts["FAIL"] or counts["BLOCKED"]
-        else "Cần đánh giá cổng độ phủ và 3 lần chạy ổn định trước nghiệm thu"
+    conclusion = verdict_conclusion(verdicts)
+    explained = []
+    for path in sorted((output / "metrics").glob("*-diff.json")):
+        diff = json.loads(path.read_text(encoding="utf-8"))
+        explained += [
+            f"{path.stem}: {' '.join(item['route'])} - {item['reason']}"
+            for item in diff.get("explained", [])
+        ]
+    deviations = "\n".join(
+        [
+            "- Điều kiện ngoài phạm vi (đã thống nhất): "
+            + "; ".join(f"{tc} - {why}" for tc, why in notes["out_of_scope"].items()),
+            "- Điều kiện chờ dữ liệu vàng do chủ dự án gán nhãn: "
+            + "; ".join(f"{tc} - {why}" for tc, why in notes["awaiting_gold"].items()),
+            "- Dữ liệu vàng còn thiếu trong lượt này: "
+            + (", ".join(env.get("missing_gold") or []) or "không"),
+            "- Chênh lệch hợp đồng đã giải thích: " + ("; ".join(explained) or "không"),
+            "- Không chạy hay đặt lại dữ liệu thật; mọi số đo L2 dùng hạ tầng dùng một lần.",
+        ]
     )
     sections = [
         (
@@ -363,7 +401,14 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ),
         (
             "Tóm tắt",
-            f"{conclusion}. Tổng kết: "
+            f"{conclusion}.\n\n"
+            + table(
+                ["Phán quyết", "Số điều kiện"],
+                [[name, verdict_counts[name]] for name in ORDER if verdict_counts[name]],
+            )
+            + "\n\nCa kiểm thử duy nhất: "
+            + ", ".join(f"{k}: {v}" for k, v in sorted(unique_counts.items()))
+            + f" (tổng {len(unique)}). Lần thực thi (gồm lặp L1, lệnh kiểm tra và điều kiện chưa có bằng chứng): "
             + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
             + ".",
         ),
@@ -375,21 +420,36 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ),
         (
             "Sai khác so với kế hoạch",
-            "M08 có 16 luật thay vì 18. DS-03 mở rộng, DS-04 và DS-05 chưa được chủ dự án gán nhãn. Không chạy hay đặt lại dữ liệu thật. Các điều kiện thiếu bằng chứng được ghi BLOCKED; ánh xạ file không chứng minh mọi nhánh của điều kiện đã được phủ.",
+            deviations,
         ),
         (
             "Tổng hợp kết quả",
-            table(["Bộ", *statuses], suite_rows)
+            "Bảng theo bộ và theo mức đếm ca kiểm thử duy nhất; bảng theo làn đếm lần thực thi.\n\n"
+            + table(["Bộ", *statuses], suite_rows)
             + "\n\n"
             + table(["Mức", *statuses], level_rows)
             + "\n\n"
             + table(["Làn", *statuses], lane_rows)
             + "\n\n"
+            + table(["Lệnh kiểm tra", "Làn", "Kết quả", "Ghi chú"], command_rows)
+            + "\n\n"
             + table(["Làn", "Gói", "Phủ dòng", "Phủ nhánh"], coverage_rows),
         ),
         (
             "Ma trận truy vết yêu cầu",
-            table(["Yêu cầu", "Tổng", "Đã chạy", "Đạt", "Mã ca", "Kết luận"], req_rows),
+            table(
+                [
+                    "Yêu cầu",
+                    "Điều kiện",
+                    "Đạt",
+                    "Đạt một phần",
+                    "Không đạt",
+                    "Chưa có bằng chứng",
+                    "Kết luận",
+                    "Mã ca",
+                ],
+                req_rows,
+            ),
         ),
         (
             "Kết quả phi chức năng",
@@ -404,7 +464,11 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ),
         (
             "Đánh giá",
-            "Xem kết quả theo yêu cầu và mức kiểm thử. Các ca PASS chỉ xác nhận assertion thực sự đã chạy, không đại diện toàn bộ điều kiện trong kế hoạch.",
+            "Phán quyết từng điều kiện dẫn xuất từ bằng chứng thực thi: có ca FAIL là KHÔNG ĐẠT; có ca PASS và không FAIL là ĐẠT, hoặc ĐẠT MỘT PHẦN khi bản rà soát (tests/condition_review.json) ghi rõ phần điều kiện chưa được ca tự động phủ. Bản rà soát chỉ thu hẹp phán quyết, không thể biến thất bại thành đạt.\n\n"
+            + table(["Nhóm", *ORDER], verdict_rows)
+            + "\n\nCa không ổn định giữa các lần lặp: "
+            + (", ".join(flaky) if flaky else "không có")
+            + ".",
         ),
         (
             "Hạn chế",
@@ -412,11 +476,18 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ),
         (
             "Kết luận và khuyến nghị",
-            conclusion + ". Hoàn thành các mục BLOCKED và phân loại lỗi trước khi nghiệm thu.",
+            conclusion + ".",
         ),
         (
             "Phụ lục",
-            "Danh sách đầy đủ: results.json; kết quả thô: junit/; lệnh và log: logs/; khoảng trống: implementation_gaps.csv.",
+            table(
+                ["Mã", "Phán quyết", "Ca", "Lần chạy", "Ghi chú"],
+                [
+                    [v["tc"], v["verdict"], v["unique_tests"], v["executions"], v["note"][:200]]
+                    for v in verdicts
+                ],
+            )
+            + "\n\nDữ liệu đầy đủ: results.json; phán quyết: metrics/condition_verdicts.csv; ca duy nhất: metrics/unique_results.csv; kết quả thô: junit/; lệnh và log: logs/; khoảng trống: implementation_gaps.csv.",
         ),
     ]
     sections[1] = (
@@ -447,7 +518,17 @@ def render(output: Path, rows: list[dict], env: dict, inventory: list[dict]) -> 
         ("summary", ["Bộ", *statuses], suite_rows),
         ("levels", ["Mức", *statuses], level_rows),
         ("coverage", ["Làn", "Gói", "Dòng", "Nhánh"], coverage_rows),
-        ("traceability", ["Yêu cầu", "Tổng", "Chạy", "Đạt", "Ca", "Kết luận"], req_rows),
+        (
+            "traceability",
+            ["Yêu cầu", "Đ.kiện", "Đạt", "Một phần", "Không đạt", "Chưa có", "Kết luận"],
+            [r[:7] for r in req_rows],
+        ),
+        ("verdict-summary", ["Nhóm", *ORDER], verdict_rows),
+        (
+            "conditions",
+            ["Mã", "Phán quyết", "Ca", "Ghi chú"],
+            [[v["tc"], v["verdict"], v["unique_tests"], v["note"][:120]] for v in verdicts],
+        ),
         (
             "defects",
             ["Mã", "Tóm tắt", "Mức"],

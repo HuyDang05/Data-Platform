@@ -304,7 +304,7 @@ Ký hiệu cột: **KT** là kỹ thuật (EP phân vùng tương đương, BVA 
 | Mã | Điều kiện kiểm thử | Kết quả mong đợi | KT | ƯT | Yêu cầu |
 |---|---|---|---|---|---|
 | TC-ARC-001 | Hướng phụ thuộc giữa các tầng và module theo `docs/architecture/boundaries.md` | Không module nào nhập trực tiếp phần nội bộ của module khác; chỉ qua `public/`; `scripts/check_architecture.py` và `tests/architecture/` đạt | Tĩnh | C | NFR-05 |
-| TC-ARC-002 | `bootstrap.py` (cùng `bootstrap_layer2.py`) là điểm lắp ghép duy nhất | Không nơi nào ngoài hai tệp này và các thư mục `wiring/` khởi tạo adapter hạ tầng | Tĩnh | T | NFR-05 |
+| TC-ARC-002 | Adapter hạ tầng chỉ được khởi tạo tại điểm lắp ghép: `bootstrap.py`, `bootstrap_layer2.py`, thư mục `wiring/` của mỗi tầng và một `composition.py` cho mỗi module | Không nơi nào khác khởi tạo adapter hạ tầng; mã `domain/` và `application/` không import điểm lắp ghép | Tĩnh | T | NFR-05 |
 | TC-ARC-003 | Thông điệp giữa các tầng khớp lược đồ JSON trong `specs/<module>/contracts/` (`scripts/verify_contracts.py`) | Mọi ví dụ hợp lệ được chấp nhận; mọi ví dụ sai bị từ chối | EP | C | NFR-04 |
 | TC-ARC-004 | OpenAPI sinh từ ứng dụng FastAPI (`app.openapi()`) so với `specs/l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml` và `specs/l4-m01-unified-access/contracts/openapi-knowledge-v1.yaml` | Liệt kê route thừa, thiếu, lệch tham số; mỗi chênh lệch được ghi là lỗi hoặc được giải thích | Tĩnh | C | NFR-05 |
 | TC-ARC-005 | Tương thích phiên bản thông điệp | Thông điệp phiên bản cũ vẫn đọc được nếu hợp đồng cam kết; phiên bản không hỗ trợ bị từ chối có mã lỗi | EP | T | NFR-05 |

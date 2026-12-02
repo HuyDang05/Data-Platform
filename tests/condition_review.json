@@ -1,0 +1,20 @@
+{
+  "_comment": "Reviewed refinements of evidence-derived verdicts (tests/reporting/verdicts.py). out_of_scope and awaiting_gold explain missing evidence; partial narrows a PASS when the automated cases do not exercise the whole plan condition. Nothing here can turn a FAIL into a pass.",
+  "out_of_scope": {
+    "TC-UI-003": "Playwright E2E trình duyệt là tùy chọn trong kế hoạch; luồng tương đương được kiểm qua API ở TC-SYS-001/002 và giao diện được kiểm bằng Vitest (TC-UI-001/002/005).",
+    "TC-UI-004": "Playwright E2E trình duyệt là tùy chọn; luồng duyệt và bản kê mới được kiểm qua API ở TC-SYS-004.",
+    "TC-PERF-005": "Mở rộng ngang 1/2/4 worker: Windows chỉ chạy worker solo một tiến trình và M05 chạy một worker theo thiết kế; không đo trên máy đơn."
+  },
+  "awaiting_gold": {
+    "TC-QUAL-001": "DS-03-v2 (>= 200 cặp thực thể có nhãn, tests/data/entity-resolution-gold-v2.json); tập ứng viên do tests/quality/gold_candidates.py sinh, chủ dự án gán nhãn",
+    "TC-QUAL-002": "DS-04 (>= 30 tài liệu và >= 30 bản ghi có nhãn làm giàu ngữ nghĩa, tests/data/semantic-enrichment-gold-v1.json)",
+    "TC-QUAL-003": "DS-05 (>= 26 câu hỏi có đoạn đúng đã duyệt, tests/data/retrieval-gold-v1.json)",
+    "TC-PERF-003": "DS-05 (26 câu hỏi truy vấn Tầng 4 theo loại kế hoạch)"
+  },
+  "partial": {
+    "TC-SYS-001": "Luồng MongoDB tới bản kê COMPLETE đạt; công thức bảo toàn số bản ghi được đối soát ở M04 (TC-QUAL-005), chưa đối soát riêng M02/M05/M06.",
+    "TC-SYS-004": "Duyệt -> M08 chạy lại -> bản kê v2 -> con trỏ Tầng 3 tiến -> Tầng 4 CURRENT trả v2 đã đạt. Truy vấn PINNED chưa được phục vụ: được từ chối tường minh (L4_SNAPSHOT_UNAVAILABLE) thay vì trả kết quả v1 như kế hoạch mô tả.",
+    "TC-SYS-006": "Tái lập ở mức nội dung (dấu vân tay đầu ra M04, hình dạng bản kê) giữa hai nguồn cùng dữ liệu; định danh UUID và checksum bản kê khác nhau theo thiết kế nên không so trùng checksum.",
+    "TC-QUAL-007": "Nhãn đúng theo cấu trúc dữ liệu tổng hợp và bộ mã hóa thử nghiệm tất định; với mô hình bge-m3 thật cần DS-05 ở làn L3."
+  }
+}

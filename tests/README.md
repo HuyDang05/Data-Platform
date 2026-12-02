@@ -88,7 +88,9 @@ PASS của một test chỉ xác nhận assertion đã chạy. Liên kết một
 Coverage của một làn chỉ là một phần mã. Runner gộp dữ liệu coverage trước khi áp dụng cổng toàn dự án: giữ nguyên ngưỡng tổng hợp 85% của cấu hình hiện có, đồng thời kiểm tra dòng ≥85%, nhánh ≥70%. Chạy riêng L1 không đủ bằng chứng cho cổng coverage toàn hệ thống; không được kết luận đã đạt nghiệm thu từ một làn.
 
 
-Coverage backend hiện thu từ tiến trình pytest; các tiến trình API/worker riêng do fixture khởi tạo chưa được gom coverage tự động. Vì vậy báo cáo phân biệt ca hệ thống đã thực thi với dòng mã có số liệu coverage, và vẫn giữ nguyên các ngưỡng kiểm tra độ phủ.
+Coverage backend gồm cả tiến trình pytest và các tiến trình API/worker/beat do fixture khởi tạo (`tests/support/child_coverage.py`, lưu định kỳ và trước khi bị kill); runner gộp tất cả trước khi áp ngưỡng.
+
+Phán quyết từng điều kiện (ĐẠT / ĐẠT MỘT PHẦN / KHÔNG ĐẠT / CHỜ DỮ LIỆU VÀNG / NGOÀI PHẠM VI) dẫn xuất từ bằng chứng trong `tests/reporting/verdicts.py`; `tests/condition_review.json` chỉ được thu hẹp phán quyết hoặc giải thích lý do thiếu bằng chứng, không biến FAIL thành đạt.
 
 ## Dữ liệu vàng và L3
 
@@ -107,7 +109,7 @@ Chỉ chạy lệnh này sau khi có nhãn đã duyệt, checksum đúng và ng�
 
 ## Những sai khác đã xác minh
 
-- M08 hiện có QR-001–QR-016; kế hoạch ghi 18 luật. Không giả lập hai luật chưa có.
+- M08 chạy bộ luật `thesis-m08-rules-v1` gồm đủ QR-001–QR-018 (`application/quality_rules.py`); `domain/quality_rules.py` chỉ là registry chung 16 luật mà bộ luật luận văn mở rộng. Mỗi luật có ca đạt và ca vi phạm (TC-L2-024, `test_rule_catalogue.py`).
 - 17 tệp hiệu năng cũ thực tế có các assertion hữu ích; giữ lại thay vì xóa theo nhận định trong kế hoạch.
 - SYS-001 cần hai nguồn để mở M05. M07 chỉ chia đoạn tài liệu, nên luồng MongoDB mở M05, M06, M08 theo mã.
 - Parser MongoDB quản trị hiện tạo kết nối SRV/TLS. Fixture API chỉ thay ranh giới tạo MongoClient bằng kết nối tới MongoDB disposable; truy vấn dữ liệu vẫn chạy trên MongoDB thật. SRV/TLS được kiểm tra riêng trong test adapter.
@@ -116,7 +118,8 @@ Chỉ chạy lệnh này sau khi có nhãn đã duyệt, checksum đúng và ng�
 
 
 - SYS-002/SYS-005 dùng thư mục Google Drive giả lập tại ranh giới client metadata và tải byte; parser PDF/DOCX/TXT, API, worker, PostgreSQL/pgvector và Neo4j vẫn chạy thật trong fixture. Không kiểm tra OAuth hay khả năng kết nối Google Drive thật. Lịch phân giải nguồn trong fixture được rút từ 300 s xuống 5 s để kiểm tra hội tụ; hành vi phân giải giữ nguyên.
-- ARC-002 đối chiếu đúng danh sách điểm lắp ghép hẹp trong kế hoạch. Các `composition.py` hiện có sẽ tạo sai khác cần rà soát tài liệu kiến trúc; kết quả này chưa đồng nghĩa hệ thống vi phạm thiết kế đã được phê duyệt.
+- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép (kế hoạch đã cập nhật) và kiểm thêm rằng mã `domain/` và `application/` không import điểm lắp ghép. Hợp đồng OpenAPI quản trị đồng bộ bằng `scripts/sync_management_openapi.py`.
+- Dữ liệu vàng: `uv run python tests/quality/gold_candidates.py sample` lấy mẫu ứng viên từ stack đang chạy vào `tests/data/work/` (git-ignored); sau khi gán nhãn, `finalize ds03 --approve` sinh `tests/data/entity-resolution-gold-v2.json` và in SHA-256 để ghi vào MANIFEST.json.
 - HNSW đo executor sản phẩm trên dữ liệu tổng hợp, ghi riêng `physical_index_use=NOT_VERIFIED`; chưa xác nhận execution plan đã chọn chỉ mục HNSW và không dùng số này để chứng nhận chất lượng ngữ nghĩa.
 
 ## Chạy lại một nhóm lỗi
@@ -131,3 +134,18 @@ uv run python tests/run_all.py --lanes L2 --l2-groups core --match test_real_pgv
 ## Khi Docker bị gián đoạn
 
 Nếu báo cáo có `L2-disposable-infrastructure` BLOCKED hoặc `L2-cleanup` FAIL, mở lại Docker Desktop và chờ engine sẵn sàng, rồi chạy lại nhóm L2 cần kiểm tra. Có thể liệt kê project test còn lại bằng `uv run python tests/cleanup.py`. Chỉ dọn một tên được liệt kê bằng `uv run python tests/cleanup.py --project <tên-project>`; tiện ích xác minh nhãn Compose và từ chối project không thuộc bộ test. Không dùng `docker system prune` hoặc dừng toàn bộ project phát triển.
+
+## Lượt chính thức cho khóa luận
+
+Sau khi commit và bật Docker Desktop:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run_final.ps1
+```
+
+L0 + L1 (lặp 3 lần) + L2, khoảng 60–90 phút. Báo cáo ở `tests/reports/final_<thời-điểm>_<commit>/`.
+
+- Coverage gồm cả tiến trình API/worker/beat do fixture khởi tạo (`tests/support/child_coverage.py`); runner gộp trước khi áp ngưỡng.
+- Phán quyết từng điều kiện dẫn xuất từ bằng chứng (`tests/reporting/verdicts.py`); `tests/condition_review.json` chỉ thu hẹp phán quyết hoặc giải thích lý do thiếu bằng chứng, không biến FAIL thành đạt.
+- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép; hợp đồng OpenAPI quản trị đồng bộ bằng `scripts/sync_management_openapi.py`.
+- Dữ liệu vàng: `uv run python tests/quality/gold_candidates.py sample` ghi ứng viên vào `tests/data/work/` (git-ignored); sau khi gán nhãn, `... finalize ds03 --approve` sinh `tests/data/entity-resolution-gold-v2.json` và in SHA-256 để ghi vào `tests/data/MANIFEST.json`.

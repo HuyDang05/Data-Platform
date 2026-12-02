@@ -31,6 +31,42 @@ TABLES = {
         ["mode", "metric", "value", "ci95_low", "ci95_high"],
     ),
     "hnsw": ("hnsw.csv", ["ef_search", "recall_at_10", "p95"]),
+    "read-saturation": (
+        "read_saturation.csv",
+        ["concurrency", "throughput_per_second", "p95_ms", "error_rate", "saturation_point"],
+    ),
+    "layer2-throughput": (
+        "layer2_throughput.csv",
+        ["module", "tasks", "median_seconds", "p95_seconds", "records_per_worker_second"],
+    ),
+    "layer2-document-throughput": (
+        "layer2_document_throughput.csv",
+        ["module", "tasks", "median_seconds", "p95_seconds", "documents_per_minute"],
+    ),
+    "layer3-module-tasks": (
+        "layer3_module_tasks.csv",
+        ["module", "task", "tasks", "median_seconds", "p95_seconds"],
+    ),
+    "queue-latency": ("queue_latency.csv", ["scenario", "p50", "p95", "p99"]),
+    "layer3-materialization": (
+        "layer3_materialization.csv",
+        [
+            "manifest_version",
+            "state",
+            "planned_entries",
+            "job_seconds",
+            "publish_to_completed_seconds",
+        ],
+    ),
+    "conservation": (
+        "conservation.csv",
+        ["collection", "source_records", "m04_outputs", "rejected_with_reason", "unexplained"],
+    ),
+    "fault-detection": ("fault_detection.csv", ["collection", "fault", "field", "detected"]),
+    "process-recovery": (
+        "process_recovery.csv",
+        ["tc", "interrupted_module", "attempt_after", "recovery_seconds"],
+    ),
 }
 
 

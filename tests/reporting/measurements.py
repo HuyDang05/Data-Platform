@@ -148,6 +148,7 @@ def metric_sections(output: Path, table: Callable[[list[str], list[list]], str])
             "retrieval_abc.csv",
             ["mode", "metric", "value", "ci95_low", "ci95_high"],
         ),
+        *MEASURED_TABLES,
     ]:
         path = output / "metrics" / filename
         if path.exists():
@@ -165,4 +166,101 @@ def metric_sections(output: Path, table: Callable[[list[str], list[list]], str])
         else:
             content = "BLOCKED: chưa có số đo trong lượt này."
         sections.append("### " + title + "\n\n" + content)
+    for title, filename in MEASURED_FACTS:
+        path = output / "metrics" / filename
+        if path.exists():
+            facts = json.loads(path.read_text(encoding="utf-8"))
+            content = table(
+                ["Chỉ số", "Giá trị"],
+                [
+                    [key, json.dumps(value, ensure_ascii=False)[:300]]
+                    for key, value in facts.items()
+                ],
+            )
+        else:
+            content = "BLOCKED: chưa có số đo trong lượt này."
+        sections.append("### " + title + "\n\n" + content)
     return "\n\n".join(sections)
+
+
+#: Measured CSV evidence written by system, reliability and performance tests.
+MEASURED_TABLES = [
+    (
+        "Điểm bão hòa tải đọc (TC-PERF-002, trung vị 3 lần)",
+        "read_saturation.csv",
+        [
+            "concurrency",
+            "throughput_per_second",
+            "p95_ms",
+            "error_rate",
+            "throughput_gain",
+            "saturation_point",
+        ],
+    ),
+    ("Lỗi dưới tải (TC-PERF-002)", "load_errors.csv", ["key", "count"]),
+    (
+        "Thông lượng Tầng 2 theo bước, DS-01 bản ghi (TC-PERF-004; thời gian do worker đo)",
+        "layer2_throughput.csv",
+        ["module", "task", "tasks", "median_seconds", "p95_seconds", "records_per_worker_second"],
+    ),
+    (
+        "Thông lượng Tầng 2 theo bước, DS-02 tài liệu (TC-PERF-004)",
+        "layer2_document_throughput.csv",
+        ["module", "task", "tasks", "median_seconds", "p95_seconds", "documents_per_minute"],
+    ),
+    (
+        "Thời gian task Tầng 3 theo module (TC-PERF-007)",
+        "layer3_module_tasks.csv",
+        ["module", "task", "tasks", "median_seconds", "p95_seconds", "total_seconds"],
+    ),
+    ("Độ trễ hàng đợi (TC-PERF-006)", "queue_latency.csv", ["scenario", "p50", "p95", "p99"]),
+    (
+        "Vật chất hóa Tầng 3 (TC-PERF-007)",
+        "layer3_materialization.csv",
+        [
+            "manifest_version",
+            "state",
+            "planned_entries",
+            "job_seconds",
+            "publish_to_completed_seconds",
+        ],
+    ),
+    (
+        "HNSW so với tìm kiếm chính xác (TC-QUAL-004)",
+        "hnsw.csv",
+        ["ef_search", "recall_at_10", "p95"],
+    ),
+    (
+        "Bảo toàn dữ liệu tại M04 (TC-QUAL-005)",
+        "conservation.csv",
+        [
+            "collection",
+            "source_records",
+            "m04_outputs",
+            "accepted",
+            "rejected_with_reason",
+            "unexplained",
+        ],
+    ),
+    (
+        "Phát hiện lỗi cố ý DS-01 (TC-QUAL-006)",
+        "fault_detection.csv",
+        ["collection", "record", "fault", "field", "detected", "reasons"],
+    ),
+    (
+        "Phục hồi tiến trình (TC-REL-001, TC-REL-008)",
+        "process_recovery.csv",
+        ["tc", "interrupted_module", "attempt_before", "attempt_after", "recovery_seconds"],
+    ),
+]
+#: Measured JSON facts (key/value) written by system and reliability tests.
+MEASURED_FACTS = [
+    ("Tổng hợp phát hiện lỗi cố ý (TC-QUAL-006)", "fault_detection_summary.json"),
+    ("Phát hành v2 sau duyệt và truy vấn ghim (TC-SYS-004)", "release_v2.json"),
+    ("Tái lập nội dung (TC-SYS-006)", "reproducibility.json"),
+    ("Mất thông điệp kích hoạt Tầng 3 (TC-REL-006)", "layer3_lost_kick.json"),
+    ("Neo4j ngừng khi vật chất hóa (TC-REL-007)", "layer3_neo4j_outage.json"),
+    ("Đồng bộ lại đồ thị sau mất dữ liệu (TC-L3-010)", "graph_resync.json"),
+    ("Ràng buộc nội dung Tầng 3 với bản kê (TC-L3-011)", "layer3_content_bindings.json"),
+    ("Truy xuất biến hình (TC-QUAL-007)", "metamorphic_retrieval.json"),
+]
