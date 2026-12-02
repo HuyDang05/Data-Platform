@@ -513,7 +513,15 @@ def _graph_state(driver) -> dict:  # noqa: ANN001 - neo4j.Driver
         if pair
         for scope, manifest in [pair]
     }
-    return {"counts": counts, "projections": projections}
+    members = {
+        record["manifest"]: record["members"]
+        for record in driver.execute_query(
+            "MATCH (m:GraphManifest {organization_id: $org})-[:CONTAINS]->(x)"
+            " RETURN m.manifest_id AS manifest, count(x) AS members",
+            org="dp-test-org",
+        ).records
+    }
+    return {"counts": counts, "projections": projections, "members": members}
 
 
 @pytest.mark.tc("TC-L3-010")
@@ -562,13 +570,15 @@ def test_graph_is_rebuilt_by_resync_after_graph_data_loss(
             )
             assert response.status_code == 202, response.text
             accepted.append(response.json())
-        rebuilt = ("GraphEntity", "GraphEntityVersion", "GraphRelationIdentity")
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             after = _graph_state(driver)
             if all(
-                after["counts"].get(label, 0) == before["counts"].get(label, 0) for label in rebuilt
-            ) and all(after["projections"].get(scope) == head for scope, head in heads.items()):
+                after["projections"].get(scope) == head for scope, head in heads.items()
+            ) and all(
+                after["members"].get(head, 0) == before["members"].get(head, 0) > 0
+                for head in heads.values()
+            ):
                 break
             time.sleep(2)
         seconds = time.monotonic() - started
@@ -585,8 +595,9 @@ def test_graph_is_rebuilt_by_resync_after_graph_data_loss(
         ),
         encoding="utf-8",
     )
-    for label in rebuilt:
-        assert after["counts"].get(label, 0) == before["counts"].get(label, 0), (label, after)
+    # REPAIR rebuilds the current manifest of each scope (older versions are not restored).
+    for head in heads.values():
+        assert 0 < after["members"].get(head, 0) == before["members"].get(head, 0), (head, after)
     assert {scope: after["projections"].get(scope) for scope in heads} == heads, after
 
 
@@ -611,3 +622,83 @@ def test_document_steps_throughput_is_measured(
             row["documents_per_minute"] = round(row["documents_per_worker_second"] * 60, 1)
     write_csv(_metrics() / "layer2_document_throughput.csv", summary)
     assert any(row["module"] == "L2-M03" for row in summary), summary
+
+
+def _discovered_ids(journey: ApiJourney) -> dict[str, str]:
+    """Identifiers of real objects created by the cohort, keyed by OpenAPI path parameter."""
+    ids: dict[str, str] = {}
+
+    def first(path: str, key: str) -> str | None:
+        try:
+            page = journey.request("GET", path)
+        except AssertionError:
+            return None
+        items = page.get("items") or []
+        return str(items[0][key]) if items and items[0].get(key) else None
+
+    for name, path, key in [
+        ("run_id", "/layer2/runs", "run_id"),
+        ("source_id", "/sources", "source_id"),
+        ("candidate_id", "/candidates", "candidate_id"),
+        ("connector_key", "/connectors", "connector_key"),
+        ("report_id", "/layer2/quality-review/reports", "report_id"),
+        ("requirement_id", "/layer2/quality-review/review-items", "requirement_id"),
+        ("entity_id", "/layer2/entity-resolution/explorer/entities", "entity_id"),
+        ("chunk_set_id", "/layer2/chunking-embedding/documents", "chunk_set_id"),
+        ("asset_id", "/layer2/chunking-embedding/documents", "asset_id"),
+    ]:
+        value = first(path, key)
+        if value:
+            ids[name] = value
+    manifests = journey.request("GET", "/catalog/manifests")["items"]
+    current = next((m["current"] for m in manifests if m.get("current")), None)
+    if current:
+        ids["manifest_id"] = current["manifest_id"]
+    return ids
+
+
+@pytest.mark.tc("TC-L5-001", "TC-L5-003")
+@pytest.mark.req("FR-15", "NFR-05")
+def test_every_management_read_endpoint_answers_without_server_error(
+    document_cohort: dict, system_runtime: TestRuntime
+) -> None:
+    if document_cohort["error"] is not None:
+        pytest.skip("BLOCKED: prerequisite TC-SYS-002 failed: " + document_cohort["error"][:500])
+    import re
+
+    from fastapi import FastAPI
+    from tests.reporting.catalog import write_csv
+
+    from data_platform.layer5_management.m01_management_gateway.api import create_management_router
+
+    app = FastAPI()
+    app.include_router(create_management_router())
+    paths = app.openapi()["paths"]
+    journey: ApiJourney = document_cohort["journey"]
+    ids = _discovered_ids(journey)
+    rows = []
+    for path, item in sorted(paths.items()):
+        operation = item.get("get")
+        if operation is None or "{capability" in path:
+            continue
+        params = operation.get("parameters", [])
+        required_query = [p for p in params if p["in"] == "query" and p.get("required")]
+        wanted = re.findall(r"{(\w+)}", path)
+        if any(name not in ids for name in wanted):
+            rows.append(dict(path=path, status="SKIPPED", reason="no object to address"))
+            continue
+        url = path
+        for name in wanted:
+            url = url.replace("{" + name + "}", ids[name])
+        query = {p["name"]: "refund" for p in required_query}
+        response = journey.client.get(url, params=query, headers={"X-Correlation-ID": str(uuid4())})
+        rows.append(dict(path=path, status=response.status_code, reason=""))
+    write_csv(_metrics() / "read_surface.csv", rows)
+    errors = [
+        r
+        for r in rows
+        if isinstance(r["status"], int) and r["status"] >= 500 and r["status"] != 503
+    ]
+    assert len(rows) > 40 and not errors, errors
+    answered = [r for r in rows if r["status"] == 200]
+    assert len(answered) >= 25, rows

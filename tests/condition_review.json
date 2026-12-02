@@ -15,6 +15,8 @@
     "TC-SYS-001": "Luồng MongoDB tới bản kê COMPLETE đạt; công thức bảo toàn số bản ghi được đối soát ở M04 (TC-QUAL-005), chưa đối soát riêng M02/M05/M06.",
     "TC-SYS-004": "Duyệt -> M08 chạy lại -> bản kê v2 -> con trỏ Tầng 3 tiến -> Tầng 4 CURRENT trả v2 đã đạt. Truy vấn PINNED chưa được phục vụ: được từ chối tường minh (L4_SNAPSHOT_UNAVAILABLE) thay vì trả kết quả v1 như kế hoạch mô tả.",
     "TC-SYS-006": "Tái lập ở mức nội dung (dấu vân tay đầu ra M04, hình dạng bản kê) giữa hai nguồn cùng dữ liệu; định danh UUID và checksum bản kê khác nhau theo thiết kế nên không so trùng checksum.",
-    "TC-QUAL-007": "Nhãn đúng theo cấu trúc dữ liệu tổng hợp và bộ mã hóa thử nghiệm tất định; với mô hình bge-m3 thật cần DS-05 ở làn L3."
+    "TC-QUAL-007": "Nhãn đúng theo cấu trúc dữ liệu tổng hợp và bộ mã hóa thử nghiệm tất định; với mô hình bge-m3 thật cần DS-05 ở làn L3.",
+    "TC-QUAL-006": "3/4 lỗi cố ý được phát hiện (ngày sai, kiểu sai, thiếu trường bắt buộc), 0 báo nhầm trên 205 bản ghi sạch. Khóa trùng trong một nguồn không bị M04 gắn cờ hay M05 gộp vì tập khách DS-01 dùng ánh xạ phát triển chung chỉ chuẩn hóa mã khách.",
+    "TC-SYS-003": "Liên kết liên nguồn đúng 100/100 cặp tất định của ORDER và có cạnh trong đồ thị; KHÁCH HÀNG DS-01 không được liên kết liên nguồn vì ánh xạ chung chỉ giữ mã khách (tên, điện thoại, email = MISSING), nên M05 không đủ bằng chứng."
   }
 }

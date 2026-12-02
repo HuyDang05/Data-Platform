@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -35,7 +35,9 @@ def seed() -> None:
             client.dp_test_source[name].insert_many([dict(item) for item in data[name]])
 
 
-def publish(journey: ApiJourney, prefix: str) -> list[str]:
+def publish(
+    journey: ApiJourney, prefix: str, before_publication: Callable[[], None] | None = None
+) -> list[str]:
     """Two Mongo sources through M02..M08; returns the root run ids (one manifest each)."""
     sources = [journey.register_and_publish_mongo(f"{prefix}-{s}") for s in "ab"]
     runs = [str(s["processing"]["run_id"]) for s in sources]
@@ -47,6 +49,8 @@ def publish(journey: ApiJourney, prefix: str) -> list[str]:
         ("L2-M06", "semantic-enrichment"),
         ("L2-M08", "quality-review"),
     ]:
+        if module == "L2-M08" and before_publication is not None:
+            before_publication()  # the manifest is published (and Layer 3 starts) right after
         runs = journey.open_gate(gate, runs)["run_ids"]
         for run in runs:
             journey.wait_module(run, module, seconds=240)
@@ -132,11 +136,15 @@ def test_neo4j_outage_holds_the_pointer_and_recovers(restore_config: TestRuntime
     journey = ApiJourney(runtime)
     neo4j_down = False
     try:
-        control("stop", "neo4j")
-        neo4j_down = True
-        runtime.start("worker")
+        runtime.start("worker")  # Neo4j is up: the worker composes the graph store
         runtime.start("beat")
-        roots = publish(journey, "rel-007")
+
+        def stop_neo4j() -> None:
+            nonlocal neo4j_down
+            control("stop", "neo4j")
+            neo4j_down = True
+
+        roots = publish(journey, "rel-007", stop_neo4j)
         # Stores other than the graph can finish; the current pointer must wait for all of them.
         held, _ = wait_advanced(journey, roots, 45)
         assert not held, "current pointer advanced while Neo4j was down"
