@@ -295,7 +295,10 @@ class GatewayService:
     def run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("run", "runs")
         args = (run_id, organization_id) if len(signature(method).parameters) > 1 else (run_id,)
-        return cast(dict[str, Any], sanitize_projection(method(*args)))
+        try:
+            return cast(dict[str, Any], sanitize_projection(method(*args)))
+        except (LookupError, ValueError) as error:  # unknown or malformed run id: never a 500
+            raise GatewayUnavailable("MANAGEMENT_NOT_FOUND", "run was not found", 404) from error
 
     def cancel_run(self, run_id: str, organization_id: str = "") -> dict[str, Any]:
         method = self._reader_method("cancel", "run cancellation")
