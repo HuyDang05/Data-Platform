@@ -1,4 +1,4 @@
-# Lượt kiểm thử chính thức cho khóa luận: L0 (tĩnh, bảo mật) + L1 (lặp 3 lần) + L2 (hạ tầng thật dùng một lần).
+﻿# Lượt kiểm thử chính thức cho khóa luận: L0 (tĩnh, bảo mật) + L1 (lặp 3 lần) + L2 (hạ tầng thật dùng một lần).
 # Chạy từ thư mục gốc dự án:  powershell -ExecutionPolicy Bypass -File tests\run_final.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
