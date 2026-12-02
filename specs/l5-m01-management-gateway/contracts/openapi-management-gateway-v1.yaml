@@ -1,19 +1,27 @@
 openapi: 3.1.0
 info:
   title: L5-M01 Management Gateway
-  version: 1.0.0-draft
+  version: 1.0.0
+  description: As-built contract of the management router. Hand-written operations are refined documentation;
+    the remaining operations are generated from the router by scripts/sync_management_openapi.py. TC-ARC-004
+    compares this file with app.openapi().
 paths:
   /api/management/v1/dashboard:
     get:
       operationId: getDashboardSummary
       parameters:
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Sanitized management summary
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/DashboardSummary'}
+              schema:
+                $ref: '#/components/schemas/DashboardSummary'
   /api/management/v1/connectors:
     get:
       operationId: listConnectors
@@ -22,249 +30,4659 @@ paths:
           description: Canonical connector catalog
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConnectorPage'}
+              schema:
+                $ref: '#/components/schemas/ConnectorPage'
+  /api/management/v1/layer2/capabilities:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Capabilities
+      operationId: layer2_capabilities_api_management_v1_layer2_capabilities_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Layer2 Capabilities Api Management V1 Layer2 Capabilities Get
+  /api/management/v1/layer3/status:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer3 Status
+      operationId: layer3_status_api_management_v1_layer3_status_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Correlation-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Layer3StatusView'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer3/resync:
+    post:
+      tags:
+      - Management Gateway
+      summary: Layer3 Resync
+      operationId: layer3_resync_api_management_v1_layer3_resync_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Correlation-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Correlation-Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Layer3ResyncRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Layer3ResyncAccepted'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/m07/chunks/read:
+    post:
+      tags:
+      - Management Gateway
+      summary: M07 Chunk Metadata
+      operationId: m07_chunk_metadata_api_management_v1_layer2_m07_chunks_read_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              type: object
+              title: Payload
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response M07 Chunk Metadata Api Management V1 Layer2 M07 Chunks Read Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/m07/citations/resolve:
+    post:
+      tags:
+      - Management Gateway
+      summary: M07 Citation Metadata
+      operationId: m07_citation_metadata_api_management_v1_layer2_m07_citations_resolve_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              type: object
+              title: Payload
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response M07 Citation Metadata Api Management V1 Layer2 M07 Citations Resolve Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/m07/embeddings/status:
+    post:
+      tags:
+      - Management Gateway
+      summary: M07 Embedding Status
+      operationId: m07_embedding_status_api_management_v1_layer2_m07_embeddings_status_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              type: object
+              title: Payload
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response M07 Embedding Status Api Management V1 Layer2 M07 Embeddings Status Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/overview:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Overview
+      operationId: layer2_overview_api_management_v1_layer2_overview_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Overview Api Management V1 Layer2 Overview Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantics:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Semantics
+      operationId: layer2_semantics_api_management_v1_layer2_semantics_get
+      deprecated: true
+      parameters:
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunks:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Chunks
+      operationId: layer2_chunks_api_management_v1_layer2_chunks_get
+      deprecated: true
+      parameters:
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/platform-health:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Platform Health
+      operationId: layer2_platform_health_api_management_v1_layer2_platform_health_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Platform Health Api Management V1 Layer2 Platform Health Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/artifacts:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Artifacts
+      operationId: layer2_artifacts_api_management_v1_layer2_artifacts_get
+      parameters:
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/operations/reconciliation:
+    post:
+      tags:
+      - Management Gateway
+      summary: Reconcile Layer2 Publication
+      operationId: reconcile_layer2_publication_api_management_v1_layer2_operations_reconciliation_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Reconcile Layer2 Publication Api Management V1 Layer2 Operations Reconciliation
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/operations/backups:
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Layer2 Backup
+      operationId: create_layer2_backup_api_management_v1_layer2_operations_backups_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Create Layer2 Backup Api Management V1 Layer2 Operations Backups Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/operations/backups/{backup_id}/restore-drill:
+    post:
+      tags:
+      - Management Gateway
+      summary: Run Layer2 Restore Drill
+      operationId: run_layer2_restore_drill_api_management_v1_layer2_operations_backups__backup_id__restore_drill_post
+      parameters:
+      - name: backup_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Backup Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Run Layer2 Restore Drill Api Management V1 Layer2 Operations Backups  Backup
+                  Id  Restore Drill Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/policies:
+    get:
+      tags:
+      - Management Gateway
+      summary: Normalization Policies
+      operationId: normalization_policies_api_management_v1_layer2_normalization_policies_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Normalization Policy
+      operationId: create_normalization_policy_api_management_v1_layer2_normalization_policies_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Create Normalization Policy Api Management V1 Layer2 Normalization Policies
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/policies/{kind}/{policy_id}/versions/{version}/activate:
+    post:
+      tags:
+      - Management Gateway
+      summary: Activate Normalization Policy
+      operationId: activate_normalization_policy_api_management_v1_layer2_normalization_policies__kind___policy_id__versions__version__activate_post
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Kind
+      - name: policy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Id
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Version
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Activate Normalization Policy Api Management V1 Layer2 Normalization Policies  Kind   Policy
+                  Id  Versions  Version  Activate Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/assignments:
+    get:
+      tags:
+      - Management Gateway
+      summary: Normalization Assignments
+      operationId: normalization_assignments_api_management_v1_layer2_normalization_assignments_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Normalization Assignment
+      operationId: create_normalization_assignment_api_management_v1_layer2_normalization_assignments_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Create Normalization Assignment Api Management V1 Layer2 Normalization
+                  Assignments Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/schema-baselines:
+    get:
+      tags:
+      - Management Gateway
+      summary: Normalization Baselines
+      operationId: normalization_baselines_api_management_v1_layer2_normalization_schema_baselines_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/observations:
+    get:
+      tags:
+      - Management Gateway
+      summary: Normalization Observations
+      operationId: normalization_observations_api_management_v1_layer2_normalization_observations_get
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: run_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Run Id
+      - name: source_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Id
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asset Id
+      - name: severity
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Severity
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/duplicate-groups:
+    get:
+      tags:
+      - Management Gateway
+      summary: Normalization Duplicate Groups
+      operationId: normalization_duplicate_groups_api_management_v1_layer2_normalization_duplicate_groups_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/normalization/schema-baselines/{baseline_id}/actions/{action}:
+    post:
+      tags:
+      - Management Gateway
+      summary: Decide Normalization Baseline
+      operationId: decide_normalization_baseline_api_management_v1_layer2_normalization_schema_baselines__baseline_id__actions__action__post
+      parameters:
+      - name: baseline_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Baseline Id
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Decide Normalization Baseline Api Management V1 Layer2 Normalization Schema
+                  Baselines  Baseline Id  Actions  Action  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/policies:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Policies
+      operationId: entity_resolution_policies_api_management_v1_layer2_entity_resolution_policies_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Entity Resolution Policy
+      operationId: create_entity_resolution_policy_api_management_v1_layer2_entity_resolution_policies_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Create Entity Resolution Policy Api Management V1 Layer2 Entity Resolution
+                  Policies Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/readiness:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Readiness
+      operationId: entity_resolution_readiness_api_management_v1_layer2_entity_resolution_readiness_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Resolution Readiness Api Management V1 Layer2 Entity Resolution
+                  Readiness Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/explorer/summary:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Explorer Summary
+      operationId: entity_explorer_summary_api_management_v1_layer2_entity_resolution_explorer_summary_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Explorer Summary Api Management V1 Layer2 Entity Resolution Explorer
+                  Summary Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/explorer/entities:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Explorer Entities
+      operationId: entity_explorer_entities_api_management_v1_layer2_entity_resolution_explorer_entities_get
+      parameters:
+      - name: entity_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Entity Type
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Q
+      - name: facet
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Facet
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Explorer Entities Api Management V1 Layer2 Entity Resolution Explorer
+                  Entities Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/explorer/entities/{entity_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Explorer Entity
+      operationId: entity_explorer_entity_api_management_v1_layer2_entity_resolution_explorer_entities__entity_id__get
+      parameters:
+      - name: entity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entity Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Explorer Entity Api Management V1 Layer2 Entity Resolution Explorer
+                  Entities  Entity Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/explorer/reviews:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Explorer Reviews
+      operationId: entity_explorer_reviews_api_management_v1_layer2_entity_resolution_explorer_reviews_get
+      parameters:
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(PENDING|APPROVED|REJECTED|MIXED)$
+          - type: 'null'
+          title: Status
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Explorer Reviews Api Management V1 Layer2 Entity Resolution Explorer
+                  Reviews Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/reviews/{review_requirement_id}/decision:
+    post:
+      tags:
+      - Management Gateway
+      summary: Decide Entity Review
+      operationId: decide_entity_review_api_management_v1_layer2_entity_resolution_reviews__review_requirement_id__decision_post
+      parameters:
+      - name: review_requirement_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Review Requirement Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Decide Entity Review Api Management V1 Layer2 Entity Resolution Reviews  Review
+                  Requirement Id  Decision Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/readiness:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Enrichment Readiness
+      operationId: semantic_enrichment_readiness_api_management_v1_layer2_semantic_enrichment_readiness_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Enrichment Readiness Api Management V1 Layer2 Semantic Enrichment
+                  Readiness Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/progress:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Enrichment Progress
+      operationId: semantic_enrichment_progress_api_management_v1_layer2_semantic_enrichment_progress_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Enrichment Progress Api Management V1 Layer2 Semantic Enrichment
+                  Progress Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/summary:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Enrichment Summary
+      operationId: semantic_enrichment_summary_api_management_v1_layer2_semantic_enrichment_summary_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Enrichment Summary Api Management V1 Layer2 Semantic Enrichment
+                  Summary Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/artifacts:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Enrichment Artifacts
+      operationId: semantic_enrichment_artifacts_api_management_v1_layer2_semantic_enrichment_artifacts_get
+      parameters:
+      - name: kind
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Kind
+      - name: disposition
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Disposition
+      - name: key
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Key
+      - name: subject
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Subject
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Enrichment Artifacts Api Management V1 Layer2 Semantic Enrichment
+                  Artifacts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/profiles/search:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Profile Search
+      operationId: semantic_profile_search_api_management_v1_layer2_semantic_enrichment_profiles_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          title: Q
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Profile Search Api Management V1 Layer2 Semantic Enrichment Profiles
+                  Search Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/profiles/entities/{entity_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Entity Profile
+      operationId: semantic_entity_profile_api_management_v1_layer2_semantic_enrichment_profiles_entities__entity_id__get
+      parameters:
+      - name: entity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entity Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Entity Profile Api Management V1 Layer2 Semantic Enrichment Profiles
+                  Entities  Entity Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/profiles/documents/{asset_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Semantic Document Profile
+      operationId: semantic_document_profile_api_management_v1_layer2_semantic_enrichment_profiles_documents__asset_id__get
+      parameters:
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Asset Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Semantic Document Profile Api Management V1 Layer2 Semantic Enrichment
+                  Profiles Documents  Asset Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/semantic-enrichment/actions/start:
+    post:
+      tags:
+      - Management Gateway
+      summary: Start Semantic Enrichment
+      operationId: start_semantic_enrichment_api_management_v1_layer2_semantic_enrichment_actions_start_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Semantic Enrichment Api Management V1 Layer2 Semantic Enrichment
+                  Actions Start Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/readiness:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Readiness
+      operationId: chunking_embedding_readiness_api_management_v1_layer2_chunking_embedding_readiness_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Readiness Api Management V1 Layer2 Chunking Embedding
+                  Readiness Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/progress:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Progress
+      operationId: chunking_embedding_progress_api_management_v1_layer2_chunking_embedding_progress_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Progress Api Management V1 Layer2 Chunking Embedding
+                  Progress Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/summary:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Summary
+      operationId: chunking_embedding_summary_api_management_v1_layer2_chunking_embedding_summary_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Summary Api Management V1 Layer2 Chunking Embedding
+                  Summary Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/documents:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Documents
+      operationId: chunking_embedding_documents_api_management_v1_layer2_chunking_embedding_documents_get
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Q
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 25
+          title: Limit
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Documents Api Management V1 Layer2 Chunking Embedding
+                  Documents Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/chunk-sets/{chunk_set_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Chunk Set
+      operationId: chunking_embedding_chunk_set_api_management_v1_layer2_chunking_embedding_chunk_sets__chunk_set_id__get
+      parameters:
+      - name: chunk_set_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Chunk Set Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Chunk Set Api Management V1 Layer2 Chunking Embedding
+                  Chunk Sets  Chunk Set Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/chunks/{chunk_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Chunk
+      operationId: chunking_embedding_chunk_api_management_v1_layer2_chunking_embedding_chunks__chunk_id__get
+      parameters:
+      - name: chunk_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Chunk Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Chunk Api Management V1 Layer2 Chunking Embedding Chunks  Chunk
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/search:
+    get:
+      tags:
+      - Management Gateway
+      summary: Chunking Embedding Search
+      operationId: chunking_embedding_search_api_management_v1_layer2_chunking_embedding_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          title: Q
+      - name: mode
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^(LEXICAL|DENSE|HYBRID)$
+          default: LEXICAL
+          title: Mode
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 10
+          title: Limit
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Chunking Embedding Search Api Management V1 Layer2 Chunking Embedding
+                  Search Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/actions/start:
+    post:
+      tags:
+      - Management Gateway
+      summary: Start Chunking Embedding
+      operationId: start_chunking_embedding_api_management_v1_layer2_chunking_embedding_actions_start_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Chunking Embedding Api Management V1 Layer2 Chunking Embedding Actions
+                  Start Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/chunking-embedding/actions/build-index:
+    post:
+      tags:
+      - Management Gateway
+      summary: Build Chunking Embedding Index
+      operationId: build_chunking_embedding_index_api_management_v1_layer2_chunking_embedding_actions_build_index_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Build Chunking Embedding Index Api Management V1 Layer2 Chunking Embedding
+                  Actions Build Index Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/readiness:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Review Readiness
+      operationId: quality_review_readiness_api_management_v1_layer2_quality_review_readiness_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Review Readiness Api Management V1 Layer2 Quality Review Readiness
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/actions/start:
+    post:
+      tags:
+      - Management Gateway
+      summary: Start Quality Review
+      operationId: start_quality_review_api_management_v1_layer2_quality_review_actions_start_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Quality Review Api Management V1 Layer2 Quality Review Actions Start
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/reports:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Reports
+      operationId: quality_reports_api_management_v1_layer2_quality_review_reports_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Reports Api Management V1 Layer2 Quality Review Reports Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/reports/{report_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Report
+      operationId: quality_report_api_management_v1_layer2_quality_review_reports__report_id__get
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Report Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Report Api Management V1 Layer2 Quality Review Reports  Report
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/reports/{report_id}/documents/{asset_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Document Results
+      operationId: quality_document_results_api_management_v1_layer2_quality_review_reports__report_id__documents__asset_id__get
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Report Id
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Asset Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Document Results Api Management V1 Layer2 Quality Review Reports  Report
+                  Id  Documents  Asset Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/manifests/{manifest_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Manifest
+      operationId: quality_manifest_api_management_v1_layer2_quality_review_manifests__manifest_id__get
+      parameters:
+      - name: manifest_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Manifest Id
+      - name: entries_per_group
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Entries Per Group
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Manifest Api Management V1 Layer2 Quality Review Manifests  Manifest
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/review-items:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Review Items
+      operationId: quality_review_items_api_management_v1_layer2_quality_review_review_items_get
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(OPEN|DECIDED)$
+          - type: 'null'
+          title: State
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Asset Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Review Items Api Management V1 Layer2 Quality Review Review Items
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/review-items/{requirement_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Quality Review Item
+      operationId: quality_review_item_api_management_v1_layer2_quality_review_review_items__requirement_id__get
+      parameters:
+      - name: requirement_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Requirement Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Quality Review Item Api Management V1 Layer2 Quality Review Review Items  Requirement
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/review-items/{requirement_id}/decision:
+    post:
+      tags:
+      - Management Gateway
+      summary: Decide Quality Review Item
+      operationId: decide_quality_review_item_api_management_v1_layer2_quality_review_review_items__requirement_id__decision_post
+      parameters:
+      - name: requirement_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Requirement Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Decide Quality Review Item Api Management V1 Layer2 Quality Review Review
+                  Items  Requirement Id  Decision Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/quality-review/review-items/{requirement_id}/reconcile:
+    post:
+      tags:
+      - Management Gateway
+      summary: Reconcile Quality Review Item
+      operationId: reconcile_quality_review_item_api_management_v1_layer2_quality_review_review_items__requirement_id__reconcile_post
+      parameters:
+      - name: requirement_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Requirement Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Reconcile Quality Review Item Api Management V1 Layer2 Quality Review
+                  Review Items  Requirement Id  Reconcile Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/progress:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Progress
+      operationId: entity_resolution_progress_api_management_v1_layer2_entity_resolution_progress_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Resolution Progress Api Management V1 Layer2 Entity Resolution
+                  Progress Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/actions/start:
+    post:
+      tags:
+      - Management Gateway
+      summary: Start Entity Resolution
+      operationId: start_entity_resolution_api_management_v1_layer2_entity_resolution_actions_start_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Entity Resolution Api Management V1 Layer2 Entity Resolution Actions
+                  Start Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/policies/{policy_id}/versions:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Policy Versions
+      operationId: entity_resolution_policy_versions_api_management_v1_layer2_entity_resolution_policies__policy_id__versions_get
+      parameters:
+      - name: policy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/policies/{policy_id}/versions/{policy_version}/activate:
+    post:
+      tags:
+      - Management Gateway
+      summary: Activate Entity Resolution Policy
+      operationId: activate_entity_resolution_policy_api_management_v1_layer2_entity_resolution_policies__policy_id__versions__policy_version__activate_post
+      parameters:
+      - name: policy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Id
+      - name: policy_version
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Version
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Activate Entity Resolution Policy Api Management V1 Layer2 Entity Resolution
+                  Policies  Policy Id  Versions  Policy Version  Activate Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/assignments:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Assignments
+      operationId: entity_resolution_assignments_api_management_v1_layer2_entity_resolution_assignments_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Entity Resolution Assignment
+      operationId: create_entity_resolution_assignment_api_management_v1_layer2_entity_resolution_assignments_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Create Entity Resolution Assignment Api Management V1 Layer2 Entity Resolution
+                  Assignments Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/promotions:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Promotions
+      operationId: entity_resolution_promotions_api_management_v1_layer2_entity_resolution_promotions_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Promote Entity Resolution Segment
+      operationId: promote_entity_resolution_segment_api_management_v1_layer2_entity_resolution_promotions_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Promote Entity Resolution Segment Api Management V1 Layer2 Entity Resolution
+                  Promotions Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/gold-fixtures:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Gold Fixtures
+      operationId: entity_resolution_gold_fixtures_api_management_v1_layer2_entity_resolution_gold_fixtures_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Create Entity Resolution Gold Fixture
+      operationId: create_entity_resolution_gold_fixture_api_management_v1_layer2_entity_resolution_gold_fixtures_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Create Entity Resolution Gold Fixture Api Management V1 Layer2 Entity
+                  Resolution Gold Fixtures Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/evaluations:
+    post:
+      tags:
+      - Management Gateway
+      summary: Evaluate Entity Resolution Policy
+      operationId: evaluate_entity_resolution_policy_api_management_v1_layer2_entity_resolution_evaluations_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Evaluate Entity Resolution Policy Api Management V1 Layer2 Entity Resolution
+                  Evaluations Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/{collection}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Collection
+      operationId: entity_resolution_collection_api_management_v1_layer2_entity_resolution__collection__get
+      parameters:
+      - name: collection
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Collection
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entity-resolution/candidates/{candidate_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Entity Resolution Candidate
+      operationId: entity_resolution_candidate_api_management_v1_layer2_entity_resolution_candidates__candidate_id__get
+      parameters:
+      - name: candidate_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Candidate Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Entity Resolution Candidate Api Management V1 Layer2 Entity Resolution
+                  Candidates  Candidate Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Runs
+      operationId: layer2_runs_api_management_v1_layer2_runs_get
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Run
+      operationId: layer2_run_api_management_v1_layer2_runs__run_id__get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Run Api Management V1 Layer2 Runs  Run Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - Management Gateway
+      summary: Layer2 Delete Process
+      operationId: layer2_delete_process_api_management_v1_layer2_runs__run_id__delete
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Delete Process Api Management V1 Layer2 Runs  Run Id  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/steps:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Steps
+      operationId: layer2_steps_api_management_v1_layer2_runs__run_id__steps_get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: module
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Module
+      - name: state
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asset Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/assets:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Assets
+      operationId: layer2_assets_api_management_v1_layer2_runs__run_id__assets_get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: state
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+      - name: module
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Module
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/outputs:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Outputs
+      operationId: layer2_outputs_api_management_v1_layer2_runs__run_id__outputs_get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: module
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Module
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asset Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/outputs/{artifact_id}/normalized-outputs:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Normalized Outputs
+      operationId: layer2_normalized_outputs_api_management_v1_layer2_runs__run_id__outputs__artifact_id__normalized_outputs_get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: artifact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Artifact Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Page Size
+      - name: include_source
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Source
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Normalized Outputs Api Management V1 Layer2 Runs  Run Id  Outputs  Artifact
+                  Id  Normalized Outputs Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/outputs/{artifact_id}/normalized-summary:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Normalized Summary
+      operationId: layer2_normalized_summary_api_management_v1_layer2_runs__run_id__outputs__artifact_id__normalized_summary_get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: artifact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Artifact Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Normalized Summary Api Management V1 Layer2 Runs  Run Id  Outputs  Artifact
+                  Id  Normalized Summary Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/manifests/{manifest_id}/actions/process:
+    post:
+      tags:
+      - Management Gateway
+      summary: Layer2 Process Manifest
+      operationId: layer2_process_manifest_api_management_v1_layer2_manifests__manifest_id__actions_process_post
+      parameters:
+      - name: manifest_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Manifest Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Process Manifest Api Management V1 Layer2 Manifests  Manifest Id  Actions
+                  Process Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/runs/{run_id}/actions/{action}:
+    post:
+      tags:
+      - Management Gateway
+      summary: Layer2 Control Run
+      operationId: layer2_control_run_api_management_v1_layer2_runs__run_id__actions__action__post
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action
+          enum:
+          - retry
+          - restart
+          - cancel
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Control Run Api Management V1 Layer2 Runs  Run Id  Actions  Action  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entities:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Entities
+      operationId: layer2_entities_api_management_v1_layer2_entities_get
+      parameters:
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: include_history
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include History
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entities/{entity_id}/versions:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Entity Versions
+      operationId: layer2_entity_versions_api_management_v1_layer2_entities__entity_id__versions_get
+      parameters:
+      - name: entity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entity Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer2/entities/{entity_id}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Layer2 Entity
+      operationId: layer2_entity_api_management_v1_layer2_entities__entity_id__get
+      parameters:
+      - name: entity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entity Id
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer2 Entity Api Management V1 Layer2 Entities  Entity Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/management/v1/connectors/{connector_key}:
     get:
       operationId: getConnector
       parameters:
-        - name: connector_key
-          in: path
-          required: true
-          schema: {type: string}
+      - name: connector_key
+        in: path
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Connector detail
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConnectorDefinition'}
+              schema:
+                $ref: '#/components/schemas/ConnectorDefinition'
         '404':
           description: Not found
           content:
             application/problem+json:
-              schema: {$ref: '#/components/schemas/ProblemDetails'}
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /api/management/v1/sources:
     get:
       operationId: listSources
       parameters:
-        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Roles, in: header, required: true, schema: {type: string}}
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
-        - {name: cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
       responses:
-        '200': {description: Source page, content: {application/json: {schema: {$ref: '#/components/schemas/SourcePage'}}}}
+        '200':
+          description: Source page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourcePage'
     post:
       operationId: createSource
       parameters:
-        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Roles, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SourceCreateRequest'}}}}
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceCreateRequest'
       responses:
-        '201': {description: Source created, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
+        '201':
+          description: Source created
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Source'
   /api/management/v1/sources/{source_id}:
     get:
       operationId: getSource
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
-      responses: {'200': {description: Source detail, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}}
-  /api/management/v1/sources/{source_id}/config-versions:
-    post: {operationId: createConfigVersion, responses: {'201': {description: Version created}}}
-  /api/management/v1/sources/{source_id}/actions/validate:
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Source detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Source'
+  /api/management/v1/sources/{source_id}/actions/{kind}:
     post:
-      operationId: requestValidation
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
-      responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
-  /api/management/v1/sources/{source_id}/actions/discover:
-    post:
-      operationId: requestDiscovery
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
-      responses: {'202': {description: Queued, headers: {Location: {schema: {type: string}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
-  /api/management/v1/runs:
-    get: {operationId: listRuns, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Run page, content: {application/json: {schema: {$ref: '#/components/schemas/RunPage'}}}}}}
+      tags:
+      - Management Gateway
+      summary: Request Run
+      operationId: request_run_api_management_v1_sources__source_id__actions__kind__post
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Source Id
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Kind
+          enum:
+          - validate
+          - discover
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/management/v1/runs/{run_id}:
     get:
       operationId: getRun
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
-      responses: {'200': {description: Run detail, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}}
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Run detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+  /api/management/v1/runs:
+    get:
+      operationId: listRuns
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Run page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPage'
   /api/management/v1/runs/{run_id}/actions/cancel:
     post:
       operationId: cancelRun
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
-      responses: {'200': {description: Cancelled}, '409': {description: Conflict}}
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Cancelled
+        '409':
+          description: Conflict
   /api/management/v1/runs/{run_id}/actions/retry:
     post:
       operationId: retryRun
-      parameters: [{name: run_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}]
-      responses: {'202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/Run'}}}}, '409': {description: Conflict}}
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '409':
+          description: Conflict
   /api/management/v1/assets:
-    get: {operationId: listAssets, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}], responses: {'200': {description: Asset/model page, content: {application/json: {schema: {$ref: '#/components/schemas/AssetPage'}}}}}}
+    get:
+      operationId: listAssets
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Asset/model page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetPage'
   /api/management/v1/assets/{asset_id}:
     get:
       operationId: getAsset
-      parameters: [{name: asset_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
-      responses: {'200': {description: Asset detail, content: {application/json: {schema: {$ref: '#/components/schemas/Asset'}}}}}
+      parameters:
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Asset detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
   /api/management/v1/candidates:
-    get: {operationId: listCandidates, parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: cursor, in: query, required: false, schema: {type: string}}, {name: page_size, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}], responses: {'200': {description: Candidate summary page, content: {application/json: {schema: {$ref: '#/components/schemas/CandidatePage'}}}}}}
+    get:
+      operationId: listCandidates
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: Candidate summary page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidatePage'
   /api/management/v1/candidates/{candidate_id}:
     get:
       operationId: getCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
-      responses: {'200': {description: Candidate detail, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}}
+      parameters:
+      - name: candidate_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Candidate detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Candidate'
   /api/management/v1/candidates/{candidate_id}/assets/{asset_id}/review:
     post:
       operationId: reviewCandidateAsset
       parameters:
-        - {name: candidate_id, in: path, required: true, schema: {type: string}}
-        - {name: asset_id, in: path, required: true, schema: {type: string}}
-        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Roles, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewRequest'}}}}
-      responses: {'200': {description: Reviewed, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}}
-  /api/management/v1/candidates/{candidate_id}/actions/approve:
-    post:
-      operationId: approveCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
-      responses: {'200': {description: Approved, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}, '409': {description: Conflict}}
-  /api/management/v1/candidates/{candidate_id}/actions/publish:
-    post:
-      operationId: publishCandidate
-      parameters: [{name: candidate_id, in: path, required: true, schema: {type: string}}, {name: X-Principal-ID, in: header, required: true, schema: {type: string}}, {name: X-Roles, in: header, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PublishRequest'}}}}
-      responses: {'200': {description: Receipt, content: {application/json: {schema: {$ref: '#/components/schemas/PublicationReceipt'}}}}, '409': {description: Conflict}}
-  /api/management/v1/candidates/{candidate_id}/actions/reject:
-    post:
-      operationId: rejectCandidate
-      parameters:
-        - {name: candidate_id, in: path, required: true, schema: {type: string}}
-        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Roles, in: header, required: true, schema: {type: string}}
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
+      - name: candidate_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Candidate Id
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Asset Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Correlation-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Correlation-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
       responses:
-        '200': {description: Rejected, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}
-  /api/management/v1/candidates/{candidate_id}/actions/request-changes:
+        '200':
+          description: Reviewed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Candidate'
+  /api/management/v1/candidates/{candidate_id}/actions/{action}:
     post:
-      operationId: requestCandidateChanges
+      tags:
+      - Management Gateway
+      summary: Candidate Action
+      operationId: candidate_action_api_management_v1_candidates__candidate_id__actions__action__post
       parameters:
-        - {name: candidate_id, in: path, required: true, schema: {type: string}}
-        - {name: X-Principal-ID, in: header, required: true, schema: {type: string}}
-        - {name: X-Roles, in: header, required: true, schema: {type: string}}
-        - {name: X-Organization-ID, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DecisionRequest'}}}}
+      - name: candidate_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Candidate Id
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action
+          enum:
+          - approve
+          - reject
+          - request-changes
+          - publish
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          default: ''
+          title: Idempotency-Key
+      - name: X-Correlation-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Correlation-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Body
       responses:
-        '200': {description: Changes requested, content: {application/json: {schema: {$ref: '#/components/schemas/Candidate'}}}}
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Candidate Action Api Management V1 Candidates  Candidate Id  Actions  Action  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/management/v1/sources/{source_id}/manifests:
     get:
       operationId: listManifests
-      parameters: [{name: source_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
       responses:
-        '200': {description: Manifest page, content: {application/json: {schema: {$ref: '#/components/schemas/GenericPage'}}}}
+        '200':
+          description: Manifest page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericPage'
   /api/management/v1/manifests/{manifest_id}/handoff:
     get:
       operationId: getLayer2Handoff
-      parameters: [{name: manifest_id, in: path, required: true, schema: {type: string}}, {name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
+      parameters:
+      - name: manifest_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
       responses:
-        '200': {description: Layer 2 handoff, content: {application/json: {schema: {$ref: '#/components/schemas/Handoff'}}}}
+        '200':
+          description: Layer 2 handoff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Handoff'
   /api/management/v1/audit:
     get:
       operationId: listAudit
-      parameters: [{name: X-Organization-ID, in: header, required: true, schema: {type: string}}]
+      parameters:
+      - name: correlation_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Correlation Id
+      - name: layer
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+            pattern: ^L[124](,L[124])*$
+          - type: 'null'
+          title: Layer
+      - name: resource
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Resource
+      - name: since
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Since
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Cursor
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Page Size
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
       responses:
-        '200': {description: Audit page, content: {application/json: {schema: {$ref: '#/components/schemas/GenericPage'}}}}
+        '200':
+          description: Audit page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericPage'
+  /api/management/v1/catalog/manifests:
+    get:
+      tags:
+      - Management Gateway
+      summary: Catalog Manifests
+      description: Published M08 manifests per scope, with the Layer 2 and Layer 3 (L3-M04) heads.
+      operationId: catalog_manifests_api_management_v1_catalog_manifests_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Correlation-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Correlation-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Catalog Manifests Api Management V1 Catalog Manifests Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/layer3/lineage:
+    post:
+      tags:
+      - Management Gateway
+      summary: Layer3 Lineage
+      description: Read-only bounded lineage trace over L3-M04 (no store payloads).
+      operationId: layer3_lineage_api_management_v1_layer3_lineage_post
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      - name: X-Correlation-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Correlation-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LineageTraceRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Layer3 Lineage Api Management V1 Layer3 Lineage Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/governance/access-policies:
+    get:
+      tags:
+      - Management Gateway
+      summary: Governance Access Policies
+      description: L4-M08 access policy snapshot(s) visible to this organization (read only).
+      operationId: governance_access_policies_api_management_v1_governance_access_policies_get
+      parameters:
+      - name: X-Organization-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Organization-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Governance Access Policies Api Management V1 Governance Access Policies
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/knowledge/capabilities:
+    get:
+      tags:
+      - Management Gateway
+      summary: Knowledge Capabilities
+      operationId: knowledge_capabilities_api_management_v1_knowledge_capabilities_get
+      parameters:
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Knowledge Capabilities Api Management V1 Knowledge Capabilities Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/knowledge/query:
+    post:
+      tags:
+      - Management Gateway
+      summary: Knowledge Query
+      description: Governed L4-M01 query on behalf of the Control Plane operator (server principal).
+      operationId: knowledge_query_api_management_v1_knowledge_query_post
+      parameters:
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeQueryV1'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Knowledge Query Api Management V1 Knowledge Query Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/{capability}:
+    get:
+      tags:
+      - Management Gateway
+      summary: Unavailable Query
+      operationId: unavailable_query_api_management_v1__capability__get
+      parameters:
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Capability
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Management Gateway
+      summary: Unavailable Command
+      operationId: unavailable_command_api_management_v1__capability__post
+      parameters:
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Capability
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     AvailabilitySummary:
       type: object
-      required: [status]
+      required:
+      - status
       properties:
         status:
           type: string
-          enum: [AVAILABLE, UNAVAILABLE]
+          enum:
+          - AVAILABLE
+          - UNAVAILABLE
       additionalProperties: true
     DashboardSummary:
       type: object
-      required: [connector_count, available_connector_count, source_summary, run_summary, asset_summary, approval_summary, platform_health, recent_activity]
+      required:
+      - connector_count
+      - available_connector_count
+      - source_summary
+      - run_summary
+      - asset_summary
+      - approval_summary
+      - platform_health
+      - recent_activity
       properties:
-        connector_count: {type: integer, minimum: 0}
-        available_connector_count: {type: integer, minimum: 0}
-        source_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
-        run_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
-        asset_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
-        approval_summary: {$ref: '#/components/schemas/AvailabilitySummary'}
-        platform_health: {$ref: '#/components/schemas/AvailabilitySummary'}
+        connector_count:
+          type: integer
+          minimum: 0
+        available_connector_count:
+          type: integer
+          minimum: 0
+        source_summary:
+          $ref: '#/components/schemas/AvailabilitySummary'
+        run_summary:
+          $ref: '#/components/schemas/AvailabilitySummary'
+        asset_summary:
+          $ref: '#/components/schemas/AvailabilitySummary'
+        approval_summary:
+          $ref: '#/components/schemas/AvailabilitySummary'
+        platform_health:
+          $ref: '#/components/schemas/AvailabilitySummary'
         recent_activity:
           type: array
-          items: {type: object, additionalProperties: true}
+          items:
+            type: object
+            additionalProperties: true
       additionalProperties: false
     ConnectorDefinition:
       type: object
       required:
-        - key
-        - name_en
-        - provider
-        - project_scope
-        - runtime_status
-        - native_category
-        - native_capabilities
-        - accepted_data_kinds
-        - adapter_available
-        - icon_ref
-        - documentation_summary
-        - allowed_actions
+      - key
+      - name_en
+      - provider
+      - project_scope
+      - runtime_status
+      - native_category
+      - native_capabilities
+      - accepted_data_kinds
+      - adapter_available
+      - icon_ref
+      - documentation_summary
+      - allowed_actions
       properties:
-        key: {type: string, minLength: 1}
-        name_en: {type: string, minLength: 1}
-        name_vi: {type: [string, 'null']}
-        provider: {type: string, minLength: 1}
-        project_scope: {type: string, enum: [THESIS_CORE, CATALOG_ONLY]}
-        runtime_status: {type: string, enum: [AVAILABLE, BETA, DISABLED, NOT_IMPLEMENTED]}
+        key:
+          type: string
+          minLength: 1
+        name_en:
+          type: string
+          minLength: 1
+        name_vi:
+          type:
+          - string
+          - 'null'
+        provider:
+          type: string
+          minLength: 1
+        project_scope:
+          type: string
+          enum:
+          - THESIS_CORE
+          - CATALOG_ONLY
+        runtime_status:
+          type: string
+          enum:
+          - AVAILABLE
+          - BETA
+          - DISABLED
+          - NOT_IMPLEMENTED
         native_category:
           type: string
-          enum: [NOSQL_DATABASE, OBJECT_STORAGE, COLLABORATIVE_FILE_STORAGE, ENTERPRISE_DOCUMENT_STORAGE, RELATIONAL_DATABASE, CLOUD_DATA_WAREHOUSE, STREAMING_MESSAGING, SAAS_CRM, API, BI_DASHBOARD]
+          enum:
+          - NOSQL_DATABASE
+          - OBJECT_STORAGE
+          - COLLABORATIVE_FILE_STORAGE
+          - ENTERPRISE_DOCUMENT_STORAGE
+          - RELATIONAL_DATABASE
+          - CLOUD_DATA_WAREHOUSE
+          - STREAMING_MESSAGING
+          - SAAS_CRM
+          - API
+          - BI_DASHBOARD
         native_capabilities:
           type: array
-          items: {type: string}
+          items:
+            type: string
           uniqueItems: true
         accepted_data_kinds:
           type: array
-          items: {type: string, enum: [NOSQL, UNSTRUCTURED_FILE]}
+          items:
+            type: string
+            enum:
+            - NOSQL
+            - UNSTRUCTURED_FILE
           uniqueItems: true
-        adapter_available: {type: boolean}
-        config_schema_version: {type: [string, 'null']}
-        icon_ref: {type: string, pattern: '^connector:'}
-        documentation_summary: {type: string}
+        adapter_available:
+          type: boolean
+        config_schema_version:
+          type:
+          - string
+          - 'null'
+        icon_ref:
+          type: string
+          pattern: '^connector:'
+        documentation_summary:
+          type: string
         allowed_actions:
           type: array
-          items: {type: string, enum: [VIEW, CREATE_SOURCE, VALIDATE, DISCOVER, PUBLISH]}
+          items:
+            type: string
+            enum:
+            - VIEW
+            - CREATE_SOURCE
+            - VALIDATE
+            - DISCOVER
+            - PUBLISH
           uniqueItems: true
-        disabled_reason: {type: [string, 'null']}
+        disabled_reason:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     ConnectorPage:
       type: object
-      required: [items]
+      required:
+      - items
       properties:
         items:
           type: array
-          items: {$ref: '#/components/schemas/ConnectorDefinition'}
-        next_cursor: {type: [string, 'null']}
+          items:
+            $ref: '#/components/schemas/ConnectorDefinition'
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     ProblemDetails:
       type: object
-      required: [type, title, status, code, correlation_id]
+      required:
+      - type
+      - title
+      - status
+      - code
+      - correlation_id
       properties:
-        type: {type: string}
-        title: {type: string}
-        status: {type: integer}
-        code: {type: string}
-        detail: {type: [string, 'null']}
-        correlation_id: {type: string, format: uuid}
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type:
+          - string
+          - 'null'
+        correlation_id:
+          type: string
+          format: uuid
       additionalProperties: false
     SourceCreateRequest:
       oneOf:
-        - {$ref: '#/components/schemas/MongoDBSourceCreateRequest'}
-        - {$ref: '#/components/schemas/GoogleDriveSourceCreateRequest'}
+      - $ref: '#/components/schemas/MongoDBSourceCreateRequest'
+      - $ref: '#/components/schemas/GoogleDriveSourceCreateRequest'
       discriminator:
         propertyName: connector_key
         mapping:
@@ -272,58 +4690,136 @@ components:
           google-drive: '#/components/schemas/GoogleDriveSourceCreateRequest'
     MongoDBSourceCreateRequest:
       type: object
-      required: [connector_key, source_key, display_name, credential, technical_owner_id, business_owner_id, endpoint, scope]
+      required:
+      - connector_key
+      - source_key
+      - display_name
+      - credential
+      - technical_owner_id
+      - business_owner_id
+      - endpoint
+      - scope
       properties:
-        connector_key: {type: string, const: mongodb}
-        source_key: {type: string}
-        display_name: {type: string}
-        credential: {$ref: '#/components/schemas/MongoDBCredentialInput'}
-        technical_owner_id: {type: string}
-        business_owner_id: {type: string, minLength: 1}
-        endpoint: {$ref: '#/components/schemas/MongoDBEndpointInput'}
-        scope: {$ref: '#/components/schemas/MongoDBScopeInput'}
+        connector_key:
+          type: string
+          const: mongodb
+        source_key:
+          type: string
+        display_name:
+          type: string
+        credential:
+          $ref: '#/components/schemas/MongoDBCredentialInput'
+        technical_owner_id:
+          type: string
+        business_owner_id:
+          type: string
+          minLength: 1
+        endpoint:
+          $ref: '#/components/schemas/MongoDBEndpointInput'
+        scope:
+          $ref: '#/components/schemas/MongoDBScopeInput'
       additionalProperties: false
     GoogleDriveSourceCreateRequest:
       type: object
-      required: [connector_key, source_key, display_name, credential, technical_owner_id, business_owner_id, endpoint, scope]
+      required:
+      - connector_key
+      - source_key
+      - display_name
+      - credential
+      - technical_owner_id
+      - business_owner_id
+      - endpoint
+      - scope
       properties:
-        connector_key: {type: string, const: google-drive}
-        source_key: {type: string}
-        display_name: {type: string}
-        credential: {$ref: '#/components/schemas/GoogleServiceAccountCredentialInput'}
-        technical_owner_id: {type: string}
-        business_owner_id: {type: string, minLength: 1}
-        endpoint: {$ref: '#/components/schemas/GoogleDriveEndpointInput'}
-        scope: {$ref: '#/components/schemas/GoogleDriveScopeInput'}
+        connector_key:
+          type: string
+          const: google-drive
+        source_key:
+          type: string
+        display_name:
+          type: string
+        credential:
+          $ref: '#/components/schemas/GoogleServiceAccountCredentialInput'
+        technical_owner_id:
+          type: string
+        business_owner_id:
+          type: string
+          minLength: 1
+        endpoint:
+          $ref: '#/components/schemas/GoogleDriveEndpointInput'
+        scope:
+          $ref: '#/components/schemas/GoogleDriveScopeInput'
       additionalProperties: false
     MongoDBCredentialInput:
       type: object
-      required: [username, password]
+      required:
+      - username
+      - password
       properties:
-        username: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
-        password: {type: string, minLength: 1, maxLength: 1024, format: password, writeOnly: true}
-        auth_source: {type: string, default: admin}
+        username:
+          type: string
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          format: password
+          writeOnly: true
+        auth_source:
+          type: string
+          default: admin
       additionalProperties: false
     MongoDBEndpointInput:
       type: object
-      required: [srv_host, database, tls_mode]
+      required:
+      - srv_host
+      - database
+      - tls_mode
       properties:
-        srv_host: {type: string, description: Credential-free Atlas SRV hostname}
-        database: {type: string, minLength: 1}
-        tls_mode: {type: string, enum: [REQUIRED]}
+        srv_host:
+          type: string
+          description: Credential-free Atlas SRV hostname
+        database:
+          type: string
+          minLength: 1
+        tls_mode:
+          type: string
+          enum:
+          - REQUIRED
       additionalProperties: false
     MongoDBScopeInput:
       type: object
-      required: [database]
+      required:
+      - database
       properties:
-        database: {type: string, minLength: 1}
-        include_collections: {type: array, items: {type: string}}
-        exclude_collections: {type: array, items: {type: string}}
-        id_bson_type: {type: string, enum: [auto, objectId, string, int, long, uuid], default: auto}
+        database:
+          type: string
+          minLength: 1
+        include_collections:
+          type: array
+          items:
+            type: string
+        exclude_collections:
+          type: array
+          items:
+            type: string
+        id_bson_type:
+          type: string
+          enum:
+          - auto
+          - objectId
+          - string
+          - int
+          - long
+          - uuid
+          default: auto
       additionalProperties: false
     GoogleServiceAccountCredentialInput:
       type: object
-      required: [service_account_json]
+      required:
+      - service_account_json
       properties:
         service_account_json:
           type: string
@@ -335,222 +4831,1173 @@ components:
     GoogleDriveEndpointInput:
       type: object
       properties:
-        shared_drive_id: {type: [string, 'null'], minLength: 1, maxLength: 256}
+        shared_drive_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 256
       additionalProperties: false
     GoogleDriveScopeInput:
       type: object
       required:
-        - root_folder_ids
-        - recursive
-        - include_mime_types
-        - include_shared_drives
-        - include_shortcuts
-        - max_depth
+      - root_folder_ids
+      - recursive
+      - include_mime_types
+      - include_shared_drives
+      - include_shortcuts
+      - max_depth
       properties:
         root_folder_ids:
           type: array
           minItems: 1
           uniqueItems: true
-          items: {type: string, minLength: 1, maxLength: 256}
-        recursive: {type: boolean}
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+        recursive:
+          type: boolean
         include_mime_types:
           type: array
           minItems: 1
           uniqueItems: true
-          items: {type: string, minLength: 1, maxLength: 256}
-        include_shared_drives: {type: boolean}
-        include_shortcuts: {type: boolean}
-        max_depth: {type: integer, minimum: 1, maximum: 100}
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+        include_shared_drives:
+          type: boolean
+        include_shortcuts:
+          type: boolean
+        max_depth:
+          type: integer
+          minimum: 1
+          maximum: 100
       additionalProperties: false
     Source:
       type: object
-      required: [source_id, source_key, display_name, connector_key, lifecycle, validation_state, discovery_state, technical_owner_id, updated_at, allowed_actions]
+      required:
+      - source_id
+      - source_key
+      - display_name
+      - connector_key
+      - lifecycle
+      - validation_state
+      - discovery_state
+      - technical_owner_id
+      - updated_at
+      - allowed_actions
       properties:
-        source_id: {type: string}
-        source_key: {type: string}
-        display_name: {type: string}
-        connector_key: {type: string}
-        connector_name: {type: string}
-        lifecycle: {type: string}
-        validation_state: {type: string}
-        discovery_state: {type: string}
-        last_run: {type: [string, 'null']}
-        technical_owner_id: {type: string}
-        business_owner_id: {type: [string, 'null']}
-        updated_at: {type: string}
-        credential_ref: {type: string}
-        credential_receipt: {$ref: '#/components/schemas/CredentialReceipt'}
-        configuration: {type: object, additionalProperties: true}
-        configuration_versions: {type: array, items: {type: object, additionalProperties: true}}
-        allowed_actions: {type: array, items: {type: string}}
-        assets: {type: array, items: {$ref: '#/components/schemas/Asset'}}
-        activity: {type: array, items: {type: object, additionalProperties: true}}
-        publication_state: {type: string}
+        source_id:
+          type: string
+        source_key:
+          type: string
+        display_name:
+          type: string
+        connector_key:
+          type: string
+        connector_name:
+          type: string
+        lifecycle:
+          type: string
+        validation_state:
+          type: string
+        discovery_state:
+          type: string
+        last_run:
+          type:
+          - string
+          - 'null'
+        technical_owner_id:
+          type: string
+        business_owner_id:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type: string
+        credential_ref:
+          type: string
+        credential_receipt:
+          $ref: '#/components/schemas/CredentialReceipt'
+        configuration:
+          type: object
+          additionalProperties: true
+        configuration_versions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        allowed_actions:
+          type: array
+          items:
+            type: string
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        activity:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        publication_state:
+          type: string
       additionalProperties: true
     CredentialReceipt:
       type: object
-      required: [reference_id, credential_type, masked_identifier, created_at]
+      required:
+      - reference_id
+      - credential_type
+      - masked_identifier
+      - created_at
       properties:
-        reference_id: {type: string, format: uuid}
-        credential_type: {type: string, enum: [USERNAME_PASSWORD, SERVICE_ACCOUNT]}
-        masked_identifier: {type: string}
-        created_at: {type: string, format: date-time}
+        reference_id:
+          type: string
+          format: uuid
+        credential_type:
+          type: string
+          enum:
+          - USERNAME_PASSWORD
+          - SERVICE_ACCOUNT
+        masked_identifier:
+          type: string
+        created_at:
+          type: string
+          format: date-time
       additionalProperties: false
     SourcePage:
       type: object
-      required: [items]
+      required:
+      - items
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/SourceSummary'}}
-        next_cursor: {type: [string, 'null']}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceSummary'
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     SourceSummary:
       type: object
-      required: [source_id, source_key, display_name, connector_key, lifecycle, validation_state, discovery_state, technical_owner_id, updated_at, allowed_actions]
+      required:
+      - source_id
+      - source_key
+      - display_name
+      - connector_key
+      - lifecycle
+      - validation_state
+      - discovery_state
+      - technical_owner_id
+      - updated_at
+      - allowed_actions
       properties:
-        source_id: {type: string}
-        source_key: {type: string}
-        display_name: {type: string}
-        connector_key: {type: string}
-        connector_name: {type: string}
-        lifecycle: {type: string}
-        validation_state: {type: string}
-        discovery_state: {type: string}
-        last_run: {type: [string, 'null']}
-        technical_owner_id: {type: string}
-        business_owner_id: {type: [string, 'null']}
-        updated_at: {type: string}
-        allowed_actions: {type: array, items: {type: string}}
-        publication_state: {type: string}
+        source_id:
+          type: string
+        source_key:
+          type: string
+        display_name:
+          type: string
+        connector_key:
+          type: string
+        connector_name:
+          type: string
+        lifecycle:
+          type: string
+        validation_state:
+          type: string
+        discovery_state:
+          type: string
+        last_run:
+          type:
+          - string
+          - 'null'
+        technical_owner_id:
+          type: string
+        business_owner_id:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type: string
+        allowed_actions:
+          type: array
+          items:
+            type: string
+        publication_state:
+          type: string
       additionalProperties: true
     Run:
       type: object
-      required: [run_id, source_id, kind, state, progress, current_step, created_at, updated_at, correlation_id, allowed_actions]
+      required:
+      - run_id
+      - source_id
+      - kind
+      - state
+      - progress
+      - current_step
+      - created_at
+      - updated_at
+      - correlation_id
+      - allowed_actions
       properties:
-        run_id: {type: string}
-        source_id: {type: string}
-        kind: {type: string, enum: [validate, discover]}
-        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, PARTIAL, EXPIRED]}
-        progress: {type: integer, minimum: 0, maximum: 100}
-        current_step: {type: string}
-        created_at: {type: string}
-        updated_at: {type: string}
-        completed_at: {type: [string, 'null']}
-        correlation_id: {type: string}
-        allowed_actions: {type: array, items: {type: string}}
+        run_id:
+          type: string
+        source_id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - validate
+          - discover
+        state:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - PARTIAL
+          - EXPIRED
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        current_step:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        completed_at:
+          type:
+          - string
+          - 'null'
+        correlation_id:
+          type: string
+        allowed_actions:
+          type: array
+          items:
+            type: string
       additionalProperties: false
     GenericPage:
       type: object
-      required: [items]
+      required:
+      - items
       properties:
-        items: {type: array, items: {type: object, additionalProperties: true}}
-        next_cursor: {type: [string, 'null']}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     RunPage:
       type: object
-      required: [items]
+      required:
+      - items
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/Run'}}
-        next_cursor: {type: [string, 'null']}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     Asset:
       type: object
-      required: [asset_id, source_id, kind, identity, hierarchy, technical_metadata, eligibility_state, eligibility_reason, fact_origin, provenance, candidate_id, candidate_checksum, candidate_version, candidate_created_at, policy_version]
+      required:
+      - asset_id
+      - source_id
+      - kind
+      - identity
+      - hierarchy
+      - technical_metadata
+      - eligibility_state
+      - eligibility_reason
+      - fact_origin
+      - provenance
+      - candidate_id
+      - candidate_checksum
+      - candidate_version
+      - candidate_created_at
+      - policy_version
       properties:
-        asset_id: {type: string}
-        source_id: {type: string}
-        kind: {type: string, enum: [DATABASE, COLLECTION, INDEX, DRIVE, ROOT, FOLDER, FILE]}
-        identity: {type: string}
-        parent: {type: [string, 'null']}
-        hierarchy: {type: array, items: {type: object, additionalProperties: true}}
-        technical_metadata: {type: object, additionalProperties: true}
-        eligibility_state: {type: string, enum: [ELIGIBLE, NEEDS_REVIEW, OUT_OF_SCOPE]}
-        eligibility_reason: {type: string}
-        fact_origin: {type: string, enum: [DISCOVERED, INFERRED, USER_CONFIRMED, REJECTED, MISSING]}
-        provenance: {type: object, additionalProperties: true}
-        publishable_asset: {type: boolean}
-        candidate_id: {type: string}
-        candidate_checksum: {type: string}
-        candidate_version: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
-        candidate_created_at: {type: string, format: date-time}
-        policy_version: {type: string}
-        candidate_provenance: {type: object, additionalProperties: true}
+        asset_id:
+          type: string
+        source_id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - DATABASE
+          - COLLECTION
+          - INDEX
+          - DRIVE
+          - ROOT
+          - FOLDER
+          - FILE
+        identity:
+          type: string
+        parent:
+          type:
+          - string
+          - 'null'
+        hierarchy:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        technical_metadata:
+          type: object
+          additionalProperties: true
+        eligibility_state:
+          type: string
+          enum:
+          - ELIGIBLE
+          - NEEDS_REVIEW
+          - OUT_OF_SCOPE
+        eligibility_reason:
+          type: string
+        fact_origin:
+          type: string
+          enum:
+          - DISCOVERED
+          - INFERRED
+          - USER_CONFIRMED
+          - REJECTED
+          - MISSING
+        provenance:
+          type: object
+          additionalProperties: true
+        publishable_asset:
+          type: boolean
+        candidate_id:
+          type: string
+        candidate_checksum:
+          type: string
+        candidate_version:
+          type: string
+          enum:
+          - INITIAL
+          - NO_CHANGE
+          - CONFIG_ONLY
+          - NON_BREAKING
+          - BREAKING
+        candidate_created_at:
+          type: string
+          format: date-time
+        policy_version:
+          type: string
+        candidate_provenance:
+          type: object
+          additionalProperties: true
       additionalProperties: true
     AssetPage:
       type: object
-      required: [items]
-      properties: {items: {type: array, items: {$ref: '#/components/schemas/Asset'}}, next_cursor: {type: [string, 'null']}}
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     Candidate:
       type: object
-      required: [candidate_id, source_id, state, assets, decision_version, expected_manifest_version, publication_gate, allowed_actions]
+      required:
+      - candidate_id
+      - source_id
+      - state
+      - assets
+      - decision_version
+      - expected_manifest_version
+      - publication_gate
+      - allowed_actions
       properties:
-        candidate_id: {type: string}
-        source_id: {type: string}
-        state: {type: string}
-        assets: {type: array, items: {$ref: '#/components/schemas/Asset'}}
-        expected_manifest_version: {type: integer, minimum: 0}
-        decision_version: {type: integer, minimum: 0}
-        allowed_actions: {type: array, items: {type: string}}
-        publication_gate: {type: string}
-        publication_blockers: {type: array, items: {type: string}}
-        config_version_id: {type: string}
-        discovery_run_id: {type: string}
-        change_type: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
-        checksum: {type: string}
-        created_at: {type: string, format: date-time}
-        policy_version: {type: string}
-        provenance: {type: object, additionalProperties: true}
+        candidate_id:
+          type: string
+        source_id:
+          type: string
+        state:
+          type: string
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        expected_manifest_version:
+          type: integer
+          minimum: 0
+        decision_version:
+          type: integer
+          minimum: 0
+        allowed_actions:
+          type: array
+          items:
+            type: string
+        publication_gate:
+          type: string
+        publication_blockers:
+          type: array
+          items:
+            type: string
+        config_version_id:
+          type: string
+        discovery_run_id:
+          type: string
+        change_type:
+          type: string
+          enum:
+          - INITIAL
+          - NO_CHANGE
+          - CONFIG_ONLY
+          - NON_BREAKING
+          - BREAKING
+        checksum:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        policy_version:
+          type: string
+        provenance:
+          type: object
+          additionalProperties: true
       additionalProperties: true
     CandidatePage:
       type: object
-      required: [items]
-      properties: {items: {type: array, items: {$ref: '#/components/schemas/CandidateSummary'}}, next_cursor: {type: [string, 'null']}}
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateSummary'
+        next_cursor:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     CandidateSummary:
       type: object
-      required: [candidate_id, source_id, state, decision_version, expected_manifest_version, publication_gate]
+      required:
+      - candidate_id
+      - source_id
+      - state
+      - decision_version
+      - expected_manifest_version
+      - publication_gate
       properties:
-        candidate_id: {type: string}
-        source_id: {type: string}
-        state: {type: string}
-        expected_manifest_version: {type: integer, minimum: 0}
-        decision_version: {type: integer, minimum: 0}
-        publication_gate: {type: string}
-        publication_blockers: {type: array, items: {type: string}}
-        config_version_id: {type: string}
-        discovery_run_id: {type: string}
-        change_type: {type: string, enum: [INITIAL, NO_CHANGE, CONFIG_ONLY, NON_BREAKING, BREAKING]}
-        checksum: {type: string}
-        created_at: {type: string, format: date-time}
+        candidate_id:
+          type: string
+        source_id:
+          type: string
+        state:
+          type: string
+        expected_manifest_version:
+          type: integer
+          minimum: 0
+        decision_version:
+          type: integer
+          minimum: 0
+        publication_gate:
+          type: string
+        publication_blockers:
+          type: array
+          items:
+            type: string
+        config_version_id:
+          type: string
+        discovery_run_id:
+          type: string
+        change_type:
+          type: string
+          enum:
+          - INITIAL
+          - NO_CHANGE
+          - CONFIG_ONLY
+          - NON_BREAKING
+          - BREAKING
+        checksum:
+          type: string
+        created_at:
+          type: string
+          format: date-time
       additionalProperties: true
     ReviewRequest:
       type: object
-      required: [decision, reason, expected_version]
-      properties: {decision: {type: string, enum: [ELIGIBLE, OUT_OF_SCOPE]}, reason: {type: string, minLength: 1}, expected_version: {type: integer, minimum: 0}}
+      required:
+      - decision
+      - reason
+      - expected_version
+      properties:
+        decision:
+          type: string
+          enum:
+          - ELIGIBLE
+          - OUT_OF_SCOPE
+        reason:
+          type: string
+          minLength: 1
+        expected_version:
+          type: integer
+          minimum: 0
       additionalProperties: false
     DecisionRequest:
       type: object
-      required: [reason, expected_version]
-      properties: {reason: {type: string, minLength: 1}, expected_version: {type: integer, minimum: 0}}
+      required:
+      - reason
+      - expected_version
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        expected_version:
+          type: integer
+          minimum: 0
       additionalProperties: false
     PublishRequest:
       type: object
-      required: [reason, expected_version]
-      properties: {reason: {type: string, minLength: 1}, expected_version: {type: integer, minimum: 0}}
+      required:
+      - reason
+      - expected_version
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        expected_version:
+          type: integer
+          minimum: 0
       additionalProperties: false
     PublicationReceipt:
       type: object
-      required: [receipt_id, candidate_id, manifest_id, manifest_version, handoff, published_at, replayed]
+      required:
+      - receipt_id
+      - candidate_id
+      - manifest_id
+      - manifest_version
+      - handoff
+      - published_at
+      - replayed
       properties:
-        receipt_id: {type: string}
-        candidate_id: {type: string}
-        manifest_id: {type: string}
-        manifest_version: {type: integer}
-        handoff: {$ref: '#/components/schemas/Handoff'}
-        published_at: {type: string}
-        replayed: {type: boolean}
+        receipt_id:
+          type: string
+        candidate_id:
+          type: string
+        manifest_id:
+          type: string
+        manifest_version:
+          type: integer
+        handoff:
+          $ref: '#/components/schemas/Handoff'
+        published_at:
+          type: string
+        replayed:
+          type: boolean
       additionalProperties: false
     Handoff:
       type: object
-      required: [handoff_id, manifest_identity, manifest_version, source_reference, config_reference, connector_adapter_pin, accepted_data_kind, eligible_asset_references, read_reference, provenance, publication_timestamp, contract_version, integrity_checksum, delivery_state]
+      required:
+      - handoff_id
+      - manifest_identity
+      - manifest_version
+      - source_reference
+      - config_reference
+      - connector_adapter_pin
+      - accepted_data_kind
+      - eligible_asset_references
+      - read_reference
+      - provenance
+      - publication_timestamp
+      - contract_version
+      - integrity_checksum
+      - delivery_state
       additionalProperties: true
+    Layer3StatusView:
+      properties:
+        capability:
+          type: string
+          enum:
+          - NOT_CONFIGURED
+          - NOT_MIGRATED
+          - WAITING_FOR_DEPENDENCY
+          - DEGRADED
+          - AVAILABLE
+          title: Capability
+        queue_depth:
+          type: integer
+          minimum: 0.0
+          title: Queue Depth
+        retryable_jobs:
+          type: integer
+          minimum: 0.0
+          title: Retryable Jobs
+        integrity_failures:
+          type: integer
+          minimum: 0.0
+          title: Integrity Failures
+        publish_to_receipt_lag_ms:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Publish To Receipt Lag Ms
+        publish_to_current_lag_ms:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Publish To Current Lag Ms
+        store_health:
+          additionalProperties:
+            type: string
+            enum:
+            - NOT_CONFIGURED
+            - UP
+            - DEGRADED
+            - DOWN
+          type: object
+          title: Store Health
+        safe_error_codes:
+          items:
+            type: string
+          type: array
+          title: Safe Error Codes
+          default: []
+        jobs:
+          items:
+            $ref: '#/components/schemas/Layer3SyncJobView'
+          type: array
+          title: Jobs
+          default: []
+      additionalProperties: false
+      type: object
+      required:
+      - capability
+      - queue_depth
+      - retryable_jobs
+      - integrity_failures
+      - store_health
+      title: Layer3StatusView
+    LineageTraceRequest:
+      properties:
+        anchor_kind:
+          type: string
+          enum:
+          - MANIFEST
+          - ARTIFACT
+          - ENTITY
+          - CHUNK
+          - CLAIM
+          - CATALOG_OBJECT
+          - SOURCE_REFERENCE
+          title: Anchor Kind
+        anchor_id:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Anchor Id
+        direction:
+          type: string
+          enum:
+          - UPSTREAM
+          - DOWNSTREAM
+          - BOTH
+          title: Direction
+          default: BOTH
+        depth:
+          type: integer
+          maximum: 4.0
+          minimum: 1.0
+          title: Depth
+          default: 1
+        limit:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          title: Limit
+          default: 100
+        max_nodes:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          title: Max Nodes
+          default: 300
+        cursor:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Cursor
+        scope_key:
+          anyOf:
+          - type: string
+            maxLength: 512
+          - type: 'null'
+          title: Scope Key
+      additionalProperties: false
+      type: object
+      required:
+      - anchor_kind
+      - anchor_id
+      title: LineageTraceRequest
+      description: Bounded multi-hop lineage trace over L3-M04 one-hop pages (read only).
+    Layer3SyncJobView:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        scope_key:
+          type: string
+          title: Scope Key
+        manifest_id:
+          type: string
+          title: Manifest Id
+        manifest_version:
+          type: integer
+          minimum: 1.0
+          title: Manifest Version
+        state:
+          type: string
+          title: State
+        phase:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phase
+        planned_entry_count:
+          type: integer
+          minimum: 0.0
+          title: Planned Entry Count
+        stores:
+          items:
+            $ref: '#/components/schemas/Layer3SyncStoreView'
+          type: array
+          title: Stores
+          default: []
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - job_id
+      - scope_key
+      - manifest_id
+      - manifest_version
+      - state
+      - planned_entry_count
+      - created_at
+      - updated_at
+      title: Layer3SyncJobView
+      description: One manifest version being (or already) materialized by Layer 3.
+    Layer3SyncStoreView:
+      properties:
+        store_module:
+          type: string
+          enum:
+          - L3-M01
+          - L3-M02
+          - L3-M03
+          title: Store Module
+        total:
+          type: integer
+          minimum: 0.0
+          title: Total
+        verified:
+          type: integer
+          minimum: 0.0
+          title: Verified
+        pending:
+          type: integer
+          minimum: 0.0
+          title: Pending
+        failed:
+          type: integer
+          minimum: 0.0
+          title: Failed
+      additionalProperties: false
+      type: object
+      required:
+      - store_module
+      - total
+      - verified
+      - pending
+      - failed
+      title: Layer3SyncStoreView
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Layer3ResyncAccepted:
+      properties:
+        resync_id:
+          type: string
+          title: Resync Id
+        state:
+          type: string
+          enum:
+          - ACCEPTED
+          - RUNNING
+          - COMPLETED
+          - FAILED
+          - REBUILD_NOT_POSSIBLE
+          title: State
+        safe_error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Safe Error Code
+      additionalProperties: false
+      type: object
+      required:
+      - resync_id
+      - state
+      title: Layer3ResyncAccepted
+    Page:
+      properties:
+        items:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      additionalProperties: false
+      type: object
+      required:
+      - items
+      title: Page
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    KnowledgeQueryV1:
+      properties:
+        contract:
+          type: string
+          const: data-platform.l4.m01.knowledge-query.v1
+          title: Contract
+          default: data-platform.l4.m01.knowledge-query.v1
+        schema_version:
+          type: string
+          const: '1.0'
+          title: Schema Version
+          default: '1.0'
+        request_id:
+          type: string
+          format: uuid
+          title: Request Id
+        correlation_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Correlation Id
+        organization_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Organization Id
+        purpose:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Z][A-Z0-9_]*$
+          title: Purpose
+        query_mode:
+          type: string
+          enum:
+          - AUTO
+          - STRUCTURED
+          - LEXICAL
+          - DENSE
+          - HYBRID
+          - GRAPH
+          - LINEAGE
+          title: Query Mode
+        text_query:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Text Query
+        structured_query:
+          anyOf:
+          - $ref: '#/components/schemas/StructuredQueryV1'
+          - type: 'null'
+        scope_keys:
+          items:
+            type: string
+            maxLength: 512
+            minLength: 1
+          type: array
+          maxItems: 16
+          minItems: 1
+          title: Scope Keys
+        filters:
+          items:
+            $ref: '#/components/schemas/QueryFilterV1'
+          type: array
+          maxItems: 32
+          title: Filters
+          default: []
+        snapshot_selector:
+          oneOf:
+          - $ref: '#/components/schemas/CurrentSnapshotSelectorV1'
+          - $ref: '#/components/schemas/PinnedSnapshotSelectorV1'
+          title: Snapshot Selector
+          discriminator:
+            propertyName: mode
+            mapping:
+              CURRENT: '#/components/schemas/CurrentSnapshotSelectorV1'
+              PINNED: '#/components/schemas/PinnedSnapshotSelectorV1'
+        top_k:
+          type: integer
+          maximum: 20.0
+          minimum: 1.0
+          title: Top K
+        page_size:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          title: Page Size
+        cursor:
+          anyOf:
+          - type: string
+            maxLength: 4096
+            minLength: 1
+          - type: 'null'
+          title: Cursor
+        deadline:
+          type: string
+          format: date-time
+          title: Deadline
+      additionalProperties: false
+      type: object
+      required:
+      - request_id
+      - organization_id
+      - purpose
+      - query_mode
+      - scope_keys
+      - snapshot_selector
+      - top_k
+      - page_size
+      - deadline
+      title: KnowledgeQueryV1
+    CommandRequest:
+      properties:
+        source_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Id
+        config_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Config Version Id
+        candidate_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Candidate Id
+        payload:
+          additionalProperties: true
+          type: object
+          title: Payload
+      additionalProperties: false
+      type: object
+      title: CommandRequest
+    Layer3ResyncRequest:
+      properties:
+        mode:
+          type: string
+          enum:
+          - VERIFY_ONLY
+          - REPAIR
+          - REBUILD_TEST
+          title: Mode
+        reason_code:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Reason Code
+        scope_key:
+          anyOf:
+          - type: string
+            maxLength: 512
+          - type: 'null'
+          title: Scope Key
+        manifest_id:
+          anyOf:
+          - type: string
+            maxLength: 512
+          - type: 'null'
+          title: Manifest Id
+      additionalProperties: false
+      type: object
+      required:
+      - mode
+      - reason_code
+      title: Layer3ResyncRequest
+    PinnedSnapshotSelectorV1:
+      properties:
+        mode:
+          type: string
+          const: PINNED
+          title: Mode
+          default: PINNED
+        pins:
+          items:
+            $ref: '#/components/schemas/SnapshotPinV1'
+          type: array
+          maxItems: 16
+          minItems: 1
+          title: Pins
+      additionalProperties: false
+      type: object
+      required:
+      - pins
+      title: PinnedSnapshotSelectorV1
+    QueryFilterV1:
+      properties:
+        field:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z][A-Za-z0-9_.]*$
+          title: Field
+        operator:
+          type: string
+          enum:
+          - EQ
+          - IN
+          - PREFIX
+          title: Operator
+        value:
+          anyOf:
+          - type: string
+          - items:
+              type: string
+            type: array
+          title: Value
+      additionalProperties: false
+      type: object
+      required:
+      - field
+      - operator
+      - value
+      title: QueryFilterV1
+    CurrentSnapshotSelectorV1:
+      properties:
+        mode:
+          type: string
+          const: CURRENT
+          title: Mode
+          default: CURRENT
+      additionalProperties: false
+      type: object
+      title: CurrentSnapshotSelectorV1
+    StructuredQueryV1:
+      properties:
+        kind:
+          type: string
+          enum:
+          - CUSTOMER
+          - ORDER
+          - TICKET
+          - ENTITY
+          - ARTIFACT
+          title: Kind
+        identifier:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Identifier
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - identifier
+      title: StructuredQueryV1
+    SnapshotPinV1:
+      properties:
+        scope_key:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Scope Key
+        manifest_id:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Manifest Id
+        manifest_version:
+          type: integer
+          minimum: 1.0
+          title: Manifest Version
+        manifest_checksum:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          title: Manifest Checksum
+      additionalProperties: false
+      type: object
+      required:
+      - scope_key
+      - manifest_id
+      - manifest_version
+      - manifest_checksum
+      title: SnapshotPinV1

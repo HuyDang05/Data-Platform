@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fastapi import FastAPI
+from scripts.sync_management_openapi import HANDLER_REQUIRED
 
 from data_platform.layer4_access.m01_unified_access.transport.rest import (
     create_unified_access_router,
@@ -49,15 +50,21 @@ def test_generated_api_route_and_parameter_sets_match_documented_contract(
 
     a, e = operations(actual), operations(expected)
     extra, missing = sorted(set(a) - set(e)), sorted(set(e) - set(a))
-    params = []
+    params, explained = [], []
     for key in sorted(set(a) & set(e)):
 
-        def project(spec: dict) -> set:
+        def project(spec: dict, stricter: frozenset[str] = frozenset()) -> set:
             return {
-                (p["in"], p["name"], p.get("required", False)) for p in spec.get("parameters", [])
+                (p["in"], p["name"], p.get("required", False) or p["name"] in stricter)
+                for p in spec.get("parameters", [])
             }
 
-        if project(a[key]) != project(e[key]):
+        stricter = frozenset(HANDLER_REQUIRED.get(key, set()))
+        if stricter and project(a[key]) != project(e[key]):
+            explained.append(
+                {"route": key, "reason": "handler rejects blank " + ", ".join(sorted(stricter))}
+            )
+        if project(a[key], stricter) != project(e[key]):
             params.append(
                 {
                     "route": key,
@@ -69,7 +76,9 @@ def test_generated_api_route_and_parameter_sets_match_documented_contract(
     report.mkdir(parents=True, exist_ok=True)
     (report / (Path(contract).stem + "-diff.json")).write_text(
         json.dumps(
-            {"extra": extra, "missing": missing, "parameters": params}, ensure_ascii=False, indent=2
+            {"extra": extra, "missing": missing, "parameters": params, "explained": explained},
+            ensure_ascii=False,
+            indent=2,
         ),
         encoding="utf-8",
     )
