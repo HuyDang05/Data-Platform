@@ -10,19 +10,18 @@ from tests.reporting.catalog import write_csv
 
 def combine(output: Path) -> dict | None:
     sources = []
-    # ``.coverage`` is the pytest process; ``.coverage.<host>.<pid>.<n>`` are API/worker/beat
-    # children started by the system fixtures (tests/support/child_coverage.py).
+    # ``.coverage`` is the pytest process, into which pytest-cov already merged the
+    # ``.coverage.<host>.<pid>.<n>`` files of the API/worker/beat children started by the system
+    # fixtures (tests/support/child_coverage.py); unmerged leftovers are combined here too.
     paths = [
         *(output / "coverage").glob("*/.coverage"),
         *(output / "coverage").glob("*/.coverage.*"),
     ]
-    child_files = 0
     for path in paths:
         data = CoverageData(basename=str(path))
         data.read()
         if data.measured_files():
             sources.append(path)
-            child_files += path.name != ".coverage"
     if not sources:
         return None
     destination = output / "coverage" / "combined"
@@ -68,5 +67,4 @@ def combine(output: Path) -> dict | None:
         line_rate=totals["covered_lines"] / totals["num_statements"],
         branch_rate=totals["covered_branches"] / totals["num_branches"],
         combined_percent=totals["percent_covered"],
-        child_process_data_files=child_files,
     )
