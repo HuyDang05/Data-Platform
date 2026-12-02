@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Checksummed gold data must keep identical bytes on every platform (tests/data/MANIFEST.json)
+tests/data/*.json -text

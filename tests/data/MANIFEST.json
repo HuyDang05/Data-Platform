@@ -10,7 +10,7 @@
     {
       "id": "DS-03-v2",
       "path": "tests/data/entity-resolution-gold-v2.json",
-      "sha256": null,
+      "sha256": "c2289d3ead5fb0af3f00fa5cace55e5632322bc2bfe28c2407f5ce5d5a4d1051",
       "required": false
     },
     {
