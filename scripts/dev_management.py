@@ -227,6 +227,11 @@ def _wait_ready(url: str, attempts: int = 120) -> None:
             with urllib.request.urlopen(url, timeout=3) as response:  # noqa: S310 - local URL
                 if response.status < 500:
                     return
+        except urllib.error.HTTPError as error:
+            # The API answers (e.g. 401 once sign-in is required): it is up.
+            if error.code < 500:
+                return
+            time.sleep(0.5)
         except (urllib.error.URLError, TimeoutError):
             time.sleep(0.5)
     raise RuntimeError(f"management API did not become ready: {url}")
@@ -575,7 +580,8 @@ def run(*, keep_quick_edit: bool = False) -> None:
     ]
     try:
         print("[startup 3/3] Waiting for API before starting frontend...", flush=True)
-        _wait_ready("http://127.0.0.1:8000/api/management/v1/connectors")
+        # Public in every identity mode (no session needed), unlike the other management routes.
+        _wait_ready("http://127.0.0.1:8000/api/management/v1/auth/config")
         # Vite keeps its interactive console; only backend output is persisted.
         managed.append(
             _launch(frontend_command, FRONTEND, environment, process_group_flags, tee=False)
