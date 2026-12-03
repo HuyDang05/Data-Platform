@@ -1,6 +1,6 @@
 # Fresh end-to-end run (reset and redo)
 
-Updated 2026-11-29. Use this to wipe every run of the development system and redo the whole flow
+Updated 2026-12-03. Use this to wipe every run of the development system and redo the whole flow
 (Layer 1 → Layer 4) from empty stores, e.g. before recording the thesis demo. Source data in MongoDB
 Atlas and Google Drive is never touched.
 
@@ -12,7 +12,7 @@ Atlas and Google Drive is never touched.
 | --- | --- |
 | PostgreSQL schemas `platform_core`, `layer1_integration`, `layer2_processing`, `layer3_catalog`, `layer3_curated`, `layer3_vector` (every table) | Alembic version tables (schemas stay at head, no migration re-runs) |
 | Neo4j graph of L3-M03 (all nodes, batched) | Graph migration ledger `L3M03Migration`, constraints and indexes |
-| Redis (Celery queues and results) | `.runtime/models` (pinned `bge-m3`, ~2 GB) and `.runtime/uv-cache` |
+| Redis (Celery queues and results) | `.runtime/models` (pinned `bge-m3`, ~2 GB), `.runtime/uv-cache` and `.runtime/management` (console accounts, role permissions, session key) |
 | `.runtime/*` (Layer 2 content store, M03 public artifacts, L5 derived cache, logs, handoff) | `.secrets/` (keys, passwords, vault key) |
 | Source credentials under `<credential_store_root>/source-credentials` | `config/` files, `.env` |
 
@@ -41,6 +41,8 @@ write into the tables right after the truncate).
    It must end with `verification=CLEAN`.
 4. Start again: `uv run python scripts/dev_management.py`. Wait for "Management runtime ready" and
    for the first cache warm-up; `/monitoring/health` must show Migration `compatible`.
+   The console opens on the sign-in page; the accounts survive the reset (sign in as `admin`, or
+   with the account of the role that owns each step).
    The API needs about 30 s to compose Layers 1–4 before "Waiting for API" ends. The launcher
    turns off Windows QuickEdit for its window and never lets the console block a child, so a
    mouse click in the window can no longer freeze the runtime (complete output is always in

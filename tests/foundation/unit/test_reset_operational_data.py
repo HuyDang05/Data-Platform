@@ -30,16 +30,21 @@ def test_runtime_clear_keeps_the_model_cache(tmp_path: Path) -> None:
     runtime = tmp_path / ".runtime"
     (runtime / "models" / "bge-m3").mkdir(parents=True)
     (runtime / "models" / "bge-m3" / "weights.bin").write_bytes(b"w" * 10)
+    (runtime / "management").mkdir()
+    account_file = runtime / "management" / "access-control.json"
+    account_file.write_text("{}")
     (runtime / "layer2" / "m03-public").mkdir(parents=True)
     (runtime / "layer2" / "m03-public" / "doc.json").write_text("{}")
     (runtime / "logs").mkdir()
     (runtime / "logs" / "api.log").write_text("x")
 
     assert "models" in PRESERVED_RUNTIME
+    assert "management" in PRESERVED_RUNTIME  # console accounts survive a reset
     assert _inventory(runtime, PRESERVED_RUNTIME).files == 2
     _clear_directory(tmp_path, runtime, PRESERVED_RUNTIME)
 
     assert (runtime / "models" / "bge-m3" / "weights.bin").exists()
+    assert account_file.read_text() == "{}"
     assert not (runtime / "layer2").exists() and not (runtime / "logs").exists()
     assert _inventory(runtime, PRESERVED_RUNTIME).files == 0
 

@@ -6,7 +6,8 @@ knowledge graph (Neo4j, L3-M03) and the local Layer 2 content store under ``.run
 
 Kept on purpose: Alembic version tables and the graph migration ledger (``L3M03Migration``), so
 schemas stay at head and no migration has to re-run; ``.runtime/models`` (the pinned M07 dense
-model, ~2 GB, which must not be re-downloaded) and ``.runtime/uv-cache``. Source data in MongoDB /
+model, ~2 GB, which must not be re-downloaded), ``.runtime/uv-cache`` and ``.runtime/management``
+(console accounts, role permissions and the session key: configuration, not run data). Source data in MongoDB /
 Google Drive is never touched. Stop the Management API and workers before ``--apply``.
 """
 
@@ -40,8 +41,9 @@ MIGRATION_TABLES = {
     ("layer3_curated", "alembic_version_l3_m01"),
     ("layer3_vector", "alembic_version_l3_m02"),
 }
-#: ``.runtime`` children that are caches, not run data.
-PRESERVED_RUNTIME = frozenset({"models", "uv-cache"})
+#: ``.runtime`` children that are caches or configuration, not run data (``management`` holds the
+#: console accounts and role permissions; deleting it would lock everyone out of the console).
+PRESERVED_RUNTIME = frozenset({"management", "models", "uv-cache"})
 #: Graph label kept so the forward-only graph migrations stay applied.
 GRAPH_LEDGER_LABEL = "L3M03Migration"
 GRAPH_BATCH = 5000
