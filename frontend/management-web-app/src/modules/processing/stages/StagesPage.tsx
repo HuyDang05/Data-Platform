@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Modal} from 'antd';
 import {useState, type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError} from '../../../shared/api';
+import {apiRequest, isApiError} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
@@ -40,7 +40,7 @@ export function StagesPage() {
   const progress = {m05: useQuery(stageQueries.progress(session, 'm05')), m06: useQuery(stageQueries.progress(session, 'm06')), m07: useQuery(stageQueries.progress(session, 'm07'))};
   // Backend reason messages are Vietnamese; the console shows English labels derived from the code.
   const reasons: Record<string, string> = {};
-  const canControl = can(COMMAND_ROLES.runControl);
+  const canControl = can('runControl');
 
   const snapshots: StageSnapshot[] = [];
   for (const meta of STAGES) {
@@ -65,7 +65,7 @@ export function StagesPage() {
   const dense = Boolean(tab === 'm07' && data?.profiles?.dense?.ready);
   const okSelection = chosen.length >= need;
   const primaryOff = !canControl || locked || busy || !okSelection || snap.state === 'OFF';
-  const hint = locked ? meta.lock : !okSelection ? (tab === 'm05' ? `Select at least ${need} ready sources to start (selected ${chosen.length}).` : 'Select at least 1 ready run.') : !canControl ? 'Requires OPERATOR role.' : '';
+  const hint = locked ? meta.lock : !okSelection ? (tab === 'm05' ? `Select at least ${need} ready sources to start (selected ${chosen.length}).` : 'Select at least 1 ready run.') : !canControl ? 'Locked for your role by the platform administrator.' : '';
   const label = busy ? `Running… ${Math.round(snap.percent)}%` : rerun ? `Rerun ${meta.actionLabel}` : tab === 'm05' ? `Start entity resolution (${chosen.length} ${chosen.length === 1 ? 'source' : 'sources'})` : `Start ${meta.actionLabel}`;
   const all = [...Object.values(readiness), ...Object.values(progress)];
   const updatedAt = Math.max(...all.map(query => query.dataUpdatedAt));

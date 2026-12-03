@@ -2,7 +2,6 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useState, type KeyboardEvent} from 'react';
 import {Link} from 'react-router-dom';
 import {isApiError} from '../../../shared/api';
-import {COMMAND_ROLES} from '../../../shared/api/session';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
@@ -77,8 +76,8 @@ export function ReviewPage() {
   const pair = m05 ? pairs.find(entry => entry.review_requirement_id === curId) : undefined;
   const item = m05 ? undefined : items.find(entry => entry.requirement_id === curId);
   const detailQuery = useQuery({...reviewQueries.detail(session, item?.requirement_id ?? ''), enabled: Boolean(item)});
-  const allowed = can(COMMAND_ROLES.m05ReviewDecision) || can(COMMAND_ROLES.m08ReviewDecision);
-  const canDecide = can(m05 ? COMMAND_ROLES.m05ReviewDecision : COMMAND_ROLES.m08ReviewDecision);
+  const allowed = can('m05ReviewDecision') || can('m08ReviewDecision');
+  const canDecide = can(m05 ? 'm05ReviewDecision' : 'm08ReviewDecision');
   const decided = m05 ? Boolean(pair && !isPending(pair)) : Boolean(item && !itemOpen(item));
   const approveOff = Boolean(pair && isMerge(pair));
   const openCount = (itemsQuery.data ?? countsQuery.data)?.counts.OPEN ?? 0;
@@ -185,7 +184,7 @@ export function ReviewPage() {
                 {curId && decided ? (
                   <>
                     <StatusChip status={m05 ? (pair?.status ?? 'DECIDED') : (item?.action === 'APPROVE' ? 'APPROVED' : 'REJECTED')} />
-                    {!m05 && item?.effect_state === 'FAILED' ? <button type="button" className="dp-btn dp-btn--sm" disabled={reconcile.isPending || !can(COMMAND_ROLES.m08ReviewReconcile)} onClick={() => reconcile.mutate()}><Icon name="refresh" size={13} />Reconcile</button> : null}
+                    {!m05 && item?.effect_state === 'FAILED' ? <button type="button" className="dp-btn dp-btn--sm" disabled={reconcile.isPending || !can('m08ReviewReconcile')} onClick={() => reconcile.mutate()}><Icon name="refresh" size={13} />Reconcile</button> : null}
                     <button type="button" className="dp-btn dp-btn--sm" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)}><Icon name={noteOpen ? 'chevDown' : 'chevRight'} size={12} />Decision details</button>
                   </>
                 ) : null}

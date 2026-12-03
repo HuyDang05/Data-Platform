@@ -3,7 +3,6 @@ import {Modal} from 'antd';
 import {useState, type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {isApiError} from '../../../shared/api';
-import {COMMAND_ROLES} from '../../../shared/api/session';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon} from '../../../shared/ui/Icon';
 import {fmt, publishReadiness, startPublish, type Unpublished} from './review.model';
@@ -25,7 +24,7 @@ export function PublishPanel({decided, total, unpublished}: {decided: number; to
   const runnable = runs.filter(item => item.ready);
   const running = items.find(item => item.progress?.state === 'RUNNING' || item.blocking_reason === 'QUALITY_STARTED');
   const lastError = runs.find(item => item.progress?.state === 'FAILED')?.progress?.error;
-  const blocked = !can(COMMAND_ROLES.stageStart) ? 'Requires OPERATOR role to run quality review.'
+  const blocked = !can('stageStart') ? 'Running the quality review is locked for your role.'
     : applying > 0 ? 'Wait until decisions are applied to semantic enrichment.'
       : readiness.data && ready > 0 && runnable.length === 0 ? `Run not ready${runs[0]?.blocking_reason ? ` (${runs[0].blocking_reason})` : ''}.`
         : '';

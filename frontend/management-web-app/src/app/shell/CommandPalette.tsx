@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {useNavigate} from 'react-router-dom';
+import {useSession} from '../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../shared/ui/Icon';
 import {NAV_ITEMS, shortId} from './navigation';
 
@@ -35,6 +36,7 @@ function idRows(raw: string): PaletteRow[] {
 
 export function CommandPalette({onClose}: {onClose: () => void}) {
   const navigate = useNavigate();
+  const {canView, isAdmin} = useSession();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
@@ -45,9 +47,11 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
     if (UUID.test(text)) return [{title: 'Go to ID', rows: idRows(text)}];
     const needle = text.toLowerCase();
     const matches = (row: PaletteRow) => !needle || `${row.name} ${row.description}`.toLowerCase().includes(needle);
-    const pages: PaletteRow[] = NAV_ITEMS.map(item => ({id: `page:${item.key}`, name: item.label, description: item.path, icon: item.icon, to: item.path}));
+    const pages: PaletteRow[] = NAV_ITEMS
+      .filter(item => (item.adminOnly ? isAdmin : canView(item.key)))
+      .map(item => ({id: `page:${item.key}`, name: item.label, description: item.path, icon: item.icon, to: item.path}));
     return [{title: 'Pages', rows: pages.filter(matches)}, {title: 'Actions', rows: ACTIONS.filter(matches)}].filter(group => group.rows.length > 0);
-  }, [query]);
+  }, [query, canView, isAdmin]);
   const rows = groups.flatMap(group => group.rows);
 
   const open = (row: PaletteRow | undefined) => {

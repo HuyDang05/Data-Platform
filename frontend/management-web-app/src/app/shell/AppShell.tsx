@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {roleName} from '../../shared/labels/platformLabels';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
+import {LOCKED_HINT} from '../../shared/api/access';
 import {useSession} from '../../shared/api/SessionProvider';
 import {useTheme} from '../../shared/theme/ThemeProvider';
 import {Icon} from '../../shared/ui/Icon';
@@ -54,11 +55,11 @@ function initials(principal: string) {
   return (letters.slice(0, 2) || '??').toUpperCase();
 }
 
-type Overlay = 'none' | 'status' | 'palette' | 'notif';
+type Overlay = 'none' | 'status' | 'palette' | 'notif' | 'account';
 
 export function AppShell() {
   const location = useLocation();
-  const {session} = useSession();
+  const {session, access, canView, isAdmin, signOut} = useSession();
   const {resolved, toggle} = useTheme();
   const shell = useShellData();
   const {read, markAll} = useReadNotifications();
@@ -71,6 +72,12 @@ export function AppShell() {
   const context = routeContext(location.pathname);
   const unread = shell.notifications.filter(item => !read[item.id]).length;
   const level = LEVEL[shell.level];
+  const locked = (item: NavItem) => (item.adminOnly ? !isAdmin : !canView(item.key));
+  const visibleGroups = NAV_GROUPS
+    .map(group => ({...group, items: group.items.filter(item => !item.adminOnly || isAdmin)}))
+    .filter(group => group.items.length > 0);
+  const screenLocked = context.item !== undefined && locked(context.item);
+  const accountName = access?.display_name ?? session.principalId;
 
   // Close overlays when the route changes (state adjusted during render, not in an effect).
   const [shownPath, setShownPath] = useState(location.pathname);
@@ -81,6 +88,11 @@ export function AppShell() {
   }
 
   const navigate = useNavigate();
+  const doSignOut = async () => {
+    setOverlay('none');
+    await signOut();
+    void navigate('/login', {replace: true});
+  };
   useEffect(() => {
     let gArmedUntil = 0;
     const onKey = (event: KeyboardEvent) => {
@@ -144,7 +156,7 @@ export function AppShell() {
           </Link>
         </div>
         <nav className="dp-nav" aria-label="Menu">
-          {NAV_GROUPS.map((group, index) => (
+          {visibleGroups.map((group, index) => (
             <div className="dp-nav__group" key={group.title}>
               {!collapsed ? <div className="dp-nav__head"><span>{group.title}</span></div> : null}
               {collapsed && index > 0 ? <div className="dp-nav__rule" /> : null}
@@ -153,6 +165,7 @@ export function AppShell() {
                   key={item.key}
                   item={item}
                   active={context.item?.key === item.key}
+                  locked={locked(item)}
                   collapsed={collapsed}
                   badge={item.badge ? shell.badges[item.badge] : undefined}
                   onEnter={showTip}
@@ -247,13 +260,38 @@ export function AppShell() {
               <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={18} />
             </button>
             <div className="dp-divider" />
-            <Link className="dp-account dp-focus" to="/settings" aria-label={`Account ${session.principalId}`}>
-              <span className="dp-avatar">{initials(session.principalId)}</span>
-              <span className="dp-account__text">
-                <strong>{session.principalId}</strong>
-                <span className="dp-role-chip" title={session.roles.map(roleName).join(', ')}>{roleName(session.roles[0] ?? '')}{session.roles.length > 1 ? ` +${session.roles.length - 1}` : ''}</span>
-              </span>
-            </Link>
+            {access ? (
+              <div style={{position: 'relative'}}>
+                <button type="button" className="dp-account dp-focus" aria-haspopup="menu" aria-expanded={overlay === 'account'} aria-label={`Account ${access.username}`} onClick={() => setOverlay(current => (current === 'account' ? 'none' : 'account'))}>
+                  <span className="dp-avatar">{initials(accountName)}</span>
+                  <span className="dp-account__text">
+                    <strong>{accountName}</strong>
+                    <span className="dp-role-chip">{roleName(access.role)}</span>
+                  </span>
+                  <Icon name="chevDown" size={12} />
+                </button>
+                {overlay === 'account' ? (
+                  <div className="dp-popover dp-account-menu" role="menu" aria-label="Account">
+                    <div className="dp-account-menu__head">
+                      <strong>{accountName}</strong>
+                      <span className="dp-account-menu__sub">{access.username} · {roleName(access.role)}</span>
+                      <span className="dp-account-menu__sub">{access.organization_id}</span>
+                    </div>
+                    <Link role="menuitem" className="dp-account-menu__item" to="/settings" onClick={() => setOverlay('none')}><Icon name="sliders" size={14} />Settings</Link>
+                    {isAdmin ? <Link role="menuitem" className="dp-account-menu__item" to="/administration/access-control" onClick={() => setOverlay('none')}><Icon name="user" size={14} />Access Control</Link> : null}
+                    <button type="button" role="menuitem" className="dp-account-menu__item is-danger" onClick={() => { void doSignOut(); }}><Icon name="arrow" size={14} />Sign out</button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <Link className="dp-account dp-focus" to="/settings" aria-label={`Account ${session.principalId}`}>
+                <span className="dp-avatar">{initials(session.principalId)}</span>
+                <span className="dp-account__text">
+                  <strong>{session.principalId}</strong>
+                  <span className="dp-role-chip" title={session.roles.map(roleName).join(', ')}>{roleName(session.roles[0] ?? '')}{session.roles.length > 1 ? ` +${session.roles.length - 1}` : ''}</span>
+                </span>
+              </Link>
+            )}
           </div>
         </header>
         <main className="dp-content" id="main-content">
@@ -265,14 +303,14 @@ export function AppShell() {
                 {shell.healthError.correlationId ? <code>{shell.healthError.correlationId}</code> : null}
               </div>
             ) : null}
-            <Outlet />
+            {screenLocked && context.item ? <FeatureLocked label={context.item.label} /> : <Outlet />}
           </div>
         </main>
       </div>
 
       {collapsed && tip ? <div className="dp-tooltip" role="tooltip" style={{left: 72, top: tip.top}}>{tip.label}</div> : null}
       {drawerMode && drawerOpen ? <div className="dp-backdrop" onClick={() => setDrawerOpen(false)} /> : null}
-      {overlay === 'status' ? <div className="dp-click-catcher" onClick={() => setOverlay('none')} /> : null}
+      {overlay === 'status' || overlay === 'account' ? <div className="dp-click-catcher" onClick={() => setOverlay('none')} /> : null}
       {overlay === 'palette' ? <CommandPalette onClose={() => setOverlay('none')} /> : null}
       {overlay === 'notif' ? (
         <NotificationCenter
@@ -287,16 +325,47 @@ export function AppShell() {
   );
 }
 
+function FeatureLocked({label}: {label: string}) {
+  return (
+    <section className="dp-locked" role="alert" aria-labelledby="dp-locked-title">
+      <span className="dp-locked__icon" aria-hidden="true"><Icon name="lock" size={22} /></span>
+      <h1 id="dp-locked-title">{label} is locked</h1>
+      <p>The platform administrator has not granted this screen to your role. Ask an administrator if you need access.</p>
+      <Link className="dp-btn" to="/">Back to Overview</Link>
+    </section>
+  );
+}
+
 interface SidebarItemProps {
   item: NavItem;
   active: boolean;
+  locked?: boolean;
   collapsed: boolean;
   badge?: NavBadge;
   onEnter: (event: {currentTarget: HTMLElement}, label: string) => void;
   onLeave: () => void;
 }
 
-function SidebarItem({item, active, collapsed, badge, onEnter, onLeave}: SidebarItemProps) {
+function SidebarItem({item, active, locked = false, collapsed, badge, onEnter, onLeave}: SidebarItemProps) {
+  if (locked) {
+    return (
+      <span
+        className="dp-nav__item dp-nav__item--locked"
+        role="link"
+        aria-disabled="true"
+        aria-label={`${item.label} (locked)`}
+        title={LOCKED_HINT}
+        tabIndex={0}
+        onMouseEnter={event => onEnter(event, `${item.label} — locked`)}
+        onMouseLeave={onLeave}
+        onFocus={event => onEnter(event, `${item.label} — locked`)}
+        onBlur={onLeave}
+      >
+        <Icon name={item.icon} />
+        {!collapsed ? <><span className="dp-nav__label">{item.label}</span><Icon name="lock" size={13} className="dp-nav__lock" /></> : null}
+      </span>
+    );
+  }
   return (
     // Active state comes from routeContext (detail routes map to their parent item).
     <Link

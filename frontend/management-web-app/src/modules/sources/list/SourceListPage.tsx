@@ -1,7 +1,7 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {ConnectorLogo} from '../../../shared/ui/connectors/ConnectorLogo';
 import type {IconName} from '../../../shared/ui/Icon';
@@ -72,7 +72,7 @@ export function SourceListPage() {
   const loading = sources.isPending;
   const failed = sources.isError;
   const empty = sources.isSuccess && items.length === 0;
-  const canRun = can(COMMAND_ROLES.sourceRun);
+  const canRun = can('sourceRun');
   const paged = usePaged(visible, 20, JSON.stringify(filters));
 
   const copy = async (id: string) => {

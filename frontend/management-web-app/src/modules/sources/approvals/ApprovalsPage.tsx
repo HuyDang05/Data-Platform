@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Modal} from 'antd';
 import {useState, type ReactNode} from 'react';
 import {Link, useNavigate, useParams} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
@@ -85,7 +85,7 @@ export function ApprovalsPage() {
               <button type="button" className="dp-btn" onClick={() => void detail.refetch()}>Retry</button>
             </div>
           ) : null}
-          {candidateId && detail.data ? <CandidateDetailView key={detail.data.candidate_id} candidate={detail.data} sourceName={sourceName(detail.data.source_id)} canDecide={can(COMMAND_ROLES.candidateDecision)} onChanged={reload} /> : null}
+          {candidateId && detail.data ? <CandidateDetailView key={detail.data.candidate_id} candidate={detail.data} sourceName={sourceName(detail.data.source_id)} canDecide={can('candidateDecision')} onChanged={reload} /> : null}
         </section>
       </div>
     </div>
@@ -220,13 +220,13 @@ function CandidateDetailView({candidate, sourceName, canDecide, onChanged}: {can
             <div className="ap__actions">
               <button type="button" className="dp-btn" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('changes')}>Request changes</button>
               <button type="button" className="dp-btn dp-btn--danger" disabled={!canDecide || !reasonOk || busy} onClick={() => setDialog('reject')}>Rejected</button>
-              <button type="button" className="dp-btn dp-btn--primary" disabled={!approvable || !reasonOk || busy} title={!canDecide ? 'Requires APPROVER or DATA_STEWARD role' : !candidate.allowed_actions.includes('APPROVE') ? 'NEEDS_REVIEW assets are still unclassified' : !reasonOk ? 'Enter a decision reason' : undefined} onClick={() => decide.mutate('approve')}>{decide.isPending ? 'Saving…' : 'Approve'}</button>
+              <button type="button" className="dp-btn dp-btn--primary" disabled={!approvable || !reasonOk || busy} title={!canDecide ? 'Locked for your role by the platform administrator' : !candidate.allowed_actions.includes('APPROVE') ? 'NEEDS_REVIEW assets are still unclassified' : !reasonOk ? 'Enter a decision reason' : undefined} onClick={() => decide.mutate('approve')}>{decide.isPending ? 'Saving…' : 'Approve'}</button>
             </div>
           </>
         ) : null}
         {candidate.state === 'APPROVED' ? (
           <div className="ap__approved">
-            <span>Approved{ownerBlocked ? <><br /><span className="ap__warn">Publishing is blocked by BUSINESS_OWNER_REQUIRED.</span></> : null}{!canDecide ? <><br /><span className="ap__warn">Requires APPROVER or DATA_STEWARD role to publish.</span></> : null}</span>
+            <span>Approved{ownerBlocked ? <><br /><span className="ap__warn">Publishing is blocked by BUSINESS_OWNER_REQUIRED.</span></> : null}{!canDecide ? <><br /><span className="ap__warn">Publishing is locked for your role.</span></> : null}</span>
             <button type="button" className="dp-btn dp-btn--primary" disabled={!publishable || busy} onClick={() => setDialog('publish')}>Publish v{nextManifestVersion(candidate)}</button>
           </div>
         ) : null}
@@ -283,7 +283,7 @@ function AssetRow({asset, canReview, editing, busy, onOpen, onChange, onCancel, 
               <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('ELIGIBLE')}>Confirm eligible</button>
               <button type="button" className="dp-btn dp-btn--sm" disabled={busy} onClick={() => onOpen('OUT_OF_SCOPE')}>Mark out of scope</button>
             </>
-          ) : <span className="ap__warn">Requires APPROVER or DATA_STEWARD role.</span>}
+          ) : <span className="ap__warn">Decisions are locked for your role.</span>}
         </div>
       ) : null}
       {editing ? (

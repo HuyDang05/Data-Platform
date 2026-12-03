@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Drawer} from 'antd';
 import {useEffect, useState, type ReactNode} from 'react';
 import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {ConnectorLogo} from '../../../shared/ui/connectors/ConnectorLogo';
 import {Icon} from '../../../shared/ui/Icon';
@@ -103,7 +103,7 @@ export function SourceDetailPage() {
   const data = source.data;
   const connectorName = CONNECTOR_LABELS[data.connector_key] ?? data.connector_key;
   const pub = publication(data);
-  const canRun = can(COMMAND_ROLES.sourceRun);
+  const canRun = can('sourceRun');
   const canValidate = canRun && data.allowed_actions.includes('VALIDATE') && !busy;
   const canDiscover = canRun && data.allowed_actions.includes('DISCOVER') && !busy;
   const versions = [...data.configuration_versions].sort((a, b) => b.version_no - a.version_no);
@@ -125,7 +125,7 @@ export function SourceDetailPage() {
           <span className="sd__idline"><code>{data.source_key}</code><span aria-hidden="true">·</span><span>source_id</span><IdChip value={data.source_id} /></span>
         </div>
         <div className="sd__head-actions">
-          <span className="sd__tip-wrap" title={busy ? 'A run is in progress' : !canRun ? 'Requires OPERATOR role' : undefined}>
+          <span className="sd__tip-wrap" title={busy ? 'A run is in progress' : !canRun ? 'Locked for your role by the platform administrator' : undefined}>
             <button type="button" className="dp-btn" disabled={!canValidate || start.isPending} onClick={() => trigger('validate')}>Validate</button>
             <button type="button" className="dp-btn dp-btn--primary" disabled={!canDiscover || start.isPending} onClick={() => trigger('discover')}>Discovery</button>
           </span>
@@ -177,7 +177,7 @@ export function SourceDetailPage() {
       {tab === 'config' ? <ConfigTab versions={versions} credentialRef={data.credential_ref} /> : null}
       {tab === 'runs' ? <RunsTab runs={sourceRuns} loading={runs.isPending} failed={runs.isError} /> : null}
       {tab === 'assets' ? <AssetsTab assets={data.assets} onOpen={setDrawerAsset} /> : null}
-      {tab === 'manifests' ? <ManifestsTab manifests={manifests.data?.items ?? []} loading={manifests.isPending} failed={manifests.isError} can={can(COMMAND_ROLES.runControl)} /> : null}
+      {tab === 'manifests' ? <ManifestsTab manifests={manifests.data?.items ?? []} loading={manifests.isPending} failed={manifests.isError} can={can('runControl')} /> : null}
       {tab === 'activity' ? <ActivityTab data={data} /> : null}
 
       <Drawer open={drawerAsset !== null} onClose={() => setDrawerAsset(null)} size={560} destroyOnHidden title={drawerAsset ? <span className="sd__dtitle"><strong>{assetTitle(drawerAsset)}</strong><small>{drawerAsset.identity}</small></span> : null}>
@@ -432,7 +432,7 @@ function HandoffPanel({manifest, can}: {manifest: ManifestItem; can: boolean}) {
       ) : null}
       {manifest.status === 'CURRENT' ? (
         <div className="sd__row">
-          <button type="button" className="dp-btn dp-btn--sm" disabled={!can || process.isPending} title={can ? undefined : 'Requires OPERATOR role'} onClick={() => process.mutate()}>Send to processing</button>
+          <button type="button" className="dp-btn dp-btn--sm" disabled={!can || process.isPending} title={can ? undefined : 'Locked for your role by the platform administrator'} onClick={() => process.mutate()}>Send to processing</button>
           {process.isSuccess ? <span className="sd__ok" role="status">Queued — track it in Processing Runs.</span> : null}
           {process.isError ? <span className="sd__warn" role="alert">Could not queue ({isApiError(process.error) ? process.error.code : 'UNKNOWN_ERROR'}).</span> : null}
         </div>

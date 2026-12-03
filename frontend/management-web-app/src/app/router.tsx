@@ -1,5 +1,6 @@
 import type {ComponentType} from 'react';
 import {createBrowserRouter, Link, Navigate, useParams, type RouteObject} from 'react-router-dom';
+import {AuthGate} from './AuthGate';
 import {AppShell} from './shell/AppShell';
 import {PageHeader, ScreenPlaceholder} from '../shared/ui/PageHeader';
 
@@ -37,6 +38,9 @@ const lazyRoute = <K extends string>(load: () => Promise<Record<K, ComponentType
 const lazyPage = <K extends string>(path: string, load: () => Promise<Record<K, ComponentType>>, name: K): RouteObject => ({path, ...lazyRoute(load, name)});
 
 export const routes: RouteObject[] = [
+  // Sign-in (no registration: accounts are internal and issued by the administrator).
+  {path: '/login', HydrateFallback: RouteFallback, ...lazyRoute(() => import('../modules/auth/login/LoginPage'), 'LoginPage')},
+  {element: <AuthGate />, HydrateFallback: RouteFallback, children: [
   {path: '/', element: <AppShell />, HydrateFallback: RouteFallback, children: [
     // G-01 / G-02 / G-03
     {index: true, ...lazyRoute(() => import('../modules/overview/command-center/CommandCenterPage'), 'CommandCenterPage')},
@@ -89,6 +93,7 @@ export const routes: RouteObject[] = [
     lazyPage('monitoring/alerts', () => import('../modules/monitoring/alerts/AlertsPage'), 'AlertsPage'),
     lazyPage('governance/policies', () => import('../modules/administration/policies/PoliciesPage'), 'PoliciesPage'),
     lazyPage('audit', () => import('../modules/administration/audit/AuditPage'), 'AuditPage'),
+    lazyPage('administration/access-control', () => import('../modules/administration/access-control/AccessControlPage'), 'AccessControlPage'),
 
     // Legacy routes → new routes, kept for one release.
     redirect('dashboard', '/'),
@@ -118,6 +123,7 @@ export const routes: RouteObject[] = [
     redirect('layer2/reviews/:taskId', '/quality/review'),
     redirect('layer2/publication', '/catalog'),
     {path: '*', element: <NotFound />},
+  ]},
   ]},
 ];
 

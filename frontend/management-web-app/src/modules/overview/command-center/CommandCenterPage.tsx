@@ -1,7 +1,7 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {ReactNode} from 'react';
 import {Link} from 'react-router-dom';
-import {COMMAND_ROLES, healthChecks} from '../../../shared/api';
+import {healthChecks} from '../../../shared/api';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {statusVariant} from '../../../shared/status/statusMap';
@@ -118,7 +118,7 @@ export function CommandCenterPage() {
   const running = overview.data?.running_runs ?? 0;
   const updatedAt = Math.max(...all.map(query => query.dataUpdatedAt));
   const refreshing = all.some(query => query.isFetching);
-  const canCreate = can(COMMAND_ROLES.sourceCreate);
+  const canCreate = can('sourceCreate');
   const latestRuns = recentRuns(runs.data, 5);
   const activity = activityRows(audit.data, 8);
   const scopeName = new Map(gates.map(gate => [gate.scope, gate.name]));
@@ -132,7 +132,7 @@ export function CommandCenterPage() {
         actions={(
           <>
             <Link className="dp-btn" to="/pipeline/stages">Stage Orchestration</Link>
-            <Link className="dp-btn dp-btn--primary" to="/sources/new" aria-disabled={!canCreate} title={canCreate ? undefined : 'Requires OPERATOR role'}><Icon name="plus" size={14} />Create source</Link>
+            <Link className="dp-btn dp-btn--primary" to="/sources/new" aria-disabled={!canCreate} title={canCreate ? undefined : 'Locked for your role by the platform administrator'}><Icon name="plus" size={14} />Create source</Link>
           </>
         )}
         live={<LiveIndicator updatedAt={updatedAt} refreshing={refreshing} onRefresh={() => void client.invalidateQueries()} />}

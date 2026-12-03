@@ -5,7 +5,7 @@ import {identityHeaders} from './session';
 export type QueryValue = string | number | boolean | null | undefined;
 
 export interface RequestOptions<T> {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   query?: Record<string, QueryValue | readonly string[]>;
   body?: unknown;
   /** Zod schema of the success body (use loose objects for large projections). */

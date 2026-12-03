@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Drawer} from 'antd';
 import {useEffect, useState, type ReactNode} from 'react';
 import {Link, useNavigate, useParams} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
@@ -91,7 +91,7 @@ export function RunDetailPage() {
   const outputs = outputsQuery.data?.items ?? [];
   const assetKind = new Map((assetsQuery.data?.items ?? []).map(asset => [asset.asset_id, asset.data_kind]));
   const failure = failureOf(runQuery.error);
-  const canControl = can(COMMAND_ROLES.runControl);
+  const canControl = can('runControl');
 
   const command = useMutation({
     mutationFn: async (kind: RunCommand) => {

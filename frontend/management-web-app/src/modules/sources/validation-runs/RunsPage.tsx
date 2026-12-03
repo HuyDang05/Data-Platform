@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Drawer} from 'antd';
 import {useEffect, useState} from 'react';
 import {Link, useNavigate, useParams} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon} from '../../../shared/ui/Icon';
 import {IdChip} from '../../../shared/ui/IdChip';
@@ -44,7 +44,7 @@ export function RunsPage() {
   const stats = runStats(runs, now);
   const counts = stateCounts(runs);
   const selected = runs.find(run => run.run_id === runId) ?? null;
-  const canControl = can(COMMAND_ROLES.sourceRun);
+  const canControl = can('sourceRun');
   const sourceName = (run: RunItem) => sources.get(run.source_id ?? '')?.source_key ?? (run.source_id ? `${run.source_id.slice(0, 8)}…` : '—');
   const sourceIds = [...new Set(runs.map(run => run.source_id).filter((value): value is string => Boolean(value)))];
 

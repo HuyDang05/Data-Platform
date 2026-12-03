@@ -155,3 +155,20 @@
 .dp-tooltip { position: fixed; z-index: 70; height: 28px; padding: 0 10px; display: flex; align-items: center; border-radius: 6px; background: var(--color-tooltip-bg); color: var(--color-tooltip-fg); font: 500 12.5px/16px var(--font-sans); white-space: nowrap; box-shadow: var(--shadow-overlay); pointer-events: none; }
 .dp-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius-card); border: 1px solid; font: 400 13px/18px var(--font-sans); }
 .dp-banner code { font: var(--font-code); }
+
+/* Access control: locked sidebar items, locked screens, account menu (accounts identity mode). */
+.dp-shell .dp-nav__item--locked, .dp-shell .dp-nav__item--locked:hover { color: var(--color-text-tertiary); cursor: not-allowed; background: transparent; opacity: .72; }
+.dp-nav__lock { flex: none; color: var(--color-text-tertiary); }
+.dp-shell button.dp-account { border: 0; background: transparent; cursor: pointer; font: inherit; text-align: left; }
+.dp-account-menu { width: 260px; }
+.dp-account-menu__head { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-bottom: 1px solid var(--color-border); }
+.dp-account-menu__head strong { font: 600 14px/20px var(--font-sans); color: var(--color-text); }
+.dp-account-menu__sub { font: 400 12px/16px var(--font-sans); color: var(--color-text-tertiary); }
+.dp-shell .dp-account-menu__item, .dp-shell .dp-account-menu__item:hover { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 14px; border: 0; background: transparent; color: var(--color-text); font: 500 13px/18px var(--font-sans); text-decoration: none; cursor: pointer; text-align: left; }
+.dp-shell .dp-account-menu__item:hover { background: var(--color-surface-hover); }
+.dp-shell .dp-account-menu__item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--color-focus); }
+.dp-shell .dp-account-menu__item.is-danger { color: var(--color-danger-fg); border-top: 1px solid var(--color-border); }
+.dp-locked { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 72px 24px; border: 1px dashed var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.dp-locked__icon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface-subtle); color: var(--color-text-secondary); }
+.dp-locked h1 { margin: 4px 0 0; font: 600 18px/26px var(--font-sans); color: var(--color-text); }
+.dp-locked p { margin: 0 0 8px; max-width: 440px; font: 400 14px/20px var(--font-sans); color: var(--color-text-secondary); }

@@ -1,7 +1,7 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useState, type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {Icon, type IconName} from '../../../shared/ui/Icon';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
@@ -90,7 +90,7 @@ export function ProcessingRunsPage() {
     return () => clearTimeout(timer);
   }, [highlight]);
 
-  const canControl = can(COMMAND_ROLES.runControl);
+  const canControl = can('runControl');
   const lineages = groupLineages(query.data?.items ?? []);
   const visible = filterLineages(lineages, filter);
   const failure = failureOf(query.error);
@@ -172,7 +172,7 @@ export function ProcessingRunsPage() {
                 {items.map(item => {
                   const disabled = !item.ok || !canControl;
                   return (
-                    <button key={item.kind} type="button" role="menuitem" aria-disabled={disabled} className={item.kind === 'delete' ? 'is-danger' : ''} style={{opacity: disabled ? 0.45 : 1}} title={!canControl ? 'Requires OPERATOR role' : undefined} onClick={() => pick(item.kind, item.ok)}>
+                    <button key={item.kind} type="button" role="menuitem" aria-disabled={disabled} className={item.kind === 'delete' ? 'is-danger' : ''} style={{opacity: disabled ? 0.45 : 1}} title={!canControl ? 'Locked for your role by the platform administrator' : undefined} onClick={() => pick(item.kind, item.ok)}>
                       <Icon name={item.icon} size={14} />{item.label}
                     </button>
                   );

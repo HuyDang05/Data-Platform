@@ -1,7 +1,7 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type ReactNode} from 'react';
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
-import {apiRequest, COMMAND_ROLES, isApiError, routes} from '../../../shared/api';
+import {apiRequest, isApiError, routes} from '../../../shared/api';
 import {useSession} from '../../../shared/api/SessionProvider';
 import {ConnectorLogo} from '../../../shared/ui/connectors/ConnectorLogo';
 import {Icon} from '../../../shared/ui/Icon';
@@ -69,7 +69,7 @@ export function SourceNewPage() {
   const taken = new Set((sources.data?.items ?? []).map(item => item.source_key));
   const errors = connector ? validateStep(step, form, connector, taken) : {};
   const shown = (key: string) => (touched ? errors[key] : undefined);
-  const canCreateSource = can(COMMAND_ROLES.sourceCreate);
+  const canCreateSource = can('sourceCreate');
   const busy = status === 'submitting';
   const set = (patch: Partial<WizardForm>) => setForm(current => ({...current, ...patch}));
 
@@ -128,7 +128,7 @@ export function SourceNewPage() {
     ? (connectorDef ? `Selected ${connectorName}` : 'Choose a connector to continue')
     : step < LAST_FORM_STEP
       ? (touched && Object.keys(errors).length > 0 ? `Still ${Object.keys(errors).length} fields need fixing` : 'Fields marked * are required')
-      : busy ? 'Do not close the page while saving' : !canCreateSource ? 'Missing OPERATOR role — cannot register' : missingOwner ? 'Missing owner — the server will reject it' : 'Ready to register the source';
+      : busy ? 'Do not close the page while saving' : !canCreateSource ? 'Creating sources is locked for your role' : missingOwner ? 'Missing owner — the server will reject it' : 'Ready to register the source';
   const errorInfo = errorCode ? errorFor(errorCode.code) : null;
   const receipt = created?.credential_receipt;
 
@@ -281,7 +281,7 @@ export function SourceNewPage() {
     if (step === 4) {
       return (
         <>
-          {!canCreateSource ? <div role="note" className="wz__banner wz__banner--warning"><Icon name="tri" size={16} /><span><b>Missing permission to create sources.</b> The current session lacks the OPERATOR role; change roles in Settings.</span></div> : null}
+          {!canCreateSource ? <div role="note" className="wz__banner wz__banner--warning"><Icon name="tri" size={16} /><span><b>Missing permission to create sources.</b> Creating sources is locked for your role; ask the platform administrator.</span></div> : null}
           {missingOwner ? <div role="note" className="wz__banner wz__banner--warning"><Icon name="tri" size={16} /><span><b>Missing {form.tech.trim() ? 'Business' : 'Technical'} owner.</b> The server will reject the registration and the manifest cannot be published. Go back to step 2 to fill it in.</span></div> : null}
           {summary.map(group => <ReviewGroup key={group.title} group={group} onEdit={() => go(group.step)} />)}
         </>
@@ -307,7 +307,7 @@ export function SourceNewPage() {
           ) : null}
           {runError ? <div role="alert" className="wz__banner wz__banner--danger"><Icon name="alert" size={16} /><span>Could not send the Validate command ({runError}). You can rerun it from the source details page.</span></div> : null}
           <div className="wz__done-actions">
-            <button type="button" className="dp-btn dp-btn--primary" disabled={validateNow.isPending || !can(COMMAND_ROLES.sourceRun)} title={can(COMMAND_ROLES.sourceRun) ? undefined : 'Requires OPERATOR role'} onClick={() => { setRunError(null); validateNow.mutate(created.source_id); }}><Icon name="ok" size={14} />{validateNow.isPending ? 'Sending command…' : 'Run validation now'}</button>
+            <button type="button" className="dp-btn dp-btn--primary" disabled={validateNow.isPending || !can('sourceRun')} title={can('sourceRun') ? undefined : 'Locked for your role by the platform administrator'} onClick={() => { setRunError(null); validateNow.mutate(created.source_id); }}><Icon name="ok" size={14} />{validateNow.isPending ? 'Sending command…' : 'Run validation now'}</button>
             <Link className="dp-btn" to={`/sources/${created.source_id}`}>Open source details</Link>
           </div>
         </>

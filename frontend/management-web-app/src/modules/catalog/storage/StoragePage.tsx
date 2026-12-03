@@ -2,7 +2,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Modal} from 'antd';
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
-import {COMMAND_ROLES, isApiError, requestLayer3Resync} from '../../../shared/api';
+import {isApiError, requestLayer3Resync} from '../../../shared/api';
 import {Icon} from '../../../shared/ui/Icon';
 import {NotConfiguredState} from '../../../shared/ui/NotConfiguredState';
 import {LiveIndicator, PageHeader} from '../../../shared/ui/PageHeader';
@@ -83,7 +83,7 @@ export function StoragePage() {
   const [dialog, setDialog] = useState(false);
   const [result, setResult] = useState<ResyncResult | null>(null);
   const [failed, setFailed] = useState('');
-  const canResync = can(COMMAND_ROLES.layer3Resync);
+  const canResync = can('layer3Resync');
   const scopes = catalogQuery.data?.items ?? [];
   const modeDef = MODES.find(item => item.key === mode)!;
 
@@ -165,8 +165,8 @@ export function StoragePage() {
                   <label><span>Source <i>(optional)</i></span><select className="sm-select" aria-label="Source" value={scope} onChange={event => setScope(event.target.value)}><option value="">All sources</option>{scopes.map(item => <option key={item.scope_key} value={item.scope_key}>{item.source_display_name ?? item.scope_key}</option>)}</select></label>
                 </div>
                 {err ? <span className="rv-err" role="alert">{err}</span> : null}
-                <div className="sg-send"><button type="button" className="dp-btn dp-btn--primary" disabled={!canResync || resync.isPending} title={canResync ? '' : 'Requires OPERATOR role'} onClick={ask}><Icon name="refresh" size={14} />Send command</button>
-                  {!canResync ? <span className="sg-noRole"><Icon name="lock" size={13} />Only the OPERATOR role can send commands</span> : null}</div>
+                <div className="sg-send"><button type="button" className="dp-btn dp-btn--primary" disabled={!canResync || resync.isPending} title={canResync ? '' : 'Locked for your role by the platform administrator'} onClick={ask}><Icon name="refresh" size={14} />Send command</button>
+                  {!canResync ? <span className="sg-noRole"><Icon name="lock" size={13} />Sending commands is locked for your role</span> : null}</div>
                 {failed ? <div role="alert" className="pr-note pr-note--warning"><Icon name="alert" size={16} /><span>{failed}</span></div> : null}
                 {result && resultTone ? (
                   <div role="status" className={`sg-result sg-result--${resultTone.tone}`}>

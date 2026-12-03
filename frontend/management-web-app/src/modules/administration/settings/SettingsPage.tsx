@@ -1,5 +1,8 @@
 import {useQuery} from '@tanstack/react-query';
 import {useState, type ReactNode} from 'react';
+import {useNavigate} from 'react-router-dom';
+import {NAV_ITEMS} from '../../../app/shell/navigation';
+import {isMatrixAction, type ActionKey} from '../../../shared/api/access';
 import {COMMAND_ROLES, hasAnyRole, healthChecks, MANAGEMENT_ROLES} from '../../../shared/api';
 import {queries} from '../../../shared/api/queries';
 import {useSession} from '../../../shared/api/SessionProvider';
@@ -41,11 +44,16 @@ const INTERVALS: {key: keyof typeof INTERVAL_OPTIONS; label: string; hint: strin
 
 const SAMPLE = [['3f2a9c1e', 'Google Drive', '120'], ['91c0e2d4', 'MongoDB', '10'], ['b7e51a02', 'SharePoint', '4']] as const;
 
-const COMMANDS: {label: string; roles: readonly string[]}[] = [
-  {label: 'Resync knowledge store', roles: COMMAND_ROLES.layer3Resync},
-  {label: 'View knowledge store status', roles: COMMAND_ROLES.layer3Status},
-  {label: 'Review assets, publish', roles: COMMAND_ROLES.candidateDecision},
-  {label: 'Review processing results', roles: COMMAND_ROLES.m08ReviewDecision},
+const COMMANDS: {label: string; action: ActionKey; roles?: readonly string[]}[] = [
+  {label: 'Create source', action: 'sourceCreate'},
+  {label: 'Validate / discover source', action: 'sourceRun'},
+  {label: 'Review assets, publish', action: 'candidateDecision', roles: COMMAND_ROLES.candidateDecision},
+  {label: 'Control processing runs', action: 'runControl'},
+  {label: 'Start stages', action: 'stageStart'},
+  {label: 'Review processing results', action: 'm08ReviewDecision', roles: COMMAND_ROLES.m08ReviewDecision},
+  {label: 'Resync knowledge store', action: 'layer3Resync', roles: COMMAND_ROLES.layer3Resync},
+  {label: 'View knowledge store status', action: 'layer3Status', roles: COMMAND_ROLES.layer3Status},
+  {label: 'Ask knowledge questions', action: 'knowledgeQuery'},
 ];
 
 const DEPENDENCIES = [
@@ -65,7 +73,8 @@ function sameRoles(left: readonly string[], right: readonly string[]) {
 }
 
 export function SettingsPage() {
-  const {session, update} = useSession();
+  const {session, update, access, can, canView, signOut} = useSession();
+  const navigate = useNavigate();
   const {preference, setPreference} = useTheme();
   const health = useQuery(queries.health());
 
@@ -179,6 +188,39 @@ export function SettingsPage() {
             </Field>
           </Card>
 
+          {access ? (
+          <Card id="session" title="Account & permissions" description="Your signed-in account. Permissions are managed by the platform administrator.">
+            <Field label="Name"><div className="st__input st__input--readonly"><span style={{flex: 1}}>{access.display_name}</span><Icon name="lock" size={14} /></div></Field>
+            <Field label="Username"><div className="st__input st__input--readonly st__mono"><span style={{flex: 1}}>{access.username}</span><Icon name="lock" size={14} /></div></Field>
+            <Field label="Role"><div className="st__input st__input--readonly"><span style={{flex: 1}}>{roleName(access.role)}</span><Icon name="lock" size={14} /></div></Field>
+            <Field label="Organization"><div className="st__input st__input--readonly st__mono"><span style={{flex: 1}}>{access.organization_id}</span><Icon name="lock" size={14} /></div></Field>
+            <div className="st__stack">
+              <span className="dp-overline">What your role can do</span>
+              <div className="st__table" role="table" aria-label="Your permissions">
+                <div className="st__tr st__tr--head" role="row"><span role="columnheader">Feature</span><span role="columnheader">Type</span><span role="columnheader">Access</span></div>
+                {NAV_ITEMS.filter(item => !item.adminOnly && item.key !== 'overview').map(item => {
+                  const ok = canView(item.key);
+                  return (
+                    <div key={item.key} className="st__tr" role="row">
+                      <span role="cell">{item.label}</span><span role="cell" className="st__muted">Screen</span>
+                      <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Allowed' : 'Locked'} size="sm" /></span>
+                    </div>
+                  );
+                })}
+                {COMMANDS.filter(command => isMatrixAction(command.action)).map(command => {
+                  const ok = can(command.action);
+                  return (
+                    <div key={command.label} className="st__tr" role="row">
+                      <span role="cell">{command.label}</span><span role="cell" className="st__muted">Command</span>
+                      <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Allowed' : 'Locked'} size="sm" /></span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div><button type="button" className="dp-btn" onClick={() => { void signOut().then(() => navigate('/login', {replace: true})); }}><Icon name="arrow" size={14} />Sign out</button></div>
+          </Card>
+          ) : (
           <Card id="session" title="Account & roles" description="Identity and roles used for every action.">
             <div role="note" className="st__note">
               <Icon name="tri" size={16} />
@@ -218,12 +260,12 @@ export function SettingsPage() {
               <span className="dp-overline">Roles required per command</span>
               <div className="st__table" role="table" aria-label="Roles required per command">
                 <div className="st__tr st__tr--head" role="row"><span role="columnheader">Action</span><span role="columnheader">Required role</span><span role="columnheader">You</span></div>
-                {COMMANDS.map(command => {
-                  const ok = hasAnyRole(pseudoSession, command.roles);
+                {COMMANDS.filter(command => command.roles).map(command => {
+                  const ok = hasAnyRole(pseudoSession, command.roles ?? []);
                   return (
                     <div key={command.label} className="st__tr" role="row">
                       <span role="cell">{command.label}</span>
-                      <span role="cell" className="st__muted">{command.roles.map(roleName).join(' / ')}</span>
+                      <span role="cell" className="st__muted">{(command.roles ?? []).map(roleName).join(' / ')}</span>
                       <span role="cell"><StatusBadge code={ok ? 'ELIGIBLE' : 'DENIED'} label={ok ? 'Allowed' : 'Missing role'} size="sm" /></span>
                     </div>
                   );
@@ -231,6 +273,7 @@ export function SettingsPage() {
               </div>
             </div>
           </Card>
+          )}
 
           <Card id="refresh" title="Data refresh" description="Auto-refresh rate by page type. System health always refreshes every 10 seconds.">
             {INTERVALS.map(interval => (

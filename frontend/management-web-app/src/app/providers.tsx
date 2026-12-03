@@ -1,12 +1,20 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {MutationCache, QueryCache, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {App} from 'antd';
 import type {PropsWithChildren} from 'react';
 import {isApiError} from '../shared/api/errors';
 import {SessionProvider} from '../shared/api/SessionProvider';
 import {ThemeProvider} from '../shared/theme/ThemeProvider';
 
+/** The administrator changed this role's permissions or the session ended: re-read the profile. */
+const ACCESS_CHANGED_CODES = new Set(['FEATURE_LOCKED', 'AUTHENTICATION_REQUIRED']);
+
 export function createQueryClient() {
-  return new QueryClient({
+  const onError = (error: unknown) => {
+    if (isApiError(error) && ACCESS_CHANGED_CODES.has(error.code)) void client.invalidateQueries({queryKey: ['auth-me']});
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({onError: (error, query) => { if (query.queryKey[0] !== 'auth-me') onError(error); }}),
+    mutationCache: new MutationCache({onError}),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -22,6 +30,7 @@ export function createQueryClient() {
       mutations: {retry: false},
     },
   });
+  return client;
 }
 
 const queryClient = createQueryClient();

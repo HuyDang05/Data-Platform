@@ -9,6 +9,8 @@ export interface NavItem {
   icon: IconName;
   path: string;
   badge?: BadgeKey;
+  /** Shown only to the platform administrator (signed-in accounts mode). */
+  adminOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -55,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {title: 'Administration', items: [
     {key: 'policy', label: 'Policies', icon: 'shield', path: '/governance/policies'},
     {key: 'audit', label: 'Audit Log', icon: 'history', path: '/audit'},
+    {key: 'access', label: 'Access Control', icon: 'user', path: '/administration/access-control', adminOnly: true},
     {key: 'settings', label: 'Settings', icon: 'sliders', path: '/settings'},
   ]},
 ];

@@ -105,7 +105,7 @@ describe('[TC-UI-001][FR-15] Layer 3 sync page', () => {
     renderPage();
     const form = await screen.findByRole('region', {name: 'Resync'});
     expect(within(form).getByRole('button', {name: /^Send command/})).toBeDisabled();
-    expect(within(form).getByText('Only the OPERATOR role can send commands')).toBeInTheDocument();
+    expect(within(form).getByText('Sending commands is locked for your role')).toBeInTheDocument();
   });
 
   it('shows the not-configured and forbidden states', async () => {
