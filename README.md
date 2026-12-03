@@ -808,8 +808,10 @@ More cases: [docs/runbooks/troubleshooting.md](docs/runbooks/troubleshooting.md)
 
 The following limitations are stated deliberately, as they are also discussed in the thesis:
 
-* **Development identity.** The management API trusts development headers (safe only because it binds
-  to `127.0.0.1`); `local_token` mode is available, but there is no OIDC integration.
+* **Identity.** Sign-in uses internal accounts kept in a local file (`accounts` mode, scrypt hashes,
+  HMAC session tokens) with a per-role feature matrix edited by the administrator; there is no OIDC /
+  SSO integration, and the default `development_headers` mode still trusts browser headers (safe only
+  because the API binds to `127.0.0.1`).
 * **Connector and format coverage.** Only the MongoDB route of M02 and PDF / DOCX / TXT in M03 are
   implemented; OCR and further providers are planned.
 * **Entity resolution.** Score-based automatic linking is disabled; only deterministic tiers link

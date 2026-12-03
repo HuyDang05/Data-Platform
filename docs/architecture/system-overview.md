@@ -210,7 +210,15 @@ Identity defaults to the
 development header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`, trusted only because the
 API binds to 127.0.0.1); `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=local_token` makes it server-owned:
 every `/api/management/v1` call needs the local bearer token (entered in Settings), the principal is
-replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`. There is no OIDC.
+replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`.
+`DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts` (selected by `scripts/dev_management.py`) adds
+sign-in: internal accounts (one per role, provisioned by `scripts/seed_management_accounts.py`; no
+self-registration) receive an HMAC-signed session token, and the account, not the browser, owns
+principal, role and organization. The platform administrator edits a role-to-feature matrix
+(sidebar screens and commands) in *Access Control*; the console locks what a role was not granted
+(re-reading the profile every 15 s) and the gateway refuses those commands with `FEATURE_LOCKED`.
+Reads shared by several screens stay readable, so a locked screen is a UI lock backed by the
+gateway only for its own endpoints (audit, access policies, lineage). There is no OIDC.
 
 ## 8. Known gaps
 
