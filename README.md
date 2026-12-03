@@ -777,6 +777,19 @@ npm run test:a11y     # accessibility checks (axe-core)
 npm run build         # type-check and production build into dist/
 ```
 
+### 8.3 Full test campaign and report
+
+The campaign runner executes every lane and writes a dated report under `tests/reports/`:
+
+```powershell
+uv run python tests/run_all.py                # lanes L0 (static), L1 (backend + frontend), L2 (services)
+uv run python tests/run_all.py --lanes L1     # backend without services, console and accessibility
+```
+
+Lane L2 starts its own disposable PostgreSQL + pgvector, Redis, Neo4j and MongoDB containers (Docker
+Desktop, Linux containers) and never reads `.env` or `.secrets`. How to run single lanes and read
+the report (in Vietnamese): [tests/README.md](tests/README.md).
+
 ---
 
 ## 9. Configuration reference
@@ -891,7 +904,3 @@ Developed by **Đặng Quang Huy** as an undergraduate thesis project.
 No open-source license is granted; all rights are reserved by the author. Third-party components are
 used under their own licenses (for example, `BAAI/bge-m3` is distributed under the MIT license).
 
-
-## Kiểm thử tập trung
-
-Xem [hướng dẫn chạy test và đọc báo cáo](tests/README.md). Điểm chạy chung: `uv run python tests/run_all.py`.
