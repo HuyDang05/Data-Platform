@@ -546,6 +546,8 @@ def run(*, keep_quick_edit: bool = False) -> None:
     environment.setdefault("DATA_PLATFORM_SOURCE_REVISION", revision)
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
+    # Control Plane sign-in (internal accounts, see scripts/seed_management_accounts.py).
+    environment.setdefault("DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE", "accounts")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
     environment.setdefault("DATA_PLATFORM_BROKER_VISIBILITY_TIMEOUT_SECONDS", "14400")
     migration = selected_commands[0]
