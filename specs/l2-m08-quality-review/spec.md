@@ -58,5 +58,5 @@ hành phiên bản kế tiếp.
 
 ## 7. Hạn chế hiện tại
 
-- Luồng *duyệt review → chạy lại M08 → manifest v2 → Layer 3 → Layer 4* mới được kiểm bằng test, chưa chạy trên hệ thống thật.
+- Luồng *duyệt review → chạy lại M08 → manifest v2 → Layer 3 → Layer 4* đã đạt kiểm thử hệ thống TC-SYS-004 trên hạ tầng thử dùng một lần (Layer 4 CURRENT trả lời từ v2), chưa chạy trên bộ dữ liệu phát triển; truy vấn PINNED vào v1 đã bị thay thế bị từ chối (`L4_SNAPSHOT_UNAVAILABLE`).
 - Thời gian đọc ≈ 8 phút (MongoDB), 4–5 phút (file).

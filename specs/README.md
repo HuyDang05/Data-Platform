@@ -1,6 +1,6 @@
 # Tài liệu đặc tả theo module
 
-> Cập nhật **2026-12-01** theo mã nguồn hiện tại (as-built). Khi tài liệu và mã nguồn khác nhau, mã
+> Cập nhật **2026-12-03** theo mã nguồn hiện tại (as-built). Khi tài liệu và mã nguồn khác nhau, mã
 > nguồn và test là chuẩn. Tổng quan toàn hệ thống:
 > [docs/architecture/system-overview.md](../docs/architecture/system-overview.md).
 
@@ -42,8 +42,8 @@ Mỗi thư mục gồm:
 | [l4-m06](l4-m06-metadata-lineage-retriever/spec.md) | L4-M06 Lineage Retriever | Snapshot và lineage |
 | [l4-m07](l4-m07-context-evidence-composer/spec.md) | L4-M07 Composer | Ghép bằng chứng, trích dẫn |
 | [l4-m08](l4-m08-access-policy/spec.md) | L4-M08 Access Policy | Chính sách truy cập, che PII |
-| [l5-m01](l5-m01-management-gateway/spec.md) | L5-M01 Management Gateway | API quản trị an toàn cho trình duyệt |
-| [l5-m02](l5-m02-management-web-app/spec.md) | L5 Control Plane (web app) | 30 màn hình vận hành |
+| [l5-m01](l5-m01-management-gateway/spec.md) | L5-M01 Management Gateway | API quản trị an toàn cho trình duyệt, đăng nhập và ma trận quyền theo vai |
+| [l5-m02](l5-m02-management-web-app/spec.md) | L5 Control Plane (web app) | Đăng nhập + 31 màn hình vận hành, khóa theo vai |
 
 ## Luồng liên kết giữa các module
 

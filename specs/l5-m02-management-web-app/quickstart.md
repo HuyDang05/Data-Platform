@@ -1,6 +1,6 @@
 # Hướng dẫn chạy và kiểm chứng: L5-M02 — Management Web Application (Control Plane, các màn L5-M02…M07)
 
-> **Tài liệu as-built**, cập nhật 2026-12-01 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
+> **Tài liệu as-built**, cập nhật 2026-12-03 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
 >
 > Mã nguồn: [`frontend/management-web-app/src`](../../frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
 > · Tài liệu khác của module: [spec](spec.md) · [plan](plan.md) · [data-model](data-model.md) · [quickstart](quickstart.md) · [research](research.md)
@@ -15,7 +15,7 @@ uv run python scripts/dev_management.py
 
 ## 2. Kiểm chứng chức năng
 
-`uv run python scripts/dev_management.py` rồi mở `http://127.0.0.1:5173`.
+`uv run python scripts/dev_management.py` rồi mở `http://127.0.0.1:5173` → trang đăng nhập (tài khoản tạo bằng `scripts/seed_management_accounts.py --apply`). Đăng nhập `reviewer`: các mục menu ngoài quyền có ổ khóa; đăng nhập `admin`: có thêm **Access Control**.
 
 ## 3. Chạy kiểm thử tự động
 

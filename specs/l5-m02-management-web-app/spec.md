@@ -1,14 +1,14 @@
 # Đặc tả module: L5-M02 — Management Web Application (Control Plane, các màn L5-M02…M07)
 
-> **Tài liệu as-built**, cập nhật 2026-12-01 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
+> **Tài liệu as-built**, cập nhật 2026-12-03 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
 >
 > Mã nguồn: [`frontend/management-web-app/src`](../../frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
 > · Tài liệu khác của module: [spec](spec.md) · [plan](plan.md) · [data-model](data-model.md) · [quickstart](quickstart.md) · [research](research.md)
 
 ## 1. Vai trò trong hệ thống
 
-Ứng dụng React **Control Plane**: giao diện duy nhất của nền tảng, 30 màn hình vận hành toàn pipeline.
-Thư mục `005` mô tả toàn bộ web app (gồm các nhóm màn hình L5-M02 đến L5-M07).
+Ứng dụng React **Control Plane**: giao diện duy nhất của nền tảng: trang đăng nhập và 31 màn hình vận hành toàn pipeline; mỗi vai chỉ mở được màn hình và lệnh mà quản trị viên đã cấp.
+Thư mục này mô tả toàn bộ web app (gồm các nhóm màn hình L5-M02 đến L5-M07, trang đăng nhập và Access Control).
 
 ## 2. Phạm vi
 
@@ -20,6 +20,7 @@ Thư mục `005` mô tả toàn bộ web app (gồm các nhóm màn hình L5-M02
 - Chất lượng & review.
 - Catalog, manifest, lineage, đồng bộ Layer 3, Knowledge Query.
 - Giám sát, chính sách, audit, thiết lập.
+- Đăng nhập (không có đăng ký), khóa màn hình/lệnh theo vai, trang Access Control cho quản trị viên.
 
 **Ngoài phạm vi:**
 
@@ -37,6 +38,9 @@ Luồng đầy đủ xem [hướng dẫn người vận hành](../../docs/runboo
 - **FR-03** — Polling theo loại trang: chạy 5 s, M08 3 s, M05–M07 5–10 s, tĩnh 30 s, health 10 s; dừng khi tab ẩn hoặc trạng thái kết thúc.
 - **FR-04** — Mỗi thẻ có trạng thái riêng (chưa cấu hình / bị cấm / lỗi kèm correlation ID).
 - **FR-05** — Phím tắt review J/K/A/R/E.
+- **FR-06** — Khi gateway ở chế độ `accounts` (`/auth/config`), mọi màn hình nằm sau `AuthGate`: chưa đăng nhập → `/login?next=…` (chỉ chuyển về đường dẫn nội bộ); token bị thu hồi/hết hạn → quay lại trang đăng nhập. Chế độ khác giữ danh tính header phát triển.
+- **FR-07** — Hồ sơ quyền (`/auth/me`) đọc lại mỗi 15 s và ngay sau phản hồi `FEATURE_LOCKED`/`AUTHENTICATION_REQUIRED`. Mục menu không được cấp hiện ổ khóa và không mở được; mở bằng URL thấy trang "… is locked"; nút lệnh không được cấp bị vô hiệu (`can('<action>')`); command palette ẩn màn bị khóa.
+- **FR-08** — Access Control (`/administration/access-control`, chỉ quản trị viên): bảng tính năng × vai (lưu phần thay đổi kèm `revision`, khôi phục mặc định), tab tài khoản (đổi vai, bật/tắt, đặt lại mật khẩu). Settings hiển thị quyền của chính người dùng và nút đăng xuất.
 
 ## 5. Yêu cầu phi chức năng và bất biến
 
@@ -54,5 +58,7 @@ Luồng đầy đủ xem [hướng dẫn người vận hành](../../docs/runboo
 ## 7. Hạn chế hiện tại
 
 - Số liệu lag Layer 3 hiện “—”.
-- Chưa có kiểm thử trình duyệt đầu-cuối.
+- Chưa có kiểm thử trình duyệt đầu-cuối (Playwright).
+- Khóa màn hình là khóa ở console; dữ liệu đọc dùng chung không bị gateway chặn (xem L5-M01).
+- Token phiên lưu ở localStorage (chấp nhận được vì console chỉ chạy trên 127.0.0.1).
 - Một số tiện ích (theme, lịch sử truy vấn) chỉ lưu trong trình duyệt.

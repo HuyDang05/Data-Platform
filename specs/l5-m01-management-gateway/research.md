@@ -1,9 +1,10 @@
 <!-- as-built-note -->
-> **Ghi chú as-built (2026-12-01).** Nội dung bên dưới là nghiên cứu và phương án được cân nhắc **ở giai đoạn thiết kế**, giữ lại để trình bày lý do lựa chọn. Những điểm hiện thực khác với thiết kế ban đầu:
+> **Ghi chú as-built (2026-12-03).** Nội dung bên dưới là nghiên cứu và phương án được cân nhắc **ở giai đoạn thiết kế**, giữ lại để trình bày lý do lựa chọn. Những điểm hiện thực khác với thiết kế ban đầu:
 >
 > - Phạm vi tăng nhiều so với thiết kế ban đầu: phủ cả Layer 2–4.
 > - API `/api/management/v2` đã gỡ.
 > - Thêm chế độ `local_token`, cache đọc và quy tắc pool.
+> - Thêm chế độ `accounts` (2026-12-03): đăng nhập tài khoản nội bộ, ma trận quyền theo vai, trang Access Control; không có đăng ký, không OIDC.
 >
 > Hành vi hiện tại xem [spec.md](spec.md) và [plan.md](plan.md).
 

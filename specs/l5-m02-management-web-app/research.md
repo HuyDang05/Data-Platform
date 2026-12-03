@@ -1,7 +1,8 @@
 <!-- as-built-note -->
-> **Ghi chú as-built (2026-12-01).** Nội dung bên dưới là nghiên cứu và phương án được cân nhắc **ở giai đoạn thiết kế**, giữ lại để trình bày lý do lựa chọn. Những điểm hiện thực khác với thiết kế ban đầu:
+> **Ghi chú as-built (2026-12-03).** Nội dung bên dưới là nghiên cứu và phương án được cân nhắc **ở giai đoạn thiết kế**, giữ lại để trình bày lý do lựa chọn. Những điểm hiện thực khác với thiết kế ban đầu:
 >
-> - Ban đầu chỉ là console quản lý nguồn; nay phủ 30 màn hình cho Layer 1–4.
+> - Ban đầu chỉ là console quản lý nguồn; nay phủ 31 màn hình cho Layer 1–4.
+> - Thêm đăng nhập và khóa theo vai (2026-12-03): danh tính không còn chỉnh tay ở Settings khi gateway ở chế độ `accounts`.
 > - Đã gỡ trang soạn JSON chính sách M04 và các thư viện không dùng.
 >
 > Hành vi hiện tại xem [spec.md](spec.md) và [plan.md](plan.md).

@@ -1,6 +1,6 @@
 # Thiết kế kỹ thuật: L5-M01 — Management Gateway
 
-> **Tài liệu as-built**, cập nhật 2026-12-01 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
+> **Tài liệu as-built**, cập nhật 2026-12-03 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
 >
 > Mã nguồn: [`src/data_platform/layer5_management/m01_management_gateway`](../../src/data_platform/layer5_management/m01_management_gateway) · Hợp đồng: [`contracts/`](contracts/)
 > · Tài liệu khác của module: [spec](spec.md) · [plan](plan.md) · [data-model](data-model.md) · [quickstart](quickstart.md) · [research](research.md)
@@ -12,7 +12,8 @@ api/            router chia theo khu vực console (platform, runs, entity_resol
   → pipeline/   facade và view của Layer 2 (layer2_runtime/ tách theo giai đoạn)
   → sources/ catalog/ knowledge/ governance/   facade của Layer 1, Layer 3, Layer 4, audit & chính sách
   → port công khai của L1–L4
-common/         dịch vụ gốc, hợp đồng, danh tính · caching/  cache đọc
+common/         dịch vụ gốc, hợp đồng, middleware danh tính · caching/  cache đọc
+access/         tài khoản, token phiên, danh mục tính năng + luật route → tính năng
 ```
 `bootstrap.py` lắp facade và mount router. Thứ tự đăng ký route là có ý nghĩa vì có route bắt-tất-cả.
 
@@ -20,7 +21,8 @@ common/         dịch vụ gốc, hợp đồng, danh tính · caching/  cache 
 
 ```text
 layer5_management/m01_management_gateway/
-  api/                               chunking, dependencies, entity_resolution, governance, normalization, platform, quality, runs, semantic, sources
+  access/                            features, grant, store
+  api/                               access, chunking, dependencies, entity_resolution, governance, normalization, platform, quality, runs, semantic, sources
   caching/                           derived_cache, read_cache, run_read_cache
   catalog/                           lineage_trace
   common/                            application, contracts, domain, identity
@@ -35,12 +37,26 @@ layer5_management/m01_management_gateway/
 
 Request → middleware danh tính → kiểm vai → facade → port layer → chiếu an toàn → phản hồi.
 
+Ở chế độ `accounts`, middleware: kiểm token phiên (chữ ký, hạn, `session_version` của tài khoản) → thay
+`X-Principal-ID`/`X-Roles`/`X-Organization-ID` bằng dữ liệu tài khoản → tra tính năng của route
+(`feature_for`) → nếu vai không được cấp thì trả `FEATURE_LOCKED`; nếu được cấp thì đặt contextvar
+(`access/grant.py`) để `_actor` không chặn vai mà quản trị viên đã thêm. Quyền đọc từ tệp ở mỗi request
+(nạp lại khi tệp đổi), nên thay đổi có hiệu lực ngay ở request kế tiếp.
+
 ## 4. Giao diện lập trình
 
 Tiền tố: `/api/management/v1`
 
 | Phương thức | Đường dẫn | File |
 | --- | --- | --- |
+| GET | `/auth/config` | api/access.py (công khai) |
+| POST | `/auth/login` | api/access.py (công khai) |
+| GET | `/auth/me` | api/access.py |
+| POST | `/auth/logout` | api/access.py |
+| GET | `/access-control` | api/access.py (quản trị viên) |
+| PUT | `/access-control/role-features` | api/access.py (quản trị viên) |
+| POST | `/access-control/accounts/{username}` | api/access.py (quản trị viên) |
+| POST | `/access-control/accounts/{username}/password` | api/access.py (quản trị viên) |
 | GET | `/dashboard` | api/platform.py |
 | GET | `/connectors` | api/platform.py |
 | GET | `/layer2/capabilities` | api/platform.py |
@@ -156,20 +172,24 @@ Tiền tố: `/api/management/v1`
 ## 5. Công nghệ
 
 - FastAPI
+- `hashlib.scrypt`, `hmac` (thư viện chuẩn) cho mật khẩu và token phiên — không thêm thư viện
 - Cache trong tiến trình, dữ liệu dẫn xuất bất biến lưu ở `.runtime/layer2/l5-derived/`
 
 ## 6. Cấu hình
 
 | Biến | Ý nghĩa |
 | --- | --- |
-| `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE` | `development_headers` hoặc `local_token` |
+| `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE` | `development_headers` (mặc định), `local_token` hoặc `accounts` (launcher đặt) |
+| `DATA_PLATFORM_MANAGEMENT_ACCESS_FILE` | Tệp tài khoản + ma trận quyền (mặc định `.runtime/management/access-control.json`) |
+| `DATA_PLATFORM_MANAGEMENT_SESSION_SECRET_FILE` | Khóa ký token phiên (tự tạo nếu thiếu) |
+| `DATA_PLATFORM_MANAGEMENT_SESSION_TTL_MINUTES` | Thời hạn phiên (mặc định 480) |
 | `DATA_PLATFORM_MANAGEMENT_V1_PRINCIPAL_ID/ROLES/ORGANIZATION_IDS` | Dùng ở chế độ token |
 | `DATA_PLATFORM_DEV_TOKEN_FILE` | Token cục bộ |
 | `DATA_PLATFORM_BIND_HOST/API_PORT` | Địa chỉ API |
 
 ## 7. Quyết định thiết kế
 
-- **Gateway chiếu dữ liệu:** trình duyệt chỉ thấy định danh, phiên bản, checksum, mã lỗi. - **Layer 4 qua cầu nối:** token Layer 4 không đến trình duyệt. - **API v2 lease-based đã gỡ** (01/12), giao diện dùng v1.
+- **Gateway chiếu dữ liệu:** trình duyệt chỉ thấy định danh, phiên bản, checksum, mã lỗi. - **Layer 4 qua cầu nối:** token Layer 4 không đến trình duyệt. - **API v2 lease-based đã gỡ** (01/12), giao diện dùng v1. - **Tài khoản ở tệp, không ở database:** không thêm migration; tệp ghi nguyên tử, khóa lạc quan theo `revision`. - **Token không trạng thái:** chỉ mang username + `session_version`; vai và quyền đọc lại mỗi request nên thay đổi có hiệu lực ngay, tắt tài khoản hay đặt lại mật khẩu vô hiệu mọi phiên. - **Không có đăng ký:** tài khoản do `scripts/seed_management_accounts.py` tạo và quản trị viên quản lý.
 
 ## 8. Phụ thuộc
 

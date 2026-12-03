@@ -56,4 +56,4 @@ Beat đồng bộ phát hiện manifest mới → đăng ký → định tuyến
 
 - Chưa tính số liệu độ trễ publish→receipt (trường để null).
 - Pointer bằng chứng của chunk chưa có vị trí trang.
-- Luồng manifest v2 sau review chưa chạy thật.
+- Luồng *duyệt review → chạy lại M08 → manifest v2 → Layer 3 → Layer 4* đã đạt kiểm thử hệ thống TC-SYS-004 trên hạ tầng thử dùng một lần (Layer 4 CURRENT trả lời từ v2), chưa chạy trên bộ dữ liệu phát triển; truy vấn PINNED vào v1 đã bị thay thế bị từ chối (`L4_SNAPSHOT_UNAVAILABLE`).
