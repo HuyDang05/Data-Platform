@@ -64,7 +64,7 @@ machine-verified contracts:
 | **L2** | Processing | Eight modules (M01–M08): workflow orchestration, ingestion, document extraction, normalization, cross-source entity resolution, semantic extraction (rules + optional LLM), chunking and embedding, and a quality gate that publishes an immutable *publication manifest*. |
 | **L3** | Storage | Pulls each published manifest into four serving stores: a curated relational store, a vector index, a knowledge graph and a metadata / evidence / lineage catalog. |
 | **L4** | Knowledge Access | A governed retrieval API: question understanding, retrieval planning, structured / lexical / dense / graph / lineage retrievers, evidence composition and a policy engine with PII masking. |
-| **L5** | Management (Control Plane) | A browser-safe management gateway and a React console of 30 screens that operate the whole pipeline. |
+| **L5** | Management (Control Plane) | A browser-safe management gateway and a React console (sign-in page and 31 screens) that operates the whole pipeline; each role sees only the screens and commands the administrator granted. |
 
 ### Key characteristics
 
@@ -81,6 +81,9 @@ machine-verified contracts:
   are routed to review; only exact, checksum-bound owner references are published.
 * **Governed retrieval.** Every Layer 4 answer carries a policy decision, the snapshot it was bound
   to, evidence and citations; personal data is masked according to the access policy.
+* **Role-based console.** Internal accounts sign in (there is no self-registration); the platform
+  administrator grants screens and commands per role, the console locks the rest and the gateway
+  refuses commands a role was not granted.
 * **Safe by construction.** The browser never receives credentials, raw records, file content or
   vectors — only identifiers, versions, checksums and safe error codes. Secrets are read from files
   and never placed in URLs, logs or `.env`.
@@ -194,7 +197,7 @@ in several process roles.
 | API | FastAPI + Uvicorn on `127.0.0.1:8000` | Management gateway, Layer 4 REST, health, OpenAPI at `/docs` |
 | Workers | Celery (Redis broker), 14 queue-scoped processes by default | `pool=solo` on Windows; M05 is deliberately a single worker |
 | Scheduler | Celery beat | Recovery, Layer 3 synchronization and source-reference resolution |
-| Console | Vite dev server on `127.0.0.1:5173` | Proxies `/api/management` and `/health` to the API |
+| Console | Vite dev server on `127.0.0.1:5173` | Proxies `/api/management` and `/health` to the API; sign-in required in `accounts` mode |
 
 | Data | Location |
 | --- | --- |
@@ -264,7 +267,7 @@ The layers are the spine of the system and their folders read in pipeline order.
 │   │   ├── m07_context_evidence_composer/  m08_access_policy/
 │   │   └── wiring/
 │   ├── layer5_management/            # CONTROL PLANE (backend)
-│   │   └── m01_management_gateway/   #   api/ pipeline/ sources/ catalog/ knowledge/ governance/ …
+│   │   └── m01_management_gateway/   #   access/ api/ pipeline/ sources/ catalog/ knowledge/ governance/ …
 │   ├── foundation/                   # configuration, health, migrations, audit, app factory
 │   └── shared/                       # stable kernel, shared contracts, observability
 ├── frontend/management-web-app/      # CONTROL PLANE (React): src/modules/<menu group>/<screen>/
@@ -511,6 +514,20 @@ uv run python scripts/dev.py doctor          # read-only check of tools and envi
 uv run python scripts/m06_model_check.py     # optional: one Gemini request to validate key and model
 ```
 
+### 5.9 Provision the console accounts
+
+The console is internal: there is no self-registration. Create one account per role once:
+
+```powershell
+uv run python scripts/seed_management_accounts.py            # dry run
+uv run python scripts/seed_management_accounts.py --apply    # writes .runtime/management/access-control.json
+```
+
+The script prints the random passwords **once** (only scrypt hashes are stored). Accounts:
+`admin` (Platform Admin), `operator`, `steward` (Data Steward), `approver`, `reviewer`, `auditor`.
+Afterwards the administrator manages roles, account status and passwords in
+**Administration → Access Control**. `--force` replaces the file and ends every session.
+
 ---
 
 ## 6. Running the system
@@ -533,6 +550,8 @@ uv run python scripts/dev_management.py
 
 What to expect:
 
+* The launcher selects the `accounts` identity mode: the console opens on its **sign-in page**
+  (accounts from §5.9). Without provisioned accounts the gateway answers `ACCOUNTS_NOT_PROVISIONED`.
 * The API needs about 30 seconds to compose Layers 1–4; wait for **"Management runtime ready"**.
 * The API then warms its read caches in the background (about 2 minutes on the very first start,
   about 20 seconds afterwards). Open heavy screens after the warm-up.
@@ -579,7 +598,8 @@ cd frontend/management-web-app; npm run dev
 | --- | --- |
 | `scripts/dev.py` | `doctor` (toolchain and `.env` safety), `migration-check`, `quality` |
 | `scripts/dev_management.py` | full local runtime (migrate, API, workers, scheduler, console) |
-| `scripts/reset_operational_data.py` | dry-run-first reset of all run data in Layers 1–3, the graph and `.runtime` (keeps models) |
+| `scripts/reset_operational_data.py` | dry-run-first reset of all run data in Layers 1–3, the graph and `.runtime` (keeps models and console accounts) |
+| `scripts/seed_management_accounts.py` | creates the internal console accounts, one per role (§5.9; no self-registration) |
 | `scripts/sync_layer4_policy_scopes.py` | points the Layer 4 access policy at the scopes Layer 3 currently serves |
 | `scripts/m06_model_check.py` | validates the Gemini configuration with one request |
 | `scripts/check_architecture.py`, `scripts/verify_contracts.py` | architecture and contract-registry gates |
@@ -592,8 +612,9 @@ This scenario reproduces the thesis demonstration: both sources are ingested, li
 enriched, quality-checked, published to Layer 3 and finally queried through Layer 4. Screen names are
 those of the console sidebar.
 
-> **Identity.** In development the console sends the headers `X-Organization-ID: thesis-org`,
-> `X-Principal-ID: operator` and `X-Roles: PLATFORM_ADMIN`, editable under **Settings** (`/settings`).
+> **Identity.** Sign in as `admin` to run the whole scenario (the administrator holds every
+> feature), or as the account of the role that owns a step (e.g. `operator` for stages, `approver` for
+> publishing, `reviewer` for reviews). Screens and commands a role was not granted appear locked.
 > Every write action asks for confirmation; refreshing a page never starts work.
 
 ### Step 0 — Start from a clean state *(optional)*
@@ -694,6 +715,9 @@ Then restart `dev_management.py` (the policy file is read once at start).
 
 12. **System Health** (`/monitoring/health`), **Alerts & Errors**, **Policies**
     (`/governance/policies`) and **Audit Log** (`/audit`).
+13. *(administrator)* **Access Control** (`/administration/access-control`): lock a command for a
+    role (e.g. *Control processing runs* for Operator) and save; signed in as that role, the
+    command is disabled within 15 seconds and the gateway answers `FEATURE_LOCKED`.
 
 ### Expected results
 
@@ -776,7 +800,8 @@ The most relevant settings; every variable is prefixed with `DATA_PLATFORM_`.
 | `LAYER3_SYNC_ORGANIZATION_IDS` | tenant id | organizations whose manifests are synchronized |
 | `ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` | `false` | Layer 4 knowledge API (opt-in) |
 | `LAYER4_UNIFIED_ACCESS_ORGANIZATION_ID`, `…_ROLES` | — | server-owned identity of Layer 4 callers |
-| `MANAGEMENT_IDENTITY_MODE` | `development_headers` | `local_token` requires the bearer token from `DEV_TOKEN_FILE` (entered in **Settings**) and makes the identity server-owned |
+| `MANAGEMENT_IDENTITY_MODE` | `development_headers` (launcher: `accounts`) | `accounts`: console sign-in with internal accounts and the per-role feature matrix; `local_token`: the bearer token from `DEV_TOKEN_FILE` (entered in **Settings**); `development_headers`: browser headers, safe only on 127.0.0.1 |
+| `MANAGEMENT_ACCESS_FILE`, `MANAGEMENT_SESSION_SECRET_FILE`, `MANAGEMENT_SESSION_TTL_MINUTES` | `.runtime/management/…`, `480` | accounts and role permissions, session-signing key, session lifetime |
 | `<GROUP>_WORKER_PROCESSES` | see §6.1 | number of worker processes per group |
 
 The Layer 4 access policy — purposes, granted scopes and modes, data classifications and masking
@@ -799,6 +824,9 @@ obligations — is defined in [`config/layer4/access-policy.json`](config/layer4
 | The launcher refuses to start because of the Redis budget | Reduce the worker groups or raise `DATA_PLATFORM_BROKER_MAX_CLIENTS` to match the broker plan. |
 | A screen loses its styling while Vite runs | Save the affected CSS file again or restart the launcher. |
 | A process exits repeatedly | Read `.runtime/logs/<process>.log`. |
+| Sign-in says no accounts are provisioned | Run `scripts/seed_management_accounts.py --apply` (§5.9), then restart `dev_management.py` (the file is opened at start). |
+| A forgotten password, or `ACCOUNT_TEMPORARILY_LOCKED` | The administrator resets it in **Access Control**; five failed attempts lock sign-in for 60 seconds. |
+| A menu item or button shows a lock / `FEATURE_LOCKED` | The administrator has not granted it to your role (**Access Control**). |
 
 More cases: [docs/runbooks/troubleshooting.md](docs/runbooks/troubleshooting.md).
 
@@ -816,15 +844,20 @@ The following limitations are stated deliberately, as they are also discussed in
   implemented; OCR and further providers are planned.
 * **Entity resolution.** Score-based automatic linking is disabled; only deterministic tiers link
   automatically, and the rest goes to review.
-* **Not yet exercised on the real system:** approving review items → re-running M08 → manifest v2 →
-  Layer 3 → Layer 4. This path is covered by unit and integration tests only.
+* **Review → manifest v2 only on test infrastructure.** Approving review items → re-running M08 →
+  manifest v2 → Layer 3 → Layer 4 passed the system test TC-SYS-004 on disposable infrastructure
+  (CURRENT queries answer from v2), not yet on the development data set; a PINNED query for the
+  superseded v1 is refused (`L4_SNAPSHOT_UNAVAILABLE`) rather than served.
 * **Lineage and metrics.** Layer 3 does not yet compute publication-lag figures; evidence pointers of
   document chunks carry no page locator.
 * **Audit.** The Layer 4 access audit is an append-only journal, not a tamper-proof store; Layer 3
   emits no audit events.
-* **Coverage.** Line coverage is about 86 % and branch coverage about 62 % (combined about 82 %),
-  below the configured 85 % threshold, so the coverage step of `dev.py quality` does not pass; all
-  other checks (format, lint, strict typing, architecture, contracts, tests) pass.
+* **Test report.** The final report (`tests/reports/final_20261202-210157_c6076c6`, commit `c6076c6`)
+  measured combined coverage 85.4 % (line 89.4 %, branch 67.6 %) and met 108 of 123 exit conditions:
+  3 failed (a 60-second Redis outage leaves a queued task unfinished, the secret scan, and
+  cross-source entities reaching the graph without edges between them), 5 passed partially, 4 wait
+  for owner-labelled gold data and 3 are out of scope. Format, lint, strict typing, architecture and
+  contract checks pass.
 * **Formal acceptance.** No production-like acceptance (isolated environment, live-provider
   sign-off) has been run; status words such as `DRAFT` in module READMEs refer to that formal
   acceptance, not to missing code.
@@ -840,7 +873,7 @@ The following limitations are stated deliberately, as they are also discussed in
 | [docs/module-status.md](docs/module-status.md) | Implementation and verification status per module |
 | [docs/version-matrix.md](docs/version-matrix.md) | Pinned versions and migration heads |
 | [docs/runbooks/local-development.md](docs/runbooks/local-development.md) | Local runtime details |
-| [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md) | Operator guide to all 30 screens |
+| [docs/runbooks/management-user-guide.md](docs/runbooks/management-user-guide.md) | Operator guide to sign-in and all 31 screens |
 | [docs/runbooks/fresh-run.md](docs/runbooks/fresh-run.md) | Reset and redo the whole flow |
 | [docs/design/layer5/](docs/design/layer5/README.md) | Control Plane UI design and screen ↔ API integration log |
 | [docs/adr/](docs/adr/) | Architecture decision records |

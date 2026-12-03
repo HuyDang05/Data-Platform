@@ -105,7 +105,10 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. The development server proxies `/api/management` and `/health` to the
-gateway. Screens, routes and the end-to-end operator flow are in
+gateway. With the launcher the gateway runs in `accounts` mode and the console asks for a sign-in;
+provision the accounts once with `uv run python scripts/seed_management_accounts.py --apply` (there is
+no self-registration) and restart the API afterwards. Running only `bootstrap api` keeps the
+`development_headers` mode unless `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts` is set. Screens, routes and the end-to-end operator flow are in
 [management-user-guide.md](management-user-guide.md): sources `/sources`, processing runs
 `/pipeline/runs`, stage gates `/pipeline/stages`, quality `/quality`, catalog `/catalog`.
 

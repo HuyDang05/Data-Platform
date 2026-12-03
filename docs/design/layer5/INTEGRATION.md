@@ -1,6 +1,6 @@
 # Layer 5 UI — Nhật ký tích hợp màn hình với API
 
-> **Cách đọc:** tài liệu được ghi nối theo thời gian (25–29/11/2026, bổ sung 01/12). Mục đánh số lớn hơn
+> **Cách đọc:** tài liệu được ghi nối theo thời gian (25–29/11/2026, bổ sung 01/12 và 03/12). Mục đánh số lớn hơn
 > thay thế điều mâu thuẫn ở mục trước; tên file trong `src/features/`, `src/api/management.ts` và các trang
 > "Layer 2 …" ở mục cũ đã bị xóa (§36, §40). Trạng thái kiểm chứng trên hệ thống thật: §37–§39a.
 > Tổng quan thiết kế: [README.md](README.md).
@@ -858,3 +858,19 @@ Bổ sung sau khi chụp màn hình từng trang trên hệ thống thật (§42
   `openapi-fetch`, `openapi-typescript` (không màn nào import) và bộ kiểm thử Playwright.
 - Mục `L2-M08` của `GET /layer2/capabilities` không còn các trường publication V3.
 
+## 44. Đăng nhập và phân quyền theo vai (03/12)
+
+Thay thế §1 dòng 10 ("Danh tính cố định … vẫn là header dev"): khi gateway ở chế độ `accounts` (launcher
+`dev_management.py` đặt mặc định), danh tính thuộc về tài khoản đăng nhập, không còn chỉnh ở Settings.
+
+| Phần | Màn / file | API |
+| --- | --- | --- |
+| Cổng đăng nhập | `app/AuthGate.tsx` | `GET /auth/config` (công khai), `GET /auth/me` mỗi 15 s |
+| Đăng nhập (không có đăng ký) | `modules/auth/login/LoginPage.tsx` | `POST /auth/login`; `POST /auth/logout` |
+| Access Control (quản trị viên) | `modules/administration/access-control/` | `GET /access-control`, `PUT /access-control/role-features`, `POST /access-control/accounts/{username}`, `POST /access-control/accounts/{username}/password` |
+| Quyền ở trang | `shared/api/access.ts`, `SessionProvider` | `can('<action>')` thay `can(COMMAND_ROLES.x)`; `canView('<nav key>')` |
+
+- Gateway trả `403 FEATURE_LOCKED` cho lệnh không được cấp; `QueryClient` làm mới `auth-me` khi thấy mã này.
+- Thông báo trên các nút không còn ghi cứng tên vai ("Requires OPERATOR role") vì quản trị viên có thể đổi quyền;
+  thay bằng "Locked for your role by the platform administrator".
+- Launcher chờ API qua `/auth/config` (công khai) thay vì `/connectors` (trả 401 khi bắt buộc đăng nhập).

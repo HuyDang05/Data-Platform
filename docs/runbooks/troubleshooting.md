@@ -35,6 +35,10 @@ Recovery must preserve operational data unless the owner explicitly authorizes a
 | M08 file run publishes PDF results as `CROSS_SOURCE_PENDING` | Judge the MongoDB run first, then re-run M08 for the file run. |
 | Launcher refuses to start (Redis budget / process count) | Lower `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (at most 16 processes) or set `DATA_PLATFORM_BROKER_MAX_CLIENTS` to the broker plan. |
 | Port 8000 or 5173 already in use | A previous runtime is still running; stop it before starting a new one. |
+| Launcher: `management API did not become ready` | The API did not answer `/api/management/v1/auth/config` within about a minute; read `.runtime/logs/api.log` (an answer such as 401 counts as ready). |
+| Sign-in: `ACCOUNTS_NOT_PROVISIONED` | Run `scripts/seed_management_accounts.py --apply`, then restart the launcher. |
+| Sign-in fails / `ACCOUNT_TEMPORARILY_LOCKED` | Wrong password; five failures lock the account for 60 s. The administrator resets passwords in Access Control. |
+| A menu item has a padlock, a button is disabled or the API answers `FEATURE_LOCKED` | The administrator has not granted that screen or command to your role (Access Control). |
 
 Useful commands:
 

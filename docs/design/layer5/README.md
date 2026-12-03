@@ -1,6 +1,6 @@
 # Thiết kế giao diện Layer 5 — Control Plane
 
-> Cập nhật 2026-12-01. Bản đặc tả ban đầu (24/11/2026) được viết lại thành tài liệu mô tả thiết kế;
+> Cập nhật 2026-12-03. Bản đặc tả ban đầu (24/11/2026) được viết lại thành tài liệu mô tả thiết kế;
 > bản gốc còn trong lịch sử git (commit `c6f84476`). Giá trị token, route và API dưới đây đã đối chiếu
 > với mã nguồn trong `frontend/management-web-app/src/`; khi khác nhau, mã nguồn là chuẩn.
 
@@ -86,10 +86,11 @@ Sidebar trái chia nhóm theo công việc của người vận hành:
 | Quality | Quality Dashboard · Review Workspace |
 | Catalog & Query | Data Catalog · Lineage · Knowledge Store Sync · Knowledge Query |
 | Monitoring | System Health · Alerts & Errors |
-| Administration | Policies · Audit Log · Settings |
+| Administration | Policies · Audit Log · Access Control (chỉ quản trị viên) · Settings |
 
-Topbar có ngữ cảnh tổ chức/vai, bảng lệnh (command palette) và trung tâm thông báo. Module L5-M01
-(gateway) không có màn riêng mà thể hiện qua khung này.
+Topbar có ngữ cảnh tổ chức/vai, bảng lệnh (command palette), trung tâm thông báo và menu tài khoản
+(Settings, Access Control cho quản trị viên, Sign out). Mục menu mà vai không được cấp hiển thị ổ khóa
+và không mở được. Module L5-M01 (gateway) không có màn riêng mà thể hiện qua khung này.
 
 ## 5. Danh mục màn hình
 
@@ -101,7 +102,9 @@ Topbar có ngữ cảnh tổ chức/vai, bảng lệnh (command palette) và tru
 | --- | --- | --- | --- | --- | --- |
 | G-01 | App shell | (khung) | Điều hướng, bảng lệnh, thông báo | `/health`, `/layer2/capabilities`, `/layer3/status` | `G-01-shell` |
 | G-02 | Overview | `/` | Sơ đồ dòng dữ liệu, KPI, việc cần chú ý | `/dashboard`, `/layer2/overview` | `G-02-command-center` |
-| G-03 | Settings | `/settings` | Danh tính, token, tùy chọn hiển thị | `/health` | `G-03-settings` |
+| G-03 | Settings | `/settings` | Tài khoản và quyền của mình (hoặc danh tính header khi không đăng nhập), tùy chọn hiển thị | `/health` | `G-03-settings` |
+| G-04 | Sign-in | `/login` (ngoài khung) | Đăng nhập tài khoản nội bộ; không có đăng ký | `/auth/config`, `POST /auth/login` | — |
+| G-05 | Access Control | `/administration/access-control` | Ma trận tính năng × vai, quản lý tài khoản (chỉ quản trị viên) | `/access-control`, `/auth/me` | — |
 
 ### Nguồn và connector
 
@@ -155,6 +158,7 @@ Topbar có ngữ cảnh tổ chức/vai, bảng lệnh (command palette) và tru
 | Bỏ trang debug (soạn JSON policy M04, bảng giá trị từng bản ghi) | Dữ liệu trung gian, không phục vụ vận hành; chỉ cần thống kê và policy chỉ đọc |
 | Tiến độ trực tiếp bằng polling theo loại trang | Tác vụ dài (M08 vài phút); backend chưa có kênh push |
 | Knowledge Query đi qua gateway | Token Layer 4 không đến trình duyệt |
+| Khóa mục menu thay vì ẩn (trừ Access Control) | Người dùng biết tính năng tồn tại nhưng vai của mình chưa được cấp; quyết định cuối cùng vẫn ở gateway |
 
 ## 7. Khác biệt giữa thiết kế và hiện thực
 
@@ -162,4 +166,5 @@ Topbar có ngữ cảnh tổ chức/vai, bảng lệnh (command palette) và tru
 - Bố cục DAG và lineage được vẽ trong mã của ứng dụng; không dùng thư viện đồ thị như dự tính ban đầu.
 - Cảnh báo và thông báo tổng hợp ở trình duyệt vì chưa có kho cảnh báo.
 - Số liệu độ trễ Layer 3 hiển thị “—” vì chưa được tính.
+- Đăng nhập, khóa theo vai và Access Control (G-04, G-05) được thêm sau bản thiết kế, không có mockup.
 - Chi tiết từng sai lệch và lỗi đã sửa: [`INTEGRATION.md`](INTEGRATION.md).

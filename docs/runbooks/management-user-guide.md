@@ -1,6 +1,6 @@
 # Management application user guide
 
-Updated 2026-11-26. The Control Plane (`frontend/management-web-app`, served by Vite on
+Updated 2026-12-03. The Control Plane (`frontend/management-web-app`, served by Vite on
 `http://127.0.0.1:5173`) is the only browser surface of the platform. It talks to the management
 gateway (`/api/management/v1`) and never reads a Layer 3 database or the Layer 4 API directly.
 Every route the console calls is listed in `frontend/management-web-app/src/shared/api/routes.ts`.
@@ -17,10 +17,32 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
 * `NOT_CONFIGURED` means the current process lacks a profile, binding or runtime flag — not that code
   is missing. A card that cannot load shows its own state (not configured / forbidden / error with
   correlation ID) without breaking the rest of the page.
-* Identity is the development header set `X-Organization-ID`, `X-Principal-ID`, `X-Roles`, edited in
-  **Settings** (`/settings`). There is no OIDC yet. Commands need specific roles (table in
-  Settings): publish/approve → `DATA_STEWARD`/`APPROVER`, M05 review → `OPERATOR`/`REVIEWER`, M08
-  review → `REVIEWER`/`DATA_STEWARD`, Layer 3 resync → `OPERATOR`.
+* Identity: with the launcher (`accounts` mode) every user **signs in** at `/login` with an internal
+  account; there is no self-registration and no OIDC. The account owns principal, role and
+  organization. What a role may open and run is the administrator's choice (next section). Without
+  `accounts` mode the console falls back to the development header set (`X-Organization-ID`,
+  `X-Principal-ID`, `X-Roles`, edited in **Settings**).
+
+## Sign-in and role permissions
+
+* Accounts (one per role: `admin`, `operator`, `steward`, `approver`, `reviewer`, `auditor`) are
+  provisioned once with `scripts/seed_management_accounts.py --apply`, which prints the passwords
+  once. Five failed sign-ins lock the account for 60 seconds; sessions last 8 hours.
+* **Access Control** (`/administration/access-control`, administrator only) holds a matrix of
+  features × roles: every sidebar screen (`screen.*`) and every command (`action.*`). Platform Admin
+  always holds everything. Defaults reproduce the gateway's former role checks (e.g. publish/approve
+  → Approver/Data Steward, stage start and run control → Operator, M08 review → Reviewer/Data
+  Steward, Audit Log → Auditor).
+* After **Save**, the gateway applies the change on the next request: a command not granted is
+  refused with `403 FEATURE_LOCKED`, a granted one runs even if the handler's former role check
+  would not have allowed it. The console re-reads the profile every 15 s (and at once after a
+  `FEATURE_LOCKED`): locked sidebar items show a padlock and cannot be opened, a locked screen opened
+  by URL shows "… is locked", locked buttons are disabled.
+* The **Accounts** tab changes a role, enables/disables an account and resets a password (all
+  sessions of that account end). The administrator cannot demote or disable themself, and one
+  enabled administrator always remains. Settings shows each user their own permissions.
+* Reads shared by several screens stay readable when one of those screens is locked; the gateway
+  additionally guards the screen-specific endpoints of Audit Log, Policies and Lineage.
 
 ## Starting
 
@@ -28,7 +50,7 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
 .venv\Scripts\python.exe scripts/dev_management.py
 ```
 
-After the API starts it warms its read caches in the background (about 2 minutes on the very first
+The console opens on the sign-in page. After the API starts it warms its read caches in the background (about 2 minutes on the very first
 start, about 20 seconds afterwards). Open heavy screens (360° Profile, Stage Orchestration) after the
 warm-up; before that the first call pays the cost once. Progress figures can lag up to ~3 s behind
 the workers, source names up to 15 s.
@@ -50,6 +72,7 @@ the workers, source names up to 15 s.
 | 11 | Knowledge Store Sync | `/catalog/storage` | store health, queue/integrity figures, resync (VERIFY_ONLY / REPAIR / REBUILD_TEST) |
 | 12 | Knowledge Query | `/catalog/query` | governed query through Layer 4: status, policy decision, bound snapshot, results with evidence and citations |
 | 13 | Policy Center / Audit | `/governance/policies`, `/audit` | read-only policies with version and checksum; audit events and correlation trace |
+| 14 | Access Control *(administrator)* | `/administration/access-control` | grant or lock screens and commands per role; manage accounts |
 
 Starting a stage never recomputes upstream work (REPLAY reuses recorded effects); re-running a stage
 invalidates the stages after it. If a source changed, rediscover and publish a new manifest in
@@ -66,7 +89,8 @@ Layer 1 instead of replaying an old one.
 | Quality (L5-M05) | Quality Dashboard `/quality` · Report `/quality/reports/:id` · Review Workspace `/quality/review` |
 | Catalog & Query (L5-M04) | Data Catalog `/catalog` · Manifest `/catalog/manifests/:id` · Lineage `/catalog/lineage` · Knowledge Store Sync `/catalog/storage` · Knowledge Query `/catalog/query` |
 | Monitoring | System Health `/monitoring/health` · Alerts & Errors `/monitoring/alerts` |
-| Administration | Policies `/governance/policies` (L5-M06) · Audit Log `/audit` (L5-M07) · Settings `/settings` |
+| Administration | Policies `/governance/policies` (L5-M06) · Audit Log `/audit` (L5-M07) · Access Control `/administration/access-control` (administrator only) · Settings `/settings` |
+| Outside the shell | Sign-in `/login` |
 
 Old addresses (`/dashboard`, `/connectors`, `/assets`, `/operations/runs`, `/approvals`,
 `/layer2/*`) redirect to the screens above. `/pipeline/normalization` and `/pipeline/m04-outputs`
@@ -76,10 +100,13 @@ Policies (`/governance/policies?policy=m04`) and the normalization summary is in
 ## Known limits shown honestly in the UI
 
 * Layer 3 lag figures (publish → receipt / current) are not computed by Layer 3 and show "—".
-* Lineage is PARTIAL while Layer 1 source references are unresolved; the trace has no Layer 1
-  manifest or Layer 2 run nodes.
-* Audit covers Layer 1, Layer 2 review decisions and an in-process Layer 4 ring (500 events, lost on
-  restart); Layer 3 publishes no audit and Layer 2 decisions carry no correlation ID.
+* Lineage is PARTIAL until the periodic `layer3.m04.resolve-sources.v1` task (every 5 minutes) has
+  resolved the Layer 1 source references; the trace has no Layer 1 manifest or Layer 2 run nodes, and
+  document evidence carries no page locator.
+* Audit covers Layer 1, Layer 2 review decisions and Layer 4 queries (a 500-event ring reloaded after
+  a restart from the append-only journal `.runtime/audit/layer4-knowledge-access.jsonl`); Layer 3
+  publishes no audit, Layer 2 decisions carry no correlation ID, and Access Control changes are
+  recorded only as "last changed by" on the access-control file.
 * There is no API for the workflow-policy catalogue, worker heartbeats / Celery queue depth, or a
   stored alert feed: Alerts and the notification centre are aggregated in the browser by polling.
 * Browser-only conveniences (theme, density, polling cadence, Knowledge Query history, today's

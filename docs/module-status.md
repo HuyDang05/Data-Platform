@@ -1,6 +1,6 @@
 # Current module status
 
-Updated: 2026-11-26. For the end-to-end design see
+Updated: 2026-12-03. For the end-to-end design see
 [architecture/system-overview.md](architecture/system-overview.md). This is the human-readable status index. The machine-readable source of
 truth for Layer 2 is `GET /api/management/v1/layer2/capabilities` (`status_schema_version: 2.0`);
 Layer 3 reports through `GET /api/management/v1/layer3/status` and Layer 4 through
@@ -31,7 +31,7 @@ Status words are intentionally separate:
 missing. Connector/format sub-capabilities may still legitimately be
 `PLANNED_NOT_IMPLEMENTED`; those route-level states must not be promoted to module-level status.
 
-## Layer 3, Layer 4, Layer 5 (2026-11-26)
+## Layer 3, Layer 4, Layer 5 (2026-12-03)
 
 "Real development runs" means the module has processed or served real thesis data on the development
 stack. It is **not** a formal acceptance: isolated-environment, immutable-evidence and coverage
@@ -48,9 +48,10 @@ requirements for a formal checkpoint were not met.
 | L4-M03 Structured / M04 Semantic / M05 Graph / M06 Lineage retrievers | Implemented | Composed by L4 wiring | Local automated + real lanes |
 | L4-M07 Context & Evidence Composer | Implemented | Composed by L4 wiring | Local automated + real lanes |
 | L4-M08 Access Policy | Implemented; file policy `config/layer4/access-policy.json` | Composed by L4 wiring | Local automated + real lanes |
-| L5-M01 Management Gateway | Implemented | Management composition | Local automated |
-| L5 Control Plane web app (M02-M07 screens) | Implemented, 30 screens | Vite dev server | Local automated; opened once on the real system; end-to-end browser suite not yet run |
+| L5-M01 Management Gateway | Implemented; sign-in (`accounts` mode) and per-role feature matrix | Management composition (launcher: `accounts`) | Local automated |
+| L5 Control Plane web app (M02-M07 screens) | Implemented, sign-in + 31 screens (Access Control for the administrator) | Vite dev server | Local automated (Vitest, axe); opened on the real system; end-to-end browser suite (Playwright) not run |
 
 Layer 3 stores only outputs published by M08, never a copy of raw source data. Identity at the
-gateway is development headers (no OIDC). See [architecture/system-overview.md](architecture/system-overview.md)
+gateway is internal accounts with sign-in when the launcher's `accounts` mode is on, development
+headers otherwise (no OIDC). See [architecture/system-overview.md](architecture/system-overview.md)
 section 8 for the known gaps.

@@ -1,6 +1,6 @@
 # System overview (current state)
 
-Updated: 2026-12-01. This page describes what the code does today; when it disagrees with the code,
+Updated: 2026-12-03. This page describes what the code does today; when it disagrees with the code,
 the code wins. "Implemented" below means code that runs in the development composition; it does not
 mean a formal acceptance was passed (see section 8). Versioned public contracts (JSON Schema,
 OpenAPI, examples) live under `specs/<module>/contracts/`, next to the module's as-built documents.
@@ -14,7 +14,7 @@ OpenAPI, examples) live under `specs/<module>/contracts/`, next to the module's 
 | Layer 2 — Processing | `layer2_processing` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
 | Layer 3 — Storage | `layer3_storage` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | all four implemented; each opt-in by setting; real development runs |
 | Layer 4 — Knowledge Access | `layer4_access` | M01 unified access, M02 retrieval planner, M03-M06 retrievers, M07 context/evidence composer, M08 access policy, `wiring/` | implemented; opt-in; REST `/api/knowledge/v1`; real lanes run |
-| Layer 5 — Management | `layer5_management`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), 30 screens |
+| Layer 5 — Management | `layer5_management`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), sign-in + 31 screens, per-role feature locks |
 
 The runtime is a modular monolith: one API process, Celery workers on Redis, one PostgreSQL
 operational database (Supabase in the development setup) and an encrypted object store for content.
@@ -229,8 +229,10 @@ gateway only for its own endpoints (audit, access policies, lineage). There is n
 * M05 score-based auto-link is disabled (`auto_link_enabled = false`, thresholds 9000/7000); only the
   deterministic tiers link automatically.
 * M08: EDIT/REWORK review actions, revoke, legal hold and retention are out of scope.
-* The path "approve review items → re-run M08 → manifest v2 → Layer 3 → Layer 4" has not yet been
-  exercised on the real system.
+* The path "approve review items → re-run M08 → manifest v2 → Layer 3 → Layer 4" passed the system
+  test TC-SYS-004 on disposable infrastructure (Layer 4 CURRENT answers from v2) but has not been run
+  on the development data set; a PINNED query for the superseded v1 is refused with
+  `L4_SNAPSHOT_UNAVAILABLE` instead of being served.
 * Lineage sources: L3-M04 records source references as UNRESOLVED at planning and the periodic
   `layer3.m04.resolve-sources.v1` task (every 5 min) resolves them through Layer 1's published-asset
   provenance (connector, data kind, source and manifest identity), after which the source nodes are
@@ -241,9 +243,14 @@ gateway only for its own endpoints (audit, access policies, lineage). There is n
   not a tamper-proof store.
 * Layer 1 read references expire after 24 h by design; "Send to processing" (source details) on an expired manifest
   issues a fresh reference (`publication_event`), so a late run needs that action, not a new publish.
-* Repository gate: line coverage is about 86 %, branch coverage about 62 %, combined about 82 %
-  against the configured 85 %. ruff, format, mypy, architecture and contract checks pass and pytest is
-  green.
+* Final test report (`tests/reports/final_20261202-210157_c6076c6`, commit `c6076c6`): combined
+  coverage 85.4 % (line 89.4 %, branch 67.6 %); 108 of 123 exit conditions met, 3 failed (a 60 s Redis
+  outage leaves a queued task unfinished; the secret scan; cross-source entities reach the graph
+  without edges between them), 5 partial, 4 waiting for owner-labelled gold data, 3 out of scope.
+  ruff, format, mypy, architecture and contract checks pass.
+* Console identity: internal accounts in a local file (scrypt hashes, HMAC session tokens, no OIDC /
+  SSO); a locked screen is a console lock, and the gateway guards only that screen's own endpoints,
+  not reads shared with other screens. Access Control changes are not written to the audit explorer.
 * A fresh run needs the Layer 4 policy scopes updated: `scripts/sync_layer4_policy_scopes.py --apply`
   writes the scopes Layer 3 serves and raises the revision ([runbooks/fresh-run.md](../runbooks/fresh-run.md));
   the reset script covers Layers 1-3 and the graph.
