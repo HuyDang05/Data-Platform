@@ -6,6 +6,239 @@ info:
     the remaining operations are generated from the router by scripts/sync_management_openapi.py. TC-ARC-004
     compares this file with app.openapi().
 paths:
+  /api/management/v1/auth/config:
+    get:
+      tags:
+      - Management Gateway
+      summary: Auth Config
+      operationId: auth_config_api_management_v1_auth_config_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Auth Config Api Management V1 Auth Config Get
+  /api/management/v1/auth/login:
+    post:
+      tags:
+      - Management Gateway
+      summary: Login
+      operationId: login_api_management_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Login Api Management V1 Auth Login Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/auth/me:
+    get:
+      tags:
+      - Management Gateway
+      summary: Me
+      operationId: me_api_management_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Me Api Management V1 Auth Me Get
+  /api/management/v1/auth/logout:
+    post:
+      tags:
+      - Management Gateway
+      summary: Logout
+      operationId: logout_api_management_v1_auth_logout_post
+      responses:
+        '204':
+          description: Successful Response
+  /api/management/v1/access-control:
+    get:
+      tags:
+      - Management Gateway
+      summary: Access Control
+      operationId: access_control_api_management_v1_access_control_get
+      parameters:
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Access Control Api Management V1 Access Control Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/access-control/role-features:
+    put:
+      tags:
+      - Management Gateway
+      summary: Set Role Features
+      operationId: set_role_features_api_management_v1_access_control_role_features_put
+      parameters:
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleFeaturesRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Set Role Features Api Management V1 Access Control Role Features Put
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/access-control/accounts/{username}:
+    post:
+      tags:
+      - Management Gateway
+      summary: Update Account
+      operationId: update_account_api_management_v1_access_control_accounts__username__post
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Username
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Update Account Api Management V1 Access Control Accounts  Username  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/management/v1/access-control/accounts/{username}/password:
+    post:
+      tags:
+      - Management Gateway
+      summary: Set Password
+      operationId: set_password_api_management_v1_access_control_accounts__username__password_post
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Username
+      - name: X-Principal-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Principal-Id
+      - name: X-Roles
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Set Password Api Management V1 Access Control Accounts  Username  Password
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/management/v1/dashboard:
     get:
       operationId: getDashboardSummary
@@ -6001,3 +6234,78 @@ components:
       - manifest_version
       - manifest_checksum
       title: SnapshotPinV1
+    PasswordRequest:
+      properties:
+        password:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - password
+      title: PasswordRequest
+    RoleFeaturesRequest:
+      properties:
+        role_features:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          type: object
+          title: Role Features
+        expected_revision:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expected Revision
+      additionalProperties: false
+      type: object
+      required:
+      - role_features
+      title: RoleFeaturesRequest
+    LoginRequest:
+      properties:
+        username:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Username
+        password:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - username
+      - password
+      title: LoginRequest
+    AccountUpdateRequest:
+      properties:
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Enabled
+        display_name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Display Name
+        expected_revision:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expected Revision
+      additionalProperties: false
+      type: object
+      title: AccountUpdateRequest

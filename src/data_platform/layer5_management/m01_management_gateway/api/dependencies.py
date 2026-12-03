@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 
+from data_platform.layer5_management.m01_management_gateway.access.grant import granted_feature
 from data_platform.layer5_management.m01_management_gateway.common.application import (
     GatewayService,
     GatewayUnavailable,
@@ -73,6 +74,9 @@ def _knowledge_bridge(request: Request) -> KnowledgeGatewayBridge:
 
 
 def _actor(principal_id: str, roles: str, allowed_roles: frozenset[str]) -> str:
+    if granted_feature() is not None:
+        # accounts mode: the administrator's feature matrix already authorized this command.
+        return principal_id
     role_set = {item.strip() for item in roles.split(",")}
     if not role_set.intersection(allowed_roles | {"ADMINISTRATOR", "PLATFORM_ADMIN"}):
         raise GatewayUnavailable("MANAGEMENT_FORBIDDEN", "required management role is missing", 403)

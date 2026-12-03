@@ -12,6 +12,10 @@ and the identity becomes server-owned:
 * ``X-Organization-ID`` must be one of the configured organizations (when any is configured).
 
 The route handlers are unchanged: they keep reading the same headers, now rewritten here.
+
+In ``accounts`` mode a signed-in account owns the identity (session token from ``/auth/login``):
+principal, role and organization come from the account, and commands the administrator did not
+grant to the role are refused with 403 ``FEATURE_LOCKED`` (see ``access/features.py``).
 """
 
 from __future__ import annotations
@@ -26,11 +30,22 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from data_platform.foundation.api.security import LocalAccessPolicy
+from data_platform.layer5_management.m01_management_gateway.access.features import feature_for
+from data_platform.layer5_management.m01_management_gateway.access.grant import (
+    grant_feature,
+    release_feature,
+)
+from data_platform.layer5_management.m01_management_gateway.access.store import (
+    AccessControlError,
+    AccessControlStore,
+)
 from data_platform.shared.kernel.errors import PlatformError
 
 MANAGEMENT_PREFIX = "/api/management/v1"
 ADMIN_ROLES = frozenset({"PLATFORM_ADMIN", "ADMINISTRATOR"})
-IdentityMode = Literal["development_headers", "local_token"]
+IdentityMode = Literal["development_headers", "local_token", "accounts"]
+# Reachable without a session: the sign-in form and the mode probe of the web app.
+PUBLIC_PATHS = frozenset({"/auth/config", "/auth/login"})
 
 
 def allowed_roles(requested: Iterable[str], ceiling: Iterable[str]) -> tuple[str, ...]:
@@ -69,7 +84,12 @@ class ManagementIdentityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         settings = self._settings
         mode = getattr(settings, "management_identity_mode", "development_headers")
-        if mode != "local_token" or not request.url.path.startswith(MANAGEMENT_PREFIX):
+        path = request.url.path
+        if not path.startswith(MANAGEMENT_PREFIX) or path[len(MANAGEMENT_PREFIX) :] in PUBLIC_PATHS:
+            return await call_next(request)
+        if mode == "accounts":
+            return await self._accounts(request, call_next)
+        if mode != "local_token":
             return await call_next(request)
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
         credentials = (
@@ -108,5 +128,49 @@ class ManagementIdentityMiddleware(BaseHTTPMiddleware):
         request.scope["headers"] = rewritten
         return await call_next(request)
 
+    async def _accounts(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Signed-in account owns the identity; the admin's feature matrix guards commands."""
+        store = getattr(request.app.state, "access_control", None)
+        if not isinstance(store, AccessControlStore):
+            return _problem(
+                503, "ACCOUNTS_NOT_PROVISIONED", "management accounts are not configured", request
+            )
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            return _problem(401, "AUTHENTICATION_REQUIRED", "sign in to continue", request)
+        try:
+            account, _ = store.resolve(token.strip())
+        except AccessControlError as error:
+            return _problem(error.status_code, error.code, error.detail, request)
+        relative = request.url.path[len(MANAGEMENT_PREFIX) :]
+        feature = feature_for(request.method, relative)
+        if feature is not None and feature not in store.features_for(account.role):
+            return _problem(
+                403,
+                "FEATURE_LOCKED",
+                "this feature is locked for your role by the platform administrator",
+                request,
+            )
+        rewritten = [
+            (name, value)
+            for name, value in request.scope["headers"]
+            if name.lower()
+            not in {b"x-principal-id", b"x-roles", b"x-organization-id", b"authorization"}
+        ]
+        rewritten += [
+            (b"x-principal-id", account.username.encode()),
+            (b"x-roles", account.role.encode()),
+            (b"x-organization-id", account.organization_id.encode()),
+        ]
+        request.scope["headers"] = rewritten
+        request.state.management_account = account
+        if feature is None:
+            return await call_next(request)
+        grant = grant_feature(feature)
+        try:
+            return await call_next(request)
+        finally:
+            release_feature(grant)
 
-__all__ = ["ManagementIdentityMiddleware", "allowed_roles"]
+
+__all__ = ["PUBLIC_PATHS", "ManagementIdentityMiddleware", "allowed_roles"]

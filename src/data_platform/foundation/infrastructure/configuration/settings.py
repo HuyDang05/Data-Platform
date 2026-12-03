@@ -215,7 +215,14 @@ class EnvironmentConfiguration(BaseSettings):
     # X-Organization-ID from the client (safe only on 127.0.0.1). "local_token" requires the
     # local bearer token (dev_token_file) and makes the identity server-owned: the principal is
     # replaced and X-Roles may only narrow ``management_v1_roles`` (an admin role grants all).
-    management_identity_mode: Literal["development_headers", "local_token"] = "development_headers"
+    # "accounts": internal accounts sign in (no registration); the session token owns the
+    # identity and the administrator's per-role feature matrix guards the commands.
+    management_identity_mode: Literal["development_headers", "local_token", "accounts"] = (
+        "development_headers"
+    )
+    management_access_file: Path = Path(".runtime/management/access-control.json")
+    management_session_secret_file: Path = Path(".runtime/management/session.key")
+    management_session_ttl_minutes: int = Field(default=480, ge=5, le=7 * 24 * 60)
     management_v1_principal_id: str = Field(
         default="local-operator", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:@-]+$"
     )

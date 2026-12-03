@@ -115,6 +115,11 @@ from data_platform.layer4_access.m01_unified_access.transport.rest import (
 )
 from data_platform.layer4_access.m08_access_policy.infrastructure import FilePolicyCatalog
 from data_platform.layer4_access.wiring import build_layer4_dependencies
+from data_platform.layer5_management.m01_management_gateway.access.store import (
+    AccessControlError,
+    AccessControlStore,
+    load_or_create_secret,
+)
 from data_platform.layer5_management.m01_management_gateway.api import (
     create_management_router,
     gateway_error_response,
@@ -401,6 +406,21 @@ def _unified_access(runtime: RuntimeContainer) -> tuple[Any, Any | None]:
     )
 
 
+def _access_control(settings: EnvironmentConfiguration) -> AccessControlStore | None:
+    """L5 sign-in store, only in ``accounts`` identity mode (accounts must be provisioned)."""
+    if settings.management_identity_mode != "accounts":
+        return None
+    try:
+        return AccessControlStore(
+            Path(settings.management_access_file),
+            load_or_create_secret(Path(settings.management_session_secret_file)),
+            session_ttl_seconds=settings.management_session_ttl_minutes * 60,
+        )
+    except AccessControlError:
+        # The gateway answers 503 ACCOUNTS_NOT_PROVISIONED until the seed script has run.
+        return None
+
+
 def _governance_policies(runtime: RuntimeContainer) -> GovernancePolicyFacade:
     """L5-M06 read-only view of the L4-M08 policy file (independent of the L4 runtime flag)."""
     settings = runtime.settings
@@ -531,7 +551,8 @@ def create_api_process(container: RuntimeContainer | None = None) -> FastAPI:
             lineage_reader=runtime.layer3.metadata_lineage.read_lineage,
         )
     app.add_exception_handler(GatewayUnavailable, gateway_error_response)  # type: ignore[arg-type]
-    # Opt-in server-owned identity for /api/management/v1 (local_token mode).
+    app.state.access_control = _access_control(runtime.settings)
+    # Opt-in server-owned identity for /api/management/v1 (local_token / accounts mode).
     app.add_middleware(ManagementIdentityMiddleware, settings=runtime.settings)
     app.include_router(create_management_router())
     return app

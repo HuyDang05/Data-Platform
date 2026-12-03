@@ -11,6 +11,7 @@ from data_platform.layer5_management.m01_management_gateway.common.application i
     GatewayUnavailable,
 )
 
+from .access import register_access_routes
 from .chunking import register_chunking_routes
 from .dependencies import (
     _KNOWLEDGE_ROLES,
@@ -40,6 +41,7 @@ from .sources import register_sources_routes
 
 def create_management_router() -> APIRouter:
     router = APIRouter(prefix="/api/management/v1", tags=["Management Gateway"])
+    register_access_routes(router)
     register_platform_routes(router)
     register_normalization_routes(router)
     register_entity_resolution_routes(router)
