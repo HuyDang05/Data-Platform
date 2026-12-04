@@ -294,10 +294,10 @@ def test_catalog_route_reports_layer3_state() -> None:
 
 # -- governance --------------------------------------------------------------------------
 def test_access_policy_projection_reads_the_owner_file() -> None:
-    catalog = FilePolicyCatalog.load(Path("config/layer4/access-policy.json"))
+    catalog = FilePolicyCatalog.load(Path("src/config/layer4/access-policy.json"))
     facade = GovernancePolicyFacade(
         catalog,
-        source_file="config/layer4/access-policy.json",
+        source_file="src/config/layer4/access-policy.json",
         knowledge_principal_roles=("support_agent",),
         knowledge_organization_id=ORG,
     )

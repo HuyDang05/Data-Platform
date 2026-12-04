@@ -1,7 +1,7 @@
 """Internal accounts, role permissions and session tokens of the Control Plane.
 
 There is no self-registration: the platform is internal, accounts are provisioned (one per role
-by ``scripts/seed_management_accounts.py``) and the platform administrator manages them. State is
+by ``src/scripts/seed_management_accounts.py``) and the platform administrator manages them. State is
 one JSON document (``management_access_file``) holding only password *hashes* (scrypt); every
 change is written atomically and raises ``revision`` (optimistic concurrency for the admin UI).
 
@@ -176,7 +176,7 @@ class AccessControlStore:
         if not path.exists():
             raise AccessControlError(
                 "ACCOUNTS_NOT_PROVISIONED",
-                "no management accounts exist; run scripts/seed_management_accounts.py",
+                "no management accounts exist; run src/scripts/seed_management_accounts.py",
                 503,
             )
         self._path = path

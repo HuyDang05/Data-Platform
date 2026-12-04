@@ -5,7 +5,7 @@ from data_platform.layer2_processing.m05_entity_resolution.infrastructure.db.mod
 
 
 def test_migration_follows_m04_and_owns_only_m05_tables() -> None:
-    path = Path("migrations/layer2/versions/l2m05_0001_entity_resolution.py")
+    path = Path("src/migrations/layer2/versions/l2m05_0001_entity_resolution.py")
     spec = spec_from_file_location("l2m05_migration", path)
     assert spec and spec.loader
     module = module_from_spec(spec)

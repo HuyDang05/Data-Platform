@@ -54,7 +54,7 @@ Module không mở API HTTP riêng.
 | `DATA_PLATFORM_M06_MODEL_PROVIDER` / `_NAME` / `_API_KEY_FILE` | Bật mô hình |
 | `DATA_PLATFORM_M06_MODEL_REQUESTS_PER_MINUTE`, `_DAILY_REQUEST_LIMIT`, `_MAX_CALLS_PER_STEP`, `_TIMEOUT_SECONDS` | Hạn mức |
 
-Kiểm tra cấu hình: `uv run python scripts/m06_model_check.py` (tốn một request).
+Kiểm tra cấu hình: `uv run python src/scripts/m06_model_check.py` (tốn một request).
 
 ## 7. Quyết định thiết kế
 

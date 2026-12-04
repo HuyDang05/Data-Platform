@@ -24,8 +24,8 @@ from data_platform.layer4_access.m08_access_policy.public.v1 import (
     VerifiedPrincipalV1,
 )
 
-POLICY_FILE = Path("config/layer4/access-policy.json")
-# The two runs the repository policy grants right now (scripts/sync_layer4_policy_scopes.py
+POLICY_FILE = Path("src/config/layer4/access-policy.json")
+# The two runs the repository policy grants right now (src/scripts/sync_layer4_policy_scopes.py
 # rewrites them after every fresh run), so the tests never pin an old run id.
 FILE_SCOPE, MONGO_SCOPE = json.loads(POLICY_FILE.read_text(encoding="utf-8"))["organizations"][0][
     "grants"

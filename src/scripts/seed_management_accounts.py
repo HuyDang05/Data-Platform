@@ -4,8 +4,8 @@ The platform is internal: there is no self-registration. This script writes the 
 file with one account per role and random passwords, stores only scrypt hashes, and prints the
 passwords once. The default role permissions are the gateway's previous role checks.
 
-    .venv\\Scripts\\python.exe scripts/seed_management_accounts.py            # dry run
-    .venv\\Scripts\\python.exe scripts/seed_management_accounts.py --apply    # write the file
+    .venv\\Scripts\\python.exe src/scripts/seed_management_accounts.py            # dry run
+    .venv\\Scripts\\python.exe src/scripts/seed_management_accounts.py --apply    # write the file
 
 An existing file is never replaced without ``--force`` (that also invalidates every session).
 Afterwards set ``DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts`` and restart the API.
@@ -19,7 +19,7 @@ import string
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from data_platform.layer5_management.m01_management_gateway.access.store import (  # noqa: E402

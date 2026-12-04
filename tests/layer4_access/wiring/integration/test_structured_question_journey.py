@@ -36,7 +36,7 @@ from data_platform.layer4_access.wiring import build_layer4_dependencies
 
 pytestmark = pytest.mark.integration
 ORG = "thesis-org"
-POLICY_FILE = Path("config/layer4/access-policy.json")
+POLICY_FILE = Path("src/config/layer4/access-policy.json")
 # A scope the repository policy grants right now (sync_layer4_policy_scopes.py rewrites them).
 SCOPE = json.loads(POLICY_FILE.read_text(encoding="utf-8"))["organizations"][0]["grants"]["scopes"][
     0

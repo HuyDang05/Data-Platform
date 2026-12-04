@@ -13,7 +13,7 @@ L4-M08 **thực thi chính sách truy cập**: quyết định trước truy xu�
 
 **Module thực hiện:**
 
-- `FilePolicyCatalog` đọc `config/layer4/access-policy.json`: purpose, scope cấp, mode, classification, obligation che, ánh xạ vai → kho.
+- `FilePolicyCatalog` đọc `src/config/layer4/access-policy.json`: purpose, scope cấp, mode, classification, obligation che, ánh xạ vai → kho.
 - Che email (`full-mask-v1`) và điện thoại (`last4-v1`).
 - Ngữ cảnh truy vấn được cấp quyền, bất biến.
 
@@ -27,7 +27,7 @@ L4-M08 **thực thi chính sách truy cập**: quyết định trước truy xu�
 
 ## 4. Yêu cầu chức năng (đã hiện thực)
 
-- **FR-01** — Scope so khớp **chính xác** (`run-lineage:<root>`), không wildcard; chạy mới phải đồng bộ bằng `scripts/sync_layer4_policy_scopes.py`.
+- **FR-01** — Scope so khớp **chính xác** (`run-lineage:<root>`), không wildcard; chạy mới phải đồng bộ bằng `src/scripts/sync_layer4_policy_scopes.py`.
 - **FR-02** — Vai: `support_agent`, `analyst`, `data_steward` (chỉ data_steward có quyền PII).
 - **FR-03** — Chiều không hỗ trợ thất bại trước khi producer thực hiện I/O.
 - **FR-04** — Không kết quả POST nào được release khi chưa `RELEASE`.

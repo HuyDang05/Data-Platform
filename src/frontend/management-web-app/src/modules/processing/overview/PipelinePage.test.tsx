@@ -83,7 +83,7 @@ describe('[TC-UI-001][FR-15] Pipeline overview page', () => {
   it('shows the Layer 2 runtime-off state with the start command', async () => {
     renderPage({'/layer2/overview': () => json({code: 'LAYER2_RUNTIME_UNAVAILABLE'}, 503), '/layer2/capabilities': () => json({code: 'LAYER2_RUNTIME_UNAVAILABLE'}, 503)});
     expect(await screen.findByText('Data processing is not enabled', {}, {timeout: 15000})).toBeInTheDocument();
-    expect(screen.getByText('python scripts/dev_management.py')).toBeInTheDocument();
+    expect(screen.getByText('python src/scripts/dev_management.py')).toBeInTheDocument();
     expect(screen.queryByRole('region', {name: 'Pipeline diagram'})).toBeNull();
   });
 });

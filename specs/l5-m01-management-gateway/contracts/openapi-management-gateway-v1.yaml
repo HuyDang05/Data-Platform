@@ -3,8 +3,8 @@ info:
   title: L5-M01 Management Gateway
   version: 1.0.0
   description: As-built contract of the management router. Hand-written operations are refined documentation;
-    the remaining operations are generated from the router by scripts/sync_management_openapi.py. TC-ARC-004
-    compares this file with app.openapi().
+    the remaining operations are generated from the router by src/scripts/sync_management_openapi.py.
+    TC-ARC-004 compares this file with app.openapi().
 paths:
   /api/management/v1/auth/config:
     get:

@@ -21,6 +21,8 @@ def test_m08_metadata_has_tenant_keys_constraints_indexes_and_no_cascade_foreign
 
 
 def test_forward_migration_is_chained_after_m07() -> None:
-    text = Path("migrations/layer2/versions/l2m08_0001_quality_review_publication.py").read_text()
+    text = Path(
+        "src/migrations/layer2/versions/l2m08_0001_quality_review_publication.py"
+    ).read_text()
     assert 'down_revision: str | Sequence[str] | None = "l2m07_0001"' in text
     assert "m08_" in text

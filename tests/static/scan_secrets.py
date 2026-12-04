@@ -24,9 +24,9 @@ BASELINE = Path(__file__).with_name("secrets-baseline.json")
 #: Reviewed categories: (path pattern, candidate type or "*", reason). First match wins.
 CATEGORIES = [
     ("tests/*", "*", "Synthetic test value or canary asserted to be redacted"),
-    ("frontend/*/*.test.tsx", "*", "Synthetic UI test fixture"),
+    ("src/frontend/*/*.test.tsx", "*", "Synthetic UI test fixture"),
     (
-        "frontend/*/sources/wizard/wizard.model.ts",
+        "src/frontend/*/sources/wizard/wizard.model.ts",
         "Secret Keyword",
         "UI mask placeholder shown instead of a write-only credential",
     ),

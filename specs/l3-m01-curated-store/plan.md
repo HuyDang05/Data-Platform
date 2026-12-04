@@ -40,7 +40,7 @@ Module không mở API HTTP riêng.
 
 ## 5. Công nghệ
 
-- PostgreSQL schema `layer3_curated`, Alembic `migrations/alembic-layer3-curated.ini` (head `l3m01_0004`)
+- PostgreSQL schema `layer3_curated`, Alembic `src/migrations/alembic-layer3-curated.ini` (head `l3m01_0004`)
 - Celery
 - Phân vai DB migrate/writer/reader
 

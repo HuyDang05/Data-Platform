@@ -23,7 +23,7 @@ screenshots or evidence.
 Start the management stack as described in `local-development.md`:
 
 ```powershell
-.venv\Scripts\python.exe scripts/dev_management.py
+.venv\Scripts\python.exe src/scripts/dev_management.py
 ```
 
 Google Drive is enabled automatically for the local `development`/`test` profile, like MongoDB.

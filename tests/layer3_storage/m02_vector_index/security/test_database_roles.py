@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 
 from tests.layer3_storage.support.vector_index_support import postgres_url
 
-VERSIONS = Path("migrations/layer3/vector/versions")
+VERSIONS = Path("src/migrations/layer3/vector/versions")
 CONTENT = (
     "m02_chunk_versions",
     "m02_embedding_profiles",

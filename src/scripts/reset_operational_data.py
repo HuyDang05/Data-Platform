@@ -177,13 +177,13 @@ def _active_clients_refusal(active: int | None, *, allow: bool) -> str | None:
     if active is None:
         return (
             "refusing to reset: could not verify that the API, scheduler and Celery workers are "
-            "stopped (Redis does not allow CLIENT LIST). Stop scripts/dev_management.py, then "
+            "stopped (Redis does not allow CLIENT LIST). Stop src/scripts/dev_management.py, then "
             "rerun with --allow-active-clients."
         )
     if active:
         return (
             f"refusing to reset: {active} other Redis connection(s) are open. Stop the "
-            "Management API, scheduler and Celery workers (scripts/dev_management.py) first."
+            "Management API, scheduler and Celery workers (src/scripts/dev_management.py) first."
         )
     return None
 

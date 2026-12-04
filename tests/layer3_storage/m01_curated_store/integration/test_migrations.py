@@ -10,7 +10,7 @@ from data_platform.layer3_storage.m01_curated_store.infrastructure.db.models imp
 
 @pytest.mark.integration
 def test_independent_head_and_repeatable_metadata_creation() -> None:
-    script = ScriptDirectory.from_config(Config("migrations/alembic-layer3-curated.ini"))
+    script = ScriptDirectory.from_config(Config("src/migrations/alembic-layer3-curated.ini"))
     assert script.get_heads() == ["l3m01_0004"]
     assert all(table.schema == "layer3_curated" for table in Base.metadata.tables.values())
     engine = create_engine("sqlite://")
@@ -24,7 +24,7 @@ def test_independent_head_and_repeatable_metadata_creation() -> None:
 
 @pytest.mark.integration
 def test_core_revision_has_roles_views_constraints_and_no_destructive_downgrade() -> None:
-    source = Path("migrations/layer3/curated/versions/l3m01_0001_curated_core.py").read_text()
+    source = Path("src/migrations/layer3/curated/versions/l3m01_0001_curated_core.py").read_text()
     for token in (
         "l3_m01_writer",
         "l3_m01_reader",
@@ -43,7 +43,7 @@ def test_body_lookup_indexes_cover_every_pushdown_key_and_build_concurrently() -
 
     from data_platform.layer3_storage.m01_curated_store.infrastructure.db import projections
 
-    path = Path("migrations/layer3/curated/versions/l3m01_0002_body_lookup_indexes.py")
+    path = Path("src/migrations/layer3/curated/versions/l3m01_0002_body_lookup_indexes.py")
     spec = importlib.util.spec_from_file_location("l3m01_0002", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -66,7 +66,7 @@ def test_body_lookup_indexes_cover_every_pushdown_key_and_build_concurrently() -
 def test_entity_lookup_revision_adds_only_the_two_side_tables() -> None:
     import importlib.util
 
-    path = Path("migrations/layer3/curated/versions/l3m01_0003_entity_lookup_keys.py")
+    path = Path("src/migrations/layer3/curated/versions/l3m01_0003_entity_lookup_keys.py")
     spec = importlib.util.spec_from_file_location("l3m01_0003", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -85,7 +85,7 @@ def test_record_checksum_index_backs_list_entity_records() -> None:
 
     from data_platform.layer3_storage.m01_curated_store.infrastructure.db import projections
 
-    path = Path("migrations/layer3/curated/versions/l3m01_0004_record_checksum_index.py")
+    path = Path("src/migrations/layer3/curated/versions/l3m01_0004_record_checksum_index.py")
     spec = importlib.util.spec_from_file_location("l3m01_0004", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

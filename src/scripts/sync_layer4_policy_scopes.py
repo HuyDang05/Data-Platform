@@ -5,11 +5,11 @@ policy grants exact scope keys on purpose (no wildcard). This script replaces ea
 ``grants.scopes`` with the scopes whose Layer 3 head is published now and raises ``revision``.
 
 Reads ``layer3_catalog.m04_current_heads`` only; writes nothing but the local policy file, and
-only with ``--apply``. Restart ``scripts/dev_management.py`` afterwards (the API reads the file
+only with ``--apply``. Restart ``src/scripts/dev_management.py`` afterwards (the API reads the file
 once at start).
 
-    uv run python scripts/sync_layer4_policy_scopes.py            # dry run: show the change
-    uv run python scripts/sync_layer4_policy_scopes.py --apply    # write the policy file
+    uv run python src/scripts/sync_layer4_policy_scopes.py            # dry run: show the change
+    uv run python src/scripts/sync_layer4_policy_scopes.py --apply    # write the policy file
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-DEFAULT_POLICY = Path("config/layer4/access-policy.json")
+DEFAULT_POLICY = Path("src/config/layer4/access-policy.json")
 
 
 def sync_scopes(
@@ -95,12 +95,12 @@ def main() -> int:
         print("change", line)
     print(f"revision {document['revision']} -> {updated['revision']}")
     if not arguments.apply:
-        print("mode=DRY_RUN (rerun with --apply, then restart scripts/dev_management.py)")
+        print("mode=DRY_RUN (rerun with --apply, then restart src/scripts/dev_management.py)")
         return 0
     arguments.policy.write_text(
         json.dumps(updated, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    print(f"written {arguments.policy}; restart scripts/dev_management.py to load it")
+    print(f"written {arguments.policy}; restart src/scripts/dev_management.py to load it")
     return 0
 
 

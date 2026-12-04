@@ -47,7 +47,7 @@ requirements for a formal checkpoint were not met.
 | L4-M02 Retrieval Planner | Implemented (rule-based) | Composed by L4 wiring | Local automated + real lanes |
 | L4-M03 Structured / M04 Semantic / M05 Graph / M06 Lineage retrievers | Implemented | Composed by L4 wiring | Local automated + real lanes |
 | L4-M07 Context & Evidence Composer | Implemented | Composed by L4 wiring | Local automated + real lanes |
-| L4-M08 Access Policy | Implemented; file policy `config/layer4/access-policy.json` | Composed by L4 wiring | Local automated + real lanes |
+| L4-M08 Access Policy | Implemented; file policy `src/config/layer4/access-policy.json` | Composed by L4 wiring | Local automated + real lanes |
 | L5-M01 Management Gateway | Implemented; sign-in (`accounts` mode) and per-role feature matrix | Management composition (launcher: `accounts`) | Local automated |
 | L5 Control Plane web app (M02-M07 screens) | Implemented, sign-in + 31 screens (Access Control for the administrator) | Vite dev server | Local automated (Vitest, axe); opened on the real system; end-to-end browser suite (Playwright) not run |
 

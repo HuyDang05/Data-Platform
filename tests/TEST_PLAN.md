@@ -15,7 +15,7 @@
 
 Đọc toàn bộ mục này trước khi viết bất kỳ dòng mã kiểm thử nào.
 
-1. **Nguồn sự thật.** Kết quả mong đợi của mọi ca kiểm thử phải suy ra từ mã nguồn (`src/data_platform/`, `migrations/`, `frontend/management-web-app/src/`), hợp đồng (`specs/<lN-mNN-tên>/contracts/`), và tài liệu hiện trạng (`README.md`, `docs/architecture/system-overview.md`, `docs/architecture/boundaries.md`, `docs/module-status.md`, `docs/runbooks/`). Khi mã và tài liệu mâu thuẫn, mã được ưu tiên và mâu thuẫn được ghi vào nhật ký lỗi ở mức Thấp.
+1. **Nguồn sự thật.** Kết quả mong đợi của mọi ca kiểm thử phải suy ra từ mã nguồn (`src/data_platform/`, `migrations/`, `src/frontend/management-web-app/src/`), hợp đồng (`specs/<lN-mNN-tên>/contracts/`), và tài liệu hiện trạng (`README.md`, `docs/architecture/system-overview.md`, `docs/architecture/boundaries.md`, `docs/module-status.md`, `docs/runbooks/`). Khi mã và tài liệu mâu thuẫn, mã được ưu tiên và mâu thuẫn được ghi vào nhật ký lỗi ở mức Thấp.
 2. **Không bịa kết quả mong đợi.** Khi mã và tài liệu không đủ để xác định hành vi đúng, ghi ca kiểm thử với trạng thái `NEEDS_CONFIRMATION` và mô tả câu hỏi. Không tự đặt kỳ vọng rồi ép mã khớp.
 3. **Không sửa mã sản phẩm để làm test xanh.** Một ca thất bại do lỗi sản phẩm phải được ghi vào nhật ký lỗi (mục 12). Chỉ sửa `src/` khi chủ dự án đồng ý; mỗi bản sửa là một commit riêng, có mã lỗi trong thông điệp commit, và ca kiểm thử liên quan được chạy lại.
 4. **Không làm yếu ca kiểm thử.** Không xóa assertion, không nới ngưỡng, không thêm `skip`/`xfail` để che lỗi. `xfail` chỉ dùng cho lỗi đã ghi trong nhật ký lỗi, kèm `reason="DEF-xxx"` và `strict=True`.
@@ -66,9 +66,9 @@ Tài liệu xác định phạm vi, cách tiếp cận, môi trường, dữ li�
 | Tầng 2 | L2-M01 đến L2-M08 (điều phối, thu nhận CSDL, trích xuất tài liệu, chuẩn hóa, liên kết thực thể, làm giàu ngữ nghĩa, chia đoạn và nhúng, chất lượng và phát hành) | `src/data_platform/layer2_processing/m01..m08_*`, `artifact_store/`, `wiring/` |
 | Tầng 3 | L3-M01 Kho dữ liệu sạch, L3-M02 Chỉ mục vector, L3-M03 Đồ thị tri thức, L3-M04 Metadata và lineage | `src/data_platform/layer3_storage/m01..m04_*` |
 | Tầng 4 | L4-M01 đến L4-M08 (truy cập hợp nhất, lập kế hoạch, các bộ truy xuất, bộ ghép ngữ cảnh, chính sách truy cập) | `src/data_platform/layer4_access/m01..m08_*`, `wiring/`; REST `/api/knowledge/v1` |
-| Tầng 5 | L5-M01 Cổng quản trị (`/api/management/v1`), ứng dụng web quản trị React (30 màn hình trong `src/modules/<nhóm>/<màn hình>/`) | `src/data_platform/layer5_management/m01_management_gateway`, `frontend/management-web-app` |
+| Tầng 5 | L5-M01 Cổng quản trị (`/api/management/v1`), ứng dụng web quản trị React (30 màn hình trong `src/modules/<nhóm>/<màn hình>/`) | `src/data_platform/layer5_management/m01_management_gateway`, `src/frontend/management-web-app` |
 | Lưu trữ | Lược đồ PostgreSQL và migration Alembic, pgvector, migration đồ thị Neo4j, kho đối tượng mã hóa (`.runtime/layer2`) | `migrations/` |
-| Tiến trình | API (Uvicorn), 14 worker Celery theo hàng đợi (8 Tầng 2, 6 Tầng 3, `pool=solo` trên Windows), scheduler (Celery beat) | `scripts/dev_management.py` |
+| Tiến trình | API (Uvicorn), 14 worker Celery theo hàng đợi (8 Tầng 2, 6 Tầng 3, `pool=solo` trên Windows), scheduler (Celery beat) | `src/scripts/dev_management.py` |
 
 ---
 
@@ -90,7 +90,7 @@ Các mục sau không được kiểm thử và phải ghi rõ trong báo cáo, 
 | Xác thực OIDC | Hệ thống dùng header định danh phát triển |
 | Kiểm thử tải ở quy mô sản xuất, kiểm thử xâm nhập bởi bên thứ ba | Vượt quá tài nguyên của khóa luận |
 | Nghiệm thu trực tiếp trên môi trường sản xuất | Chưa có môi trường sản xuất |
-| Đóng gói container | Kho mã hiện không có `Dockerfile` hay tệp compose; hệ thống chạy trực tiếp bằng `scripts/dev_management.py` |
+| Đóng gói container | Kho mã hiện không có `Dockerfile` hay tệp compose; hệ thống chạy trực tiếp bằng `src/scripts/dev_management.py` |
 | Kiểm thử đầu-cuối bằng trình duyệt | Kho mã không còn Playwright; luồng đầu-cuối được kiểm thử ở mức API (bộ SYS). Chỉ thực hiện TC-UI-003, TC-UI-004 nếu chủ dự án đồng ý thêm Playwright |
 | Giao diện API `/api/management/v2` | Đã gỡ khỏi mã (`api_v2.py`) |
 
@@ -179,7 +179,7 @@ Người thực hiện phải đọc lại giá trị trong mã tại thời đi
 
 | Làn | Tên | Nội dung | Điều kiện chạy |
 |---|---|---|---|
-| L0 | Tĩnh | `uv run python scripts/dev.py quality` (ruff, format, mypy), `scripts/check_architecture.py`, `scripts/verify_contracts.py`, `detect-secrets`, `pip-audit`, `bandit`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm audit --omit=dev` | Luôn chạy |
+| L0 | Tĩnh | `uv run python src/scripts/dev.py quality` (ruff, format, mypy), `src/scripts/check_architecture.py`, `src/scripts/verify_contracts.py`, `detect-secrets`, `pip-audit`, `bandit`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm audit --omit=dev` | Luôn chạy |
 | L1 | Không dịch vụ | Đơn vị, hợp đồng, kiến trúc, bảo mật mức đơn vị, kiểm thử giao diện (`npm run test`, `npm run test:a11y`) | Luôn chạy |
 | L2 | Tích hợp | Tích hợp, hệ thống đầu-cuối qua API, chịu lỗi, hiệu năng | Cần PostgreSQL + pgvector, Redis, Neo4j, MongoDB dùng một lần (mục 6.1) |
 | L3 | Dữ liệu thật | Nghiệm thu trên dữ liệu khóa luận, chất lượng truy xuất thật | Chủ dự án bật bằng `DP_TEST_ENABLE_REAL_LANE=1` |
@@ -204,7 +204,7 @@ Chuỗi kết nối của làn L2 chỉ đọc từ biến `DP_TEST_*`, không b
 
 ### 6.2. Làn L3
 
-- Chạy trên ngăn xếp phát triển (khởi động bằng `scripts/dev_management.py`) theo `docs/runbooks/fresh-run.md`, gồm `scripts/reset_operational_data.py` và `scripts/sync_layer4_policy_scopes.py --apply`.
+- Chạy trên ngăn xếp phát triển (khởi động bằng `src/scripts/dev_management.py`) theo `docs/runbooks/fresh-run.md`, gồm `src/scripts/reset_operational_data.py` và `src/scripts/sync_layer4_policy_scopes.py --apply`.
 - Việc đặt lại dữ liệu là thao tác không hoàn tác được; người thực hiện phải hỏi chủ dự án trước khi chạy.
 - Nguồn dữ liệu chỉ được đọc, không ghi.
 
@@ -235,7 +235,7 @@ Quy định: dữ liệu cá nhân trong DS-01, DS-02 là dữ liệu giả; m�
 
 ### 8.1. Hiện trạng và cách gom về một nguồn
 
-Sau lần tái cấu trúc ngày 01/12/2026, kiểm thử backend đã nằm trong một cây duy nhất `tests/<tầng>/<module>/<loại>` (884 tệp được Git theo dõi, khoảng 1 660 hàm kiểm thử), trùng cấu trúc với `src/`. Kiểm thử giao diện gồm 35 tệp `*.test.ts(x)` nằm cạnh màn hình trong `frontend/management-web-app/src/`; không còn thư mục `e2e/` hay Playwright.
+Sau lần tái cấu trúc ngày 01/12/2026, kiểm thử backend đã nằm trong một cây duy nhất `tests/<tầng>/<module>/<loại>` (884 tệp được Git theo dõi, khoảng 1 660 hàm kiểm thử), trùng cấu trúc với `src/`. Kiểm thử giao diện gồm 35 tệp `*.test.ts(x)` nằm cạnh màn hình trong `src/frontend/management-web-app/src/`; không còn thư mục `e2e/` hay Playwright.
 
 Vì vậy đợt này **không di chuyển hàng loạt**. Quy trình bắt buộc:
 
@@ -249,7 +249,7 @@ Vì vậy đợt này **không di chuyển hàng loạt**. Quy trình bắt bu�
 5. **Bổ sung các thư mục liên tầng** ở mục 8.2 cho những bộ không thuộc riêng module nào.
 6. Dọn `.tmp/pytest`, `.tmp/pytest-cache` và các thư mục không được Git theo dõi còn sót lại sau đổi tên (kiểm tra bằng `git status --ignored`).
 
-**Kiểm thử giao diện giữ nguyên vị trí** cạnh màn hình. Lý do: Vitest, `tsconfig` và bí danh đường dẫn của ứng dụng chỉ bao phủ `frontend/management-web-app/src`; di chuyển ra ngoài làm hỏng kiểm tra kiểu và đường dẫn nhập mà không đem lại giá trị kiểm thử. Tính "một nguồn" được bảo đảm bằng một điểm chạy duy nhất (`tests/run_all.py`) và một báo cáo duy nhất gom cả backend và frontend.
+**Kiểm thử giao diện giữ nguyên vị trí** cạnh màn hình. Lý do: Vitest, `tsconfig` và bí danh đường dẫn của ứng dụng chỉ bao phủ `src/frontend/management-web-app/src`; di chuyển ra ngoài làm hỏng kiểm tra kiểu và đường dẫn nhập mà không đem lại giá trị kiểm thử. Tính "một nguồn" được bảo đảm bằng một điểm chạy duy nhất (`tests/run_all.py`) và một báo cáo duy nhất gom cả backend và frontend.
 
 ### 8.2. Cấu trúc đích
 
@@ -303,9 +303,9 @@ Ký hiệu cột: **KT** là kỹ thuật (EP phân vùng tương đương, BVA 
 
 | Mã | Điều kiện kiểm thử | Kết quả mong đợi | KT | ƯT | Yêu cầu |
 |---|---|---|---|---|---|
-| TC-ARC-001 | Hướng phụ thuộc giữa các tầng và module theo `docs/architecture/boundaries.md` | Không module nào nhập trực tiếp phần nội bộ của module khác; chỉ qua `public/`; `scripts/check_architecture.py` và `tests/architecture/` đạt | Tĩnh | C | NFR-05 |
+| TC-ARC-001 | Hướng phụ thuộc giữa các tầng và module theo `docs/architecture/boundaries.md` | Không module nào nhập trực tiếp phần nội bộ của module khác; chỉ qua `public/`; `src/scripts/check_architecture.py` và `tests/architecture/` đạt | Tĩnh | C | NFR-05 |
 | TC-ARC-002 | Adapter hạ tầng chỉ được khởi tạo tại điểm lắp ghép: `bootstrap.py`, `bootstrap_layer2.py`, thư mục `wiring/` của mỗi tầng và một `composition.py` cho mỗi module | Không nơi nào khác khởi tạo adapter hạ tầng; mã `domain/` và `application/` không import điểm lắp ghép | Tĩnh | T | NFR-05 |
-| TC-ARC-003 | Thông điệp giữa các tầng khớp lược đồ JSON trong `specs/<module>/contracts/` (`scripts/verify_contracts.py`) | Mọi ví dụ hợp lệ được chấp nhận; mọi ví dụ sai bị từ chối | EP | C | NFR-04 |
+| TC-ARC-003 | Thông điệp giữa các tầng khớp lược đồ JSON trong `specs/<module>/contracts/` (`src/scripts/verify_contracts.py`) | Mọi ví dụ hợp lệ được chấp nhận; mọi ví dụ sai bị từ chối | EP | C | NFR-04 |
 | TC-ARC-004 | OpenAPI sinh từ ứng dụng FastAPI (`app.openapi()`) so với `specs/l5-m01-management-gateway/contracts/openapi-management-gateway-v1.yaml` và `specs/l4-m01-unified-access/contracts/openapi-knowledge-v1.yaml` | Liệt kê route thừa, thiếu, lệch tham số; mỗi chênh lệch được ghi là lỗi hoặc được giải thích | Tĩnh | C | NFR-05 |
 | TC-ARC-005 | Tương thích phiên bản thông điệp | Thông điệp phiên bản cũ vẫn đọc được nếu hợp đồng cam kết; phiên bản không hỗ trợ bị từ chối có mã lỗi | EP | T | NFR-05 |
 | TC-ARC-006 | Migration từ rỗng tới đầu (head): `bootstrap migrate`, `migrate-layer3`, `migration-status` | Áp dụng thành công trên CSDL rỗng; chỉ có các head được khai báo; chạy lại lần hai không thay đổi gì | Tích hợp | C | NFR-04 |
@@ -471,7 +471,7 @@ Phương pháp chung: khởi động nóng (warm-up) 20 yêu cầu bị loại k
 | TC-PERF-002 | Khả năng chịu tải đọc | Mức đồng thời 1, 5, 10, 20, 50; mỗi mức 60 s | Báo cáo thông lượng (yêu cầu/s), p95, tỷ lệ lỗi; xác định điểm bão hòa |
 | TC-PERF-003 | Độ trễ truy vấn Tầng 4 theo loại kế hoạch | 26 câu hỏi DS-05, mỗi câu 5 lần | p95 < 3 s; không vượt hạn chót 30 s |
 | TC-PERF-004 | Thông lượng Tầng 2 theo bước | Thời gian xử lý mỗi bước trên DS-01 và DS-02 cố định | Báo cáo bản ghi/s, tài liệu/phút |
-| TC-PERF-005 | Khả năng mở rộng ngang | Lặp TC-PERF-004 cho hàng đợi trích xuất tài liệu với 1, 2, 4 worker `solo` (đặt số tiến trình qua biến cấu hình của `scripts/dev_management.py`); không áp dụng cho M05 vì M05 chạy một worker theo thiết kế | Báo cáo hệ số tăng tốc so với 1 worker; ghi RAM tiêu thụ |
+| TC-PERF-005 | Khả năng mở rộng ngang | Lặp TC-PERF-004 cho hàng đợi trích xuất tài liệu với 1, 2, 4 worker `solo` (đặt số tiến trình qua biến cấu hình của `src/scripts/dev_management.py`); không áp dụng cho M05 vì M05 chạy một worker theo thiết kế | Báo cáo hệ số tăng tốc so với 1 worker; ghi RAM tiêu thụ |
 | TC-PERF-006 | Độ trễ hàng đợi | Thời gian từ lúc gửi tác vụ đến lúc worker bắt đầu, khi hàng rỗng và khi hàng có 100 tác vụ | Báo cáo p50, p95 |
 | TC-PERF-007 | Thời gian vật chất hóa Tầng 3 một bản kê | Từ lúc bản kê phát hành đến lúc con trỏ tiến | Báo cáo theo từng module |
 

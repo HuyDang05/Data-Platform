@@ -53,4 +53,4 @@ def test_signed_cursor_is_tenant_and_kind_bound() -> None:
 @pytest.mark.integration
 def test_unconfigured_runtime_is_truthful_and_migration_exists() -> None:
     assert build_catalog_runtime(None).capability == "NOT_CONFIGURED"
-    assert Path("migrations/layer3/catalog/versions/l3m04_0001_catalog_core.py").is_file()
+    assert Path("src/migrations/layer3/catalog/versions/l3m04_0001_catalog_core.py").is_file()

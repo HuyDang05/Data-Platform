@@ -25,7 +25,7 @@ from tests.reporting.coverage import combine
 from tests.reporting.report import environment, parse_junit, render
 from tests.support.services import DisposableStack, clean_environment, legacy_urls
 
-FRONTEND = ROOT / "frontend/management-web-app"
+FRONTEND = ROOT / "src/frontend/management-web-app"
 PYTHON = sys.executable
 NPM = shutil.which("npm.cmd") or shutil.which("npm") or "npm"
 ROWS: list[dict] = []
@@ -273,8 +273,8 @@ def static_lane(output: Path, env: dict) -> None:
         ("ruff-format", [PYTHON, "-m", "ruff", "format", "--check", "."], []),
         ("ruff", [PYTHON, "-m", "ruff", "check", "."], []),
         ("mypy", [PYTHON, "-m", "mypy"], []),
-        ("architecture", [PYTHON, "scripts/check_architecture.py"], ["TC-ARC-001"]),
-        ("contracts", [PYTHON, "scripts/verify_contracts.py"], ["TC-ARC-003"]),
+        ("architecture", [PYTHON, "src/scripts/check_architecture.py"], ["TC-ARC-001"]),
+        ("contracts", [PYTHON, "src/scripts/verify_contracts.py"], ["TC-ARC-003"]),
         (
             "bandit",
             [
@@ -282,7 +282,7 @@ def static_lane(output: Path, env: dict) -> None:
                 "-m",
                 "bandit",
                 "-r",
-                "src",
+                "src/data_platform",
                 "-ll",
                 "-f",
                 "json",

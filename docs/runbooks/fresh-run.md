@@ -6,7 +6,7 @@ Atlas and Google Drive is never touched.
 
 ## 1. What the reset clears and keeps
 
-`scripts/reset_operational_data.py` (dry run by default):
+`src/scripts/reset_operational_data.py` (dry run by default):
 
 | Cleared | Kept |
 | --- | --- |
@@ -32,14 +32,14 @@ write into the tables right after the truncate).
 
 ## 2. Reset
 
-1. Stop `scripts/dev_management.py` (Ctrl+C) and wait until it has stopped every child.
+1. Stop `src/scripts/dev_management.py` (Ctrl+C) and wait until it has stopped every child.
 2. Dry run and read the counts:
-   `uv run python scripts/reset_operational_data.py --keep-model-cache`
+   `uv run python src/scripts/reset_operational_data.py --keep-model-cache`
    (`other_redis_clients` must be `0`).
 3. Apply:
-   `uv run python scripts/reset_operational_data.py --keep-model-cache --apply --confirm DELETE_OLD_RUNTIME_DATA`
+   `uv run python src/scripts/reset_operational_data.py --keep-model-cache --apply --confirm DELETE_OLD_RUNTIME_DATA`
    It must end with `verification=CLEAN`.
-4. Start again: `uv run python scripts/dev_management.py`. Wait for "Management runtime ready" and
+4. Start again: `uv run python src/scripts/dev_management.py`. Wait for "Management runtime ready" and
    for the first cache warm-up; `/monitoring/health` must show Migration `compatible`.
    The console opens on the sign-in page; the accounts survive the reset (sign in as `admin`, or
    with the account of the role that owns each step).
@@ -67,11 +67,11 @@ Order matters; screen names are those of the sidebar.
 4. **Update the Layer 4 access policy** — required. The policy grants explicit scope keys and the
    new runs have new ones (`run-lineage:<new root run id>`), so every Knowledge Query is denied until
    this is done:
-   * `uv run python scripts/sync_layer4_policy_scopes.py` shows the scopes Layer 3 serves now;
-     add `--apply` to write them into `config/layer4/access-policy.json` (it raises `revision`;
+   * `uv run python src/scripts/sync_layer4_policy_scopes.py` shows the scopes Layer 3 serves now;
+     add `--apply` to write them into `src/config/layer4/access-policy.json` (it raises `revision`;
      an organization with no served scope keeps its grant). Manual alternative: copy the two
      `run-lineage:…` keys from Data Catalog into `grants.scopes` and raise `revision`;
-   * restart `scripts/dev_management.py` (the file is read once at start).
+   * restart `src/scripts/dev_management.py` (the file is read once at start).
 5. **Knowledge Query**: purpose `CUSTOMER_SUPPORT`, mode `STRUCTURED`, kind `CUSTOMER`, a customer
    code, both scopes; then `GRAPH` and a `HYBRID` text question on the file scope.
 

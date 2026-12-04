@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Recovery must preserve operational data unless the owner explicitly authorizes a reset
-(`scripts/reset_operational_data.py`, see [fresh-run.md](fresh-run.md)).
+(`src/scripts/reset_operational_data.py`, see [fresh-run.md](fresh-run.md)).
 
 | Symptom | Safe diagnosis and recovery |
 | --- | --- |
@@ -28,22 +28,22 @@ Recovery must preserve operational data unless the owner explicitly authorizes a
 | Symptom | Safe diagnosis and recovery |
 | --- | --- |
 | A run stops after M04 | Expected: M05 is a manual cohort gate. Start it on "Stage Orchestration" (`/pipeline/stages`) with at least two normalized sources. |
-| A screen says a runtime is not configured, or new code is not visible | Restart `scripts/dev_management.py` (Ctrl+C stops the whole process tree; data is kept). Check `GET /api/management/v1/layer2/capabilities` for the reason. |
-| M06 runs rules only | Gemini is not configured; run `scripts/m06_model_check.py`. Repeated 503s from a model trip the circuit breaker and M06 continues with rules. |
+| A screen says a runtime is not configured, or new code is not visible | Restart `src/scripts/dev_management.py` (Ctrl+C stops the whole process tree; data is kept). Check `GET /api/management/v1/layer2/capabilities` for the reason. |
+| M06 runs rules only | Gemini is not configured; run `src/scripts/m06_model_check.py`. Repeated 503s from a model trip the circuit breaker and M06 continues with rules. |
 | M07 dense profile (B) unavailable | The `bge-m3` files under `.runtime/models/BAAI--bge-m3/<revision>/` are missing or do not match the pinned checksums (README §5.5). Profile A still runs. |
 | Cross-source links missing after M05 | M05 must have exactly one worker (`DATA_PLATFORM_ENTITY_RESOLUTION_WORKER_PROCESSES=1`); re-run M05 + M06 from `/pipeline/stages` (tab ②). |
 | M08 file run publishes PDF results as `CROSS_SOURCE_PENDING` | Judge the MongoDB run first, then re-run M08 for the file run. |
 | Launcher refuses to start (Redis budget / process count) | Lower `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES` (at most 16 processes) or set `DATA_PLATFORM_BROKER_MAX_CLIENTS` to the broker plan. |
 | Port 8000 or 5173 already in use | A previous runtime is still running; stop it before starting a new one. |
 | Launcher: `management API did not become ready` | The API did not answer `/api/management/v1/auth/config` within about a minute; read `.runtime/logs/api.log` (an answer such as 401 counts as ready). |
-| Sign-in: `ACCOUNTS_NOT_PROVISIONED` | Run `scripts/seed_management_accounts.py --apply`, then restart the launcher. |
+| Sign-in: `ACCOUNTS_NOT_PROVISIONED` | Run `src/scripts/seed_management_accounts.py --apply`, then restart the launcher. |
 | Sign-in fails / `ACCOUNT_TEMPORARILY_LOCKED` | Wrong password; five failures lock the account for 60 s. The administrator resets passwords in Access Control. |
 | A menu item has a padlock, a button is disabled or the API answers `FEATURE_LOCKED` | The administrator has not granted that screen or command to your role (Access Control). |
 
 Useful commands:
 
 ```bash
-uv run python scripts/dev.py doctor
-uv run python scripts/dev.py migration-check
+uv run python src/scripts/dev.py doctor
+uv run python src/scripts/dev.py migration-check
 uv run python -m data_platform.bootstrap migration-status
 ```

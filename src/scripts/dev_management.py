@@ -19,8 +19,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
 
-ROOT = Path(__file__).resolve().parents[1]
-FRONTEND = ROOT / "frontend" / "management-web-app"
+ROOT = Path(__file__).resolve().parents[2]
+FRONTEND = ROOT / "src" / "frontend" / "management-web-app"
 # Every backend child also appends its console output here, so a worker that
 # exits can be diagnosed after the fact (e.g. .runtime/logs/local-m04-1.log).
 PROCESS_LOG_ROOT = ROOT / ".runtime" / "logs"
@@ -551,7 +551,7 @@ def run(*, keep_quick_edit: bool = False) -> None:
     environment.setdefault("DATA_PLATFORM_SOURCE_REVISION", revision)
     environment.setdefault("DATA_PLATFORM_BUILT_AT", datetime.now(UTC).isoformat())
     environment.setdefault("DATA_PLATFORM_ENABLE_LAYER2_RUNTIME", "true")
-    # Control Plane sign-in (internal accounts, see scripts/seed_management_accounts.py).
+    # Control Plane sign-in (internal accounts, see src/scripts/seed_management_accounts.py).
     environment.setdefault("DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE", "accounts")
     environment.setdefault("DATA_PLATFORM_LAYER2_CONTENT_ROOT", str(ROOT / ".runtime" / "layer2"))
     environment.setdefault("DATA_PLATFORM_BROKER_VISIBILITY_TIMEOUT_SECONDS", "14400")

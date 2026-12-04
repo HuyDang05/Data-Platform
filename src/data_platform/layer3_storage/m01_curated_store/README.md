@@ -33,7 +33,7 @@ current-head ownership.
 
 ## Migration and roles
 
-Use the independent configuration `migrations/alembic-layer3-curated.ini`. The chain head is `l3m01_0004`; `l3m01_0001` creates the
+Use the independent configuration `src/migrations/alembic-layer3-curated.ini`. The chain head is `l3m01_0004`; `l3m01_0001` creates the
 `layer3_curated` schema, constraints, indexes, safe projections and module roles. Only the migration
 role owns DDL, the writer receives bounded DML, and Layer 4 receives safe read projection access.
 Never point migration or grant tests at a shared Supabase project; use an isolated PostgreSQL

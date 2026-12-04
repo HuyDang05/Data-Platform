@@ -9,7 +9,7 @@
 
 ```text
 public/v1 ports/contract → application materialize_route, read → domain relations/membership/integrity
-infrastructure Neo4jRuntime + Cypher cố định │ migrations/layer3/graph (forward-only)
+infrastructure Neo4jRuntime + Cypher cố định │ src/migrations/layer3/graph (forward-only)
 ```
 
 ## 2. Cấu trúc mã nguồn
@@ -38,7 +38,7 @@ Module không mở API HTTP riêng.
 ## 5. Công nghệ
 
 - `neo4j==6.4.1`
-- Migration `migrations/layer3/graph/` (liệt kê trong `manifest.json`)
+- Migration `src/migrations/layer3/graph/` (liệt kê trong `manifest.json`)
 - Queue `layer3.m03.routes.v1`
 
 ## 6. Cấu hình

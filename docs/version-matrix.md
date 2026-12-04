@@ -1,7 +1,7 @@
 # Version matrix
 
 Updated: 2026-11-26. Exact pins live in `pyproject.toml` / `uv.lock` and
-`frontend/management-web-app/package.json` / `package-lock.json`; this table mirrors them.
+`src/frontend/management-web-app/package.json` / `package-lock.json`; this table mirrors them.
 
 ## Backend
 
@@ -44,10 +44,10 @@ Gemini `gemini-3.1-flash-lite` for optional M06 assist (free tier, budgets confi
 | Foundation | — | `f000_0001` |
 | Layer 1 | `layer1_integration` | `l1m03_0002` (`l1m01_0001` → `l1m03_0001` → `l1m03_0002`) |
 | Layer 2 | `layer2_processing` | `l2w5_0001` |
-| Layer 3 curated (`migrations/alembic-layer3-curated.ini`) | `layer3_curated` | `l3m01_0004` |
-| Layer 3 vector (`migrations/alembic-layer3-vector.ini`) | `layer3_vector` | `l3m02_0004` |
-| Layer 3 catalog (`migrations/alembic-layer3-catalog.ini`) | `layer3_catalog` | `l3m04_0002` |
-| Layer 3 graph (`migrations/layer3/graph/`) | Neo4j | forward-only files listed in `manifest.json` |
+| Layer 3 curated (`src/migrations/alembic-layer3-curated.ini`) | `layer3_curated` | `l3m01_0004` |
+| Layer 3 vector (`src/migrations/alembic-layer3-vector.ini`) | `layer3_vector` | `l3m02_0004` |
+| Layer 3 catalog (`src/migrations/alembic-layer3-catalog.ini`) | `layer3_catalog` | `l3m04_0002` |
+| Layer 3 graph (`src/migrations/layer3/graph/`) | Neo4j | forward-only files listed in `manifest.json` |
 
 The API readiness check expects foundation, Layer 1, Layer 2, `l3m01_0004` and `l3m04_0002`
 (`foundation/contracts/health.py`, `bootstrap.py`).
@@ -56,7 +56,7 @@ Layer 2 chain: `l2m01_0001` → `l2m02_0001` → `l2m03_0001` → `l2m04_0001` �
 `l2r_0001` → `l2w1_0001` → `l2w2_0001` → `l2w3_0001` → `l2w4_0001` → `l2m06_0001` → `l2m07_0001`
 → `l2m08_0001` → `l2c_0001` → `l2c_0002` → `l2w5_0001`.
 
-## Frontend (`frontend/management-web-app`)
+## Frontend (`src/frontend/management-web-app`)
 
 | Component | Version |
 | --- | --- |

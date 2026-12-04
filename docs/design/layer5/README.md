@@ -2,7 +2,7 @@
 
 > Cập nhật 2026-12-03. Bản đặc tả ban đầu (24/11/2026) được viết lại thành tài liệu mô tả thiết kế;
 > bản gốc còn trong lịch sử git (commit `c6f84476`). Giá trị token, route và API dưới đây đã đối chiếu
-> với mã nguồn trong `frontend/management-web-app/src/`; khi khác nhau, mã nguồn là chuẩn.
+> với mã nguồn trong `src/frontend/management-web-app/src/`; khi khác nhau, mã nguồn là chuẩn.
 
 ## 1. Tài liệu trong thư mục này
 

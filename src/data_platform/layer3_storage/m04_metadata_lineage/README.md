@@ -41,7 +41,7 @@ allowlisted capability, lag and store-state metadata.
 
 ## Runtime and operations
 
-The catalog uses the independent `migrations/alembic-layer3-catalog.ini` namespace with head
+The catalog uses the independent `src/migrations/alembic-layer3-catalog.ini` namespace with head
 `l3m04_0002`. Workers use the `layer3.m04.v1` queue and acknowledge after the catalog transaction
 commits. Registration, reconciliation, coordination, lifecycle, outbox and resync tasks have
 bounded retries/deadlines. Claims use `FOR UPDATE SKIP LOCKED`; leases carry monotonic revision and

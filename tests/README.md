@@ -11,7 +11,7 @@ Mở PowerShell tại thư mục gốc dự án. Dùng Python/uv theo `.python-v
 
 ```powershell
 uv sync --frozen --group report
-npm.cmd --prefix frontend/management-web-app ci
+npm.cmd --prefix src/frontend/management-web-app ci
 ```
 
 Làn L2 cần Docker Desktop đang chạy ở chế độ Linux containers. Runner tự tạo PostgreSQL 17 + pgvector, Redis 7, Neo4j 5 và MongoDB 7; chỉ mở cổng trên 127.0.0.1. Mỗi phiên có project, cổng, mật khẩu và volume riêng. Dừng hoặc khởi động lại dịch vụ vẫn giữ dữ liệu trong phiên; kết thúc phiên xóa container và volume.
@@ -118,7 +118,7 @@ Chỉ chạy lệnh này sau khi có nhãn đã duyệt, checksum đúng và ng�
 
 
 - SYS-002/SYS-005 dùng thư mục Google Drive giả lập tại ranh giới client metadata và tải byte; parser PDF/DOCX/TXT, API, worker, PostgreSQL/pgvector và Neo4j vẫn chạy thật trong fixture. Không kiểm tra OAuth hay khả năng kết nối Google Drive thật. Lịch phân giải nguồn trong fixture được rút từ 300 s xuống 5 s để kiểm tra hội tụ; hành vi phân giải giữ nguyên.
-- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép (kế hoạch đã cập nhật) và kiểm thêm rằng mã `domain/` và `application/` không import điểm lắp ghép. Hợp đồng OpenAPI quản trị đồng bộ bằng `scripts/sync_management_openapi.py`.
+- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép (kế hoạch đã cập nhật) và kiểm thêm rằng mã `domain/` và `application/` không import điểm lắp ghép. Hợp đồng OpenAPI quản trị đồng bộ bằng `src/scripts/sync_management_openapi.py`.
 - Dữ liệu vàng: `uv run python tests/quality/gold_candidates.py sample` lấy mẫu ứng viên từ stack đang chạy vào `tests/data/work/` (git-ignored); sau khi gán nhãn, `finalize ds03 --approve` sinh `tests/data/entity-resolution-gold-v2.json` và in SHA-256 để ghi vào MANIFEST.json.
 - HNSW đo executor sản phẩm trên dữ liệu tổng hợp, ghi riêng `physical_index_use=NOT_VERIFIED`; chưa xác nhận execution plan đã chọn chỉ mục HNSW và không dùng số này để chứng nhận chất lượng ngữ nghĩa.
 
@@ -147,5 +147,5 @@ L0 + L1 (lặp 3 lần) + L2, khoảng 60–90 phút. Báo cáo ở `tests/repor
 
 - Coverage gồm cả tiến trình API/worker/beat do fixture khởi tạo (`tests/support/child_coverage.py`); runner gộp trước khi áp ngưỡng.
 - Phán quyết từng điều kiện dẫn xuất từ bằng chứng (`tests/reporting/verdicts.py`); `tests/condition_review.json` chỉ thu hẹp phán quyết hoặc giải thích lý do thiếu bằng chứng, không biến FAIL thành đạt.
-- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép; hợp đồng OpenAPI quản trị đồng bộ bằng `scripts/sync_management_openapi.py`.
+- ARC-002 chấp nhận `composition.py` của từng module là điểm lắp ghép; hợp đồng OpenAPI quản trị đồng bộ bằng `src/scripts/sync_management_openapi.py`.
 - Dữ liệu vàng: `uv run python tests/quality/gold_candidates.py sample` ghi ứng viên vào `tests/data/work/` (git-ignored); sau khi gán nhãn, `... finalize ds03 --approve` sinh `tests/data/entity-resolution-gold-v2.json` và in SHA-256 để ghi vào `tests/data/MANIFEST.json`.

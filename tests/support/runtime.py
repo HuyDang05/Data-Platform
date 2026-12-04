@@ -264,7 +264,9 @@ class TestRuntime:
         self.config.write_text(self.settings.model_dump_json(), encoding="utf-8")
 
     def authorize_knowledge(self, scopes: list[str]) -> None:
-        policy = json.loads((ROOT / "config/layer4/access-policy.json").read_text(encoding="utf-8"))
+        policy = json.loads(
+            (ROOT / "src/config/layer4/access-policy.json").read_text(encoding="utf-8")
+        )
         policy["revision"] += 1
         policy["organizations"] = [policy["organizations"][0]]
         organization = policy["organizations"][0]

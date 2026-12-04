@@ -8,7 +8,7 @@
 ## 1. Kiến trúc
 
 ```text
-config/layer4/access-policy.json → FilePolicyCatalog → PRE / per-hit / POST / revalidate
+src/config/layer4/access-policy.json → FilePolicyCatalog → PRE / per-hit / POST / revalidate
 ```
 
 ## 2. Cấu trúc mã nguồn
@@ -36,11 +36,11 @@ Module không mở API HTTP riêng.
 
 ## 6. Cấu hình
 
-Tệp `config/layer4/access-policy.json`. Đồng bộ scope:
+Tệp `src/config/layer4/access-policy.json`. Đồng bộ scope:
 
 ```powershell
-uv run python scripts/sync_layer4_policy_scopes.py          # xem trước
-uv run python scripts/sync_layer4_policy_scopes.py --apply  # ghi và tăng revision, rồi restart
+uv run python src/scripts/sync_layer4_policy_scopes.py          # xem trước
+uv run python src/scripts/sync_layer4_policy_scopes.py --apply  # ghi và tăng revision, rồi restart
 ```
 
 ## 7. Quyết định thiết kế

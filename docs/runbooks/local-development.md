@@ -7,9 +7,9 @@ incomplete connector capabilities fail-closed.
 ## Inspect and verify
 
 ```bash
-uv run python scripts/dev.py doctor
-uv run python scripts/dev.py migration-check
-uv run python scripts/dev.py quality
+uv run python src/scripts/dev.py doctor
+uv run python src/scripts/dev.py migration-check
+uv run python src/scripts/dev.py quality
 ```
 
 `doctor` is read-only (Python, uv, Node and the safety of `.env`). `migration-check` expects
@@ -51,7 +51,7 @@ With PostgreSQL/Redis (local or managed) and secret files already configured, st
 backend API, queue-scoped workers, recovery scheduler and Vite frontend together:
 
 ```powershell
-.venv\Scripts\python.exe scripts/dev_management.py
+.venv\Scripts\python.exe src/scripts/dev_management.py
 ```
 
 The local `development` profile enables both MongoDB and Google Drive runtimes automatically; no
@@ -99,14 +99,14 @@ the task consumers and publishers that the pipeline actually needs.
 To run the frontend alone against an already running API on `127.0.0.1:8000`:
 
 ```powershell
-Set-Location frontend/management-web-app
+Set-Location src/frontend/management-web-app
 npm ci
 npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. The development server proxies `/api/management` and `/health` to the
 gateway. With the launcher the gateway runs in `accounts` mode and the console asks for a sign-in;
-provision the accounts once with `uv run python scripts/seed_management_accounts.py --apply` (there is
+provision the accounts once with `uv run python src/scripts/seed_management_accounts.py --apply` (there is
 no self-registration) and restart the API afterwards. Running only `bootstrap api` keeps the
 `development_headers` mode unless `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts` is set. Screens, routes and the end-to-end operator flow are in
 [management-user-guide.md](management-user-guide.md): sources `/sources`, processing runs
@@ -129,7 +129,7 @@ Optional Layer 2 configuration (all in `.env`, secrets as files under `DATA_PLAT
 
 | Setting | Effect |
 | --- | --- |
-| `DATA_PLATFORM_M06_MODEL_*` | Gemini assist for M06 documents (`SINGLE_AGENT`); check with `scripts/m06_model_check.py`; without it M06 runs rules only |
+| `DATA_PLATFORM_M06_MODEL_*` | Gemini assist for M06 documents (`SINGLE_AGENT`); check with `src/scripts/m06_model_check.py`; without it M06 runs rules only |
 | `DATA_PLATFORM_M07_MODEL_ROOT`, `DATA_PLATFORM_M07_DENSE_PROFILE=none` | location of the pinned `BAAI/bge-m3` files (verified by SHA-256 when M07 loads them), or disable profile B |
 | `DATA_PLATFORM_<GROUP>_WORKER_PROCESSES`, `DATA_PLATFORM_BROKER_MAX_CLIENTS` | worker counts and Redis budget (see above) |
 

@@ -109,9 +109,9 @@ def test_shared_drive_gold_files_are_readable_and_checksum_verified() -> None:
 
 @pytest.mark.architecture
 def test_layer2_migration_namespace_is_independent_with_one_module_lineage() -> None:
-    config = Path("migrations/alembic-layer2.ini").read_text(encoding="utf-8")
-    environment = Path("migrations/layer2/env.py").read_text(encoding="utf-8")
-    revisions = tuple(Path("migrations/layer2/versions").glob("*.py"))
+    config = Path("src/migrations/alembic-layer2.ini").read_text(encoding="utf-8")
+    environment = Path("src/migrations/layer2/env.py").read_text(encoding="utf-8")
+    revisions = tuple(Path("src/migrations/layer2/versions").glob("*.py"))
     assert "version_table = alembic_version_layer2" in config
     assert "version_table_schema = layer2_processing" in config
     assert 'LAYER2_SCHEMA = "layer2_processing"' in environment

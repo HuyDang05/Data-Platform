@@ -5,7 +5,7 @@ from data_platform.layer2_processing.m01_processing_workflow.infrastructure.db.m
 
 
 def test_migration_owns_only_m01_tables_and_exact_head() -> None:
-    path = Path("migrations/layer2/versions/l2m01_0001_processing_workflow.py")
+    path = Path("src/migrations/layer2/versions/l2m01_0001_processing_workflow.py")
     spec = spec_from_file_location("l2m01_revision", path)
     module = module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -10,7 +10,7 @@ from data_platform.layer2_processing.m02_ingestion.infrastructure.db.models impo
 
 @pytest.mark.integration
 def test_m02_revision_extends_one_layer2_head_and_owns_only_m02_tables() -> None:
-    path = Path("migrations/layer2/versions/l2m02_0001_nosql_ingestion.py")
+    path = Path("src/migrations/layer2/versions/l2m02_0001_nosql_ingestion.py")
     spec = spec_from_file_location("l2m02_revision", path)
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)

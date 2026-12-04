@@ -187,8 +187,8 @@ class EnvironmentConfiguration(BaseSettings):
         default=None, min_length=1, max_length=64
     )
     layer4_unified_access_scopes: tuple[str, ...] = ()
-    # L4-M08 owner-authored policy file (versioned with the code; see config/layer4).
-    layer4_access_policy_file: Path = Path("config/layer4/access-policy.json")
+    # L4-M08 owner-authored policy file (versioned with the code; see src/config/layer4).
+    layer4_access_policy_file: Path = Path("src/config/layer4/access-policy.json")
     # Append-only journal of the safe Layer 4 audit projection (survives restarts; None: log only).
     layer4_audit_journal_file: Path | None = Path(".runtime/audit/layer4-knowledge-access.jsonl")
     # L2-M06 document-reading model (optional; without a key M06 runs RULE_ONLY).

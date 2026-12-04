@@ -8,7 +8,7 @@ import pytest
 
 
 def _entrypoint_module() -> ModuleType:
-    path = Path(__file__).resolve().parents[3] / "scripts" / "dev_management.py"
+    path = Path(__file__).resolve().parents[3] / "src" / "scripts" / "dev_management.py"
     spec = spec_from_file_location("dev_management", path)
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
@@ -18,7 +18,7 @@ def _entrypoint_module() -> ModuleType:
 
 def test_management_entrypoint_exposes_migration_api_worker_and_frontend() -> None:
     completed = subprocess.run(
-        [sys.executable, "scripts/dev_management.py", "--dry-run"],
+        [sys.executable, "src/scripts/dev_management.py", "--dry-run"],
         check=True,
         capture_output=True,
         text=True,

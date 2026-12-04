@@ -22,6 +22,6 @@ Reads expose only fixed parameterized NEIGHBORS and PATH families, with depth 1â
 tenant and snapshot predicates, deterministic ordering, signed cursors at the boundary and exact
 CURRENT or PINNED visibility. M08 remains independent of graph availability.
 
-Migrations live under `migrations/layer3/graph/`, are forward-only and idempotent, and never drop
+Migrations live under `src/migrations/layer3/graph/`, are forward-only and idempotent, and never drop
 real Aura data. CP05 remains BLOCKED until CP00â€“CP03 and real-target integration, security,
 recovery and performance evidence pass on one immutable commit/environment.

@@ -2,7 +2,7 @@
 
 > **Tài liệu as-built**, cập nhật 2026-12-03 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
 >
-> Mã nguồn: [`frontend/management-web-app/src`](../../frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
+> Mã nguồn: [`src/frontend/management-web-app/src`](../../frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
 > · Tài liệu khác của module: [spec](spec.md) · [plan](plan.md) · [data-model](data-model.md) · [quickstart](quickstart.md) · [research](research.md)
 
 ## 1. Kiến trúc
@@ -16,7 +16,7 @@ shared/     api (http, routes, schema Zod), ui, theme, preferences, labels, stat
 ## 2. Cấu trúc mã nguồn
 
 ```text
-frontend/management-web-app/src/
+src/frontend/management-web-app/src/
   (gốc)                              main, vite-env.d
   app/                               AuthGate, providers, router
   app/shell/                         AppShell, CommandPalette, navigation, NotificationCenter, shortcuts, useShellData
@@ -73,7 +73,7 @@ hồ sơ đó (chế độ không đăng nhập: bảng `COMMAND_ROLES`). `Query
 
 ## 4. Giao diện lập trình
 
-Web app không phục vụ API; danh sách route gọi nằm ở `frontend/management-web-app/src/shared/api/routes.ts`, riêng các route đăng nhập và Access Control ở `shared/api/access.ts`.
+Web app không phục vụ API; danh sách route gọi nằm ở `src/frontend/management-web-app/src/shared/api/routes.ts`, riêng các route đăng nhập và Access Control ở `shared/api/access.ts`.
 
 ## 5. Công nghệ
 

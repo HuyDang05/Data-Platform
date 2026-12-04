@@ -1,9 +1,9 @@
 # Management application user guide
 
-Updated 2026-12-03. The Control Plane (`frontend/management-web-app`, served by Vite on
+Updated 2026-12-03. The Control Plane (`src/frontend/management-web-app`, served by Vite on
 `http://127.0.0.1:5173`) is the only browser surface of the platform. It talks to the management
 gateway (`/api/management/v1`) and never reads a Layer 3 database or the Layer 4 API directly.
-Every route the console calls is listed in `frontend/management-web-app/src/shared/api/routes.ts`.
+Every route the console calls is listed in `src/frontend/management-web-app/src/shared/api/routes.ts`.
 
 ## Ground rules
 
@@ -26,7 +26,7 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
 ## Sign-in and role permissions
 
 * Accounts (one per role: `admin`, `operator`, `steward`, `approver`, `reviewer`, `auditor`) are
-  provisioned once with `scripts/seed_management_accounts.py --apply`, which prints the passwords
+  provisioned once with `src/scripts/seed_management_accounts.py --apply`, which prints the passwords
   once. Five failed sign-ins lock the account for 60 seconds; sessions last 8 hours.
 * **Access Control** (`/administration/access-control`, administrator only) holds a matrix of
   features × roles: every sidebar screen (`screen.*`) and every command (`action.*`). Platform Admin
@@ -47,7 +47,7 @@ Every route the console calls is listed in `frontend/management-web-app/src/shar
 ## Starting
 
 ```powershell
-.venv\Scripts\python.exe scripts/dev_management.py
+.venv\Scripts\python.exe src/scripts/dev_management.py
 ```
 
 The console opens on the sign-in page. After the API starts it warms its read caches in the background (about 2 minutes on the very first

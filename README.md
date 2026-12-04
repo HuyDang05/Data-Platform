@@ -227,7 +227,7 @@ A complete description of the current design is in
 | Frontend testing | Vitest, Testing Library, axe-core |
 
 Exact pins are in [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) and
-[`frontend/management-web-app/package.json`](frontend/management-web-app/package.json); a summary is in
+[`src/frontend/management-web-app/package.json`](src/frontend/management-web-app/package.json); a summary is in
 [docs/version-matrix.md](docs/version-matrix.md).
 
 ---
@@ -238,9 +238,14 @@ The layers are the spine of the system and their folders read in pipeline order.
 `mNN_*` is processing module N (the same number as in the console, the specifications and the tests);
 `wiring/` holds the code that connects modules, and `contracts/` the versioned public contracts.
 
+All program code lives under `src/`: the Python backend, the React console, the database
+migrations, the operations scripts and the Layer 4 access policy. The cited papers are in
+`references/` (see [references/README.md](references/README.md)).
+
 ```text
 .
-├── src/data_platform/
+├── src/                              # ALL PROGRAM CODE
+├── src/data_platform/                #   Python backend (Layers 1–5)
 │   ├── bootstrap.py                  # composition root: api | worker | scheduler | migrate …
 │   ├── bootstrap_layer2.py           #   Layer 2 part of the composition root
 │   ├── layer1_integration/           # SOURCES
@@ -270,12 +275,13 @@ The layers are the spine of the system and their folders read in pipeline order.
 │   │   └── m01_management_gateway/   #   access/ api/ pipeline/ sources/ catalog/ knowledge/ governance/ …
 │   ├── foundation/                   # configuration, health, migrations, audit, app factory
 │   └── shared/                       # stable kernel, shared contracts, observability
-├── frontend/management-web-app/      # CONTROL PLANE (React): src/modules/<menu group>/<screen>/
+├── src/frontend/management-web-app/  # CONTROL PLANE (React): src/modules/<menu group>/<screen>/
+├── src/migrations/                   # Alembic chains and Neo4j graph migrations
+├── src/scripts/                      # developer and operations entry points (see §6.3)
+├── src/config/layer4/                # Layer 4 access policy
+├── references/                       # cited papers (PDF) and their index
 ├── specs/<layer>-<module>-<name>/    # as-built specification (Vietnamese) and contracts per module
 ├── tests/<layer>/<module>/<kind>/    # same tree as the source; common/ spans several modules
-├── migrations/                       # Alembic chains and Neo4j graph migrations
-├── config/layer4/                    # Layer 4 access policy
-├── scripts/                          # developer and operations entry points (see §6.3)
 ├── docs/                             # architecture, runbooks, UI design, version matrix, ADRs
 ├── .env.example                      # documented configuration template (no secrets)
 └── pyproject.toml / uv.lock          # Python project and locked dependencies
@@ -340,7 +346,7 @@ cd "Data Platform"
 uv sync --frozen
 
 # Frontend
-cd frontend/management-web-app
+cd src/frontend/management-web-app
 npm ci
 cd ../..
 ```
@@ -510,8 +516,8 @@ revisions.
 ### 5.8 Verify the environment
 
 ```powershell
-uv run python scripts/dev.py doctor          # read-only check of tools and environment file
-uv run python scripts/m06_model_check.py     # optional: one Gemini request to validate key and model
+uv run python src/scripts/dev.py doctor          # read-only check of tools and environment file
+uv run python src/scripts/m06_model_check.py     # optional: one Gemini request to validate key and model
 ```
 
 ### 5.9 Provision the console accounts
@@ -519,8 +525,8 @@ uv run python scripts/m06_model_check.py     # optional: one Gemini request to v
 The console is internal: there is no self-registration. Create one account per role once:
 
 ```powershell
-uv run python scripts/seed_management_accounts.py            # dry run
-uv run python scripts/seed_management_accounts.py --apply    # writes .runtime/management/access-control.json
+uv run python src/scripts/seed_management_accounts.py            # dry run
+uv run python src/scripts/seed_management_accounts.py --apply    # writes .runtime/management/access-control.json
 ```
 
 The script prints the random passwords **once** (only scrypt hashes are stored). Accounts:
@@ -538,7 +544,7 @@ A single launcher migrates the database and then starts the API, the Celery work
 and the console, supervising all of them:
 
 ```powershell
-uv run python scripts/dev_management.py
+uv run python src/scripts/dev_management.py
 ```
 
 | Endpoint | URL |
@@ -589,20 +595,20 @@ uv run python -m data_platform.bootstrap worker
 uv run python -m data_platform.bootstrap scheduler
 
 # Console only, against an API already running on 127.0.0.1:8000
-cd frontend/management-web-app; npm run dev
+cd src/frontend/management-web-app; npm run dev
 ```
 
 ### 6.3 Helper scripts
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/dev.py` | `doctor` (toolchain and `.env` safety), `migration-check`, `quality` |
-| `scripts/dev_management.py` | full local runtime (migrate, API, workers, scheduler, console) |
-| `scripts/reset_operational_data.py` | dry-run-first reset of all run data in Layers 1–3, the graph and `.runtime` (keeps models and console accounts) |
-| `scripts/seed_management_accounts.py` | creates the internal console accounts, one per role (§5.9; no self-registration) |
-| `scripts/sync_layer4_policy_scopes.py` | points the Layer 4 access policy at the scopes Layer 3 currently serves |
-| `scripts/m06_model_check.py` | validates the Gemini configuration with one request |
-| `scripts/check_architecture.py`, `scripts/verify_contracts.py` | architecture and contract-registry gates |
+| `src/scripts/dev.py` | `doctor` (toolchain and `.env` safety), `migration-check`, `quality` |
+| `src/scripts/dev_management.py` | full local runtime (migrate, API, workers, scheduler, console) |
+| `src/scripts/reset_operational_data.py` | dry-run-first reset of all run data in Layers 1–3, the graph and `.runtime` (keeps models and console accounts) |
+| `src/scripts/seed_management_accounts.py` | creates the internal console accounts, one per role (§5.9; no self-registration) |
+| `src/scripts/sync_layer4_policy_scopes.py` | points the Layer 4 access policy at the scopes Layer 3 currently serves |
+| `src/scripts/m06_model_check.py` | validates the Gemini configuration with one request |
+| `src/scripts/check_architecture.py`, `src/scripts/verify_contracts.py` | architecture and contract-registry gates |
 
 ---
 
@@ -623,11 +629,11 @@ To repeat the demonstration from empty stores (source data in Atlas and Drive is
 
 ```powershell
 # 1. Stop dev_management.py with Ctrl+C, then preview what will be removed
-uv run python scripts/reset_operational_data.py --keep-model-cache
+uv run python src/scripts/reset_operational_data.py --keep-model-cache
 # 2. Apply (must end with verification=CLEAN)
-uv run python scripts/reset_operational_data.py --keep-model-cache --apply --confirm DELETE_OLD_RUNTIME_DATA
+uv run python src/scripts/reset_operational_data.py --keep-model-cache --apply --confirm DELETE_OLD_RUNTIME_DATA
 # 3. Start again
-uv run python scripts/dev_management.py
+uv run python src/scripts/dev_management.py
 ```
 
 `--keep-model-cache` keeps the cached Gemini answers so a re-run needs no model quota for unchanged
@@ -694,8 +700,8 @@ The access policy grants **exact** scope keys (`run-lineage:<root run id>`), and
 creates new ones; until the policy is updated, every query is denied with `L4_ACCESS_DENIED`.
 
 ```powershell
-uv run python scripts/sync_layer4_policy_scopes.py          # dry run: shows the change
-uv run python scripts/sync_layer4_policy_scopes.py --apply  # writes config/layer4/access-policy.json and raises its revision
+uv run python src/scripts/sync_layer4_policy_scopes.py          # dry run: shows the change
+uv run python src/scripts/sync_layer4_policy_scopes.py --apply  # writes src/config/layer4/access-policy.json and raises its revision
 ```
 
 Then restart `dev_management.py` (the policy file is read once at start).
@@ -739,7 +745,7 @@ The complete screen-by-screen guide is
 ### 8.1 Backend
 
 ```powershell
-uv run python scripts/dev.py quality
+uv run python src/scripts/dev.py quality
 ```
 
 This single gate runs, in order: frozen-environment check, `ruff format --check`, `ruff check`,
@@ -749,8 +755,8 @@ with branch coverage. Individual checks:
 ```powershell
 uv run ruff check .
 uv run mypy
-uv run python scripts/check_architecture.py
-uv run python scripts/verify_contracts.py
+uv run python src/scripts/check_architecture.py
+uv run python src/scripts/verify_contracts.py
 uv run pytest tests/layer2_processing --no-cov -q        # one layer, without the coverage threshold
 ```
 
@@ -769,7 +775,7 @@ See [docs/architecture/boundaries.md](docs/architecture/boundaries.md).
 ### 8.2 Frontend
 
 ```powershell
-cd frontend/management-web-app
+cd src/frontend/management-web-app
 npm run typecheck
 npm run lint
 npm run test          # Vitest unit and component tests
@@ -818,7 +824,7 @@ The most relevant settings; every variable is prefixed with `DATA_PLATFORM_`.
 | `<GROUP>_WORKER_PROCESSES` | see §6.1 | number of worker processes per group |
 
 The Layer 4 access policy — purposes, granted scopes and modes, data classifications and masking
-obligations — is defined in [`config/layer4/access-policy.json`](config/layer4/access-policy.json).
+obligations — is defined in [`src/config/layer4/access-policy.json`](src/config/layer4/access-policy.json).
 
 ---
 
@@ -832,12 +838,12 @@ obligations — is defined in [`config/layer4/access-policy.json`](config/layer4
 | Every Knowledge Query returns `L4_ACCESS_DENIED` | The policy does not grant the new scopes; run `sync_layer4_policy_scopes.py --apply` and restart (§7, step 7). |
 | M05 cannot start (`L2-M05-MULTI-SOURCE-REQUIRED`, `L2-M05-NORMALIZATION-INCOMPLETE`) | Start M05 on both sources together, after both runs have completed M04. |
 | M07 shows the dense profile as unavailable | The `bge-m3` files are missing or fail checksum verification; repeat §5.5. M07 continues with the lexical profile. |
-| M06 produces only rule-based results | No Gemini key is configured, or the daily quota is exhausted (M06 then falls back to rules). Check with `scripts/m06_model_check.py`. |
+| M06 produces only rule-based results | No Gemini key is configured, or the daily quota is exhausted (M06 then falls back to rules). Check with `src/scripts/m06_model_check.py`. |
 | An M02/M03 retry fails after 24 hours | Layer 1 read references expire after 24 h; use **Send to processing** on the source details page, which issues a fresh reference. |
 | The launcher refuses to start because of the Redis budget | Reduce the worker groups or raise `DATA_PLATFORM_BROKER_MAX_CLIENTS` to match the broker plan. |
 | A screen loses its styling while Vite runs | Save the affected CSS file again or restart the launcher. |
 | A process exits repeatedly | Read `.runtime/logs/<process>.log`. |
-| Sign-in says no accounts are provisioned | Run `scripts/seed_management_accounts.py --apply` (§5.9), then restart `dev_management.py` (the file is opened at start). |
+| Sign-in says no accounts are provisioned | Run `src/scripts/seed_management_accounts.py --apply` (§5.9), then restart `dev_management.py` (the file is opened at start). |
 | A forgotten password, or `ACCOUNT_TEMPORARILY_LOCKED` | The administrator resets it in **Access Control**; five failed attempts lock sign-in for 60 seconds. |
 | A menu item or button shows a lock / `FEATURE_LOCKED` | The administrator has not granted it to your role (**Access Control**). |
 
@@ -891,6 +897,7 @@ The following limitations are stated deliberately, as they are also discussed in
 | [docs/design/layer5/](docs/design/layer5/README.md) | Control Plane UI design and screen ↔ API integration log |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [specs/](specs/) | Per-module as-built specification, design, data model and quickstart (Vietnamese), plus versioned contracts |
+| [references/](references/README.md) | Core papers the design builds on (PDF), mapped to the modules that use them |
 
 When documents disagree, the code and tests win, followed by the current-state documents above;
 ADRs record decisions as of the date they were written.

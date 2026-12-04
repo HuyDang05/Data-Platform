@@ -7,7 +7,7 @@
 
 Tài liệu được đối chiếu với code ở `src/data_platform/layer5_management/m01_management_gateway/` và đã chạy thử với dữ liệu thật.
 
-## 1. Lớp gọi API dùng chung (`frontend/management-web-app/src/shared/api/`)
+## 1. Lớp gọi API dùng chung (`src/frontend/management-web-app/src/shared/api/`)
 
 | File | Vai trò |
 | --- | --- |
@@ -27,11 +27,11 @@ Trình duyệt không gọi `/api/knowledge/v1` trực tiếp (xem §3.5).
 | --- | --- | --- | --- |
 | 1 Lineage | `POST /api/management/v1/layer3/lineage` | **Xong** | Body `LineageTraceRequest` (`anchor_kind`, `anchor_id` dạng node id có tiền tố, `direction`, `depth` 1–4, `limit` 1–500/trang, `max_nodes` ≤ 500, `cursor`). Gateway mở rộng BFS trên `ReadLineage` (L3-M04 public), tối đa 24 lượt đọc/trace. Role: OPERATOR/AUDITOR/DATA_STEWARD. Purpose L3 mới `OPERATIONS_CATALOG` (thêm vào allowlist L3-M04 cho READ_LINEAGE + READ_HEAD). |
 | 2 Danh sách manifest | `GET /api/management/v1/catalog/manifests` | **Xong** | Gom theo scope từ báo cáo M08 + cột lifecycle (không giải mã payload manifest): `versions[]`, `current`, `head` (L2-M08) và `layer3_head` (L3-M04 `ResolveHead`, chỉ khi có role đọc L3 — nếu không `layer3: "FORBIDDEN"`). Chi tiết nhóm entry vẫn ở `GET /layer2/quality-review/manifests/{id}`. |
-| 3 Access policy | `GET /api/management/v1/governance/access-policies` | **Xong** | Đọc file `config/layer4/access-policy.json` qua `FilePolicyCatalog` ngay cả khi runtime L4 tắt. Trả `PolicySnapshotV1` + `state` (ACTIVE/EXPIRED/NOT_YET_EFFECTIVE/DISABLED/REVOKED), `store_access.role_mappings`, `source.file_checksum/file_revision`, `knowledge_principal`. 503 `L4_M08_POLICY_UNAVAILABLE` nếu file lỗi. |
+| 3 Access policy | `GET /api/management/v1/governance/access-policies` | **Xong** | Đọc file `src/config/layer4/access-policy.json` qua `FilePolicyCatalog` ngay cả khi runtime L4 tắt. Trả `PolicySnapshotV1` + `state` (ACTIVE/EXPIRED/NOT_YET_EFFECTIVE/DISABLED/REVOKED), `store_access.role_mappings`, `source.file_checksum/file_revision`, `knowledge_principal`. 503 `L4_M08_POLICY_UNAVAILABLE` nếu file lỗi. |
 | 4 Audit xuyên layer | `GET /api/management/v1/audit` (mở rộng) | **Xong** | Query: `correlation_id`, `layer=L1,L2,L4`, `resource`, `since`, `cursor`, `page_size` ≤ 200. Trả `{items, next_cursor, sources}`. L1 = **cả** `m03_audit_events` và `m01_source_audit_events` (trước chỉ m03). L2 = quyết định review M08 + M05 (M05 chỉ khi explorer đã nạp, không kích hoạt build). L4 = vòng đệm trong tiến trình 500 sự kiện (`SafeLogAudit.recent`, mất khi restart). Layer 3 không có audit cho L5 → `sources.L3 = NOT_EXPOSED`. Không nguồn nào hoạt động → 503. |
 | 5 `platform_health` giả | `GET /dashboard` | **Xong** | Giờ trả `{"status": "NOT_OBSERVED", "source": "/health"}` thay vì DEGRADED cố định. UI lấy sức khỏe từ `/health`. |
 | 6 Thời gian run/step | `GET /layer2/runs`, `/layer2/runs/{id}`, `/steps` | **Xong một phần** | Run: `started_at` = `created_at`, `updated_at`, `finished_at` (= `updated_at` khi SUCCEEDED/FAILED/CANCELLED), `duration_seconds`. Step: chỉ có `updated_at` và `finished_at` khi kết thúc; `started_at`/`duration_seconds` của step **luôn null** (M01 không lưu thời điểm bắt đầu) → không vẽ Gantt bước. |
-| 7 Heartbeat worker | — | Không làm | Không có API; hiển thị cấu hình nhóm worker dạng xám (danh sách ở `scripts/dev_management.py`). |
+| 7 Heartbeat worker | — | Không làm | Không có API; hiển thị cấu hình nhóm worker dạng xám (danh sách ở `src/scripts/dev_management.py`). |
 | 8 Alert store / push | — | Không làm | Cảnh báo & Notification Center tổng hợp phía client bằng polling. |
 | 9 `/layer2/semantics`, `/layer2/chunks` | đánh dấu `deprecated` | **Xong** | Luôn rỗng; không dùng trong UI mới. |
 | 10 Danh tính cố định | `shared/api/session.ts` | **Xong (frontend)** | Vẫn là header dev, chưa OIDC. |
@@ -109,7 +109,7 @@ skeleton + LiveIndicator, không timeout ngắn hơn 30 s cho truy vấn Layer 4
 
 ## 6. G-01 App Shell — mỗi con số lấy từ đâu (đã dựng, 25/11)
 
-Code: `frontend/management-web-app/src/app/shell/` (`AppShell`, `CommandPalette`, `NotificationCenter`, `navigation.ts`, `useShellData.ts`); thiết kế gốc lưu ở `docs/design/layer5/G-01-shell/AppShell.dc.html`.
+Code: `src/frontend/management-web-app/src/app/shell/` (`AppShell`, `CommandPalette`, `NotificationCenter`, `navigation.ts`, `useShellData.ts`); thiết kế gốc lưu ở `docs/design/layer5/G-01-shell/AppShell.dc.html`.
 
 | Phần tử | Nguồn | Ghi chú |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ Route mới đã gắn vào router; màn chưa dựng mới tạm dùng trang c�
 
 ## 7. G-02 Command Center (route `/`) — nguồn từng ô (đã dựng, 25/11)
 
-Code: `frontend/management-web-app/src/modules/overview/` (`CommandCenterPage`, `overviewModel.ts`); thiết kế gốc: `docs/design/layer5/G-02-command-center/Overview.dc.html`. Query dùng chung với shell qua `shared/api/queries.ts` (cùng cache, không gọi trùng).
+Code: `src/frontend/management-web-app/src/modules/overview/` (`CommandCenterPage`, `overviewModel.ts`); thiết kế gốc: `docs/design/layer5/G-02-command-center/Overview.dc.html`. Query dùng chung với shell qua `shared/api/queries.ts` (cùng cache, không gọi trùng).
 
 | Ô | Nguồn | Ghi chú |
 | --- | --- | --- |
@@ -269,7 +269,7 @@ Lệch so với thiết kế: **không có "Added / Changed / Removed" theo từ
 
 ## 16. L5-M03-01 — Tổng quan pipeline (`/pipeline`)
 
-Code: `frontend/management-web-app/src/modules/pipeline/overview/` (`pipelineModel.ts`, `PipelinePage.tsx`, `pipeline.css`, test). Thiết kế: `M03-01-pipeline-overview/Pipeline.dc.html`.
+Code: `src/frontend/management-web-app/src/modules/pipeline/overview/` (`pipelineModel.ts`, `PipelinePage.tsx`, `pipeline.css`, test). Thiết kế: `M03-01-pipeline-overview/Pipeline.dc.html`.
 
 | Khối | Nguồn |
 | --- | --- |
@@ -285,7 +285,7 @@ Khác thiết kế (backend không có dữ liệu):
 - Không có thẻ "Chính sách dự phòng" và `completion` (backend không công bố danh mục chính sách) — chỉ hiện chính sách run đang tham chiếu, số run và số cổng MANUAL.
 - Cột "Production" là `production_status` thật (`PENDING_LIVE_EVIDENCE` → "Chờ bằng chứng live").
 - Run có >200 bước: sơ đồ chỉ tổng hợp 200 bước đầu (có ghi chú trên màn).
-- Lỗi `not-configured` từ overview/capabilities → trạng thái "Layer 2 runtime chưa bật" + lệnh `python scripts/dev_management.py` (nút sao chép).
+- Lỗi `not-configured` từ overview/capabilities → trạng thái "Layer 2 runtime chưa bật" + lệnh `python src/scripts/dev_management.py` (nút sao chép).
 - Legacy `Layer2OverviewPage` vẫn còn trong `features/layer2/Layer2Pages.tsx` (không còn route).
 
 ## 17. L5-M03-02 — Processing Runs (`/pipeline/runs`)
@@ -608,7 +608,7 @@ Khác thiết kế:
 
 ## 33. M04-05 Knowledge Query — `/catalog/query`
 
-Nguồn thiết kế: `docs/design/layer5/M04-05-query/Query.dc.html`. Code: `frontend/management-web-app/src/modules/catalog/query/`.
+Nguồn thiết kế: `docs/design/layer5/M04-05-query/Query.dc.html`. Code: `src/frontend/management-web-app/src/modules/catalog/query/`.
 
 | Khối | Dữ liệu thật |
 |---|---|
@@ -634,7 +634,7 @@ Khung "Query Page 2" (27g–27n, 8 trạng thái lỗi L4: 401, 403, 400, 422, 4
 
 ## 34. M06-01 Policy Center — `/governance/policies`
 
-Nguồn thiết kế: `docs/design/layer5/M06-01-policies/Policies.dc.html`. Code: `frontend/management-web-app/src/modules/governance/policies/`.
+Nguồn thiết kế: `docs/design/layer5/M06-01-policies/Policies.dc.html`. Code: `src/frontend/management-web-app/src/modules/governance/policies/`.
 
 | Mục trong danh mục | Dữ liệu thật |
 |---|---|
@@ -657,7 +657,7 @@ Lệch so với mẫu:
 
 ## 35. M07-01 Audit & Activity — `/audit`
 
-Nguồn thiết kế: `docs/design/layer5/M07-01-audit/Audit.dc.html`. Code: `frontend/management-web-app/src/modules/monitoring/audit/`. Thay `AuditPage` cũ của `features/operations`.
+Nguồn thiết kế: `docs/design/layer5/M07-01-audit/Audit.dc.html`. Code: `src/frontend/management-web-app/src/modules/monitoring/audit/`. Thay `AuditPage` cũ của `features/operations`.
 
 | Khối | Dữ liệu thật |
 |---|---|
@@ -680,7 +680,7 @@ Lệch so với mẫu:
 
 ## 36. Dọn dẹp frontend, cô lập module, a11y, bundle (25/11)
 
-Phạm vi: chỉ frontend `frontend/management-web-app`; không đụng backend.
+Phạm vi: chỉ frontend `src/frontend/management-web-app`; không đụng backend.
 
 | Việc | Kết quả |
 |---|---|
@@ -723,7 +723,7 @@ Nguyên nhân (đọc từ `.runtime/logs/api.log` + profile cProfile trên runt
 - Handoff: trả 409 `M03-REFERENCE-UNAVAILABLE` (hết 500). Chi tiết nguồn mở bình thường.
 - 8 route đồng thời qua curl: tất cả 200, chậm nhất 4,9 s (trước đó 500 + tới 11 s). Điều phối giai đoạn: hết 500.
 - Còn tồn: mở Chi tiết Run ngay sau trang Điều phối vẫn có 500 `steps`/`assets`/`candidates`/`review-items` và `/health` 503. Log: 28 s không có phản hồi rồi bốn request cùng hết hạn chờ pool (30 s) — request của trang trước vẫn chạy phía server và giữ hết 6 kết nối (2 + 4 overflow). Cache chỉ che `runs`; các route `progress`, `readiness`, `steps`, `assets` vẫn giữ kết nối lâu.
-- Sửa thêm: `scripts/dev_management.py` đặt pool riêng cho tiến trình API (`DATA_PLATFORM_DATABASE_POOL_SIZE=8`, `…MAX_OVERFLOW=8`, chỉ khi dùng Supabase transaction pooler; biến đã đặt tay không bị ghi đè; worker giữ mặc định). Cần khởi động lại launcher để có hiệu lực; chưa đo lại.
+- Sửa thêm: `src/scripts/dev_management.py` đặt pool riêng cho tiến trình API (`DATA_PLATFORM_DATABASE_POOL_SIZE=8`, `…MAX_OVERFLOW=8`, chỉ khi dùng Supabase transaction pooler; biến đã đặt tay không bị ghi đè; worker giữ mặc định). Cần khởi động lại launcher để có hiệu lực; chưa đo lại.
 
 ## 39. Xử lý triệt để chậm và lỗi khi tải đồng thời (26/11)
 

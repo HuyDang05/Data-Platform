@@ -6,7 +6,7 @@ with the component schemas they reference; documented operations the router no l
 removed. Parameters of kept operations follow the router, except where the handler enforces a
 stricter rule than FastAPI can express (see ``HANDLER_REQUIRED``). Run again after route changes:
 
-    uv run python scripts/sync_management_openapi.py [--check]
+    uv run python src/scripts/sync_management_openapi.py [--check]
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 from fastapi import FastAPI
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from data_platform.layer5_management.m01_management_gateway.api import (  # noqa: E402
@@ -111,7 +111,7 @@ def merged(document: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
     result["info"]["description"] = (
         "As-built contract of the management router. Hand-written operations are refined "
         "documentation; the remaining operations are generated from the router by "
-        "scripts/sync_management_openapi.py. TC-ARC-004 compares this file with app.openapi()."
+        "src/scripts/sync_management_openapi.py. TC-ARC-004 compares this file with app.openapi()."
     )
     return result
 

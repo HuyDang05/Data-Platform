@@ -2,7 +2,7 @@
 
 Usage (from the repository root):
 
-    .venv/Scripts/python.exe scripts/m06_model_check.py
+    .venv/Scripts/python.exe src/scripts/m06_model_check.py
 
 Reads the same settings as the platform (.env), never prints the API key, and
 reports whether the key, the model name and the JSON contract work.  It costs

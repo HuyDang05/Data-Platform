@@ -42,7 +42,7 @@ composition.py  compose_vector_index(...)
 ## Data and migrations
 
 * Schema `layer3_vector`, version table `layer3_vector.alembic_version_l3_m02`,
-  `migrations/alembic-layer3-vector.ini`, chain `migrations/layer3/vector/versions/l3m02_0001…0004`
+  `src/migrations/alembic-layer3-vector.ini`, chain `src/migrations/layer3/vector/versions/l3m02_0001…0004`
   (core anchors + roles → content → `vector(1024)` + HNSW → optional `sparsevec`).
 * `Layer3VectorMigrationRunner` is **opt-in**: it needs the pgvector extension, so it is not part of
   `OrderedMigrationRunner` and `l3m02_0004` is not in the supported-head set until CP00 passes.

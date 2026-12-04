@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = PROJECT_ROOT / "src" / "data_platform"
 _FRAMEWORK_ROOTS = frozenset(
     {
@@ -446,8 +446,8 @@ def check_file(path: Path) -> tuple[ArchitectureViolation, ...]:
 
 def _runtime_text_violations() -> tuple[ArchitectureViolation, ...]:
     roots = (
-        PROJECT_ROOT / "src",
-        PROJECT_ROOT / "scripts",
+        PROJECT_ROOT / "src" / "data_platform",
+        PROJECT_ROOT / "src" / "scripts",
     )
     violations: list[ArchitectureViolation] = []
     for root in roots:

@@ -93,7 +93,7 @@ from data_platform.layer4_access.m01_unified_access.public.v1 import (
 )
 from data_platform.shared.contracts.errors import ErrorEnvelope
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 M01_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m01-source-registry" / "contracts"
 M02_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m02-connector-adapters" / "contracts"
 M03_CONTRACT_ROOT = PROJECT_ROOT / "specs" / "l1-m03-validation-discovery" / "contracts"

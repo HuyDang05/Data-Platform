@@ -158,7 +158,7 @@ def test_graph_migrations_load_from_the_manifest_with_content_checksums(tmp_path
     # CRLF and LF checkouts of the same file yield the same checksum.
     root = tmp_path / "graph"
     (root / "versions").mkdir(parents=True)
-    source = Path("migrations/layer3/graph")
+    source = Path("src/migrations/layer3/graph")
     (root / "manifest.json").write_bytes((source / "manifest.json").read_bytes())
     for item in migrations:
         text = (source / "versions" / f"{item.version}.py").read_bytes().replace(b"\r\n", b"\n")

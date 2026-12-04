@@ -286,7 +286,7 @@ def inventory() -> list[dict]:
                     requirements=";".join(sorted(set(own_req))),
                 )
             )
-    for path in sorted((ROOT / "frontend/management-web-app/src").rglob("*.test.*")):
+    for path in sorted((ROOT / "src/frontend/management-web-app/src").rglob("*.test.*")):
         content = path.read_text(encoding="utf-8")
         for match in re.finditer(r"\b(?:it|test)\(\s*['\"]([^'\"]+)", content):
             rows.append(

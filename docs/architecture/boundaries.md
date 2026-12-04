@@ -70,7 +70,7 @@ Contract → Domain → Application/Ports → Infrastructure/Adapters
 The canonical modules are source registry, connector adapters, validation/discovery, management
 gateway and management web application. Their specifications and public contracts are under `specs/`.
 
-Architecture rules are executable in `scripts/check_architecture.py` and
+Architecture rules are executable in `src/scripts/check_architecture.py` and
 `tests/architecture/test_boundaries.py`.
 
 ## Wave 4 durability seam

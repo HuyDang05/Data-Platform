@@ -189,7 +189,7 @@ Tiền tố: `/api/management/v1`
 
 ## 7. Quyết định thiết kế
 
-- **Gateway chiếu dữ liệu:** trình duyệt chỉ thấy định danh, phiên bản, checksum, mã lỗi. - **Layer 4 qua cầu nối:** token Layer 4 không đến trình duyệt. - **API v2 lease-based đã gỡ** (01/12), giao diện dùng v1. - **Tài khoản ở tệp, không ở database:** không thêm migration; tệp ghi nguyên tử, khóa lạc quan theo `revision`. - **Token không trạng thái:** chỉ mang username + `session_version`; vai và quyền đọc lại mỗi request nên thay đổi có hiệu lực ngay, tắt tài khoản hay đặt lại mật khẩu vô hiệu mọi phiên. - **Không có đăng ký:** tài khoản do `scripts/seed_management_accounts.py` tạo và quản trị viên quản lý.
+- **Gateway chiếu dữ liệu:** trình duyệt chỉ thấy định danh, phiên bản, checksum, mã lỗi. - **Layer 4 qua cầu nối:** token Layer 4 không đến trình duyệt. - **API v2 lease-based đã gỡ** (01/12), giao diện dùng v1. - **Tài khoản ở tệp, không ở database:** không thêm migration; tệp ghi nguyên tử, khóa lạc quan theo `revision`. - **Token không trạng thái:** chỉ mang username + `session_version`; vai và quyền đọc lại mỗi request nên thay đổi có hiệu lực ngay, tắt tài khoản hay đặt lại mật khẩu vô hiệu mọi phiên. - **Không có đăng ký:** tài khoản do `src/scripts/seed_management_accounts.py` tạo và quản trị viên quản lý.
 
 ## 8. Phụ thuộc
 

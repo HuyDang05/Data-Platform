@@ -14,7 +14,7 @@ import {
 import './overview.css';
 import {humanize} from '../../../shared/labels/platformLabels';
 
-const OFF_COMMAND = 'python scripts/dev_management.py';
+const OFF_COMMAND = 'python src/scripts/dev_management.py';
 
 function CopyCommand() {
   const [copied, setCopied] = useState(false);

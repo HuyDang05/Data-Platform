@@ -1,4 +1,4 @@
-"""Load the forward-only L3-M03 graph migrations from ``migrations/layer3/graph``.
+"""Load the forward-only L3-M03 graph migrations from ``src/migrations/layer3/graph``.
 
 ``manifest.json`` lists the ordered versions; each ``versions/<version>.py`` exposes a
 ``STATEMENTS`` tuple. A version's checksum is the SHA-256 of its source file with normalized line
@@ -20,7 +20,7 @@ from typing import Any
 from .driver import Neo4jRuntime
 from .migrations import GraphMigration, GraphMigrationRunner
 
-DEFAULT_GRAPH_MIGRATION_ROOT = Path("migrations/layer3/graph")
+DEFAULT_GRAPH_MIGRATION_ROOT = Path("src/migrations/layer3/graph")
 
 
 def _statements(source: str, path: Path) -> tuple[str, ...]:

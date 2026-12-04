@@ -10,8 +10,8 @@
 Cài đặt môi trường, tệp `.env` và tệp bí mật theo [README mục 5](../../README.md#5-installation-and-configuration). Khởi động toàn hệ thống:
 
 ```powershell
-uv run python scripts/seed_management_accounts.py --apply   # một lần: tạo tài khoản, in mật khẩu
-uv run python scripts/dev_management.py
+uv run python src/scripts/seed_management_accounts.py --apply   # một lần: tạo tài khoản, in mật khẩu
+uv run python src/scripts/dev_management.py
 ```
 
 ## 2. Kiểm chứng chức năng

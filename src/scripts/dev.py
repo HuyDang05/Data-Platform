@@ -14,7 +14,7 @@ from pathlib import Path
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EXPECTED_PYTHON = "3.12.11"
 EXPECTED_UV = "0.12.7"
 FOUNDATION_MIGRATION_HEAD = "f000_0001"
@@ -118,16 +118,16 @@ def collect_doctor_report() -> tuple[Check, ...]:
 def migration_check() -> dict[str, object]:
     """Verify every executable migration namespace and exact supported head."""
     foundation = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "migrations" / "alembic.ini"))
+        Config(str(PROJECT_ROOT / "src" / "migrations" / "alembic.ini"))
     ).get_heads()
     layer1 = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer1.ini"))
+        Config(str(PROJECT_ROOT / "src" / "migrations" / "alembic-layer1.ini"))
     ).get_heads()
     layer2 = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer2.ini"))
+        Config(str(PROJECT_ROOT / "src" / "migrations" / "alembic-layer2.ini"))
     ).get_heads()
     layer3_curated = ScriptDirectory.from_config(
-        Config(str(PROJECT_ROOT / "migrations" / "alembic-layer3-curated.ini"))
+        Config(str(PROJECT_ROOT / "src" / "migrations" / "alembic-layer3-curated.ini"))
     ).get_heads()
     ok = (
         foundation == [FOUNDATION_MIGRATION_HEAD]
@@ -151,8 +151,8 @@ def quality() -> None:
         ("uv", "run", "ruff", "format", "--check", "."),
         ("uv", "run", "ruff", "check", "."),
         ("uv", "run", "mypy"),
-        ("uv", "run", "python", "scripts/check_architecture.py"),
-        ("uv", "run", "python", "scripts/verify_contracts.py"),
+        ("uv", "run", "python", "src/scripts/check_architecture.py"),
+        ("uv", "run", "python", "src/scripts/verify_contracts.py"),
         ("uv", "run", "pytest"),
     )
     for command in commands:

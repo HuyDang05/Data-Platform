@@ -14,7 +14,7 @@ OpenAPI, examples) live under `specs/<module>/contracts/`, next to the module's 
 | Layer 2 — Processing | `layer2_processing` | M01-M08: orchestration, ingestion, extraction, normalization, entity resolution, semantic enrichment, chunking/embedding, quality gate and publication manifest | implemented; development runtime runs M01-M08 end to end |
 | Layer 3 — Storage | `layer3_storage` | four stores of the outputs published by M08: L3-M01 Curated, L3-M02 Vector, L3-M03 Knowledge Graph, L3-M04 Metadata/Evidence/Lineage | all four implemented; each opt-in by setting; real development runs |
 | Layer 4 — Knowledge Access | `layer4_access` | M01 unified access, M02 retrieval planner, M03-M06 retrievers, M07 context/evidence composer, M08 access policy, `wiring/` | implemented; opt-in; REST `/api/knowledge/v1`; real lanes run |
-| Layer 5 — Management | `layer5_management`, `frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), sign-in + 31 screens, per-role feature locks |
+| Layer 5 — Management | `layer5_management`, `src/frontend/management-web-app` | browser-safe management gateway (FastAPI) and React Control Plane for Layers 1-4 | implemented (development), sign-in + 31 screens, per-role feature locks |
 
 The runtime is a modular monolith: one API process, Celery workers on Redis, one PostgreSQL
 operational database (Supabase in the development setup) and an encrypted object store for content.
@@ -129,7 +129,7 @@ supports PAUSE/RESUME through its control contract, but the console does not exp
 
 ## 5. Processes (development)
 
-`scripts/dev_management.py` migrates, then starts the API (`127.0.0.1:8000`), a recovery scheduler,
+`src/scripts/dev_management.py` migrates, then starts the API (`127.0.0.1:8000`), a recovery scheduler,
 the Vite frontend (`127.0.0.1:5173`) and 14 solo Celery workers by default (Windows-safe, at most 16):
 
 | Group | Queues |
@@ -182,7 +182,7 @@ Every group is also registered in L3-M04.
 | --- | --- | --- | --- |
 | L3-M01 Curated Data Store | normalized records, canonical entities and relations, normalized document text, accepted M06 results | PostgreSQL, schema `layer3_curated` (head `l3m01_0004`) | `ENABLE_LAYER3_CURATED_RUNTIME` |
 | L3-M02 Vector Index | chunks, dense `bge-m3` vectors, M07 lexical (BM25) vectors | pgvector, schema `layer3_vector` (head `l3m02_0004`) | `ENABLE_LAYER3_VECTOR_RUNTIME` |
-| L3-M03 Knowledge Graph Store | entity and relation graph | Neo4j AuraDB, `migrations/layer3/graph` | `ENABLE_LAYER3_GRAPH_RUNTIME` |
+| L3-M03 Knowledge Graph Store | entity and relation graph | Neo4j AuraDB, `src/migrations/layer3/graph` | `ENABLE_LAYER3_GRAPH_RUNTIME` |
 | L3-M04 Metadata, Evidence & Lineage | manifest registry, receipts, catalog, evidence pointers, lineage, quality summary | PostgreSQL, schema `layer3_catalog` (head `l3m04_0002`) | `ENABLE_LAYER3_CATALOG_RUNTIME` |
 
 A store that is not composed (disabled, not migrated or missing a dependency) has no Celery task; the
@@ -196,7 +196,7 @@ figures yet (the fields exist and stay null).
 M02-M08 modules and Layer 3 reads: a deterministic Vietnamese question reader (no model, no network;
 intent ENTITY / RELATIONSHIP / PROVENANCE / TEXT plus at most one identity), the planner, structured,
 lexical + dense, graph and lineage retrievers, the evidence composer and the file-based access policy
-`config/layer4/access-policy.json` (purposes, grants, PII masking obligations, role to store mapping).
+`src/config/layer4/access-policy.json` (purposes, grants, PII masking obligations, role to store mapping).
 It is enabled by `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` and needs the L3-M04 catalog
 and the L3-M01 store (text and graph questions also need L3-M02 / L3-M03). REST is the only transport
 (`/api/knowledge/v1`). Roles and organization of REST principals come from server settings, not from
@@ -205,14 +205,14 @@ the browser.
 **Layer 5** is the Control Plane: the gateway (`/api/management/v1`) and the React app. The browser
 talks only to the gateway; Layer 4 is reached through the gateway's `/knowledge/*` bridge. Screens,
 routes and operator flow: [runbooks/management-user-guide.md](../runbooks/management-user-guide.md).
-Every route the console calls is listed in `frontend/management-web-app/src/shared/api/routes.ts`.
+Every route the console calls is listed in `src/frontend/management-web-app/src/shared/api/routes.ts`.
 Identity defaults to the
 development header set (`X-Organization-ID`, `X-Principal-ID`, `X-Roles`, trusted only because the
 API binds to 127.0.0.1); `DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=local_token` makes it server-owned:
 every `/api/management/v1` call needs the local bearer token (entered in Settings), the principal is
 replaced and `X-Roles` may only narrow `DATA_PLATFORM_MANAGEMENT_V1_ROLES`.
-`DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts` (selected by `scripts/dev_management.py`) adds
-sign-in: internal accounts (one per role, provisioned by `scripts/seed_management_accounts.py`; no
+`DATA_PLATFORM_MANAGEMENT_IDENTITY_MODE=accounts` (selected by `src/scripts/dev_management.py`) adds
+sign-in: internal accounts (one per role, provisioned by `src/scripts/seed_management_accounts.py`; no
 self-registration) receive an HMAC-signed session token, and the account, not the browser, owns
 principal, role and organization. The platform administrator edits a role-to-feature matrix
 (sidebar screens and commands) in *Access Control*; the console locks what a role was not granted
@@ -251,6 +251,6 @@ gateway only for its own endpoints (audit, access policies, lineage). There is n
 * Console identity: internal accounts in a local file (scrypt hashes, HMAC session tokens, no OIDC /
   SSO); a locked screen is a console lock, and the gateway guards only that screen's own endpoints,
   not reads shared with other screens. Access Control changes are not written to the audit explorer.
-* A fresh run needs the Layer 4 policy scopes updated: `scripts/sync_layer4_policy_scopes.py --apply`
+* A fresh run needs the Layer 4 policy scopes updated: `src/scripts/sync_layer4_policy_scopes.py --apply`
   writes the scopes Layer 3 serves and raises the revision ([runbooks/fresh-run.md](../runbooks/fresh-run.md));
   the reset script covers Layers 1-3 and the graph.

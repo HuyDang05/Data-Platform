@@ -1,7 +1,7 @@
 # L4-M08 Access Policy Enforcement
 
 > **Current state (2026-11-26).** Composed for real use by `layer4_access/wiring/` when `DATA_PLATFORM_ENABLE_LAYER4_UNIFIED_ACCESS_RUNTIME` is set
-> (the module-local composition root still defaults to disabled). Policy comes from `FilePolicyCatalog` reading `config/layer4/access-policy.json`.
+> (the module-local composition root still defaults to disabled). Policy comes from `FilePolicyCatalog` reading `src/config/layer4/access-policy.json`.
 > The sections below are the module's design and as-built notes; dated statements about readiness
 > describe the day they were written. Whole-system view: `docs/architecture/system-overview.md`.
 
