@@ -40,7 +40,7 @@ OpenMetadata (trang chi tiết dạng tab), Airflow/Dagster (run grid, DAG).
 ## 3. Design system
 
 Token là CSS variables trong
-[`shared/theme/tokens.css`](../../../frontend/management-web-app/src/shared/theme/tokens.css),
+[`shared/theme/tokens.css`](../../../src/frontend/management-web-app/src/shared/theme/tokens.css),
 đồng bộ sang theme Ant Design ở `ThemeProvider`.
 
 | Hạng mục | Lựa chọn |

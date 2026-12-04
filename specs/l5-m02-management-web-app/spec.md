@@ -2,7 +2,7 @@
 
 > **Tài liệu as-built**, cập nhật 2026-12-03 theo mã nguồn hiện tại. Khi tài liệu và mã nguồn khác nhau, mã nguồn và test là chuẩn.
 >
-> Mã nguồn: [`src/frontend/management-web-app/src`](../../frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
+> Mã nguồn: [`src/frontend/management-web-app/src`](../../src/frontend/management-web-app/src) · Hợp đồng: [`contracts/`](contracts/)
 > · Tài liệu khác của module: [spec](spec.md) · [plan](plan.md) · [data-model](data-model.md) · [quickstart](quickstart.md) · [research](research.md)
 
 ## 1. Vai trò trong hệ thống
