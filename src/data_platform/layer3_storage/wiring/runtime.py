@@ -11,7 +11,7 @@ from __future__ import annotations
 import hmac
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from typing import Any, cast
 
@@ -164,9 +164,34 @@ class Layer3Runtime:
     visibility: list[Any] = field(default_factory=list)
     #: Live per-store health shared with the M04 status query (``UP``/``DOWN``/...).
     store_health: dict[str, Any] = field(default_factory=dict)
+    #: Set while the L3-M03 graph is enabled but was not reachable/migrated at start-up; one call
+    #: re-probes it and returns the composition once it is ``AVAILABLE`` (else ``None``).
+    graph_retry: Callable[[], KnowledgeGraphComposition | None] | None = None
     _closers: list[Callable[[], None]] = field(default_factory=list)
     _engines: list[Any] = field(default_factory=list)
     _fork_resets: list[Callable[[], None]] = field(default_factory=list)
+
+    def recover_graph(self) -> KnowledgeGraphComposition | None:
+        """Re-probe an unavailable graph; on success publish it to the read path and the status.
+
+        Only the read side recovers here. Route tasks (graph materialization) are registered at
+        process start, so worker processes still need a restart to consume L3-M03 routes; until
+        then the M04 outbox defers those routes instead of dropping them.
+        """
+        retry = self.graph_retry
+        if retry is None:
+            return None
+        graph = retry()
+        if graph is None or graph.status != "AVAILABLE":
+            return None
+        self.composition = replace(
+            self.composition, graph_status="AVAILABLE", knowledge_graph=graph
+        )
+        self.stores["L3-M03"] = "AVAILABLE"
+        self.store_health["L3-M03"] = "UP"
+        self.graph_retry = None
+        LOGGER.info("l3_m03_graph_recovered")
+        return graph
 
     def reset_after_fork(self) -> None:
         for engine in self._engines:
@@ -339,7 +364,9 @@ def _graph(
         runtime.stores["L3-M03"] = "WAITING_FOR_L2_M05_READER"
         return None, None
     neo4j = graph_runtime
-    try:
+
+    def open_neo4j() -> Neo4jRuntime:
+        nonlocal neo4j
         if neo4j is None:
             if settings.layer3_graph_uri is None or settings.layer3_graph_username is None:
                 raise ValueError("graph runtime is not configured")
@@ -354,15 +381,32 @@ def _graph(
             )
             runtime._closers.append(neo4j.close)
             runtime._fork_resets.append(neo4j.reset_after_fork)
-        status = graph_migration_status(neo4j)
+        return neo4j
+
+    def retry() -> KnowledgeGraphComposition | None:
+        """One re-probe of a graph that was down/unmigrated at start-up (never raises)."""
+        try:
+            driver = open_neo4j()
+            if graph_migration_status(driver) != "AVAILABLE":
+                return None
+            return compose_knowledge_graph(
+                enabled=True, repository=Neo4jGraphRepository(driver), metadata=adapter
+            )
+        except Exception:
+            return None
+
+    try:
+        status = graph_migration_status(open_neo4j())
     except Exception:
         LOGGER.warning("l3_m03_graph_unavailable")
         runtime.stores["L3-M03"] = "GRAPH_UNAVAILABLE"
+        runtime.graph_retry = retry
         return compose_knowledge_graph(enabled=True, repository=None, metadata=adapter), None
     if status != "AVAILABLE":
         runtime.stores["L3-M03"] = f"GRAPH_{status}"
+        runtime.graph_retry = retry
         return compose_knowledge_graph(enabled=True, repository=None, metadata=adapter), None
-    repository = Neo4jGraphRepository(neo4j)
+    repository = Neo4jGraphRepository(open_neo4j())
     graph = compose_knowledge_graph(enabled=True, repository=repository, metadata=adapter)
     if graph.materialize is None:  # pragma: no cover - AVAILABLE composition always has it
         return graph, None
