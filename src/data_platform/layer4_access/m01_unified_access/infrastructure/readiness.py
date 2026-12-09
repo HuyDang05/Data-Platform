@@ -17,6 +17,10 @@ class StaticReadinessRegistry:
     def __init__(self, records: Mapping[str, ReadinessRecord]) -> None:
         self._records = dict(records)
 
+    def update(self, name: str, record: ReadinessRecord) -> None:
+        """Replace one dependency's record (a late-recovering store); whole-dict swap is atomic."""
+        self._records = {**self._records, name: record}
+
     def dependency_ready(self, name: str) -> bool:
         return self._records.get(name, ReadinessRecord(False)).ready
 

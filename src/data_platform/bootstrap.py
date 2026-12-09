@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -337,7 +338,8 @@ def build_runtime(
         check_timeout_seconds=runtime_settings.health_check_timeout_seconds,
         overall_timeout_seconds=runtime_settings.health_overall_timeout_seconds,
         layer3_curated_status=layer3.status,
-        layer3_graph_status=layer3.graph_status,
+        # Live: a graph that recovers after start-up replaces the composition.
+        layer3_graph_status=lambda: layer3_runtime.composition.graph_status,
         layer3_catalog_status=layer3.catalog_status,
         layer3_catalog_store_health=cast(Any, layer3_runtime.store_health),
     )
@@ -378,10 +380,33 @@ def build_migration_runtime(
     )
 
 
+GRAPH_RETRY_SECONDS = 30.0
+
+
+def _start_graph_recovery(runtime: RuntimeContainer, wiring: Any | None) -> None:
+    """Re-probe an L3-M03 graph that was down at start-up (e.g. DNS/network) until it is up.
+
+    Updates the health/store status and, when Layer 4 is wired, its graph retriever and planner.
+    """
+    layer3 = _layer3_runtime(runtime)
+    if layer3 is None or layer3.graph_retry is None:
+        return
+
+    def loop() -> None:
+        while layer3.graph_retry is not None:
+            time.sleep(GRAPH_RETRY_SECONDS)
+            graph = layer3.recover_graph()
+            if graph is not None and wiring is not None:
+                wiring.enable_graph(graph)
+
+    threading.Thread(target=loop, name="l3-graph-recovery", daemon=True).start()
+
+
 def _unified_access(runtime: RuntimeContainer) -> tuple[Any, Any | None]:
     """L4-M01 runtime + its safe audit ring; real dependencies only when enabled."""
     settings = runtime.settings
     if not settings.enable_layer4_unified_access_runtime:
+        _start_graph_recovery(runtime, None)
         return build_unified_access_runtime(settings), None
     layer3 = _layer3_runtime(runtime)
     if layer3 is None:
@@ -398,6 +423,7 @@ def _unified_access(runtime: RuntimeContainer) -> tuple[Any, Any | None]:
         query_preparation=preparation,
         audit_journal=settings.layer4_audit_journal_file,
     )
+    _start_graph_recovery(runtime, wiring)
     return (
         build_unified_access_runtime(
             settings, dependencies=wiring.dependencies, readiness=wiring.readiness

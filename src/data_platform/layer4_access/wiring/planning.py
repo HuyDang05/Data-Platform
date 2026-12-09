@@ -150,6 +150,11 @@ class M02PlannerPort:
         self._graph_enabled = graph_enabled
         self._resolver = resolver
 
+    def enable_graph(self, planner: RetrievalPlannerFacade) -> None:
+        """Switch to a planner that accepts CURRENT graph reads (L3-M03 recovered late)."""
+        self._planner = planner
+        self._graph_enabled = True
+
     async def _entity_question(
         self, query: KnowledgeQueryV1, grant: RequestGrant
     ) -> EntityQuestion | RetrievalPlan | None:

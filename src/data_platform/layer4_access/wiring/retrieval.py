@@ -422,6 +422,10 @@ class Layer4RetrieverRegistry:
         if graph is not None:
             self._by_modality["GRAPH"] = graph
 
+    def register_graph(self, graph: RetrieverPort) -> None:
+        """Add the graph retriever once L3-M03 recovers after start-up."""
+        self._by_modality["GRAPH"] = graph
+
     def for_modality(self, modality: str) -> RetrieverPort | None:
         return self._by_modality.get(modality)
 

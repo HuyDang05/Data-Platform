@@ -20,7 +20,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from data_platform.layer4_access.m01_unified_access.application import ExecuteDependencies
 from data_platform.layer4_access.m01_unified_access.domain.requests import VerifiedPrincipal
@@ -202,6 +202,16 @@ class Layer4Wiring:
     dependencies: ExecuteDependencies
     readiness: StaticReadinessRegistry
     catalog: FilePolicyCatalog
+
+    def enable_graph(self, knowledge_graph: Any) -> None:
+        """Attach a graph that became available after start-up (retriever, readiness, planner)."""
+        deps = self.dependencies
+        cast(Any, deps.retrievers).register_graph(GraphBranch(knowledge_graph))
+        self.readiness.update("graph", ReadinessRecord(True, "1.0", CHECKPOINT))
+        # Last: once the planner accepts graph questions, the retriever is already in place.
+        cast(Any, deps.planner).enable_graph(
+            build_retrieval_planner(current_graph_token_compatible=True)
+        )
 
 
 def build_layer4_dependencies(

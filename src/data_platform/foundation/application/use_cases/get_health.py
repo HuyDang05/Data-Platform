@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Literal
@@ -49,6 +50,9 @@ class GetHealth:
         ] = "NOT_CONFIGURED",
         layer3_graph_status: Literal[
             "NOT_CONFIGURED", "WAITING_FOR_L3_M04", "GRAPH_UNAVAILABLE", "AVAILABLE"
+        ]
+        | Callable[
+            [], Literal["NOT_CONFIGURED", "WAITING_FOR_L3_M04", "GRAPH_UNAVAILABLE", "AVAILABLE"]
         ] = "NOT_CONFIGURED",
         layer3_catalog_status: Literal[
             "NOT_CONFIGURED", "NOT_MIGRATED", "WAITING_FOR_DEPENDENCY", "DEGRADED", "AVAILABLE"
@@ -135,7 +139,11 @@ class GetHealth:
             scope=HealthScope(
                 worker_execution_checked=False,
                 layer3_curated_status=self._layer3_curated_status,
-                layer3_graph_status=self._layer3_graph_status,
+                layer3_graph_status=(
+                    self._layer3_graph_status()
+                    if callable(self._layer3_graph_status)
+                    else self._layer3_graph_status
+                ),
                 layer3_catalog_status=self._layer3_catalog_status,
                 layer3_catalog_publish_to_receipt_lag_ms=(
                     self._layer3_catalog_publish_to_receipt_lag_ms
