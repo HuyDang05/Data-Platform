@@ -49,6 +49,15 @@ describe('[TC-UI-001][FR-15] Processing runs page', () => {
     expect(within(table).getByRole('link', {name: /Open entity resolution gate/})).toHaveAttribute('href', '/pipeline/stages');
   });
 
+  it('opens the run details from the source name and from an earlier attempt', async () => {
+    renderPage();
+    const table = await screen.findByRole('region', {name: 'Run list'});
+    expect(await within(table).findByRole('link', {name: 'Google Drive'})).toHaveAttribute('href', '/pipeline/runs/91c0e2aa-2');
+    expect(within(table).getByRole('link', {name: 'Mongo-Commerce'})).toHaveAttribute('href', '/pipeline/runs/a0b1c2d3-1');
+    fireEvent.click(within(table).getByRole('button', {name: 'Show earlier attempts (1)'}));
+    expect(within(table).getByRole('link', {name: 'Attempt 1/2'})).toHaveAttribute('href', '/pipeline/runs/91c0e2aa-1');
+  });
+
   it('filters by state, phase and search text', async () => {
     renderPage();
     await screen.findByText('Google Drive');

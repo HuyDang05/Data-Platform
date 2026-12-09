@@ -160,7 +160,7 @@ export function ProcessingRunsPage() {
             ) : <span style={{width: 22, flex: 'none'}} />}
             <span aria-hidden="true" className="pr-mono-tile">{monogram(latest.source_display_name)}</span>
             <span className="pr-src__text">
-              <span className="pr-src__name"><span>{name}</span>{replay && attemptTotal > 1 ? <span className="pr-replay">Rerun</span> : null}</span>
+              <span className="pr-src__name"><span><Link className="pr-link" to={`/pipeline/runs/${encodeURIComponent(latest.run_id)}`}>{name}</Link></span>{replay && attemptTotal > 1 ? <span className="pr-replay">Rerun</span> : null}</span>
               {latest.manifest_version ? <span className="pr-muted">Version {latest.manifest_version}</span> : null}
             </span>
           </div>
@@ -189,7 +189,7 @@ export function ProcessingRunsPage() {
           return (
             <div key={attempt.run_id} className="pr-row pr-row--child">
               <span aria-hidden="true" className="pr-tree" style={{height: last ? '50%' : '100%', borderBottom: last ? '1.5px solid var(--color-border-strong)' : 0}} />
-              <div className="pr-src pr-src--child"><span className="pr-muted">Attempt {attempt.attempt_number}/{attemptTotal}</span></div>
+              <div className="pr-src pr-src--child"><Link className="pr-link pr-muted" to={`/pipeline/runs/${encodeURIComponent(attempt.run_id)}`}>Attempt {attempt.attempt_number}/{attemptTotal}</Link></div>
               <RunCells run={attempt} now={now} attemptTotal={attemptTotal} parent={false} />
               <span />
             </div>
